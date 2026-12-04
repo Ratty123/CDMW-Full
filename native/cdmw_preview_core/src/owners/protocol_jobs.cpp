@@ -140,6 +140,7 @@ EntryJob parse_job(const fs::path& job_path) {
     }
     job.presentation_geometry_path = utf8_path(find_string_value(text, "presentation_geometry_path"));
     job.presentation_geometry_source = find_string_value(text, "presentation_geometry_source");
+    job.emit_progress = find_bool_value(text, "emit_progress", false);
     job.path = job.entry.path;
     job.extension = job.entry.extension.empty() ? basename_extension(job.path) : job.entry.extension;
     job.paz_file = job.entry.paz_file;

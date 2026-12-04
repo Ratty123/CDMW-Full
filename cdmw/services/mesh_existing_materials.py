@@ -1,0 +1,477 @@
+"""Service layer for Existing Game Materials (.pac_xml transplant and archive lookup)."""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import replace
+from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
+from typing import Any, Mapping, Sequence
+
+from cdmw.core.pac_xml_material_transplant import (
+    PacXmlMaterialInfo,
+    assess_slot_dye_compatibility,
+    list_pac_xml_materials,
+    transplant_pac_xml_materials,
+)
+from cdmw.domain.mesh.replacement import ExistingGameMaterialRef, ReplacementFile
+from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+from cdmw.services.mesh_export_materials import find_model_sidecar_entry
+
+
+def _norm_path(value: object) -> str:
+    return str(value or "").replace("\\", "/").strip("/")
+
+
+def _norm_key(value: object) -> str:
+    return _norm_path(value).casefold()
+
+
+def _sidecar_path_for_mesh(mesh_path: str) -> str:
+    norm = _norm_path(mesh_path)
+    if not norm:
+        return ""
+    low = norm.lower()
+    suffix = ".pami" if low.endswith((".pam", ".pamlod")) else ".pac_xml"
+    if "/model/" in low:
+        idx = low.index("/model/")
+        prop = norm[:idx] + "/modelproperty/" + norm[idx + len("/model/"):]
+        return str(PurePosixPath(prop).with_suffix(suffix))
+    return str(PurePosixPath(norm).with_suffix(suffix))
+
+
+def _submesh_provenance(submesh: object) -> dict[str, Any] | None:
+    inter = getattr(submesh, "interchange_material", None)
+    if isinstance(inter, Mapping):
+        extras = inter.get("extras")
+        if isinstance(extras, Mapping):
+            prov = extras.get("cdmw_game_material")
+            if isinstance(prov, Mapping) and (prov.get("source_mesh_path") or prov.get("wrapper_name")):
+                return dict(prov)
+    direct = getattr(submesh, "_cdmw_game_material_provenance", None)
+    if isinstance(direct, Mapping) and (direct.get("source_mesh_path") or direct.get("wrapper_name")):
+        return dict(direct)
+    return None
+
+
+def inspect_import_material_provenance(
+    imported_mesh: object,
+    target_mesh_path: str = "",
+    target_sidecar_path: str = "",
+) -> dict[str, Any]:
+    """Inspect imported submeshes for CDMW glTF `cdmw_game_material` provenance and baked previews."""
+
+    target_norm = _norm_key(target_mesh_path)
+    detected_by_index: dict[int, ExistingGameMaterialRef] = {}
+    has_provenance = False
+    has_foreign_provenance = False
+    has_baked_preview = False
+
+    for index, submesh in enumerate(getattr(imported_mesh, "submeshes", ()) or ()):
+        prov = _submesh_provenance(submesh)
+        if prov is None:
+            continue
+        source_mesh_path = _norm_path(prov.get("source_mesh_path", ""))
+        sidecar_path = _norm_path(prov.get("sidecar_path", "")) or _sidecar_path_for_mesh(source_mesh_path)
+        wrapper_name = str(
+            prov.get("wrapper_name")
+            or getattr(submesh, "material", "")
+            or getattr(submesh, "name", "")
+            or ""
+        ).strip()
+        if not sidecar_path and target_sidecar_path:
+            sidecar_path = _norm_path(target_sidecar_path)
+        if not wrapper_name or not sidecar_path:
+            continue
+        shader = str(prov.get("shader", "") or "").strip()
+        baked = bool(prov.get("baked_preview", False))
+        stem = PurePosixPath(source_mesh_path or sidecar_path).stem
+        label = f"{stem} · {wrapper_name}" if stem else wrapper_name
+        detected_by_index[index] = ExistingGameMaterialRef(
+            source_mesh_path=source_mesh_path,
+            sidecar_path=sidecar_path,
+            wrapper_name=wrapper_name,
+            shader=shader,
+            auto_detected=True,
+            display_label=label,
+        )
+        has_provenance = True
+        if baked:
+            has_baked_preview = True
+        if source_mesh_path and target_norm and _norm_key(source_mesh_path) != target_norm:
+            has_foreign_provenance = True
+
+    default_mode = (
+        "existing"
+        if (has_foreign_provenance or (has_provenance and has_baked_preview))
+        else "original"
+    )
+    return {
+        "detected_by_index": detected_by_index,
+        "has_provenance": has_provenance,
+        "has_foreign_provenance": has_foreign_provenance,
+        "has_baked_preview": has_baked_preview,
+        "default_mode": default_mode,
+    }
+
+
+def _open_archive_bodies(archive_source):
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+
+    if archive_source is None:
+        raise ValueError("Load game archives first to browse Existing Game Materials.")
+    if hasattr(archive_source, "index") and hasattr(archive_source, "entry") and hasattr(archive_source, "read"):
+        bodies = archive_source
+    else:
+        bodies = ArchiveBodies(archive_source)
+    if bodies.index() is None:
+        raise ValueError("Game archive index could not be opened.")
+    return bodies
+
+
+def _mesh_path_for_sidecar(sidecar_path: str) -> str:
+    norm = _norm_path(sidecar_path)
+    low = norm.lower()
+    if low.endswith(".pami"):
+        cand = str(PurePosixPath(norm).with_suffix(".pam"))
+    else:
+        cand = str(PurePosixPath(norm).with_suffix(".pac"))
+    if "/modelproperty/" in low:
+        idx = low.index("/modelproperty/")
+        cand = cand[:idx] + "/model/" + cand[idx + len("/modelproperty/"):]
+    return cand
+
+
+def search_archive_material_sources(
+    archive_source,
+    query: str = "",
+    *,
+    limit: int = 120,
+    workspace: Path | None = None,
+) -> list[dict[str, str]]:
+    """Search `.pac_xml` / `.pami` material sources across loaded game archives."""
+
+    bodies = _open_archive_bodies(archive_source)
+    index = bodies.index()
+    entries = tuple(getattr(index, "entries", ()) or ())
+    tokens = [tok for tok in str(query or "").casefold().split() if tok]
+
+    resolver = None
+    try:
+        from cdmw.services.blender_bridge.item_names import resolver_for_workspace
+
+        resolver = resolver_for_workspace(workspace)
+    except Exception:  # noqa: BLE001
+        resolver = None
+
+    results: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in entries:
+        raw_path = _norm_path(getattr(entry, "path", ""))
+        low = raw_path.lower()
+        if not low.endswith((".pac_xml", ".pami")):
+            continue
+        if low in seen:
+            continue
+        seen.add(low)
+        mesh_path = _mesh_path_for_sidecar(raw_path)
+        stem = PurePosixPath(mesh_path).stem
+        display_name = ""
+        if resolver is not None:
+            try:
+                display_name = resolver.display_name_for(mesh_path) or resolver.display_name_for(stem) or ""
+            except Exception:  # noqa: BLE001
+                display_name = ""
+        haystack = f"{raw_path} {mesh_path} {display_name}".casefold()
+        if tokens and not all(tok in haystack for tok in tokens):
+            continue
+        results.append(
+            {
+                "sidecar_path": raw_path,
+                "mesh_path": mesh_path,
+                "stem": stem,
+                "display_name": display_name or stem,
+            }
+        )
+        if len(results) >= max(1, int(limit)):
+            break
+    return results
+
+
+def read_archive_sidecar_text(archive_source, sidecar_or_mesh_path: str) -> tuple[str, str, str]:
+    """Resolve and decode `(mesh_path, sidecar_path, xml_text)` for an archive mesh or sidecar."""
+
+    bodies = _open_archive_bodies(archive_source)
+    raw = _norm_path(sidecar_or_mesh_path)
+    low = raw.lower()
+    xml_entry = None
+    xml_path = ""
+    mesh_path = ""
+    if low.endswith((".pac_xml", ".pami")):
+        xml_entry = bodies.entry(low)
+        if xml_entry is not None:
+            xml_path = _norm_path(getattr(xml_entry, "path", "") or raw)
+        else:
+            xml_path = raw
+        mesh_path = _mesh_path_for_sidecar(xml_path)
+    else:
+        mesh_path = raw
+        lookup = SimpleNamespace(entry=lambda norm: bodies.entry(norm.lower()))
+        xml_entry, found_xml = find_model_sidecar_entry(raw, lookup)
+        if xml_entry is None and _sidecar_path_for_mesh(raw):
+            cand = _sidecar_path_for_mesh(raw)
+            xml_entry = bodies.entry(cand.lower())
+            found_xml = _norm_path(getattr(xml_entry, "path", "") or cand) if xml_entry is not None else ""
+        xml_path = found_xml or _sidecar_path_for_mesh(raw)
+    if xml_entry is None:
+        raise ValueError(f"Could not locate sidecar .pac_xml for {sidecar_or_mesh_path}.")
+    data = bodies.read(xml_entry)
+    xml_text, _fmt = decode_pac_xml_payload(data)
+    return mesh_path, xml_path, xml_text
+
+
+def load_archive_pac_xml_materials(
+    archive_source,
+    sidecar_or_mesh_path: str,
+) -> tuple[str, str, tuple[PacXmlMaterialInfo, ...]]:
+    """Return `(mesh_path, sidecar_path, materials)` parsed from an archive `.pac_xml`."""
+
+    mesh_path, sidecar_path, xml_text = read_archive_sidecar_text(archive_source, sidecar_or_mesh_path)
+    return mesh_path, sidecar_path, list_pac_xml_materials(xml_text)
+
+
+def _target_sidecar_file(pending) -> ReplacementFile | None:
+    target_path = _norm_key(pending.state.target_path)
+    expected = _norm_key(_sidecar_path_for_mesh(pending.state.target_path))
+    for source in (*pending.state.companion_files, *pending.state.dependencies):
+        norm = _norm_key(source.path)
+        if norm == expected:
+            return source
+    for source in (*pending.state.companion_files, *pending.state.dependencies):
+        if _norm_key(source.path).endswith((".pac_xml", ".pami")) and (
+            PurePosixPath(source.path).stem.casefold() == PurePosixPath(target_path).stem.casefold()
+        ):
+            return source
+    return None
+
+
+def prepare_existing_and_mixed_materials(
+    pending,
+    targets: Sequence[str],
+    output_root: Path,
+    stop_event=None,
+    *,
+    part_choices: Mapping[str, str],
+    existing_materials: Mapping[str, ExistingGameMaterialRef],
+    xml_cache: Mapping[str, str] | None = None,
+    archive_source=None,
+    surface=None,
+    skin_policy=None,
+) -> tuple[ReplacementFile, ...]:
+    """Prepare transplanted `.pac_xml` companion files and any mixed `"imported"` parts."""
+
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_replacement_materials import (
+        material_binding_name,
+        material_binding_names,
+        prepare_imported_materials,
+        restore_original_materials,
+    )
+
+    targets_tuple = tuple(str(t) for t in targets)
+    resolved_choices: dict[str, str] = {}
+    for target_id in pending.target_part_ids:
+        chosen_mode = str(part_choices.get(target_id, "original") or "original")
+        if target_id not in set(targets_tuple):
+            # Unreplaced targets preserve their prior state binding if not overwritten.
+            existing_binding = next((p for p in pending.state.parts if p.part_id == target_id), None)
+            if existing_binding is not None and chosen_mode == "original":
+                chosen_mode = str(existing_binding.material_choice or "original")
+        if chosen_mode not in {"original", "existing", "imported"}:
+            raise ValueError(f"Unsupported material choice {chosen_mode!r}.")
+        resolved_choices[target_id] = chosen_mode
+
+    files_map: dict[str, ReplacementFile] = {
+        _norm_key(f.path): f for f in pending.state.companion_files
+    }
+
+    # Restore target-original wrappers first if requested on some replaced targets.
+    original_targets = tuple(t for t in targets_tuple if resolved_choices.get(t) == "original")
+    if original_targets:
+        restored = restore_original_materials(pending, targets_tuple)
+        files_map = {_norm_key(f.path): f for f in restored}
+
+    existing_targets = tuple(t for t in targets_tuple if resolved_choices.get(t) == "existing")
+    if existing_targets:
+        target_sidecar = _target_sidecar_file(pending)
+        if target_sidecar is None:
+            raise ValueError(
+                "Existing Game Materials require the target item's captured .pac_xml sidecar dependency."
+            )
+        target_baseline = next(
+            (f for f in pending.state.dependencies if _norm_key(f.path) == _norm_key(target_sidecar.path)),
+            target_sidecar,
+        )
+        # Re-read baseline target XML for the targeted wrappers while keeping unrelated companion edits.
+        base_xml_file = files_map.get(_norm_key(target_sidecar.path)) or target_baseline
+        target_text, target_fmt = decode_pac_xml_payload(base_xml_file.data)
+        target_mesh = parse_mesh(pending.snapshot.original_data, pending.state.target_path)
+        bindings = material_binding_names(pending.state)
+        part_rows = {p.part_id: p for p in pending.state.parts}
+        source_by_target: dict[str, int] = {}
+        for src_idx, t_id in enumerate(targets_tuple):
+            source_by_target.setdefault(t_id, src_idx)
+
+        transplants: dict[str, tuple[str, str]] = {}
+        local_xml_cache: dict[str, str] = {_norm_key(k): v for k, v in (xml_cache or {}).items()}
+        local_xml_cache.setdefault(_norm_key(target_sidecar.path), decode_pac_xml_payload(target_baseline.data)[0])
+
+        for target_id in existing_targets:
+            row = part_rows[target_id]
+            target_wrapper = material_binding_name(target_mesh.submeshes[row.target_index], bindings)
+            ref = existing_materials.get(target_id)
+            if ref is None:
+                src_idx = source_by_target.get(target_id, -1)
+                ref = getattr(pending, "detected_existing_materials", {}).get(src_idx)
+            if ref is None:
+                raise ValueError(
+                    f"Select an existing game material for {target_wrapper} (no provenance detected)."
+                )
+            donor_xml = (
+                local_xml_cache.get(_norm_key(ref.sidecar_path))
+                or local_xml_cache.get(_norm_key(ref.source_mesh_path))
+            )
+            if donor_xml is None and archive_source is not None:
+                _mpath, resolved_xml_path, donor_xml = read_archive_sidecar_text(
+                    archive_source, ref.sidecar_path or ref.source_mesh_path
+                )
+                local_xml_cache[_norm_key(ref.sidecar_path)] = donor_xml
+                local_xml_cache[_norm_key(resolved_xml_path)] = donor_xml
+                if ref.source_mesh_path:
+                    local_xml_cache[_norm_key(ref.source_mesh_path)] = donor_xml
+            if donor_xml is None:
+                raise ValueError(
+                    f"Donor material sidecar {ref.sidecar_path} could not be read; pick the material from loaded archives."
+                )
+            transplants[target_wrapper] = (donor_xml, ref.wrapper_name)
+
+        transplanted_text = transplant_pac_xml_materials(target_text, transplants)
+        encoded = encode_pac_xml_text(transplanted_text, target_fmt)
+        files_map[_norm_key(target_sidecar.path)] = replace(target_baseline, data=encoded)
+
+    imported_indices = [
+        idx for idx, t_id in enumerate(targets_tuple) if resolved_choices.get(t_id) == "imported"
+    ]
+    if imported_indices:
+        imported_targets = tuple(targets_tuple[i] for i in imported_indices)
+        filtered_pending = pending
+        if len(imported_indices) != len(targets_tuple):
+            sub_mesh = copy.copy(pending.source.mesh)
+            sub_mesh.submeshes = [pending.source.mesh.submeshes[i] for i in imported_indices]
+            filtered_source = copy.copy(pending.source)
+            filtered_source.mesh = sub_mesh
+            filtered_pending = replace(
+                pending,
+                source=filtered_source,
+                state=replace(pending.state, companion_files=tuple(files_map.values())),
+            )
+        else:
+            filtered_pending = replace(
+                pending,
+                state=replace(pending.state, companion_files=tuple(files_map.values())),
+            )
+        return prepare_imported_materials(
+            filtered_pending,
+            imported_targets,
+            output_root,
+            stop_event,
+            surface=surface,
+            skin_policy=skin_policy,
+        )
+
+    return tuple(files_map.values())
+
+
+def assess_existing_ref_dye_status(
+    target_mesh_path: str,
+    ref: ExistingGameMaterialRef | None,
+    *,
+    xml_text: str = "",
+) -> tuple[str, str]:
+    """Compute human-friendly `(status, message)` dye compatibility for `ref`."""
+
+    if ref is None:
+        return ("none", "No donor game material selected.")
+    has_dye = False
+    shader = ref.shader
+    if xml_text:
+        for info in list_pac_xml_materials(xml_text):
+            if info.wrapper_name.casefold() == ref.wrapper_name.casefold():
+                has_dye = info.has_dye_wiring
+                if not shader:
+                    shader = info.shader
+                break
+    elif "ver2" in shader.casefold():
+        has_dye = True
+    return assess_slot_dye_compatibility(target_mesh_path, shader, has_dye)
+
+
+def find_existing_material_slot_conflicts(
+    pending,
+    targets: Sequence[str],
+    *,
+    part_choices: Mapping[str, str],
+) -> list[dict[str, Any]]:
+    """Detect target parts receiving 2+ imported sources with distinct donor materials."""
+
+    detected = getattr(pending, "detected_existing_materials", {}) or {}
+    selected = getattr(pending, "selected_existing_materials", {}) or {}
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
+
+    bindings = material_binding_names(pending.state)
+    target_mesh = parse_mesh(pending.snapshot.original_data, pending.state.target_path)
+    part_rows = {p.part_id: p for p in pending.state.parts}
+
+    by_target: dict[str, dict[tuple[str, str], str]] = {}
+    for src_idx, raw_target in enumerate(targets):
+        target_id = str(raw_target)
+        if part_choices.get(target_id) != "existing":
+            continue
+        ref = selected.get(src_idx) or detected.get(src_idx)
+        if ref is None:
+            continue
+        donor_key = (
+            _norm_key(getattr(ref, "sidecar_path", "") or getattr(ref, "source_mesh_path", "")),
+            str(getattr(ref, "wrapper_name", "") or "").strip().casefold(),
+        )
+        label = str(getattr(ref, "display_label", "") or getattr(ref, "wrapper_name", "") or "donor")
+        by_target.setdefault(target_id, {})[donor_key] = label
+
+    conflicts: list[dict[str, Any]] = []
+    for target_id, donors_map in by_target.items():
+        if len(donors_map) <= 1:
+            continue
+        row = part_rows.get(target_id)
+        target_name = (
+            material_binding_name(target_mesh.submeshes[row.target_index], bindings)
+            if row is not None and row.target_index < len(target_mesh.submeshes)
+            else target_id
+        )
+        conflicts.append({
+            "target_id": target_id,
+            "target_name": target_name,
+            "donors": tuple(donors_map.values()),
+        })
+    return conflicts
+
+
+__all__ = [
+    "assess_existing_ref_dye_status",
+    "find_existing_material_slot_conflicts",
+    "inspect_import_material_provenance",
+    "load_archive_pac_xml_materials",
+    "prepare_existing_and_mixed_materials",
+    "read_archive_sidecar_text",
+    "search_archive_material_sources",
+]

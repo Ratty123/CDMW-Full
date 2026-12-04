@@ -22,6 +22,46 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
+class ExistingGameMaterialRef:
+    """Reference to a donor game `.pac_xml` / `.pami` material wrapper."""
+
+    source_mesh_path: str
+    sidecar_path: str
+    wrapper_name: str
+    shader: str = ""
+    auto_detected: bool = False
+    display_label: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "source_mesh_path": self.source_mesh_path,
+            "sidecar_path": self.sidecar_path,
+            "wrapper_name": self.wrapper_name,
+            "shader": self.shader,
+            "auto_detected": bool(self.auto_detected),
+            "display_label": self.display_label,
+        }
+
+    @classmethod
+    def from_dict(cls, payload: object) -> ExistingGameMaterialRef:
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid existing game material reference.")
+        source_mesh_path = str(payload.get("source_mesh_path", "") or "").strip()
+        sidecar_path = str(payload.get("sidecar_path", "") or "").strip()
+        wrapper_name = str(payload.get("wrapper_name", "") or "").strip()
+        if not sidecar_path or not wrapper_name:
+            raise ValueError("Existing game material reference requires a sidecar path and wrapper name.")
+        return cls(
+            source_mesh_path=source_mesh_path,
+            sidecar_path=sidecar_path,
+            wrapper_name=wrapper_name,
+            shader=str(payload.get("shader", "") or "").strip(),
+            auto_detected=bool(payload.get("auto_detected", False)),
+            display_label=str(payload.get("display_label", "") or "").strip(),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ReplacementFile:
     path: str
     data: bytes
@@ -53,6 +93,7 @@ class ReplacementPart:
     # Edited RGB of colour rows the part's PAC material already has, as
     # ((parameter, "#RRGGBB"), ...) sorted by name; each row keeps its alpha.
     material_colours: tuple[tuple[str, str], ...] = ()
+    existing_material: ExistingGameMaterialRef | None = None
 
 
 @dataclass(frozen=True, slots=True)

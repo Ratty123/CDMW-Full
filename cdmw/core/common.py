@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import logging
+import queue
 import signal
 import subprocess
 import threading
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cdmw.domain.cancellation import RunCancelled, raise_if_cancelled
+from cdmw.core.helper_progress import parse_helper_progress_line
 
 
 PROCESS_TERMINATION_GRACE_SECONDS = 1.0
@@ -24,17 +26,44 @@ class ProcessTimeoutExpired(RuntimeError):
         timeout_seconds: float,
         stdout: str = "",
         stderr: str = "",
+        *,
+        stalled_stage: str = "",
+        elapsed_seconds: float = 0.0,
+        stall_kind: str = "timeout",
+        recoverable_stall: bool = False,
     ) -> None:
         self.cmd = tuple(str(part) for part in cmd)
         self.timeout_seconds = float(timeout_seconds)
         self.stdout = stdout
         self.stderr = stderr
+        self.stalled_stage = str(stalled_stage or "")
+        self.elapsed_seconds = float(elapsed_seconds or timeout_seconds)
+        self.stall_kind = str(stall_kind or "timeout")
+        self.recoverable_stall = bool(recoverable_stall)
         command_label = self.cmd[0] if self.cmd else "process"
         super().__init__(f"{command_label} timed out after {self.timeout_seconds:.0f}s")
         try:
-            logging.getLogger(__name__).error("External helper timed out: %s", Path(command_label).name,
-                extra={"diagnostic_context": {"program": command_label, "timeout_seconds": self.timeout_seconds,
-                                              "stderr": str(stderr)[-4000:]}})
+            logger = logging.getLogger(__name__)
+            context = {
+                "program": command_label,
+                "timeout_seconds": self.timeout_seconds,
+                "elapsed_seconds": round(self.elapsed_seconds, 3),
+                "stalled_stage": self.stalled_stage,
+                "stall_kind": self.stall_kind,
+                "stderr": str(stderr)[-4000:],
+            }
+            if self.recoverable_stall:
+                logger.warning(
+                    "External helper stalled: %s",
+                    Path(command_label).name,
+                    extra={"diagnostic_context": context},
+                )
+            else:
+                logger.error(
+                    "External helper timed out: %s",
+                    Path(command_label).name,
+                    extra={"diagnostic_context": context},
+                )
         except Exception:
             pass
 
@@ -408,6 +437,10 @@ def run_process_with_cancellation(
     *,
     cwd: Optional[str] = None,
     background: bool = False,
+    on_stdout_line: Optional[Callable[[str], None]] = None,
+    inactivity_timeout_seconds: Optional[float] = None,
+    max_total_timeout_seconds: Optional[float] = None,
+    recoverable_stall: bool = False,
 ) -> Tuple[int, str, str]:
     env: Optional[Dict[str, str]] = None
     if env_overrides:
@@ -436,10 +469,35 @@ def run_process_with_cancellation(
     )
 
     start_time = time.monotonic()
-    timeout_deadline = start_time + float(timeout_seconds) if timeout_seconds and timeout_seconds > 0 else None
+    last_activity = start_time
+    last_stage = ""
+    streaming_mode = on_stdout_line is not None or (
+        inactivity_timeout_seconds is not None and float(inactivity_timeout_seconds) > 0
+    )
+    inactivity_budget = (
+        float(inactivity_timeout_seconds)
+        if inactivity_timeout_seconds is not None and float(inactivity_timeout_seconds) > 0
+        else None
+    )
+    max_total_budget = (
+        float(max_total_timeout_seconds)
+        if max_total_timeout_seconds is not None and float(max_total_timeout_seconds) > 0
+        else None
+    )
+    timeout_deadline = (
+        start_time + float(timeout_seconds)
+        if not streaming_mode and timeout_seconds and timeout_seconds > 0
+        else None
+    )
+    total_deadline = (
+        start_time + max_total_budget
+        if max_total_budget is not None
+        else (start_time + float(timeout_seconds) if streaming_mode and timeout_seconds and timeout_seconds > 0 and inactivity_budget is None else None)
+    )
     next_timeout_warning = (
         start_time + max(0.1, float(timeout_warning_interval_seconds))
-        if timeout_deadline is not None and on_timeout_warning is not None
+        if (timeout_deadline is not None or total_deadline is not None or inactivity_budget is not None)
+        and on_timeout_warning is not None
         else None
     )
 
@@ -465,7 +523,168 @@ def run_process_with_cancellation(
                 _force_stop_process_tree(proc, known_descendants)
         return stdout_text or "", stderr_text or ""
 
+    def terminate_streaming_process(
+        stdout_lines: List[str],
+        stderr_tail: Optional[BoundedTextTail],
+        stdout_thread: Optional[threading.Thread],
+        stderr_thread: Optional[threading.Thread],
+    ) -> Tuple[str, str]:
+        known_descendants = _windows_descendant_pids(proc.pid)
+        finish_process_tree(proc, grace_seconds=PROCESS_TERMINATION_GRACE_SECONDS, request_stop=True)
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            close = getattr(stream, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except (OSError, ValueError):
+                    pass
+        if stdout_thread is not None:
+            stdout_thread.join(0.25)
+        if stderr_thread is not None:
+            stderr_thread.join(0.25)
+        if known_descendants:
+            _force_stop_process_tree(proc, known_descendants)
+        return "".join(stdout_lines), (stderr_tail.text() if stderr_tail is not None else "")
+
+    stdout_lines: List[str] = []
+    stdout_thread: Optional[threading.Thread] = None
+    stderr_thread: Optional[threading.Thread] = None
+    stderr_tail: Optional[BoundedTextTail] = None
+
     try:
+        if streaming_mode:
+            line_queue: queue.Queue[Optional[str]] = queue.Queue()
+            stdout_eof = False
+
+            def drain_stdout() -> None:
+                stream = proc.stdout
+                if stream is None:
+                    line_queue.put(None)
+                    return
+                try:
+                    while True:
+                        line = read_bounded_text_line(stream)
+                        if not line:
+                            break
+                        line_queue.put(line)
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    line_queue.put(None)
+
+            stdout_thread = threading.Thread(
+                target=drain_stdout,
+                name=f"{Path(str(cmd[0])).name}-stdout",
+                daemon=True,
+            )
+            stdout_thread.start()
+            if proc.stderr is not None:
+                stderr_thread, stderr_tail = start_bounded_text_stream_drain(
+                    proc.stderr,
+                    name=f"{Path(str(cmd[0])).name}-stderr",
+                )
+
+            def handle_stdout_item(item: Optional[str]) -> bool:
+                nonlocal last_activity, last_stage
+                if item is None:
+                    return True
+                last_activity = time.monotonic()
+                parsed_event = parse_helper_progress_line(item, helper=Path(str(cmd[0])).name)
+                if parsed_event is not None and parsed_event.stage:
+                    last_stage = parsed_event.stage
+                if on_stdout_line is not None:
+                    on_stdout_line(item)
+                if parsed_event is None:
+                    stdout_lines.append(item)
+                return False
+
+            while True:
+                raise_if_cancelled(stop_event)
+                if on_poll:
+                    on_poll()
+                drained = False
+                while True:
+                    try:
+                        item = line_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    drained = True
+                    if handle_stdout_item(item):
+                        stdout_eof = True
+                        break
+
+                now = time.monotonic()
+                if total_deadline is not None and now >= total_deadline:
+                    stdout, stderr = terminate_streaming_process(
+                        stdout_lines, stderr_tail, stdout_thread, stderr_thread
+                    )
+                    budget = max_total_budget if max_total_budget is not None else float(timeout_seconds or 0)
+                    raise ProcessTimeoutExpired(
+                        cmd,
+                        budget,
+                        stdout,
+                        stderr,
+                        stalled_stage=last_stage,
+                        elapsed_seconds=now - start_time,
+                        stall_kind="max_total",
+                        recoverable_stall=recoverable_stall,
+                    )
+                if inactivity_budget is not None and (now - last_activity) >= inactivity_budget:
+                    stdout, stderr = terminate_streaming_process(
+                        stdout_lines, stderr_tail, stdout_thread, stderr_thread
+                    )
+                    raise ProcessTimeoutExpired(
+                        cmd,
+                        inactivity_budget,
+                        stdout,
+                        stderr,
+                        stalled_stage=last_stage,
+                        elapsed_seconds=now - start_time,
+                        stall_kind="inactivity",
+                        recoverable_stall=recoverable_stall,
+                    )
+                if next_timeout_warning is not None and now >= next_timeout_warning:
+                    try:
+                        on_timeout_warning(max(0.0, now - start_time))
+                    except Exception:
+                        pass
+                    next_timeout_warning = now + max(0.1, float(timeout_warning_interval_seconds))
+
+                returncode = proc.poll()
+                if returncode is not None and stdout_eof:
+                    stdout_thread.join(0.5)
+                    if stderr_thread is not None:
+                        stderr_thread.join(0.5)
+                    stdout = "".join(stdout_lines)
+                    stderr = stderr_tail.text() if stderr_tail is not None else ""
+                    if returncode:
+                        try:
+                            logging.getLogger(__name__).error(
+                                "External helper exited %s: %s",
+                                returncode,
+                                Path(str(cmd[0])).name,
+                                extra={
+                                    "diagnostic_context": {
+                                        "program": str(cmd[0]),
+                                        "exit_code": returncode,
+                                        "process_pid": proc.pid,
+                                        "elapsed_seconds": round(time.monotonic() - start_time, 3),
+                                        "stderr": stderr[-4000:],
+                                    }
+                                },
+                            )
+                        except Exception:
+                            pass
+                    return returncode, stdout, stderr
+
+                if not drained:
+                    try:
+                        item = line_queue.get(timeout=0.05)
+                    except queue.Empty:
+                        continue
+                    if handle_stdout_item(item):
+                        stdout_eof = True
+
         while True:
             raise_if_cancelled(stop_event)
             if on_poll:
@@ -474,7 +693,14 @@ def run_process_with_cancellation(
             if timeout_deadline is not None:
                 if now >= timeout_deadline:
                     stdout, stderr = terminate_process()
-                    raise ProcessTimeoutExpired(cmd, float(timeout_seconds or 0), stdout, stderr)
+                    raise ProcessTimeoutExpired(
+                        cmd,
+                        float(timeout_seconds or 0),
+                        stdout,
+                        stderr,
+                        elapsed_seconds=now - start_time,
+                        recoverable_stall=recoverable_stall,
+                    )
                 if next_timeout_warning is not None and now >= next_timeout_warning:
                     try:
                         on_timeout_warning(max(0.0, now - start_time))
@@ -502,7 +728,10 @@ def run_process_with_cancellation(
                 on_cancel(proc)
             except Exception:
                 pass
-        terminate_process()
+        if streaming_mode:
+            terminate_streaming_process(stdout_lines, stderr_tail, stdout_thread, stderr_thread)
+        else:
+            terminate_process()
         raise RunCancelled("Processing stopped by user.")
 
 

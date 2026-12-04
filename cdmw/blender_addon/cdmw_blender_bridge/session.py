@@ -21,6 +21,7 @@ import bpy
 
 from . import blender_io
 from .core import checks, features, mailbox, protocol, registry
+from .i18n import tr
 
 HEARTBEAT_SECONDS = 2.0
 STATUS_SECONDS = 1.0
@@ -224,6 +225,7 @@ class BridgeSession:
         self.active_animation: dict[str, Any] = {}
         self.game_root = ""
         self.dmm_mods_root = ""
+        self.bundled_addon_version = ""
         self.live_link_available = False
         self.gui_running = True
         self.export_seq = 0
@@ -240,6 +242,7 @@ class BridgeSession:
         self.mailbox.send("hello", {
             "blender": bpy.app.version_string, "version": list(blender_io.blender_version()),
             "python": sys.version.split()[0], "background": bool(bpy.app.background), "pid": os.getpid(),
+            "addon_version": protocol.ADDON_VERSION,
             "missing_options": report["missing"], "capabilities": list(CAPABILITIES),
             "version_note": features.version_note(blender_io.blender_version(), tested),
         })
@@ -569,6 +572,7 @@ class BridgeSession:
             self.archive_entries = int(body.get("archive_entries", 0) or 0)
             self.game_root = str(body.get("game_root", "") or self.game_root)
             self.dmm_mods_root = str(body.get("dmm_mods_root", "") or self.dmm_mods_root)
+            self.bundled_addon_version = str(body.get("bundled_addon_version", "") or self.bundled_addon_version)
             self.live_link_available = bool(body.get("live_link_available", False))
             self.gui_running = bool(body.get("gui_running", True))
             self._adopt_orphaned_hub_assets()
@@ -734,7 +738,8 @@ class BridgeSession:
                         obj["cdmw_source_path"] = piece_source_path
                     if char_stem:
                         obj["cdmw_character_stem"] = char_stem
-                    # Materials live on the mesh datablock, so the swapped-in ones need the normal flip too.
+                    # Materials live on the mesh datablock, so the swapped-in ones need provenance and normal flip.
+                    blender_io.store_material_provenance(obj, rows)
                     blender_io.wire_pbr_material(obj, rows)
                 from . import textures
 
@@ -1031,6 +1036,24 @@ class BridgeSession:
             "dmm_mods_root": str(dmm_mods_root or ""),
         })
 
+    def _kitbash_info(self, parts: list, source_path: str) -> tuple[list, list[str]]:
+        extras = self._associated_extras(parts)
+        norm_target = str(source_path or "").replace("\\", "/").strip("/").casefold()
+        donors: list[str] = []
+        seen_donors: set[str] = set()
+        for obj in (*parts, *extras):
+            for slot in getattr(obj, "material_slots", ()) or ():
+                mat = getattr(slot, "material", None)
+                prov = blender_io.material_provenance_of(mat)
+                if not prov:
+                    continue
+                donor_src = str(prov.get("source_mesh_path") or "").replace("\\", "/").strip("/")
+                donor_key = donor_src.casefold()
+                if donor_key and norm_target and donor_key != norm_target and donor_key not in seen_donors:
+                    seen_donors.add(donor_key)
+                    donors.append(Path(donor_src).stem or donor_src)
+        return extras, sorted(donors)
+
     def detect_export_context(self, preferred_asset_id: str = "", *, inspect_mesh: bool = True) -> dict[str, Any]:
         """Auto-detect what artist work is selected/edited and choose the safest route."""
 
@@ -1070,6 +1093,8 @@ class BridgeSession:
             )
             asset_id = str(target_id or (parts[0].get("cdmw_asset_id") or ""))
             source_path = str(info.get("source_path") or parts[0].get("cdmw_source_path") or "")
+            extras, kitbash_donors = self._kitbash_info(parts, source_path)
+            is_kitbash = bool(extras or kitbash_donors)
             if not inspect_mesh:
                 return {
                     "kind": "mesh_edit",
@@ -1081,12 +1106,15 @@ class BridgeSession:
                     "ready": True,
                     "issues": [],
                     "session_kind": self.link_kind,
+                    "extra_count": len(extras),
+                    "kitbash_donors": kitbash_donors,
+                    "is_kitbash": is_kitbash,
                 }
             pkg_parts = [
                 p for p in (self.package.get("parts") or ())
                 if not target_id or str(p.get("asset_id") or "") == target_id
             ]
-            if self._associated_extras(parts):
+            if extras:
                 rep_summary = self.check("replacement", asset_id=target_id)
                 out = {
                     "kind": "mesh_replacement",
@@ -1102,6 +1130,9 @@ class BridgeSession:
                     "ready": not rep_summary["blocked"],
                     "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
+                    "extra_count": len(extras),
+                    "kitbash_donors": kitbash_donors,
+                    "is_kitbash": is_kitbash,
                 }
                 if not pkg_parts:
                     out["missing_package_meta"] = True
@@ -1118,6 +1149,9 @@ class BridgeSession:
                     "ready": True,
                     "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
+                    "extra_count": 0,
+                    "kitbash_donors": kitbash_donors,
+                    "is_kitbash": is_kitbash,
                 }
             if not pkg_parts:
                 rep_summary = self.check("replacement", asset_id=target_id)
@@ -1132,10 +1166,13 @@ class BridgeSession:
                     "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
                     "missing_package_meta": True,
+                    "extra_count": 0,
+                    "kitbash_donors": kitbash_donors,
+                    "is_kitbash": is_kitbash,
                 }
             rep_summary = self.check("replacement", asset_id=target_id)
             has_topo_change = any(
-                c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED"}
+                c in {"TOPOLOGY_CHANGED", "ID_MISSING", "ID_INVALID", "UV_SEAM_ADDED", "PART_MISSING"}
                 for c in edit_summary.get("blocking_codes", ())
             )
             if has_topo_change:
@@ -1153,6 +1190,9 @@ class BridgeSession:
                     "ready": not rep_summary["blocked"],
                     "issues": [f for f in rep_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                     "session_kind": self.link_kind,
+                    "extra_count": 0,
+                    "kitbash_donors": kitbash_donors,
+                    "is_kitbash": is_kitbash,
                 }
             return {
                 "kind": "mesh_edit",
@@ -1164,6 +1204,9 @@ class BridgeSession:
                 "ready": False,
                 "issues": [f for f in edit_summary.get("findings", ()) if f.get("severity") != checks.INFO],
                 "session_kind": self.link_kind,
+                "extra_count": 0,
+                "kitbash_donors": kitbash_donors,
+                "is_kitbash": is_kitbash,
             }
 
         models = blender_io.user_models(self.link_id)
@@ -1292,9 +1335,27 @@ class BridgeSession:
         if route != "animation":
             from . import textures
 
+            norm_target = str(ctx.get("source_path") or "").replace("\\", "/").strip("/").casefold()
+            has_foreign_material = False
+            for obj in (*parts, *extras):
+                if str(obj.get("cdmw_asset_id") or "") and str(obj.get("cdmw_asset_id") or "") != aid:
+                    has_foreign_material = True
+                    break
+                for slot in getattr(obj, "material_slots", ()) or ():
+                    prov = blender_io.material_provenance_of(getattr(slot, "material", None))
+                    donor_mesh = str((prov or {}).get("source_mesh_path") or "").replace("\\", "/").strip("/").casefold()
+                    if donor_mesh and norm_target and donor_mesh != norm_target:
+                        has_foreign_material = True
+                        break
+                if has_foreign_material:
+                    break
+            if has_foreign_material:
+                export_warnings.append(
+                    "Kitbashed parts from another pulled CDMW asset were exported; use Edit in CDMW -> Existing Game Materials if direct export cannot transplant donor shaders."
+                )
             if textures.has_changed_textures(parts):
                 export_warnings.append(
-                    "Modified Blender textures are not included in geometry-only direct export; use Send with Include textures to update textures."
+                    "Modified Blender textures are not included in geometry-only direct export; use Edit in CDMW with Include modified textures to update textures."
                 )
         payload_route = "auto" if ctx.get("missing_package_meta") else route
         payload = {
@@ -1320,7 +1381,7 @@ class BridgeSession:
     def send_target_choices(self) -> list[tuple[str, str, str]]:
         """Choices for which pulled scene asset to verify or send back to CDMW."""
 
-        choices = [("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")]
+        choices = [("__auto__", tr("Auto (selection)"), tr("Send the selected or edited CDMW asset"))]
         live_aids = {str(o.get("cdmw_asset_id") or "") for o in blender_io.tagged_parts(self.link_id)}
         for aid, info in self.pulled_assets.items():
             if live_aids and aid not in live_aids:
@@ -1497,10 +1558,11 @@ class BridgeSession:
             else:
                 blender_io.export_parts(mine, target)
             files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(aid)))
+        tex_warnings: list[str] = []
         if include_textures:
             from . import textures
 
-            files.extend(textures.export_role_textures(self, folder, parts))
+            files.extend(textures.export_role_textures(self, folder, parts, warnings_out=tex_warnings))
         return_source_path = ""
         if target_id:
             return_source_path = str(self.pulled_assets.get(target_id, {}).get("source_path") or "")
@@ -1518,6 +1580,8 @@ class BridgeSession:
             return_body["asset_id"] = str(target_id or assets[0])
         if return_source_path:
             return_body["source_path"] = return_source_path
+        if tex_warnings:
+            return_body["texture_warnings"] = tex_warnings
         message = self.mailbox.send("return_ready", return_body)
         self.sync = "return_waiting"
         return message

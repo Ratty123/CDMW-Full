@@ -196,6 +196,20 @@ def _snapshot(context, args):
     if chart and chart not in charts:
         _invalid("Unknown loaded chart.")
     state["charts"] = charts
+    carry_rows = []
+    if callable(getattr(w, "_carry_unit", None)):
+        try:
+            from tools.placement_studio import carry_plan
+
+            unit, _binding, _err = w._carry_unit()
+            if unit is not None:
+                carry_rows = [
+                    {"part": role, **{str(k): str(v or "") for k, v in values.items()}}
+                    for role, values in carry_plan.describe_rows(unit, w._edits)
+                ]
+        except Exception:
+            carry_rows = []
+    state["carry_rows"] = carry_rows
     # The index entries and chart bytes are immutable. Filtering and decoding happen on the worker.
     return state, (w._clip_index.entries, query, {p: w._edits.chart_bytes(p)
                         for p in ([chart] if chart else charts)}, offset, limit)

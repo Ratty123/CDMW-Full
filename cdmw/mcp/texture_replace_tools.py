@@ -12,9 +12,9 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, UNAVAILABLE, ToolError
+from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, REFUSED, UNAVAILABLE, ToolError
 from cdmw.mcp.names import EDIT, OUTPUT, READ
-from cdmw.mcp.rail_actions import PATH, ROW, ROWS, choices, choose, page, press, required, tool, ui
+from cdmw.mcp.rail_actions import PATH, ROW, ROWS, TEXT, choices, choose, page, press, required, tool, ui
 from cdmw.mcp.tools import ON_WORKER
 
 PAGE = "replace_assistant"
@@ -37,12 +37,32 @@ def _items(tab):
     return list(workspace.replacement_build_items(tab)) if workspace is not None else list(tab.items)
 
 
+def _review_items(tab) -> list[dict[str, object]]:
+    items = (
+        getattr(tab, "pending_review_items", None)
+        or getattr(getattr(tab, "review_dialog", None), "review_items", None)
+        or ()
+    )
+    return [
+        {
+            "source_path": str(getattr(item, "source_path", "") or ""),
+            "relative_path": str(getattr(item, "relative_path", "") or ""),
+            "output_dds_path": str(getattr(item, "output_dds_path", "") or ""),
+            "original_dds_path": str(getattr(item, "original_dds_path", "") or ""),
+            "build_mode": str(getattr(item, "build_mode", "") or ""),
+            "size_mode": str(getattr(item, "size_mode", "") or ""),
+        }
+        for item in items
+    ]
+
+
 def _state(tab, args=None) -> dict[str, object]:
     args = args or {}
     items = _items(tab)
     start = args.get("offset", 0)
     end = start + args.get("count", 200)
     return {"total": len(items), "items": [_row(i, item) for i, item in enumerate(items[start:end], start)],
+            "review_items": _review_items(tab),
             "busy": tab.is_busy(), "status": tab.status_label.text(),
             "match_source": tab.match_source_combo.currentData(),
             "originals_folder": tab.originals_folder_edit.text(),
@@ -87,13 +107,28 @@ def _change(call):
         if not folder.is_dir():
             raise ToolError(INVALID_ARGUMENTS, f"The folder does not exist: {folder}")
         answers = {"folder": str(folder)}
-    elif action == "choose_local":
+    archive_entry = None
+    if action == "choose_local":
         original = Path(str(required(args, "file")))
         if not original.is_file():
             raise ToolError(INVALID_ARGUMENTS, f"There is no file {original}.")
         answers = {"file": str(original)}
+    elif action == "choose_archive":
+        archive_path = str(required(args, "archive_path")).strip().replace("\\", "/").lstrip("/").casefold()
+        required(args, "row")
+        try:
+            resident = call.context.resident_index(call.cancel_event)
+        except Exception:
+            resident = None
+        if resident is not None:
+            rows = tuple(resident.by_path.get(archive_path, ()) or ())
+            if not rows:
+                raise ToolError(NOT_FOUND, f"No archive DDS matched {args['archive_path']!r}.")
+            archive_entry = rows[0]
 
     def change():
+        from cdmw.core.replace_assistant import match_replace_assistant_item_to_archive_entry
+
         tab = page(call, PAGE)
         if tab.is_busy() and action != "cancel_import":
             raise ToolError(UNAVAILABLE, "Texture Replacer is busy; read textures_replace_state until it is not.")
@@ -112,6 +147,35 @@ def _change(call):
             press(tab.originals_folder_button)
         elif action == "auto_match":
             press(tab.auto_match_button)
+        elif action == "choose_archive":
+            row_idx = int(required(args, "row"))
+            items = _items(tab)
+            if not 0 <= row_idx < len(items):
+                raise ToolError(NOT_FOUND, f"There is no queue row {row_idx}.")
+            entry = archive_entry
+            if entry is None:
+                wanted = str(args["archive_path"]).strip().replace("\\", "/").lstrip("/").casefold()
+                pool = getattr(tab, "archive_entries", None) or tab.get_archive_entries()
+                entry = next(
+                    (
+                        cand for cand in pool
+                        if str(getattr(cand, "path", "") or "").strip().replace("\\", "/").lstrip("/").casefold() == wanted
+                    ),
+                    None,
+                )
+            if entry is None:
+                raise ToolError(NOT_FOUND, f"No archive DDS matched {args['archive_path']!r}.")
+            choose(tab.match_source_combo, "archive")
+            suspended = tab.preview_refresh_suspended
+            try:
+                _select(tab, [row_idx])
+                match_replace_assistant_item_to_archive_entry(items[row_idx], entry, match_reason="manual archive original")
+                if getattr(tab, "workspace", None) is not None:
+                    tab.workspace.synchronize_replacement_matches(tab)
+                tab._refresh_queue_tree()
+                tab._update_controls()
+            finally:
+                tab.preview_refresh_suspended = suspended
         elif action in ("choose_local", "remove"):
             suspended = tab.preview_refresh_suspended
             try:
@@ -155,23 +219,111 @@ def _build(call):
     return {**outcome, **state, "folder": str(folder), "built": built}
 
 
+def _independent_package(call):
+    from cdmw.services.archive_read_service import read_archive_entry_data
+    from cdmw.services.texture_workflow_service import (
+        find_existing_texture_targets,
+        load_texture_package_update,
+        prepare_texture_package,
+        write_texture_package,
+    )
+
+    args = call.arguments
+    target_path = str(args["target_path"]).strip()
+    replacement_path = Path(str(args["replacement_path"]))
+    destination = Path(str(args["destination"]))
+    if not replacement_path.is_file():
+        raise ToolError(INVALID_ARGUMENTS, f"Replacement DDS does not exist: {replacement_path}")
+    if not destination.parent.is_dir():
+        raise ToolError(INVALID_ARGUMENTS, f"Destination parent folder does not exist: {destination.parent}")
+    game_root = str(args.get("game_root") or "").strip()
+    if not game_root:
+        try:
+            game_root = str(call.context.game_folder() or "").strip()
+        except Exception:
+            game_root = ""
+    if not game_root:
+        raise ToolError(UNAVAILABLE, "Load the game archives or pass 'game_root' first.")
+
+    def _service():
+        services = call.context.services() if callable(getattr(call.context, "services", None)) else None
+        return getattr(services, "archive_catalogue", None) if services is not None else None
+
+    service = call.context.ui_call(_service)
+    read_entry = (
+        (lambda entry: read_archive_entry_data(entry, stop_event=call.cancel_event)[0])
+        if service is not None
+        else None
+    )
+    update = None
+    if args.get("update_package"):
+        upd_path = Path(str(args["update_package"]))
+        if not upd_path.is_file():
+            raise ToolError(INVALID_ARGUMENTS, f"Update package does not exist: {upd_path}")
+        update = load_texture_package_update(upd_path, stop_event=call.cancel_event)
+
+    catalogue = find_existing_texture_targets(
+        game_root,
+        str(args.get("query") or target_path),
+        service=service,
+        read_entry=read_entry,
+        stop_event=call.cancel_event,
+    )
+    try:
+        plan = prepare_texture_package(
+            catalogue,
+            target_path,
+            replacement_path,
+            title=str(args.get("title") or "Texture replacements").strip() or "Texture replacements",
+            release=str(args.get("release") or "1").strip() or "1",
+            update=update,
+            stop_event=call.cancel_event,
+        )
+    except ValueError as exc:
+        raise ToolError(REFUSED, str(exc)) from None
+    result = write_texture_package(plan, destination, stop_event=call.cancel_event)
+    return {
+        "path": str(result.path),
+        "target_path": target_path,
+        "title": plan.title,
+        "release": plan.release,
+        "lines": list(plan.lines),
+    }
+
+
 def texture_replace_tools():
     return [
         tool("textures.replace_state", READ, "Read Textures > Replace's queue: each edited file, the original it "
-             "matched, its status, and where originals come from.", "ui:ReplaceAssistantTab.queue_tree", _read,
+             "matched, its status, review items, and where originals come from.", "ui:ReplaceAssistantTab.queue_tree", _read,
              {"offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}),
         tool("textures.replace", EDIT, "Work Textures > Replace: add_files (paths), add_folder (folder), reload, "
              "cancel_import, match_source (archive or local), originals_folder (folder of original DDS files), "
-             "auto_match, choose_local (row and the original .dds file), remove (rows) or clear.",
+             "auto_match, choose_local (row and the original .dds file), choose_archive (row and archive_path), "
+             "remove (rows) or clear.",
              "ui:ReplaceAssistantTab", _change,
              {"action": choices("add_files", "add_folder", "reload", "cancel_import", "match_source",
-                                "originals_folder", "auto_match", "choose_local", "remove", "clear"),
+                                "originals_folder", "auto_match", "choose_local", "choose_archive", "remove", "clear"),
               "paths": {"type": "array", "items": PATH, "minItems": 1, "maxItems": 512}, "folder": PATH,
-              "file": PATH, "source": choices("archive", "local"), "row": ROW, "rows": ROWS}, ("action",)),
+              "file": PATH, "archive_path": {"type": "string", "minLength": 1, "maxLength": 512},
+              "source": choices("archive", "local"), "row": ROW, "rows": ROWS}, ("action",)),
         tool("textures.replace_build", OUTPUT, "Press Build Package: write the replacement mod package for the "
              "queue into folder, an existing folder outside the game. Every row needs its original first.",
              "ui:ReplaceAssistantTab.build_package_button", _build, {"folder": PATH}, ("folder",),
              output_folders=("folder",), runs_on=ON_WORKER),
+        tool("textures.independent_package", OUTPUT,
+             "Write a single-texture .cdmw package replacing an existing registered game texture with a prepared DDS "
+             "that preserves its layout.",
+             "ui:IndependentTexturePackageDialog", _independent_package,
+             {"target_path": {"type": "string", "minLength": 1, "maxLength": 512},
+              "replacement_path": PATH,
+              "destination": PATH,
+              "game_root": PATH,
+              "query": TEXT,
+              "title": TEXT,
+              "release": TEXT,
+              "update_package": PATH},
+             ("target_path", "replacement_path", "destination"),
+             output_paths=("destination",), runs_on=ON_WORKER),
     ]
 
 

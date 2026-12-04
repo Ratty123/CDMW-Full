@@ -6006,26 +6006,146 @@ impl LabApplication {
                         choices.push(choice);
                     }
                     let material_id = egui::Id::new(("replacement_materials", token));
-                    let mut imported = ui.ctx().data_mut(|data| data.get_temp::<bool>(material_id)).unwrap_or(false);
+                    let mode_id = egui::Id::new(("replacement_material_mode", token));
+                    let default_mode = pending["materials"]["default_mode"]
+                        .as_str()
+                        .filter(|mode| matches!(*mode, "original" | "existing" | "imported"))
+                        .unwrap_or("original");
+                    let mut selected_mode = ui.ctx()
+                        .data_mut(|data| data.get_temp::<String>(mode_id))
+                        .unwrap_or_else(|| default_mode.to_owned());
                     let material_error = pending["materials"]["error"].as_str().unwrap_or("").trim().to_owned();
                     let imported_textures = pending["materials"]["textures"].as_u64().unwrap_or(0);
-                    if !material_error.is_empty() {
-                        imported = false;
+                    let can_apply_existing = pending["materials"]["can_apply_existing"].as_bool().unwrap_or(false);
+                    if !material_error.is_empty() && selected_mode == "imported" {
+                        selected_mode = if can_apply_existing && default_mode == "existing" {
+                            "existing"
+                        } else {
+                            "original"
+                        }.to_owned();
+                    }
+                    if !can_apply_existing && selected_mode == "existing" {
+                        selected_mode = "original".to_owned();
                     }
                     ui.horizontal_wrapped(|ui| {
-                        ui.radio_value(&mut imported, false, crate::localization::tr("Keep Original Materials"));
+                        ui.radio_value(&mut selected_mode, "original".to_owned(), crate::localization::tr("Keep Original Materials"));
+                        let existing_radio = ui.add_enabled(
+                            can_apply_existing,
+                            egui::RadioButton::new(selected_mode == "existing", crate::localization::tr("Existing Game Materials")),
+                        );
+                        if existing_radio.clicked() {
+                            selected_mode = "existing".to_owned();
+                        }
+                        if !can_apply_existing {
+                            existing_radio.on_disabled_hover_text(crate::localization::tr("Requires captured .pac_xml sidecar for Existing Game Materials."));
+                        }
                         let imported_radio = ui.add_enabled(
                             material_error.is_empty(),
-                            egui::RadioButton::new(imported, crate::localization::tr("Imported Materials & Textures")),
+                            egui::RadioButton::new(selected_mode == "imported", crate::localization::tr("Imported Materials & Textures")),
                         );
                         if imported_radio.clicked() {
-                            imported = true;
+                            selected_mode = "imported".to_owned();
                         }
                         if !material_error.is_empty() {
                             imported_radio.on_disabled_hover_text(&material_error);
                         }
+                        let select_existing_btn = ui.add_enabled(
+                            can_apply_existing,
+                            Button::new(crate::localization::tr("Select Existing Material...")),
+                        );
+                        if select_existing_btn.clicked() {
+                            actions.push(UiAction::CdmwCommand {
+                                command: "replacement_pick_existing_material",
+                                arguments: json!({"token": token}),
+                                label: "Select existing game material",
+                            });
+                        }
                     });
-                    ui.ctx().data_mut(|data| data.insert_temp(material_id, imported));
+                    let imported = selected_mode == "imported";
+                    let using_existing = selected_mode == "existing";
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(mode_id, selected_mode.clone());
+                        data.insert_temp(material_id, imported);
+                    });
+                    let existing_parts = pending["materials"]["existing_parts"].as_array().cloned().unwrap_or_default();
+                    let mut missing_existing_binding = false;
+                    let mut existing_slot_conflicts: Vec<String> = Vec::new();
+                    if using_existing {
+                        ui.small(crate::localization::tr("Existing Game Materials transplant native .pac_xml shaders and game texture references from CDMW-exported/pulled parts or a chosen game item."));
+                        let mut donors_by_target: std::collections::HashMap<String, std::collections::HashSet<(String, String)>> = std::collections::HashMap::new();
+                        for (idx, source) in sources.iter().enumerate() {
+                            let part_name = source["name"].as_str().unwrap_or("Part");
+                            let row = existing_parts.get(idx);
+                            let wrapper_name = row.and_then(|r| r["wrapper_name"].as_str()).unwrap_or("");
+                            let sidecar_path = row.and_then(|r| r["sidecar_path"].as_str()).unwrap_or("");
+                            let donor_label = row.and_then(|r| r["label"].as_str()).filter(|s| !s.is_empty()).unwrap_or("None selected");
+                            let dye_status = row.and_then(|r| r["dye_status"].as_str()).unwrap_or("none");
+                            let dye_msg = row.and_then(|r| r["dye_message"].as_str()).unwrap_or("");
+                            let custom_selected = row.and_then(|r| r["custom_selected"].as_bool()).unwrap_or(false);
+                            if wrapper_name.is_empty() {
+                                missing_existing_binding = true;
+                            } else if let Some(choice) = choices.get(idx).filter(|c| !c.is_empty()) {
+                                donors_by_target
+                                    .entry(choice.clone())
+                                    .or_default()
+                                    .insert((sidecar_path.to_lowercase(), wrapper_name.to_lowercase()));
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(format!("{part_name}: {donor_label}"));
+                                let badge = match dye_status {
+                                    "dyeable" => crate::localization::tr("Dyeable (Ver2)"),
+                                    "dye_limited" => crate::localization::tr("Dye limited"),
+                                    _ => crate::localization::tr("No donor"),
+                                };
+                                let badge_resp = ui.small(badge);
+                                if !dye_msg.is_empty() {
+                                    badge_resp.on_hover_text(dye_msg);
+                                }
+                                if ui.small_button(crate::localization::tr("Select Material...")).clicked() {
+                                    actions.push(UiAction::CdmwCommand {
+                                        command: "replacement_pick_existing_material",
+                                        arguments: json!({"token": token, "source_index": idx}),
+                                        label: "Select existing game material",
+                                    });
+                                }
+                                if ui.add_enabled(custom_selected, Button::new(crate::localization::tr("Reset"))).clicked() {
+                                    actions.push(UiAction::CdmwCommand {
+                                        command: "replacement_clear_existing_material",
+                                        arguments: json!({"token": token, "source_index": idx}),
+                                        label: "Reset existing game material",
+                                    });
+                                }
+                            });
+                        }
+                        for (choice_id, donors) in &donors_by_target {
+                            if donors.len() > 1 {
+                                let t_name = targets.iter()
+                                    .find(|row| row["id"].as_str() == Some(choice_id.as_str()))
+                                    .and_then(|row| row["name"].as_str())
+                                    .unwrap_or(choice_id.as_str())
+                                    .to_owned();
+                                if !existing_slot_conflicts.contains(&t_name) {
+                                    existing_slot_conflicts.push(t_name);
+                                }
+                            }
+                        }
+                        existing_slot_conflicts.sort();
+                        if !existing_slot_conflicts.is_empty() {
+                            let names = existing_slot_conflicts.join(", ");
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                crate::localization::tr(format!(
+                                    "{names} has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material."
+                                )),
+                            );
+                        }
+                        if missing_existing_binding {
+                            ui.colored_label(
+                                ui.visuals().warn_fg_color,
+                                crate::localization::tr("Choose a donor game material for each imported part before applying Existing Game Materials."),
+                            );
+                        }
+                    }
                     // Imported materials drop the target's layers. Left alone, Apply
                     // gives the import its own roughness/metallic maps or values, or
                     // else the game part's mean surface; the sliders start there.
@@ -6146,6 +6266,13 @@ impl LabApplication {
                             );
                         }
                     }
+                    let baked_preview_warning = pending["materials"]["baked_preview_warning"].as_str().unwrap_or("").trim().to_owned();
+                    if imported && !baked_preview_warning.is_empty() {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            crate::localization::tr(&baked_preview_warning),
+                        );
+                    }
                     // Keep Original Materials draws the game's textures on the
                     // imported UVs; say so before the result looks mixed up.
                     if !material_error.is_empty() {
@@ -6153,17 +6280,18 @@ impl LabApplication {
                             ui.visuals().warn_fg_color,
                             crate::localization::tr("This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again."),
                         ).on_hover_text(&material_error);
-                    } else if !imported && imported_textures > 0 {
+                    } else if !imported && !using_existing && imported_textures > 0 {
                         ui.small(crate::localization::tr("This model has its own textures. Keep Original Materials draws the game's textures on its UVs instead, which only lines up if its UVs match the original layout. Choose Imported Materials & Textures to use its own."));
-                    } else if !imported && pending.get("materials").is_some() {
+                    } else if !imported && !using_existing && pending.get("materials").is_some() {
                         ui.small(crate::localization::tr("Keep Original Materials draws the game's textures on this model's UVs. They only line up if its UVs match the original layout."));
                     }
                     let weights = Self::draw_cdmw_replacement_weights(ui, token, &pending["weights"]);
                     ui.horizontal_wrapped(|ui| {
                         let ready = choices.iter().all(|value| !value.is_empty())
+                            && (!using_existing || (!missing_existing_binding && existing_slot_conflicts.is_empty()))
                             && weights.as_ref().is_none_or(|policy| !policy.is_empty());
                         if ui.add_enabled(ready, Button::new(crate::localization::tr("Apply Replacement"))).clicked() {
-                            let mut arguments = json!({"token": token, "targets": choices, "materials": if imported { "imported" } else { "original" }});
+                            let mut arguments = json!({"token": token, "targets": choices, "materials": selected_mode});
                             if surface_ready {
                                 arguments["roughness"] = json!(surface_values[0].clamp(0.0, 100.0) / 100.0);
                                 arguments["metallic"] = json!(surface_values[1].clamp(0.0, 100.0) / 100.0);

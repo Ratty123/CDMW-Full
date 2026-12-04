@@ -84,9 +84,11 @@ class BlenderBridgeController:
         self.review: dict[str, Any] | None = None
         self.message = ""
         self.blender_version = ""
+        self.remote_addon_version = ""
         self.version_note = ""
         self.pending_cloth_drop = False
         self.handoff_seq: int | None = None
+        self.handoff_texture_warnings: tuple[str, ...] = ()
         #: Work the UI thread does after an Apply (Docked Textures, Live Edit); taken once.
         self.after_apply: dict[str, Any] | None = None
         #: skeleton -> PoseSet; None sends Rest only (no clips known).
@@ -219,11 +221,23 @@ class BlenderBridgeController:
                     fact["skinned"] = False
                     fact["palette"] = []
                     fact["weights_omitted"] = True
+            archive_source = args.get("_archive_source")
             fallback_resolver = (
-                self._archive_texture_fallback_resolver(args.get("_archive_source"), session, working, export_dir)
-                if send_opts["include_textures"] and args.get("_archive_source") is not None
+                self._archive_texture_fallback_resolver(archive_source, session, working, export_dir)
+                if send_opts["include_textures"] and archive_source is not None
                 else None
             )
+
+            def _provenance_resolver(snapshot_mesh) -> None:
+                from cdmw.services.mesh_export_materials import attach_session_game_material_provenance
+
+                attach_session_game_material_provenance(
+                    snapshot_mesh,
+                    working_path=str(getattr(working, "path", "") or ""),
+                    archive_source=archive_source,
+                    session=session,
+                )
+
             result = export_editable_mesh(
                 service,
                 session_id,
@@ -235,6 +249,7 @@ class BlenderBridgeController:
                 include_rig=send_opts["include_rig"],
                 submesh_indices=selected_indices,
                 texture_fallback_resolver=fallback_resolver,
+                provenance_resolver=_provenance_resolver,
                 verify_reparse=False,
             )
             authoring._raise_if_cancelled(stop_event)
@@ -385,54 +400,21 @@ class BlenderBridgeController:
 
     @staticmethod
     def _archive_texture_fallback_resolver(archive_source, session, working, export_dir: Path):
-        """Extract .pac_xml/.pami/stem DDS textures for any exported submesh still lacking disk maps."""
-        from types import SimpleNamespace
-        from cdmw.modding.mesh_interchange_materials import interchange_material
-        from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, is_item_set
+        """Extract Preview Core layered and `.pac_xml`/`.pami` DDS textures for exported submeshes."""
+        from cdmw.services.mesh_export_materials import resolve_session_layered_materials
 
-        asset_entries: dict[str, Any] = {}
-        context = getattr(session, "archive_refit_context", None)
-        if is_item_set(context):
-            for asset in getattr(context, "assets", ()) or ():
-                if getattr(asset, "entry", None) is not None:
-                    asset_entries[str(getattr(asset, "asset_id", ""))] = asset.entry
-        fallback_path = str(
-            getattr(getattr(context, "selected_entry", None), "path", "") or getattr(working, "path", "") or ""
-        ).replace("\\", "/").strip("/")
-
-        def _has_existing_texture(submesh) -> bool:
-            textures = interchange_material(submesh).get("textures", {})
-            for info in textures.values():
-                raw = str((info or {}).get("path", "") or "").strip()
-                if raw and Path(raw).is_file():
-                    return True
-            return False
+        working_path = str(getattr(working, "path", "") or "")
 
         def resolve(snapshot_mesh) -> None:
-            from cdmw.services.blender_bridge.bodies import ArchiveBodies
-            from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
-
-            missing = [sub for sub in getattr(snapshot_mesh, "submeshes", ()) or () if not _has_existing_texture(sub)]
-            if not missing:
-                return
-            bodies = ArchiveBodies(archive_source)
-            index = bodies.index()
-            if index is None:
-                return
-            catalog = ArchiveMeshCatalog(bodies)
-            grouped: dict[str, tuple[Any, list[Any]]] = {}
-            for sub in missing:
-                owner = str(getattr(sub, ASSET_ATTRIBUTE, "") or "")
-                entry = asset_entries.get(owner)
-                if entry is None and fallback_path:
-                    entry = bodies.entry(fallback_path.lower()) or SimpleNamespace(path=fallback_path)
-                if entry is None:
-                    continue
-                key = str(getattr(entry, "path", "") or "").replace("\\", "/").lower()
-                grouped.setdefault(key, (entry, []))[1].append(sub)
-            tex_dir = export_dir / "_archive_textures"
-            for entry, group_submeshes in grouped.values():
-                catalog._attach_pac_xml_textures(entry, SimpleNamespace(submeshes=group_submeshes), index, tex_dir)
+            resolve_session_layered_materials(
+                snapshot_mesh,
+                archive_source=archive_source,
+                session=session,
+                working_path=working_path,
+                work_dir=export_dir / "_layered_work",
+                tex_dir=export_dir / "_archive_textures",
+                include_textures=True,
+            )
 
         return resolve
 
@@ -472,8 +454,19 @@ class BlenderBridgeController:
             out = []
             for event in events:
                 if event["kind"] == "hello":
+                    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
                     self.blender_version = str(event.get("blender", ""))
-                    self.version_note = str(event.get("note", ""))
+                    note = str(event.get("note", "") or "")
+                    remote_ver = str(event.get("addon_version", "") or "")
+                    self.remote_addon_version = remote_ver
+                    if remote_ver != protocol.ADDON_VERSION:
+                        ver_warning = (
+                            f"Connected Blender add-on is outdated (v{remote_ver or '3.0.0'} vs v{protocol.ADDON_VERSION}). "
+                            "Click Install / Update Bridge in Blender and restart Blender."
+                        )
+                        note = f"{note} {ver_warning}".strip() if note else ver_warning
+                    self.version_note = note
                     self.message = f"Blender {self.blender_version} connected."
                 elif event["kind"] == "export_request":
                     out.append(self._handle_export_request_locked(self.link, event["seq"], event["body"]))
@@ -527,7 +520,14 @@ class BlenderBridgeController:
                                  archive_refit=context is not None and not is_item_set(context),
                                  textures=staged.textures, live_link=live_link_available(),
                                  verification=first_asset.verification if first_asset is not None else None,
-                                 renamed=first_asset.renamed if first_asset is not None else None)
+                                 renamed=first_asset.renamed if first_asset is not None else None,
+                                 texture_warnings=staged.texture_warnings,
+                                 baked_preview_modified_keys=staged.baked_preview_modified_keys)
+        if staged.route == "replacement" and is_item_set(context):
+            summary["warnings"].append({
+                "code": "ITEM_SET_REPLACEMENT",
+                "text": "Replacement edits apply one piece at a time; continuing opens that single piece in Mesh Editor.",
+            })
         with self._lock:
             self.staged, self.review = staged, summary
         apply_now, reasons = fast_apply_decision(enabled=self.fast_apply, route=staged.route,
@@ -582,6 +582,8 @@ class BlenderBridgeController:
             live_link=live_link_available(),
             verification=first_asset.verification if first_asset is not None else None,
             renamed=first_asset.renamed if first_asset is not None else None,
+            texture_warnings=staged.texture_warnings,
+            baked_preview_modified_keys=staged.baked_preview_modified_keys,
         )
         with self._lock:
             self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result)
@@ -636,10 +638,18 @@ class BlenderBridgeController:
                             else "Applied Blender's edit.") + (f" Parts: {', '.join(parts)}" if parts else "")
             self.staged = self.review = None
             # The UI thread puts these in the Docked Textures panel (its own Undo step).
+            modified_keys = getattr(staged, "baked_preview_modified_keys", frozenset())
             result["blender_bridge_textures"] = [
-                {"key": key, "path": str(path)} for key, path in sorted(staged.textures.items())]
+                {
+                    "key": key,
+                    "path": str(path),
+                    "baked_preview_modified": key in modified_keys,
+                }
+                for key, path in sorted(staged.textures.items())
+            ]
             result["blender_bridge_live_edit"] = bool(args.get("live_edit")) and bool((review or {}).get("live_link"))
             self.after_apply = {"textures": result["blender_bridge_textures"],
+                                "texture_warnings": list(getattr(staged, "texture_warnings", ())),
                                 "live_edit": result["blender_bridge_live_edit"]}
             result["blender_bridge"] = self.state()
             return result
@@ -709,9 +719,16 @@ class BlenderBridgeController:
             staged = self.staged
             # Blender hears "applied" only once the replacement is actually applied.
             self.handoff_seq = staged.seq
+            self.handoff_texture_warnings = tuple(getattr(staged, "texture_warnings", ()) or ())
             self.staged = self.review = None
             self.message = "Continue in Import Replacement."
             return staged
+
+    def take_handoff_warnings(self) -> tuple[str, ...]:
+        with self._lock:
+            warnings = tuple(self.handoff_texture_warnings)
+            self.handoff_texture_warnings = ()
+            return warnings
 
     def complete_replacement(self, *, applied: bool, reason: str = "") -> None:
         with self._lock:
@@ -793,6 +810,7 @@ class BlenderBridgeController:
                 "link_label": LINK_LABELS[status.state if status else "none"],
                 "sync": sync, "sync_label": SYNC_LABELS[sync],
                 "blender": self.blender_version, "version_note": self.version_note,
+                "remote_addon_version": self.remote_addon_version,
                 "message": self.message[:400], "fast_apply": self.fast_apply,
                 "return_waiting": None if waiting is None else {"seq": int(waiting["seq"]),
                                                                   "route": waiting["body"].get("route")},

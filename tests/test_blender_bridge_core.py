@@ -610,7 +610,7 @@ def test_browse_and_hub_status_messages_round_trip_and_validate():
 
 
 def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
-    assert protocol.ADDON_VERSION == "3.0.0"
+    assert protocol.ADDON_VERSION == "3.1.0"
     assert "all" in protocol.BROWSE_CATEGORIES
     assert {"game_file", "dmm_mod", "live_preview"} <= set(protocol.EXPORT_MODES)
 

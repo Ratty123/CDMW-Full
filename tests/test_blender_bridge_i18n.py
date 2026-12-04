@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from cdmw.blender_addon.cdmw_blender_bridge import i18n
+from cdmw.blender_addon.cdmw_blender_bridge.core import checks
 from cdmw.services.blender_bridge.hub import BODY_TARGETS
 from cdmw.services.blender_bridge.poses import POSE_NAMES
 
@@ -21,7 +22,8 @@ ADDON = Path(__file__).resolve().parents[1] / "cdmw" / "blender_addon" / "cdmw_b
 STRINGS = ADDON / "strings"
 CATALOGS = ("de", "es-419", "es-ES", "fr", "it", "ja", "ko", "pl", "pt-BR", "tr", "zh-Hans", "zh-Hant")
 #: Character and rig names stay as the game names them; "Rig" is the same word in several languages.
-KEPT = frozenset(BODY_TARGETS) | {"Rig: {target}"}
+KEPT = frozenset(BODY_TARGETS) | {"Rig: {target}", "Animations"}
+_CATEGORY_LABELS = ("All", "Outfits", "Weapons", "Hair", "Characters", "Animations", "Props", "NPCs")
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 
 
@@ -38,8 +40,8 @@ def _source_strings() -> set[str]:
                 and isinstance(node.args[0].value, str)
             ):
                 found.add(node.args[0].value)
-    # ui.py also reaches tr() through a variable for these two fixed lists.
-    return found | set(POSE_NAMES) | set(BODY_TARGETS)
+    # ui.py also reaches tr() through a variable for these fixed lists, and plain_explanation() translates FRIENDLY_EXPLANATIONS.
+    return found | set(POSE_NAMES) | set(BODY_TARGETS) | set(_CATEGORY_LABELS) | set(checks.FRIENDLY_EXPLANATIONS.values())
 
 
 @pytest.mark.parametrize(
@@ -83,3 +85,11 @@ def test_tr_uses_the_selected_catalog_and_falls_back_to_the_english_source(monke
     monkeypatch.setattr(i18n, "_language", lambda: "en_US")
     monkeypatch.setattr(i18n, "_catalog", None)
     assert i18n.tr("Connect") == "Connect"
+
+
+def test_plain_explanation_translates_through_callback(monkeypatch):
+    german = json.loads((STRINGS / "de.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(i18n, "_language", lambda: "de_DE")
+    monkeypatch.setattr(i18n, "_catalog", None)
+    text = checks.plain_explanation({"code": "ID_MISSING", "part": "Torso", "message": "raw"}, translate=i18n.tr)
+    assert text == f"Torso: {german[checks.FRIENDLY_EXPLANATIONS['ID_MISSING']]}"

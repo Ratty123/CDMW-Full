@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import time
 from collections.abc import Mapping
@@ -11,6 +12,14 @@ from pathlib import Path
 
 import shiboken6
 from PySide6.QtCore import QProcess, QProcessEnvironment, QThread, QTimer
+
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS,
+    format_helper_progress_message,
+    format_helper_stall_message,
+)
+from cdmw.modding.mesh_native_dispatch import last_native_mesh_core_job_stall
 
 from cdmw.services.mesh_rust_contract import (
     RUST_MESH_EDIT_BACKEND,
@@ -43,7 +52,7 @@ from cdmw.ui.mesh_editor.rust_theme_transport import protocol_line, rust_theme_d
 RUST_SAVE_STATUS_POLL_MS = 2000
 
 _RUST_PROTOCOL_QUEUE_LIMIT = 128
-_RUST_READY_TIMEOUT_MS = 30_000
+_RUST_READY_TIMEOUT_MS = 60_000
 _RUST_RENDERER_READY_TIMEOUT_MS = 60_000
 _RUST_FINISH_EXIT_TIMEOUT_MS = 3_000
 _RUST_DIAGNOSTIC_BUFFER_LIMIT = 16 * 1024
@@ -1657,7 +1666,12 @@ class MeshEditorRustProcessMixin:
             if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
                 QTimer.singleShot(0, self._start_next_rust_protocol_worker)
                 return
-        if event.get("command") in {"replacement_choose", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
+        if event.get("command") == "export_mesh":
+            from cdmw.ui.mesh_editor.blender_bridge_flow import archive_source_for
+            args = dict(event.get("arguments") or {})
+            args["_archive_source"] = archive_source_for(self)
+            event = {**event, "arguments": args}
+        if event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event
             self._archive_refit_picker_active = True
             try:
@@ -1737,6 +1751,8 @@ class MeshEditorRustProcessMixin:
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
         worker.completed.connect(self._handle_rust_protocol_completed)
+        if hasattr(worker, "progress"):
+            worker.progress.connect(self._handle_rust_protocol_progress)
         worker.error.connect(self._handle_rust_protocol_worker_error)
         worker.finished.connect(thread.quit)
         from cdmw.workers.thread_lifetime import release_worker_after_thread
@@ -1750,11 +1766,141 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_active_event = event
         self.standalone_rust_protocol_status = None
         if event.get("event") != "vertex_inspect":
+            if str(event.get("event") or "").strip().lower() in {
+                "command_request",
+                "transaction_request",
+                "finish_request",
+            }:
+                try:
+                    current_rev = int(
+                        session.shadow_service.session_view(session.shadow_session_id).revision
+                    )
+                except Exception:
+                    current_rev = int(event.get("base_revision", -1) or -1)
+                self.standalone_rust_last_retryable_event = (dict(event), current_rev)
+            self._start_rust_protocol_progress_watch(event)
             self._set_rust_status(self._rust_busy_message(event))
             hold_warmups = getattr(self, "_hold_warmups_for_editor_command", None)
             if callable(hold_warmups):
                 hold_warmups()
         thread.start()
+
+    def _set_rust_operation_recovery_buttons(
+        self, *, show_cancel: bool = False, show_retry: bool = False
+    ) -> None:
+        cancel_btn = getattr(self, "standalone_cancel_operation_button", None)
+        if cancel_btn is not None:
+            cancel_btn.setVisible(bool(show_cancel))
+        retry_btn = getattr(self, "standalone_retry_operation_button", None)
+        if retry_btn is not None:
+            retry_btn.setVisible(bool(show_retry))
+
+    def _rust_storage_context(self, event: Mapping[str, object]) -> object:
+        args = event.get("arguments")
+        target = None
+        if isinstance(args, Mapping):
+            target = (
+                args.get("source_path")
+                or args.get("_replacement_path")
+                or args.get("_export_path")
+                or args.get("target_path")
+            )
+        candidates = (
+            target,
+            getattr(self, "standalone_rust_session_root", None),
+            tempfile.gettempdir(),
+        )
+        primary_info = None
+        for candidate in candidates:
+            if not candidate:
+                continue
+            info = describe_storage_location(candidate)
+            if info is None:
+                continue
+            if primary_info is None:
+                primary_info = info
+            if getattr(info, "is_slow_or_external", False):
+                return info
+        return primary_info if primary_info is not None else describe_storage_location(None)
+
+    def _start_rust_protocol_progress_watch(self, event: Mapping[str, object]) -> None:
+        self.standalone_rust_protocol_started_at = time.perf_counter()
+        self.standalone_rust_protocol_last_progress = None
+        self.standalone_rust_protocol_storage_info = self._rust_storage_context(event)
+        self._set_rust_operation_recovery_buttons(show_cancel=False, show_retry=False)
+        timer = getattr(self, "standalone_rust_protocol_progress_timer", None)
+        if timer is not None:
+            timer.start()
+
+    def _stop_rust_protocol_progress_watch(self, *, show_retry: bool = False) -> None:
+        timer = getattr(self, "standalone_rust_protocol_progress_timer", None)
+        if timer is not None:
+            timer.stop()
+        self.standalone_rust_protocol_started_at = 0.0
+        self.standalone_rust_protocol_last_progress = None
+        self._set_rust_operation_recovery_buttons(show_cancel=False, show_retry=show_retry)
+
+    def _handle_rust_protocol_progress(
+        self, worker_request_id: int, progress_event: object
+    ) -> None:
+        if int(worker_request_id) != int(getattr(self, "standalone_rust_protocol_request_id", 0) or 0):
+            return
+        self.standalone_rust_protocol_last_progress = progress_event
+        self._update_rust_protocol_progress_notice()
+
+    def _update_rust_protocol_progress_notice(self) -> None:
+        started_at = float(getattr(self, "standalone_rust_protocol_started_at", 0.0) or 0.0)
+        if started_at <= 0.0 or getattr(self, "standalone_rust_protocol_worker", None) is None:
+            self._stop_rust_protocol_progress_watch()
+            return
+        elapsed = max(0.0, time.perf_counter() - started_at)
+        if elapsed < SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS:
+            return
+        self._set_rust_operation_recovery_buttons(show_cancel=True, show_retry=False)
+        last_progress = getattr(self, "standalone_rust_protocol_last_progress", None)
+        storage_info = getattr(self, "standalone_rust_protocol_storage_info", None)
+        message = format_helper_progress_message(
+            last_progress,
+            storage_info=storage_info,
+            elapsed_seconds=elapsed,
+        )
+        self._set_rust_status(message, show_host_error=False)
+
+    def _cancel_active_rust_protocol_operation(self) -> None:
+        worker = getattr(self, "standalone_rust_protocol_worker", None)
+        if worker is None:
+            return
+        try:
+            worker.stop()
+        except Exception:
+            pass
+        retryable = getattr(self, "standalone_rust_last_retryable_event", None) is not None
+        self._stop_rust_protocol_progress_watch(show_retry=retryable)
+        self._set_rust_status("Operation cancelled.", show_host_error=False)
+
+    def _retry_last_rust_protocol_operation(self) -> None:
+        self._set_rust_operation_recovery_buttons(show_cancel=False, show_retry=False)
+        saved = getattr(self, "standalone_rust_last_retryable_event", None)
+        session = getattr(self, "standalone_rust_authoring_session", None)
+        if (
+            saved is None
+            or session is None
+            or getattr(session, "closed", True)
+            or bool(getattr(self, "standalone_rust_closing", False))
+            or getattr(self, "standalone_rust_protocol_worker", None) is not None
+        ):
+            return
+        saved_event, saved_revision = saved
+        try:
+            current_rev = int(
+                session.shadow_service.session_view(session.shadow_session_id).revision
+            )
+        except Exception:
+            return
+        if current_rev != int(saved_revision):
+            return
+        self.standalone_rust_protocol_queue.append(dict(saved_event))
+        self._start_next_rust_protocol_worker()
 
     @staticmethod
     def _rust_busy_message(event: Mapping[str, object]) -> str:
@@ -1849,7 +1995,21 @@ class MeshEditorRustProcessMixin:
                 from cdmw.ui.mesh_editor.hair_flow import open_hair_texture_source
                 open_hair_texture_source(self, result["hair_texture_source"])
             warning = str(result.get("appearance_warning") or "") if isinstance(result, dict) else ""
-            self._publish_rust_protocol_status(warning or "Mesh Editor command completed.")
+            stall = dict(last_native_mesh_core_job_stall() or {})
+            if bool(stall.get("recoverable_stall")):
+                stall_message = format_helper_stall_message(
+                    stage=str(stall.get("stalled_stage") or ""),
+                    stall_kind=str(stall.get("stall_kind") or "inactivity"),
+                    elapsed_seconds=float(stall.get("elapsed_seconds") or 0.0),
+                    storage_info=getattr(self, "standalone_rust_protocol_storage_info", None),
+                )
+                self._stop_rust_protocol_progress_watch(
+                    show_retry=(getattr(self, "standalone_rust_last_retryable_event", None) is not None)
+                )
+                self._publish_rust_protocol_status(stall_message, error=True)
+            else:
+                self._stop_rust_protocol_progress_watch(show_retry=False)
+                self._publish_rust_protocol_status(warning or "Mesh Editor command completed.")
 
     def _handle_rust_protocol_worker_error(
         self,
@@ -1868,17 +2028,36 @@ class MeshEditorRustProcessMixin:
             if not self.standalone_rust_closing:
                 self._send_rust_error_response(request, message)
             return
-        self._send_rust_error_response(request, message, recovery=recovery)
+        is_stall = bool(isinstance(recovery, Mapping) and recovery.get("recoverable_stall"))
+        stall_message = (
+            format_helper_stall_message(
+                stage=str(recovery.get("stalled_stage") or ""),
+                stall_kind=str(recovery.get("stall_kind") or "inactivity"),
+                elapsed_seconds=float(recovery.get("elapsed_seconds") or 0.0),
+                storage_info=getattr(self, "standalone_rust_protocol_storage_info", None),
+            )
+            if is_stall
+            else ""
+        )
+        display_message = stall_message if is_stall else message
+        self._send_rust_error_response(request, display_message, recovery=recovery)
         hair_status = getattr(self, "hair_entry_status", None)
         if hair_status is not None and (request.get("command") == "hair_begin" or request.get("event") == "transaction_request"):
-            hair_status.setText(str(message))
+            hair_status.setText(str(display_message))
         if self.standalone_rust_closing and str(
             request.get("event", "") or ""
         ).strip().lower() == "finish_request":
+            self._stop_rust_protocol_progress_watch(show_retry=False)
             self._publish_rust_protocol_status(
                 "Mesh Editor Finish was cancelled before commit; authoritative geometry is unchanged."
             )
+        elif is_stall:
+            self._stop_rust_protocol_progress_watch(
+                show_retry=(getattr(self, "standalone_rust_last_retryable_event", None) is not None)
+            )
+            self._publish_rust_protocol_status(stall_message, error=True)
         else:
+            self._stop_rust_protocol_progress_watch(show_retry=False)
             self._publish_rust_protocol_status(f"Mesh Editor rejected the operation: {message}", error=True)
 
     def _publish_rust_protocol_status(self, message: str, *, error: bool = False) -> None:
@@ -1897,6 +2076,12 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_protocol_thread = None
         self.standalone_rust_protocol_worker = None
         self.standalone_rust_active_event = None
+        timer = getattr(self, "standalone_rust_protocol_progress_timer", None)
+        if timer is not None:
+            timer.stop()
+        cancel_btn = getattr(self, "standalone_cancel_operation_button", None)
+        if cancel_btn is not None:
+            cancel_btn.setVisible(False)
         release_warmups = getattr(self, "_release_warmups_after_editor_command", None)
         if callable(release_warmups):
             release_warmups()
@@ -2275,6 +2460,7 @@ class MeshEditorRustProcessMixin:
         self._drain_rust_process_output(process)
         self.standalone_rust_ready_timer.stop()
         self.standalone_rust_finish_timer.stop()
+        self._stop_rust_protocol_progress_watch(show_retry=False)
         self.standalone_rust_process = None
         unregister_owned_qprocess_for_exit(process)
         self.standalone_rust_ready = False
@@ -2634,6 +2820,7 @@ class MeshEditorRustProcessMixin:
             hair_picker.request_shutdown()
         self.standalone_rust_ready_timer.stop()
         self.standalone_rust_finish_timer.stop()
+        self._stop_rust_protocol_progress_watch(show_retry=False)
         dropped_timer = getattr(self, "_rust_dropped_files_timer", None)
         if dropped_timer is not None:
             dropped_timer.stop()

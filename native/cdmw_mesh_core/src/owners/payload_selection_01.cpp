@@ -8,6 +8,13 @@ void write_text_file(const std::string& path, const std::string& text) {
 
 void write_escaped(std::ostream& out, const std::string& text);
 void write_json_value(std::ostream& out, const JsonValue& value);
+void emit_mesh_progress(
+    bool enabled,
+    const char* stage,
+    std::size_t done = 0,
+    std::size_t total = 0,
+    const std::string& detail = ""
+);
 
 void write_binary_file(const std::string& path, const std::vector<char>& data, bool append) {
     std::ofstream output(cdmw_native_path(path), std::ios::binary | (append ? std::ios::app : std::ios::trunc));

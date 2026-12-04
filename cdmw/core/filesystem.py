@@ -8,6 +8,7 @@ import logging
 import os
 import stat
 from ctypes import wintypes
+from dataclasses import dataclass
 from pathlib import Path
 
 if os.name == "nt":
@@ -200,4 +201,137 @@ def quarantine_verified_directory(
         raise
 
 
-__all__ = ["filesystem_path", "quarantine_verified_directory"]
+_WIN32_DRIVE_REMOVABLE = 2
+_WIN32_DRIVE_FIXED = 3
+_WIN32_DRIVE_REMOTE = 4
+_WIN32_DRIVE_CDROM = 5
+_SYNCED_FOLDER_SEGMENTS = frozenset({
+    "onedrive",
+    "dropbox",
+    "google drive",
+    "googledrive",
+    "iclouddrive",
+    "icloud drive",
+})
+
+
+@dataclass(frozen=True, slots=True)
+class StorageLocationInfo:
+    """Cached storage classification used to explain slow external/network/synced I/O."""
+
+    root: str
+    drive_kind: str
+    filesystem: str
+    is_synced: bool
+    is_slow_or_external: bool
+    reason_label: str
+
+
+@functools.lru_cache(maxsize=64)
+def _inspect_windows_drive(root_key: str) -> tuple[str, str]:
+    if os.name != "nt" or not root_key:
+        return ("unknown", "")
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetDriveTypeW.argtypes = (wintypes.LPCWSTR,)
+        kernel32.GetDriveTypeW.restype = wintypes.UINT
+        kernel32.GetVolumeInformationW.argtypes = (
+            wintypes.LPCWSTR,
+            wintypes.LPWSTR,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+            ctypes.POINTER(wintypes.DWORD),
+            ctypes.POINTER(wintypes.DWORD),
+            wintypes.LPWSTR,
+            wintypes.DWORD,
+        )
+        kernel32.GetVolumeInformationW.restype = wintypes.BOOL
+        drive_type = int(kernel32.GetDriveTypeW(root_key))
+        kind_map = {
+            _WIN32_DRIVE_REMOVABLE: "removable",
+            _WIN32_DRIVE_FIXED: "fixed",
+            _WIN32_DRIVE_REMOTE: "network",
+            _WIN32_DRIVE_CDROM: "optical",
+        }
+        drive_kind = kind_map.get(drive_type, "unknown")
+        fs_buffer = ctypes.create_unicode_buffer(64)
+        ok = kernel32.GetVolumeInformationW(
+            root_key,
+            None,
+            0,
+            None,
+            None,
+            None,
+            fs_buffer,
+            len(fs_buffer),
+        )
+        filesystem = str(fs_buffer.value or "").strip() if ok else ""
+        return (drive_kind, filesystem)
+    except Exception:
+        return ("unknown", "")
+
+
+def _normalize_storage_root(path_text: str) -> str:
+    text = str(path_text or "").strip()
+    if not text:
+        return ""
+    if text.startswith("\\\\?\\UNC\\"):
+        text = "\\\\" + text[8:]
+    elif text.startswith("\\\\?\\"):
+        text = text[4:]
+    if text.startswith("\\\\"):
+        parts = [part for part in text.split("\\") if part]
+        if len(parts) >= 2:
+            return f"\\\\{parts[0]}\\{parts[1]}\\"
+        return "\\\\"
+    drive, _ = os.path.splitdrive(os.path.abspath(text))
+    if drive and len(drive) == 2 and drive[1] == ":":
+        return drive.upper() + "\\"
+    return ""
+
+
+def describe_storage_location(path: Path | str | None) -> StorageLocationInfo:
+    """Return cached drive/filesystem/sync classification for ``path``."""
+
+    raw = os.fspath(path) if path is not None else ""
+    text = str(raw or "").strip()
+    if not text:
+        return StorageLocationInfo("", "unknown", "", False, False, "")
+    root = _normalize_storage_root(text)
+    lowered_parts = {part.casefold() for part in Path(text).parts if part}
+    is_synced = bool(lowered_parts & _SYNCED_FOLDER_SEGMENTS) or any(
+        part.casefold().startswith("onedrive -") for part in Path(text).parts if part
+    )
+    if text.startswith("\\\\") and not text.startswith("\\\\?\\"):
+        drive_kind, filesystem = ("network", "")
+    elif text.startswith("\\\\?\\UNC\\"):
+        drive_kind, filesystem = ("network", "")
+    else:
+        drive_kind, filesystem = _inspect_windows_drive(root)
+    fs_upper = filesystem.upper()
+    non_ntfs = bool(fs_upper and fs_upper != "NTFS")
+    reason_label = ""
+    if drive_kind == "network":
+        reason_label = "network storage"
+    elif drive_kind in {"removable", "optical"}:
+        reason_label = "external/removable storage"
+    elif is_synced:
+        reason_label = "synced cloud folder"
+    elif non_ntfs:
+        reason_label = f"non-NTFS storage ({filesystem})"
+    return StorageLocationInfo(
+        root=root,
+        drive_kind=drive_kind,
+        filesystem=filesystem,
+        is_synced=is_synced,
+        is_slow_or_external=bool(reason_label),
+        reason_label=reason_label,
+    )
+
+
+__all__ = [
+    "StorageLocationInfo",
+    "describe_storage_location",
+    "filesystem_path",
+    "quarantine_verified_directory",
+]

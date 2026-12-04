@@ -154,6 +154,8 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
         return state
     pending = getattr(session, "pending_replacement", None)
     if pending is not None:
+        from cdmw.services.mesh_rust_replacement import existing_material_status
+
         # The mapping step, read from the prepared import itself: the panel's full state
         # parses the original model again for its material notes.
         skin = getattr(pending, "skin", None)
@@ -167,6 +169,7 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
             # The weights choices the mapping step offers a rigged model, as the helper shows them.
             "weights": skin.payload() if getattr(skin, "rigged", False) else {"rigged": False},
             "material_error": pending.material_error,
+            **existing_material_status(pending),
         }})
         return state
     from cdmw.services.mesh_rust_replacement import replacement_ui_state
@@ -228,10 +231,30 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
         return {"sent": False, "busy": True}
     fallback = str(args.get("fallback_target") or pending.target_part_ids[0])
     targets = [str(value or "") or fallback for value in (args.get("targets") or pending.suggested_targets)]
-    materials = str(args.get("materials") or "original")
-    if materials not in {"original", "imported"}:
-        raise ValueError("The materials are original or imported.")
+    materials = str(args.get("materials") or getattr(pending, "default_material_mode", "original") or "original")
+    if materials not in {"original", "existing", "imported"}:
+        raise ValueError("The materials are original, existing, or imported.")
     arguments: dict[str, object] = {"token": pending.token, "targets": targets, "materials": materials}
+    raw_part_materials = args.get("part_materials")
+    if raw_part_materials is not None:
+        if isinstance(raw_part_materials, list):
+            cleaned_list: list[str] = []
+            for item in raw_part_materials:
+                choice = str(item or "")
+                if choice not in {"original", "existing", "imported"}:
+                    raise ValueError("Each per-part material choice must be original, existing, or imported.")
+                cleaned_list.append(choice)
+            arguments["part_materials"] = cleaned_list
+        elif isinstance(raw_part_materials, dict):
+            cleaned_map: dict[str, str] = {}
+            for key, item in raw_part_materials.items():
+                choice = str(item or "")
+                if choice not in {"original", "existing", "imported"}:
+                    raise ValueError("Each per-part material choice must be original, existing, or imported.")
+                cleaned_map[str(key)] = choice
+            arguments["part_materials"] = cleaned_map
+        else:
+            raise ValueError("part_materials must be a list or mapping of original, existing, or imported.")
     skin = getattr(pending, "skin", None)
     if args.get("weights"):
         arguments["weights"] = str(args["weights"])
@@ -240,6 +263,52 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
             raise ValueError(f"Choose how to handle the imported weights. {skin.summary}")
         arguments["weights"] = skin.default_policy
     return {"sent": _send(tab, "replacement_apply", arguments), "busy": False, "targets": targets}
+
+
+def replacement_pick_existing_material(window, args: dict) -> dict[str, object]:
+    """Select an Existing Game Material for the pending replacement (globally or per source index)."""
+
+    from cdmw.ui.mesh_editor.host_archive_choice import (
+        offer_existing_material_choice,
+        stage_existing_material_choice,
+        take_existing_material_choice,
+    )
+
+    tab = _ready_editor(window)
+    pending = getattr(getattr(tab, "standalone_rust_authoring_session", None), "pending_replacement", None)
+    if pending is None:
+        raise RuntimeError("No replacement model waits in the mapping step; import one first.")
+    if _editor_busy(tab):
+        return {"sent": False, "busy": True}
+    arguments: dict[str, object] = {"token": pending.token}
+    if args.get("source_index") is not None:
+        arguments["source_index"] = int(args["source_index"])
+    if args.get("source_indices") is not None:
+        arguments["source_indices"] = [int(i) for i in args["source_indices"]]
+    staged_payload = args.get("_staged_payload")
+    if isinstance(staged_payload, dict):
+        stage_existing_material_choice(tab, staged_payload)
+    else:
+        offer_existing_material_choice(tab, str(args.get("path") or ""), str(args.get("wrapper_name") or ""))
+    sent = _send(tab, "replacement_pick_existing_material", arguments)
+    if not sent:
+        take_existing_material_choice(tab)
+    return {"sent": sent, "busy": False}
+
+
+def replacement_clear_existing_material(window, args: dict) -> dict[str, object]:
+    """Clear custom Existing Game Material donor selection(s) on the pending replacement."""
+
+    tab = _ready_editor(window)
+    pending = getattr(getattr(tab, "standalone_rust_authoring_session", None), "pending_replacement", None)
+    if pending is None:
+        raise RuntimeError("No replacement model waits in the mapping step; import one first.")
+    if _editor_busy(tab):
+        return {"sent": False, "busy": True}
+    arguments: dict[str, object] = {"token": pending.token}
+    if args.get("source_index") is not None:
+        arguments["source_index"] = int(args["source_index"])
+    return {"sent": _send(tab, "replacement_clear_existing_material", arguments), "busy": False}
 
 
 def replacement_cancel(window, _args: dict) -> dict[str, object]:

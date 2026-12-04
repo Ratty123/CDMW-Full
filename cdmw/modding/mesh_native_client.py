@@ -9,7 +9,7 @@ import queue
 import subprocess
 import threading
 import time
-from typing import Mapping
+from typing import Callable, Mapping
 
 if os.name == "nt":
     import msvcrt
@@ -22,6 +22,11 @@ from cdmw.core.common import (
     raise_if_cancelled,
     read_bounded_text_line,
     start_bounded_text_stream_drain,
+)
+from cdmw.core.helper_progress import (
+    HelperProgressEvent,
+    emit_helper_progress,
+    parse_helper_progress_line,
 )
 from cdmw.models import RunCancelled
 
@@ -66,6 +71,7 @@ def _windows_stdout_pipe() -> tuple[int, int]:
 #: Replies still owed by jobs that timed out or were cancelled. Past this many the
 #: service is taken to be stuck, not slow, and ended.
 _MAX_LATE_REPLIES = 3
+NATIVE_MESH_CORE_STARTUP_TIMEOUT_SECONDS = 90.0
 
 
 class NativeMeshCoreServiceClient:
@@ -172,7 +178,8 @@ class NativeMeshCoreServiceClient:
         return self._stderr_tail.text()
 
     def _read_stdout_line_locked(self, timeout_seconds: float, *, stop_event: threading.Event | None = None,
-                                 keep_alive: bool = False) -> str:
+                                 keep_alive: bool = False,
+                                 raise_timeout_error: bool = False) -> str:
         process = self._process
         if process is None:
             raise RuntimeError("native mesh-core service is not running")
@@ -183,6 +190,7 @@ class NativeMeshCoreServiceClient:
                 timeout_seconds,
                 stop_event=stop_event,
                 keep_alive=keep_alive,
+                raise_timeout_error=raise_timeout_error,
             )
         deadline = time.monotonic() + max(0.1, float(timeout_seconds))
         while True:
@@ -196,6 +204,8 @@ class NativeMeshCoreServiceClient:
             if remaining <= 0.0:
                 if not keep_alive:
                     self._kill_locked()
+                if raise_timeout_error:
+                    raise TimeoutError(f"{self.binary.name} timed out after {float(timeout_seconds):.0f}s")
                 raise ProcessTimeoutExpired([str(self.binary), "--service"], float(timeout_seconds))
             try:
                 item = self._stdout_lines.get(timeout=min(0.02, remaining))
@@ -219,6 +229,7 @@ class NativeMeshCoreServiceClient:
         *,
         stop_event: threading.Event | None = None,
         keep_alive: bool = False,
+        raise_timeout_error: bool = False,
     ) -> str:
         deadline = time.monotonic() + max(0.1, float(timeout_seconds))
         try:
@@ -255,6 +266,8 @@ class NativeMeshCoreServiceClient:
             if remaining <= 0.0:
                 if not keep_alive:
                     self._kill_locked()
+                if raise_timeout_error:
+                    raise TimeoutError(f"{self.binary.name} timed out after {float(timeout_seconds):.0f}s")
                 raise ProcessTimeoutExpired([str(self.binary), "--service"], float(timeout_seconds))
             available = ctypes.c_uint32(0)
             if not peek_named_pipe(
@@ -288,23 +301,123 @@ class NativeMeshCoreServiceClient:
             if time.monotonic() >= spin_deadline:
                 time.sleep(min(0.001, remaining))
 
-    def _read_reply_locked(self, timeout_seconds: float, *, stop_event: threading.Event | None,
-                           session_id: str = "") -> str:
-        deadline = time.monotonic() + max(0.1, float(timeout_seconds))
+    def _read_reply_locked(
+        self,
+        timeout_seconds: float,
+        *,
+        stop_event: threading.Event | None,
+        session_id: str = "",
+        inactivity_timeout_seconds: float | None = None,
+        max_total_timeout_seconds: float | None = None,
+        on_progress: Callable[[HelperProgressEvent], None] | None = None,
+    ) -> str:
+        started = time.monotonic()
+        inactivity_budget = (
+            max(0.5, float(inactivity_timeout_seconds))
+            if inactivity_timeout_seconds is not None and float(inactivity_timeout_seconds) > 0
+            else None
+        )
+        max_total_budget = (
+            max(0.5, float(max_total_timeout_seconds))
+            if max_total_timeout_seconds is not None and float(max_total_timeout_seconds) > 0
+            else None
+        )
+        total_deadline = (
+            started + max_total_budget
+            if max_total_budget is not None
+            else (None if inactivity_budget is not None else started + max(0.1, float(timeout_seconds)))
+        )
+        last_stage = ""
         while True:
+            now = time.monotonic()
+            if total_deadline is not None:
+                remaining_total = total_deadline - now
+                if remaining_total <= 0.0:
+                    self._give_up_on_job_locked(session_id)
+                    budget = max_total_budget if max_total_budget is not None else float(timeout_seconds)
+                    raise ProcessTimeoutExpired(
+                        [str(self.binary), "--service"],
+                        budget,
+                        stalled_stage=last_stage,
+                        elapsed_seconds=max(0.0, now - started),
+                        stall_kind="max_total" if inactivity_budget is not None else "timeout",
+                        recoverable_stall=inactivity_budget is not None,
+                    )
+            else:
+                remaining_total = None
+            if inactivity_budget is not None:
+                step_budget = (
+                    min(inactivity_budget, remaining_total)
+                    if remaining_total is not None
+                    else inactivity_budget
+                )
+            else:
+                step_budget = max(0.1, float(remaining_total or timeout_seconds))
             try:
-                line = self._read_stdout_line_locked(max(0.1, deadline - time.monotonic()),
-                                                     stop_event=stop_event, keep_alive=True)
-            except (ProcessTimeoutExpired, RunCancelled):
+                line = self._read_stdout_line_locked(
+                    max(0.1, step_budget),
+                    stop_event=stop_event,
+                    keep_alive=True,
+                    raise_timeout_error=(inactivity_budget is not None),
+                )
+            except (TimeoutError, ProcessTimeoutExpired) as exc:
+                self._give_up_on_job_locked(session_id)
+                if inactivity_budget is not None:
+                    elapsed_now = max(0.0, time.monotonic() - started)
+                    stall_kind = (
+                        "max_total"
+                        if max_total_budget is not None and elapsed_now >= max_total_budget - 0.05
+                        else "inactivity"
+                    )
+                    budget = max_total_budget if stall_kind == "max_total" and max_total_budget is not None else inactivity_budget
+                    raise ProcessTimeoutExpired(
+                        [str(self.binary), "--service"],
+                        budget,
+                        stderr=self.stderr_tail,
+                        stalled_stage=last_stage,
+                        elapsed_seconds=elapsed_now,
+                        stall_kind=stall_kind,
+                        recoverable_stall=True,
+                    ) from exc
+                if isinstance(exc, TimeoutError):
+                    raise ProcessTimeoutExpired(
+                        [str(self.binary), "--service"],
+                        float(timeout_seconds),
+                        stderr=self.stderr_tail,
+                    ) from exc
+                raise
+            except RunCancelled:
                 self._give_up_on_job_locked(session_id)
                 raise
+            progress_event = parse_helper_progress_line(line, helper=self.binary.name)
+            if progress_event is not None:
+                if self._late_replies <= 0:
+                    last_stage = progress_event.stage or last_stage
+                    elapsed_event = HelperProgressEvent(
+                        stage=progress_event.stage,
+                        done=progress_event.done,
+                        total=progress_event.total,
+                        detail=progress_event.detail,
+                        elapsed_seconds=max(0.0, time.monotonic() - started),
+                        helper=progress_event.helper,
+                    )
+                    if on_progress is not None:
+                        on_progress(elapsed_event)
+                    emit_helper_progress(elapsed_event)
+                continue
             if self._late_replies:
                 self._late_replies -= 1  # a job given up on, or its session's close
                 continue
             return line
 
-    def _take_late_replies_locked(self, timeout_seconds: float, *,
-                                  stop_event: threading.Event | None) -> None:
+    def _take_late_replies_locked(
+        self,
+        timeout_seconds: float,
+        *,
+        stop_event: threading.Event | None,
+        inactivity_timeout_seconds: float | None = None,
+        max_total_timeout_seconds: float | None = None,
+    ) -> None:
         """Read the replies owed by given-up jobs before the next request is written.
 
         The service writes each reply whole before it reads its next request, and on
@@ -317,10 +430,76 @@ class NativeMeshCoreServiceClient:
         here leaves the service and its owed replies as they were.
         """
 
-        deadline = time.monotonic() + max(0.1, float(timeout_seconds))
+        started = time.monotonic()
+        inactivity_budget = (
+            max(0.5, float(inactivity_timeout_seconds))
+            if inactivity_timeout_seconds is not None and float(inactivity_timeout_seconds) > 0
+            else None
+        )
+        max_total_budget = (
+            max(0.5, float(max_total_timeout_seconds))
+            if max_total_timeout_seconds is not None and float(max_total_timeout_seconds) > 0
+            else None
+        )
+        total_deadline = (
+            started + max_total_budget
+            if max_total_budget is not None
+            else (None if inactivity_budget is not None else started + max(0.1, float(timeout_seconds)))
+        )
         while self._late_replies > 0 and self._process is not None:
-            self._read_stdout_line_locked(max(0.1, deadline - time.monotonic()),
-                                          stop_event=stop_event, keep_alive=True)
+            now = time.monotonic()
+            remaining_total = (total_deadline - now) if total_deadline is not None else None
+            if remaining_total is not None and remaining_total <= 0.0:
+                if inactivity_budget is not None:
+                    budget = max_total_budget if max_total_budget is not None else float(timeout_seconds)
+                    raise ProcessTimeoutExpired(
+                        [str(self.binary), "--service"],
+                        budget,
+                        stderr=self.stderr_tail,
+                        stalled_stage="starting",
+                        elapsed_seconds=max(0.0, now - started),
+                        stall_kind="max_total",
+                        recoverable_stall=True,
+                    )
+                raise ProcessTimeoutExpired([str(self.binary), "--service"], float(timeout_seconds))
+            if inactivity_budget is not None:
+                step_budget = (
+                    min(inactivity_budget, remaining_total)
+                    if remaining_total is not None
+                    else inactivity_budget
+                )
+            else:
+                step_budget = max(0.1, float(remaining_total or timeout_seconds))
+            try:
+                line = self._read_stdout_line_locked(
+                    max(0.1, step_budget),
+                    stop_event=stop_event,
+                    keep_alive=True,
+                    raise_timeout_error=(inactivity_budget is not None),
+                )
+            except TimeoutError as exc:
+                elapsed_now = max(0.0, time.monotonic() - started)
+                stall_kind = (
+                    "max_total"
+                    if max_total_budget is not None and elapsed_now >= max_total_budget - 0.05
+                    else "inactivity"
+                )
+                budget = (
+                    max_total_budget
+                    if stall_kind == "max_total" and max_total_budget is not None
+                    else (inactivity_budget or float(timeout_seconds))
+                )
+                raise ProcessTimeoutExpired(
+                    [str(self.binary), "--service"],
+                    budget,
+                    stderr=self.stderr_tail,
+                    stalled_stage="starting",
+                    elapsed_seconds=elapsed_now,
+                    stall_kind=stall_kind,
+                    recoverable_stall=True,
+                ) from exc
+            if parse_helper_progress_line(line, helper=self.binary.name) is not None:
+                continue
             self._late_replies -= 1
 
     def _give_up_on_job_locked(self, session_id: str) -> None:
@@ -372,7 +551,12 @@ class NativeMeshCoreServiceClient:
         )
         self._stdout_thread.start()
 
-    def _start_locked(self, *, stop_event: threading.Event | None = None) -> None:
+    def _start_locked(
+        self,
+        *,
+        stop_event: threading.Event | None = None,
+        recoverable_stall: bool = False,
+    ) -> None:
         process = self._process
         if process is not None and process.poll() is None:
             return
@@ -418,7 +602,23 @@ class NativeMeshCoreServiceClient:
                 stderr,
                 name="cdmw-mesh-core-stderr",
             )
-        ready_line = self._read_stdout_line_locked(5.0, stop_event=stop_event)
+        started = time.monotonic()
+        try:
+            ready_line = self._read_stdout_line_locked(
+                NATIVE_MESH_CORE_STARTUP_TIMEOUT_SECONDS,
+                stop_event=stop_event,
+                raise_timeout_error=recoverable_stall,
+            )
+        except TimeoutError as exc:
+            raise ProcessTimeoutExpired(
+                [str(self.binary), "--service"],
+                NATIVE_MESH_CORE_STARTUP_TIMEOUT_SECONDS,
+                stderr=self.stderr_tail,
+                stalled_stage="starting",
+                elapsed_seconds=max(0.0, time.monotonic() - started),
+                stall_kind="inactivity",
+                recoverable_stall=True,
+            ) from exc
         try:
             ready = json.loads(ready_line)
         except json.JSONDecodeError as exc:
@@ -437,10 +637,22 @@ class NativeMeshCoreServiceClient:
         timeout_seconds: float,
         stop_event: threading.Event | None = None,
         session_id: str = "",
+        inactivity_timeout_seconds: float | None = None,
+        max_total_timeout_seconds: float | None = None,
+        on_progress: Callable[[HelperProgressEvent], None] | None = None,
     ) -> None:
         with self._lock:
-            self._start_locked(stop_event=stop_event)
-            self._take_late_replies_locked(timeout_seconds, stop_event=stop_event)
+            if inactivity_timeout_seconds is not None:
+                self._start_locked(stop_event=stop_event, recoverable_stall=True)
+                self._take_late_replies_locked(
+                    timeout_seconds,
+                    stop_event=stop_event,
+                    inactivity_timeout_seconds=inactivity_timeout_seconds,
+                    max_total_timeout_seconds=max_total_timeout_seconds,
+                )
+            else:
+                self._start_locked(stop_event=stop_event)
+                self._take_late_replies_locked(timeout_seconds, stop_event=stop_event)
             process = self._process
             if process is None or process.stdin is None:
                 raise RuntimeError("native mesh-core service stdin is unavailable")
@@ -454,7 +666,14 @@ class NativeMeshCoreServiceClient:
             except OSError as exc:
                 self._kill_locked()
                 raise RuntimeError(f"native mesh-core service write failed: {exc}") from exc
-            response_line = self._read_reply_locked(timeout_seconds, stop_event=stop_event, session_id=session_id)
+            response_line = self._read_reply_locked(
+                timeout_seconds,
+                stop_event=stop_event,
+                session_id=session_id,
+                inactivity_timeout_seconds=inactivity_timeout_seconds,
+                max_total_timeout_seconds=max_total_timeout_seconds,
+                on_progress=on_progress,
+            )
             try:
                 response = json.loads(response_line)
             except json.JSONDecodeError as exc:
@@ -472,10 +691,22 @@ class NativeMeshCoreServiceClient:
         *,
         timeout_seconds: float,
         stop_event: threading.Event | None = None,
+        inactivity_timeout_seconds: float | None = None,
+        max_total_timeout_seconds: float | None = None,
+        on_progress: Callable[[HelperProgressEvent], None] | None = None,
     ) -> dict[str, object]:
         with self._lock:
-            self._start_locked(stop_event=stop_event)
-            self._take_late_replies_locked(timeout_seconds, stop_event=stop_event)
+            if inactivity_timeout_seconds is not None:
+                self._start_locked(stop_event=stop_event, recoverable_stall=True)
+                self._take_late_replies_locked(
+                    timeout_seconds,
+                    stop_event=stop_event,
+                    inactivity_timeout_seconds=inactivity_timeout_seconds,
+                    max_total_timeout_seconds=max_total_timeout_seconds,
+                )
+            else:
+                self._start_locked(stop_event=stop_event)
+                self._take_late_replies_locked(timeout_seconds, stop_event=stop_event)
             process = self._process
             if process is None or process.stdin is None:
                 raise RuntimeError("native mesh-core service stdin is unavailable")
@@ -491,7 +722,14 @@ class NativeMeshCoreServiceClient:
                 self._kill_locked()
                 raise RuntimeError(f"native mesh-core service write failed: {exc}") from exc
             session_id = str(dict(payload).get("session_id") or "") if command == "mesh-editor-session-json" else ""
-            response_line = self._read_reply_locked(timeout_seconds, stop_event=stop_event, session_id=session_id)
+            response_line = self._read_reply_locked(
+                timeout_seconds,
+                stop_event=stop_event,
+                session_id=session_id,
+                inactivity_timeout_seconds=inactivity_timeout_seconds,
+                max_total_timeout_seconds=max_total_timeout_seconds,
+                on_progress=on_progress,
+            )
             try:
                 response = json.loads(response_line)
             except json.JSONDecodeError as exc:

@@ -18,10 +18,21 @@ from .core import checks
 FIXERS = (
     "limit_weights", "assign_nearest_weight", "remap_unknown_bones", "smooth_seam_normals", "delete_loose_vertices",
     "apply_transforms", "reset_shape_keys", "remove_topology_modifiers", "apply_deforming_modifiers",
-    "sanitize_non_finite",
+    "sanitize_non_finite", "detach_duplicate_tags",
 )
 #: Fixers that delete something and need the user's explicit confirmation first.
 CONFIRM_FIXERS = frozenset({"delete_loose_vertices", "remove_topology_modifiers"})
+_IDENTITY_TAG_KEYS = (
+    "cdmw_link_id",
+    "cdmw_generation",
+    "cdmw_asset_id",
+    "cdmw_part_index",
+    "cdmw_role",
+    "cdmw_node_name",
+    "cdmw_mesh_name",
+    "cdmw_piece",
+    "cdmw_matrix",
+)
 
 
 def _row(obj, package: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -128,24 +139,48 @@ def assign_nearest_weight(obj, package, *, sibling_objects: Iterable = ()) -> in
     return changed
 
 
-def remap_unknown_bones(obj, package) -> int:
+def _package_palette(obj, package: Mapping[str, Any]) -> list[str]:
     row = _row(obj, package)
-    palette = list(row.get("palette") or [])
-    armature = obj.find_armature()
-    if not palette or armature is None:
+    palette = [str(b) for b in (row.get("palette") or ()) if str(b)]
+    if palette:
+        return palette
+    return list(
+        dict.fromkeys(
+            str(b)
+            for part_row in package.get("parts", ())
+            for b in (part_row.get("palette") or ())
+            if str(b)
+        )
+    )
+
+
+def remap_unknown_bones(obj, package, *, sibling_objects: Iterable = ()) -> int:
+    palette = _package_palette(obj, package)
+    armature = obj.find_armature() if hasattr(obj, "find_armature") else None
+    if armature is None:
+        armature = next(
+            (s.find_armature() for s in sibling_objects if hasattr(s, "find_armature") and s.find_armature() is not None),
+            None,
+        )
+    if not palette:
         return 0
-    parents = {bone.name: (bone.parent.name if bone.parent else None) for bone in armature.data.bones}
+    parents = {bone.name: (bone.parent.name if bone.parent else None) for bone in armature.data.bones} if armature else {}
     groups = _deform_groups(obj)
+    palette_set = set(palette)
     changed = 0
     for vertex in obj.data.vertices:
         rows = _vertex_weights(obj, vertex, groups)
-        if all(name in palette for name, _w in rows):
+        if not rows or all(name in palette_set for name, _w in rows):
             continue
         merged: dict[str, float] = {}
         for name, weight in rows:
-            target = name if name in palette else checks.remap_to_palette(name, parents, palette)
-            if target is not None:
-                merged[target] = merged.get(target, 0.0) + weight
+            if name in palette_set:
+                target = name
+            else:
+                target = checks.remap_to_palette(name, parents, palette) if parents else None
+                if target is None:
+                    target = palette[0]
+            merged[target] = merged.get(target, 0.0) + weight
         _set_vertex_weights(obj, vertex.index, sorted(merged.items()), groups)
         changed += 1
     return changed
@@ -195,17 +230,25 @@ def delete_loose_vertices(obj, package) -> int:
 
 
 def apply_transforms(obj, package) -> int:
-    """Bake the transform the artist added into the mesh; keep the node transform CDMW sent."""
+    """Bake unapplied transforms into the mesh; keep any sent `cdmw_matrix` baseline."""
 
     baseline = list(obj.get("cdmw_matrix", []))
-    if len(baseline) != 16:
+    if len(baseline) == 16:
+        sent = Matrix([baseline[i * 4:(i + 1) * 4] for i in range(4)])
+        delta = sent.inverted() @ obj.matrix_world
+        if all(abs(delta[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
+            return 0
+        obj.data.transform(delta)
+        obj.matrix_world = sent
+        obj.data.update()
+        return 1
+    local_mtx = getattr(obj, "matrix_local", None)
+    if local_mtx is None:
         return 0
-    sent = Matrix([baseline[i * 4:(i + 1) * 4] for i in range(4)])
-    delta = sent.inverted() @ obj.matrix_world
-    if all(abs(delta[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
+    if all(abs(local_mtx[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
         return 0
-    obj.data.transform(delta)
-    obj.matrix_world = sent
+    obj.data.transform(local_mtx.copy())
+    obj.matrix_local = Matrix.Identity(4)
     obj.data.update()
     return 1
 
@@ -255,6 +298,55 @@ def sanitize_non_finite(obj, package) -> int:
     return changed
 
 
+def detach_duplicate_tags(objects: Iterable, package: Mapping[str, Any]) -> dict[str, int]:
+    """Detach duplicate `cdmw_part_index` identity tags (from Shift+D) while keeping materials & provenance."""
+
+    known_keys = {
+        (str(row.get("asset_id") or ""), int(row.get("part_index", -1)))
+        for row in package.get("parts", ())
+    }
+    groups: dict[tuple[str, str, int], list[Any]] = {}
+    for obj in objects:
+        if "cdmw_part_index" not in obj.keys():
+            continue
+        key = (
+            str(obj.get("cdmw_link_id") or ""),
+            str(obj.get("cdmw_asset_id") or ""),
+            int(obj.get("cdmw_part_index", -1)),
+        )
+        groups.setdefault(key, []).append(obj)
+
+    changed: dict[str, int] = {}
+    for (_lid, aid, pidx), group in groups.items():
+        if known_keys and (aid, pidx) not in known_keys:
+            to_strip = list(group)
+        elif len(group) > 1:
+            keeper = next(
+                (
+                    o for o in group
+                    if str(o.get("cdmw_node_name") or "") and str(o.name) == str(o.get("cdmw_node_name"))
+                ),
+                None,
+            )
+            if keeper is None:
+                keeper = next(
+                    (o for o in group if not (len(str(o.name)) > 4 and str(o.name)[-4] == "." and str(o.name)[-3:].isdigit())),
+                    group[0],
+                )
+            to_strip = [o for o in group if o is not keeper]
+        else:
+            continue
+        for obj in to_strip:
+            removed = 0
+            for tag_key in _IDENTITY_TAG_KEYS:
+                if tag_key in obj.keys():
+                    del obj[tag_key]
+                    removed += 1
+            if removed:
+                changed[obj.name] = changed.get(obj.name, 0) + 1
+    return changed
+
+
 def run_fixer(fixer: str, objects: Iterable, package: Mapping[str, Any], *, confirmed: bool = False) -> dict[str, Any]:
     if fixer not in FIXERS:
         raise ValueError(f"Unknown Auto-Fixer {fixer!r}")
@@ -263,8 +355,11 @@ def run_fixer(fixer: str, objects: Iterable, package: Mapping[str, Any], *, conf
     if bpy.context.mode != "OBJECT" and bpy.ops.object.mode_set.poll():
         bpy.ops.object.mode_set(mode="OBJECT")
     targets = list(objects)
+    if fixer == "detach_duplicate_tags":
+        changed = detach_duplicate_tags(targets, package)
+        return {"fixer": fixer, "changed": changed, "total": sum(changed.values())}
     function = globals()[fixer]
-    if fixer == "assign_nearest_weight":
+    if fixer in {"assign_nearest_weight", "remap_unknown_bones"}:
         changed = {obj.name: function(obj, package, sibling_objects=targets) for obj in targets}
     else:
         changed = {obj.name: function(obj, package) for obj in targets}

@@ -20,6 +20,7 @@ std::string mesh_snapshot_restore_report(
     const JsonValue& submeshes,
     const std::string& snapshot_id
 ) {
+    const bool emit_progress = bool_or(root.get("emit_progress"), false);
     std::ostringstream out;
     out << "{\"status\":\"ok\",\"backend\":\"cdmw_mesh_core_0.1\",\"operation\":\"restore_snapshot\"";
     if (!snapshot_id.empty()) {
@@ -29,7 +30,9 @@ std::string mesh_snapshot_restore_report(
     out << ",\"submeshes\":[";
     bool wrote = false;
     MeshSnapshotReportCounts counts;
-    for (const JsonValue& item : submeshes.array_value) {
+    for (std::size_t item_idx = 0; item_idx < submeshes.array_value.size(); ++item_idx) {
+        emit_mesh_progress(emit_progress, "restoring_parts", item_idx + 1, submeshes.array_value.size());
+        const JsonValue& item = submeshes.array_value[item_idx];
         if (item.type != JsonValue::Type::Object) {
             continue;
         }
@@ -178,7 +181,11 @@ bool mesh_snapshot_write_export_item(
     const JsonValue& item,
     const std::string& snapshot_id,
     bool export_snapshot,
-    MeshSnapshotReportCounts& counts
+    MeshSnapshotReportCounts& counts,
+    bool emit_progress = false,
+    const char* progress_stage = "snapshotting_parts",
+    std::size_t progress_done = 0,
+    std::size_t progress_total = 0
 ) {
     if (item.type != JsonValue::Type::Object) {
         return false;
@@ -200,6 +207,7 @@ bool mesh_snapshot_write_export_item(
     }
     write_vec3_binary_file(vertices_path, session->vertices);
     write_faces_binary_file(faces_path, session->faces);
+    emit_mesh_progress(emit_progress, progress_stage, progress_done, progress_total);
     ++counts.submeshes;
     counts.vertices += static_cast<int>(session->vertices.size());
     counts.faces += static_cast<int>(session->faces.size());
@@ -213,7 +221,9 @@ bool mesh_snapshot_write_export_item(
     write_int_binary_descriptor(out, faces_path, session->faces.size(), 3);
     mesh_snapshot_write_source_faces(out, item, *session);
     mesh_snapshot_write_vertex_channels(out, item, *session);
+    emit_mesh_progress(emit_progress, progress_stage, progress_done, progress_total);
     mesh_snapshot_write_bones(out, item, *session);
+    emit_mesh_progress(emit_progress, progress_stage, progress_done, progress_total);
     mesh_snapshot_write_source_vertex_maps(out, item, *session);
     out << "}";
     return true;
@@ -222,7 +232,8 @@ bool mesh_snapshot_write_export_item(
 std::string mesh_snapshot_export_report(
     const JsonValue& submeshes,
     const std::string& snapshot_id,
-    bool export_snapshot
+    bool export_snapshot,
+    bool emit_progress = false
 ) {
     std::ostringstream out;
     out << "{\"status\":\"ok\",\"backend\":\"cdmw_mesh_core_0.1\",\"operation\":";
@@ -234,9 +245,22 @@ std::string mesh_snapshot_export_report(
     out << ",\"submeshes\":[";
     bool wrote = false;
     MeshSnapshotReportCounts counts;
-    for (const JsonValue& item : submeshes.array_value) {
+    const char* progress_stage = export_snapshot ? "exporting_snapshot" : "snapshotting_parts";
+    for (std::size_t item_idx = 0; item_idx < submeshes.array_value.size(); ++item_idx) {
+        emit_mesh_progress(emit_progress, progress_stage, item_idx + 1, submeshes.array_value.size());
+        const JsonValue& item = submeshes.array_value[item_idx];
         std::ostringstream item_out;
-        if (!mesh_snapshot_write_export_item(item_out, item, snapshot_id, export_snapshot, counts)) {
+        if (!mesh_snapshot_write_export_item(
+                item_out,
+                item,
+                snapshot_id,
+                export_snapshot,
+                counts,
+                emit_progress,
+                progress_stage,
+                item_idx + 1,
+                submeshes.array_value.size()
+            )) {
             continue;
         }
         if (wrote) {
@@ -271,5 +295,6 @@ std::string snapshot_submeshes_report_json(const JsonValue& root) {
     if (operation == "restore_snapshot") {
         return mesh_snapshot_restore_report(root, *submeshes, snapshot_id);
     }
-    return mesh_snapshot_export_report(*submeshes, snapshot_id, operation == "export_snapshot");
+    const bool emit_progress = bool_or(root.get("emit_progress"), false);
+    return mesh_snapshot_export_report(*submeshes, snapshot_id, operation == "export_snapshot", emit_progress);
 }

@@ -219,3 +219,62 @@ def test_closing_drafts_and_mods_stops_a_running_project_job(app, tmp_path):
     page.shutdown()
     assert page.project_workspace.jobs.wait(0.1)
     page.deleteLater()
+
+
+def test_priority_winner_ui_chooses_and_clears_winner(app, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    from cdmw.services.cdmwproj_service import adopt_folder, create_project
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    proj_dir = tmp_path / "proj"
+    proj_dir.mkdir()
+    mod_a = tmp_path / "mod_a"
+    mod_b = tmp_path / "mod_b"
+    (mod_a / "files" / "x").mkdir(parents=True)
+    (mod_b / "files" / "x").mkdir(parents=True)
+    (mod_a / "files" / "x" / "mesh.pac").write_bytes(b"A")
+    (mod_b / "files" / "x" / "mesh.pac").write_bytes(b"B")
+
+    proj = create_project(proj_dir, "TestProj", draft_root=tmp_path / "drafts")
+    proj, _ = adopt_folder(proj_dir, proj, "loose_files", "Mod Alpha", mod_a)
+    proj, _ = adopt_folder(proj_dir, proj, "loose_files", "Mod Beta", mod_b)
+    comp_a, comp_b = proj.components[0], proj.components[1]
+
+    panel = ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts")
+    try:
+        panel.open_project(proj_dir)
+        assert pump(app, lambda: panel.project is not None)
+        # Check Build detects the non-mergeable collision on x/mesh.pac
+        panel.check_button.click()
+        assert pump(app, lambda: panel.priority_table.rowCount() == 1 and "blocked" in panel.priority_table.item(0, 1).text().lower())
+        assert panel.priority_table.item(0, 0).text() == "x/mesh.pac"
+        assert not panel.clear_winner_button.isEnabled()
+
+        panel.priority_table.selectRow(0)
+        app.processEvents()
+        assert panel.choose_winner_button.isEnabled()
+        assert not panel.clear_winner_button.isEnabled()
+
+        monkeypatch.setattr(
+            QInputDialog,
+            "getItem",
+            lambda _parent, _title, _label, items, *_a: (next(i for i in items if comp_b.id in i), True),
+        )
+        panel.choose_winner_button.click()
+        assert pump(app, lambda: panel.project.priority_winners.get("x/mesh.pac") == comp_b.id)
+        assert panel.priority_table.item(0, 2).text() == comp_b.title
+
+        # Re-check build: now unblocked and shows Priority winner status
+        panel.check_button.click()
+        assert pump(app, lambda: "Ready:" in panel.status.text())
+
+        # Clear winner removes override
+        panel.priority_table.selectRow(0)
+        app.processEvents()
+        assert panel.clear_winner_button.isEnabled()
+        panel.clear_winner_button.click()
+        assert pump(app, lambda: "x/mesh.pac" not in panel.project.priority_winners)
+    finally:
+        panel.request_shutdown()
+        panel.deleteLater()

@@ -843,7 +843,9 @@ static void process_material_sidecar(MaterialBindingBuildState& state, const Arc
     }
     const MaterialPhaseTimer texture_timer(state.package.material_texture_ms);
     int considered = 0;
-    for (const SidecarTextureRef& ref : parsed->refs) {
+    for (size_t ref_idx = 0; ref_idx < parsed->refs.size(); ++ref_idx) {
+        emit_preview_progress("decoding_textures", ref_idx + 1, parsed->refs.size());
+        const SidecarTextureRef& ref = parsed->refs[ref_idx];
         if (process_sidecar_texture_ref(state, sidecar, *parsed, ref, wrapper_order_authoritative,
             scoped_count, component_key, component_scope.id, model_family_key)) ++considered;
     }
@@ -902,7 +904,10 @@ static std::vector<TextureBinding> build_material_bindings(
             + "; texture_params=" + std::to_string(graph->technique_index.texture_parameters));
     }
     MaterialBindingBuildState state{job, index, meshes, package, graph->technique_index};
-    for (const ArchiveEntryRef& sidecar : sidecars) process_material_sidecar(state, sidecar);
+    for (size_t sidecar_idx = 0; sidecar_idx < sidecars.size(); ++sidecar_idx) {
+        emit_preview_progress("resolving_materials", sidecar_idx + 1, sidecars.size());
+        process_material_sidecar(state, sidecars[sidecar_idx]);
+    }
     {
         const MaterialPhaseTimer timer(package.material_finish_ms);
         finish_material_bindings(state, sidecars.size());

@@ -26,6 +26,45 @@ std::string json_escape(const std::string& value) {
     return out;
 }
 
+inline bool& preview_progress_enabled() {
+    static bool enabled = false;
+    return enabled;
+}
+
+struct PreviewProgressScope {
+    bool previous = false;
+    explicit PreviewProgressScope(bool enabled) : previous(preview_progress_enabled()) {
+        preview_progress_enabled() = enabled;
+    }
+    ~PreviewProgressScope() {
+        preview_progress_enabled() = previous;
+    }
+};
+
+inline void emit_preview_progress(
+    const char* stage,
+    std::size_t done = 0,
+    std::size_t total = 0,
+    const std::string& detail = ""
+) {
+    if (!preview_progress_enabled() || stage == nullptr || *stage == '\0') return;
+    static std::string last_stage;
+    static auto last_emitted = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    const bool stage_changed = (last_stage != stage);
+    const bool is_edge = (done <= 1) || (total > 0 && done >= total);
+    if (!stage_changed && !is_edge && last_emitted.time_since_epoch().count() != 0) {
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_emitted).count();
+        if (elapsed_ms < 150) return;
+    }
+    last_stage = stage;
+    last_emitted = now;
+    std::cout << "{\"event\":\"progress\",\"stage\":\"" << json_escape(stage)
+              << "\",\"done\":" << done
+              << ",\"total\":" << total
+              << ",\"detail\":\"" << json_escape(detail) << "\"}" << std::endl;
+}
+
 std::string read_text(const fs::path& path) {
     std::ifstream in(native_file_path(path), std::ios::binary);
     if (!in) {
@@ -491,6 +530,7 @@ struct EntryJob {
     bool invert_pan_y = false;
     std::string visible_texture_mode = "mesh_base_first";
     std::string render_diagnostic_mode = "lit";
+    bool emit_progress = false;
 };
 
 static std::string native_lighting_preset_for_job(const EntryJob& job, bool has_metal_preview_response) {

@@ -293,20 +293,14 @@ class Indexed3840TableTests(unittest.TestCase):
 @pytest.mark.real_game
 class VanillaStringInfoTests(unittest.TestCase):
     def test_every_shipped_row_is_keyed_by_its_own_hash(self) -> None:
+        from tools import new_item_corpus
         from tools.placement_studio import corpus
-        from cdmw.core.archive_extraction import read_archive_entry_data
 
-        if not corpus.game_root().is_dir():
+        root = corpus.game_root()
+        if not root.is_dir():
             self.skipTest("needs the installed game")
-        found = {}
-        for _package, entry in corpus._iter_archive_entries(corpus.game_root()):
-            path = corpus.normalize_game_path(entry.path)
-            if path in ("gamedata/binary__/client/bin/stringinfo.pabgb", "gamedata/binary__/client/bin/stringinfo.pabgh"):
-                found[path.rsplit(".", 1)[-1]] = entry
-        if len(found) != 2:
-            self.skipTest("stringinfo.pabgb/.pabgh not found in the archives")
-        payload = read_archive_entry_data(found["pabgb"])[0]
-        header = read_archive_entry_data(found["pabgh"])[0]
+        pair = new_item_corpus.read_table("stringinfo", root)
+        payload, header = pair.payload, pair.header
         rows = parse_stringinfo(payload, header, name="stringinfo")
         self.assertGreater(len(rows), 30_000)
         self.assertEqual(stringinfo_index(rows)[0xA12E1FCD], "cd_phm_01_sword_0109_r")

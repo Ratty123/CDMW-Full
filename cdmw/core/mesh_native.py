@@ -847,7 +847,7 @@ def _write_pamlod_full_rebuild_table(mesh: ParsedMesh, original_data: bytes, tem
     return {"pamlod_full_rebuild_tsv_path": str(table_path)}
 
 
-def build_mesh_native(mesh: ParsedMesh, original_data: bytes, *, timeout_seconds: float = 30.0) -> Optional[bytes]:
+def build_mesh_native(mesh: ParsedMesh, original_data: bytes, *, timeout_seconds: float = 90.0) -> Optional[bytes]:
     binary = find_native_preview_core_binary()
     if binary is None:
         return None
@@ -858,7 +858,7 @@ def build_mesh_native(mesh: ParsedMesh, original_data: bytes, *, timeout_seconds
 
         if mesh_native_parity_manifest_path() is None:
             return None
-        audit = audit_mesh_native(original_data, str(getattr(mesh, "path", "") or ""), timeout_seconds=min(timeout_seconds, 10.0))
+        audit = audit_mesh_native(original_data, str(getattr(mesh, "path", "") or ""), timeout_seconds=min(timeout_seconds, 30.0))
         if audit.get("status") != "ok":
             return None
         layout = str(audit.get("layout") or audit.get("parser") or "")

@@ -309,6 +309,7 @@ static NativePackage try_generate_native_package(const EntryJob& job, const std:
     NativePackage package;
     NativeMeshParseResult parsed;
     const auto pamt_index_started = std::chrono::steady_clock::now();
+    emit_preview_progress("indexing_archives");
     std::optional<PamtIndex> bounded_index;
     const PamtIndex* index = nullptr;
     if (job.archive_dependency_entries_complete) {
@@ -324,6 +325,7 @@ static NativePackage try_generate_native_package(const EntryJob& job, const std:
     package.pamt_index_cache_hit = index->persistent_cache_hit;
     package.pamt_index_cache_path = path_utf8(index->persistent_cache_path);
     const auto mesh_parse_started = std::chrono::steady_clock::now();
+    emit_preview_progress("parsing_model");
     if (job.extension == ".pac") {
         parsed.meshes = parse_pac_submeshes(data);
         parsed.parser = "native_pac_par_sections";
@@ -366,6 +368,7 @@ static NativePackage try_generate_native_package(const EntryJob& job, const std:
     const auto material_binding_started = std::chrono::steady_clock::now();
     std::vector<TextureBinding> bindings;
     if (job.use_textures) {
+        emit_preview_progress("resolving_materials");
         bindings = build_material_bindings(job, *index, parsed.meshes, package);
         const auto mesh_reference_started = std::chrono::steady_clock::now();
         append_mesh_reference_bindings(job, *index, parsed.meshes, bindings, package);
@@ -387,6 +390,7 @@ static NativePackage try_generate_native_package(const EntryJob& job, const std:
     package.material_binding_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - material_binding_started).count();
     const auto package_write_started = std::chrono::steady_clock::now();
+    emit_preview_progress("writing_package");
     NativePackage written = write_d3d11_package(job, parsed.meshes, bindings, package, *index);
     written.package_write_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - package_write_started).count();
@@ -454,6 +458,7 @@ std::string preview_report_for_job(const fs::path& job_path) {
     const auto started = std::chrono::steady_clock::now();
     reset_preview_dependency_report();
     EntryJob job = parse_job(job_path);
+    const PreviewProgressScope progress_scope(job.emit_progress);
     std::string status = "unsupported", fallback_reason, message, format_fourcc, file_failure;
     std::uint64_t bytes_read = 0;
     const int compression_type = static_cast<int>(job.flags & 0x0F);
@@ -463,6 +468,7 @@ std::string preview_report_for_job(const fs::path& job_path) {
     try {
         fs::create_directories(native_file_path(job.output_root));
         fs::create_directories(native_file_path(job.cache_root));
+        emit_preview_progress("reading_model");
         auto data = read_entry_decoded_bytes(job);
         bytes_read = static_cast<std::uint64_t>(data.size());
         format_fourcc = fourcc_from_bytes(data);

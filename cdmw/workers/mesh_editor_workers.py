@@ -29,6 +29,9 @@ from cdmw.domain.packages.export_policy import (
 )
 from cdmw.domain.mesh import MeshEditCommand
 from cdmw.domain.archives.mutation import ArchiveAddRequest, ArchivePatchRequest
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import format_helper_stall_message
+from cdmw.modding.mesh_native_dispatch import last_native_mesh_core_job_stall
 from cdmw.models import ModPackageInfo, RunCancelled
 from cdmw.modding.mesh_parser import ParsedMesh, parse_mesh
 from cdmw.modding.mesh_exporter import export_obj
@@ -976,7 +979,38 @@ class MeshDirectOutputWorker(QObject):
             if self.stop_event.is_set():
                 self.cancelled.emit(self.request_id, "Mesh output cancelled.")
             else:
-                self.error.emit(self.request_id, f"{type(exc).__name__}: {exc}")
+                stall_source = (
+                    {
+                        "recoverable_stall": True,
+                        "stalled_stage": getattr(exc, "stalled_stage", ""),
+                        "stall_kind": getattr(exc, "stall_kind", "inactivity"),
+                        "elapsed_seconds": getattr(exc, "elapsed_seconds", 0.0),
+                    }
+                    if bool(getattr(exc, "recoverable_stall", False))
+                    else dict(last_native_mesh_core_job_stall() or {})
+                )
+                if bool(stall_source.get("recoverable_stall")):
+                    storage_info = None
+                    for candidate in (self.output_path, tempfile.gettempdir()):
+                        if not candidate:
+                            continue
+                        info = describe_storage_location(candidate)
+                        if storage_info is None:
+                            storage_info = info
+                        if info is not None and getattr(info, "is_slow_or_external", False):
+                            storage_info = info
+                            break
+                    self.error.emit(
+                        self.request_id,
+                        format_helper_stall_message(
+                            stage=str(stall_source.get("stalled_stage") or ""),
+                            stall_kind=str(stall_source.get("stall_kind") or "inactivity"),
+                            elapsed_seconds=float(stall_source.get("elapsed_seconds") or 0.0),
+                            storage_info=storage_info,
+                        ),
+                    )
+                else:
+                    self.error.emit(self.request_id, f"{type(exc).__name__}: {exc}")
         finally:
             if replacement_baselines is not None:
                 replacement_baselines.cleanup()

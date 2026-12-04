@@ -21,6 +21,11 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 from uuid import uuid4
 
 from cdmw.core.common import ProcessTimeoutExpired
+from cdmw.core.helper_progress import (
+    HelperProgressEvent,
+    emit_helper_progress,
+    parse_helper_progress_line,
+)
 from cdmw.core.streaming_json import read_json, write_json
 from cdmw.modding.mesh_deformer import MeshFaceDeleteResult, MeshPartSplitResult
 from cdmw.modding.mesh_native_attr_tokens import restore_native_report, tokenize_native_payload
@@ -53,10 +58,20 @@ run_process_with_cancellation = _proxy("run_process_with_cancellation")
 shutdown_native_mesh_core_service = _proxy("shutdown_native_mesh_core_service")
 
 
-def _native_job_kwargs(*, stop_event: threading.Event | None, timeout_seconds: float) -> dict[str, object]:
+def _native_job_kwargs(
+    *,
+    stop_event: threading.Event | None,
+    timeout_seconds: float,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+) -> dict[str, object]:
     kwargs: dict[str, object] = {"timeout_seconds": timeout_seconds}
     if stop_event is not None:
         kwargs["stop_event"] = stop_event
+    if inactivity_timeout_seconds is not None:
+        kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+    if max_total_timeout_seconds is not None:
+        kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
     return kwargs
 
 def _run_native_mesh_core_service_job(
@@ -66,6 +81,9 @@ def _run_native_mesh_core_service_job(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    on_progress=None,
 ) -> dict[str, object] | None:
     session_command = str(command or "").strip().lower() == "mesh-editor-session-json"
     # A Part's material presentation travels as a token (mesh_native_attr_tokens).
@@ -79,13 +97,18 @@ def _run_native_mesh_core_service_job(
             payload,
             stop_event=stop_event,
             timeout_seconds=timeout_seconds,
+            inactivity_timeout_seconds=inactivity_timeout_seconds,
+            max_total_timeout_seconds=max_total_timeout_seconds,
+            on_progress=on_progress,
         )
-    def note_failure(reason: str, *, exc_info: bool = False) -> None:
+    def note_failure(reason: str, *, exc_info: bool = False, warning_only: bool = False) -> None:
         _note_native_job_failure(command, reason, binary=binary, payload=payload,
-                                 timeout_seconds=timeout_seconds, exc_info=exc_info)
+                                 timeout_seconds=timeout_seconds, exc_info=exc_info,
+                                 warning_only=warning_only)
 
     if session_command:
         _LAST_NATIVE_JOB_REJECTION[0] = ""
+    _clear_last_native_job_stall()
     job_root = Path(tempfile.mkdtemp(prefix="cdmw_mesh_core_service_"))
     job_path = job_root / "job.json"
     report_path = job_root / "report.json"
@@ -101,6 +124,12 @@ def _run_native_mesh_core_service_job(
             service_kwargs["stop_event"] = stop_event
         if session_command and payload.get("session_id"):
             service_kwargs["session_id"] = str(payload.get("session_id"))
+        if inactivity_timeout_seconds is not None:
+            service_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+        if max_total_timeout_seconds is not None:
+            service_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+        if on_progress is not None:
+            service_kwargs["on_progress"] = on_progress
         _get_native_mesh_core_service(binary).run_job(
             command,
             job_path,
@@ -134,7 +163,11 @@ def _run_native_mesh_core_service_job(
     except ProcessTimeoutExpired as exc:
         # The service skips this job's reply and closes its session; the other
         # sessions in it stay open (section 8.9).
-        note_failure(f"resident {type(exc).__name__}: {exc}")
+        _record_last_native_job_stall(exc)
+        note_failure(
+            f"resident {type(exc).__name__}: {exc}",
+            warning_only=bool(getattr(exc, "recoverable_stall", False)),
+        )
         return None
     except Exception as exc:
         note_failure(f"resident {type(exc).__name__}: {exc}", exc_info=True)
@@ -150,19 +183,33 @@ def _run_native_mesh_core_service_inline_job(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    on_progress=None,
 ) -> dict[str, object] | None:
     _LAST_NATIVE_JOB_REJECTION[0] = ""
+    _clear_last_native_job_stall()
     payload = tokenize_native_payload(payload)  # idempotent: a token stays a token
-    def note_failure(reason: str, *, exc_info: bool = False) -> None:
+    def note_failure(reason: str, *, exc_info: bool = False, warning_only: bool = False) -> None:
         _note_native_job_failure(command, reason, binary=binary, payload=payload,
-                                 timeout_seconds=timeout_seconds, exc_info=exc_info)
+                                 timeout_seconds=timeout_seconds, exc_info=exc_info,
+                                 warning_only=warning_only)
 
     try:
+        inline_kwargs: dict[str, object] = {
+            "timeout_seconds": max(0.5, float(timeout_seconds)),
+            "stop_event": stop_event,
+        }
+        if inactivity_timeout_seconds is not None:
+            inline_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+        if max_total_timeout_seconds is not None:
+            inline_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+        if on_progress is not None:
+            inline_kwargs["on_progress"] = on_progress
         response = _get_native_mesh_core_service(binary).run_inline_job(
             command,
             payload,
-            timeout_seconds=max(0.5, float(timeout_seconds)),
-            stop_event=stop_event,
+            **inline_kwargs,
         )
         report = response.get("inline_report")
         if not isinstance(report, dict):
@@ -199,7 +246,11 @@ def _run_native_mesh_core_service_inline_job(
     except RunCancelled:
         raise
     except ProcessTimeoutExpired as exc:
-        note_failure(f"inline {type(exc).__name__}: {exc}")  # only its own session ends
+        _record_last_native_job_stall(exc)
+        note_failure(
+            f"inline {type(exc).__name__}: {exc}",
+            warning_only=bool(getattr(exc, "recoverable_stall", False)),
+        )  # only its own session ends
         return None
     except Exception as exc:
         note_failure(f"inline {type(exc).__name__}: {exc}", exc_info=True)
@@ -229,6 +280,29 @@ def last_native_mesh_core_job_error() -> str:
 # before its first mutation. Kept apart from _LAST_NATIVE_JOB_ERROR so callers
 # can tell "the native core said no, and why" from "the native core is gone".
 _LAST_NATIVE_JOB_REJECTION: list[str] = [""]
+_LAST_NATIVE_JOB_STALL: list[dict[str, object]] = [{}]
+
+
+def _clear_last_native_job_stall() -> None:
+    _LAST_NATIVE_JOB_STALL[0] = {}
+
+
+def _record_last_native_job_stall(exc: ProcessTimeoutExpired) -> None:
+    if not bool(getattr(exc, "recoverable_stall", False)):
+        _LAST_NATIVE_JOB_STALL[0] = {}
+        return
+    _LAST_NATIVE_JOB_STALL[0] = {
+        "recoverable_stall": True,
+        "stalled_stage": str(getattr(exc, "stalled_stage", "") or ""),
+        "elapsed_seconds": float(getattr(exc, "elapsed_seconds", 0.0) or 0.0),
+        "stall_kind": str(getattr(exc, "stall_kind", "inactivity") or "inactivity"),
+    }
+
+
+def last_native_mesh_core_job_stall() -> dict[str, object]:
+    """Structured stall metadata from the latest recoverable timeout, or ``{}``."""
+
+    return dict(_LAST_NATIVE_JOB_STALL[0])
 
 
 def last_native_mesh_core_job_rejection() -> str:
@@ -240,7 +314,7 @@ def last_native_mesh_core_job_rejection() -> str:
 def _note_native_job_failure(
     command: str, reason: str, *, binary: Path | None = None,
     payload: Mapping[str, object] | None = None, timeout_seconds: float | None = None,
-    stderr: str = "", exc_info: bool = False,
+    stderr: str = "", exc_info: bool = False, warning_only: bool = False,
 ) -> None:
     # A session job's own command (morph_state, apply, open) says which of
     # them failed; the diagnostic context alone does not reach the event log.
@@ -263,8 +337,20 @@ def _note_native_job_failure(
     if stderr:
         context["stderr"] = str(stderr)[-4000:]
     try:
-        logging.getLogger(__name__).error("Native helper failed: %s", _LAST_NATIVE_JOB_ERROR[0],
-                                         extra={"diagnostic_context": context}, exc_info=exc_info)
+        logger = logging.getLogger(__name__)
+        if warning_only:
+            logger.warning(
+                "Native helper stalled: %s",
+                _LAST_NATIVE_JOB_ERROR[0],
+                extra={"diagnostic_context": context},
+            )
+        else:
+            logger.error(
+                "Native helper failed: %s",
+                _LAST_NATIVE_JOB_ERROR[0],
+                extra={"diagnostic_context": context},
+                exc_info=exc_info,
+            )
     except Exception:
         pass
 
@@ -276,15 +362,51 @@ def _run_native_mesh_core_job(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    on_progress=None,
 ) -> dict[str, object] | None:
-    def note_failure(reason: str, *, stderr: str = "", exc_info: bool = False) -> None:
-        _note_native_job_failure(command, reason, binary=binary, payload=payload,
-                                 timeout_seconds=timeout_seconds, stderr=stderr, exc_info=exc_info)
+    def note_failure(
+        reason: str,
+        *,
+        stderr: str = "",
+        exc_info: bool = False,
+        warning_only: bool = False,
+    ) -> None:
+        _note_native_job_failure(
+            command,
+            reason,
+            binary=binary,
+            payload=payload,
+            timeout_seconds=timeout_seconds,
+            stderr=stderr,
+            exc_info=exc_info,
+            warning_only=warning_only,
+        )
 
+    _clear_last_native_job_stall()
     payload = tokenize_native_payload(payload)
     job_root = Path(tempfile.mkdtemp(prefix="cdmw_mesh_core_"))
     job_path = job_root / "job.json"
     report_path = job_root / "report.json"
+    started = time.monotonic()
+
+    def handle_stdout_progress_line(line: str) -> None:
+        event = parse_helper_progress_line(line, helper=binary.name)
+        if event is None:
+            return
+        elapsed_event = HelperProgressEvent(
+            stage=event.stage,
+            done=event.done,
+            total=event.total,
+            detail=event.detail,
+            elapsed_seconds=max(0.0, time.monotonic() - started),
+            helper=event.helper,
+        )
+        if on_progress is not None:
+            on_progress(elapsed_event)
+        emit_helper_progress(elapsed_event)
+
     try:
         job_path.write_text(
             json.dumps(dict(payload), separators=(",", ":"), allow_nan=False, ensure_ascii=False),
@@ -293,11 +415,28 @@ def _run_native_mesh_core_job(
         returncode = 0
         _stderr = ""
         use_service = _native_mesh_core_service_enabled(stop_event=stop_event)
+        one_shot_kwargs: dict[str, object] = {
+            "stop_event": stop_event,
+            "timeout_seconds": max(0.5, float(timeout_seconds)),
+        }
+        if inactivity_timeout_seconds is not None:
+            one_shot_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+            one_shot_kwargs["recoverable_stall"] = True
+        if max_total_timeout_seconds is not None:
+            one_shot_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+        if inactivity_timeout_seconds is not None or on_progress is not None:
+            one_shot_kwargs["on_stdout_line"] = handle_stdout_progress_line
         if use_service:
             try:
                 service_kwargs: dict[str, object] = {"timeout_seconds": max(0.5, float(timeout_seconds))}
                 if stop_event is not None:
                     service_kwargs["stop_event"] = stop_event
+                if inactivity_timeout_seconds is not None:
+                    service_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+                if max_total_timeout_seconds is not None:
+                    service_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+                if on_progress is not None:
+                    service_kwargs["on_progress"] = on_progress
                 _get_native_mesh_core_service(binary).run_job(
                     command,
                     job_path,
@@ -312,14 +451,12 @@ def _run_native_mesh_core_job(
                 shutdown_native_mesh_core_service()
                 returncode, _stdout, _stderr = run_process_with_cancellation(
                     [str(binary), command, str(job_path), str(report_path)],
-                    stop_event=stop_event,
-                    timeout_seconds=max(0.5, float(timeout_seconds)),
+                    **one_shot_kwargs,
                 )
         else:
             returncode, _stdout, _stderr = run_process_with_cancellation(
                 [str(binary), command, str(job_path), str(report_path)],
-                stop_event=stop_event,
-                timeout_seconds=max(0.5, float(timeout_seconds)),
+                **one_shot_kwargs,
             )
         if returncode != 0:
             note_failure(f"native process exited {returncode}", stderr=_stderr)
@@ -350,6 +487,13 @@ def _run_native_mesh_core_job(
         return report
     except RunCancelled:
         raise
+    except ProcessTimeoutExpired as exc:
+        _record_last_native_job_stall(exc)
+        note_failure(
+            f"{type(exc).__name__}: {exc}",
+            warning_only=bool(getattr(exc, "recoverable_stall", False)),
+        )
+        return None
     except Exception as exc:
         note_failure(f"{type(exc).__name__}: {exc}", exc_info=True)
         return None

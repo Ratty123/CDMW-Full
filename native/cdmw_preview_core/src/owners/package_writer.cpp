@@ -25,6 +25,7 @@ static NativePackage write_d3d11_package(
         std::move(package),
         index);
     for (size_t batch_index = 0; batch_index < submeshes.size(); ++batch_index) {
+        emit_preview_progress("writing_package", batch_index + 1, submeshes.size());
         emit_package_batch(state, batch_index);
     }
     return finish_package_write(std::move(state));

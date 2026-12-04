@@ -181,13 +181,20 @@ class VanillaPapptTests(unittest.TestCase):
 
         if not corpus.game_root().is_dir():
             self.skipTest("needs the installed game")
-        found = None
+        targets = {
+            "character/bin__/partprefabtable.pappt",
+            "character/bin__/partprefabtable_dlc_01.pappt",
+        }
+        entries: dict[str, object] = {}
         for _package, entry in corpus._iter_archive_entries(corpus.game_root()):
-            if corpus.normalize_game_path(entry.path) == "character/bin__/partprefabtable.pappt":
-                found = entry
-                break
-        if found is None:
-            self.skipTest("no partprefabtable.pappt in the archives")
+            normalized = corpus.normalize_game_path(entry.path)
+            if normalized in targets:
+                entries[normalized] = entry
+                if len(entries) == len(targets):
+                    break
+        found = entries.get("character/bin__/partprefabtable.pappt")
+        self.assertIsNotNone(found, "no partprefabtable.pappt in the archives")
+        assert found is not None
         data, _decompressed, _note = read_archive_entry_data(found)
         table = parse_pappt(data, name="partprefabtable.pappt")
         self.assertGreater(len(table), 10_000, "the shipped table names every part prefab")
@@ -198,7 +205,13 @@ class VanillaPapptTests(unittest.TestCase):
         sword = table.find("cd_phm_01_sword_0109_r")
         assert sword is not None
         self.assertEqual(sword.folder, "1_pc/01_phm/weapon/01_onehandweapon")
-        self.assertEqual([part.name for part in sword.parts], ["CD_MainWeapon_Sword_R"])
+        self.assertEqual([part.name for part in sword.parts], ["MainWeapon_Sword_R"])
+
+        dlc_entry = entries.get("character/bin__/partprefabtable_dlc_01.pappt")
+        self.assertIsNotNone(dlc_entry, "character/bin__/partprefabtable_dlc_01.pappt missing from the archives")
+        dlc_data, _decompressed, _note = read_archive_entry_data(dlc_entry)
+        dlc_table = parse_pappt(dlc_data, name="partprefabtable_dlc_01.pappt")
+        self.assertEqual(encode_pappt(dlc_table), dlc_data)
 
 
 if __name__ == "__main__":

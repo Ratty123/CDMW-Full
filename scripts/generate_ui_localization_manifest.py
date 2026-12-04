@@ -307,6 +307,20 @@ MANUAL_SOURCE_KEYS = frozenset(
         "A file path is too long. Use a shorter app or workspace location.",
         "A file path is invalid. Check the workspace and source locations.",
         "Select the model again to retry.",
+        # Native helper progress stages, storage hints, and recoverable stall notices (cdmw/core/helper_progress.py & filesystem.py).
+        "Starting native helper…", "Reading model data…", "Indexing archive tables…",
+        "Parsing model geometry…", "Resolving model materials…", "Decoding model textures…",
+        "Writing preview package…", "Uploading mesh parts…", "Snapshotting mesh parts…",
+        "Exporting mesh snapshot…", "Restoring mesh parts…", "Opening native mesh session…",
+        "Exporting native mesh session…", "Building replacement output…", "Working…",
+        "network storage", "external/removable storage", "synced cloud folder",
+        "non-NTFS storage ({value_0})", "cold archive scan",
+        "{value_0} ({value_1}/{value_2})", "{value_0} · {value_1}s", "{value_0} · {value_1}s · {value_2}",
+        "No progress after {value_0}s ({value_1}). Likely slowed by {value_2}. Click Retry to continue.",
+        "No progress after {value_0}s ({value_1}). Check whether storage or antivirus scanning delayed the helper, then click Retry.",
+        "Operation exceeded its time limit after {value_0}s ({value_1}). Likely slowed by {value_2}. Click Retry to continue.",
+        "Operation exceeded its time limit after {value_0}s ({value_1}). Check whether storage or antivirus scanning delayed the helper, then click Retry.",
+        "No progress while running native helper. Click Retry to continue.",
         # Archive action menus remove the file-dialog ellipsis from this label.
         "Replace Mesh from File",
         # Shared preview combo labels arrive through imported option tables.

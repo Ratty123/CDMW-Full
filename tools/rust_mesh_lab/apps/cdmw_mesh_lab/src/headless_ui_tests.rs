@@ -6278,6 +6278,123 @@ fn integrated_replacement_mapping_points_out_the_models_own_textures() -> TestRe
 }
 
 #[test]
+fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_preview() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let baked_warn = "Baked Blender preview textures cannot reproduce crimson layers or in-game dyeing. Choose Existing Game Materials to keep native shaders and dye masks.";
+    ui.application.cdmw_state["replacement"] = replacement_pending_with_materials(json!({
+        "error": "",
+        "textures": 1,
+        "default_mode": "existing",
+        "can_apply_existing": true,
+        "has_existing_provenance": true,
+        "has_foreign_provenance": true,
+        "has_baked_preview": true,
+        "baked_preview_warning": baked_warn,
+        "existing_parts": [{
+            "source_index": 0,
+            "label": "donor · CD_Donor_Vest",
+            "wrapper_name": "CD_Donor_Vest",
+            "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/donor.pac_xml",
+            "shader": "SkinnedMeshStandard_Ver2",
+            "custom_selected": true,
+            "auto_detected": false,
+            "dye_status": "dyeable",
+            "dye_message": "Layered shader carries dye mask wiring.",
+        }],
+    }));
+    ui.reveal("Apply Replacement")?;
+    assert!(ui.label_rect(baked_warn).is_none());
+    let apply_existing = ui.actions_from_click("Apply Replacement")?;
+    assert!(
+        apply_existing.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments["materials"] == "existing"
+        )),
+        "Expected Existing Game Materials default apply, got {apply_existing:?}"
+    );
+
+    assert!(
+        ui.actions_from_click("Select Existing Material...")?.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
+            if arguments["token"] == "materials" && arguments.get("source_index").is_none()
+        ))
+    );
+    assert!(
+        ui.actions_from_click("Select Material...")?.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
+            if arguments["token"] == "materials" && arguments["source_index"] == 0
+        ))
+    );
+    assert!(
+        ui.actions_from_click("Reset")?.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_clear_existing_material", arguments, .. }
+            if arguments["token"] == "materials" && arguments["source_index"] == 0
+        ))
+    );
+
+    ui.click("Imported Materials & Textures")?;
+    ui.reveal(baked_warn)?;
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_target() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let mut state = replacement_pending_with_materials(json!({
+        "error": "",
+        "textures": 0,
+        "default_mode": "existing",
+        "can_apply_existing": true,
+        "has_existing_provenance": true,
+        "has_foreign_provenance": true,
+        "existing_parts": [
+            {
+                "source_index": 0,
+                "label": "armor_a · CD_Mat_A",
+                "wrapper_name": "CD_Mat_A",
+                "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/a.pac_xml",
+                "shader": "SkinnedMeshStandard_Ver2",
+                "custom_selected": false,
+                "auto_detected": true,
+                "dye_status": "dyeable",
+                "dye_message": "Layered",
+            },
+            {
+                "source_index": 1,
+                "label": "armor_b · CD_Mat_B",
+                "wrapper_name": "CD_Mat_B",
+                "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/b.pac_xml",
+                "shader": "SkinnedMeshStandard_Ver2",
+                "custom_selected": false,
+                "auto_detected": true,
+                "dye_status": "dyeable",
+                "dye_message": "Layered",
+            },
+        ],
+    }));
+    state["parts"] = json!([
+        {"index": 0, "id": "stable:0", "name": "Body", "included": true},
+    ]);
+    state["pending"]["targets"] = json!([{"id": "stable:0", "name": "Body"}]);
+    state["pending"]["sources"] = json!([
+        {"name": "Vest", "target": "stable:0"},
+        {"name": "Pauldron", "target": "stable:0"},
+    ]);
+    ui.application.cdmw_state["replacement"] = state;
+    ui.settle_layout();
+    let conflict = "Body has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material.";
+    ui.reveal(conflict)?;
+    assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
+    Ok(())
+}
+
+#[test]
 fn integrated_replacement_mapping_warns_about_helper_material_targets() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,

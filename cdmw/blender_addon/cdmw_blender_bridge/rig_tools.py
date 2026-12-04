@@ -12,6 +12,7 @@ import bpy
 from mathutils import Vector, kdtree
 
 from .core import checks
+from .i18n import tr
 
 
 def selected_meshes(context) -> list:
@@ -184,11 +185,11 @@ def transfer_weights(
     """Transfer bone weights from `donor` onto each target mesh via DATA_TRANSFER, then limit & normalize."""
 
     if donor is None:
-        raise ValueError("No donor mesh or reference body found in the scene.")
+        raise ValueError(tr("No donor mesh or reference body found in the scene."))
     _ensure_object_mode()
     target_list = [o for o in targets if getattr(o, "type", "") == "MESH" and o is not donor]
     if not target_list:
-        raise ValueError("Select a mesh to transfer weights onto.")
+        raise ValueError(tr("Select a mesh to transfer weights onto."))
 
     for obj in target_list:
         mod = obj.modifiers.new(name="CDMW_WeightTransfer", type="DATA_TRANSFER")
@@ -226,11 +227,11 @@ def auto_bind_to_rig(
     """Parent target meshes cleanly to `armature`, attach Armature modifier, and transfer/clean weights."""
 
     if armature is None:
-        raise ValueError("No Crimson Desert Armature found in the scene. Pull or import a Reference Rig first.")
+        raise ValueError(tr("No Crimson Desert Armature found in the scene. Pull or import a Reference Rig first."))
     _ensure_object_mode()
     target_list = [o for o in targets if getattr(o, "type", "") == "MESH"]
     if not target_list:
-        raise ValueError("Select at least one mesh object first.")
+        raise ValueError(tr("Select at least one mesh object first."))
 
     for obj in target_list:
         world = obj.matrix_world.copy()

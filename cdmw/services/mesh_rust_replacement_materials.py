@@ -31,7 +31,7 @@ def replacement_material_key(mesh, state):
         return hashlib.sha256(repr((replacement_material_key(mesh, source), bound_part_indices(mesh, state),
                                    [(p.part_id, p.translucency, p.translucency_surface, p.emission, p.shader_controls,
                                      p.material_colours) for p in state.parts])).encode()).hexdigest()[:32]
-    has_imported = any(part.material_choice == "imported" for part in state.parts)
+    has_imported = any(part.material_choice in {"imported", "existing"} for part in state.parts)
     has_dds_companion = any(str(file.path or "").replace("\\", "/").casefold().endswith(".dds") for file in state.companion_files)
     if not has_imported and not has_dds_companion:
         return "base"
@@ -477,7 +477,112 @@ def _stage_companion_dds_materials(authoring, mesh, state, key, stop_event):
     authoring.archive_refit_material_cache[key] = payload
 
 
-def stage_replacement_materials(authoring, mesh, state, stop_event=None):
+def _stage_existing_archive_materials(
+    authoring,
+    mesh,
+    state,
+    payload: dict,
+    existing_indices: Sequence[int],
+    *,
+    archive_source=None,
+    stop_event=None,
+) -> None:
+    """Resolve and restage live textures/presentations for Existing Game Material parts."""
+
+    if not existing_indices or archive_source is None:
+        return
+    from types import SimpleNamespace
+    from cdmw.services.blender_bridge.bodies import ArchiveBodies
+    from cdmw.services.mesh_export_materials import attach_pac_xml_fallback_textures
+    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
+    from cdmw.services.mesh_rust_authoring import (
+        _mesh_lods,
+        _mesh_material_presentations,
+        _mesh_texture_payloads,
+        _RustMaterialSynthesisState,
+    )
+
+    try:
+        bodies = ArchiveBodies(archive_source)
+        if bodies.index() is None:
+            return
+    except Exception:  # noqa: BLE001
+        return
+
+    lods = _mesh_lods(mesh)
+    if not lods or not lods[0]:
+        return
+    bindings = material_binding_names(state)
+    parts_by_idx = {part.target_index: part for part in state.parts}
+    sidecar_cache: dict[str, str] = {}
+    for file in state.companion_files:
+        norm = str(file.path or "").replace("\\", "/").strip("/")
+        if norm.lower().endswith((".pac_xml", ".pami")):
+            try:
+                sidecar_cache[norm] = _sidecar_text(file.data)
+            except ValueError:
+                pass
+    target_path = str(getattr(state, "target_path", "") or "").replace("\\", "/").strip("/")
+    target_entry = bodies.entry(target_path.lower()) or SimpleNamespace(path=target_path)
+
+    with TemporaryDirectory(prefix="cdmw-existing-preview-") as tmp_dir:
+        tex_dir = Path(tmp_dir) / "tex"
+        subset = copy.copy(mesh)
+        cloned_parts: list[object] = []
+        for idx in existing_indices:
+            part = copy.copy(lods[0][idx])
+            part_state = parts_by_idx.get(idx)
+            part.material = material_binding_name(part, bindings)
+            # Clear stale original texture overrides so donor wrapper textures win.
+            part.preview_native_material_overrides = {}
+            part.preview_material_texture_inputs = ()
+            for attr in (
+                "preview_texture_path",
+                "preview_texture_dds_path",
+                "preview_base_texture_default_path",
+                "preview_normal_texture_path",
+                "preview_normal_texture_dds_path",
+                "preview_normal_texture_default_path",
+                "preview_material_texture_path",
+                "preview_material_texture_dds_path",
+                "preview_material_texture_default_path",
+                "texture",
+            ):
+                if hasattr(part, attr):
+                    setattr(part, attr, "")
+            part.texture_slots = []
+            cloned_parts.append(part)
+        subset.submeshes = cloned_parts
+        subset.lod_levels = [cloned_parts]
+        try:
+            attach_pac_xml_fallback_textures(
+                target_entry,
+                subset,
+                tex_dir,
+                bodies=bodies,
+                stop_event=stop_event,
+                sidecar_cache=sidecar_cache,
+            )
+            synthesis = _RustMaterialSynthesisState()
+            added = _mesh_texture_payloads(
+                authoring.root,
+                subset,
+                expected_root_identity=authoring.root_identity,
+                stop_event=stop_event,
+                synthesis_state=synthesis,
+            )
+            if not added:
+                return
+            added_presentations = _mesh_material_presentations(
+                subset, generated_overrides=synthesis.presentation_overrides,
+            )
+            ordered = [(0, idx) for idx in existing_indices]
+            _apply_restaged_textures_to_payload(payload, lods, ordered, added, added_presentations, set(ordered))
+        except Exception:  # noqa: BLE001 - preview fallback must not abort existing-material Apply
+            return
+
+
+def stage_replacement_materials(authoring, mesh, state, stop_event=None, *, archive_source=None):
     from cdmw.services.mesh_rust_authoring import (
         _atomic_write_payload, _mesh_texture_payloads, _mesh_lods,
         _canonical_json_bytes, _RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES,
@@ -486,7 +591,7 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None):
     key = replacement_material_key(mesh, state)
     if key not in authoring.archive_refit_material_cache and any(_has_material_edit(part) for part in state.parts):
         source = replace(state, parts=tuple(_without_material_edits(part) for part in state.parts))
-        source_key = stage_replacement_materials(authoring, mesh, source, stop_event)
+        source_key = stage_replacement_materials(authoring, mesh, source, stop_event, archive_source=archive_source)
         payload = copy.deepcopy(authoring.archive_refit_material_cache[source_key])
         indices = bound_part_indices(mesh, state)
         rules = {indices[part.part_id]: (part.translucency, part.translucency_surface, part.emission, part.shader_controls)
@@ -533,12 +638,13 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None):
         authoring.archive_refit_material_cache[key] = payload
     if key not in authoring.archive_refit_material_cache:
         indices = bound_part_indices(mesh, state)
-        selected = [indices[part.part_id] for part in state.parts if part.material_choice == "imported"]
-        if not selected:
+        selected_imported = [indices[part.part_id] for part in state.parts if part.material_choice == "imported"]
+        selected_existing = [indices[part.part_id] for part in state.parts if part.material_choice == "existing"]
+        if not selected_imported:
             _stage_companion_dds_materials(authoring, mesh, state, key, stop_event)
         else:
             incoming = copy.copy(mesh)
-            incoming.submeshes = [mesh.submeshes[index] for index in selected]
+            incoming.submeshes = [mesh.submeshes[index] for index in selected_imported]
             incoming.lod_levels = [incoming.submeshes]
             synthesis = _RustMaterialSynthesisState()
             with prepared_replacement_material_mesh(incoming, (*state.dependencies, *state.companion_files),
@@ -554,15 +660,15 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None):
             textures = []
             for texture in retained["textures"]:
                 row = copy.deepcopy(texture)
-                row["material_indices_by_lod"][0] = [index for index in row["material_indices_by_lod"][0] if index not in selected]
+                row["material_indices_by_lod"][0] = [index for index in row["material_indices_by_lod"][0] if index not in selected_imported]
                 if any(row["material_indices_by_lod"]):
                     textures.append(row)
             for texture in added:
-                texture["material_indices_by_lod"] = [[selected[index] for index in texture["material_indices_by_lod"][0]],
+                texture["material_indices_by_lod"] = [[selected_imported[index] for index in texture["material_indices_by_lod"][0]],
                                                       *([] for _ in range(len(_mesh_lods(mesh)) - 1))]
-            presentations = [row for row in retained["material_presentations"] if row["lod_index"] != 0 or row["material_index"] not in selected]
+            presentations = [row for row in retained["material_presentations"] if row["lod_index"] != 0 or row["material_index"] not in selected_imported]
             for row in added_presentations:
-                row["material_index"] = selected[row["material_index"]]
+                row["material_index"] = selected_imported[row["material_index"]]
                 presentations.append(row)
             authoring.archive_refit_material_cache[key] = {
                 "key": key, "textures": [*textures, *added],
@@ -571,9 +677,20 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None):
                 "preview_core_material_graph": copy.deepcopy(retained.get("preview_core_material_graph")),
             }
             if graph := authoring.archive_refit_material_cache[key]["preview_core_material_graph"]:
-                graph["materials"] = [row for row in graph["materials"] if row["lod_index"] != 0 or row["material_index"] not in selected]
+                graph["materials"] = [row for row in graph["materials"] if row["lod_index"] != 0 or row["material_index"] not in selected_imported]
             # The imported parts left the graph and brought their own textures: the
             # editor refuses a graph whose totals no longer match (or that is empty).
+            conserve_preview_core_material_graph(authoring.archive_refit_material_cache[key])
+        if selected_existing and key in authoring.archive_refit_material_cache:
+            _stage_existing_archive_materials(
+                authoring,
+                mesh,
+                state,
+                authoring.archive_refit_material_cache[key],
+                selected_existing,
+                archive_source=archive_source,
+                stop_event=stop_event,
+            )
             conserve_preview_core_material_graph(authoring.archive_refit_material_cache[key])
     for cache_key in (("base", key) if "base" in authoring.archive_refit_material_cache else (key,)):
         if cache_key in authoring.archive_refit_material_references:

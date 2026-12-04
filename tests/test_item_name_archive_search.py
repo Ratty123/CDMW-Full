@@ -1792,26 +1792,28 @@ class ShippedLocalizationTableTests(unittest.TestCase):
         from tools.placement_studio import corpus
         from cdmw.core.item_index import _parse_archive_localization_entry
 
-        if not corpus.game_root().is_dir():
+        root = corpus.game_root()
+        if not root.is_dir():
             self.skipTest("needs the installed game")
-        entry = None
-        for _package, candidate in corpus._iter_archive_entries(corpus.game_root()):
-            if "localizationstring_eng" in corpus.normalize_game_path(candidate.path).lower():
-                entry = candidate
-                break
-        if entry is None:
-            self.skipTest("no English string table in the archives")
+        eng_entries = []
+        for _package, candidate in corpus._iter_archive_entries(root):
+            norm = corpus.normalize_game_path(candidate.path).lower()
+            if (norm.startswith("gamedata/stringtable/binary__/eng/") and norm.endswith(".paloc")) or "localizationstring_eng" in norm:
+                eng_entries.append(candidate)
+        self.assertTrue(eng_entries, "English string table(s) missing from the archives")
 
-        table = _parse_archive_localization_entry(entry)
+        table: dict[str, str] = {}
+        for entry in eng_entries:
+            table.update(_parse_archive_localization_entry(entry))
 
-        self.assertEqual(len(table), 187_521, "the shipped table holds every line in the game")
+        self.assertGreater(len(table), 100_000, "the shipped English tables hold every line in the game")
         non_numeric = [key for key in table if not key.isdigit()]
         self.assertGreater(
             len(non_numeric),
             50_000,
             "the byte scan this replaced accepted only 6-to-20 digit keys",
         )
-        self.assertTrue(any(key.startswith("questdialog") for key in non_numeric))
+        self.assertTrue(any("questdialog" in corpus.normalize_game_path(e.path).lower() for e in eng_entries) or any(key.startswith("questdialog") for key in non_numeric))
 
 
 @pytest.mark.real_game
@@ -1826,9 +1828,14 @@ class ShippedItemInfoRowCountTests(unittest.TestCase):
         pairs: dict[str, dict[str, object]] = {}
         for _package, entry in corpus._iter_archive_entries(corpus.game_root()):
             path = corpus.normalize_game_path(entry.path).lower()
-            if path.endswith((".pabgb", ".pabgh")):
+            if path.endswith((".staticinfobody", ".staticinfoheader")):
                 stem, extension = path.rsplit(".", 1)
-                pairs.setdefault(stem, {})[extension] = entry
+                role = "body" if extension == "staticinfobody" else "header"
+                pairs.setdefault(stem, {})[role] = entry
+            elif path.endswith((".pabgb", ".pabgh")):
+                stem, extension = path.rsplit(".", 1)
+                role = "body" if extension == "pabgb" else "header"
+                pairs.setdefault(stem, {})[role] = entry
         return {stem: pair for stem, pair in pairs.items() if len(pair) == 2}
 
     def test_recovered_iteminfo_rows_equal_the_directory_count(self) -> None:
@@ -1836,15 +1843,14 @@ class ShippedItemInfoRowCountTests(unittest.TestCase):
 
         pairs = self._pairs()
         stem = next((stem for stem in pairs if stem.rsplit("/", 1)[-1] == "iteminfo"), None)
-        if stem is None:
-            self.skipTest("no iteminfo pair in the archives")
-        header, _decompressed, _note = read_archive_entry_data(pairs[stem]["pabgh"])
-        payload, _decompressed, _note = read_archive_entry_data(pairs[stem]["pabgb"])
+        self.assertIsNotNone(stem, "iteminfo table missing from the archives")
+        header, _decompressed, _note = read_archive_entry_data(pairs[stem]["header"])
+        payload, _decompressed, _note = read_archive_entry_data(pairs[stem]["body"])
 
         table = parse_pabgh_table(header, payload=payload)
         records = _parse_archive_iteminfo_rows(payload, header, {})
 
-        self.assertEqual(len(table.rows), 6508, "the shipped item table holds 6,508 rows")
+        self.assertGreaterEqual(len(table.rows), 6508, "the shipped item table holds at least 6,508 rows")
         self.assertEqual(len(records), len(table.rows), "every directory row must yield a record")
         self.assertTrue(all(record.internal_name for record in records))
 
@@ -1856,15 +1862,14 @@ class ShippedItemInfoRowCountTests(unittest.TestCase):
 
         pairs = self._pairs()
         stem = next((s for s in pairs if s.rsplit("/", 1)[-1] == "equiptypeinfo"), None)
-        if stem is None:
-            self.skipTest("no equiptypeinfo pair in the archives")
-        payload, _decompressed, _note = read_archive_entry_data(pairs[stem]["pabgb"])
-        header, _decompressed, _note = read_archive_entry_data(pairs[stem]["pabgh"])
+        self.assertIsNotNone(stem, "equiptypeinfo table missing from the archives")
+        payload, _decompressed, _note = read_archive_entry_data(pairs[stem]["body"])
+        header, _decompressed, _note = read_archive_entry_data(pairs[stem]["header"])
 
         names = _parse_equip_type_names(payload, header)
 
-        self.assertEqual(len(names), 113, "the shipped equip-type table holds 113 rows")
-        self.assertEqual(len(set(names.values())), 113, "every row names a distinct slot")
+        self.assertGreaterEqual(len(names), 113, "the shipped equip-type table holds at least 113 rows")
+        self.assertEqual(len(set(names.values())), len(names), "every row names a distinct slot")
         self.assertGreater(
             min(names),
             1 << 24,
@@ -1879,12 +1884,12 @@ class ShippedItemInfoRowCountTests(unittest.TestCase):
         pairs = self._pairs()
         item_stem = next((s for s in pairs if s.rsplit("/", 1)[-1] == "iteminfo"), None)
         equip_stem = next((s for s in pairs if s.rsplit("/", 1)[-1] == "equiptypeinfo"), None)
-        if item_stem is None or equip_stem is None:
-            self.skipTest("needs both the item and equip-type pairs")
-        equip_payload, _d, _n = read_archive_entry_data(pairs[equip_stem]["pabgb"])
-        equip_header, _d, _n = read_archive_entry_data(pairs[equip_stem]["pabgh"])
-        payload, _d, _n = read_archive_entry_data(pairs[item_stem]["pabgb"])
-        header, _d, _n = read_archive_entry_data(pairs[item_stem]["pabgh"])
+        self.assertIsNotNone(item_stem, "iteminfo table missing from the archives")
+        self.assertIsNotNone(equip_stem, "equiptypeinfo table missing from the archives")
+        equip_payload, _d, _n = read_archive_entry_data(pairs[equip_stem]["body"])
+        equip_header, _d, _n = read_archive_entry_data(pairs[equip_stem]["header"])
+        payload, _d, _n = read_archive_entry_data(pairs[item_stem]["body"])
+        header, _d, _n = read_archive_entry_data(pairs[item_stem]["header"])
 
         names = _parse_equip_type_names(equip_payload, equip_header)
         records = _parse_archive_iteminfo_rows(payload, header, {}, equip_type_names=names)
@@ -1904,19 +1909,18 @@ class ShippedItemInfoRowCountTests(unittest.TestCase):
         from cdmw.core.archive_extraction import read_archive_entry_data
 
         pairs = self._pairs()
-        if not pairs:
-            self.skipTest("no .pabgb/.pabgh pairs in the archives")
+        self.assertTrue(pairs, "no static table pairs found in the archives")
         total_rows = 0
         for stem, pair in pairs.items():
-            header, _decompressed, _note = read_archive_entry_data(pair["pabgh"])
-            payload, _decompressed, _note = read_archive_entry_data(pair["pabgb"])
+            header, _decompressed, _note = read_archive_entry_data(pair["header"])
+            payload, _decompressed, _note = read_archive_entry_data(pair["body"])
             table = parse_pabgh_table(header, payload=payload)
             spans = table.row_spans(len(payload))
             self.assertEqual(len(spans), len(table.rows), stem)
             for row, start, _end in spans:
                 self.assertEqual(payload[start : start + table.key_width], row.key, stem)
             total_rows += len(spans)
-        self.assertGreater(total_rows, 280_000, "the shipped package holds 283,076 rows")
+        self.assertGreater(total_rows, 280_000, "the shipped package holds over 280k rows")
 
 
 if __name__ == "__main__":

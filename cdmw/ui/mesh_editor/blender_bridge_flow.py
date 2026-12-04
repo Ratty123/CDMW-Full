@@ -88,6 +88,58 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
         if controller is None:
             raise ValueError("The Blender link closed before the replacement started.")
         staged = controller.replacement_handoff(str(args.pop("blender_bridge_token")))
+        for warn_text in controller.take_handoff_warnings():
+            tab.status_message_requested.emit(f"Blender Bridge: {warn_text}", False)
+        shadow_svc = getattr(session, "shadow_service", None)
+        shadow_id = getattr(session, "shadow_session_id", None)
+        shadow_sess = shadow_svc._session(shadow_id) if shadow_svc is not None and shadow_id else None
+        from cdmw.services.mesh_asset_context import is_item_set
+
+        refit_ctx = getattr(shadow_sess, "archive_refit_context", None) if shadow_sess is not None else None
+        if is_item_set(refit_ctx):
+            from pathlib import Path as _Path
+
+            pkg = dict(getattr(getattr(controller, "link", None), "package", {}) or {})
+            send_pieces = set(str(p) for p in ((pkg.get("send_options") or {}).get("pieces") or ()) if str(p))
+            cand_rows = [
+                row for row in (pkg.get("parts") or ())
+                if not send_pieces or str(row.get("piece") or "") in send_pieces or str(row.get("piece_stem") or "") in send_pieces
+            ]
+            piece_paths = list(
+                dict.fromkeys(
+                    str(row.get("piece_source_path") or "").strip()
+                    for row in cand_rows
+                    if str(row.get("piece_source_path") or "").strip()
+                )
+            )
+            if len(piece_paths) == 1 and _HUB.hub is not None:
+                single_path = piece_paths[0]
+                single_pkg = {
+                    **pkg,
+                    "source_path": single_path,
+                    "source": _Path(single_path).name,
+                }
+                single_event = {
+                    "seq": int(staged.seq),
+                    "source_path": single_path,
+                    "staged": staged,
+                    "package": single_pkg,
+                }
+                tab.status_message_requested.emit(
+                    f"Blender Bridge: Opening {_Path(single_path).stem} on its own for Import Replacement...",
+                    False,
+                )
+                _hand_to_mesh_editor(single_event)
+                raise ValueError(
+                    f"Opened {_Path(single_path).stem} on its own for Import Replacement."
+                )
+            controller.complete_replacement(
+                applied=False,
+                reason="Import Replacement applies to one piece at a time.",
+            )
+            raise ValueError(
+                "Import Replacement applies to one piece at a time. Select one piece under What to open in Blender (or pull that piece via Browse Archives) and send it again."
+            )
         from cdmw.ui.mesh_editor import replacement_flow
 
         # The replacement chooser takes this file in place of its file dialog.
@@ -131,6 +183,8 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
     # Apply (or a Fast Apply inside Review) leaves its UI-thread work on the controller.
     pending = controller.take_after_apply() if hasattr(controller, "take_after_apply") else None
     if pending:
+        for warn_text in pending.get("texture_warnings") or ():
+            tab.status_message_requested.emit(f"Blender Bridge: {warn_text}", False)
         problems = apply_textures_to_dock(tab, pending.get("textures") or ())
         for text in problems:
             tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
@@ -1379,6 +1433,10 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
         key_parts = str(row["key"]).split(":", 2)
         part_idx_text = key_parts[1] if len(key_parts) > 1 else ""
         role = key_parts[2] if len(key_parts) > 2 else key_parts[-1]
+        if row.get("baked_preview_modified"):
+            problems.append(
+                f"{role}: painted over a baked layered preview; applying it overrides native layered dyeable shaders with a flat base texture."
+            )
         if role == "roughness_metallic":
             problems.append("roughness_metallic: Blender's glTF metallic-roughness map is not laid out like the "
                             "game's material map, so CDMW does not paste it; edit that map in the Texture Editor.")

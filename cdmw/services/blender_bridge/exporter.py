@@ -68,6 +68,18 @@ class BlenderDirectExporter:
         except Exception:  # noqa: BLE001 - fall back to raw imported topology below
             pass
 
+        norm_target = norm.replace("\\", "/").strip("/").lower()
+        for sub in getattr(edited_mesh, "submeshes", ()) or ():
+            inter = getattr(sub, "interchange_material", None)
+            extras = inter.get("extras") if isinstance(inter, Mapping) else None
+            prov = extras.get("cdmw_game_material") if isinstance(extras, Mapping) else None
+            donor_mesh = str((prov or {}).get("source_mesh_path") or "").replace("\\", "/").strip("/").lower()
+            if donor_mesh and norm_target and donor_mesh != norm_target:
+                warnings.append(
+                    "Kitbashed parts from another game asset retain target shaders during direct export. Open in CDMW and choose Existing Game Materials to transplant donor .pac_xml materials and dye wiring."
+                )
+                break
+
         same_topology = len(edited_mesh.submeshes) == len(original_mesh.submeshes) and all(
             len(a.vertices) == len(b.vertices)
             and [tuple(f) for f in a.faces] == [tuple(f) for f in b.faces]
@@ -102,10 +114,75 @@ class BlenderDirectExporter:
                 return rebuilt, "replacement", warnings
             except PacTopologyRebuildBlocked as exc:
                 raise ValueError(
-                    f"Direct topology rebuild could not handle this swap ({exc}); click Open in CDMW to finish in Mesh Editor."
+                    f"Direct export cannot rebuild added or kitbashed geometry ({exc}). Click Edit in CDMW to map parts and transplant donor shaders via Existing Game Materials."
                 ) from exc
 
         raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
+
+    def inspect_dmm_material_transplants(
+        self,
+        *,
+        glb_path: Path,
+        sidecar_path: Path | None,
+        original_bytes: bytes,
+        source_path: str,
+    ) -> tuple[dict[str, tuple[str, str]], bool]:
+        """Return unambiguous 1:1 `{target_wrapper: (donor_sidecar_or_mesh, donor_wrapper)}` and `ambiguous` flag."""
+
+        from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
+        from cdmw.modding.mesh_parser import parse_mesh
+        from cdmw.modding.scene_gltf_import import import_gltf
+
+        norm_target = str(source_path or "").replace("\\", "/").strip("/").casefold()
+        original_mesh = parse_mesh(original_bytes, source_path)
+        with tempfile.TemporaryDirectory(prefix="cdmw-direct-prov-") as tmp_dir:
+            work = Path(tmp_dir)
+            staged_glb = work / Path(glb_path).name
+            shutil.copyfile(glb_path, staged_glb)
+            if sidecar_path is not None and Path(sidecar_path).is_file():
+                shutil.copyfile(sidecar_path, work / f"{staged_glb.name}.meta.json")
+                edited_mesh = import_glb_with_sidecar(staged_glb)
+            else:
+                edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
+        try:
+            from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+
+            edited_mesh = recover_returned_vertex_splits(edited_mesh, original_mesh)
+        except Exception:  # noqa: BLE001
+            pass
+
+        if len(edited_mesh.submeshes) != len(original_mesh.submeshes):
+            has_foreign = False
+            for sub in getattr(edited_mesh, "submeshes", ()) or ():
+                extras = (getattr(sub, "interchange_material", None) or {}).get("extras") or {}
+                prov = extras.get("cdmw_game_material") if isinstance(extras, Mapping) else None
+                dmesh = str((prov or {}).get("source_mesh_path") or "").replace("\\", "/").strip("/").casefold()
+                if dmesh and dmesh != norm_target:
+                    has_foreign = True
+                    break
+            return {}, has_foreign
+
+        transplants: dict[str, tuple[str, str]] = {}
+        for orig_sub, ed_sub in zip(original_mesh.submeshes, edited_mesh.submeshes):
+            inter = getattr(ed_sub, "interchange_material", None)
+            extras = inter.get("extras") if isinstance(inter, Mapping) else None
+            prov = extras.get("cdmw_game_material") if isinstance(extras, Mapping) else None
+            if not isinstance(prov, Mapping):
+                continue
+            donor_mesh = str(prov.get("source_mesh_path") or "").replace("\\", "/").strip("/")
+            donor_sidecar = str(prov.get("sidecar_path") or "").replace("\\", "/").strip("/")
+            donor_wrapper = str(prov.get("wrapper_name") or "").strip()
+            if not donor_mesh or donor_mesh.casefold() == norm_target or not donor_wrapper:
+                continue
+            target_wrapper = str(getattr(orig_sub, "material", "") or getattr(orig_sub, "name", "") or "").strip()
+            if not target_wrapper:
+                continue
+            key = (donor_sidecar or donor_mesh, donor_wrapper)
+            prev = transplants.get(target_wrapper)
+            if prev is not None and (prev[0].casefold(), prev[1].casefold()) != (key[0].casefold(), key[1].casefold()):
+                return {}, True
+            transplants[target_wrapper] = key
+        return transplants, False
 
     def export_animation_bytes(
         self,

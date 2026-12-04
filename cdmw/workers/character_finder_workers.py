@@ -22,6 +22,12 @@ from cdmw.domain.character_finder import (
 )
 from cdmw.domain.character_context import NativePreviewContextComponent
 from cdmw.models import ModelPreviewRenderSettings, RunCancelled
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    format_helper_stall_message,
+)
 from cdmw.services.mesh_rust_contract import RUST_MESH_RENDERER, RUST_PREVIEW_BACKEND, resolve_rust_mesh_editor
 from cdmw.services.mesh_rust_preview_cache import RUST_PREVIEW_CACHE_SCHEMA
 from cdmw.services.mesh_rust_preview_package import rust_preview_package_from_path
@@ -269,7 +275,11 @@ class CharacterFinderRenderWorker(QObject):
         from cdmw.services.mesh_rust_preview_cache import build_or_lookup_rust_preview_package
         from cdmw.services.preview_material_status import native_preview_missing_texture_reason
         from cdmw.workers.archive_preview_native import (
-            _native_presentation_geometry_payload, native_head_component_geometry, native_preview_model_property_indices)
+            _native_presentation_geometry_payload,
+            native_head_component_geometry,
+            native_preview_core_timeout_seconds,
+            native_preview_model_property_indices,
+        )
         from cdmw.rendering.dotnet_preview_package_cache import dotnet_preview_package_cache_budget
 
         detail = self.inputs.detail
@@ -341,6 +351,13 @@ class CharacterFinderRenderWorker(QObject):
             if e.extension == ".prefab" and Path(e.path).stem.casefold() in authored_stems else len(authored_stems)))
         indices = native_preview_model_property_indices(ordered_entries, self._stop)
 
+        def on_native_progress(event):
+            if self._stop.is_set():
+                return
+            stage = str(getattr(event, "stage", "") or "").strip()
+            if stage:
+                self.progress.emit(self.token, stage, int(getattr(event, "done", 0) or 0), int(getattr(event, "total", 0) or 0))
+
         def run(settings, output_root):
             # A job must not prune DDS files another native decoder is still
             # preparing. These scratch inputs live until the Rust package owns
@@ -348,9 +365,13 @@ class CharacterFinderRenderWorker(QObject):
             return run_native_preview_core_preview_job(source, cache_root=output_root.parent / "native-cache",
                 render_settings=settings, dependency_entries=ordered_entries,
                 dependency_entries_complete=self.inputs.dependencies_complete, preview_context_components=components,
-                model_property_indices=indices, package_root=None, timeout_seconds=45.0, stop_event=self._stop,
+                model_property_indices=indices, package_root=None,
+                timeout_seconds=native_preview_core_timeout_seconds(settings), stop_event=self._stop,
                 presentation_geometry_payload=payload, presentation_geometry_source=presentation_source,
-                output_root=output_root, use_service=False)
+                output_root=output_root, use_service=False,
+                on_progress=on_native_progress,
+                inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS)
         # This finder owns each native process and its staging directory. Cancellation
         # waits for that process to exit before the directory or next job is touched.
         stage_root = self.cache_root / "character_finder" / "staging"
@@ -360,6 +381,15 @@ class CharacterFinderRenderWorker(QObject):
             attempt = run(self.settings, Path(stage_text) / "textured")
             self._check()
             if not attempt.succeeded:
+                if bool(getattr(attempt, "stalled", False)):
+                    raise RuntimeError(
+                        format_helper_stall_message(
+                            stage=str(getattr(attempt, "stalled_stage", "") or ""),
+                            stall_kind=str(getattr(attempt, "stall_kind", "") or "inactivity"),
+                            elapsed_seconds=(getattr(attempt, "elapsed_ms", 0.0) or 0.0) / 1000.0,
+                            storage_info=describe_storage_location(getattr(source, "package_path", None)),
+                        )
+                    )
                 raise RuntimeError(attempt.fallback_reason or "The native preview could not decode this model.")
             missing = native_preview_missing_texture_reason(attempt.package_path)
             status = "base_appearance"
@@ -370,6 +400,15 @@ class CharacterFinderRenderWorker(QObject):
                 attempt = run(replace(self.settings, use_textures_by_default=False), Path(stage_text) / "geometry")
                 self._check()
                 if not attempt.succeeded:
+                    if bool(getattr(attempt, "stalled", False)):
+                        raise RuntimeError(
+                            format_helper_stall_message(
+                                stage=str(getattr(attempt, "stalled_stage", "") or ""),
+                                stall_kind=str(getattr(attempt, "stall_kind", "") or "inactivity"),
+                                elapsed_seconds=(getattr(attempt, "elapsed_ms", 0.0) or 0.0) / 1000.0,
+                                storage_info=describe_storage_location(getattr(source, "package_path", None)),
+                            )
+                        )
                     raise RuntimeError(attempt.fallback_reason or "The geometry preview could not be prepared.")
             # Multi-page lookahead needs room to retain the models it prepares.
             # Reuse the existing 2 GiB policy rather than the 512 MiB default.

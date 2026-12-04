@@ -187,9 +187,23 @@ def _fbx_export_texture_mesh(mesh: ParsedMesh, references: Sequence[ArchiveModel
     result.submeshes = []
     for part in mesh.submeshes:
         clone = copy.copy(part)
+        overrides_map = getattr(part, "preview_native_material_overrides", None)
+        has_preview_core = isinstance(overrides_map, Mapping) and "preview_core_material_source" in overrides_map
+        existing_slots = list(getattr(part, "texture_slots", ()) or ())
+        resolved_slot_kinds = {
+            str(kind or "").strip().casefold()
+            for kind, slot_path in existing_slots
+            if str(slot_path or "").strip() and Path(str(slot_path)).is_file()
+        }
+        if has_preview_core:
+            clone.texture_slots = existing_slots
+            result.submeshes.append(clone)
+            continue
         texture = overrides.get(str(part.material or part.name or "").strip(), part.texture)
-        clone.texture = _export_mtl_local_texture_reference(output_dir, texture)
-        clone.texture_slots = list(getattr(part, "texture_slots", ()) or ())
+        local_ref = _export_mtl_local_texture_reference(output_dir, texture)
+        if "base" not in resolved_slot_kinds or (local_ref and (output_dir / local_ref).is_file()):
+            clone.texture = local_ref
+        clone.texture_slots = list(existing_slots)
         aliases = {_normalize_export_texture_alias(value) for value in (part.name, part.material, part.texture) if value}
         for reference in references:
             if not aliases.intersection({_normalize_export_texture_alias(str(value or "")) for value in (
@@ -201,7 +215,10 @@ def _fbx_export_texture_mesh(mesh: ParsedMesh, references: Sequence[ArchiveModel
                                                  ("metal", "metallic"), ("emiss", "emission"), ("material", "material"),
                                                  ("occlusion", "occlusion"), ("opacity", "opacity")) if token in text), "")
             if kind:
-                clone.texture_slots.append((kind, _export_mtl_local_texture_reference(output_dir, _resolved_export_texture_path(reference))))
+                mapped_ref = _export_mtl_local_texture_reference(output_dir, _resolved_export_texture_path(reference))
+                if kind in resolved_slot_kinds and not (mapped_ref and (output_dir / mapped_ref).is_file()):
+                    continue
+                clone.texture_slots.append((kind, mapped_ref))
         result.submeshes.append(clone)
     return result
 
@@ -797,107 +814,156 @@ def _export_archive_mesh_staged(
         copied_paths = _export_related_archive_entries(related_entries, output_dir / "referenced_files", on_log=on_log, stop_event=stop_event)
         output_paths.extend(copied_paths)
         copied_related_count = len(copied_paths)
-    if export_kind == "obj":
-        if should_resolve_skeleton:
-            from cdmw.core.archive_mesh_appearance import apply_archive_mesh_appearance, UnresolvedPacBonePaletteError
-
-            try:
-                export_mesh, appearance_notes = apply_archive_mesh_appearance(
-                    entry, parsed_mesh, getattr(parsed_mesh, "_cdmw_original_data", b""),
-                    archive_entries_by_normalized_path=archive_entries_by_normalized_path or {},
-                    archive_entries_by_basename=archive_entries_by_basename or {},
-                    stop_event=stop_event,
-                    authored_descriptor=authored_descriptor,
-                )
-            except UnresolvedPacBonePaletteError:
-                appearance_notes = ("OBJ retains source coordinates because the PAC bone palette is unresolved; neutral appearance is unavailable.",)
-            obj_appearance_baked = export_mesh is not parsed_mesh
-        manifest_mesh = export_mesh
-        output_paths[0:0] = [Path(path) for path in export_obj(
-            _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir), str(output_dir), basename)]
-    else:
-        if entry.extension == ".pac":
-            if skeleton_entry is not None:
-                from cdmw.core.archive_extraction import read_archive_entry_data
+    attach_layered = bool(
+        build_preview_context and (archive_entries_by_normalized_path or archive_entries_by_basename)
+    )
+    with TemporaryDirectory(prefix="cdmw_layered_export_") as layered_temp:
+        layered_root = Path(layered_temp)
+        layered_work_dir = layered_root / "work"
+        layered_tex_dir = layered_root / "tex"
+        if export_kind == "obj":
+            if should_resolve_skeleton:
+                from cdmw.core.archive_mesh_appearance import apply_archive_mesh_appearance, UnresolvedPacBonePaletteError
 
                 try:
-                    skeleton_data, _decompressed, _note = read_archive_entry_data(skeleton_entry, stop_event=stop_event)
-                    skeleton = parse_pab(skeleton_data, skeleton_entry.path)
-                    if not skeleton.bones:
+                    export_mesh, appearance_notes = apply_archive_mesh_appearance(
+                        entry, parsed_mesh, getattr(parsed_mesh, "_cdmw_original_data", b""),
+                        archive_entries_by_normalized_path=archive_entries_by_normalized_path or {},
+                        archive_entries_by_basename=archive_entries_by_basename or {},
+                        stop_event=stop_event,
+                        authored_descriptor=authored_descriptor,
+                    )
+                except UnresolvedPacBonePaletteError:
+                    appearance_notes = ("OBJ retains source coordinates because the PAC bone palette is unresolved; neutral appearance is unavailable.",)
+                obj_appearance_baked = export_mesh is not parsed_mesh
+            manifest_mesh = copy.copy(export_mesh)
+            manifest_mesh.submeshes = [copy.copy(part) for part in export_mesh.submeshes]
+            if attach_layered:
+                from cdmw.services.mesh_export_materials import attach_layered_archive_materials
+
+                attach_layered_archive_materials(
+                    entry,
+                    export_mesh,
+                    work_dir=layered_work_dir,
+                    tex_dir=layered_tex_dir,
+                    by_path=archive_entries_by_normalized_path,
+                    by_basename=archive_entries_by_basename,
+                    stop_event=stop_event,
+                )
+            output_paths[0:0] = [Path(path) for path in export_obj(
+                _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir), str(output_dir), basename)]
+        else:
+            if entry.extension == ".pac":
+                if skeleton_entry is not None:
+                    from cdmw.core.archive_extraction import read_archive_entry_data
+
+                    try:
+                        skeleton_data, _decompressed, _note = read_archive_entry_data(skeleton_entry, stop_event=stop_event)
+                        skeleton = parse_pab(skeleton_data, skeleton_entry.path)
+                        if not skeleton.bones:
+                            skeleton_resolution_warning = (
+                                f"Matched skeleton {skeleton_entry.path} did not contain any bones."
+                            )
+                            skeleton = None
+                    except Exception as exc:
+                        raise_if_cancelled(stop_event)
                         skeleton_resolution_warning = (
-                            f"Matched skeleton {skeleton_entry.path} did not contain any bones."
+                            f"Matched skeleton {skeleton_entry.path} could not be parsed: {exc}"
                         )
                         skeleton = None
-                except Exception as exc:
-                    raise_if_cancelled(stop_event)
-                    skeleton_resolution_warning = (
-                        f"Matched skeleton {skeleton_entry.path} could not be parsed: {exc}"
+                if skeleton is None and not allow_missing_skeleton:
+                    confirmation_message = (
+                        f"Export {entry.path} as {export_kind.upper()} without an armature?\n\n"
+                        f"{skeleton_resolution_warning or 'No matching PAB skeleton could be resolved.'}\n\n"
+                        f"Choose Yes to continue with a mesh-only {export_kind.upper()} export, or No to cancel."
                     )
-                    skeleton = None
-            if skeleton is None and not allow_missing_skeleton:
-                confirmation_message = (
-                    f"Export {entry.path} as {export_kind.upper()} without an armature?\n\n"
-                    f"{skeleton_resolution_warning or 'No matching PAB skeleton could be resolved.'}\n\n"
-                    f"Choose Yes to continue with a mesh-only {export_kind.upper()} export, or No to cancel."
-                )
-                return MeshExportResult(
-                    output_paths=[],
-                    summary_lines=[
-                        f"Path: {entry.path}",
-                        f"Format: {parsed_mesh.format.upper()}",
-                        f"{export_kind.upper()} export is waiting for confirmation because no usable skeleton could be attached.",
-                    ],
-                    requires_confirmation=True,
-                    confirmation_title=f"Export {export_kind.upper()} Without Skeleton?",
-                    confirmation_message=confirmation_message,
-                )
-        if skeleton is not None and skeleton.bones:
-            # A PAC's influence slots index the file's own bone palette, so the skin can
-            # only be bound once that palette is resolved against this skeleton. An empty
-            # palette says so, and the export falls back to armature without binding.
-            bone_palette: Optional[Sequence[int]] = None
-            if entry.extension == ".pac":
-                from cdmw.modding.mesh_parser import resolve_pac_bone_palette
+                    return MeshExportResult(
+                        output_paths=[],
+                        summary_lines=[
+                            f"Path: {entry.path}",
+                            f"Format: {parsed_mesh.format.upper()}",
+                            f"{export_kind.upper()} export is waiting for confirmation because no usable skeleton could be attached.",
+                        ],
+                        requires_confirmation=True,
+                        confirmation_title=f"Export {export_kind.upper()} Without Skeleton?",
+                        confirmation_message=confirmation_message,
+                    )
+            if skeleton is not None and skeleton.bones:
+                # A PAC's influence slots index the file's own bone palette, so the skin can
+                # only be bound once that palette is resolved against this skeleton. An empty
+                # palette says so, and the export falls back to armature without binding.
+                bone_palette: Optional[Sequence[int]] = None
+                if entry.extension == ".pac":
+                    from cdmw.modding.mesh_parser import resolve_pac_bone_palette
 
-                bone_palette = resolve_pac_bone_palette(
-                    getattr(parsed_mesh, "_cdmw_original_data", b"") or b"", skeleton
+                    bone_palette = resolve_pac_bone_palette(
+                        getattr(parsed_mesh, "_cdmw_original_data", b"") or b"", skeleton
+                    )
+                    if not bone_palette:
+                        appearance_notes = (
+                            "GLB retains source coordinates without skin weights because the PAC bone palette is unresolved."
+                            if export_kind == "glb" else
+                            "FBX retains source coordinates and an unbound armature because the PAC bone palette is unresolved.",
+                        )
+                        _safe_log(
+                            on_log,
+                            f"{entry.path}: no bone palette resolved against {skeleton_entry.path if skeleton_entry else 'the skeleton'}; "
+                            "exporting without skin binding.",
+                        )
+                export_mesh, fbx_appearance_notes = _appearance_fbx_mesh(
+                    entry,
+                    parsed_mesh,
+                    skeleton,
+                    bone_palette,
+                    archive_entries_by_normalized_path,
+                    archive_entries_by_basename,
+                    stop_event,
+                    authored_descriptor,
                 )
-                if not bone_palette:
-                    appearance_notes = (
-                        "GLB retains source coordinates without skin weights because the PAC bone palette is unresolved."
-                        if export_kind == "glb" else
-                        "FBX retains source coordinates and an unbound armature because the PAC bone palette is unresolved.",
+                appearance_notes += fbx_appearance_notes
+                manifest_mesh = copy.copy(export_mesh)
+                manifest_mesh.submeshes = [copy.copy(part) for part in export_mesh.submeshes]
+                if attach_layered:
+                    from cdmw.services.mesh_export_materials import attach_layered_archive_materials
+
+                    attach_layered_archive_materials(
+                        entry,
+                        export_mesh,
+                        work_dir=layered_work_dir,
+                        tex_dir=layered_tex_dir,
+                        by_path=archive_entries_by_normalized_path,
+                        by_basename=archive_entries_by_basename,
+                        stop_event=stop_event,
                     )
-                    _safe_log(
-                        on_log,
-                        f"{entry.path}: no bone palette resolved against {skeleton_entry.path if skeleton_entry else 'the skeleton'}; "
-                        "exporting without skin binding.",
+                export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
+                if export_kind == "glb":
+                    output_paths[0:0] = [Path(path) for path in export_glb(
+                        export_mesh, output_dir, basename, skeleton=skeleton, bone_palette=bone_palette,
+                    )]
+                else:
+                    output_paths.insert(0, Path(export_fbx_with_skeleton(export_mesh, skeleton, str(output_dir), basename, bone_palette=bone_palette)))
+            else:
+                export_mesh = copy.copy(parsed_mesh)
+                export_mesh.submeshes = [copy.copy(part) for part in parsed_mesh.submeshes]
+                manifest_mesh = copy.copy(parsed_mesh)
+                manifest_mesh.submeshes = [copy.copy(part) for part in parsed_mesh.submeshes]
+                if attach_layered:
+                    from cdmw.services.mesh_export_materials import attach_layered_archive_materials
+
+                    attach_layered_archive_materials(
+                        entry,
+                        export_mesh,
+                        work_dir=layered_work_dir,
+                        tex_dir=layered_tex_dir,
+                        by_path=archive_entries_by_normalized_path,
+                        by_basename=archive_entries_by_basename,
+                        stop_event=stop_event,
                     )
-            export_mesh, fbx_appearance_notes = _appearance_fbx_mesh(
-                entry,
-                parsed_mesh,
-                skeleton,
-                bone_palette,
-                archive_entries_by_normalized_path,
-                archive_entries_by_basename,
-                stop_event,
-                authored_descriptor,
-            )
-            appearance_notes += fbx_appearance_notes
-            manifest_mesh = export_mesh
-            export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
-            if export_kind == "glb":
-                output_paths[0:0] = [Path(path) for path in export_glb(
-                    export_mesh, output_dir, basename, skeleton=skeleton, bone_palette=bone_palette,
-                )]
-            else:
-                output_paths.insert(0, Path(export_fbx_with_skeleton(export_mesh, skeleton, str(output_dir), basename, bone_palette=bone_palette)))
-        else:
-            export_mesh = _fbx_export_texture_mesh(parsed_mesh, model_texture_references or (), output_dir)
-            if export_kind == "glb":
-                output_paths[0:0] = [Path(path) for path in export_glb(export_mesh, output_dir, basename)]
-            else:
-                output_paths.insert(0, Path(export_fbx(export_mesh, str(output_dir), basename)))
+                export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
+                if export_kind == "glb":
+                    output_paths[0:0] = [Path(path) for path in export_glb(export_mesh, output_dir, basename)]
+                else:
+                    output_paths.insert(0, Path(export_fbx(export_mesh, str(output_dir), basename)))
 
     _write_archive_export_manifest(
         entry, parsed_mesh, manifest_mesh,

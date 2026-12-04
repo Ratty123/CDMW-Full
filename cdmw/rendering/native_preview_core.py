@@ -13,12 +13,18 @@ from typing import Any, Callable, Dict, Mapping, Optional, Sequence
 
 from cdmw.core.common import (
     BoundedTextTail,
+    ProcessTimeoutExpired,
     finish_process_tree,
     hidden_process_group_kwargs,
     raise_if_cancelled,
     read_bounded_text_line,
     run_process_with_cancellation,
     start_bounded_text_stream_drain,
+)
+from cdmw.core.helper_progress import (
+    HelperProgressEvent,
+    emit_helper_progress,
+    parse_helper_progress_line,
 )
 from cdmw.domain.character_context import NativePreviewContextComponent
 from cdmw.domain.material_layer_uv import detail_mask_sources
@@ -35,6 +41,7 @@ from cdmw.rendering.native_preview_temp import (
 
 NATIVE_PREVIEW_CORE_BINARY_NAME = "cdmw-preview-core.exe" if os.name == "nt" else "cdmw-preview-core"
 NATIVE_PREVIEW_CORE_BACKEND_ID = "cdmw_preview_core_0.1"
+NATIVE_PREVIEW_CORE_STARTUP_TIMEOUT_SECONDS = 90.0
 # Recycling costs a full re-warm, so these are leak guards; native byte bounds remain primary.
 NATIVE_PREVIEW_CORE_SERVICE_MAX_JOBS = 128
 NATIVE_PREVIEW_CORE_SERVICE_CACHE_RECYCLE_BYTES = 192 * 1024 * 1024
@@ -195,6 +202,9 @@ class NativePreviewCoreAttempt:
     report_path: str = ""
     job_root_path: str = ""
     backend: str = NATIVE_PREVIEW_CORE_BACKEND_ID
+    stalled: bool = False
+    stalled_stage: str = ""
+    stall_kind: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -410,7 +420,7 @@ class NativePreviewCoreServiceClient:
             raise RuntimeError("native preview-core service closed its stdout")
         return line
 
-    def _start_locked(self, stop_event: Any = None) -> None:
+    def _start_locked(self, stop_event: Any = None, *, recoverable_stall: bool = False) -> None:
         process = self._process
         if process is not None and process.poll() is None:
             return
@@ -434,7 +444,21 @@ class NativePreviewCoreServiceClient:
                 stderr,
                 name="cdmw-preview-core-stderr",
             )
-        ready_line = self._read_stdout_line_locked(5.0, stop_event=stop_event)
+        started = time.monotonic()
+        try:
+            ready_line = self._read_stdout_line_locked(NATIVE_PREVIEW_CORE_STARTUP_TIMEOUT_SECONDS, stop_event=stop_event)
+        except TimeoutError as exc:
+            if recoverable_stall:
+                raise ProcessTimeoutExpired(
+                    [str(self.binary), "--service"],
+                    NATIVE_PREVIEW_CORE_STARTUP_TIMEOUT_SECONDS,
+                    stderr=self.stderr_tail,
+                    stalled_stage="starting",
+                    elapsed_seconds=max(0.0, time.monotonic() - started),
+                    stall_kind="inactivity",
+                    recoverable_stall=True,
+                ) from exc
+            raise
         try:
             ready = json.loads(ready_line)
         except json.JSONDecodeError as exc:
@@ -492,14 +516,30 @@ class NativePreviewCoreServiceClient:
         timeout_seconds: float,
         stop_event: Any = None,
         on_dispatched: Optional[Callable[[], None]] = None,
+        inactivity_timeout_seconds: Optional[float] = None,
+        max_total_timeout_seconds: Optional[float] = None,
+        on_progress: Optional[Callable[[HelperProgressEvent], None]] = None,
     ) -> None:
         process = None
         dispatched = False
+        inactivity_budget = (
+            max(0.5, float(inactivity_timeout_seconds))
+            if inactivity_timeout_seconds is not None and float(inactivity_timeout_seconds) > 0
+            else None
+        )
+        max_total_budget = (
+            max(0.5, float(max_total_timeout_seconds))
+            if max_total_timeout_seconds is not None and float(max_total_timeout_seconds) > 0
+            else None
+        )
         while not self._lock.acquire(timeout=0.05):
             raise_if_cancelled(stop_event, "Native preview-core job cancelled before dispatch.")
         try:
             raise_if_cancelled(stop_event, "Native preview-core job cancelled before dispatch.")
-            self._start_locked(stop_event=stop_event)
+            if inactivity_budget is not None:
+                self._start_locked(stop_event=stop_event, recoverable_stall=True)
+            else:
+                self._start_locked(stop_event=stop_event)
             process = self._process
             if process is None or process.stdin is None:
                 raise RuntimeError("native preview-core service stdin is unavailable")
@@ -516,7 +556,62 @@ class NativePreviewCoreServiceClient:
                 raise RuntimeError(f"native preview-core service write failed: {exc}") from exc
             if on_dispatched is not None:
                 on_dispatched()
-            response_line = self._read_stdout_line_locked(timeout_seconds, stop_event=stop_event)
+            started = time.monotonic()
+            last_stage = ""
+            while True:
+                if inactivity_budget is not None:
+                    now = time.monotonic()
+                    elapsed = max(0.0, now - started)
+                    remaining_total = (max_total_budget - elapsed) if max_total_budget is not None else inactivity_budget
+                    if max_total_budget is not None and remaining_total <= 0.0:
+                        self._kill_locked()
+                        raise ProcessTimeoutExpired(
+                            [str(self.binary), "--service"],
+                            max_total_budget,
+                            stderr=self.stderr_tail,
+                            stalled_stage=last_stage,
+                            elapsed_seconds=elapsed,
+                            stall_kind="max_total",
+                            recoverable_stall=True,
+                        )
+                    step_budget = min(inactivity_budget, remaining_total) if max_total_budget is not None else inactivity_budget
+                    try:
+                        response_line = self._read_stdout_line_locked(step_budget, stop_event=stop_event)
+                    except TimeoutError as exc:
+                        elapsed_now = max(0.0, time.monotonic() - started)
+                        stall_kind = (
+                            "max_total"
+                            if max_total_budget is not None and elapsed_now >= max_total_budget - 0.05
+                            else "inactivity"
+                        )
+                        budget = max_total_budget if stall_kind == "max_total" and max_total_budget is not None else inactivity_budget
+                        raise ProcessTimeoutExpired(
+                            [str(self.binary), "--service"],
+                            budget,
+                            stderr=self.stderr_tail,
+                            stalled_stage=last_stage,
+                            elapsed_seconds=elapsed_now,
+                            stall_kind=stall_kind,
+                            recoverable_stall=True,
+                        ) from exc
+                else:
+                    response_line = self._read_stdout_line_locked(timeout_seconds, stop_event=stop_event)
+                progress_event = parse_helper_progress_line(response_line, helper=self.binary.name)
+                if progress_event is not None:
+                    last_stage = progress_event.stage or last_stage
+                    elapsed_event = HelperProgressEvent(
+                        stage=progress_event.stage,
+                        done=progress_event.done,
+                        total=progress_event.total,
+                        detail=progress_event.detail,
+                        elapsed_seconds=max(0.0, time.monotonic() - started),
+                        helper=progress_event.helper,
+                    )
+                    if on_progress is not None:
+                        on_progress(elapsed_event)
+                    emit_helper_progress(elapsed_event)
+                    continue
+                break
             try:
                 response = json.loads(response_line)
             except json.JSONDecodeError as exc:
@@ -1025,6 +1120,7 @@ def build_native_preview_core_job(
     presentation_geometry_source: str = "",
     renderer_backend: str = "d3d11",
     schema_version: int = 8,
+    emit_progress: bool = False,
 ) -> Dict[str, Any]:
     dependency_entries = _validated_native_preview_dependency_entries(
         dependency_entries,
@@ -1040,7 +1136,7 @@ def build_native_preview_core_job(
     context_presentation_paths = tuple(preview_context_presentation_paths)
     if context_presentation_paths and len(context_presentation_paths) != len(preview_context_components):
         raise ValueError("Native preview context presentation paths must match the component count.")
-    return {
+    job_payload: Dict[str, Any] = {
         "version": 1,
         "backend": NATIVE_PREVIEW_CORE_BACKEND_ID,
         "renderer_backend": str(renderer_backend or "d3d11").strip().lower(),
@@ -1085,6 +1181,9 @@ def build_native_preview_core_job(
             "native_material_runtime": True,
         },
     }
+    if emit_progress:
+        job_payload["emit_progress"] = True
+    return job_payload
 
 
 def run_native_preview_core_preview_job(
@@ -1110,6 +1209,9 @@ def run_native_preview_core_preview_job(
     dds_cache_target_bytes: int = NATIVE_PREVIEW_CORE_DDS_CACHE_TARGET_BYTES,
     presentation_geometry_payload: bytes = b"",
     presentation_geometry_source: str = "",
+    on_progress: Optional[Callable[[HelperProgressEvent], None]] = None,
+    inactivity_timeout_seconds: Optional[float] = None,
+    max_total_timeout_seconds: Optional[float] = None,
 ) -> NativePreviewCoreAttempt:
     raise_if_cancelled(stop_event, "Native preview-core job cancelled.")
     dependency_entries = _validated_native_preview_dependency_entries(dependency_entries, complete=dependency_entries_complete)
@@ -1143,6 +1245,7 @@ def run_native_preview_core_preview_job(
             context_path = job_root / f"context_presentation_{index:02d}.bin"
             context_path.write_bytes(payload)
             context_presentation_paths.append(context_path)
+        emit_progress = bool(on_progress is not None or inactivity_timeout_seconds is not None)
         job = build_native_preview_core_job(
             entry,
             cache_root=cache_root,
@@ -1159,6 +1262,7 @@ def run_native_preview_core_preview_job(
             package_root=package_root,
             presentation_geometry_path=presentation_geometry_path,
             presentation_geometry_source=presentation_geometry_source,
+            emit_progress=emit_progress,
         )
         job_path.write_text(json.dumps(job, separators=(",", ":")), encoding="utf-8")
     except BaseException:
@@ -1169,16 +1273,40 @@ def run_native_preview_core_preview_job(
     def mark_job_dispatched() -> None:
         nonlocal job_dispatched_to_service
         job_dispatched_to_service = True
+    def handle_stdout_progress_line(line: str) -> None:
+        event = parse_helper_progress_line(line, helper=binary.name)
+        if event is None:
+            return
+        elapsed_event = HelperProgressEvent(
+            stage=event.stage,
+            done=event.done,
+            total=event.total,
+            detail=event.detail,
+            elapsed_seconds=max(0.0, time.perf_counter() - started),
+            helper=event.helper,
+        )
+        if on_progress is not None:
+            on_progress(elapsed_event)
+        emit_helper_progress(elapsed_event)
     try:
         service_pid = 0
         if use_service:
             service = _get_native_preview_core_service(binary, crash_dir=crash_dir, diagnostic_log=diagnostic_log)
+            service_kwargs: dict[str, Any] = {
+                "timeout_seconds": max(0.5, float(timeout_seconds)),
+                "stop_event": stop_event,
+                "on_dispatched": mark_job_dispatched,
+            }
+            if inactivity_timeout_seconds is not None:
+                service_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+            if max_total_timeout_seconds is not None:
+                service_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+            if on_progress is not None:
+                service_kwargs["on_progress"] = on_progress
             service.preview_job(
                 job_path,
                 report_path,
-                timeout_seconds=max(0.5, float(timeout_seconds)),
-                stop_event=stop_event,
-                on_dispatched=mark_job_dispatched,
+                **service_kwargs,
             )
             service_pid = service.process_id
             returncode, stdout_text, stderr_text = 0, "", ""
@@ -1189,6 +1317,10 @@ def run_native_preview_core_preview_job(
                 command,
                 timeout_seconds=max(0.5, float(timeout_seconds)),
                 stop_event=stop_event,
+                on_stdout_line=(handle_stdout_progress_line if emit_progress else None),
+                inactivity_timeout_seconds=inactivity_timeout_seconds,
+                max_total_timeout_seconds=max_total_timeout_seconds,
+                recoverable_stall=bool(inactivity_timeout_seconds is not None),
             )
     except RunCancelled as cancelled:
         if job_dispatched_to_service and not getattr(cancelled, "preview_helper_finished", False):
@@ -1203,6 +1335,18 @@ def run_native_preview_core_preview_job(
         else:
             remove_preview_job_root(job_root)
         raise
+    except ProcessTimeoutExpired as exc:
+        remove_preview_job_root(job_root)
+        return NativePreviewCoreAttempt(
+            status="error",
+            fallback_reason=f"native preview-core stalled: {exc}",
+            elapsed_ms=max(0.0, (time.perf_counter() - started) * 1000.0),
+            report_path=str(report_path),
+            job_root_path=str(job_root),
+            stalled=True,
+            stalled_stage=exc.stalled_stage,
+            stall_kind=exc.stall_kind,
+        )
     except Exception as exc:
         remove_preview_job_root(job_root)
         return NativePreviewCoreAttempt(

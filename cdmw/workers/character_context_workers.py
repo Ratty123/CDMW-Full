@@ -30,6 +30,12 @@ from cdmw.core.archive import (
     build_archive_entry_path_index,
     read_archive_entry_data,
 )
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    format_helper_stall_message,
+)
 from cdmw.domain.cancellation import RunCancelled, raise_if_cancelled
 from cdmw.domain.character_context import (
     CharacterContextAppearance,
@@ -50,6 +56,7 @@ from cdmw.rendering.native_preview_core import (
 from cdmw.core.skeleton_resolver import resolve_skeleton_descriptor_for_model
 from cdmw.workers.archive_preview_native import (
     _native_presentation_geometry_payload,
+    native_preview_core_timeout_seconds,
     native_preview_model_property_indices,
 )
 from cdmw.workers.appearance_workers import (
@@ -781,11 +788,25 @@ class CharacterContextPackageWorker(QObject):
                 model_property_indices=model_property_indices,
                 package_root=request.package_root,
                 output_root=stage_package,
-                timeout_seconds=30.0,
+                timeout_seconds=native_preview_core_timeout_seconds(request.render_settings),
                 stop_event=self._stop_event,
+                inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
             )
             raise_if_cancelled(self._stop_event, "Character Context package cancelled.")
             if not attempt.succeeded or not (stage_package / "manifest.json").is_file():
+                if bool(getattr(attempt, "stalled", False)):
+                    raise RuntimeError(
+                        format_helper_stall_message(
+                            stage=str(getattr(attempt, "stalled_stage", "") or ""),
+                            stall_kind=str(getattr(attempt, "stall_kind", "") or "inactivity"),
+                            elapsed_seconds=(getattr(attempt, "elapsed_ms", 0.0) or 0.0) / 1000.0,
+                            storage_info=describe_storage_location(
+                                getattr(request.source_entry, "package_path", None)
+                                or request.package_root
+                            ),
+                        )
+                    )
                 raise RuntimeError(attempt.fallback_reason or "Preview Core did not publish a Character Context package.")
             final_root = final_package.parent
             try:

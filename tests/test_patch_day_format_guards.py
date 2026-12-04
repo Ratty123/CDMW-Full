@@ -343,7 +343,7 @@ def test_prefabs_decode(game, by_extension):
 
 @pytest.mark.parametrize("extension", [".pae", ".paem"])
 def test_effects_decode(game, by_extension, extension):
-    """Effect and emitter binaries decode (effect catalogue, New Item effects) ([P-28])."""
+    """Effect and emitter binaries decode, including inherited-lookup-table sentinels (effect catalogue) ([P-28])."""
 
     from cdmw.core.effect_binary import decode_effect_binary
     from cdmw.core.effect_writer import serialize_effect
@@ -351,7 +351,24 @@ def test_effects_decode(game, by_extension, extension):
     def check(data, _path):
         return "" if serialize_effect(data, decode_effect_binary(data)) == data else "does not rebuild byte for byte"
 
-    checked, refused = _refusals(game, sample(by_extension, extension, 150), check)
+    sentinels: tuple[str, ...] = ()
+    if extension == ".pae":
+        wanted_names = (
+            "cdfx_tongbei_exp_f__cast_01_enhanced.pae",
+            "cdfx_tongbei_exp_f__shock_05_enhanced.pae",
+            "fx_armorgoblin_sphere_ring_distortion_exp.pae",
+            "fx_break_item_a_break2_onlymesh.pae",
+            "fx_bugs_gimmick_a__eupatorus_beetle1.pae",
+        )
+        all_pae = [_norm(e.path) for e in by_extension.get(".pae", ())]
+        found_sentinels: list[str] = []
+        for target_name in wanted_names:
+            match = next((p for p in all_pae if p.endswith("/" + target_name) or p == target_name), "")
+            assert match, f"missing P-28 sentinel {target_name}"
+            found_sentinels.append(match)
+        sentinels = tuple(found_sentinels)
+
+    checked, refused = _refusals(game, sample(by_extension, extension, 150, sentinels), check)
     _assert_share(extension, checked, refused, at_most=0.02)
 
 
@@ -559,3 +576,184 @@ def test_cross_layer_static_info_indices_sit_past_dlc(game):
         base_next = next_static_info_index(*([base_pair]))
         combined_next = next_static_info_index(base_pair, dlc_pair)
         assert combined_next > base_next, (stem, base_next, combined_next)
+
+
+def test_dlc_overlay_coexistence_and_no_silent_collisions(root, game):
+    """Base and dlc_01 archive layers coexist cleanly with both layers represented ([P-07])."""
+
+    dlc_root = root / "dlc" / "dlc_01"
+    assert dlc_root.is_dir(), f"missing DLC layer {dlc_root}"
+    dlc_entries = [p for p in game.by_path if ".dlc_01" in p]
+    assert len(dlc_entries) >= 10, f"expected >= 10 .dlc_01 overlay entries, got {len(dlc_entries)}"
+    for base_path, dlc_path in (
+        ("character/bin__/partprefabtable.pappt", "character/bin__/partprefabtable_dlc_01.pappt"),
+        ("gamedata/binarystaticinfo__/bin/iteminfo.staticinfobody", "gamedata/binarystaticinfo__/bin/iteminfo.dlc_01.staticinfobody"),
+        ("gamedata/binarystaticinfo__/bin/stringinfo.staticinfobody", "gamedata/binarystaticinfo__/bin/stringinfo.dlc_01.staticinfobody"),
+    ):
+        assert base_path in game.by_path, f"missing base file {base_path}"
+        assert dlc_path in game.by_path, f"missing DLC overlay file {dlc_path}"
+
+
+def test_iteminfo_docking_switch_unset_sentinel_and_behavior_fields(game):
+    """Behavior fields and docking_switch UNSET_TEXTURE_KEY sentinel decode cleanly on shipped ItemInfo ([P-11])."""
+
+    from cdmw.core.iteminfo_behavior import read_behavior_fields
+    from cdmw.core.stringinfo_table import UNSET_TEXTURE_KEY
+    from cdmw.core.structured_binary_editor import parse_pabgh_table
+
+    root = "gamedata/binarystaticinfo__/bin/"
+    total_rows = 0
+    unset_count = 0
+    for stem in ("iteminfo", "iteminfo.dlc_01"):
+        body = game.read_entry(game.by_path[root + stem + ".staticinfobody"])
+        head = game.read_entry(game.by_path[root + stem + ".staticinfoheader"])
+        table = parse_pabgh_table(head, payload=body)
+        assert UNSET_TEXTURE_KEY == 0xEAC5E173
+        for _row, start, end in table.row_spans(len(body)):
+            beh = read_behavior_fields(body[start:end], key_layout=table.key_layout)
+            total_rows += 1
+            for prefab in beh["prefabs"]:
+                if prefab["docking_switch"] == UNSET_TEXTURE_KEY:
+                    unset_count += 1
+    assert total_rows >= 7000, total_rows
+    assert unset_count >= 5000, (unset_count, total_rows)
+
+
+def test_multi_layer_static_and_split_paloc_layout(game):
+    """Shipped tables use .staticinfobody/.staticinfoheader and split per-language .paloc files ([P-16])."""
+
+    from cdmw.core.paloc_format import parse_paloc
+
+    static_root = "gamedata/binarystaticinfo__/bin/"
+    for stem in ("iteminfo", "stringinfo", "itemgroupinfo", "storeinfo"):
+        assert f"{static_root}{stem}.staticinfobody" in game.by_path
+        assert f"{static_root}{stem}.staticinfoheader" in game.by_path
+        assert f"{static_root}{stem}.dlc_01.staticinfobody" in game.by_path
+        assert f"{static_root}{stem}.dlc_01.staticinfoheader" in game.by_path
+
+    for part in ("item.paloc", "questdialog.paloc"):
+        rel = f"gamedata/stringtable/binary__/eng/{part}"
+        assert rel in game.by_path, f"missing split paloc {rel}"
+        parsed = parse_paloc(game.read_entry(game.by_path[rel]), name=part)
+        assert len(parsed.entries) >= 10_000, (part, len(parsed.entries))
+
+
+def test_morph_target_pamt_sets_parse_and_preserve_case_distinct_hashes(game, by_extension):
+    """All character morph target .pamt files parse and keep case-distinct JawOpen/jawOpen hashes ([P-27])."""
+
+    from cdmw.modding.skeleton_variation_parser import parse_pamt_morph_target_set
+
+    morph_entries = [e for e in by_extension.get(".pamt", ()) if _norm(e.path).startswith("character/")]
+    assert len(morph_entries) >= 34, len(morph_entries)
+    by_name: dict[str, object] = {}
+    for entry in morph_entries:
+        parsed = parse_pamt_morph_target_set(game.read_entry(entry), entry.path)
+        assert parsed.bones and parsed.targets, entry.path
+        by_name[_norm(entry.path).rsplit("/", 1)[-1]] = parsed
+
+    for sentinel in ("phm_kliff.pamt", "phw_damian.pamt"):
+        assert sentinel in by_name, f"missing P-27 sentinel {sentinel}"
+        hashes = {t.name: t.name_hash for t in by_name[sentinel].targets}
+        assert "JawOpen" in hashes and "jawOpen" in hashes, (sentinel, sorted(k for k in hashes if "jaw" in k.lower()))
+        assert hashes["JawOpen"] != hashes["jawOpen"], (sentinel, hashes["JawOpen"], hashes["jawOpen"])
+
+
+def test_wrinkle_xml_invalid_comment_hyphens_recover_in_memory(game, tmp_path):
+    """Malformed XML comment hyphens in wolf wrinkle XML recover in memory via the C# archive worker ([P-29])."""
+
+    import struct
+    import xml.etree.ElementTree as ET
+    from PySide6.QtCore import QCoreApplication
+    from cdmw.domain.archives.character_catalogue import CharacterCatalogDetailRequest
+    from cdmw.domain.archives.catalogue_operations import OpenArchiveRequest
+    from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
+    from cdmw.ui.shell.archive_backend_client import ArchiveBackendClient, ArchiveBackendClientState
+    from tools.dotnet_archive_backend.probe_full_archive_backend import _Awaiter
+
+    worker = Path(__file__).resolve().parents[1] / (
+        "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/bin/Release/"
+        "net10.0-windows/win-x64/cdmw-full-archive-worker.exe"
+    )
+    if not worker.is_file():
+        pytest.skip("built archive worker is required for the XML recovery guard")
+
+    wrinkle_path = next((p for p in game.by_path if p.endswith("m0002_00_wolf_00_0001.pac.wrinkle.xml")), "")
+    assert wrinkle_path, "m0002_00_wolf_00_0001.pac.wrinkle.xml missing from archives"
+    raw = game.read_entry(game.by_path[wrinkle_path])
+    with pytest.raises(ET.ParseError):
+        ET.fromstring(raw.decode("utf-8", errors="replace"))
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    root = tmp_path / "owned"
+    pkg = root / "0000"
+    pkg.mkdir(parents=True)
+    body_path = "character/model/1_pc/1_phm/nude/m0002_00_wolf_00_0001.pac"
+    app_xml = b'<Appearance><Nude Name="m0002_00_wolf_00_0001"/></Appearance>'
+    pac_xml = (
+        f'<Header/><Material FileName="character/texture/wolf.dds"/>'
+        f'<Mesh _subMeshName="wolf_nude_01"/><Wrinkle FileName="{wrinkle_path}"/>'
+    ).encode("utf-8")
+    payloads = [
+        (body_path, b"PAC\x00"),
+        ("character/appearance/1_pc/1_phm/wolf.app_xml", app_xml),
+        ("character/modelproperty/1_pc/1_phm/nude/m0002_00_wolf_00_0001.pac_xml", pac_xml),
+        ("character/texture/wolf.dds", b"DDS "),
+        (wrinkle_path, raw),
+    ]
+    names, contents, records = bytearray(), bytearray(), bytearray()
+    for p, data in payloads:
+        enc = p.encode("utf-8")
+        records += struct.pack("<IIIIHH", len(names), len(contents), len(data), len(data), 0, 0)
+        names += struct.pack("<I", 0xFFFFFFFF) + bytes([len(enc)]) + enc
+        contents += data
+    (pkg / "0.paz").write_bytes(contents)
+    (pkg / "0.pamt").write_bytes(
+        struct.pack("<7I", 0, 1, 0, 0, 0, 0, 0)
+        + struct.pack("<I", len(names))
+        + names
+        + struct.pack("<II", 0, len(payloads))
+        + records
+    )
+    client = ArchiveBackendClient(cache_root=tmp_path / "cache", worker_executable=worker)
+    service = ArchiveCatalogueService(client)
+    awaiter = _Awaiter(service)
+    try:
+        session = awaiter.wait(service.open_archive(OpenArchiveRequest(str(root)), ui_generation=1))
+        build = awaiter.wait(service.build_character_catalog(session.session_id, ui_generation=1))
+        assert build.asset_count >= 1
+        assert build.unresolved_count == 0
+        detail = awaiter.wait(
+            service.get_character_catalog_detail(
+                CharacterCatalogDetailRequest(session.session_id, f"asset:{body_path}"),
+                ui_generation=1,
+            )
+        )
+        assert detail.row.resolution == "resolved"
+        assert any("Recovered invalid XML comment" in line for line in detail.evidence), detail.evidence
+    finally:
+        service.request_shutdown()
+        _Awaiter._wait_until(
+            lambda: client.state is ArchiveBackendClientState.STOPPED and client.process_id == 0,
+            timeout_ms=5_000,
+        )
+        app.processEvents()
+
+
+def test_game_identity_and_build_metadata_read_live_install(root, game):
+    """game_identity, build_label, build_status, and _detect_archive_game_metadata read live metadata ([P-30])."""
+
+    from cdmw.core.archive_patching import _detect_archive_game_metadata
+    from cdmw.core.mod_compatibility import build_label, build_status, game_identity
+
+    identity = game_identity(root)
+    assert re.fullmatch(r"\d+\.\d{2}\.\d{2}", str(identity.get("build") or "")), identity
+    assert len(str(identity.get("executable_sha256") or "")) == 64, identity
+    assert len(str(identity.get("paver_sha256") or "")) == 64, identity
+    label = build_label(identity)
+    assert label == identity["build"], (identity, label)
+    assert build_status(identity, identity) == "same"
+
+    sample_entry = game.by_path["gamedata/binarystaticinfo__/bin/iteminfo.staticinfobody"]
+    meta = _detect_archive_game_metadata(sample_entry)
+    assert meta.get("game_build") == identity["build"], (meta, identity)
+    assert str(meta.get("papgt_crc") or "").startswith("0x"), meta

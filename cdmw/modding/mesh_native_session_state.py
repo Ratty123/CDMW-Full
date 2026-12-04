@@ -308,6 +308,9 @@ def _ensure_native_mesh_session_submesh(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> str | None:
     if not _native_mesh_core_service_enabled(stop_event=stop_event):
         return None
@@ -333,16 +336,23 @@ def _ensure_native_mesh_session_submesh(
             service_kwargs: dict[str, object] = {"timeout_seconds": timeout_seconds}
             if stop_event is not None:
                 service_kwargs["stop_event"] = stop_event
+            if inactivity_timeout_seconds is not None:
+                service_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+            if max_total_timeout_seconds is not None:
+                service_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
+            request_payload: dict[str, object] = {
+                "version": 1,
+                "backend": NATIVE_MESH_CORE_BACKEND_ID,
+                "operation": "store",
+                "session_id": session_id,
+                "submeshes": [item],
+            }
+            if emit_progress or inactivity_timeout_seconds is not None:
+                request_payload["emit_progress"] = True
             report = _run_native_mesh_core_service_job(
                 binary,
                 "mesh-session-json",
-                {
-                    "version": 1,
-                    "backend": NATIVE_MESH_CORE_BACKEND_ID,
-                    "operation": "store",
-                    "session_id": session_id,
-                    "submeshes": [item],
-                },
+                request_payload,
                 **service_kwargs,
             )
     except (OSError, OverflowError, RuntimeError, ValueError):

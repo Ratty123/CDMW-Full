@@ -133,7 +133,10 @@ static const TechniqueIndex& cached_package_technique_index(
     std::set<std::string> seen_pamts;
     merge_technique_index(combined, cached_technique_index(primary_index));
     seen_pamts.insert(path_utf8(fs::absolute(primary_index.pamt_path)));
-    for (const fs::path& pamt_path : package_root_pamt_paths(job.package_root)) {
+    const std::vector<fs::path> root_pamts = package_root_pamt_paths(job.package_root);
+    for (size_t pamt_idx = 0; pamt_idx < root_pamts.size(); ++pamt_idx) {
+        const fs::path& pamt_path = root_pamts[pamt_idx];
+        emit_preview_progress("indexing_archives", pamt_idx + 1, root_pamts.size());
         const std::string pamt_key = path_utf8(fs::absolute(pamt_path));
         if (!seen_pamts.insert(pamt_key).second) continue;
         try {
@@ -238,7 +241,10 @@ static const NativeMaterialGraph& cached_native_material_graph(
     if (build_archive_wide_summary && !job.package_root.empty()) {
         std::set<std::string> seen_pamts;
         seen_pamts.insert(path_utf8(fs::absolute(primary_index.pamt_path)));
-        for (const fs::path& pamt_path : package_root_pamt_paths(job.package_root)) {
+        const std::vector<fs::path> root_pamts = package_root_pamt_paths(job.package_root);
+        for (size_t pamt_idx = 0; pamt_idx < root_pamts.size(); ++pamt_idx) {
+            const fs::path& pamt_path = root_pamts[pamt_idx];
+            emit_preview_progress("indexing_archives", pamt_idx + 1, root_pamts.size());
             const std::string pamt_key = path_utf8(fs::absolute(pamt_path));
             if (!seen_pamts.insert(pamt_key).second) continue;
             try {

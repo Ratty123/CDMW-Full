@@ -12,6 +12,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from uuid import uuid4
 
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+)
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.modding.mesh_native_core import (
     _mesh_snapshot_metadata,
@@ -159,6 +163,9 @@ def save_mesh_layer_project(
         session_id,
         stop_event=stop,
         timeout_seconds=30.0,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+        emit_progress=True,
     )
     raw_summary_items = summary.get("submeshes") if isinstance(summary, Mapping) else None
     if not isinstance(raw_summary_items, list):
@@ -182,6 +189,9 @@ def save_mesh_layer_project(
         requests,
         stop_event=stop,
         timeout_seconds=60.0,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+        emit_progress=True,
     )
     raw_items = report.get("submeshes") if isinstance(report, Mapping) else None
     if not isinstance(raw_items, list) or len(raw_items) != len(summary_by_index):
@@ -428,7 +438,7 @@ def load_mesh_layer_project(
                 restore_target,
                 snapshot,
                 stop_event=stop,
-                timeout_seconds=30.0,
+                timeout_seconds=None,
             ):
                 raise RuntimeError("native snapshot restore failed")
             refit_context = load_archive_refit_context(payload.get("archive_refit"), target.parent)

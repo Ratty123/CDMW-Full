@@ -20,6 +20,8 @@ CLOTH_COMMAND = "cloth_collision_input"
 #: The Rig page's archive files (``rig_archive_flow``): a clip, and a donor PAC for Transfer from Reference.
 RIG_CLIP_COMMAND = "rig_clip_load"
 RIG_DONOR_COMMAND = "rig_transfer_reference_weights"
+EXISTING_MATERIAL_COMMAND = "replacement_pick_existing_material"
+_EXISTING_ATTR = "_host_existing_material_choice"
 #: command -> (role, extension, size limit), as the Rig page's picker bounds them.
 _RIG_FILES = {RIG_CLIP_COMMAND: ("clip", ".paa", 64 * 1024 * 1024),
               RIG_DONOR_COMMAND: ("donor", ".pac", 64 * 1024 * 1024)}
@@ -260,5 +262,76 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
     return cancel
 
 
-__all__ = ["CLOTH_COMMAND", "REFIT_COMMAND", "RIG_CLIP_COMMAND", "RIG_DONOR_COMMAND", "HostArchiveChoice", "offer",
-           "rig_role", "start", "take", "withdraw"]
+__all__ = ["CLOTH_COMMAND", "EXISTING_MATERIAL_COMMAND", "REFIT_COMMAND", "RIG_CLIP_COMMAND", "RIG_DONOR_COMMAND",
+           "HostArchiveChoice", "offer", "offer_existing_material_choice", "resolve_existing_material_choice",
+           "rig_role", "stage_existing_material_choice", "start", "take", "take_existing_material_choice",
+           "withdraw"]
+
+
+def resolve_existing_material_choice(
+    archive_source,
+    sidecar_or_mesh_path: str,
+    wrapper_name: str = "",
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Resolve `(payload_for_tab, summary)` for an Existing Game Material from `archive_source`."""
+
+    from cdmw.core.pac_xml_material_transplant import list_pac_xml_materials
+    from cdmw.domain.mesh.replacement import ExistingGameMaterialRef
+    from cdmw.services.mesh_existing_materials import read_archive_sidecar_text
+
+    mesh_path, sidecar_path, xml_text = read_archive_sidecar_text(archive_source, sidecar_or_mesh_path)
+    wrappers = list_pac_xml_materials(xml_text)
+    if not wrappers:
+        raise ValueError(f"No material wrappers found inside {sidecar_path}.")
+    chosen = wrappers[0]
+    if wrapper_name:
+        wanted = wrapper_name.strip().casefold()
+        match = next((w for w in wrappers if w.wrapper_name.casefold() == wanted), None)
+        if match is None:
+            raise ValueError(f"Material wrapper {wrapper_name!r} was not found in {sidecar_path}.")
+        chosen = match
+    stem = sidecar_path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    ref = ExistingGameMaterialRef(
+        source_mesh_path=mesh_path,
+        sidecar_path=sidecar_path,
+        wrapper_name=chosen.wrapper_name,
+        shader=chosen.shader,
+        auto_detected=False,
+        display_label=f"{stem} · {chosen.wrapper_name}" if stem else chosen.wrapper_name,
+    )
+    payload = {"_existing_material": ref, "_existing_xml_text": xml_text}
+    summary = {"mesh_path": mesh_path, "sidecar_path": sidecar_path, "wrapper_name": chosen.wrapper_name,
+               "shader": chosen.shader}
+    return payload, summary
+
+
+def stage_existing_material_choice(tab, payload: dict[str, object]) -> None:
+    """Stage a one-shot Existing Game Material payload on `tab`."""
+
+    setattr(tab, _EXISTING_ATTR, dict(payload))
+
+
+def offer_existing_material_choice(
+    tab,
+    sidecar_or_mesh_path: str,
+    wrapper_name: str = "",
+    *,
+    archive_source=None,
+) -> dict[str, object]:
+    """Resolve and stage an Existing Game Material from loaded archives for the next pick command."""
+
+    from cdmw.ui.mesh_editor.replacement_flow import _resident_archive_source
+
+    source = archive_source if archive_source is not None else _resident_archive_source(_owner(tab))
+    payload, summary = resolve_existing_material_choice(source, sidecar_or_mesh_path, wrapper_name)
+    stage_existing_material_choice(tab, payload)
+    return summary
+
+
+def take_existing_material_choice(tab) -> dict[str, object] | None:
+    """Take any one-shot host-staged Existing Game Material payload."""
+
+    payload = getattr(tab, _EXISTING_ATTR, None)
+    if payload is not None:
+        delattr(tab, _EXISTING_ATTR)
+    return payload

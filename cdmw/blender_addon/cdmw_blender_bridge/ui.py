@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import textwrap
 from pathlib import Path
 
 import bpy
@@ -291,7 +292,7 @@ def _send_target_items(_self, _context) -> list[tuple[str, str, str]]:
         _SEND_TARGET_ITEMS_CACHE[:] = hub.send_target_choices()
     else:
         _SEND_TARGET_ITEMS_CACHE[:] = [
-            ("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")
+            ("__auto__", tr("Auto (selection)"), tr("Send the selected or edited CDMW asset"))
         ]
     return _SEND_TARGET_ITEMS_CACHE
 
@@ -1167,7 +1168,10 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        current = _resolve_session(self.link_id)
+        current = _resolve_session(self.link_id) or _hub() or _current()
+        if current is not None and current.link_kind != "hub":
+            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            return {"CANCELLED"}
         hub = _hub()
         prefs = addon_preferences()
         state = getattr(context.scene, "cdmw_bridge", None)
@@ -1215,6 +1219,9 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
 
     def invoke(self, context, event):
         current = _resolve_session(self.link_id) or _hub() or _current()
+        if current is not None and current.link_kind != "hub":
+            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
         if current is not None:
             ctx = current.detect_export_context(state.send_target if state is not None else self.target_asset_id)
@@ -1282,12 +1289,19 @@ class CDMW_OT_autofix(bpy.types.Operator):
         aid = str(ctx.get("asset_id") or "")
         if current.link_kind == "hub" and aid and ctx.get("kind") != "new_item":
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == aid]
+        pkg = current.package
         if parts:
             extras = blender_io.associated_extra_objects(parts, current.link_id)
             targets = [*parts, *extras]
         else:
             targets = blender_io.user_models(current.link_id)
-        result = autofix.run_fixer(self.fixer, targets, current.package, confirmed=True)
+        if current.link_kind == "hub" and aid and pkg:
+            pkg = {
+                **pkg,
+                "assets": [a for a in pkg.get("assets", ()) if str(a.get("asset_id")) == aid],
+                "parts": [p for p in pkg.get("parts", ()) if str(p.get("asset_id")) == aid],
+            }
+        result = autofix.run_fixer(self.fixer, targets, pkg, confirmed=True)
         ctx = current.detect_export_context(selected_target)
         _last_checks[current.link_id] = current.check(ctx["route"], asset_id=ctx.get("asset_id") or None)
         self.report({"INFO"}, tr("Auto-Fix changed {count} items.", count=result["total"]))
@@ -1418,6 +1432,15 @@ class CDMW_PT_bridge(bpy.types.Panel):
         else:
             row.label(text=tr("Engine offline"), icon="INFO")
         row.popover(panel="CDMW_PT_settings_popover", text="", icon="PREFERENCES")
+        if (
+            hub is not None
+            and getattr(hub, "bundled_addon_version", "")
+            and hub.bundled_addon_version != protocol.ADDON_VERSION
+        ):
+            layout.label(
+                text=tr("Bridge update available in CDMW (v{version}).", version=hub.bundled_addon_version),
+                icon="ERROR",
+            )
 
         target = _active_target_session(context, _edit(), hub)
         if target is not None:
@@ -1590,6 +1613,15 @@ class CDMW_PT_export(bpy.types.Panel):
             text=tr(ctx["mode_label"]),
             icon="CHECKMARK" if ctx["ready"] else "ERROR",
         )
+        if ctx.get("is_kitbash"):
+            if ctx.get("extra_count"):
+                card.label(text=tr("Kitbash: {count} added part(s)", count=int(ctx["extra_count"])), icon="OUTLINER_OB_MESH")
+            if ctx.get("kitbash_donors"):
+                card.label(
+                    text=tr("Donor shaders: {donors}", donors=", ".join(ctx["kitbash_donors"][:3])),
+                    icon="MATERIAL",
+                )
+            card.label(text=tr("Use Edit in CDMW for Existing Game Materials & dye support."), icon="INFO")
 
         issues = list(ctx.get("issues") or ())
         if not issues:
@@ -1597,7 +1629,7 @@ class CDMW_PT_export(bpy.types.Panel):
             issues = [f for f in cached.get("findings", ()) if f.get("severity") != checks.INFO]
         for found in issues[:6]:
             line = card.row(align=True)
-            line.label(text=checks.plain_explanation(found), icon="ERROR")
+            line.label(text=checks.plain_explanation(found, translate=tr), icon="ERROR")
             if found.get("elements"):
                 sel = line.operator("cdmw.bridge_select", text="", icon="RESTRICT_SELECT_OFF")
                 sel.part, sel.elements = found["part"], ",".join(map(str, found["elements"]))
@@ -1609,13 +1641,15 @@ class CDMW_PT_export(bpy.types.Panel):
 
         actions = layout.column(align=True)
         actions.scale_y = 1.15
-        if ctx["kind"] != "new_item":
+        if ctx["kind"] != "new_item" and target_session.link_kind == "hub":
             dmm_op = actions.operator("cdmw.bridge_export_dmm_mod", text=tr("Build DMM Mod..."), icon="PACKAGE")
             dmm_op.link_id = target_session.link_id
             dmm_op.target_asset_id = selected_target
             file_op = actions.operator("cdmw.bridge_export_game_file", text=tr("Export Game File..."), icon="EXPORT")
             file_op.link_id = target_session.link_id
             file_op.target_asset_id = selected_target
+        elif ctx["kind"] != "new_item" and target_session.link_kind != "hub":
+            actions.label(text=tr("Send back to Mesh Editor to apply and build your mod."), icon="INFO")
 
         if state is not None and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
             actions.prop(state, "include_textures")
@@ -1633,9 +1667,17 @@ class CDMW_PT_export(bpy.types.Panel):
             or (hub.last_export_result if (hub is not None and target_session is hub) else {})
             or target_session.last_result
         )
-        if res and res.get("message"):
+        if res and (res.get("message") or res.get("warnings") or res.get("reasons")):
             rbox = layout.box()
-            rbox.label(text=str(res["message"]), icon="CHECKMARK" if res.get("ok") else "ERROR")
+            if res.get("message"):
+                for idx, chunk in enumerate(textwrap.wrap(str(res["message"]), width=46) or [str(res["message"])]):
+                    rbox.label(text=chunk, icon=("CHECKMARK" if res.get("ok") else "ERROR") if idx == 0 else "NONE")
+            for warn_text in (res.get("warnings") or ())[:4]:
+                for idx, chunk in enumerate(textwrap.wrap(str(warn_text), width=46) or [str(warn_text)]):
+                    rbox.label(text=chunk, icon="ERROR" if idx == 0 else "NONE")
+            for reason_text in (res.get("reasons") or ())[:4]:
+                for idx, chunk in enumerate(textwrap.wrap(str(reason_text), width=46) or [str(reason_text)]):
+                    rbox.label(text=chunk, icon="INFO" if idx == 0 else "NONE")
 
 
 def _menu_func_import(self, context):

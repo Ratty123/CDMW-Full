@@ -261,6 +261,16 @@ class MeshEditorTabShellMixin(
         self.standalone_open_editable_package_folder_button = page.open_editable_package_folder_button
         self.standalone_dotnet_editor_button = page.dotnet_editor_button
         self.standalone_status_label = page.status_label
+        self.standalone_cancel_operation_button = getattr(page, "cancel_operation_button", None)
+        if self.standalone_cancel_operation_button is not None:
+            self.standalone_cancel_operation_button.clicked.connect(
+                self._cancel_active_rust_protocol_operation
+            )
+        self.standalone_retry_operation_button = getattr(page, "retry_operation_button", None)
+        if self.standalone_retry_operation_button is not None:
+            self.standalone_retry_operation_button.clicked.connect(
+                self._retry_last_rust_protocol_operation
+            )
         return page
     def set_theme(self, theme_key: str) -> None:
         self.theme_key = str(theme_key or self.theme_key)

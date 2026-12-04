@@ -43,15 +43,15 @@ DEFORM_MODIFIERS = frozenset({
 RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
     "ID_MISSING": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "ID_INVALID": (BLOCK, frozenset({"edit"}), None, "replacement"),
-    "PART_MISSING": (BLOCK, frozenset({"edit"}), None, None),
-    "PART_DUPLICATED": (BLOCK, frozenset({"edit", "replacement", "new_item"}), None, None),
+    "PART_MISSING": (BLOCK, frozenset({"edit"}), None, "replacement"),
+    "PART_DUPLICATED": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "detach_duplicate_tags", "replacement"),
     "TOPOLOGY_CHANGED": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "MODIFIER_TOPOLOGY": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "remove_topology_modifiers", None),
     "HARD_EDGE": (BLOCK, frozenset({"edit"}), "smooth_seam_normals", None),
     "UV_SEAM_ADDED": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "INFLUENCE_LIMIT": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "limit_weights", None),
     "ZERO_WEIGHT": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "assign_nearest_weight", None),
-    "UNKNOWN_BONE": (BLOCK, frozenset({"edit", "replacement"}), "remap_unknown_bones", None),
+    "UNKNOWN_BONE": (BLOCK, frozenset({"edit"}), "remap_unknown_bones", "replacement"),
     "NON_FINITE": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "sanitize_non_finite", None),
     "LOOSE_VERTICES": (WARN, frozenset({"edit"}), "delete_loose_vertices", None),
     "MODIFIER_NOT_SENT": (WARN, frozenset(), "apply_deforming_modifiers", None),
@@ -412,15 +412,15 @@ def summarize(findings: Iterable[Finding], route: str) -> dict[str, Any]:
 FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "ID_MISSING": "Vertex IDs were removed; export as Replacement / New Item instead of Exact Edit.",
     "ID_INVALID": "Vertex IDs do not match the original mesh; use Replacement / New Item mode.",
-    "PART_MISSING": "A piece from the original asset was deleted or lost its CDMW tag.",
-    "PART_DUPLICATED": "Duplicate piece tag detected; remove the duplicate or export as New Item.",
+    "PART_MISSING": "A piece from the original asset was deleted or lost its CDMW tag; switch to Replacement mode.",
+    "PART_DUPLICATED": "Duplicate piece tag detected; click Fix to keep it as an added part in Replacement mode.",
     "TOPOLOGY_CHANGED": "Vertices or faces changed; switch automatically to Replacement mode.",
     "MODIFIER_TOPOLOGY": "Unapplied geometry modifiers change the mesh shape; click Fix to remove or apply them.",
     "HARD_EDGE": "Hard edge splits on UV seams cannot fold back for Exact Edit; click Fix to smooth them.",
     "UV_SEAM_ADDED": "UV seam count changed; export as Replacement or undo the UV split.",
     "INFLUENCE_LIMIT": "Some vertices exceed the 6-bone (or 4-bone cloth) limit; click Clean & Limit Weights.",
     "ZERO_WEIGHT": "Some vertices have no bone weights and would freeze in game; click Fix or Transfer Weights.",
-    "UNKNOWN_BONE": "Some vertex groups do not match the game bone palette; click Fix to remap them.",
+    "UNKNOWN_BONE": "Some vertex groups use bones outside this target's palette (Replacement in CDMW can transfer/extend them, or click Fix to remap).",
     "NON_FINITE": "Invalid NaN/Infinite coordinates detected; click Fix to repair.",
     "LOOSE_VERTICES": "Loose unattached vertices found; click Fix to delete them.",
     "MODIFIER_NOT_SENT": "Deforming modifiers must be applied before export; click Fix to apply them.",
@@ -429,7 +429,7 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
 }
 
 
-def plain_explanation(item: Mapping[str, Any] | Finding) -> str:
+def plain_explanation(item: Mapping[str, Any] | Finding, *, translate=None) -> str:
     """Short plain-English artist explanation without internal diagnostic jargon."""
 
     code = item.code if isinstance(item, Finding) else str(item.get("code", "") or "")
@@ -437,7 +437,8 @@ def plain_explanation(item: Mapping[str, Any] | Finding) -> str:
     msg = item.message if isinstance(item, Finding) else str(item.get("message", "") or "")
     friendly = FRIENDLY_EXPLANATIONS.get(code)
     if friendly:
-        return f"{part}: {friendly}" if part else friendly
+        text = translate(friendly) if callable(translate) else friendly
+        return f"{part}: {text}" if part else text
     return msg
 
 

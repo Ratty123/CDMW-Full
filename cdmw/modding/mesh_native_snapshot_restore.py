@@ -34,10 +34,15 @@ from cdmw.modding.mesh_native_core_constants import (
     _TRANSIENT_NATIVE_SUBMESH_ATTRS,
 )
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+)
 from cdmw.modding.mesh_native_session_state import (
     _native_mesh_core_session_cache,
     _native_mesh_core_session_cache_lock,
 )
+from cdmw.modding.mesh_native_snapshot_create import native_submesh_snapshot_timeout_seconds
 from cdmw.models import RunCancelled
 
 
@@ -69,18 +74,45 @@ def restore_native_mesh_submesh_snapshot(
     snapshot: Mapping[str, object],
     *,
     stop_event: threading.Event | None = None,
-    timeout_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
 ) -> bool:
     if not isinstance(snapshot, Mapping) or snapshot.get("kind") != "native_submesh_snapshot":
         return False
-    restored_native_sessions = _restore_native_submesh_snapshot_handle_sessions(
-        snapshot,
-        stop_event=stop_event,
-        timeout_seconds=timeout_seconds,
-    )
     raw_submeshes = snapshot.get("submeshes")
     if not isinstance(raw_submeshes, list):
         return False
+    use_inactivity_watchdog = (timeout_seconds is None) or (inactivity_timeout_seconds is not None)
+    effective_timeout = native_submesh_snapshot_timeout_seconds(
+        timeout_seconds,
+        submesh_count=len(raw_submeshes),
+        total_vertices=sum(max(0, int(item.get("vertex_count") or 0)) for item in raw_submeshes if isinstance(item, Mapping)),
+        total_faces=sum(max(0, int(item.get("face_count") or 0)) for item in raw_submeshes if isinstance(item, Mapping)),
+    )
+    inactivity_kwargs = (
+        {
+            "inactivity_timeout_seconds": float(
+                inactivity_timeout_seconds
+                if inactivity_timeout_seconds is not None
+                else HELPER_INACTIVITY_TIMEOUT_SECONDS
+            ),
+            "max_total_timeout_seconds": float(
+                max_total_timeout_seconds
+                if max_total_timeout_seconds is not None
+                else HELPER_MAX_TOTAL_TIMEOUT_SECONDS
+            ),
+        }
+        if use_inactivity_watchdog
+        else {}
+    )
+    restored_native_sessions = _restore_native_submesh_snapshot_handle_sessions(
+        snapshot,
+        stop_event=stop_event,
+        timeout_seconds=effective_timeout,
+        use_inactivity_watchdog=use_inactivity_watchdog,
+        **inactivity_kwargs,
+    )
     payloads_available = all(
         int(raw_item.get("vertex_count") or 0) <= 0
         or (
@@ -96,7 +128,9 @@ def restore_native_mesh_submesh_snapshot(
         exported_snapshot = _export_native_submesh_snapshot_handle(
             snapshot,
             stop_event=stop_event,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=effective_timeout,
+            use_inactivity_watchdog=use_inactivity_watchdog,
+            **inactivity_kwargs,
         )
         if exported_snapshot is None:
             return False
@@ -138,17 +172,20 @@ def restore_native_mesh_submesh_snapshot(
     elif binary is not None and session_items_by_id:
         stored_native = True
         for session_id, session_items in session_items_by_id.items():
+            store_payload: dict[str, object] = {
+                "version": 1,
+                "backend": NATIVE_MESH_CORE_BACKEND_ID,
+                "operation": "store",
+                "session_id": session_id,
+                "submeshes": session_items,
+            }
+            if use_inactivity_watchdog:
+                store_payload["emit_progress"] = True
             report = _run_native_mesh_core_service_job(
                 binary,
                 "mesh-session-json",
-                {
-                    "version": 1,
-                    "backend": NATIVE_MESH_CORE_BACKEND_ID,
-                    "operation": "store",
-                    "session_id": session_id,
-                    "submeshes": session_items,
-                },
-                **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+                store_payload,
+                **_native_job_kwargs(stop_event=stop_event, timeout_seconds=effective_timeout, **inactivity_kwargs),
             )
             if report is None:
                 stored_native = False
@@ -192,7 +229,7 @@ def restore_native_mesh_submeshes_from_mesh(
     submesh_indices: Iterable[int],
     *,
     stop_event: threading.Event | None = None,
-    timeout_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
 ) -> bool:
     if os.environ.get("CDMW_DISABLE_NATIVE_MESH_CORE", "").strip():
         return False
@@ -202,13 +239,22 @@ def restore_native_mesh_submeshes_from_mesh(
     requested = _shared_native_submesh_indices(target_mesh, source_mesh, submesh_indices)
     if not requested:
         return False
+    use_inactivity_watchdog = timeout_seconds is None
+    total_vertices = sum(len(getattr(source_mesh.submeshes[i], "vertices", ()) or ()) for i in requested)
+    total_faces = sum(len(getattr(source_mesh.submeshes[i], "faces", ()) or ()) for i in requested)
+    effective_timeout = native_submesh_snapshot_timeout_seconds(
+        timeout_seconds,
+        submesh_count=len(requested),
+        total_vertices=total_vertices,
+        total_faces=total_faces,
+    )
     seen = set(requested)
 
     snapshot = snapshot_native_mesh_submeshes(
         source_mesh,
         requested,
         stop_event=stop_event,
-        timeout_seconds=timeout_seconds,
+        timeout_seconds=None if use_inactivity_watchdog else effective_timeout,
     )
     if not isinstance(snapshot, Mapping):
         return False
@@ -242,12 +288,14 @@ def restore_native_mesh_submeshes_from_mesh(
         restored_native_sessions = _restore_native_submesh_snapshot_handle_sessions(
             target_snapshot,
             stop_event=stop_event,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=effective_timeout,
+            use_inactivity_watchdog=use_inactivity_watchdog,
         )
         exported_snapshot = _export_native_submesh_snapshot_handle(
             target_snapshot,
             stop_event=stop_event,
-            timeout_seconds=timeout_seconds,
+            timeout_seconds=effective_timeout,
+            use_inactivity_watchdog=use_inactivity_watchdog,
         )
         restore_items = (
             exported_snapshot.get("submeshes")
@@ -309,7 +357,7 @@ def restore_native_mesh_submeshes_from_mesh(
                             "session_id": target_sessions[submesh_index],
                             "submeshes": [session_item],
                         },
-                        **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+                        **_native_job_kwargs(stop_event=stop_event, timeout_seconds=effective_timeout),
                     )
                     if report is None:
                         stored_native = False
@@ -328,7 +376,7 @@ def restore_native_mesh_submeshes_from_mesh(
         dispose_native_mesh_submesh_snapshot(
             snapshot,
             stop_event=stop_event,
-            timeout_seconds=min(float(timeout_seconds or 5.0), 2.0),
+            timeout_seconds=min(effective_timeout, 10.0),
         )
 
 def _restore_native_submesh_snapshot_handle_sessions(
@@ -336,6 +384,9 @@ def _restore_native_submesh_snapshot_handle_sessions(
     *,
     stop_event: threading.Event | None,
     timeout_seconds: float,
+    use_inactivity_watchdog: bool = False,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
 ) -> bool:
     handle = snapshot.get("handle")
     if not isinstance(handle, Mapping):
@@ -365,18 +416,34 @@ def _restore_native_submesh_snapshot_handle_sessions(
     binary = find_native_mesh_core_binary()
     if binary is None:
         return False
+    payload: dict[str, object] = {
+        "version": 1,
+        "backend": NATIVE_MESH_CORE_BACKEND_ID,
+        "operation": "restore_snapshot",
+        "snapshot_id": snapshot_id,
+        "submeshes": requested,
+    }
+    inactivity_kwargs: dict[str, object] = {}
+    if use_inactivity_watchdog:
+        payload["emit_progress"] = True
+        inactivity_kwargs = {
+            "inactivity_timeout_seconds": float(
+                inactivity_timeout_seconds
+                if inactivity_timeout_seconds is not None
+                else HELPER_INACTIVITY_TIMEOUT_SECONDS
+            ),
+            "max_total_timeout_seconds": float(
+                max_total_timeout_seconds
+                if max_total_timeout_seconds is not None
+                else HELPER_MAX_TOTAL_TIMEOUT_SECONDS
+            ),
+        }
     try:
         report = _run_native_mesh_core_service_job(
             binary,
             "snapshot-submeshes-json",
-            {
-                "version": 1,
-                "backend": NATIVE_MESH_CORE_BACKEND_ID,
-                "operation": "restore_snapshot",
-                "snapshot_id": snapshot_id,
-                "submeshes": requested,
-            },
-            **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+            payload,
+            **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds, **inactivity_kwargs),
         )
     except (OSError, OverflowError, RuntimeError, ValueError):
         return False
@@ -405,6 +472,9 @@ def _export_native_submesh_snapshot_handle(
     *,
     stop_event: threading.Event | None,
     timeout_seconds: float,
+    use_inactivity_watchdog: bool = False,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
 ) -> dict[str, object] | None:
     handle = snapshot.get("handle")
     if not isinstance(handle, Mapping):
@@ -454,17 +524,33 @@ def _export_native_submesh_snapshot_handle(
         metadata_by_index[submesh_index] = (metadata, vertex_count, face_count)
     if not requested:
         return None
+    payload: dict[str, object] = {
+        "version": 1,
+        "backend": NATIVE_MESH_CORE_BACKEND_ID,
+        "operation": "export_snapshot",
+        "snapshot_id": snapshot_id,
+        "submeshes": requested,
+    }
+    inactivity_kwargs: dict[str, object] = {}
+    if use_inactivity_watchdog:
+        payload["emit_progress"] = True
+        inactivity_kwargs = {
+            "inactivity_timeout_seconds": float(
+                inactivity_timeout_seconds
+                if inactivity_timeout_seconds is not None
+                else HELPER_INACTIVITY_TIMEOUT_SECONDS
+            ),
+            "max_total_timeout_seconds": float(
+                max_total_timeout_seconds
+                if max_total_timeout_seconds is not None
+                else HELPER_MAX_TOTAL_TIMEOUT_SECONDS
+            ),
+        }
     report = _run_native_mesh_core_service_job(
         binary,
         "snapshot-submeshes-json",
-        {
-            "version": 1,
-            "backend": NATIVE_MESH_CORE_BACKEND_ID,
-            "operation": "export_snapshot",
-            "snapshot_id": snapshot_id,
-            "submeshes": requested,
-        },
-        **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+        payload,
+        **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds, **inactivity_kwargs),
     )
     if report is None:
         return None
@@ -498,7 +584,7 @@ def dispose_native_mesh_submesh_snapshot(
     snapshot: Mapping[str, object] | object,
     *,
     stop_event: threading.Event | None = None,
-    timeout_seconds: float = 2.0,
+    timeout_seconds: float = 10.0,
 ) -> bool:
     if not isinstance(snapshot, Mapping) or snapshot.get("kind") != "native_submesh_snapshot":
         return False

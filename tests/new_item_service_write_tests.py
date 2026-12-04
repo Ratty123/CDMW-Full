@@ -364,8 +364,38 @@ class _VanillaNewItemTestsMixin:
         )
         plan = service.plan(spec, snapshot)
         self.assertEqual(plan.additions, ())
-        self.assertEqual(len([p for p in plan.patches if p.entry.path.endswith(".paloc")]), 14)
+        self.assertEqual(len([p for p in plan.patches if p.entry.path.endswith(".paloc")]), len(snapshot.languages))
         self.assertNotIn(plan.spec.item_key, snapshot.rows)
+        # P-11 guard: validate Ziane and sample unblocked iteminfo rows through validate_item_graph
+        from cdmw.core.new_item_record import RecordError
+        from cdmw.services.iteminfo_dependency_graph import validate_item_graph
+
+        ziane_row = snapshot.rows[ziane]
+        self.assertIsNotNone(validate_item_graph(ziane_row.raw, snapshot, key_layout=getattr(ziane_row, "key_layout", None)))
+        unblocked_keys = [k for k in sorted(snapshot.rows) if not snapshot.rows[k].is_blocked]
+        stride = max(1, len(unblocked_keys) // 50)
+        sample_rows = [snapshot.rows[k] for k in unblocked_keys[::stride][:50]]
+        self.assertGreaterEqual(len(sample_rows), 40)
+        passed_graphs = 0
+        refusals: list[tuple[int, str]] = []
+        for s_row in sample_rows:
+            try:
+                graph = validate_item_graph(s_row.raw, snapshot, key_layout=getattr(s_row, "key_layout", None))
+                self.assertIsNotNone(graph)
+                passed_graphs += 1
+            except RecordError as exc:
+                msg = str(exc)
+                self.assertNotIn(
+                    "Unqualified behavior StringInfo reference",
+                    msg,
+                    f"P-11 regression on item {s_row.key}: {msg}",
+                )
+                refusals.append((s_row.key, msg))
+        self.assertGreaterEqual(
+            passed_graphs,
+            len(sample_rows) // 2,
+            f"Too many validate_item_graph refusals ({len(refusals)}/{len(sample_rows)}): {refusals[:5]}",
+        )
         # the localisation keys are the ones the game computes, and every shipped row agrees
         self.assertEqual((plan.spec.name_key, plan.spec.desc_key), localization_keys(plan.spec.item_key))
         shipped = [row for row in snapshot.rows.values() if row.key < 1_990_000 and row.name_key]
@@ -373,7 +403,8 @@ class _VanillaNewItemTestsMixin:
         self.assertEqual([row.key for row in shipped if row.name_key != localization_keys(row.key)[0]], [], "a shipped name key that is not (key << 32) | 0x70")
         self.assertEqual([row.key for row in shipped if row.desc_key and row.desc_key != localization_keys(row.key)[1]], [], "a shipped description key that is not (key << 32) | 0x71")
         # and the new records sit in the table's numeric order (between their numeric neighbours), not at the end
-        eng = parse_paloc(dict(plan.loose_files)[f"{LOC}/localizationstring_eng.paloc"]).entries
+        eng_path = snapshot.paloc_entries["eng"].path.replace("\\", "/").lstrip("/")
+        eng = parse_paloc(dict(plan.loose_files)[eng_path]).entries
         at = [index for index, entry in enumerate(eng) if entry.key == plan.spec.name_key]
         self.assertEqual(len(at), 1)
         before = [int(e.key) for e in eng[:at[0]] if e.key.isdigit()]
@@ -387,12 +418,16 @@ class _VanillaNewItemTestsMixin:
             snapshot,
             model=ModelFiles(pac_data=snapshot.payload("character/model/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0109.pac")),
         )
-        # an imported model draws its own sheathed look by default (SheathedModel.OWN_MODEL),
-        # so the borrowed _in prefabs are cloned under the stem too
+        # on compact/live archives NewItemService routes single imported models through the primary
+        # VariantAppearance (`<stem>_v<hash>`) while cloning the borrowed sheathed `_in` prefabs too
+        variant_stems = list(imported.manifest["pappt_records"].values())
+        self.assertEqual(len(variant_stems), 1)
+        variant_stem = variant_stems[0]
+        self.assertTrue(variant_stem.startswith(f"{imported.spec.stem}_v"), variant_stem)
         self.assertEqual(sorted(request.path.rsplit("/", 1)[-1] for request in imported.additions), sorted([
-            f"{imported.spec.stem}.hkx", f"{imported.spec.stem}.pac", f"{imported.spec.stem}.pac_xml",
-            f"{imported.spec.stem}_l.prefab", f"{imported.spec.stem}_r.prefab",
             f"{imported.spec.stem}_l_in.prefab", f"{imported.spec.stem}_r_in.prefab",
+            f"{variant_stem}.prefab", f"{variant_stem}_m0.hkx",
+            f"{variant_stem}_m0.pac", f"{variant_stem}_m0.pac_xml",
         ]))
         self.assertTrue(imported.spec.stem.startswith("cd_phm_01_sword_"))
         for request in imported.additions:

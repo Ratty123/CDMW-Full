@@ -195,15 +195,24 @@ def preview_core_material_texture_slots(
 ) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None]:
     """Resolve existing texture file slots from a bound Preview Core material source."""
 
+    slots, fallback_tint, _baked = _preview_core_material_texture_slots_with_meta(submesh)
+    return slots, fallback_tint
+
+
+def _preview_core_material_texture_slots_with_meta(
+    submesh,
+) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None, bool]:
+    """Resolve existing texture file slots plus whether baseColorTexture was layer-baked."""
+
     overrides = getattr(submesh, "preview_native_material_overrides", None)
     if not isinstance(overrides, Mapping):
-        return {}, None
+        return {}, None, False
     source = overrides.get("preview_core_material_source")
     if not isinstance(source, Mapping):
-        return {}, None
+        return {}, None, False
     batch = source.get("batch")
     if not isinstance(batch, Mapping):
-        return {}, None
+        return {}, None, False
     pkg_text = str(source.get("package") or "").strip()
     package_dir: Path | None = None
     if pkg_text:
@@ -211,6 +220,7 @@ def preview_core_material_texture_slots(
         package_dir = pkg_path.parent if pkg_path.is_file() else pkg_path
 
     slots: dict[str, dict[str, object]] = {}
+    baked_base_used = False
 
     baked: dict[str, object] = {}
     if isinstance(batch.get("material_layers"), (list, tuple)) and batch.get("material_layers"):
@@ -220,6 +230,7 @@ def preview_core_material_texture_slots(
         baked_base = str(baked.get("base_path") or "").strip()
         if baked_base and Path(baked_base).is_file():
             slots["baseColorTexture"] = {"path": baked_base, "texCoord": 0}
+            baked_base_used = True
         baked_orm = str(baked.get("metallic_roughness_path") or "").strip()
         if baked_orm and Path(baked_orm).is_file():
             slots["metallicRoughnessTexture"] = {"path": baked_orm, "texCoord": 0}
@@ -289,14 +300,20 @@ def preview_core_material_texture_slots(
             if {"baseColorTexture", "normalTexture", "metallicRoughnessTexture"} <= slots.keys():
                 break
 
-    return slots, fallback_tint
+    return slots, fallback_tint, baked_base_used
 
 
 def interchange_material(submesh) -> dict:
     """Use the authored source definition when present, otherwise resolved inputs."""
+    provenance = getattr(submesh, "_cdmw_game_material_provenance", None)
     source = getattr(submesh, "interchange_material", None)
     if source:
-        return copy.deepcopy(source)
+        copied = copy.deepcopy(source)
+        if isinstance(provenance, Mapping) and provenance:
+            extras = copied.setdefault("extras", {})
+            if isinstance(extras, dict) and "cdmw_game_material" not in extras:
+                extras["cdmw_game_material"] = copy.deepcopy(dict(provenance))
+        return copied
     parameters = {
         str(getattr(row, "parameter_name", "")).lstrip("_").casefold(): row
         for row in getattr(submesh, "preview_material_parameters", ()) or ()
@@ -395,11 +412,14 @@ def interchange_material(submesh) -> dict:
     if emission_path and "emissiveTexture" not in slots:
         slots["emissiveTexture"] = {"path": emission_path, "texCoord": 0}
     had_base_before_pc = "baseColorTexture" in slots
-    pc_slots, fallback_tint = preview_core_material_texture_slots(submesh)
+    pc_slots, fallback_tint, baked_base_used = _preview_core_material_texture_slots_with_meta(submesh)
     for key, info in pc_slots.items():
         if key == "metallicRoughnessTexture" and {"roughnessTexture", "metallicTexture"} & slots.keys():
             continue
-        slots.setdefault(key, dict(info))
+        if key == "baseColorTexture" and baked_base_used:
+            slots[key] = dict(info)
+        else:
+            slots.setdefault(key, dict(info))
     base_from_fallback_layer = (not had_base_before_pc) and ("baseColorTexture" in slots) and (fallback_tint is not None)
     if "baseColorTexture" not in slots and getattr(submesh, "texture", ""):
         slots["baseColorTexture"] = {"path": str(submesh.texture), "texCoord": 0}
@@ -446,6 +466,11 @@ def interchange_material(submesh) -> dict:
             name.casefold() in parameters for name in ("emissiveStrength", "emissionStrength", "gltfEmissiveStrength")
         ):
             result["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": float(emi_str)}}
+    if isinstance(provenance, Mapping) and provenance:
+        cdmw_prov = copy.deepcopy(dict(provenance))
+        if baked_base_used:
+            cdmw_prov["baked_preview"] = True
+        result.setdefault("extras", {})["cdmw_game_material"] = cdmw_prov
     return result
 
 

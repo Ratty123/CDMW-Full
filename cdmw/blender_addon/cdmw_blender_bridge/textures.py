@@ -73,7 +73,7 @@ def role_images(obj) -> dict[str, Any]:
 
 
 def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> None:
-    """Record initial pixel hashes and each Part's live normal space."""
+    """Record initial pixel hashes, normal space, and baked-preview origin markers."""
 
     from . import blender_io
 
@@ -82,6 +82,19 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
         roles = role_images(obj)
         if not roles:
             continue
+        baked_albedo_ids: set[int] = set()
+        for slot in getattr(obj, "material_slots", ()) or ():
+            mat = getattr(slot, "material", None)
+            prov = blender_io.material_provenance_of(mat)
+            if not (prov and prov.get("baked_preview")):
+                continue
+            if not getattr(mat, "use_nodes", False) or getattr(mat, "node_tree", None) is None:
+                continue
+            shader = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if shader is not None and "Base Color" in shader.inputs:
+                img = _linked_image(shader.inputs["Base Color"])
+                if img is not None:
+                    baked_albedo_ids.add(id(img))
         has_flip = blender_io.has_normal_flip(obj) if "normal" in roles else False
         for role, image in roles.items():
             image[SPACE_PROP] = (rules.DIRECTX if has_flip else rules.OPENGL) if role == "normal" else rules.DIRECTX
@@ -91,6 +104,9 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
                 digest = _hash(image)
                 seen[img_id] = digest
             image["cdmw_pixels_hash"] = digest
+            if role == "albedo" and img_id in baked_albedo_ids and digest:
+                image["cdmw_baked_preview"] = True
+                image["cdmw_baked_albedo_hash"] = digest
 
 
 def refresh_pixel_hashes(objects: Iterable) -> None:
@@ -168,7 +184,13 @@ def _write_png(path: Path, data: bytes, width: int, height: int, *, is_color: bo
         bpy.data.images.remove(image)
 
 
-def export_role_textures(session, folder: Path, parts: Iterable) -> list[dict[str, Any]]:
+def export_role_textures(
+    session,
+    folder: Path,
+    parts: Iterable,
+    *,
+    warnings_out: list[str] | None = None,
+) -> list[dict[str, Any]]:
     """PNG refs for every changed role image of the tagged Parts; normals go to DirectX."""
 
     refs = []
@@ -181,14 +203,36 @@ def export_role_textures(session, folder: Path, parts: Iterable) -> list[dict[st
             current_hash = _hash(image)
             if not current_hash or image.get("cdmw_pixels_hash") == current_hash:
                 continue  # unchanged since CDMW sent it
+            baked_modified = False
+            if role == "albedo" and image.get("cdmw_baked_preview"):
+                if image.get("cdmw_baked_albedo_hash") == current_hash:
+                    if warnings_out is not None:
+                        warnings_out.append(
+                            f"{obj.name}: skipped unmodified baked preview albedo to preserve native layered shader and dye masks."
+                        )
+                    continue
+                baked_modified = True
+                if warnings_out is not None:
+                    warnings_out.append(
+                        f"{obj.name}: painted over a baked layered preview; importing this albedo overwrites the game's layered dyeable shader with a flat texture."
+                    )
             data, width, height = _rgba8(image, role=role)
             space = str(image.get(SPACE_PROP, rules.OPENGL))
             data = rules.to_space(data, role, space, rules.DIRECTX)
             target = folder / f"{obj['cdmw_asset_id']}-{int(obj['cdmw_part_index'])}-{role}.png"
             _write_png(target, data, width, height, is_color=role in {"albedo", "emissive"})
-            refs.append(protocol.file_ref(session.root, target, role="texture", texture_role=role,
-                                          asset_id=str(obj["cdmw_asset_id"]), part_index=int(obj["cdmw_part_index"]),
-                                          normal_space=rules.DIRECTX))
+            ref = protocol.file_ref(
+                session.root,
+                target,
+                role="texture",
+                texture_role=role,
+                asset_id=str(obj["cdmw_asset_id"]),
+                part_index=int(obj["cdmw_part_index"]),
+                normal_space=rules.DIRECTX,
+            )
+            if baked_modified:
+                ref["baked_preview_modified"] = True
+            refs.append(ref)
     return refs
 
 

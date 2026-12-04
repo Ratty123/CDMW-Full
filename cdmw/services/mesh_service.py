@@ -1752,7 +1752,7 @@ class _MeshServiceSessionLayerCore(
         if opened_entry.native_submesh_snapshot is not None:
             opened_mesh = copy.deepcopy(session.working_mesh)
             if not restore_native_mesh_submesh_snapshot(opened_mesh, opened_entry.native_submesh_snapshot,
-                                                        stop_event=stop_event, timeout_seconds=30.0):
+                                                        stop_event=stop_event, timeout_seconds=None):
                 return
         elif opened_entry.mesh is not None:
             opened_mesh = copy.deepcopy(opened_entry.mesh)

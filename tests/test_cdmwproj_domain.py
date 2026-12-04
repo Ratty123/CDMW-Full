@@ -196,3 +196,5 @@ def test_dmm_operations_join_per_table_and_keep_an_identical_intent_once():
 def test_table_pairs_are_one_group():
     assert comp.file_group("x/iteminfo.pabgh") == ("x/iteminfo.pabgb", "x/iteminfo.pabgh")
     assert comp.is_mergeable("x/iteminfo.pabgb") and not comp.is_mergeable("x/a.pac")
+    assert comp.decision_target_path("tables/iteminfo.pabgb (+ header)") == "tables/iteminfo.pabgb"
+    assert comp.decision_target_path("\\Character\\Model\\A.pac") == "character/model/a.pac"

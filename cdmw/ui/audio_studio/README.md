@@ -3,7 +3,7 @@
 Lazy Authoring tab (`audio_studio`) that puts readable names on the game's Wwise audio and
 turns the existing bank and media editing into one workspace. It reads the archives, lets you
 audition sounds, and writes changes as DMM loose mods through Browse Archives' existing
-loose-mod export. Plan: `docs/plans/active/audio-voiceover-soundscape-studio.md` (local).
+loose-mod export. Archived plan: `docs/archive/2026-12-04/plans/active/audio-voiceover-soundscape-studio.md` (local).
 
 ## Ownership
 

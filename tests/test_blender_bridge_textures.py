@@ -162,11 +162,15 @@ def test_the_blender_bridge_tools_are_typed_and_send_the_panel_commands(monkeypa
     from cdmw.mcp.server import ToolCall
 
     tools = {tool.name: tool for tool in blender_bridge_tools()}
-    assert set(tools) == {f"blender_bridge.{n}" for n in ("status", "edit", "review", "apply", "discard",
-                                                           "update_blender", "fast_apply")}
+    read_only = {f"blender_bridge.{n}" for n in ("status", "hub_status", "pulled_assets", "inspect_provenance")}
+    assert set(tools) == {
+        f"blender_bridge.{n}"
+        for n in ("status", "hub_status", "pulled_assets", "inspect_provenance",
+                  "edit", "review", "apply", "discard", "update_blender", "fast_apply")
+    }
     assert "blender_bridge.install" not in tools  # the user's Blender profile stays the user's click
-    assert tools["blender_bridge.status"].effect == READ
-    assert all(tool.effect == EDIT for name, tool in tools.items() if name != "blender_bridge.status")
+    assert all(tools[name].effect == READ for name in read_only)
+    assert all(tool.effect == EDIT for name, tool in tools.items() if name not in read_only)
     assert wire_name("blender_bridge.apply") == "blender_bridge_apply"
     sent = []
     monkeypatch.setattr(mesh_edit_tools, "_send_output", lambda call, command, arguments: sent.append(

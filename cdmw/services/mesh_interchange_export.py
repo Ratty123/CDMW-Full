@@ -370,6 +370,7 @@ def export_editable_mesh(
     include_rig: bool = True,
     submesh_indices: Sequence[int] | None = None,
     texture_fallback_resolver: Callable[[object], None] | None = None,
+    provenance_resolver: Callable[[object], None] | None = None,
     verify_reparse: bool = True,
 ) -> dict[str, object]:
     """Export one coherent session snapshot, publishing only complete files.
@@ -401,6 +402,8 @@ def export_editable_mesh(
         include_rig=bool(include_rig),
         submesh_indices=submesh_indices,
     )
+    if provenance_resolver is not None:
+        provenance_resolver(snapshot.mesh)
     if include_textures and texture_fallback_resolver is not None:
         texture_fallback_resolver(snapshot.mesh)
     output_dir.parent.mkdir(parents=True, exist_ok=True)

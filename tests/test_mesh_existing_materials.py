@@ -1,0 +1,541 @@
+"""Tests for native .pac_xml material transplanting, ExistingGameMaterialRef draft v19, and Apply."""
+
+from __future__ import annotations
+
+import io
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image
+
+from cdmw.core.pac_xml_material_transplant import (
+    list_pac_xml_materials,
+    transplant_pac_xml_materials,
+)
+from cdmw.domain.mesh.replacement import (
+    ExistingGameMaterialRef,
+    MeshReplacementState,
+    ReplacementFile,
+    ReplacementPart,
+)
+from cdmw.modding.mesh_glb_interchange import export_glb
+from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+from cdmw.services.mesh_existing_materials import inspect_import_material_provenance
+from cdmw.services.mesh_replacement_draft import load_replacement_state, save_replacement_state
+from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+from tests.test_mesh_rust_replacement import command
+
+
+def _pac_xml_doc(wrappers: list[tuple[str, str, str, bool]]) -> str:
+    blocks = []
+    for name, shader, dds_path, dyeable in wrappers:
+        dye_param = (
+            '      <MaterialParameterBool StringItemID="_dyeingEnable" ItemID="99" _name="dyeingEnable" _value="true" Index="1" />\n'
+            '      <MaterialParameterTexture StringItemID="_colorBlendingMaskTexture" ItemID="100" _name="colorBlendingMaskTexture" Index="2">\n'
+            '        <ResourceReferencePath_ITexture Name="_value" _path="character/texture/mask_cb.dds" />\n'
+            '      </MaterialParameterTexture>\n'
+            if dyeable
+            else ""
+        )
+        blocks.append(
+            f'  <SkinnedMeshMaterialWrapper Name="wrapper" _subMeshName="{name}">\n'
+            f'    <Material Name="_resourceMaterial" _materialName="{shader}">\n'
+            f'      <MaterialParameterTexture StringItemID="_diffuseTexture" ItemID="1" _name="diffuseTexture" Index="0">\n'
+            f'        <ResourceReferencePath_ITexture Name="_value" _path="{dds_path}" />\n'
+            f'      </MaterialParameterTexture>\n'
+            f'{dye_param}'
+            f'    </Material>\n'
+            f'  </SkinnedMeshMaterialWrapper>'
+        )
+    return "<PacXml>\n" + "\n".join(blocks) + "\n</PacXml>\n"
+
+
+def test_list_and_transplant_pac_xml_materials_preserves_untouched_and_target_names():
+    target_xml = _pac_xml_doc([
+        ("VestSlot", "SkinnedMeshStandard", "character/texture/vest_orig_d.dds", False),
+        ("BeltSlot", "SkinnedMeshStandard_Ver2", "character/texture/belt_orig_d.dds", True),
+    ])
+    donor_xml = _pac_xml_doc([
+        ("DonorArmorPart", "SkinnedMeshStandard_Ver2", "character/texture/donor_armor_d.dds", True),
+    ])
+
+    infos = list_pac_xml_materials(donor_xml)
+    assert len(infos) == 1
+    assert infos[0].wrapper_name == "DonorArmorPart"
+    assert infos[0].shader == "SkinnedMeshStandard_Ver2"
+    assert infos[0].has_dye_wiring is True
+    assert "character/texture/donor_armor_d.dds" in infos[0].texture_paths
+
+    out_xml = transplant_pac_xml_materials(target_xml, {"VestSlot": (donor_xml, "DonorArmorPart")})
+    out_infos = {m.wrapper_name: m for m in list_pac_xml_materials(out_xml)}
+    assert set(out_infos) == {"VestSlot", "BeltSlot"}
+    assert out_infos["VestSlot"].shader == "SkinnedMeshStandard_Ver2"
+    assert out_infos["VestSlot"].has_dye_wiring is True
+    assert "character/texture/donor_armor_d.dds" in out_infos["VestSlot"].texture_paths
+    # Untouched wrapper stayed intact.
+    assert "character/texture/belt_orig_d.dds" in out_infos["BeltSlot"].texture_paths
+
+    with pytest.raises(ValueError, match="Donor material wrapper"):
+        transplant_pac_xml_materials(target_xml, {"VestSlot": (donor_xml, "MissingWrapper")})
+
+
+def test_replacement_draft_v19_roundtrip_and_v18_guards(tmp_path):
+    ref = ExistingGameMaterialRef(
+        source_mesh_path="character/model/1_pc/phm_00/arm/donor.pac",
+        sidecar_path="character/modelproperty/1_pc/phm_00/arm/donor.pac_xml",
+        wrapper_name="DonorArmorPart",
+        shader="SkinnedMeshStandard_Ver2",
+        auto_detected=True,
+        display_label="donor · DonorArmorPart",
+    )
+    state = MeshReplacementState(
+        target_path="character/model/1_pc/phm_00/arm/target.pac",
+        target_sha256="a" * 64,
+        parts=(
+            ReplacementPart(
+                part_id="p0",
+                target_index=0,
+                source_part_ids=("s:0",),
+                included=True,
+                material_choice="existing",
+                source_label="kitbash.glb",
+                import_positions=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+                import_normals=((0.0, 0.0, 1.0),) * 3,
+                existing_material=ref,
+            ),
+        ),
+        revision=2,
+        dependencies=(ReplacementFile("character/modelproperty/1_pc/phm_00/arm/target.pac_xml", b"<PacXml/>"),),
+    )
+    gen_dir = tmp_path / "gen"
+    gen_dir.mkdir()
+    payload = save_replacement_state(state, tmp_path, gen_dir)
+    assert payload["version"] == 19
+    loaded = load_replacement_state(payload, tmp_path)
+    assert loaded.parts[0].material_choice == "existing"
+    assert loaded.parts[0].existing_material == ref
+
+    # Version 18 payload rejecting existing_material / existing choice
+    bad_payload = dict(payload, version=18)
+    with pytest.raises(ValueError, match="version 19"):
+        load_replacement_state(bad_payload, tmp_path)
+
+
+def test_inspect_provenance_and_rust_existing_material_pick_and_apply(tmp_path):
+    source, service, session = _open_exact_session(tmp_path / "session")
+    try:
+        sess_state = session.shadow_service._session(session.shadow_session_id)
+        target_mesh = sess_state.working_mesh
+        target_part_name = str(target_mesh.submeshes[0].name or target_mesh.submeshes[0].material or "part_0")
+        target_path = str(target_mesh.path)
+        target_xml_path = (
+            target_path.replace("\\", "/").replace("/model/", "/modelproperty/", 1).rsplit(".", 1)[0] + ".pac_xml"
+            if "/model/" in target_path.lower()
+            else target_path.rsplit(".", 1)[0] + ".pac_xml"
+        )
+        # Seed target .pac_xml + donor .pac_xml
+        target_xml = _pac_xml_doc([(target_part_name, "SkinnedMeshStandard", "character/texture/orig_d.dds", False)])
+        donor_xml_path = "character/modelproperty/1_pc/phm_00/arm/donor_0071.pac_xml"
+        donor_mesh_path = "character/model/1_pc/phm_00/arm/donor_0071.pac"
+        donor_xml = _pac_xml_doc([("CD_Donor_Vest", "SkinnedMeshStandard_Ver2", "character/texture/donor_d.dds", True)])
+
+        png_path = tmp_path / "baked.png"
+        Image.new("RGBA", (4, 4), (120, 90, 60, 255)).save(png_path)
+        sub = SubMesh(
+            name="ImportedPart",
+            material="ImportedMat",
+            texture=str(png_path),
+            vertices=[(12.0, 3.0, 7.0), (16.0, 3.0, 7.0), (12.0, 5.0, 8.0)],
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+            faces=[(0, 1, 2)],
+        )
+        sub._cdmw_game_material_provenance = {
+            "version": 1,
+            "source_mesh_path": donor_mesh_path,
+            "sidecar_path": donor_xml_path,
+            "wrapper_name": "CD_Donor_Vest",
+            "shader": "SkinnedMeshStandard_Ver2",
+            "baked_preview": True,
+        }
+        import_mesh = ParsedMesh(path="kitbash.glb", format="glb", submeshes=[sub], lod_levels=[[sub]])
+        prov_summary = inspect_import_material_provenance(import_mesh, target_mesh_path=target_path)
+        assert prov_summary["default_mode"] == "existing"
+        assert prov_summary["has_foreign_provenance"] is True
+        assert prov_summary["has_baked_preview"] is True
+
+        export_glb(import_mesh, str(tmp_path), "kitbash")
+        glb_path = tmp_path / "kitbash.glb"
+
+        from cdmw.models import ArchiveEntry
+        entry = ArchiveEntry(target_path, tmp_path / "0009/0.pamt", tmp_path / "0009/0.paz", 0, 0, 0, 0, 0)
+        target_xml_entry = SimpleNamespace(path=target_xml_path, basename=target_xml_path.rsplit("/", 1)[-1])
+        donor_xml_entry = SimpleNamespace(path=donor_xml_path, basename="donor_0071.pac_xml")
+        payloads = {
+            target_xml_path.lower(): target_xml.encode("utf-8"),
+            donor_xml_path.lower(): donor_xml.encode("utf-8"),
+        }
+
+        class _FakeArchiveSource:
+            def open(self):
+                return SimpleNamespace(entries=(target_xml_entry, donor_xml_entry))
+
+            def read(self, item):
+                return payloads[item.path.lower()]
+
+        # Inject target dependency cleanly
+        from cdmw.services.mesh_replacement_materials import ReplacementFile as _RF
+        import cdmw.services.mesh_replacement_materials as _mrm
+        orig_cap = _mrm.capture_replacement_dependencies
+        try:
+            _mrm.capture_replacement_dependencies = lambda *_a, **_kw: (_RF(target_xml_path, payloads[target_xml_path.lower()]),)
+            res = command(session, "replacement_choose", {
+                "scope": "entire",
+                "source_path": str(glb_path),
+                "_archive_entry": entry,
+                "_archive_dependencies": SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={}),
+            })
+        finally:
+            _mrm.capture_replacement_dependencies = orig_cap
+
+        mat_status = res["state"]["replacement"]["pending"]["materials"]
+        assert mat_status["default_mode"] == "existing"
+        assert mat_status["has_baked_preview"] is True
+        assert mat_status["can_apply_existing"] is True
+        assert mat_status["existing_parts"][0]["wrapper_name"] == "CD_Donor_Vest"
+
+        # Pick explicit override with cached XML and apply in existing mode
+        picked_ref = ExistingGameMaterialRef(
+            source_mesh_path=donor_mesh_path,
+            sidecar_path=donor_xml_path,
+            wrapper_name="CD_Donor_Vest",
+            shader="SkinnedMeshStandard_Ver2",
+            auto_detected=False,
+            display_label="donor_0071 · CD_Donor_Vest",
+        )
+        pick_res = command(session, "replacement_pick_existing_material", {
+            "token": session.pending_replacement.token,
+            "source_index": 0,
+            "_existing_material": picked_ref,
+            "_existing_xml_text": donor_xml,
+        })
+        assert pick_res["state"]["replacement"]["pending"]["materials"]["existing_parts"][0]["custom_selected"] is True
+        assert pick_res["state"]["replacement"]["pending"]["materials"]["existing_parts"][0]["dye_status"] == "dyeable"
+
+        clear_res = command(session, "replacement_clear_existing_material", {
+            "token": session.pending_replacement.token,
+            "source_index": 0,
+        })
+        assert clear_res["state"]["replacement"]["pending"]["materials"]["existing_parts"][0]["custom_selected"] is False
+        assert clear_res["state"]["replacement"]["pending"]["materials"]["existing_parts"][0]["auto_detected"] is True
+
+        # Re-pick with explicit custom ref and apply.
+        command(session, "replacement_pick_existing_material", {
+            "token": session.pending_replacement.token,
+            "source_index": 0,
+            "_existing_material": picked_ref,
+            "_existing_xml_text": donor_xml,
+        })
+
+        key = res["state"]["replacement"]["pending"]["targets"][0]["id"]
+        apply_res = command(session, "replacement_apply", {
+            "targets": [key],
+            "materials": "existing",
+        })
+        updated_state = session.shadow_service._session(session.shadow_session_id).replacement_state
+        assert updated_state.parts[0].material_choice == "existing"
+        assert updated_state.parts[0].existing_material == picked_ref
+        # Transplanted .pac_xml is in companion_files without duplicating donor DDS
+        sidecar_comp = next(f for f in updated_state.companion_files if f.path.lower() == target_xml_path.lower())
+        transplanted_infos = list_pac_xml_materials(sidecar_comp.data.decode("utf-8"))
+        assert transplanted_infos[0].shader == "SkinnedMeshStandard_Ver2"
+        assert "character/texture/donor_d.dds" in transplanted_infos[0].texture_paths
+        assert not any(f.path.lower().endswith(".dds") for f in updated_state.companion_files)
+    finally:
+        session.close()
+
+
+def test_prepare_existing_and_mixed_materials_transplants_only_existing_and_preserves_original(tmp_path):
+    from cdmw.services.mesh_existing_materials import prepare_existing_and_mixed_materials
+    from cdmw.services.mesh_replacement_import import compose_import, initial_replacement_state
+
+    orig_xml_path = "character/modelproperty/1_pc/phm_00/arm/target.pac_xml"
+    orig_mesh_path = "character/model/1_pc/phm_00/arm/target.pac"
+    donor_xml_path = "character/modelproperty/1_pc/phm_00/arm/donor.pac_xml"
+    target_xml = _pac_xml_doc([
+        ("SlotA", "SkinnedMeshStandard", "character/texture/orig_a.dds", False),
+        ("SlotB", "SkinnedMeshStandard", "character/texture/orig_b.dds", False),
+    ])
+    donor_xml = _pac_xml_doc([
+        ("DonorA", "SkinnedMeshStandard_Ver2", "character/texture/donor_a.dds", True),
+    ])
+
+    source, _svc, session = _open_exact_session(tmp_path / "sess_mix")
+    try:
+        # Build a clean 2-part pending mock directly via compose_import / prepare helper
+        orig_mesh_obj = ParsedMesh(
+            path=orig_mesh_path,
+            format="pac",
+            submeshes=[
+                SubMesh(name="SlotA", material="SlotA", texture="", vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)], normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)]),
+                SubMesh(name="SlotB", material="SlotB", texture="", vertices=[(0, 0, 1), (1, 0, 1), (0, 1, 1)], normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)]),
+            ],
+        )
+        from cdmw.modding.mesh_pac_builder import build_pac
+        orig_bytes = b""  # Test direct XML transplant through prepare_existing_and_mixed_materials
+    finally:
+        session.close()
+
+    # Use standalone ParsedMesh stub to verify prepare_existing_and_mixed_materials splits choices cleanly.
+    import hashlib
+    sha = hashlib.sha256(b"dummy").hexdigest()
+    state = MeshReplacementState(
+        target_path=orig_mesh_path,
+        target_sha256=sha,
+        parts=(
+            ReplacementPart(part_id="p0", target_index=0),
+            ReplacementPart(part_id="p1", target_index=1),
+        ),
+        dependencies=(ReplacementFile(orig_xml_path, target_xml.encode("utf-8")),),
+    )
+    import cdmw.services.mesh_existing_materials as _mem
+    donor_ref = ExistingGameMaterialRef(
+        source_mesh_path="character/model/1_pc/phm_00/arm/donor.pac",
+        sidecar_path=donor_xml_path,
+        wrapper_name="DonorA",
+        shader="SkinnedMeshStandard_Ver2",
+    )
+    pending = SimpleNamespace(
+        snapshot=SimpleNamespace(original_data=b"dummy", mesh_revision=1),
+        state=state,
+        source=SimpleNamespace(mesh=orig_mesh_obj),
+        target_part_ids=("p0", "p1"),
+        detected_existing_materials={0: donor_ref},
+    )
+    import cdmw.modding.mesh_parser as _mp
+    orig_parse = _mp.parse_mesh
+    _mp.parse_mesh = lambda _d, _p: orig_mesh_obj
+    try:
+        out_files = prepare_existing_and_mixed_materials(
+            pending,
+            ("p0", "p1"),
+            tmp_path,
+            part_choices={"p0": "existing", "p1": "original"},
+            existing_materials={"p0": donor_ref},
+            xml_cache={donor_xml_path: donor_xml},
+        )
+    finally:
+        _mp.parse_mesh = orig_parse
+
+    by_path = {f.path.lower(): f for f in out_files}
+    assert orig_xml_path.lower() in by_path
+    mats = {m.wrapper_name: m for m in list_pac_xml_materials(by_path[orig_xml_path.lower()].data.decode("utf-8"))}
+    assert mats["SlotA"].shader == "SkinnedMeshStandard_Ver2"
+    assert "character/texture/donor_a.dds" in mats["SlotA"].texture_paths
+    # SlotB kept original!
+    assert mats["SlotB"].shader == "SkinnedMeshStandard"
+    assert "character/texture/orig_b.dds" in mats["SlotB"].texture_paths
+
+
+def test_find_existing_material_slot_conflicts_and_apply_block(tmp_path):
+    from cdmw.models import ArchiveEntry
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.services.mesh_existing_materials import find_existing_material_slot_conflicts
+    from cdmw.services.mesh_replacement_import import prepare_import
+
+    source, _svc, session = _open_exact_session(tmp_path / "sess_conflict")
+    try:
+        sess_state = session.shadow_service._session(session.shadow_session_id)
+        target_mesh = sess_state.working_mesh
+        target_part_name = str(target_mesh.submeshes[0].name or target_mesh.submeshes[0].material or "part_0")
+        target_mesh_path = str(target_mesh.path)
+        target_xml_path = (
+            target_mesh_path.replace("\\", "/").replace("/model/", "/modelproperty/", 1).rsplit(".", 1)[0] + ".pac_xml"
+            if "/model/" in target_mesh_path.lower()
+            else target_mesh_path.rsplit(".", 1)[0] + ".pac_xml"
+        )
+        target_xml = _pac_xml_doc([(target_part_name, "SkinnedMeshStandard", "character/texture/orig.dds", False)])
+
+        def _make_sub(name, material_name, dx=0.0):
+            return SubMesh(
+                name=name,
+                material=material_name,
+                texture="",
+                vertices=[(0.0 + dx, 0.0, 0.0), (0.2 + dx, 0.0, 0.0), (0.0 + dx, 0.2, 0.0)],
+                normals=[(0.0, 0.0, 1.0)] * 3,
+                uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+                faces=[(0, 1, 2)],
+            )
+
+        sub_a = _make_sub("DonorA_Part", "DonorA_Mat", 0.0)
+        sub_a._cdmw_game_material_provenance = {
+            "schema": 1,
+            "source_mesh_path": "character/model/1_pc/phm_00/arm/donor_a.pac",
+            "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/donor_a.pac_xml",
+            "wrapper_name": "DonorAWrapper",
+            "shader": "SkinnedMeshStandard_Ver2",
+            "texture_slots": ["Diffuse=character/texture/a_d.dds"],
+        }
+        sub_b = _make_sub("DonorB_Part", "DonorB_Mat", 0.5)
+        sub_b._cdmw_game_material_provenance = {
+            "schema": 1,
+            "source_mesh_path": "character/model/1_pc/phm_00/arm/donor_b.pac",
+            "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/donor_b.pac_xml",
+            "wrapper_name": "DonorBWrapper",
+            "shader": "SkinnedMeshStandard_Fur",
+            "texture_slots": ["Diffuse=character/texture/b_d.dds"],
+        }
+        sub_c = _make_sub("DonorA_Twin", "DonorA_TwinMat", 1.0)
+        sub_c._cdmw_game_material_provenance = {
+            "schema": 1,
+            "source_mesh_path": "character/model/1_pc/phm_00/arm/donor_a.pac",
+            "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/donor_a.pac_xml",
+            "wrapper_name": "DonorAWrapper",
+            "shader": "SkinnedMeshStandard_Ver2",
+            "texture_slots": ["Diffuse=character/texture/a_d.dds"],
+        }
+        merged = ParsedMesh(path="kitbash.glb", format="glb", submeshes=[sub_a, sub_b, sub_c])
+        export_glb(merged, tmp_path, name="kitbash_conflict")
+        glb_path = tmp_path / "kitbash_conflict.glb"
+
+        # Direct helper check: DonorA + DonorA_Twin onto same target is allowed, DonorA + DonorB conflicts
+        entry = ArchiveEntry(target_mesh_path, tmp_path / "0/0.pamt", tmp_path / "0/0.paz", 0, 0, 0, 0, 0)
+        snap = session.shadow_service.capture_export_snapshot(session.shadow_session_id)
+        pending = prepare_import(
+            snap,
+            glb_path,
+            entry=entry,
+            dependencies=(ReplacementFile(target_xml_path, target_xml.encode("utf-8")),),
+        )
+        tid0 = pending.target_part_ids[0]
+        skip_id = ""
+        assert find_existing_material_slot_conflicts(
+            pending,
+            [tid0, skip_id, tid0],
+            part_choices={tid0: "existing"},
+        ) == []
+        conflicts = find_existing_material_slot_conflicts(
+            pending,
+            [tid0, tid0, tid0],
+            part_choices={tid0: "existing"},
+        )
+        assert len(conflicts) == 1
+        assert conflicts[0]["target_id"] == tid0
+        assert len(conflicts[0]["donors"]) == 2
+        # Switching that target away from existing clears the conflict
+        assert find_existing_material_slot_conflicts(
+            pending,
+            [tid0, tid0, tid0],
+            part_choices={tid0: "original"},
+        ) == []
+
+        # Full authoring command enforcement: replacement_choose + replacement_apply refuses conflicting donors
+        from cdmw.domain.mesh.replacement import ReplacementFile as _RF
+        import cdmw.services.mesh_replacement_materials as _mrm
+        orig_cap = _mrm.capture_replacement_dependencies
+        try:
+            _mrm.capture_replacement_dependencies = lambda *_a, **_kw: (_RF(target_xml_path, target_xml.encode("utf-8")),)
+            res = command(session, "replacement_choose", {
+                "scope": "entire",
+                "source_path": str(glb_path),
+                "_archive_entry": entry,
+                "_archive_dependencies": SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={}),
+            })
+        finally:
+            _mrm.capture_replacement_dependencies = orig_cap
+        assert res["state"]["replacement"]["pending"] is not None
+        pending_targets = res["state"]["replacement"]["pending"]["targets"]
+        first_id = pending_targets[0]["id"]
+        with pytest.raises(ValueError, match="different Existing Game Materials"):
+            command(session, "replacement_apply", {
+                "targets": [first_id] * 3,
+                "materials": "existing",
+            })
+    finally:
+        session.close()
+
+
+def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monkeypatch) -> None:
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from cdmw.ui.mesh_editor.existing_material_picker_dialog import ExistingMaterialPickerDialog
+
+    app = QApplication.instance() or QApplication([])
+    donor_a = _pac_xml_doc([
+        ("DonorA_Vest", "SkinnedMeshStandard_Ver2", "character/texture/a_d.dds", True),
+        ("DonorA_Trim", "SkinnedMeshStandard", "character/texture/trim_d.dds", False),
+    ])
+    donor_b = _pac_xml_doc([("DonorB_Pauldron", "SkinnedMeshStandard_Ver2", "character/texture/b_d.dds", True)])
+
+    class _FakeArchive:
+        def __init__(self, *, fail_search: bool = False, fail_read: bool = False) -> None:
+            self.fail_search = fail_search
+            self.fail_read = fail_read
+            self.entries = [
+                SimpleNamespace(path="character/modelproperty/1_pc/phm_00/arm/donor_a.pac_xml"),
+                SimpleNamespace(path="character/modelproperty/1_pc/phm_00/arm/donor_b.pac_xml"),
+            ]
+
+        def index(self):
+            if self.fail_search:
+                raise RuntimeError("index offline")
+            return SimpleNamespace(entries=self.entries)
+
+        def entry(self, norm: str):
+            norm = norm.lower()
+            return next((e for e in self.entries if e.path.lower() == norm), None)
+
+        def read(self, entry) -> bytes:
+            if self.fail_read:
+                raise RuntimeError("corrupt payload")
+            if entry.path.endswith("donor_a.pac_xml"):
+                return donor_a.encode("utf-8")
+            return donor_b.encode("utf-8")
+
+    monkeypatch.setattr("cdmw.services.blender_bridge.item_names.resolver_for_workspace", lambda *_a, **_kw: None)
+
+    dialog = ExistingMaterialPickerDialog(
+        _FakeArchive(),
+        target_mesh_path="character/model/1_pc/phm_00/arm/target.pac",
+    )
+    try:
+        assert dialog.source_list.count() == 2
+        assert dialog.wrapper_list.count() == 2
+        assert dialog.ok_button.isEnabled()
+        assert dialog.compatibility_label.text()
+
+        dialog.search_edit.setText("donor_b")
+        dialog._populate_sources()
+        app.processEvents()
+        assert dialog.source_list.count() == 1
+        assert dialog.wrapper_list.count() == 1
+
+        dialog._accept_current()
+        picked = dialog.selected_result()
+        assert picked is not None
+        ref, xml_text = picked
+        assert ref.wrapper_name == "DonorB_Pauldron"
+        assert ref.sidecar_path.endswith("donor_b.pac_xml")
+        assert "DonorB_Pauldron" in xml_text
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+
+    err_search = ExistingMaterialPickerDialog(_FakeArchive(fail_search=True))
+    try:
+        assert "index offline" in err_search.compatibility_label.text()
+        assert not err_search.ok_button.isEnabled()
+    finally:
+        err_search.close()
+        err_search.deleteLater()
+
+    err_read = ExistingMaterialPickerDialog(_FakeArchive(fail_read=True))
+    try:
+        assert "corrupt payload" in err_read.compatibility_label.text()
+        assert not err_read.ok_button.isEnabled()
+    finally:
+        err_read.close()
+        err_read.deleteLater()

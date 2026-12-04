@@ -35,8 +35,39 @@ from cdmw.modding.mesh_native_core_constants import (
 )
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
 from cdmw.domain.mesh.topology import SubmeshTopologyProvenance, validate_topology_provenance
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    HelperProgressEvent,
+    emit_helper_progress,
+)
 from cdmw.modding.mesh_native_binary_io import _write_int_binary_payload, _write_f64_binary_payload
 from cdmw.models import RunCancelled
+
+
+#: Minimum budget for full-mesh native snapshots. A 5 s budget timed out on
+#: multi-submesh replacements and slower or AV-scanned drives, rejecting Apply
+#: Replacement because Python fallback is intentionally blocked. A stop_event
+#: still cancels immediately.
+NATIVE_SNAPSHOT_TIMEOUT_FLOOR_SECONDS = 60.0
+NATIVE_SNAPSHOT_TIMEOUT_MAX_SECONDS = 300.0
+
+
+def native_submesh_snapshot_timeout_seconds(
+    timeout_seconds: float | None = None,
+    *,
+    submesh_count: int = 0,
+    total_vertices: int = 0,
+    total_faces: int = 0,
+) -> float:
+    if timeout_seconds is not None:
+        return max(0.5, float(timeout_seconds))
+    scaled = (
+        NATIVE_SNAPSHOT_TIMEOUT_FLOOR_SECONDS
+        + max(0, int(submesh_count)) * 4.0
+        + (max(0, int(total_vertices)) + max(0, int(total_faces))) / 50_000.0 * 5.0
+    )
+    return min(NATIVE_SNAPSHOT_TIMEOUT_MAX_SECONDS, max(NATIVE_SNAPSHOT_TIMEOUT_FLOOR_SECONDS, scaled))
 
 
 def _proxy(name: str):
@@ -71,7 +102,7 @@ def snapshot_native_mesh_sparse_vertex_positions(
     vertex_indices_by_submesh: Mapping[object, object],
     *,
     stop_event: threading.Event | None = None,
-    timeout_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
 ) -> dict[int, dict[str, object]] | None:
     if os.environ.get("CDMW_DISABLE_NATIVE_MESH_CORE", "").strip():
         return None
@@ -80,6 +111,12 @@ def snapshot_native_mesh_sparse_vertex_positions(
     binary = find_native_mesh_core_binary()
     if binary is None:
         return None
+    total_vertices = sum(len(getattr(submesh, "vertices", ()) or ()) for submesh in (getattr(mesh, "submeshes", ()) or ()))
+    effective_timeout = native_submesh_snapshot_timeout_seconds(
+        timeout_seconds,
+        submesh_count=len(vertex_indices_by_submesh),
+        total_vertices=total_vertices,
+    )
     sidecar_root = Path(tempfile.mkdtemp(prefix="cdmw_mesh_core_sparse_snapshot_"))
     try:
         submeshes: list[dict[str, object]] = []
@@ -125,7 +162,7 @@ def snapshot_native_mesh_sparse_vertex_positions(
                 mesh,
                 submesh_index,
                 stop_event=stop_event,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=effective_timeout,
             )
             if not session_id:
                 return None
@@ -152,7 +189,7 @@ def snapshot_native_mesh_sparse_vertex_positions(
                 "sparse_snapshot_id": snapshot_id,
                 "submeshes": submeshes,
             },
-            **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+            **_native_job_kwargs(stop_event=stop_event, timeout_seconds=effective_timeout),
         )
         if report is None:
             return None
@@ -189,7 +226,9 @@ def snapshot_native_mesh_submeshes(
     submesh_indices: Sequence[int] | None = None,
     *,
     stop_event: threading.Event | None = None,
-    timeout_seconds: float = 5.0,
+    timeout_seconds: float | None = None,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
 ) -> dict[str, object] | None:
     if os.environ.get("CDMW_DISABLE_NATIVE_MESH_CORE", "").strip():
         return None
@@ -201,11 +240,36 @@ def snapshot_native_mesh_submeshes(
     requested = tuple(_iter_valid_submesh_indices(mesh, submesh_indices, all_when_none=True))
     if len(requested) != len(set(requested)):
         return None
+    use_inactivity_watchdog = (timeout_seconds is None) or (inactivity_timeout_seconds is not None)
+    total_vertices = sum(len(getattr(mesh.submeshes[i], "vertices", ()) or ()) for i in requested)
+    total_faces = sum(len(getattr(mesh.submeshes[i], "faces", ()) or ()) for i in requested)
+    effective_timeout = native_submesh_snapshot_timeout_seconds(
+        timeout_seconds,
+        submesh_count=len(requested),
+        total_vertices=total_vertices,
+        total_faces=total_faces,
+    )
+    inactivity_kwargs = (
+        {
+            "inactivity_timeout_seconds": float(
+                inactivity_timeout_seconds
+                if inactivity_timeout_seconds is not None
+                else HELPER_INACTIVITY_TIMEOUT_SECONDS
+            ),
+            "max_total_timeout_seconds": float(
+                max_total_timeout_seconds
+                if max_total_timeout_seconds is not None
+                else HELPER_MAX_TOTAL_TIMEOUT_SECONDS
+            ),
+        }
+        if use_inactivity_watchdog
+        else {}
+    )
     snapshot_items: dict[int, dict[str, object]] = {}
     job_submeshes: list[dict[str, object]] = []
     snapshot_id = f"py-submesh-snapshot-{uuid4().hex}"
     try:
-        for submesh_index in requested:
+        for req_idx, submesh_index in enumerate(requested):
             submesh = mesh.submeshes[submesh_index]
             metadata = _submesh_snapshot_metadata(submesh)
             vertex_count = len(getattr(submesh, "vertices", ()) or ())
@@ -237,20 +301,33 @@ def snapshot_native_mesh_submeshes(
                             Path(_native_preview_delta_output_path("_empty_origin_weights.bin")), ()),
                     )
                 continue
+            emit_helper_progress(
+                HelperProgressEvent(
+                    stage="uploading_parts",
+                    done=req_idx + 1,
+                    total=len(requested),
+                    helper="cdmw-mesh-core.exe",
+                )
+            )
+            session_submesh_kwargs: dict[str, object] = {
+                "stop_event": stop_event,
+                "timeout_seconds": effective_timeout,
+            }
+            if use_inactivity_watchdog:
+                session_submesh_kwargs.update(inactivity_kwargs)
+                session_submesh_kwargs["emit_progress"] = True
             session_id = _ensure_native_mesh_session_submesh(
                 binary,
                 mesh,
                 submesh_index,
-                stop_event=stop_event,
-                timeout_seconds=timeout_seconds,
+                **session_submesh_kwargs,
             )
             if not session_id:
                 session_id = _ensure_native_mesh_session_submesh(
                     binary,
                     mesh,
                     submesh_index,
-                    stop_event=stop_event,
-                    timeout_seconds=timeout_seconds,
+                    **session_submesh_kwargs,
                 )
             if not session_id:
                 return None
@@ -276,20 +353,27 @@ def snapshot_native_mesh_submeshes(
                 }
             )
         if job_submeshes:
+            snapshot_payload: dict[str, object] = {
+                "version": 1,
+                "backend": NATIVE_MESH_CORE_BACKEND_ID,
+                "operation": "snapshot_submeshes",
+                "snapshot_id": snapshot_id,
+                "submeshes": [
+                    {key: value for key, value in item.items() if not str(key).startswith("_")}
+                    for item in job_submeshes
+                ],
+            }
+            if use_inactivity_watchdog:
+                snapshot_payload["emit_progress"] = True
             report = _run_native_mesh_core_service_job(
                 binary,
                 "snapshot-submeshes-json",
-                {
-                    "version": 1,
-                    "backend": NATIVE_MESH_CORE_BACKEND_ID,
-                    "operation": "snapshot_submeshes",
-                    "snapshot_id": snapshot_id,
-                    "submeshes": [
-                        {key: value for key, value in item.items() if not str(key).startswith("_")}
-                        for item in job_submeshes
-                    ],
-                },
-                **_native_job_kwargs(stop_event=stop_event, timeout_seconds=timeout_seconds),
+                snapshot_payload,
+                **_native_job_kwargs(
+                    stop_event=stop_event,
+                    timeout_seconds=effective_timeout,
+                    **inactivity_kwargs,
+                ),
             )
             if report is None:
                 return None

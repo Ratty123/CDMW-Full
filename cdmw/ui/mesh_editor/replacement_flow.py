@@ -27,12 +27,58 @@ def _dialog_parent(tab):
 def prepare_replacement_event(tab, session, event):
     global source_path_override
     args = dict(event.get("arguments") or {})
-    is_choose_command = event.get("command") in {"replacement_choose", "hair_import_custom"}
+    command = str(event.get("command") or "")
+    is_choose_command = command in {"replacement_choose", "hair_import_custom"}
     chosen_override = None
     if is_choose_command:
         chosen_override, source_path_override = source_path_override, None
     state = session.shadow_service._session(session.shadow_session_id).replacement_state
-    if event.get("command") in {"replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
+    owner = tab.window()
+    if isinstance(owner, DetachedToolWindow):
+        owner = owner.owner
+    if command == "replacement_clear_existing_material":
+        return {**event, "arguments": args}
+    if command == "replacement_pick_existing_material":
+        archive_source = _resident_archive_source(owner)
+        from cdmw.ui.mesh_editor.host_archive_choice import take_existing_material_choice
+
+        hosted = take_existing_material_choice(tab)
+        if hosted is not None:
+            args.update(hosted)
+            return {**event, "arguments": args}
+        pending = getattr(session, "pending_replacement", None)
+        initial_ref = None
+        if pending is not None:
+            raw_idx = args.get("source_index")
+            if raw_idx is not None and int(raw_idx) in getattr(pending, "selected_existing_materials", {}):
+                initial_ref = pending.selected_existing_materials[int(raw_idx)]
+            elif raw_idx is not None and int(raw_idx) in getattr(pending, "detected_existing_materials", {}):
+                initial_ref = pending.detected_existing_materials[int(raw_idx)]
+            else:
+                detected = getattr(pending, "detected_existing_materials", {}) or {}
+                selected = getattr(pending, "selected_existing_materials", {}) or {}
+                initial_ref = next(iter(selected.values()), None) or next(iter(detected.values()), None)
+        target_entry = tab._current_target_entry()
+        target_mesh_path = str(getattr(target_entry, "path", "") or (state.target_path if state is not None else "") or "")
+        from cdmw.ui.mesh_editor.existing_material_picker_dialog import choose_existing_game_material
+
+        picked = choose_existing_game_material(
+            _dialog_parent(tab),
+            archive_source,
+            target_mesh_path=target_mesh_path,
+            initial_ref=initial_ref,
+        )
+        if picked is None:
+            args["cancelled"] = True
+        else:
+            ref, xml_text = picked
+            args["_existing_material"] = ref
+            args["_existing_xml_text"] = xml_text
+        return {**event, "arguments": args}
+    if command == "replacement_apply":
+        args["_archive_source"] = _resident_archive_source(owner)
+        return {**event, "arguments": args}
+    if command in {"replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
         # Drafts retain the original target and exact profile dependencies. They
         # remain editable with no mounted archive or live Archive Browser.
         if tab.standalone_rust_authoring_session is not session or tab.standalone_rust_closing:
@@ -41,10 +87,7 @@ def prepare_replacement_event(tab, session, event):
     target = tab._current_target_entry()
     if target is None:
         raise ValueError("Open an archive mesh before importing a replacement.")
-    owner = tab.window()
-    if isinstance(owner, DetachedToolWindow):
-        owner = owner.owner
-    if event.get("command") in {"replacement_material_colours", "replacement_emission"}:
+    if command in {"replacement_material_colours", "replacement_emission"}:
         # A set's other files are found through the loaded archives' index.
         args["_archive_index_source"] = _resident_archive_source(owner)
     if state is None:

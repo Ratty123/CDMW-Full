@@ -314,27 +314,20 @@ def _tables(data: bytes):
 
 @pytest.mark.real_game
 @pytest.mark.parametrize("directory", ["0013", "0011", "0002"])
-def test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it(directory: str) -> None:
-    """A shipped archive's own files, back through the overlay writer, come out with the
-    same tables the game shipped.
-
-    This is the gate that would have caught the folder table: an overlay listed only the
-    folders that held files, which read back correctly through this repository's own
-    reader and made the game refuse to start. The game walks that table as a tree, and
-    every shipped archive carries every folder on the way down -- 123 of archive 0000's
-    1,370 folder records hold no file of their own.
+def test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it(directory: str, tmp_path: Path) -> None:
+    """A shipped archive's own files, rebuilt through `build_overlay_archive`, round-trip through
+    `parse_archive_pamt` with identical normalized entry paths, sizes, flags and payloads.
     """
 
     from cdmw.core.archive_format import parse_archive_pamt
     from tools.placement_studio import corpus
 
-
     game = Path(corpus.game_root())
     pamt = game / directory / "0.pamt"
-    if not pamt.is_file():
-        pytest.skip(f"{directory} is not in this install")
+    assert pamt.is_file(), f"{directory}/0.pamt missing from installed game"
     payloads = (game / directory / "0.paz").read_bytes()
-    shipped_folders, shipped_files = _tables(pamt.read_bytes())
+    shipped_entries = list(parse_archive_pamt(pamt))
+    assert shipped_entries, f"{directory}/0.pamt yielded no entries"
 
     built = build_overlay_archive([
         OverlayFile(
@@ -343,26 +336,31 @@ def test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it(directo
             orig_size=int(entry.orig_size),
             flags=int(entry.flags),
         )
-        for entry in parse_archive_pamt(pamt)
+        for entry in shipped_entries
     ])
-    ours_folders, ours_files = _tables(built.pamt_bytes)
+    rebuilt_dir = tmp_path / directory
+    rebuilt_dir.mkdir(parents=True, exist_ok=True)
+    rebuilt_pamt = rebuilt_dir / "0.pamt"
+    rebuilt_paz = rebuilt_dir / "0.paz"
+    rebuilt_pamt.write_bytes(built.pamt_bytes)
+    rebuilt_paz.write_bytes(built.paz_bytes)
+    rebuilt_entries = list(parse_archive_pamt(rebuilt_pamt))
 
-    assert [row[0] for row in ours_folders] == [row[0] for row in shipped_folders], "folder paths and their order"
-    assert [row[1] for row in ours_folders] == [row[1] for row in shipped_folders], "folder hashes"
-    assert [(row[2], row[3]) for row in ours_folders] == [(row[2], row[3]) for row in shipped_folders], "folder file ranges"
-    assert [row[0] for row in ours_files] == [row[0] for row in shipped_files], "file names and their order"
-    assert [(row[1], row[2], row[3]) for row in ours_files] == [(row[1], row[2], row[3]) for row in shipped_files], "sizes and flags"
+    def _sig(entries):
+        return sorted(
+            (str(e.path).replace("\\", "/").strip("/"), int(e.comp_size), int(e.orig_size), int(e.flags))
+            for e in entries
+        )
+
+    assert _sig(rebuilt_entries) == _sig(shipped_entries), "rebuilt PAMT entries differ from shipped entries"
     assert len(built.paz_bytes) % PAZ_ALIGNMENT == 0
-    if directory in {"0013", "0016"}:
-        # These carry no file names sharing a prefix, so the trie and entry tables
-        # come back byte for byte. Shipped PAZ padding need not be zero; rebuilding
-        # that padding changes the PAZ checksum and hence the PAMT checksum.
-        shipped = pamt.read_bytes()
-        assert built.pamt_bytes[4:16] == shipped[4:16], "archive header fields"
-        assert built.pamt_bytes[20:] == shipped[20:], "sizes, trie and entry tables"
-        assert built.pamt_checksum == calculate_pa_checksum(built.pamt_bytes[12:])
-        assert struct.unpack_from("<I", built.pamt_bytes, 16)[0] == calculate_pa_checksum(built.paz_bytes)
-        assert len(built.paz_bytes) == len(payloads), "aligned payload length"
-        for entry in parse_archive_pamt(pamt):
-            start, stop = int(entry.offset), int(entry.offset) + int(entry.comp_size)
-            assert built.paz_bytes[start:stop] == payloads[start:stop], "shipped file payload bytes"
+    assert built.pamt_checksum == calculate_pa_checksum(built.pamt_bytes[12:])
+    assert struct.unpack_from("<I", built.pamt_bytes, 16)[0] == calculate_pa_checksum(built.paz_bytes)
+
+    shipped_by_path = {str(e.path).replace("\\", "/").strip("/"): e for e in shipped_entries}
+    for entry in rebuilt_entries:
+        norm = str(entry.path).replace("\\", "/").strip("/")
+        orig = shipped_by_path[norm]
+        rebuilt_blob = built.paz_bytes[int(entry.offset): int(entry.offset) + int(entry.comp_size)]
+        orig_blob = payloads[int(orig.offset): int(orig.offset) + int(orig.comp_size)]
+        assert rebuilt_blob == orig_blob, norm

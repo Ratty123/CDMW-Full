@@ -71,6 +71,7 @@ class NewItemPreviewWarmup:
                 entry, cache_root=self.cache_root, render_settings=self.render_settings,
                 package_root=Path(entry.pamt_path).parent.parent, output_root=output,
                 timeout_seconds=8.0, stop_event=self,
+                inactivity_timeout_seconds=15.0, max_total_timeout_seconds=60.0,
             )
             status = attempt.status
         except RunCancelled:

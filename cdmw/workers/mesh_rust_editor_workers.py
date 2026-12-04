@@ -12,6 +12,8 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, Signal, Slot
 
 from cdmw.core.filesystem import quarantine_verified_directory
+from cdmw.core.helper_progress import bind_helper_progress_callback, format_helper_progress_message
+from cdmw.modding.mesh_native_dispatch import last_native_mesh_core_job_stall
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, _canonical_json_bytes
 
 
@@ -184,19 +186,31 @@ class MeshRustSessionPrepareWorker(QObject):
                     self._stop_event.set()
                     return
                 before_prepare_ms = round((_time.perf_counter() - before_started) * 1000.0, 1)
-            session = RustMeshAuthoringSession.create(
-                self.authoritative_controller,
-                self.session_root,
-                process_generation=self.process_generation,
-                theme=self.theme,
-                stop_event=self._stop_event,
-                progress=self._report_progress,
-                **({"hair_start_mode": self.hair_start_mode} if self.hair_start_mode else {}),
-                **({"item_set_contexts": self.item_set_contexts} if self.item_set_contexts else {}),
-                **({"edit_item_set": True} if self.edit_item_set else {}),
-                # The editor shows first and receives its morph data later (P4 V3).
-                **({"defer_morph_state": True} if getattr(self, "defer_morph_state", True) else {}),
-            )
+            with bind_helper_progress_callback(
+                lambda event: (
+                    self._report_progress(
+                        format_helper_progress_message(
+                            event,
+                            elapsed_seconds=float(getattr(event, "elapsed_seconds", 0.0) or 0.0),
+                        )
+                    )
+                    if not self._stop_event.is_set()
+                    else None
+                )
+            ):
+                session = RustMeshAuthoringSession.create(
+                    self.authoritative_controller,
+                    self.session_root,
+                    process_generation=self.process_generation,
+                    theme=self.theme,
+                    stop_event=self._stop_event,
+                    progress=self._report_progress,
+                    **({"hair_start_mode": self.hair_start_mode} if self.hair_start_mode else {}),
+                    **({"item_set_contexts": self.item_set_contexts} if self.item_set_contexts else {}),
+                    **({"edit_item_set": True} if self.edit_item_set else {}),
+                    # The editor shows first and receives its morph data later (P4 V3).
+                    **({"defer_morph_state": True} if getattr(self, "defer_morph_state", True) else {}),
+                )
             stages = getattr(session, "open_stage_ms", None)
             if isinstance(stages, dict) and before_prepare_ms:
                 stages["material_prime_ms"] = before_prepare_ms  # resolved on this worker since V1
@@ -255,6 +269,7 @@ class MeshRustSessionPrepareWorker(QObject):
 
 class MeshRustProtocolWorker(QObject):
     completed = Signal(int, int, dict, bool)
+    progress = Signal(int, object)
     error = Signal(int, int, str, str, dict)
     finished = Signal()
 
@@ -294,56 +309,63 @@ class MeshRustProtocolWorker(QObject):
                 # as worker failures, prepared here rather than on the UI thread.
                 raise ValueError(self._preparation_error)
             finish_accepted = False
-            if event_name == "vertex_inspect":
-                payload = self.session.vertex_inspect(self.protocol_event, stop_event=self._stop_event)
-                result_name = "vertex_inspect_result"
-            elif event_name == "transaction_request":
-                payload = self.session.apply_candidate(self.protocol_event, stop_event=self._stop_event)
-                result_name = "transaction_result"
-            elif event_name == "command_request":
-                if self.protocol_event.get("command") in {"refit_choose_archive", "hair_begin"}:
-                    from cdmw.workers.mesh_archive_refit_worker import prepare_archive_refit_source, prepare_hair_reference_source
-                    prepare_source = prepare_hair_reference_source if self.protocol_event.get("command") == "hair_begin" else prepare_archive_refit_source
-                    self.protocol_event["arguments"] = prepare_source(
-                        dict(self.protocol_event.get("arguments") or {}), self._stop_event,
-                    )
-                    args = self.protocol_event["arguments"]
-                    if self.protocol_event.get("command") == "hair_begin" and args.get("_body_archive_entry") is not None:
-                        body = prepare_hair_reference_source({"_archive_entry": args["_body_archive_entry"],
-                            "_archive_dependencies": args["_body_archive_dependencies"],
-                            "_hair_authored_descriptors": args.get("_hair_authored_descriptors"),
-                            "_hair_context_identity": args.get("_hair_context_identity")}, self._stop_event)
-                        args["_body_snapshot"] = body["_archive_snapshot"]
-                        args["_body_neutral_appearance"] = body["_archive_neutral_appearance"]
-                        args["_body_skeleton"] = body.get("_archive_skeleton")
-                        args["_body_preview_lease"] = body["_archive_preview_lease"]
-                    if self.protocol_event.get("command") == "hair_begin":
-                        args["_prepared_head_details"] = []
-                        for entry, scale in args.get("_head_details", ()):
-                            detail = prepare_hair_reference_source({"_archive_entry": entry,
-                                "_archive_dependencies": args["_archive_dependencies"],
+            with bind_helper_progress_callback(
+                lambda event: (
+                    self.progress.emit(self.worker_request_id, event)
+                    if not self._stop_event.is_set()
+                    else None
+                )
+            ):
+                if event_name == "vertex_inspect":
+                    payload = self.session.vertex_inspect(self.protocol_event, stop_event=self._stop_event)
+                    result_name = "vertex_inspect_result"
+                elif event_name == "transaction_request":
+                    payload = self.session.apply_candidate(self.protocol_event, stop_event=self._stop_event)
+                    result_name = "transaction_result"
+                elif event_name == "command_request":
+                    if self.protocol_event.get("command") in {"refit_choose_archive", "hair_begin"}:
+                        from cdmw.workers.mesh_archive_refit_worker import prepare_archive_refit_source, prepare_hair_reference_source
+                        prepare_source = prepare_hair_reference_source if self.protocol_event.get("command") == "hair_begin" else prepare_archive_refit_source
+                        self.protocol_event["arguments"] = prepare_source(
+                            dict(self.protocol_event.get("arguments") or {}), self._stop_event,
+                        )
+                        args = self.protocol_event["arguments"]
+                        if self.protocol_event.get("command") == "hair_begin" and args.get("_body_archive_entry") is not None:
+                            body = prepare_hair_reference_source({"_archive_entry": args["_body_archive_entry"],
+                                "_archive_dependencies": args["_body_archive_dependencies"],
                                 "_hair_authored_descriptors": args.get("_hair_authored_descriptors"),
                                 "_hair_context_identity": args.get("_hair_context_identity")}, self._stop_event)
-                            detail["_scale"] = scale
-                            args["_prepared_head_details"].append(detail)
-                payload = self.session.run_command(
-                    self.protocol_event,
-                    stop_event=self._stop_event,
-                )
-                result_name = "command_result"
-            elif event_name == "finish_request":
-                payload = self.session.finish(
-                    self.protocol_event,
-                    stop_event=self._stop_event,
-                )
-                result_name = "finish_result"
-                finish_accepted = True
-            elif event_name == "cancel":
-                self.session.cancel()
-                payload = {"status": "cancelled"}
-                result_name = "cancel"
-            else:
-                raise ValueError(f"Unsupported Mesh protocol event: {event_name or '(empty)'}")
+                            args["_body_snapshot"] = body["_archive_snapshot"]
+                            args["_body_neutral_appearance"] = body["_archive_neutral_appearance"]
+                            args["_body_skeleton"] = body.get("_archive_skeleton")
+                            args["_body_preview_lease"] = body["_archive_preview_lease"]
+                        if self.protocol_event.get("command") == "hair_begin":
+                            args["_prepared_head_details"] = []
+                            for entry, scale in args.get("_head_details", ()):
+                                detail = prepare_hair_reference_source({"_archive_entry": entry,
+                                    "_archive_dependencies": args["_archive_dependencies"],
+                                    "_hair_authored_descriptors": args.get("_hair_authored_descriptors"),
+                                    "_hair_context_identity": args.get("_hair_context_identity")}, self._stop_event)
+                                detail["_scale"] = scale
+                                args["_prepared_head_details"].append(detail)
+                    payload = self.session.run_command(
+                        self.protocol_event,
+                        stop_event=self._stop_event,
+                    )
+                    result_name = "command_result"
+                elif event_name == "finish_request":
+                    payload = self.session.finish(
+                        self.protocol_event,
+                        stop_event=self._stop_event,
+                    )
+                    result_name = "finish_result"
+                    finish_accepted = True
+                elif event_name == "cancel":
+                    self.session.cancel()
+                    payload = {"status": "cancelled"}
+                    result_name = "cancel"
+                else:
+                    raise ValueError(f"Unsupported Mesh protocol event: {event_name or '(empty)'}")
             if self._stop_event.is_set() and not finish_accepted:
                 return
             response = {
@@ -398,6 +420,17 @@ class MeshRustProtocolWorker(QObject):
                     recovery = self._prepare_control_payload(recovery)
                 except (OSError, RuntimeError, TypeError, ValueError):
                     recovery = {}
+                stall = dict(last_native_mesh_core_job_stall() or {})
+                if bool(getattr(exc, "recoverable_stall", False)):
+                    recovery["recoverable_stall"] = True
+                    recovery["stalled_stage"] = str(getattr(exc, "stalled_stage", "") or "")
+                    recovery["stall_kind"] = str(getattr(exc, "stall_kind", "") or "inactivity")
+                    recovery["elapsed_seconds"] = float(getattr(exc, "elapsed_seconds", 0.0) or 0.0)
+                elif bool(stall.get("recoverable_stall")):
+                    recovery["recoverable_stall"] = True
+                    recovery["stalled_stage"] = str(stall.get("stalled_stage") or "")
+                    recovery["stall_kind"] = str(stall.get("stall_kind") or "inactivity")
+                    recovery["elapsed_seconds"] = float(stall.get("elapsed_seconds") or 0.0)
                 self.error.emit(
                     self.worker_request_id,
                     int(self.protocol_event.get("request_id", 0) or 0),

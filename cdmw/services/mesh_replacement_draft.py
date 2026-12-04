@@ -9,7 +9,7 @@ from pathlib import Path
 import struct
 
 from cdmw.core.common import raise_if_cancelled
-from cdmw.domain.mesh.replacement import MeshReplacementState, ReplacementFile, ReplacementPart
+from cdmw.domain.mesh.replacement import ExistingGameMaterialRef, MeshReplacementState, ReplacementFile, ReplacementPart
 from cdmw.domain.mesh.cloth import PacClothRule
 from cdmw.domain.mesh.cloth_guides import PacClothGuideRule
 from cdmw.domain.mesh.collision_volumes import CollisionVolumeEdit
@@ -58,8 +58,12 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
     if sum(len(part.excluded_island_faces) for part in state.parts) > 4_000_000:
         raise ValueError("Replacement draft island masks exceed the face limit.")
     colours = any(part.material_colours for part in state.parts)
+    existing_materials = any(
+        part.existing_material is not None or part.material_choice == "existing"
+        for part in state.parts
+    )
     return {
-        "version": (18 if colours else 17 if pins_or_volumes else 16 if state.palette_extension is not None else 15 if regional_jiggle else 14 if state.weapon_collisions else 13 if islands else 12 if any(part.shader_controls is not None for part in state.parts) else 11 if any(part.emission is not None for part in state.parts) else 10 if any(part.translucency_surface is not None for part in state.parts) else 9 if guides else 8 if translucent else
+        "version": (19 if existing_materials else 18 if colours else 17 if pins_or_volumes else 16 if state.palette_extension is not None else 15 if regional_jiggle else 14 if state.weapon_collisions else 13 if islands else 12 if any(part.shader_controls is not None for part in state.parts) else 11 if any(part.emission is not None for part in state.parts) else 10 if any(part.translucency_surface is not None for part in state.parts) else 9 if guides else 8 if translucent else
                     7 if physics_profiles else 6 if relative_jiggle else
                     5 if any(part.jiggle is not None for part in state.parts) else
                     4 if any(part.cloth is not None for part in state.parts) else
@@ -85,9 +89,10 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
                    **({"shader_controls": part.shader_controls.to_dict()} if part.shader_controls is not None else {}),
                    **({"excluded_island_faces": list(part.excluded_island_faces)} if part.excluded_island_faces else {}),
                    **({"material_colours": dict(part.material_colours)} if part.material_colours else {}),
+                   **({"existing_material": part.existing_material.to_dict()} if part.existing_material is not None else {}),
                    **({"translucency_surface": list(part.translucency_surface)} if part.translucency_surface is not None else {}),
                    **({"jiggle": {**part.jiggle.to_dict(),
-                                  **({"retained": part.jiggle.retained} if colours or pins_or_volumes or regional_jiggle or state.weapon_collisions or islands or relative_jiggle or physics_profiles or translucent or guides or any(p.emission is not None or p.shader_controls is not None for p in state.parts) else {})}}
+                                  **({"retained": part.jiggle.retained} if existing_materials or colours or pins_or_volumes or regional_jiggle or state.weapon_collisions or islands or relative_jiggle or physics_profiles or translucent or guides or any(p.emission is not None or p.shader_controls is not None for p in state.parts) else {})}}
                       if part.jiggle is not None else {})}
                   for part in state.parts],
         "dependencies": [file_payload(file) for file in state.dependencies],
@@ -106,7 +111,7 @@ def load_replacement_state(payload, project_root):
 def _load_replacement_state(payload, project_root):
     if payload is None:
         return None
-    if (not isinstance(payload, dict) or payload.get("version") not in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
+    if (not isinstance(payload, dict) or payload.get("version") not in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
             or (payload["version"] < 3 and ("neutral_appearance" in payload or "neutral_coordinates" in payload))):
         raise ValueError("Unsupported replacement draft state.")
     extension = None
@@ -214,8 +219,11 @@ def _load_replacement_state(payload, project_root):
             normals = tuple(struct.iter_unpack("<3d", normal_data))
             if any(not math.isfinite(coordinate) for normal in normals for coordinate in normal):
                 raise ValueError("Non-finite replacement import normals.")
-        if type(value["included"]) is not bool or value["material_choice"] not in {"original", "imported"}:
+        if type(value["included"]) is not bool or value["material_choice"] not in {"original", "imported", "existing"}:
             raise ValueError("Invalid replacement output intent.")
+        if payload["version"] < 19 and (value["material_choice"] == "existing" or "existing_material" in value):
+            raise ValueError("Existing game materials require replacement draft version 19.")
+        existing_material = ExistingGameMaterialRef.from_dict(value["existing_material"]) if "existing_material" in value else None
         excluded_faces = value.get("excluded_island_faces", [])
         if (not isinstance(excluded_faces, list) or len(excluded_faces) > 4_000_000
                 or any(type(face) is not int or not 0 <= face < 4_000_000 for face in excluded_faces)
@@ -231,12 +239,15 @@ def _load_replacement_state(payload, project_root):
         parts.append(ReplacementPart(str(value["part_id"]), int(value["target_index"]),
             tuple(str(v) for v in value["source_part_ids"]), value["included"],
             value["material_choice"], str(value["source_label"]), positions, normals, cloth, jiggle, profiles, translucency, guides, surface, emission, controls, tuple(excluded_faces),
-            colours))
+            colours, existing_material))
     collision_edits = payload.get("collision_edits", [])
     if (not isinstance(collision_edits, list) or ("collision_edits" in payload and payload["version"] < 17)
             or ("collision_edits" in payload and not collision_edits)):
         raise ValueError("Invalid collision volume draft settings.")
     collision_edits = tuple(CollisionVolumeEdit.from_dict(edit) for edit in collision_edits)
+    if payload["version"] == 19 and not any(
+            part.existing_material is not None or part.material_choice == "existing" for part in parts):
+        raise ValueError("Existing game material draft has no existing material bindings.")
     if payload["version"] == 18 and not any(part.material_colours for part in parts):
         raise ValueError("Material colour draft has no colour edits.")
     if payload["version"] == 17 and not collision_edits and not any(

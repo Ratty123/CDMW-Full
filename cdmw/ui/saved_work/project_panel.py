@@ -49,6 +49,7 @@ class ProjectWorkspacePanel(QFrame):
     project_changed = Signal(object)
 
     COLUMNS = ("Included", "Component", "Component kind", "Build stage", "Held as")
+    PRIORITY_COLUMNS = ("Game path", "Status", "Winner")
 
     def __init__(
         self,
@@ -72,6 +73,7 @@ class ProjectWorkspacePanel(QFrame):
         self.project = None
         #: `project_stamp` of the copy in `self.project` (None before one is read).
         self._stamp = None
+        self._last_plan = None
         self._reload_pending = False
         self._populating = False
         self.jobs = ProjectJobRunner(self, name="cdmwproj")
@@ -147,6 +149,32 @@ class ProjectWorkspacePanel(QFrame):
         components.addStretch(1)
         layout.addLayout(components)
 
+        priority_header = QHBoxLayout()
+        priority_header.addWidget(QLabel(self.tr("Priority winners")))
+        priority_header.addStretch(1)
+        self.choose_winner_button = QPushButton(self.tr("Choose Priority Winner..."), self)
+        self.choose_winner_button.setObjectName("SavedWorkProjectChooseWinner")
+        self.choose_winner_button.setToolTip(self.tr(
+            "Choose which component wins a conflicting non-mergeable file path."))
+        self.clear_winner_button = QPushButton(self.tr("Clear Winner"), self)
+        self.clear_winner_button.setObjectName("SavedWorkProjectClearWinner")
+        self.clear_winner_button.setToolTip(self.tr("Remove the selected explicit priority winner override."))
+        priority_header.addWidget(self.choose_winner_button)
+        priority_header.addWidget(self.clear_winner_button)
+        layout.addLayout(priority_header)
+
+        self.priority_table = QTableWidget(0, len(self.PRIORITY_COLUMNS), self)
+        self.priority_table.setObjectName("SavedWorkProjectPriorityWinners")
+        self.priority_table.setHorizontalHeaderLabels([self.tr(name) for name in self.PRIORITY_COLUMNS])
+        self.priority_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.priority_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.priority_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.priority_table.verticalHeader().setVisible(False)
+        self.priority_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.priority_table.setMaximumHeight(110)
+        self.priority_table.itemSelectionChanged.connect(self._sync_buttons)
+        layout.addWidget(self.priority_table)
+
         build = QHBoxLayout()
         build.addWidget(QLabel(self.tr("Preset")))
         self.preset_combo = QComboBox(self)
@@ -200,6 +228,8 @@ class ProjectWorkspacePanel(QFrame):
         self.remove_button.clicked.connect(self._remove_selected)
         self.up_button.clicked.connect(lambda: self._move_selected(-1))
         self.down_button.clicked.connect(lambda: self._move_selected(1))
+        self.choose_winner_button.clicked.connect(self._choose_priority_winner)
+        self.clear_winner_button.clicked.connect(self._clear_priority_winner)
         self.save_preset_button.clicked.connect(self._save_preset)
         self.check_button.clicked.connect(lambda: self._build(write=False))
         self.build_button.clicked.connect(lambda: self._build(write=True))
@@ -236,6 +266,11 @@ class ProjectWorkspacePanel(QFrame):
         self.cancel_button.setEnabled(busy)
         self.preset_combo.setEnabled(has and not busy)
         self.table.setEnabled(has and not busy)
+        self.priority_table.setEnabled(has and not busy)
+        key, members, has_winner = self._selected_priority_row()
+        candidates = self._winner_candidate_ids(members)
+        self.choose_winner_button.setEnabled(has and bool(key) and len(candidates) > 0 and not busy)
+        self.clear_winner_button.setEnabled(has and bool(key and has_winner) and not busy)
 
     def _selected_component_ids(self) -> list[str]:
         ids = []
@@ -434,12 +469,114 @@ class ProjectWorkspacePanel(QFrame):
                                                             else self.tr("Adopted")))
         finally:
             self._populating = False
+            self._populate_priority_winners()
             self._sync_buttons()
+
+    def _winner_label(self, component_id: str) -> str:
+        if not component_id:
+            return "-"
+        comp = self.project.component(component_id) if self.project is not None else None
+        return comp.title if comp is not None else component_id
+
+    def _winner_candidate_ids(self, members: Sequence[str]) -> tuple[str, ...]:
+        if self.project is None:
+            return ()
+        present = {item.id for item in self.project.components}
+        from_decision = tuple(mid for mid in members if mid in present)
+        if from_decision:
+            return from_decision
+        return tuple(item.id for item in sorted(self.project.components, key=lambda c: (c.order, c.id)))
+
+    def _selected_priority_row(self) -> tuple[str, tuple[str, ...], bool]:
+        if self.project is None:
+            return "", (), False
+        selected = sorted({item.row() for item in self.priority_table.selectedItems()})
+        if not selected:
+            return "", (), False
+        item = self.priority_table.item(selected[0], 0)
+        if item is None:
+            return "", (), False
+        key = str(item.data(Qt.ItemDataRole.UserRole) or "")
+        members = tuple(str(m) for m in (item.data(Qt.ItemDataRole.UserRole + 1) or ()))
+        return key, members, key in self.project.priority_winners
+
+    def _populate_priority_winners(self) -> None:
+        from cdmw.domain.projects.project_composition import decision_target_path
+
+        self.priority_table.setRowCount(0)
+        project = self.project
+        if project is None:
+            return
+        rows: list[tuple[str, str, tuple[str, ...], str]] = []
+        seen_keys: set[str] = set()
+        if self._last_plan is not None:
+            for decision in self._last_plan.composition.decisions:
+                key = decision_target_path(decision.path)
+                if len(decision.owners) <= 1 and key not in project.priority_winners:
+                    continue
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                winner_id = project.priority_winners.get(key, decision.winner)
+                rows.append((key, decision.label, tuple(decision.owners), winner_id))
+        for key, winner_id in sorted(project.priority_winners.items()):
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            rows.append((key, self.tr("Configured winner"), (), winner_id))
+
+        for key, status, members, winner_id in rows:
+            row = self.priority_table.rowCount()
+            self.priority_table.insertRow(row)
+            path_item = QTableWidgetItem(key)
+            path_item.setData(Qt.ItemDataRole.UserRole, key)
+            path_item.setData(Qt.ItemDataRole.UserRole + 1, members)
+            self.priority_table.setItem(row, 0, path_item)
+            self.priority_table.setItem(row, 1, QTableWidgetItem(status))
+            self.priority_table.setItem(row, 2, QTableWidgetItem(self._winner_label(winner_id)))
+
+    def _choose_priority_winner(self) -> None:
+        if self.project is None:
+            return
+        key, members, _has_winner = self._selected_priority_row()
+        candidates = self._winner_candidate_ids(members)
+        if not key or not candidates:
+            return
+        labels = [f"{self._winner_label(cid)} ({cid})" for cid in candidates]
+        current_winner = self.project.priority_winners.get(key, "")
+        current_idx = candidates.index(current_winner) if current_winner in candidates else 0
+        chosen_label, ok = QInputDialog.getItem(
+            self,
+            self.tr("Choose Priority Winner"),
+            self.tr("Winning component for {path}:").format(path=key),
+            labels,
+            current_idx,
+            False,
+        )
+        if not ok or chosen_label not in labels:
+            return
+        from cdmw.domain.projects.project_schema import set_priority_winner
+
+        chosen_id = candidates[labels.index(chosen_label)]
+        self._save(set_priority_winner(self.project, key, chosen_id), self.tr("Priority winner saved."))
+
+    def _clear_priority_winner(self) -> None:
+        if self.project is None:
+            return
+        key, _members, has_winner = self._selected_priority_row()
+        if not key or not has_winner:
+            return
+        from cdmw.domain.projects.project_schema import set_priority_winner
+
+        self._save(set_priority_winner(self.project, key, ""), self.tr("Priority winner cleared."))
 
     def _show_project(self, folder: Path, project) -> None:
         from cdmw.services.cdmwproj_service import project_stamp
 
-        self.project_dir, self.project = Path(folder), project
+        folder = Path(folder)
+        if self.project_dir != folder:
+            self._last_plan = None
+        self.project_dir, self.project = folder, project
         self._stamp = project_stamp(self.project_dir)
         self._populate()
         index = self.workspace_combo.findData(str(self.project_dir))
@@ -656,6 +793,9 @@ class ProjectWorkspacePanel(QFrame):
             self._set_status(self.tr("Exported {name} ({count} files; {stripped} shipped game files left out).")
                              .format(name=payload.archive.name, count=payload.files, stripped=len(payload.stripped)))
         elif kind == "plan":
+            self._last_plan = payload
+            self._populate_priority_winners()
+            self._sync_buttons()
             self._describe_plan(payload)
             if payload.blocked:
                 self._set_status(self.tr("The build is blocked: {count} problem(s). Disable a component or choose "
@@ -665,6 +805,7 @@ class ProjectWorkspacePanel(QFrame):
                                  .format(count=len(payload.composition.files)))
         elif kind == "built":
             plan, built = payload
+            self._last_plan = plan
             self._describe_plan(plan)
             for line in built.guidance:
                 self.log.appendPlainText(line)
@@ -672,6 +813,8 @@ class ProjectWorkspacePanel(QFrame):
             from cdmw.services.cdmwproj_service import project_stamp
 
             self._stamp = project_stamp(self.project_dir) if self.project_dir is not None else None
+            self._populate_priority_winners()
+            self._sync_buttons()
             self._set_status(self.tr("Built {title}: {count} file(s) in {folder}.")
                              .format(title=built.title, count=len(built.files), folder=built.folder.name))
 

@@ -11,6 +11,14 @@ from cdmw.services.archive_read_service import (
     build_archive_entry_detail_text,
     build_archive_entry_metadata_summary,
 )
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS,
+    format_helper_progress_message,
+    format_helper_stall_message,
+)
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.models import ArchiveEntry, ArchiveModelTextureReference, ArchivePreviewResult, RelationConfidence, RelationKind
 from cdmw.services.material_sidecar_service import material_sidecar_candidate_basenames_for_model
@@ -194,17 +202,99 @@ class ArchivePreviewLoadingMixin:
             self._clear_archive_isolated_renderer_surface_for_request()
         self._start_archive_preview_loading_indicator(entry)
 
+    def _set_archive_preview_recovery_buttons(self, *, show_cancel: bool = False, show_retry: bool = False) -> None:
+        cancel_btn = getattr(self, "archive_preview_cancel_button", None)
+        if cancel_btn is not None:
+            cancel_btn.setVisible(bool(show_cancel))
+        retry_btn = getattr(self, "archive_preview_retry_button", None)
+        if retry_btn is not None:
+            retry_btn.setVisible(bool(show_retry))
+
+    def _archive_preview_storage_context(self, entry: Optional[ArchiveEntry]) -> object:
+        package_path = getattr(entry, "package_path", None)
+        if not package_path:
+            root_edit = getattr(self, "archive_package_root_edit", None)
+            text_fn = getattr(root_edit, "text", None)
+            package_path = text_fn().strip() if callable(text_fn) else None
+        return describe_storage_location(package_path)
+
     def _start_archive_preview_loading_indicator(self, entry: Optional[ArchiveEntry]) -> None:
-        self.archive_preview_loading_started_at = time.perf_counter()
+        now = time.perf_counter()
+        self.archive_preview_loading_started_at = now
         self.archive_preview_loading_request_id = int(getattr(self, "archive_preview_request_id", 0) or 0)
         self.archive_preview_loading_stall_reported = False
+        self.archive_preview_loading_entry = entry
         self.archive_preview_loading_entry_name = entry.basename if entry is not None else "selected file"
         self.archive_preview_loading_loose = bool(self.archive_preview_requested_loose)
+        self.archive_preview_last_progress_at = now
+        self.archive_preview_last_progress_event = None
+        self.archive_preview_storage_info = self._archive_preview_storage_context(entry)
+        self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=False)
         self.shell.set_status_message(
             f"Loading {'loose-file ' if self.archive_preview_loading_loose else ''}preview for {self.archive_preview_loading_entry_name}..."
         )
         self._update_archive_preview_loading_indicator()
         self.archive_preview_loading_timer.start()
+
+    def _handle_archive_preview_progress(self, request_id: int, event: object) -> None:
+        if getattr(self.shell, "_shutting_down", False):
+            return
+        if int(request_id) != int(getattr(self, "archive_preview_request_id", 0) or 0):
+            return
+        if self.archive_preview_loading_started_at <= 0.0:
+            return
+        self.archive_preview_last_progress_at = time.perf_counter()
+        self.archive_preview_last_progress_event = event
+        self._update_archive_preview_loading_indicator()
+
+    def _cancel_archive_preview_request(self) -> None:
+        if self.archive_preview_loading_started_at <= 0.0 and self.archive_preview_worker is None:
+            return
+        if self.archive_preview_worker is not None:
+            try:
+                self.archive_preview_worker.stop()
+            except Exception:
+                pass
+        if self.archive_preview_thread is not None:
+            try:
+                self.archive_preview_thread.requestInterruption()
+            except Exception:
+                pass
+            try:
+                self.archive_preview_thread.quit()
+            except Exception:
+                pass
+        self.archive_preview_request_id += 1
+        self.pending_archive_preview_request = None
+        self.scheduled_archive_preview_request = None
+        debounce = getattr(self, "archive_preview_debounce_timer", None)
+        if debounce is not None:
+            debounce.stop()
+        self._stop_archive_preview_loading_indicator(success=None)
+        self._set_archive_preview_health_message(
+            "Preview cancelled.",
+            visible=True,
+            attention=True,
+        )
+        self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=True)
+        self.shell.set_status_message("Archive preview cancelled.")
+
+    def _retry_archive_preview_request(self) -> None:
+        self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=False)
+        current_fn = getattr(self, "_current_archive_entry", None)
+        entry = current_fn() if callable(current_fn) else None
+        if entry is None:
+            entry = getattr(self, "archive_preview_loading_entry", None) or getattr(
+                self, "archive_preview_request_entry", None
+            )
+        if entry is None:
+            return
+        cache = getattr(self, "archive_preview_cache", None)
+        if isinstance(cache, dict):
+            cache.clear()
+        render_fn = getattr(self, "_render_archive_preview", None)
+        if callable(render_fn):
+            render_fn(entry, force=True)
 
     def _update_archive_preview_loading_indicator(self) -> None:
         if self.archive_preview_loading_started_at <= 0.0:
@@ -214,13 +304,43 @@ class ArchivePreviewLoadingMixin:
         ):
             self._stop_archive_preview_loading_indicator(success=None)
             return
-        elapsed = max(0.0, time.perf_counter() - self.archive_preview_loading_started_at)
-        if elapsed >= 60.0:
+        now = time.perf_counter()
+        elapsed = max(0.0, now - self.archive_preview_loading_started_at)
+        last_progress_at = float(getattr(self, "archive_preview_last_progress_at", 0.0) or 0.0)
+        inactivity = max(0.0, now - (last_progress_at or self.archive_preview_loading_started_at))
+        if inactivity >= (HELPER_INACTIVITY_TIMEOUT_SECONDS + 15.0) or elapsed >= (
+            HELPER_MAX_TOTAL_TIMEOUT_SECONDS + 15.0
+        ):
             self._handle_archive_preview_loading_stall(elapsed)
             return
+        last_event = getattr(self, "archive_preview_last_progress_event", None)
+        storage_info = getattr(self, "archive_preview_storage_info", None)
         prefix = "Loading loose-file preview" if self.archive_preview_loading_loose else "Loading preview"
         detail = f"{prefix} for {self.archive_preview_loading_entry_name}... {elapsed:.1f}s"
         self.archive_preview_meta_label.setToolTip(detail)
+        if elapsed >= SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS:
+            slow_message = format_helper_progress_message(
+                last_event,
+                storage_info=storage_info,
+                elapsed_seconds=elapsed,
+            )
+            self._set_archive_preview_health_message(
+                slow_message,
+                visible=True,
+                working=True,
+            )
+            self._set_archive_preview_recovery_buttons(show_cancel=True, show_retry=False)
+        elif last_event is not None:
+            progress_message = format_helper_progress_message(
+                last_event,
+                storage_info=storage_info,
+                elapsed_seconds=elapsed,
+            )
+            self._set_archive_preview_health_message(
+                progress_message,
+                visible=True,
+                working=True,
+            )
         # A quick result and a retained surface are both real content the user
         # is reading. Progress text belongs in the tooltip and the status bar
         # until there is nothing better to show.
@@ -245,6 +365,14 @@ class ArchivePreviewLoadingMixin:
             return
         self.archive_preview_loading_stall_reported = True
         request_id = int(getattr(self, "archive_preview_loading_request_id", 0) or 0)
+        last_event = getattr(self, "archive_preview_last_progress_event", None)
+        storage_info = getattr(self, "archive_preview_storage_info", None)
+        stalled_stage = str(getattr(last_event, "stage", "") or "")
+        stall_kind = (
+            "max_total"
+            if float(elapsed) >= HELPER_MAX_TOTAL_TIMEOUT_SECONDS
+            else "inactivity"
+        )
         has_fast_result = str(getattr(getattr(self, "current_archive_preview_result", None), "quality_tier", "") or "").strip().lower() == "fast"
         preview_phase = "full_after_fast" if has_fast_result or self.archive_preview_quick_result_active else "initial"
         recorder = getattr(self.shell, "_record_runtime_event", None)
@@ -277,6 +405,8 @@ class ArchivePreviewLoadingMixin:
                 preview_phase=preview_phase,
                 request_id=request_id,
                 elapsed_seconds=round(float(elapsed), 3),
+                stalled_stage=stalled_stage,
+                stall_kind=stall_kind,
                 path=str(getattr(self._current_archive_entry(), "path", "") or ""),
             )
         self.archive_preview_request_id += 1
@@ -285,17 +415,30 @@ class ArchivePreviewLoadingMixin:
         self.archive_preview_debounce_timer.stop()
         self.archive_preview_loading_timer.stop()
         self.archive_preview_loading_started_at = 0.0
+        self.archive_preview_loading_last_progress_at = 0.0
+        self.archive_preview_last_progress_at = 0.0
+        self.archive_preview_last_progress_event = None
         self.archive_preview_loading_entry_name = ""
         self.archive_preview_loading_loose = False
         self.archive_preview_quick_result_active = False
         self.archive_preview_loading_reuses_surface = False
+        stall_message = format_helper_stall_message(
+            stage=stalled_stage,
+            stall_kind=stall_kind,
+            elapsed_seconds=elapsed,
+            storage_info=storage_info,
+        )
         if has_fast_result:
-            message = "Fast preview remains visible; full preview timed out and was stopped."
+            message = "Fast preview remains visible; full preview timed out and was stopped." + "\n" + stall_message
             self._set_archive_texture_upgrade_status("timed_out")
+            self._set_archive_preview_health_message(message, visible=True, attention=True)
+            self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=True)
             self.shell.set_status_message(message, error=True)
             return
-        self._clear_archive_preview("Preview timed out while loading. Select the file again to retry.")
-        self.shell.set_status_message("Archive preview timed out and was stopped.", error=True)
+        self._clear_archive_preview(stall_message)
+        self._set_archive_preview_health_message(stall_message, visible=True, attention=True)
+        self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=True)
+        self.shell.set_status_message(stall_message, error=True)
 
     def _stop_archive_preview_loading_indicator(self, *, success: Optional[bool]) -> None:
         elapsed = (
@@ -308,13 +451,17 @@ class ArchivePreviewLoadingMixin:
         self.archive_preview_loading_started_at = 0.0
         self.archive_preview_loading_request_id = 0
         self.archive_preview_loading_stall_reported = False
+        self.archive_preview_last_progress_at = 0.0
+        self.archive_preview_last_progress_event = None
         self.archive_preview_loading_entry_name = ""
         self.archive_preview_loading_loose = False
         self.archive_preview_quick_result_active = False
         self.archive_preview_loading_reuses_surface = False
         if success is None:
+            self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=False)
             return
         if success:
+            self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=False)
             label = f"Preview ready for {entry_name}."
             if elapsed >= 1.0:
                 label = f"{label} ({elapsed:.1f}s)"
@@ -324,3 +471,4 @@ class ArchivePreviewLoadingMixin:
             if elapsed >= 1.0:
                 label = f"{label} ({elapsed:.1f}s)"
             self._set_archive_preview_health_message(label, visible=True)
+            self._set_archive_preview_recovery_buttons(show_cancel=False, show_retry=True)

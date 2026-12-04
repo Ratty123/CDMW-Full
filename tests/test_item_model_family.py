@@ -251,6 +251,7 @@ class VanillaFamilyTests(unittest.TestCase):
     """Ziane's sword resolves exactly as the installed spike found it, and the corpus resolves."""
 
     def test_every_shipped_item_with_parts_resolves_and_swords_own_both_hands(self) -> None:
+        from tools import new_item_corpus
         from tools.placement_studio import corpus
         from cdmw.core.archive_extraction import read_archive_entry_data
         from cdmw.core.iteminfo_row import parse_iteminfo_row
@@ -259,25 +260,33 @@ class VanillaFamilyTests(unittest.TestCase):
         from cdmw.core.stringinfo_table import parse_stringinfo, stringinfo_index
         from cdmw.core.structured_binary_editor import parse_pabgh_table
 
-        if not corpus.game_root().is_dir():
+        root = corpus.game_root()
+        if not root.is_dir():
             self.skipTest("needs the installed game")
         entries = {}
-        for _package, entry in corpus._iter_archive_entries(corpus.game_root()):
+        for _package, entry in corpus._iter_archive_entries(root):
             entries[corpus.normalize_game_path(entry.path)] = entry
 
         def read(path):
             entry = entries.get(path.lower())
             return read_archive_entry_data(entry)[0] if entry is not None else None
 
-        bin_dir = "gamedata/binary__/client/bin"
-        payload, header = read(f"{bin_dir}/iteminfo.pabgb"), read(f"{bin_dir}/iteminfo.pabgh")
-        if payload is None or header is None:
-            self.skipTest("iteminfo not found")
-        stringinfo = stringinfo_index(parse_stringinfo(read(f"{bin_dir}/stringinfo.pabgb"), read(f"{bin_dir}/stringinfo.pabgh")))
+        item_pair = new_item_corpus.read_table("iteminfo", root)
+        string_pair = new_item_corpus.read_table("stringinfo", root)
+        stringinfo = stringinfo_index(parse_stringinfo(string_pair.payload, string_pair.header))
         pappt = parse_pappt(read("character/bin__/partprefabtable.pappt"))
-        spans = parse_pabgh_table(header, payload=payload).row_spans(len(payload))
+        table = parse_pabgh_table(item_pair.header, payload=item_pair.payload)
+        spans = table.row_spans(len(item_pair.payload))
         keys = {row.row_id for row, _s, _e in spans}
-        rows = {row.row_id: parse_iteminfo_row(payload[s:e], item_keys=keys) for row, s, e in spans}
+        rows = {
+            row.row_id: parse_iteminfo_row(
+                item_pair.payload[s:e],
+                item_keys=keys,
+                string_key=row.string_key,
+                key_layout=table.key_layout,
+            )
+            for row, s, e in spans
+        }
 
         ziane = discover_item_model_family(rows[1001295], stringinfo=stringinfo, pappt=pappt, read_entry=read, path_exists=lambda p: p.lower() in entries)
         self.assertEqual(ziane.model_stem, "cd_phm_01_sword_0109")

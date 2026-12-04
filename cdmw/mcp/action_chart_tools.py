@@ -69,6 +69,7 @@ def _state(archive, args=None) -> dict[str, object]:
         "animations_total": len(animations), "offset": offset, "animations": animations[offset:offset + count],
         "tables": [dialog.table_combo.itemText(index) for index in range(dialog.table_combo.count())],
         "pending": [dialog.pending_list.item(row).text() for row in range(dialog.pending_list.count())],
+        "linked_charts": [{"chart": c, "old_clip": old, "new_clip": new} for (c, old), new in dialog._linked.items()],
         "changes": dialog.changes_view.toPlainText().splitlines(), "status": dialog.status_label.text(),
         "busy": dialog.busy(), "can_apply": dialog.apply_button.isEnabled(),
         "can_export": dialog.export_button.isEnabled(),
@@ -85,6 +86,15 @@ def _state(archive, args=None) -> dict[str, object]:
                                   "fields": {name: value for name, value in row.fields},
                                   "shared_by": list(row.shared_by)}
                                  for row in animation_event_rows(chart, data, index)]
+        clip = chart.clip_name(chart.animations[index])
+        try:
+            others = dialog._other_charts(clip)
+            state["other_charts"] = [
+                {"chart": use.chart, "animations": use.animations, "users": list(dialog._chart_users_of(use.chart))}
+                for use in others
+            ]
+        except Exception:
+            state["other_charts"] = []
     if args.get("table") is not None:
         table = int(args["table"])
         if not 0 <= table < dialog.table_combo.count():
@@ -217,6 +227,31 @@ def _edit(call):
                 raise ToolError(NOT_FOUND, f"{dialog.table_combo.itemText(table)} has no entry {old}.")
             dialog.new_string_edit.setText(str(required(args, "new")))
             press(dialog.replace_button)
+        elif action == "link_clip":
+            from cdmw.core.action_chart_binary import MAX_STRING_BYTES
+
+            new_clip = str(required(args, "new")).strip()
+            if not new_clip:
+                raise ToolError(INVALID_ARGUMENTS, "Give a replacement clip path in 'new'.")
+            if len(new_clip.encode("utf-8")) > MAX_STRING_BYTES:
+                raise ToolError(INVALID_ARGUMENTS, f"Replacement clip exceeds {MAX_STRING_BYTES} bytes.")
+            if args.get("animation") is not None:
+                anim_idx = int(args["animation"])
+                _select_animation(dialog, anim_idx)
+                clip = dialog._chart.clip_name(dialog._chart.animations[anim_idx])
+            else:
+                clip = str(required(args, "old")).strip()
+            charts_arg = args.get("charts")
+            if charts_arg:
+                target_charts = [str(c).strip() for c in charts_arg if str(c).strip()]
+            else:
+                target_charts = [use.chart for use in dialog._other_charts(clip)]
+            if not target_charts:
+                raise ToolError(NOT_FOUND, f"No other charts play clip {clip!r}.")
+            for chart_path in target_charts:
+                dialog._linked[(chart_path, clip)] = new_clip
+            dialog._pending_changed()
+            dialog._show_changes()
         elif action == "remove_pending":
             index = int(required(args, "pending"))
             if not 0 <= index < dialog.pending_list.count():
@@ -304,13 +339,76 @@ def _export(call):
 _NEW = {"type": ["number", "string"]}
 
 
+def _finder(call):
+    from cdmw.services.action_chart_edit_service import (
+        character_rows_from_index,
+        chart_archive_index,
+        chart_scan,
+    )
+    from cdmw.services.archive_read_service import read_archive_entry_data
+
+    args = call.arguments
+    query = str(args.get("query") or "").strip().casefold()
+
+    def _from_ui():
+        archive = getattr(window(call), "archive", None)
+        if archive is not None and hasattr(archive, "_action_chart_root"):
+            return str(archive._action_chart_root() or "")
+        return ""
+
+    root = call.context.ui_call(_from_ui)
+    if not root:
+        try:
+            root = str(call.context.game_folder() or "")
+        except Exception:
+            root = ""
+    index_entries = None
+    try:
+        resident = call.context.resident_index(call.cancel_event)
+        index_entries = resident.entries
+    except Exception:
+        resident = None
+    if not root and index_entries is None:
+        raise ToolError(UNAVAILABLE, "Load the game archives before listing character action charts.")
+
+    read = lambda entry: read_archive_entry_data(entry, stop_event=call.cancel_event)[0]
+    chart_index = chart_archive_index(
+        root or ".",
+        scan=(lambda _p: index_entries) if index_entries is not None else None,
+        stop_event=call.cancel_event,
+    )
+    rows = character_rows_from_index(chart_index, read)
+    includes = dict(chart_scan(chart_index, read, stop_event=call.cancel_event).includes)
+    available = {path.lower() for path in chart_index.paths_by_extension.get(".paac", ())}
+    out = []
+    for row in rows:
+        if query and query not in f"{row.package} {row.slot} {row.chart} {row.archive_path}".casefold():
+            continue
+        out.append({
+            "package": str(row.package),
+            "slot": str(row.slot),
+            "chart": str(row.chart),
+            "archive_path": str(row.archive_path),
+            "main": bool(row.main),
+            "available": row.archive_path.lower() in available,
+            "includes": list(includes.get(row.archive_path.lower(), ())),
+        })
+    return {"rows": out}
+
+
 def action_chart_tools():
     return [
+        tool("files.action_chart_finder", READ,
+             "List every character package's main and weapon-slot action charts, availability in the loaded "
+             "archives, and included sub-charts (Find Action Chart by Character).",
+             "ui:ActionChartFinderDialog", _finder,
+             {"query": TEXT},
+             runs_on=ON_WORKER, paged="rows"),
         tool("files.action_chart_state", READ,
              "Read the open Action Chart Editor: the chart's speed rate, its animations in pages (query filters by "
-             "clip or blend space), pending edits, changes from the shipped chart and whether Apply or Export is "
-             "possible. animation adds that animation's timing values and frame events; table adds that table's "
-             "names and paths.",
+             "clip or blend space), pending edits, linked clip changes, changes from the shipped chart and whether "
+             "Apply or Export is possible. animation adds that animation's timing values, frame events and "
+             "other_charts playing its clip; table adds that table's names and paths.",
              "ui:ActionChartEditorDialog", _read,
              {"query": TEXT, "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500},
               "animation": ROW, "table": ROW}),
@@ -318,14 +416,17 @@ def action_chart_tools():
              "Work the Action Chart Editor: open it on the .paac chart selected in Browse Archives; set the chart "
              "speed rate (value); set an animation's timing value (animation, field, item, value); set its clip or "
              "blend space (animation, clip, blend); set a frame event field (animation, event, field, value, "
-             "every_user); Replace Everywhere in a names table (table, old, new); remove a pending edit (pending); "
-             "apply the pending edits and read the chart back (apply_unknown_names answers the editor's check of "
-             "names the game does not have); or reset to the shipped chart. Edits are not confirmed in game.",
+             "every_user); Replace Everywhere in a names table (table, old, new); queue clip replacement across "
+             "other charts (link_clip with animation or old, new, and optional charts); remove a pending edit "
+             "(pending); apply the pending edits and read the chart back (apply_unknown_names answers the "
+             "editor's check of names the game does not have); or reset to the shipped chart. Edits are not "
+             "confirmed in game.",
              "ui:ActionChartEditorDialog", _edit,
              {"action": choices("open", "set_rate", "set_value", "set_clip", "set_event", "replace",
-                                "remove_pending", "apply", "reset"),
+                                "link_clip", "remove_pending", "apply", "reset"),
               "animation": ROW, "field": TEXT, "item": ROW, "value": _NEW, "clip": TEXT, "blend": TEXT,
               "event": ROW, "every_user": BOOL, "table": ROW, "old": TEXT, "new": TEXT, "pending": ROW,
+              "charts": {"type": "array", "items": TEXT, "minItems": 1, "maxItems": 256},
               "apply_unknown_names": BOOL},
              ("action",), runs_on=ON_WORKER),
         tool("files.action_chart_export", OUTPUT,

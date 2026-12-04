@@ -72,6 +72,19 @@ def parse_glb(data: bytes) -> tuple[dict[str, Any], bytes]:
     return document, binary
 
 
+def pack_glb_chunks(document: Mapping[str, Any], binary: bytes = b"") -> bytes:
+    """Serialize a `(document, binary)` glTF pair back into a 4-byte-aligned GLB v2."""
+
+    raw = json.dumps(document, separators=(",", ":")).encode("utf-8")
+    raw += b" " * (-len(raw) % 4)
+    total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
+    out = bytearray(struct.pack("<III", GLB_MAGIC, 2, total))
+    out += struct.pack("<II", len(raw), CHUNK_JSON) + raw
+    if binary:
+        out += struct.pack("<II", len(binary), CHUNK_BIN) + binary
+    return bytes(out)
+
+
 def _accessor_rows(document: Mapping[str, Any], binary: bytes, index: int) -> list[tuple[float, ...]]:
     accessors = document.get("accessors") or []
     if not 0 <= index < len(accessors):
@@ -257,6 +270,7 @@ def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
 __all__ = [
     "GlbError",
     "VERTEX_ID_ATTRIBUTE",
+    "pack_glb_chunks",
     "parse_glb",
     "part_tables",
     "part_tables_from_parsed",

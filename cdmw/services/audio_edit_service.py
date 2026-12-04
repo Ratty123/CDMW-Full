@@ -1,7 +1,7 @@
 """Building, checking and rebasing `audio_edit` components (plan #1 D6, for `.cdmwproj` #6).
 
-`docs/plans/active/unified-project-and-conflict-inspector.md` (`#6`) is not built yet; this
-is the entry point it calls for audio, in the shape `cdpatch_integration` gives recipes:
+`docs/archive/2026-12-04/plans/active/unified-project-and-conflict-inspector.md` (`#6`) consumes this
+as the entry point for audio, in the shape `cdpatch_integration` gives recipes:
 
 - `load_component` reads a component entry and checks that every project file it names is
   inside the project (no link, no `..`) and still has the digest the entry recorded.

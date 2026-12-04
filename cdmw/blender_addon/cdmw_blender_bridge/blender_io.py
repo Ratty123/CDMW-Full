@@ -6,7 +6,9 @@ detection runs first and refuses a Blender that lacks one.
 
 from __future__ import annotations
 
+import json
 import math
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -341,6 +343,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
             piece_label = piece_labels.get(piece_key) or str(row.get("piece_stem") or piece_key)
             active_col = _collection(_collection_name(col_prefix, piece_label, piece_key), parent_col)
             _move_to([obj], active_col)
+        store_material_provenance(obj, row)
         wire_pbr_material(obj, rows.values())
     if len(pieces) > 1 and not target.objects and not target.children:
         try:
@@ -890,6 +893,132 @@ def _selection(objects: Iterable):
             bpy.ops.object.mode_set(mode=restore)
 
 
+def _json_safe_provenance_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {str(k): _json_safe_provenance_value(v) for k, v in value.items()}
+    if hasattr(value, "to_dict") and callable(value.to_dict):
+        return _json_safe_provenance_value(value.to_dict())
+    if isinstance(value, (list, tuple)):
+        return [_json_safe_provenance_value(v) for v in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def normalize_provenance(raw: Any) -> dict[str, Any] | None:
+    """Normalize a `cdmw_game_material` dict, Blender IDPropertyGroup, or JSON string."""
+
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(parsed, Mapping):
+            return None
+        raw = parsed
+    elif hasattr(raw, "to_dict") and callable(raw.to_dict):
+        raw = raw.to_dict()
+    if not isinstance(raw, Mapping):
+        return None
+    normalized = _json_safe_provenance_value(raw)
+    if not isinstance(normalized, dict):
+        return None
+    if not (normalized.get("source_mesh_path") or normalized.get("wrapper_name")):
+        return None
+    return normalized
+
+
+def material_provenance_of(material: Any) -> dict[str, Any] | None:
+    """Read stored CDMW game-material provenance from a Blender material datablock."""
+
+    if material is None:
+        return None
+    keys = material.keys() if hasattr(material, "keys") else ()
+    for key in ("cdmw_game_material_json", "cdmw_game_material"):
+        if key in keys:
+            parsed = normalize_provenance(material[key])
+            if parsed is not None:
+                return parsed
+    return None
+
+
+def store_material_provenance(obj: Any, row: Mapping[str, Any] | Iterable[Mapping[str, Any]] | None = None) -> int:
+    """Persist `cdmw_game_material_json` on materials of `obj` from glTF extras or package metadata."""
+
+    row_dict: Mapping[str, Any] = {}
+    if isinstance(row, Mapping):
+        row_dict = row
+    elif row is not None:
+        by_part = {int(r["part_index"]): r for r in row if isinstance(r, Mapping) and "part_index" in r}
+        row_dict = by_part.get(int(obj.get("cdmw_part_index", -1)), {})
+
+    by_name = row_dict.get("material_provenance_by_name")
+    primary = normalize_provenance(row_dict.get("material_provenance"))
+    stored = 0
+    for slot in getattr(obj, "material_slots", ()) or ():
+        mat = getattr(slot, "material", None)
+        if mat is None:
+            continue
+        prov = material_provenance_of(mat)
+        if prov is None and isinstance(by_name, Mapping):
+            mat_name = str(getattr(mat, "name", "") or "").strip()
+            base_name = re.sub(r"\.\d{3}$", "", mat_name)
+            for cand in (mat_name, base_name):
+                if cand and cand in by_name:
+                    prov = normalize_provenance(by_name[cand])
+                    if prov is not None:
+                        break
+        if prov is None:
+            prov = primary
+        if prov is None:
+            continue
+        mat["cdmw_game_material_json"] = json.dumps(prov, separators=(",", ":"))
+        stored += 1
+    return stored
+
+
+def _inject_exported_material_provenance(glb_path: Path, exported_meshes: Iterable[Any]) -> None:
+    """Patch exported GLB JSON `materials[i].extras.cdmw_game_material` from material IDProperties."""
+
+    by_name: dict[str, dict[str, Any]] = {}
+    for obj in exported_meshes:
+        for slot in getattr(obj, "material_slots", ()) or ():
+            mat = getattr(slot, "material", None)
+            if mat is None:
+                continue
+            prov = material_provenance_of(mat)
+            if prov is None:
+                continue
+            mat_name = str(getattr(mat, "name", "") or "").strip()
+            if mat_name:
+                by_name.setdefault(mat_name, prov)
+                by_name.setdefault(_truncate_id_name(mat_name), prov)
+    if not by_name:
+        return
+    document, binary = glb_verify.parse_glb(glb_path.read_bytes())
+    changed = False
+    for mat_doc in document.get("materials") or ():
+        if not isinstance(mat_doc, dict):
+            continue
+        mat_name = str(mat_doc.get("name") or "").strip()
+        prov = by_name.get(mat_name) or by_name.get(re.sub(r"\.\d{3}$", "", mat_name))
+        if prov is None:
+            continue
+        extras = mat_doc.get("extras")
+        if not isinstance(extras, dict):
+            extras = {}
+            mat_doc["extras"] = extras
+        extras["cdmw_game_material"] = dict(prov)
+        changed = True
+    if changed:
+        glb_path.write_bytes(glb_verify.pack_glb_chunks(document, binary))
+
+
 def export_parts(parts: list, path: Path | str, *, extra_objects: Iterable = ()) -> dict[str, Any]:
     """Export tagged Parts (plus any associated extra meshes and their armature) at Rest Pose (`B6`)."""
 
@@ -909,6 +1038,7 @@ def export_parts(parts: list, path: Path | str, *, extra_objects: Iterable = ())
         result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
+    _inject_exported_material_provenance(path, all_meshes)
     # Use _truncate_id_name so expected matches the 63-byte datablock name Blender wrote into GLB.
     expected = [{"mesh": _truncate_id_name(str(obj.get("cdmw_mesh_name") or obj.data.name))} for obj in parts]
     return glb_verify.verify_glb_file(path, expected_parts=expected)
@@ -958,6 +1088,7 @@ def export_objects(objects: list, path: Path | str) -> dict[str, Any]:
         result = bpy.ops.export_scene.gltf(filepath=str(path), **features.PINNED_EXPORT)
     if "FINISHED" not in result:
         raise RuntimeError("Blender's glTF exporter did not finish.")
+    _inject_exported_material_provenance(path, objects)
     return glb_verify.verify_glb_file(path)
 
 
@@ -1043,7 +1174,20 @@ def snapshot(obj) -> dict[str, Any]:
                  for m in obj.modifiers if m.type != "ARMATURE"]
     baseline = list(obj.get("cdmw_matrix", []))
     current = [v for column in obj.matrix_world for v in column]
-    transform_changed = bool(baseline) and any(abs(a - b) > 1e-5 for a, b in zip(baseline, current))
+    if baseline:
+        transform_changed = any(abs(a - b) > 1e-5 for a, b in zip(baseline, current))
+    elif not obj.get("cdmw_reference"):
+        scale = tuple(getattr(obj, "scale", (1.0, 1.0, 1.0)) or (1.0, 1.0, 1.0))
+        rot_mode = str(getattr(obj, "rotation_mode", "XYZ") or "XYZ")
+        if rot_mode == "QUATERNION":
+            quat = tuple(getattr(obj, "rotation_quaternion", (1.0, 0.0, 0.0, 0.0)) or (1.0, 0.0, 0.0, 0.0))
+            rot_changed = any(abs(a - b) > 1e-5 for a, b in zip(quat, (1.0, 0.0, 0.0, 0.0)))
+        else:
+            euler = tuple(getattr(obj, "rotation_euler", (0.0, 0.0, 0.0)) or (0.0, 0.0, 0.0))
+            rot_changed = any(abs(v) > 1e-5 for v in euler)
+        transform_changed = any(abs(float(s) - 1.0) > 1e-5 for s in scale) or rot_changed
+    else:
+        transform_changed = False
     shape_keys = []
     if mesh.shape_keys:
         shape_keys = [{"name": k.name, "value": float(k.value)} for k in mesh.shape_keys.key_blocks[1:]]
@@ -1078,7 +1222,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     scene_col = getattr(getattr(bpy.context, "scene", None), "collection", None)
     collections_map = getattr(bpy.data, "collections", None)
     root_col = collections_map.get(ROOT_COLLECTION) if hasattr(collections_map, "get") else None
-    part_set = set(parts_list)
+    part_ids = {id(o) for o in parts_list}
     armatures = {
         obj.find_armature() for obj in parts_list if hasattr(obj, "find_armature")
     } - {None}
@@ -1086,21 +1230,28 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
         parent = getattr(obj, "parent", None)
         if parent is not None and getattr(parent, "type", "") == "ARMATURE":
             armatures.add(parent)
-    asset_cols = set()
+    armature_ids = {id(a) for a in armatures}
+    asset_col_ids: set[int] = set()
     for obj in parts_list:
         for col in getattr(obj, "users_collection", None) or ():
             if col is not scene_col and col is not root_col:
-                asset_cols.add(col)
+                asset_col_ids.add(id(col))
     any_part_selected = any(
         callable(getattr(obj, "select_get", None)) and obj.select_get()
         for obj in parts_list
     )
+    target_asset_ids = {str(o.get("cdmw_asset_id") or "") for o in parts_list} - {""}
+    target_char_stems = {str(o.get("cdmw_character_stem") or "") for o in parts_list} - {""}
 
     associated = []
     for obj in getattr(bpy.data, "objects", ()) or ():
         if getattr(obj, "type", "") != "MESH":
             continue
-        if obj in part_set or _is_active_cdmw_part(obj, live_ids) or obj.get("cdmw_reference"):
+        if id(obj) in part_ids or obj.get("cdmw_reference"):
+            continue
+        is_active = _is_active_cdmw_part(obj, live_ids)
+        same_link = str(obj.get("cdmw_link_id") or "") == str(link_id)
+        if is_active and same_link and str(obj.get("cdmw_asset_id") or "") in target_asset_ids:
             continue
         if vl_objects is not None and getattr(obj, "name", "") not in vl_objects:
             continue
@@ -1109,24 +1260,38 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
         )
         if is_hidden:
             continue
-        in_col = any(col in asset_cols for col in (getattr(obj, "users_collection", None) or ()))
+        in_col = any(id(col) in asset_col_ids for col in (getattr(obj, "users_collection", None) or ()))
+        parent_is_part = False
         parent_match = False
         cur = getattr(obj, "parent", None)
         for _ in range(16):
             if cur is None:
                 break
-            if cur in part_set or cur in armatures:
+            if id(cur) in part_ids:
+                parent_is_part = True
+                parent_match = True
+                break
+            if id(cur) in armature_ids:
                 parent_match = True
                 break
             cur = getattr(cur, "parent", None)
         arm_mod_match = any(
-            getattr(mod, "type", "") == "ARMATURE" and getattr(mod, "object", None) in armatures
+            getattr(mod, "type", "") == "ARMATURE" and id(getattr(mod, "object", None)) in armature_ids
             for mod in (getattr(obj, "modifiers", None) or ())
         )
         co_selected = bool(
             any_part_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
         )
-        if in_col or parent_match or arm_mod_match or co_selected:
+        if is_active and same_link:
+            # Guard same-character sibling pieces on a shared rig from accidental pickup unless
+            # explicitly placed into the target collection, parented to a target part, or selected together.
+            obj_char_stem = str(obj.get("cdmw_character_stem") or "")
+            if obj_char_stem and obj_char_stem in target_char_stems:
+                if in_col or parent_is_part or co_selected:
+                    associated.append(obj)
+            elif in_col or parent_match or arm_mod_match or co_selected:
+                associated.append(obj)
+        elif in_col or parent_match or arm_mod_match or co_selected:
             associated.append(obj)
     return sorted(associated, key=lambda item: str(getattr(item, "name", "")))
 

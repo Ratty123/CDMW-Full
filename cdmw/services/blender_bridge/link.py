@@ -204,6 +204,7 @@ class CdmwLink:
         self.generation = 0
         self.package: dict[str, Any] = {}
         self.hello: dict[str, Any] = {}
+        self.remote_addon_version = ""
         self.blender_dirty = False
         self.return_waiting: Mapping[str, Any] | None = None
         self.mesh_revision_sent = -1
@@ -272,12 +273,18 @@ class CdmwLink:
         kind, body = message["type"], message["body"]
         if kind == "hello":
             self.hello = dict(body)
+            self.remote_addon_version = str(body.get("addon_version", "") or "")
             if body.get("missing_options"):
                 self._advance("fault", reason="Blender lacks glTF options: " + ", ".join(body["missing_options"]))
                 return [{"kind": "faulted", "code": "FEATURES", "text": self.status.reason}]
             if self.status.state in {"waiting_hello", "connected"}:
                 self._advance("hello", pid=int(body.get("pid", 0) or 0))
-            return [{"kind": "hello", "blender": body.get("blender", ""), "note": body.get("version_note", "")}]
+            return [{
+                "kind": "hello",
+                "blender": body.get("blender", ""),
+                "note": body.get("version_note", ""),
+                "addon_version": str(body.get("addon_version", "") or ""),
+            }]
         if kind == "loaded":
             self.blender_dirty = False
             return [{"kind": "loaded", "generation": body.get("generation"), "parts": len(body.get("parts", ()))}]

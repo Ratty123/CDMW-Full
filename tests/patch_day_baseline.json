@@ -1,40 +1,40 @@
 {
   "note": "Patch-day baseline for tools/patch_day_check.py: the build it was taken on, its metadata, inventory and table names, and every real_game failure and skip already understood, each with its entry in the local register docs/patch-regressions.md. Refresh with --write-baseline only after the register is updated.",
-  "exe": "1.0.0.3840",
-  "steam_build": "26949954",
-  "recorded": "2026-11-26",
+  "exe": "1.0.0.3850",
+  "steam_build": "27031466",
+  "recorded": "2026-12-04",
   "meta": {
     "meta/0.paver": {
       "size": 28,
-      "sha256": "ca5958d040bcfe85980c76ea65e8d65ab0b60a98430ce1a869174c79eb3cbbd8"
+      "sha256": "986d2c77fd93781bb89e3d496cd490a776609969b51e3e24d90526dec084257e"
     },
     "meta/0.papgt": {
       "size": 735,
-      "sha256": "9eae887b8387c369e5653366c799fd8eb3bd58a94d9dda88a1f943ecbf8c967b"
+      "sha256": "11d005e956fde011810abc2e6b8b07833e8177b913f749a3d08cefcfa8c3eb73"
     },
     "meta/0.pathc": {
-      "size": 7583989,
-      "sha256": "4e94fcb4d8f64255bb617bbb10fc5602ca645f609f10a399f97ce5900e0c1120"
+      "size": 7584109,
+      "sha256": "622f0c3b6ebd7c58c18c07794223e1c1c4bcf6f310b9b37209d3fa4960ccd387"
     },
     "meta/0.papk": {
       "size": 32,
-      "sha256": "3190e07b089425f778114073d5357faaedeaa01e41bf4050d229c539aeb47722"
+      "sha256": "41fd6284b57b25b8bb785463395f006409afb2c6401145522bf385e70bad0a10"
     },
     "dlc/dlc_01/meta/0.paver": {
       "size": 28,
-      "sha256": "bb5421daecf02708bacca1044eb92237d3b4c10cc5706ac03496eda702e4ccad"
+      "sha256": "ba1ba4d347048f773c79621816ecdcf584bfe4ceb2c076b831e0bf1112a1f005"
     },
     "dlc/dlc_01/meta/0.papgt": {
       "size": 735,
-      "sha256": "c61712f83462f6d6de5a55aad9a91628d383adcb5e70cd0315327aa944eb0647"
+      "sha256": "7553c58b08f4fd70c89300c7d750d9fbc8d02ed1aeb99226948141e88dde9e04"
     },
     "dlc/dlc_01/meta/0.pathc": {
       "size": 1884839,
-      "sha256": "e21018cbd910a07bee5e71066e476660d18f728df5f32714e6a8de63807aba27"
+      "sha256": "585312789ec124de71f620ffcc06ef2b5088b635b6c1217d82fe3a12fadb946a"
     },
     "dlc/dlc_01/meta/0.paeid": {
       "size": 75,
-      "sha256": "a6824bea1ba469adf3f58b80bfb16b6ef7605514cd723458f65584f21c7c3daa"
+      "sha256": "03e724b6608a8ca1dca37431ed9103ab7c5c65dc086fb3cdc856810798b701d5"
     }
   },
   "static_tables": [
@@ -314,95 +314,35 @@
     "wantedinfo",
     "wantedinfo.dlc_01"
   ],
-  "known_failures": {
-    "test_archive_overlay::test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it[0002]": {
-      "entry": "S-5",
-      "reason": "walks the pre-1.0.0.3392 index layout; overlays retired (P-06); retire or retarget the test",
-      "message": "struct.error: unpack_from requires a buffer of at least 1702102788 bytes for unpacking 4 bytes at offset 1702102784 (actual buffer size is 25)"
-    },
-    "test_archive_overlay::test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it[0011]": {
-      "entry": "S-5",
-      "reason": "walks the pre-1.0.0.3392 index layout; overlays retired (P-06); retire or retarget the test",
-      "message": "struct.error: unpack_from requires a buffer of at least 1768754436 bytes for unpacking 4 bytes at offset 1768754432 (actual buffer size is 158)"
-    },
-    "test_archive_overlay::test_the_writer_lays_a_shipped_archive_out_the_way_the_game_ships_it[0013]": {
-      "entry": "S-5",
-      "reason": "walks the pre-1.0.0.3392 index layout; overlays retired (P-06); retire or retarget the test",
-      "message": "struct.error: unpack_from requires a buffer of at least 1767966724 bytes for unpacking 4 bytes at offset 1767966720 (actual buffer size is 18)"
-    },
-    "test_multichangeinfo_table::VanillaMultiChangeTests::test_every_shipped_row_parses_and_ziane_lists_fourteen_of_its_own": {
-      "entry": "S-4",
-      "reason": "only 1,508 items resolve MultiChange rows through the older helper; not yet classified",
-      "message": "AssertionError: 1507 not greater than 3500"
-    },
-    "test_new_item_service::VanillaNewItemTests::test_snapshot_and_plans_against_the_shipped_archives": {
-      "entry": "S-3",
-      "reason": "expects 14 PALOC patches; the game ships 15 languages (P-33)",
-      "message": "AssertionError: 15 != 14"
-    },
-    "test_pappt_format::VanillaPapptTests::test_the_shipped_table_parses_to_the_last_byte_and_rebuilds_exactly": {
-      "entry": "S-1",
-      "reason": "still expects CD_MainWeapon_Sword_R (P-18)",
-      "message": "AssertionError: Lists differ: ['MainWeapon_Sword_R'] != ['CD_MainWeapon_Sword_R']"
-    },
-    "test_posemodifier_xml::VanillaDescriptorTests::test_editing_one_value_changes_one_value": {
-      "entry": "P-32",
-      "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
-      "message": "cdmw.core.posemodifier_xml.PoseModifierError: not a pose-modifier descriptor"
-    },
-    "test_posemodifier_xml::VanillaDescriptorTests::test_it_holds_the_sections_the_engine_names": {
-      "entry": "P-32",
-      "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
-      "message": "cdmw.core.posemodifier_xml.PoseModifierError: not a pose-modifier descriptor"
-    },
-    "test_posemodifier_xml::VanillaDescriptorTests::test_the_player_skeleton_has_settings": {
-      "entry": "P-32",
-      "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
-      "message": "cdmw.core.posemodifier_xml.PoseModifierError: not a pose-modifier descriptor"
-    },
-    "test_posemodifier_xml::VanillaDescriptorTests::test_the_shipped_descriptor_round_trips_byte_for_byte": {
-      "entry": "P-32",
-      "reason": "the descriptor is a stub pointing to PoseModifierData_Common",
-      "message": "AssertionError: False is not true"
-    }
-  },
-  "expected_skips": {
-    "test_item_model_family::VanillaFamilyTests::test_every_shipped_item_with_parts_resolves_and_swords_own_both_hands": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_item_name_archive_search::ShippedItemInfoRowCountTests::test_equip_types_resolve_by_row_key_without_collisions": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_item_name_archive_search::ShippedItemInfoRowCountTests::test_every_shipped_table_resolves_against_its_payload": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_item_name_archive_search::ShippedItemInfoRowCountTests::test_recovered_iteminfo_rows_equal_the_directory_count": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_item_name_archive_search::ShippedItemInfoRowCountTests::test_shipped_armour_rows_resolve_to_one_equip_slot": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_item_name_archive_search::ShippedLocalizationTableTests::test_every_shipped_string_is_loaded_including_non_numeric_keys": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_itemgroupinfo_table::VanillaItemGroupTests::test_every_shipped_group_round_trips_and_lists_only_items": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392",
-    "test_stringinfo_table::VanillaStringInfoTests::test_every_shipped_row_is_keyed_by_its_own_hash": "S-2: looks for retired .pabgb/.pabgh or localizationstring files; guards nothing since 1.0.0.3392"
-  },
+  "known_failures": {},
+  "expected_skips": {},
   "inventory": {
     ".wem": 488137,
-    ".dds": 389833,
+    ".dds": 389838,
     ".paa": 387875,
     ".paa_metabin": 196635,
     ".pami": 84431,
-    ".hkx": 68302,
+    ".hkx": 68304,
     ".pam": 66599,
     ".padxil": 63753,
-    ".prefab": 53114,
+    ".prefab": 53116,
     ".meshinfo": 38111,
     ".palevel": 35731,
     ".pamlod": 35660,
     ".levelinfo": 27342,
     ".pampg": 24643,
     ".binarygimmick": 15749,
-    ".pac_xml": 13375,
-    ".pac": 13373,
+    ".pac_xml": 13377,
+    ".pac": 13375,
     ".roadsector": 11691,
     ".xml": 8238,
     ".pae": 6593,
     ".app_xml": 5691,
-    ".paseq": 5210,
+    ".paseq": 4826,
     ".paschedule": 4408,
     ".pastage": 3878,
     ".paschedulepath": 3812,
-    ".paseqc": 3739,
+    ".paseqc": 3457,
     ".bnk": 3452,
     ".prefabdata_xml": 2723,
     ".road": 1828,
@@ -450,8 +390,8 @@
     ".technique": 16,
     ".staticinfomisc": 10,
     ".paproj": 9,
-    ".txt": 9,
     ".tga": 6,
+    ".txt": 5,
     ".ani": 3,
     ".vce_meta": 3,
     ".bak": 2,

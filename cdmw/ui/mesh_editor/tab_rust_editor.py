@@ -224,6 +224,15 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         self.standalone_rust_active_event: dict[str, object] | None = None
         self.standalone_rust_protocol_status: tuple[str, bool] | None = None
         self.standalone_rust_protocol_queue: list[dict[str, object]] = []
+        self.standalone_rust_protocol_started_at: float = 0.0
+        self.standalone_rust_protocol_last_progress: object | None = None
+        self.standalone_rust_protocol_storage_info: object | None = None
+        self.standalone_rust_last_retryable_event: tuple[dict[str, object], int] | None = None
+        self.standalone_rust_protocol_progress_timer = QTimer(self)
+        self.standalone_rust_protocol_progress_timer.setInterval(250)
+        self.standalone_rust_protocol_progress_timer.timeout.connect(
+            self._update_rust_protocol_progress_notice
+        )
         self.standalone_rust_dispose_thread: QThread | None = None
         self.standalone_rust_dispose_worker: object | None = None
         self.standalone_rust_dispose_pending = False

@@ -8,12 +8,15 @@ std::string mesh_editor_open_session_report(
     if (submeshes == nullptr || submeshes->type != JsonValue::Type::Array) {
         throw std::runtime_error("missing mesh editor submeshes");
     }
+    const bool emit_progress = bool_or(root.get("emit_progress"), false);
     MeshEditorSession editor_session;
     editor_session.native_session_id = native_session_id;
     std::map<int, MeshSessionSubmesh>& editor_submeshes = g_mesh_sessions[native_session_id];
     editor_submeshes.clear();
     int stored = 0;
-    for (const JsonValue& item : submeshes->array_value) {
+    for (std::size_t item_idx = 0; item_idx < submeshes->array_value.size(); ++item_idx) {
+        emit_mesh_progress(emit_progress, "opening_session", item_idx + 1, submeshes->array_value.size());
+        const JsonValue& item = submeshes->array_value[item_idx];
         if (item.type != JsonValue::Type::Object) {
             continue;
         }

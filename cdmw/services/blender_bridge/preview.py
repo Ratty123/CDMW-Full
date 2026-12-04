@@ -337,6 +337,10 @@ class BlenderBridgePreviewRenderer:
         model_indices = native_preview_model_property_indices(deps, stop_event, model_paths=model_paths)
         native_cache = self.cache_root / "native_core"
         native_cache.mkdir(parents=True, exist_ok=True)
+        from cdmw.core.helper_progress import (
+            HELPER_INACTIVITY_TIMEOUT_SECONDS,
+            HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+        )
         attempt = run_native_preview_core_preview_job(
             primary_entry,
             cache_root=native_cache,
@@ -349,6 +353,8 @@ class BlenderBridgePreviewRenderer:
             timeout_seconds=25.0,
             stop_event=stop_event,
             use_service=True,
+            inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+            max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
         )
         if not attempt.succeeded:
             return None

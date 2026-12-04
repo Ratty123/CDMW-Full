@@ -654,6 +654,10 @@ def run_preview_core_job_for_context(entry, context, cache_root, stop_event):
 
     Returns the job's attempt; ``succeeded`` and ``package_path`` say what it made.
     """
+    from cdmw.core.helper_progress import (
+        HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    )
     from cdmw.models import ModelPreviewRenderSettings
     from cdmw.rendering.native_preview_core import run_native_preview_core_preview_job
     from cdmw.workers.archive_preview_native import (
@@ -687,6 +691,8 @@ def run_preview_core_job_for_context(entry, context, cache_root, stop_event):
             dependencies, stop_event, model_paths=(entry.path,)),
         package_root=package_root,
         timeout_seconds=native_preview_core_timeout_seconds(settings), stop_event=stop_event,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
     )
 
 

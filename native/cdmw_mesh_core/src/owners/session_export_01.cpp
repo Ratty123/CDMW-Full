@@ -34,7 +34,10 @@ void mesh_editor_write_export_snapshot_submesh(
     bool& wrote_exported_submesh,
     const JsonValue& item,
     const std::string& session_id,
-    const MeshEditorSession& session
+    const MeshEditorSession& session,
+    bool emit_progress = false,
+    std::size_t progress_done = 0,
+    std::size_t progress_total = 0
 ) {
     if (item.type != JsonValue::Type::Object) {
         return;
@@ -58,6 +61,7 @@ void mesh_editor_write_export_snapshot_submesh(
     }
     write_vec3_binary_file(vertices_path, submesh.vertices);
     write_faces_binary_file(faces_path, submesh.faces);
+    emit_mesh_progress(emit_progress, "exporting_session", progress_done, progress_total);
     if (wrote_exported_submesh) {
         exported_submeshes << ',';
     }
@@ -115,6 +119,7 @@ void mesh_editor_write_export_snapshot_submesh(
         exported_submeshes << ",\"tangent_signs_binary\":";
         write_f64_binary_descriptor(exported_submeshes, tangent_signs_path, submesh.tangent_signs.size());
     }
+    emit_mesh_progress(emit_progress, "exporting_session", progress_done, progress_total);
     const std::string bone_counts_path = string_or(item.get("bone_counts_output_path"), "");
     const std::string bone_indices_path = string_or(item.get("bone_indices_output_path"), "");
     const std::string bone_weights_path = string_or(item.get("bone_weights_output_path"), "");
@@ -139,6 +144,7 @@ void mesh_editor_write_export_snapshot_submesh(
             write_f64_binary_descriptor(exported_submeshes, bone_weights_path, flat_bone_weights.size());
         }
     }
+    emit_mesh_progress(emit_progress, "exporting_session", progress_done, progress_total);
     const std::string source_vertex_map_path = string_or(item.get("source_vertex_map_output_path"), "");
     if (!source_vertex_map_path.empty() && submesh.source_vertex_map.size() == submesh.vertices.size()) {
         int source_vertex_map_start = -1;
@@ -176,16 +182,22 @@ std::string mesh_editor_export_snapshot_report(
     const std::chrono::steady_clock::time_point& started
 ) {
     const JsonValue* requested = root.get("submeshes");
+    const bool emit_progress = bool_or(root.get("emit_progress"), false);
     std::ostringstream exported_submeshes;
     bool wrote_exported_submesh = false;
     if (requested != nullptr && requested->type == JsonValue::Type::Array) {
-        for (const JsonValue& item : requested->array_value) {
+        for (std::size_t item_idx = 0; item_idx < requested->array_value.size(); ++item_idx) {
+            emit_mesh_progress(emit_progress, "exporting_session", item_idx + 1, requested->array_value.size());
+            const JsonValue& item = requested->array_value[item_idx];
             mesh_editor_write_export_snapshot_submesh(
                 exported_submeshes,
                 wrote_exported_submesh,
                 item,
                 session_id,
-                session
+                session,
+                emit_progress,
+                item_idx + 1,
+                requested->array_value.size()
             );
         }
     }

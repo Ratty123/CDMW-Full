@@ -206,6 +206,10 @@ class ArchiveRuntimeStateMixin:
         self.archive_preview_core_idle_shutdown_timer.timeout.connect(self._shutdown_idle_native_preview_core_service)
         self.archive_preview_requested_loose = False
         self.archive_preview_showing_loose = False
+        self.archive_preview_last_progress_at = 0.0
+        self.archive_preview_last_progress_event = None
+        self.archive_preview_storage_info = None
+        self.archive_preview_loading_entry = None
 
     def _initialize_archive_index_state(self) -> None:
         self.archive_entries: List[ArchiveEntry] = []

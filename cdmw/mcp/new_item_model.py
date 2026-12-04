@@ -22,8 +22,8 @@ _SKIN = object_schema({
 }, ["part", "policy"])
 _SLOT = object_schema({"material_key": INT, "amount": INT}, ["material_key", "amount"])
 _ACTIONS = (
-    "state", "import", "library", "component", "placement", "apply_placement", "fit", "discard_import",
-    "source", "icon", "skinning", "sockets", "body_visibility", "find_layers", "load_dyes",
+    "state", "import", "library", "installed_reference", "component", "placement", "apply_placement", "fit",
+    "discard_import", "source", "icon", "skinning", "sockets", "body_visibility", "find_layers", "load_dyes",
     "dye", "remove_dye", "transparency", "paint",
 )
 
@@ -329,6 +329,89 @@ def _library(call):
             call.context.ui_call(disconnect)
 
 
+def _installed_reference(call):
+    from cdmw.services.dmm_character_models import InstalledCharacterModel
+    from cdmw.services.dmm_character_mods import character_model_paths, scan_character_library
+
+    a, context = call.arguments, call.context
+    saved = str(a.get("dmm_folder") or "").strip()
+    mod_filter = str(a.get("mod") or "").strip()
+    query = str(a.get("query") or "").strip().casefold()
+    model_path = str(a.get("model_path") or "").strip()
+
+    library = scan_character_library(saved, stop_event=call.cancel_event)
+    mods = [
+        {
+            "id": str(mod.identifier),
+            "title": str(mod.title),
+            "enabled": bool(mod.enabled),
+            "mounted": bool(mod.mounted),
+        }
+        for mod in library.mods
+    ]
+    selected_mod = None
+    if mod_filter:
+        low = mod_filter.casefold()
+        selected_mod = next(
+            (m for m in library.mods if m.identifier.casefold() == low or m.title.casefold() == low),
+            None,
+        )
+        if selected_mod is None:
+            raise ToolError(INVALID_ARGUMENTS, f"No installed DMM character mod matched {mod_filter!r}.")
+    identifier = selected_mod.identifier if selected_mod is not None else ""
+
+    snapshot = context.ui_call(lambda: workflow(context).controller.snapshot)
+    paths, names, unresolved = character_model_paths(
+        library, identifier, snapshot=snapshot, stop_event=call.cancel_event,
+    )
+    filtered = [
+        p for p in paths
+        if not query or query in (p + " " + " ".join(names.get(p, ()))).casefold()
+    ]
+    rows = [
+        {"path": p, "names": list(names.get(p, ()))}
+        for p in sorted(filtered)
+    ]
+    if not model_path:
+        return {
+            "library_root": str(library.root),
+            "mod": identifier or None,
+            "mods": mods,
+            "models": rows,
+            "unresolved": list(unresolved),
+        }
+
+    normalized = model_path.replace("\\", "/").lstrip("/").casefold()
+    matched = next(
+        (p for p in paths if p.replace("\\", "/").lstrip("/").casefold() == normalized),
+        None,
+    )
+    if matched is None:
+        matches = [p for p in filtered if normalized in p.casefold()]
+        if len(matches) == 1:
+            matched = matches[0]
+        elif len(matches) > 1:
+            raise ToolError(INVALID_ARGUMENTS, f"Multiple installed models matched {model_path!r}: {matches[:5]}")
+        else:
+            raise ToolError(INVALID_ARGUMENTS, f"No installed model matched {model_path!r}.")
+
+    def load_ref():
+        page = workflow(context)
+        idle(page)
+        request = InstalledCharacterModel(library, identifier, matched)
+        if not page.controller.start_installed_reference(request):
+            raise ValueError("Could not start loading the installed character reference model.")
+        return {**_state(page), "requested_path": matched, "mod": identifier or None}
+
+    def checked():
+        try:
+            return load_ref()
+        except ValueError as exc:
+            raise ToolError(UNAVAILABLE, str(exc)) from None
+
+    return act(call, checked)
+
+
 def _model(call):
     a, context = call.arguments, call.context
     action = a["action"]
@@ -336,6 +419,8 @@ def _model(call):
         return _paint(call)
     if action == "library":
         return _library(call)
+    if action == "installed_reference":
+        return _installed_reference(call)
     if action == "state":
         return context.ui_call(lambda: _state(workflow(context)))
     answers = {}
@@ -405,11 +490,13 @@ def _model(call):
 def model_tool():
     return Tool(
         name="new_item.model", family="new_item", title="Edit the New Item model",
-        description="Import a path or send a Model Library row, choose components and skin weights, enter "
-                    "placement, and edit sockets, body visibility, dyes, icons and transparency. Paint uses "
-                    "mask pixel coordinates and applies the stroke. State reports the active model operation.",
+        description="Import a path, send a Model Library row, list/load an installed character mod fitting "
+                    "reference (installed_reference), choose components and skin weights, enter placement, and "
+                    "edit sockets, body visibility, dyes, icons and transparency. Paint uses mask pixel "
+                    "coordinates and applies the stroke. State reports the active model operation.",
         input_schema=action_schema(_ACTIONS, {
             "path": PATH, "row": _INDEX, "policy": choice("preserve", "transfer", "reduce", "fold"),
+            "dmm_folder": PATH, "mod": TEXT, "query": TEXT, "model_path": TEXT,
             "component": {"type": "array", "items": TEXT, "minItems": 2, "maxItems": 2}, "included": BOOL,
             "offset": VEC3, "rotation": VEC3, "scale": VEC3, "uniform_scale": BOOL,
             "source": choice("template", "imported"), "plain_pbr": BOOL, "own_sheath": BOOL, "keep_physics": BOOL,

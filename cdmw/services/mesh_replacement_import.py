@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import copy
 import hashlib
 from pathlib import Path
@@ -96,6 +96,14 @@ class PendingMeshReplacement:
     extend_state: object = None
     extend_snapshot: object = None
     extend_bones: tuple[str, ...] = ()
+    # Provenance & Existing Game Material state (keyed by source submesh index)
+    detected_existing_materials: dict[int, object] = field(default_factory=dict)
+    selected_existing_materials: dict[int, object] = field(default_factory=dict)
+    selected_existing_xml: dict[str, str] = field(default_factory=dict)
+    has_provenance: bool = False
+    has_foreign_provenance: bool = False
+    has_baked_preview: bool = False
+    default_material_mode: str = "original"
 
     @property
     def label(self):
@@ -275,6 +283,8 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
         for index in mapping.source_submesh_indices:
             if 0 <= index < len(suggested) and 0 <= mapping.target_submesh_index < len(chosen):
                 suggested[index] = chosen[mapping.target_submesh_index]
+    from cdmw.services.mesh_existing_materials import inspect_import_material_provenance
+    provenance_info = inspect_import_material_provenance(raw_mesh, target_mesh_path=state.target_path)
     raise_if_cancelled(stop_event, "Replacement import cancelled.")
     pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, tuple(suggested), uuid4().hex,
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
@@ -282,7 +292,12 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
                                     skin_policy=skin_policy if skin.rigged else "", skin_notes=skin_notes,
                                     source_label=chosen_file.name if chosen_file is not None else "",
                                     extend_state=extend_state, extend_snapshot=extend_snapshot,
-                                    extend_bones=extend_bones)
+                                    extend_bones=extend_bones,
+                                    detected_existing_materials=dict(provenance_info["detected_by_index"]),
+                                    has_provenance=bool(provenance_info["has_provenance"]),
+                                    has_foreign_provenance=bool(provenance_info["has_foreign_provenance"]),
+                                    has_baked_preview=bool(provenance_info["has_baked_preview"]),
+                                    default_material_mode=str(provenance_info["default_mode"]))
     verify_import_sources(pending)
     return pending
 
@@ -344,17 +359,24 @@ def pending_skin_source(pending, skin_policy=None):
 
 
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
-                   skin_policy=None, skin_notes=None):
+                   skin_policy=None, skin_notes=None, part_material_choices=None,
+                   existing_materials=None):
     """Compose a full editable candidate without collapsing any excluded part.
 
     ``skin_policy`` is ``preserve``, ``reduce``, ``fold``, ``extend`` or
     ``transfer`` for a rigged import (``None`` keeps a matching rig). What it did, and every weight
     transfer, is appended to the ``skin_notes`` list when one is given.
     """
-    if material_choice not in {"original", "imported"}:
-        raise ValueError("Choose original or imported materials.")
-    verify_import_sources(pending, include_materials=material_choice == "imported")
-    if material_choice == "imported" and companion_files is None:
+    if material_choice not in {"original", "imported", "existing"}:
+        raise ValueError("Choose original, existing, or imported materials.")
+    per_target_choices = {
+        str(k): str(v) for k, v in (part_material_choices or {}).items()
+    }
+    if any(choice not in {"original", "imported", "existing"} for choice in per_target_choices.values()):
+        raise ValueError("Choose original, existing, or imported materials.")
+    uses_imported = (material_choice == "imported") or ("imported" in per_target_choices.values())
+    verify_import_sources(pending, include_materials=uses_imported)
+    if uses_imported and companion_files is None:
         raise ValueError("Imported materials require a complete prepared material and texture bundle.")
     source_mesh, notes, base_state = pending_skin_source(pending, skin_policy)
     if skin_notes is not None:
@@ -388,6 +410,8 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
     if base_state.neutral_coordinates:
         skin_reference = base_state.neutral_appearance.to_neutral(skin_reference)
     parts = []
+    source_to_detected = getattr(pending, "detected_existing_materials", {}) or {}
+    existing_map = dict(existing_materials or {})
     for binding in base_state.parts:
         if binding.part_id not in pending.target_part_ids:
             parts.append(binding)
@@ -399,7 +423,8 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
             continue
         donor = candidate.submeshes[index]
         imported = preview.submeshes[index]
-        if material_choice == "imported" and len(source_indices) != 1:
+        part_choice = per_target_choices.get(binding.part_id, material_choice)
+        if part_choice == "imported" and len(source_indices) != 1:
             raise ValueError("Imported materials require one source material part per target part. Split the mapping before applying.")
         # Keep target ownership and original preview metadata. Imported material
         # presentation comes from the prepared sidecar/DDS bundle, not source paths.
@@ -418,14 +443,18 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
                                          summary=None if has_valid_target_skin_weights(imported) else skin_notes)
         setattr(imported, PART_ID_ATTRIBUTE, binding.part_id)
         candidate.submeshes[index] = imported
-        parts.append(replace(binding, included=True, material_choice=material_choice,
+        existing_ref = None
+        if part_choice == "existing":
+            existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
+        parts.append(replace(binding, included=True, material_choice=part_choice,
             excluded_island_faces=(),
             source_label=pending.label,
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),
-            import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals)))
+            import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals),
+            existing_material=existing_ref))
     refresh_mesh_totals(candidate)
-    if material_choice == "original" and companion_files is None:
+    if not uses_imported and not any(p.material_choice == "existing" for p in parts) and companion_files is None:
         from cdmw.services.mesh_replacement_materials import restore_original_materials
         companion_files = restore_original_materials(pending, targets)
     state = replace(base_state, parts=tuple(parts), revision=base_state.revision + 1,

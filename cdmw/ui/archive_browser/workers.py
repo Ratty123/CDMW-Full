@@ -832,6 +832,9 @@ class ArchivePreviewWorkerMixin:
 
         thread.started.connect(worker.run)
         worker.completed.connect(self._handle_archive_preview_ready)
+        progress_handler = getattr(self, "_handle_archive_preview_progress", None)
+        if callable(progress_handler) and hasattr(worker, "progress"):
+            worker.progress.connect(progress_handler)
         worker.error.connect(self._handle_archive_preview_error)
         worker.finished.connect(thread.quit)
         from cdmw.workers.thread_lifetime import release_worker_after_thread
@@ -951,8 +954,27 @@ class ArchivePreviewWorkerMixin:
                     self._set_archive_texture_upgrade_status("loading")
                     self.shell.set_status_message("Fast preview loaded; refining full-quality preview...")
                 else:
-                    self._stop_archive_preview_loading_indicator(success=True)
-                    self._record_archive_memory_audit("archive_preview_ready", log_if_high=True)
+                    diagnostics = getattr(result, "native_preview_diagnostics", None)
+                    recoverable_stall = isinstance(diagnostics, Mapping) and bool(
+                        diagnostics.get("recoverable_stall")
+                    )
+                    if recoverable_stall:
+                        self._stop_archive_preview_loading_indicator(success=None)
+                        stall_message = str(diagnostics.get("stall_message") or "").strip() or (
+                            "No progress while running native helper. Click Retry to continue."
+                        )
+                        self._set_archive_preview_health_message(
+                            stall_message,
+                            visible=True,
+                            attention=True,
+                        )
+                        set_buttons = getattr(self, "_set_archive_preview_recovery_buttons", None)
+                        if callable(set_buttons):
+                            set_buttons(show_cancel=False, show_retry=True)
+                        self.shell.set_status_message(stall_message, error=True)
+                    else:
+                        self._stop_archive_preview_loading_indicator(success=True)
+                        self._record_archive_memory_audit("archive_preview_ready", log_if_high=True)
         except Exception as exc:
             self.shell._write_crash_report(
                 "archive_preview_ready_error",
@@ -996,12 +1018,28 @@ class ArchivePreviewWorkerMixin:
             self._stop_archive_preview_loading_indicator(success=False)
             return
         self._stop_archive_preview_loading_indicator(success=False)
-        self.shell._write_crash_report(
-            "archive_preview_error",
-            "Archive preview error",
-            str(message),
-            context=self.shell._collect_crash_context(),
+        lowered = str(message or "").lower()
+        is_recoverable_stall = (
+            "no progress after" in lowered
+            or "exceeded its time limit" in lowered
+            or "timed out" in lowered
         )
+        if not is_recoverable_stall:
+            self.shell._write_crash_report(
+                "archive_preview_error",
+                "Archive preview error",
+                str(message),
+                context=self.shell._collect_crash_context(),
+            )
+        else:
+            self._set_archive_preview_health_message(
+                str(message),
+                visible=True,
+                attention=True,
+            )
+            set_buttons = getattr(self, "_set_archive_preview_recovery_buttons", None)
+            if callable(set_buttons):
+                set_buttons(show_cancel=False, show_retry=True)
         current_quality = str(getattr(self.current_archive_preview_result, "quality_tier", "") or "").strip().lower()
         if current_quality in {"fast", "quick"}:
             label = "fast" if current_quality == "fast" else "quick"

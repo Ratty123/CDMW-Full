@@ -53,6 +53,8 @@ class StagedReturn:
     textures: Mapping[str, Path] = field(default_factory=dict)
     blender_summary: Mapping[str, Any] = field(default_factory=dict)
     include_textures: bool = False
+    texture_warnings: tuple[str, ...] = ()
+    baked_preview_modified_keys: frozenset[str] = frozenset()
 
 
 def _package_rows(package: Mapping[str, Any], asset_id: str) -> list[Mapping[str, Any]]:
@@ -87,6 +89,7 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
                                           f"package {package.get('generation')}.")
     staged_assets = []
     textures: dict[str, Path] = {}
+    baked_preview_modified_keys: set[str] = set()
     digest = hashlib.sha256(f"{message['link_id']}:{message['seq']}:{route}".encode())
     try:
         for ref in body.get("files", ()):
@@ -106,7 +109,10 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
                 # Staged names never carry text from the message.
                 target = folder / f"asset{asset_order[asset_id]}-part{part_index}-{texture_role}.png"
                 atomic_write_bytes(target, data)
-                textures[f"{ref.get('asset_id', '')}:{ref.get('part_index', 0)}:{texture_role}"] = target
+                tex_key = f"{ref.get('asset_id', '')}:{ref.get('part_index', 0)}:{texture_role}"
+                textures[tex_key] = target
+                if ref.get("baked_preview_modified"):
+                    baked_preview_modified_keys.add(tex_key)
                 continue
             asset_id = str(ref.get("asset_id", ""))
             asset = assets_by_id.get(asset_id)
@@ -148,7 +154,9 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
     return StagedReturn(link_id=str(message["link_id"]), seq=int(message["seq"]), route=route, generation=generation,
                         token=digest.hexdigest()[:32], folder=folder, assets=tuple(staged_assets), textures=textures,
                         blender_summary=dict(body.get("checks") or {}),
-                        include_textures=bool(body.get("include_textures")))
+                        include_textures=bool(body.get("include_textures")),
+                        texture_warnings=tuple(str(w) for w in (body.get("texture_warnings") or ()) if str(w).strip()),
+                        baked_preview_modified_keys=frozenset(baked_preview_modified_keys))
 
 
 def _verify_same_parts(verification: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> None:
@@ -236,7 +244,9 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                    conflict: bool = False, fit_active: bool = False, archive_refit: bool = False,
                    textures: Mapping[str, Path] | None = None, live_link: bool = False,
                    verification: Mapping[str, Any] | None = None,
-                   renamed: Mapping[str, str] | None = None) -> dict[str, Any]:
+                   renamed: Mapping[str, str] | None = None,
+                   texture_warnings: Sequence[str] = (),
+                   baked_preview_modified_keys: Sequence[str] | frozenset[str] = ()) -> dict[str, Any]:
     """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
 
     parts = []
@@ -316,6 +326,17 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
         warnings.append({"code": "TEXTURE_OVERWRITE", "text": "Blender sent textures: "
                          + ", ".join(f"{row['role']} (Part {row['part_index']})" for row in texture_rows)
                          + ". Apply puts them in the Docked Textures panel as one Undo step there."})
+    seen_tex_warns: set[str] = set()
+    for warn_text in texture_warnings or ():
+        clean = str(warn_text or "").strip()
+        if clean and clean not in seen_tex_warns:
+            seen_tex_warns.add(clean)
+            warnings.append({"code": "BAKED_PREVIEW_TEXTURE", "text": clean})
+    if baked_preview_modified_keys and not seen_tex_warns:
+        warnings.append({
+            "code": "BAKED_PREVIEW_TEXTURE",
+            "text": "Painted over a baked layered preview; applying overrides native layered dyeable shaders with a flat base texture.",
+        })
     pause = sorted({w["code"] for w in warnings} | ({"TOPOLOGY"} if route != "edit" else set()))
     return {"route": route, "parts": parts, "warnings": warnings, "fast_apply_pauses": pause,
             "textures": texture_rows, "live_link": bool(live_link),

@@ -136,6 +136,7 @@ _EXTRA_SUBMESH_ATTRS = (
     "source_vertex_map_authority",
     "source_bone_palette",
     "source_skin_weight_layout",
+    "_cdmw_game_material_provenance",
     # Cloned like the other provenance attributes so a service working mesh keeps
     # its contract. It is also listed as transient, which keeps its CSR arrays out
     # of the JSON snapshot metadata; they travel as binary descriptors instead.
@@ -162,7 +163,7 @@ def copy_extra_submesh_attrs(source: SubMesh, target: SubMesh) -> None:
     for attr_name in _EXTRA_SUBMESH_ATTRS:
         if hasattr(source, attr_name):
             value = getattr(source, attr_name)
-            if attr_name in {"uv_sets", "vertex_colors", "morph_targets", "morph_normals", "morph_tangents", "morph_weights", "interchange_material", "interchange_skin"}:
+            if attr_name in {"uv_sets", "vertex_colors", "morph_targets", "morph_normals", "morph_tangents", "morph_weights", "interchange_material", "interchange_skin", "_cdmw_game_material_provenance"}:
                 value = copy.deepcopy(value)
             elif isinstance(value, dict):
                 value = dict(value)

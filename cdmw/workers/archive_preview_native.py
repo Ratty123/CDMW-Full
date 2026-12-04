@@ -17,6 +17,12 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from PySide6.QtGui import QImageReader
 
 from cdmw.core.archive import build_archive_asset_family_graph, build_archive_entry_metadata_summary
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    format_helper_stall_message,
+)
 from cdmw.models import (
     ArchiveEntry,
     ArchiveModelTextureReference,
@@ -53,13 +59,14 @@ from cdmw.services.preview_material_status import (
 
 NATIVE_PREVIEW_CORE_MODEL_EXTENSIONS = {".pac", ".pam", ".pamlod"}
 
-# Geometry-only jobs never touch the material lookup, so they stay on the short
+# Geometry-only jobs never touch the material lookup, so they stay on the shorter
 # budget. A texture job may have to index every .pamt in the package root before
-# it can resolve a single DDS, and that cold pass does not fit in 8s -- when it
-# overruns the client kills the whole preview-core service, so an over-tight
-# budget costs the warm caches as well as the request.
-NATIVE_PREVIEW_CORE_GEOMETRY_TIMEOUT_S = 8.0
-NATIVE_PREVIEW_CORE_TEXTURE_TIMEOUT_S = 45.0
+# it can resolve a single DDS, and on slower or external storage that cold pass
+# can take well over 45s -- when it overruns the client kills the whole
+# preview-core service, so an over-tight budget costs the warm caches as well as
+# the request. A stop_event still cancels promptly.
+NATIVE_PREVIEW_CORE_GEOMETRY_TIMEOUT_S = 45.0
+NATIVE_PREVIEW_CORE_TEXTURE_TIMEOUT_S = 180.0
 _NATIVE_PRESENTATION_GEOMETRY_MAGIC = b"CDMWPG1\0"
 _NATIVE_PRESENTATION_GEOMETRY_VERTEX_LIMIT = 10_000_000
 
@@ -518,6 +525,15 @@ class ArchivePreviewNativeMixin:
             dependencies_complete=bool(getattr(self, "native_preview_dependency_entries_complete", False)),
         )
 
+    def _emit_native_preview_progress(self, event: object) -> None:
+        stop_event = getattr(self, "stop_event", None)
+        if stop_event is not None and stop_event.is_set():
+            return
+        signal = getattr(self, "progress", None)
+        emit = getattr(signal, "emit", None)
+        if callable(emit):
+            emit(int(getattr(self, "request_id", 0) or 0), event)
+
     def _run_native_preview_core_with_presentation(
         self,
         *,
@@ -563,6 +579,9 @@ class ArchivePreviewNativeMixin:
             presentation_geometry_payload=payload,
             presentation_geometry_source=source,
             preview_context_components=head_components,
+            on_progress=self._emit_native_preview_progress,
+            inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+            max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
         )
         diagnostics = dict(attempt.diagnostics)
         if appearance_notes:
@@ -1211,11 +1230,34 @@ class ArchivePreviewNativeMixin:
             "path_too_long": "A file path is too long. Use a shorter app or workspace location.",
             "invalid_path": "A file path is invalid. Check the workspace and source locations.",
         }.get(file_kind, "Select the model again to retry.")
+        stalled = bool(getattr(native_attempt, "stalled", False))
+        stall_message = ""
+        if stalled:
+            storage_info = describe_storage_location(
+                getattr(entry, "package_path", None)
+                or getattr(self, "native_preview_core_package_root", None)
+            )
+            stall_stage = str(getattr(native_attempt, "stalled_stage", "") or "")
+            stall_kind = str(getattr(native_attempt, "stall_kind", "") or "inactivity")
+            elapsed_seconds = max(
+                0.0, float(getattr(native_attempt, "elapsed_ms", 0.0) or 0.0) / 1000.0
+            )
+            stall_message = format_helper_stall_message(
+                stage=stall_stage,
+                stall_kind=stall_kind,
+                elapsed_seconds=elapsed_seconds,
+                storage_info=storage_info,
+            )
+            diagnostics["recoverable_stall"] = True
+            diagnostics["stalled_stage"] = stall_stage
+            diagnostics["stall_kind"] = stall_kind
+            diagnostics["stall_message"] = stall_message
+            guidance = stall_message
         detail_text = "\n".join(
             part
             for part in (
-                "Preview Core did not produce a canonical Preview package.",
-                guidance,
+                stall_message or "Preview Core did not produce a canonical Preview package.",
+                "" if stall_message else guidance,
                 native_attempt.diagnostic_line(),
                 f"Native failure reason: {reason}",
             )

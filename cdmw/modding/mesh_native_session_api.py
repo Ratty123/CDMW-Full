@@ -9,6 +9,12 @@ import threading
 from typing import Iterable, Mapping, Sequence
 from uuid import uuid4
 
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+    HelperProgressEvent,
+    emit_helper_progress,
+)
 from cdmw.modding.mesh_native_binary_io import _read_i32_components_binary_report_payload, _read_int_binary_report_payload, _write_vec3_binary_payload
 from cdmw.modding.mesh_native_core_blend_helpers import _edge_list, _int_list
 from cdmw.modding.mesh_native_core_constants import NATIVE_MESH_CORE_BACKEND_ID, _NATIVE_MATERIAL_REPORT_ATTRS, _NATIVE_PREVIEW_MATERIAL_OVERRIDE_KEYS
@@ -91,6 +97,9 @@ def native_mesh_editor_session_command(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 5.0,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> dict[str, object] | None:
     diagnostic_payload = {"command": command, "session_id": session_id}
     if os.environ.get("CDMW_DISABLE_NATIVE_MESH_CORE", "").strip():
@@ -118,12 +127,21 @@ def native_mesh_editor_session_command(
             "session_id": session_text,
         }
     )
+    if emit_progress:
+        request["emit_progress"] = True
+    service_kwargs: dict[str, object] = {
+        "stop_event": stop_event,
+        "timeout_seconds": timeout_seconds,
+    }
+    if inactivity_timeout_seconds is not None:
+        service_kwargs["inactivity_timeout_seconds"] = inactivity_timeout_seconds
+    if max_total_timeout_seconds is not None:
+        service_kwargs["max_total_timeout_seconds"] = max_total_timeout_seconds
     return _run_native_mesh_core_service_job(
         binary,
         "mesh-editor-session-json",
         request,
-        stop_event=stop_event,
-        timeout_seconds=timeout_seconds,
+        **service_kwargs,
     )
 
 
@@ -156,7 +174,15 @@ def open_native_mesh_editor_session(
         with tempfile.TemporaryDirectory(prefix="cdmw_mesh_editor_session_") as sidecar_root_raw:
             sidecar_root = Path(sidecar_root_raw)
             items: list[dict[str, object]] = []
-            for submesh_index in indices:
+            for req_idx, submesh_index in enumerate(indices):
+                emit_helper_progress(
+                    HelperProgressEvent(
+                        stage="opening_session",
+                        done=req_idx + 1,
+                        total=len(indices),
+                        helper="cdmw-mesh-core.exe",
+                    )
+                )
                 cached_session_id = _cached_native_mesh_session_submesh(mesh, submesh_index)
                 # Restored native handles retain geometry, but their store does
                 # not retain Python part identities or material metadata. Supply
@@ -182,10 +208,13 @@ def open_native_mesh_editor_session(
                     "protocol": "mesh-editor-session-json",
                     "command": "open",
                     "session_id": str(session_id or "").strip(),
+                    "emit_progress": True,
                     "submeshes": items,
                 },
                 stop_event=stop_event,
                 timeout_seconds=timeout_seconds,
+                inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
             )
             if report is not None:
                 _facade_attr("_note_native_editor_session_opened")(str(session_id or "").strip())
@@ -350,6 +379,9 @@ def apply_native_mesh_editor_session(
     stroke_id: str | None = None,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 10.0,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> dict[str, object] | None:
     _LAST_APPLY_ERROR[0] = ""
     edit_payload = dict(edit)
@@ -372,6 +404,9 @@ def apply_native_mesh_editor_session(
                 payload,
                 stop_event=stop_event,
                 timeout_seconds=timeout_seconds,
+                inactivity_timeout_seconds=inactivity_timeout_seconds,
+                max_total_timeout_seconds=max_total_timeout_seconds,
+                emit_progress=emit_progress,
             )
         with tempfile.TemporaryDirectory(prefix="cdmw_mesh_editor_selection_") as sidecar_root_raw:
             payload["selection"] = _native_mesh_editor_selection_payload(selection, Path(sidecar_root_raw))
@@ -381,6 +416,9 @@ def apply_native_mesh_editor_session(
                 payload,
                 stop_event=stop_event,
                 timeout_seconds=timeout_seconds,
+                inactivity_timeout_seconds=inactivity_timeout_seconds,
+                max_total_timeout_seconds=max_total_timeout_seconds,
+                emit_progress=emit_progress,
             )
     except (OSError, OverflowError, RuntimeError, ValueError) as exc:
         _LAST_APPLY_ERROR[0] = f"{type(exc).__name__}: {exc}"
@@ -594,6 +632,9 @@ def undo_native_mesh_editor_session(
     capture_deltas: bool = True,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 10.0,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> dict[str, object] | None:
     payload: dict[str, object] = {}
     if capture_deltas:
@@ -605,6 +646,9 @@ def undo_native_mesh_editor_session(
         payload,
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=inactivity_timeout_seconds,
+        max_total_timeout_seconds=max_total_timeout_seconds,
+        emit_progress=emit_progress,
     )
 
 
@@ -614,6 +658,9 @@ def redo_native_mesh_editor_session(
     capture_deltas: bool = True,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 10.0,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> dict[str, object] | None:
     payload: dict[str, object] = {}
     if capture_deltas:
@@ -625,6 +672,9 @@ def redo_native_mesh_editor_session(
         payload,
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=inactivity_timeout_seconds,
+        max_total_timeout_seconds=max_total_timeout_seconds,
+        emit_progress=emit_progress,
     )
 
 
@@ -634,6 +684,9 @@ def export_native_mesh_editor_session_snapshot(
     *,
     stop_event: threading.Event | None = None,
     timeout_seconds: float = 10.0,
+    inactivity_timeout_seconds: float | None = None,
+    max_total_timeout_seconds: float | None = None,
+    emit_progress: bool = False,
 ) -> dict[str, object] | None:
     payload: dict[str, object] = {}
     if submeshes is not None:
@@ -644,6 +697,9 @@ def export_native_mesh_editor_session_snapshot(
         payload,
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=inactivity_timeout_seconds,
+        max_total_timeout_seconds=max_total_timeout_seconds,
+        emit_progress=emit_progress,
     )
 
 
@@ -858,6 +914,7 @@ def export_native_mesh_editor_session_to_mesh(
     Python threads, and thousands of payloads piled up in TEMP (2026-11-23).
     """
 
+    timeout_seconds = max(float(timeout_seconds), NATIVE_SESSION_OPEN_TIMEOUT_FLOOR_SECONDS)
     if not isinstance(mesh, ParsedMesh):
         return False
     output_dir = Path(_native_preview_delta_output_dir())
@@ -881,6 +938,9 @@ def _export_native_mesh_editor_session_into(
         session_id,
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
+        emit_progress=True,
     )
     raw_summary_items = summary.get("submeshes") if isinstance(summary, Mapping) else None
     summary_by_index: dict[int, Mapping[str, object]] = {}
@@ -937,6 +997,9 @@ def _export_native_mesh_editor_session_into(
         job_submeshes,
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
+        emit_progress=True,
     )
     raw_items = report.get("submeshes") if isinstance(report, Mapping) else None
     if not isinstance(raw_items, list):
@@ -985,6 +1048,8 @@ def _export_native_mesh_editor_session_into(
         },
         stop_event=stop_event,
         timeout_seconds=timeout_seconds,
+        inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+        max_total_timeout_seconds=max(HELPER_MAX_TOTAL_TIMEOUT_SECONDS, float(timeout_seconds)),
     )
     if restored:
         restore_cloth_extras(mesh, cloth_extras)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from .link import CdmwLink, pid_alive, prune_stale_bridge_links
 from .package import write_package
@@ -136,12 +136,15 @@ class BlenderBridgeHub:
             live_ok = bool(live_link_available())
         except Exception:  # noqa: BLE001
             live_ok = False
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
         self.link.mailbox.send("hub_status", {
             "archives_loaded": bool(status.get("archives_loaded", False)),
             "archive_entries": int(status.get("archive_entries", 0) or 0),
             "targets": self.targets(),
             "game_root": self.game_root,
             "dmm_mods_root": self.dmm_mods_root,
+            "bundled_addon_version": protocol.ADDON_VERSION,
             "live_link_available": live_ok,
             "gui_running": bool(self.gui_running),
         })
@@ -826,7 +829,21 @@ class BlenderBridgeHub:
             dmm_mods_root = self.dmm_mods_root
             game_root = self.game_root
 
+        client_warnings = [str(w).strip() for w in (body.get("warnings") or ()) if str(w).strip()]
+
+        def _merge_warnings(*groups: Sequence[str] | None) -> list[str]:
+            merged: list[str] = []
+            seen: set[str] = set()
+            for group in groups:
+                for item in group or ():
+                    text = str(item or "").strip()
+                    if text and text not in seen:
+                        seen.add(text)
+                        merged.append(text)
+            return merged
+
         def _send_result(ok: bool, output_path: str, message: str, warnings: list[str] | None = None) -> dict[str, Any]:
+            all_warnings = _merge_warnings(warnings, client_warnings)
             with self._lock:
                 if not self._preview_closed:
                     self.link.mailbox.send("export_result", {
@@ -835,7 +852,7 @@ class BlenderBridgeHub:
                         "mode": mode,
                         "output_path": str(output_path or ""),
                         "message": str(message),
-                        "warnings": list(warnings or ()),
+                        "warnings": all_warnings,
                     })
                 self.message = str(message)
             return {
@@ -843,6 +860,7 @@ class BlenderBridgeHub:
                 "mode": mode,
                 "output_path": str(output_path or ""),
                 "text": str(message),
+                "warnings": all_warnings,
             }
 
         if mode == "live_preview":
@@ -952,8 +970,69 @@ class BlenderBridgeHub:
                 if not out_root:
                     return _send_result(False, "", "Choose your DMM Mods folder first.")
                 title = str(body.get("mod_title") or Path(source_path).stem or "Blender_Mod")
+                dmm_entries = [(entry, rel_path, rebuilt_bytes)]
+                if route != "animation" and entry is not None and catalog is not None and orig_bytes:
+                    inspector = getattr(exporter, "inspect_dmm_material_transplants", None)
+                    if callable(inspector):
+                        try:
+                            transplants, ambiguous = inspector(
+                                glb_path=glb_path,
+                                sidecar_path=sidecar_path,
+                                original_bytes=orig_bytes,
+                                source_path=source_path,
+                            )
+                        except Exception:  # noqa: BLE001
+                            transplants, ambiguous = {}, False
+                        if transplants and not ambiguous:
+                            from cdmw.core.pac_xml_material_transplant import transplant_pac_xml_materials
+                            from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
+                            from cdmw.services.mesh_export_materials import _ArchiveLookup, find_model_sidecar_entry
+
+                            lookup = _ArchiveLookup(bodies=catalog.bodies)
+                            target_xml_entry, _target_xml_path = find_model_sidecar_entry(source_path, lookup)
+                            if target_xml_entry is not None:
+                                resolved_transplants: dict[str, tuple[str, str]] = {}
+                                donor_cache: dict[str, str] = {}
+                                missing_donor = False
+                                for tgt_wrap, (donor_ref, donor_wrap) in transplants.items():
+                                    dk = donor_ref.casefold()
+                                    if dk not in donor_cache:
+                                        d_entry = catalog.bodies.entry(donor_ref.replace("\\", "/").strip("/").lower())
+                                        if d_entry is None and not donor_ref.lower().endswith((".pac_xml", ".pami")):
+                                            d_entry, _ = find_model_sidecar_entry(donor_ref, lookup)
+                                        if d_entry is not None:
+                                            d_bytes = catalog.bodies.read(d_entry)
+                                            if d_bytes:
+                                                donor_cache[dk], _ = decode_pac_xml_payload(d_bytes)
+                                    d_xml = donor_cache.get(dk, "")
+                                    if not d_xml:
+                                        missing_donor = True
+                                        break
+                                    resolved_transplants[tgt_wrap] = (d_xml, donor_wrap)
+                                if resolved_transplants and not missing_donor:
+                                    try:
+                                        t_bytes = catalog.bodies.read(target_xml_entry)
+                                        t_xml, t_fmt = decode_pac_xml_payload(t_bytes)
+                                        updated_xml = transplant_pac_xml_materials(t_xml, resolved_transplants)
+                                        encoded_xml = encode_pac_xml_text(updated_xml, t_fmt)
+                                        dmm_entries.append((target_xml_entry, str(target_xml_entry.path), encoded_xml))
+                                        warnings = [
+                                            w for w in warnings
+                                            if "does not transplant donor .pac_xml" not in w
+                                            and "retain target shaders during direct export" not in w
+                                        ]
+                                        client_warnings = [
+                                            w for w in client_warnings
+                                            if "does not transplant donor .pac_xml" not in w
+                                            and "cannot transplant donor shaders" not in w
+                                        ]
+                                        warnings.append(
+                                            "Transplanted donor .pac_xml shader(s) into the DMM mod (untested in game)."
+                                        )
+                                    except Exception:  # noqa: BLE001
+                                        pass
                 mod_dir, dmm_warns = exporter.build_dmm_mod(
-                    entries_payloads=[(entry, rel_path, rebuilt_bytes)],
+                    entries_payloads=dmm_entries,
                     output_root=Path(out_root),
                     mod_title=title,
                     game_root=Path(game_root) if game_root else None,
@@ -1196,15 +1275,23 @@ class BlenderBridgeHub:
             self.link.send_result(outcome, seq=int(seq), reasons=reasons or [])
 
     def state(self, **_kw) -> dict[str, Any]:
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
         with self._lock:
             status = self._catalog_status()
             return {
                 "link": self.link.status.state,
                 "link_id": self.link.link_id,
+                "addon_version": protocol.ADDON_VERSION,
+                "remote_addon_version": str(getattr(self.link, "remote_addon_version", "") or ""),
                 "message": self.message,
                 "new_item_waiting": self.new_item is not None,
                 "archives_loaded": bool(status.get("archives_loaded", False)),
                 "targets": self.targets(),
+                "pulled_asset_count": len(self.pulled_assets),
+                "pulled_animation_count": len(self.pulled_animations),
+                "pending_mesh_returns": len(self.pending_mesh_returns),
+                "pending_animation_returns": len(self.pending_animation_returns),
             }
 
     def close(self) -> None:

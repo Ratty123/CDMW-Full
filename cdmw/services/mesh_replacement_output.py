@@ -92,7 +92,7 @@ def validate_replacement_geometry(mesh, state: MeshReplacementState, original_da
         targets = [part.target_index for part in state.parts]
         if len(targets) != len(set(targets)) or any(index < 0 for index in targets):
             raise ValueError("Replacement target mapping is invalid or ambiguous.")
-        if any(part.material_choice not in {"original", "imported"} for part in state.parts):
+        if any(part.material_choice not in {"original", "imported", "existing"} for part in state.parts):
             raise ValueError("Unknown replacement material choice.")
     except ValueError as exc:
         issues.append(MeshExportValidationIssue("blocker", "replacement_mapping", str(exc)))

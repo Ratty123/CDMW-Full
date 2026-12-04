@@ -9,7 +9,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Added
 
+- **Drafts & Mods: `.cdmwproj` Priority Winners controls**: Added the **Priority winners** table (**Choose Priority Winner...** / **Clear Winner**) in the project workspace panel so conflicting non-mergeable file paths shown by **Check Build** can be resolved persistently from the UI without manually editing `cdmwproj.json` or unticking entire components. Tested offline only.
 - **Create New Item: Visual Effects surface-spawning guides & Test Shell**: Added a preview-only **Surface: Test Shell** target sized to each surface-spawning emitter's inner/outer radius band (such as `fx_cc_shock_a__shock1`'s `3–6 m` shell), a Stage **Show spawn shells** / toolbar **Spawn shells** 3D radius guide toggle, and contextual surface-spawn diagnostics in the Visual Effects viewport and Emitter Details panel. Viewport-only inspection aids; exported `.pae` data and game target bindings are unchanged and must be verified in game.
+- **Mesh Editor: Existing Game Materials for kitbashed replacements**: Import Replacement adds **Existing Game Materials** alongside **Keep Original Materials** and **Imported Materials & Textures**, transplanting native `.pac_xml` shaders, layered mask references, and Ver2 dye wiring directly from donor archive items into the replacement companion without duplicating archive DDS textures. Includes **Select Existing Material...** (plus per-part **Select Material...** / **Reset**) with live archive search, Ver2 dye compatibility notes, conflicting multi-donor slot validation, live viewport staging, and automatic selection when GLB provenance detects a donor or baked layered preview. Experimental; verify transplanted materials and in-game dye behavior in game.
+
+### Changed
+
+- **Blender Bridge v3.1.0 kitbashing, provenance, and export polish**: Archive, Mesh Editor, and Blender Bridge pulls (even with Textures unchecked or loaded from local files) embed read-only game-material provenance preserved across Blender exports and joins. Added cross-link donor collection, Fix support for duplicated (`Shift+D`) and foreign-boned parts, automatic Replacement switching when deleting parts, visible export and Review warnings for painted-over baked previews, unambiguous 1:1 `.pac_xml` shader transplanting in Blender's **Build DMM Mod...**, clearer `Edit in CDMW` routing from Edit in Blender and worn-set sessions, and connected add-on version mismatch notices. Experimental; tested in Blender 5.1, not verified in game.
 
 ### Fixed
 

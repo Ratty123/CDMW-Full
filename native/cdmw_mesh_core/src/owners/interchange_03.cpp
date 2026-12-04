@@ -33,6 +33,38 @@ void write_escaped(std::ostream& out, const std::string& text) {
     out << '"';
 }
 
+void emit_mesh_progress(
+    bool enabled,
+    const char* stage,
+    std::size_t done,
+    std::size_t total,
+    const std::string& detail
+) {
+    if (!enabled || stage == nullptr || *stage == '\0') {
+        return;
+    }
+    static std::string last_stage;
+    static auto last_emitted = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    const bool stage_changed = (last_stage != stage);
+    const bool is_edge = (done <= 1) || (total > 0 && done >= total);
+    if (!stage_changed && !is_edge && last_emitted.time_since_epoch().count() != 0) {
+        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_emitted).count();
+        if (elapsed_ms < 150) {
+            return;
+        }
+    }
+    last_stage = stage;
+    last_emitted = now;
+    std::cout << "{\"event\":\"progress\",\"stage\":";
+    write_escaped(std::cout, stage);
+    std::cout << ",\"done\":" << done
+              << ",\"total\":" << total
+              << ",\"detail\":";
+    write_escaped(std::cout, detail);
+    std::cout << "}" << std::endl;
+}
+
 void write_vec3(std::ostream& out, const Vec3& value) {
     out << '[';
     write_g17(out, value[0]);

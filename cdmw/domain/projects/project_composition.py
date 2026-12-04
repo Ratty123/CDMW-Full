@@ -102,6 +102,15 @@ def is_mergeable(path: str) -> bool:
     return key in _MERGEABLE_PATHS or key.endswith(_MERGEABLE_SUFFIXES)
 
 
+def decision_target_path(path: str) -> str:
+    """Normalize a CompositionPlan ``PathDecision.path`` back to a ``priority_winners`` key."""
+
+    text = str(path or "").strip()
+    if text.endswith(" (+ header)"):
+        text = text[: -len(" (+ header)")]
+    return game_path(text)
+
+
 def file_group(path: str) -> tuple[str, ...]:
     """The files that are composed together: a table's body and header, else the file alone."""
 
@@ -224,5 +233,5 @@ def _join_operations(outputs: Sequence[StagedOutput]) -> tuple[Mapping[str, obje
 
 __all__ = [
     "BLOCKED", "KEPT_ONCE", "MERGED", "OUTCOME_LABELS", "SINGLE", "WINNER", "CompositionPlan", "PathDecision",
-    "StagedOutput", "compose", "file_group", "is_mergeable",
+    "StagedOutput", "compose", "decision_target_path", "file_group", "is_mergeable",
 ]

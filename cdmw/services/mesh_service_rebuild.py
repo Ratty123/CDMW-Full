@@ -11,6 +11,10 @@ from dataclasses import replace
 from pathlib import Path
 
 from cdmw.core.atomic_file import atomic_copy_file, atomic_write_bytes
+from cdmw.core.helper_progress import (
+    HELPER_INACTIVITY_TIMEOUT_SECONDS,
+    HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+)
 from cdmw.domain.mesh import MeshExportValidationReport, MeshTextureEditTarget
 from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
 from cdmw.modding.mesh_importer import MeshRebuildReport
@@ -365,6 +369,9 @@ class MeshRebuildServiceMixin:
                     session.session_id,
                     stop_event=stop_event,
                     timeout_seconds=20.0,
+                    inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                    max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+                    emit_progress=True,
                 )
                 if not isinstance(summary_before, Mapping):
                     raise RuntimeError("native mesh editor export snapshot failed")
@@ -392,6 +399,9 @@ class MeshRebuildServiceMixin:
                     session.session_id,
                     stop_event=stop_event,
                     timeout_seconds=20.0,
+                    inactivity_timeout_seconds=HELPER_INACTIVITY_TIMEOUT_SECONDS,
+                    max_total_timeout_seconds=HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
+                    emit_progress=True,
                 )
                 after_revision = int(summary_after.get("edit_revision", -1) or 0) if isinstance(summary_after, Mapping) else -1
                 if after_revision != native_revision or int(session.revision) != captured_revision:

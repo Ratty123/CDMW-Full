@@ -404,11 +404,14 @@ std::string run_mesh_session(const JsonValue& root) {
     if (submeshes == nullptr || submeshes->type != JsonValue::Type::Array) {
         throw std::runtime_error("missing mesh session submeshes");
     }
+    const bool emit_progress = bool_or(root.get("emit_progress"), false);
     std::map<int, MeshSessionSubmesh>& session = g_mesh_sessions[session_id];
     int stored = 0;
     int vertex_count = 0;
     int face_count = 0;
-    for (const JsonValue& item : submeshes->array_value) {
+    for (std::size_t item_idx = 0; item_idx < submeshes->array_value.size(); ++item_idx) {
+        emit_mesh_progress(emit_progress, "uploading_parts", item_idx + 1, submeshes->array_value.size());
+        const JsonValue& item = submeshes->array_value[item_idx];
         if (item.type != JsonValue::Type::Object) {
             continue;
         }
@@ -424,6 +427,7 @@ std::string run_mesh_session(const JsonValue& root) {
         face_count += static_cast<int>(stored_submesh.faces.size());
         session[index] = std::move(stored_submesh);
         ++stored;
+        emit_mesh_progress(emit_progress, "uploading_parts", item_idx + 1, submeshes->array_value.size());
     }
 
     std::ostringstream out;

@@ -107,7 +107,10 @@ static const std::vector<ArchiveEntryRef>& cross_package_scan_refs(
     }
     std::vector<ArchiveEntryRef> refs;
     std::set<std::string> seen_pamts;
-    for (const fs::path& pamt_path : package_root_pamt_paths(job.package_root)) {
+    const std::vector<fs::path> root_pamts = package_root_pamt_paths(job.package_root);
+    for (size_t pamt_idx = 0; pamt_idx < root_pamts.size(); ++pamt_idx) {
+        const fs::path& pamt_path = root_pamts[pamt_idx];
+        emit_preview_progress("indexing_archives", pamt_idx + 1, root_pamts.size());
         if (refs.size() >= kCrossPackageScanCacheMaxRefsPerBasename) break;
         const std::string pamt_key = path_utf8(fs::absolute(pamt_path));
         if (!seen_pamts.insert(pamt_key).second) continue;

@@ -6,6 +6,7 @@ from html import escape
 from collections import OrderedDict
 from dataclasses import replace
 from pathlib import Path
+import time
 from PySide6.QtCore import QEvent, QProcess, QSize, QThread, QTimer, Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
@@ -36,12 +37,26 @@ STATUS_LABELS = {"base_appearance": "Base appearance", "textures_unavailable": "
                  "unresolved_model": "Unresolved model"}
 LOOK_PART_LABELS = {0: "Body", 1: "Head", 2: "Hair", 3: "Beard"}
 RESOLUTION_LABELS = {"resolved": "Resolved", "inferred": "Inferred", "ambiguous": "Ambiguous", "unresolved": "Unresolved"}
+from cdmw.core.filesystem import describe_storage_location
+from cdmw.core.helper_progress import (
+    HELPER_STAGE_LABELS,
+    HelperProgressEvent,
+    SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS,
+    format_helper_progress_message,
+)
+
 PREVIEW_STAGES = {
     "queued": "Queued", "reading_details": "Reading model details…", "checking_cache": "Checking preview cache…",
     "finding_files": "Finding model files…", "preparing_files": "Preparing model files…",
     "waiting_shared": "Waiting for a matching preview…", "preparing_geometry": "Preparing model geometry…",
     "preparing_textures": "Preparing model textures…", "saving_preview": "Saving preview…",
     "rendering_thumbnail": "Rendering thumbnail…", "retrying": "Retrying preview…",
+    "reading_model": HELPER_STAGE_LABELS["reading_model"],
+    "indexing_archives": HELPER_STAGE_LABELS["indexing_archives"],
+    "parsing_model": HELPER_STAGE_LABELS["parsing_model"],
+    "resolving_materials": HELPER_STAGE_LABELS["resolving_materials"],
+    "decoding_textures": HELPER_STAGE_LABELS["decoding_textures"],
+    "writing_package": HELPER_STAGE_LABELS["writing_package"],
 }
 
 
@@ -83,6 +98,11 @@ class CharacterFinderDialog(QDialog):
         self._creator_folder = self._find_creator_folder()
         self._shown_key = ""
         self._underwear_parts = ()
+        self._preview_started_at = 0.0
+        self._preview_last_stage = ""
+        self._preview_last_completed = 0
+        self._preview_last_total = 0
+        self._preview_storage_info = None
         self._thumbs = OrderedDict()
         self._thumbnail_icons = OrderedDict()
         self._card_states = {}
@@ -101,6 +121,9 @@ class CharacterFinderDialog(QDialog):
         self._release_timer = QTimer(self)
         self._release_timer.setInterval(40)
         self._release_timer.timeout.connect(self._release)
+        self._preview_slow_timer = QTimer(self)
+        self._preview_slow_timer.setInterval(250)
+        self._preview_slow_timer.timeout.connect(self._update_preview_slow_notice)
         self._preview = CharacterFinderPreviewController(self._service, fingerprint=self._fingerprint,
             cache_root=Path(window.archive._native_preview_package_cache_root()),
             settings=window.archive._current_model_preview_render_settings(), parent=self)
@@ -236,7 +259,19 @@ class CharacterFinderDialog(QDialog):
         self._preview_status = QLabel("The interactive preview appears here.")
         self._preview_status.setWordWrap(True)
         self._preview_status.setObjectName("HintLabel")
-        right_layout.addWidget(self._preview_status)
+        self._preview_cancel_button = QPushButton("Cancel")
+        self._preview_cancel_button.setVisible(False)
+        self._preview_cancel_button.clicked.connect(self._cancel_selected_preview)
+        self._preview_retry_button = QPushButton("Retry")
+        self._preview_retry_button.setVisible(False)
+        self._preview_retry_button.clicked.connect(self._retry_selected_preview)
+        preview_status_row = QHBoxLayout()
+        preview_status_row.setContentsMargins(0, 0, 0, 0)
+        preview_status_row.setSpacing(6)
+        preview_status_row.addWidget(self._preview_status, 1)
+        preview_status_row.addWidget(self._preview_cancel_button)
+        preview_status_row.addWidget(self._preview_retry_button)
+        right_layout.addLayout(preview_status_row)
         self._preview_busy = QProgressBar()
         self._preview_busy.setRange(0, 0)
         self._preview_busy.setTextVisible(False)
@@ -576,7 +611,86 @@ class CharacterFinderDialog(QDialog):
         else:
             self._open_when_ready = key
 
+    def _finder_storage_info(self):
+        archive = getattr(self._window, "archive", None)
+        root_edit = getattr(archive, "archive_package_root_edit", None)
+        text_fn = getattr(root_edit, "text", None)
+        package_path = text_fn().strip() if callable(text_fn) else ""
+        if not package_path:
+            row = self._rows.get(self._selected_key())
+            package_path = str(getattr(row, "package_path", "") or getattr(row, "path", "") or "")
+        return describe_storage_location(package_path or None)
+
+    def _start_preview_slow_timer(self):
+        self._preview_started_at = time.perf_counter()
+        self._preview_last_stage = "reading_details"
+        self._preview_last_completed = 0
+        self._preview_last_total = 0
+        self._preview_storage_info = self._finder_storage_info()
+        if hasattr(self, "_preview_cancel_button"):
+            self._preview_cancel_button.setVisible(False)
+        if hasattr(self, "_preview_retry_button"):
+            self._preview_retry_button.setVisible(False)
+        if hasattr(self, "_preview_slow_timer"):
+            self._preview_slow_timer.start()
+
+    def _stop_preview_slow_timer(self, *, show_retry: bool = False):
+        if hasattr(self, "_preview_slow_timer"):
+            self._preview_slow_timer.stop()
+        self._preview_started_at = 0.0
+        if hasattr(self, "_preview_cancel_button"):
+            self._preview_cancel_button.setVisible(False)
+        if hasattr(self, "_preview_retry_button"):
+            self._preview_retry_button.setVisible(bool(show_retry))
+
+    def _update_preview_slow_notice(self):
+        if self._closing or self._invalid or self._preview_started_at <= 0.0:
+            self._stop_preview_slow_timer()
+            return
+        if self._preview_busy.isHidden():
+            self._stop_preview_slow_timer()
+            return
+        elapsed = max(0.0, time.perf_counter() - self._preview_started_at)
+        if elapsed < SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS:
+            return
+        if hasattr(self, "_preview_cancel_button"):
+            self._preview_cancel_button.setVisible(True)
+        event = HelperProgressEvent(
+            stage=self._preview_last_stage or "preparing_textures",
+            done=self._preview_last_completed,
+            total=self._preview_last_total,
+            elapsed_seconds=elapsed,
+        )
+        self._preview_status.setText(
+            format_helper_progress_message(
+                event,
+                storage_info=self._preview_storage_info,
+                elapsed_seconds=elapsed,
+            )
+        )
+
+    def _cancel_selected_preview(self):
+        self._cancel("detail")
+        self._cancel("scope")
+        self._pending_package = None
+        pause_fn = getattr(self._preview, "pause_scheduling", None)
+        if callable(pause_fn):
+            pause_fn(cancel_active=True)
+        self._preview_busy.hide()
+        self._stop_preview_slow_timer(show_retry=True)
+        self._preview_status.setText("Preview cancelled.")
+        self._buttons()
+
+    def _retry_selected_preview(self):
+        resume_fn = getattr(self._preview, "resume_scheduling", None)
+        if callable(resume_fn):
+            resume_fn()
+        self._selection_changed()
+
     def _selection_changed(self, *_args):
+        resume_fn = getattr(self._preview, "resume_scheduling", None)
+        if callable(resume_fn):
+            resume_fn()
         if self._open_when_ready != self._selected_key():
             self._open_when_ready = None
         self._cancel("detail")
@@ -586,12 +700,14 @@ class CharacterFinderDialog(QDialog):
         key = self._selected_key()
         if key is None or self._closing or self._invalid:
             self._preview_busy.hide()
+            self._stop_preview_slow_timer()
             self._buttons()
             return
         self._visible_timer.start()
         self._title.setText(self._rows[key].label)
         self._preview_status.setText("Preparing preview…")
         self._preview_busy.show()
+        self._start_preview_slow_timer()
         self._relations.clear()
         self._evidence.clear()
         cached = self._preview.cached_detail(key, self._session_id)
@@ -924,6 +1040,7 @@ class CharacterFinderDialog(QDialog):
             return
         self._shown_key = key
         self._preview_busy.hide()
+        self._stop_preview_slow_timer()
         self._underwear_parts = result.underwear_submesh_indices
         self._show_underwear.setEnabled(bool(self._underwear_parts))
         self._apply_underwear_visibility()
@@ -995,7 +1112,18 @@ class CharacterFinderDialog(QDialog):
             self._card_caption(key, text)
             self._update_loading()
         if key == self._selected_key() and not self._preview_busy.isHidden() and self._pending_package is None:
-            self._preview_status.setText(text)
+            self._preview_last_stage = str(stage or "")
+            self._preview_last_completed = int(completed or 0)
+            self._preview_last_total = int(total or 0)
+            elapsed = (
+                max(0.0, time.perf_counter() - self._preview_started_at)
+                if self._preview_started_at > 0.0
+                else 0.0
+            )
+            if elapsed >= SLOW_OPERATION_NOTICE_THRESHOLD_SECONDS:
+                self._update_preview_slow_notice()
+            else:
+                self._preview_status.setText(text)
 
     def _update_loading(self):
         states = tuple(self._card_states.values())
@@ -1022,6 +1150,7 @@ class CharacterFinderDialog(QDialog):
     def _preview_failed(self, key, message):
         if not self._closing and key == self._selected_key():
             self._preview_busy.hide()
+            self._stop_preview_slow_timer(show_retry=True)
             suffix = " The previous preview is still shown." if self._shown_key and self._shown_key != key else ""
             self._preview_status.setText(message + suffix)
         if not self._closing and key in self._card_states and self._card_states[key] != "ready":
@@ -1100,6 +1229,7 @@ class CharacterFinderDialog(QDialog):
         self._save()
         self._closing = True
         self._reset_loading()
+        self._stop_preview_slow_timer()
         self._search_timer.stop()
         self._visible_timer.stop()
         for kind in tuple(self._requests):

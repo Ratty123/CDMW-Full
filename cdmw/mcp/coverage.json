@@ -2758,655 +2758,100 @@
       "what": "Turn Fast Apply (clean edits) on or off",
       "class": "edit",
       "tool": "blender_bridge.fast_apply"
+    },
+    {
+      "id": "mesh.existing_materials_search",
+      "area": "Mesh Editor",
+      "what": "Search loaded archives for donor .pac_xml / .pami material sources",
+      "class": "read",
+      "tool": "mesh.existing_materials_search"
+    },
+    {
+      "id": "mesh.existing_material_wrappers",
+      "area": "Mesh Editor",
+      "what": "Inspect material wrappers and dye compatibility in a donor .pac_xml / .pami",
+      "class": "read",
+      "tool": "mesh.existing_material_wrappers"
+    },
+    {
+      "id": "mesh.replacement_pick_existing_material",
+      "area": "Mesh Editor",
+      "what": "Select a donor Existing Game Material wrapper for pending replacement parts",
+      "class": "edit",
+      "tool": "mesh.replacement_pick_existing_material"
+    },
+    {
+      "id": "mesh.replacement_clear_existing_material",
+      "area": "Mesh Editor",
+      "what": "Clear custom Existing Game Material donor selection(s) on pending replacement",
+      "class": "edit",
+      "tool": "mesh.replacement_clear_existing_material"
+    },
+    {
+      "id": "mesh.replace_from_archive_plan",
+      "area": "Mesh Editor",
+      "what": "Plan archive-to-archive mesh replacement mapping and companion files",
+      "class": "read",
+      "tool": "mesh.replace_from_archive_plan"
+    },
+    {
+      "id": "mesh.replace_from_archive_export",
+      "area": "Mesh Editor",
+      "what": "Build and export an archive-to-archive replacement mod package",
+      "class": "output",
+      "tool": "mesh.replace_from_archive_export"
+    },
+    {
+      "id": "textures.independent_package",
+      "area": "Textures",
+      "what": "Build a single-texture .cdmw package replacing an existing game texture",
+      "class": "output",
+      "tool": "textures.independent_package"
+    },
+    {
+      "id": "files.structured_data_read",
+      "area": "Files & Archives",
+      "what": "Read editable parameters from a .pac_xml, .xml or material sidecar entry",
+      "class": "read",
+      "tool": "files.structured_data_read"
+    },
+    {
+      "id": "files.structured_data_export",
+      "area": "Files & Archives",
+      "what": "Export edited .pac_xml / material sidecar parameters as a loose mod package",
+      "class": "output",
+      "tool": "files.structured_data_export"
+    },
+    {
+      "id": "files.action_chart_finder",
+      "area": "Files & Archives",
+      "what": "List character package action charts and included sub-charts",
+      "class": "read",
+      "tool": "files.action_chart_finder"
+    },
+    {
+      "id": "blender_bridge.hub_status",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Read Blender-first CDMW hub status and add-on version parity",
+      "class": "read",
+      "tool": "blender_bridge.hub_status"
+    },
+    {
+      "id": "blender_bridge.pulled_assets",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "List assets and animations pulled through the Blender-first CDMW hub",
+      "class": "read",
+      "tool": "blender_bridge.pulled_assets"
+    },
+    {
+      "id": "blender_bridge.inspect_provenance",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Read cdmw_* extras provenance embedded in a local .glb or .gltf file",
+      "class": "read",
+      "tool": "blender_bridge.inspect_provenance"
     }
   ],
   "surfaces": [
-    {
-      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Find Action Chart by Character...",
-      "command": "browse.find_action_chart",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Open Action Chart Mod...",
-      "command": "browse.open_action_chart_mod",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Add Bones...",
-      "command": "browse.add_bones",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Asset Family...",
-      "command": "browse.asset_family"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as FBX...",
-      "command": "browse.batch_export_fbx"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as GLB...",
-      "command": "browse.batch_export_glb"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as OBJ...",
-      "command": "browse.batch_export_obj"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Continue Earlier Work...",
-      "command": "browse.continue_earlier_work"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Copy Filename",
-      "command": "browse.copy_filename"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Action Chart (Experimental)...",
-      "command": "browse.edit_action_chart",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Game Table Values...",
-      "command": "browse.edit_game_table",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit HKX Physics...",
-      "command": "browse.hkx_physics_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Skinned Decal...",
-      "command": "browse.edit_skinned_decal",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Sound Bank as Loose Mod...",
-      "command": "browse.edit_sound_bank",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Structured Data Safely...",
-      "command": "browse.edit_structured_data"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Character and Related Game Files...",
-      "command": "browse.character_dependencies"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Decode JSON...",
-      "command": "browse.sidecar_export_json"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Family...",
-      "command": "browse.export_family"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export File Paths...",
-      "command": "browse.export_file_paths"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export File...",
-      "command": "browse.export_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Folder...",
-      "command": "browse.export_folder"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Prefab Edit JSON...",
-      "command": "browse.prefab_edit_export_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Skeleton Edit JSON...",
-      "command": "browse.skeleton_edit_export_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as FBX...",
-      "command": "browse.export_fbx"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as GLB...",
-      "command": "browse.export_glb"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ (Neutral Appearance)...",
-      "command": "browse.export_obj_neutral"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ...",
-      "command": "browse.export_obj"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export WAV...",
-      "command": "browse.export_wav",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract File...",
-      "command": "browse.extract_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Filtered",
-      "command": "browse.extract_filtered"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Selected",
-      "command": "browse.extract_selected"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Filter to Family",
-      "command": "browse.filter_to_family"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Find Action Chart by Character...",
-      "command": "browse.find_action_chart",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Loose Mod Folder...",
-      "command": "browse.import_loose_mod_folder"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Prefab Edit JSON...",
-      "command": "browse.prefab_edit_import_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Skeleton Edit JSON...",
-      "command": "browse.skeleton_edit_import_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import WAV as Loose Mod...",
-      "command": "browse.import_wav_loose_mod",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect Structured Data...",
-      "command": "browse.sidecar_inspect"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Prefab Inspector (Quick Dialog)...",
-      "command": "browse.prefab_inspector",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Preview Window...",
-      "command": "browse.open_preview_window"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Mesh Editor",
-      "command": "browse.open_in_mesh_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Add to scene",
-      "command": "browse.add_to_scene"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open set in Mesh Editor",
-      "command": "browse.open_set_in_mesh_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview",
-      "command": "browse.preview"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview only this file",
-      "command": "browse.preview_only_this_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Replace Embedded Sound as Loose Mod...",
-      "command": "browse.replace_embedded_sound",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Show Only This File",
-      "command": "browse.show_only_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/command_strip.py|<source.text()>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/command_strip.py|Edited Results...",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/header.py|<label>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/header.py|Reset Columns",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/header.py|Show All Columns",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/item_set_components.py|<label>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<change>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<copy_action>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<move>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<retarget>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<undo>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<users>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_structure.py|<duplicate>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_structure.py|<remove>",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<action_text>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<icon>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/reference_preview.py|<menu_icons[kind]>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_callbacks_parts_outliner_mapping_part_01.py|<_state.original_part_clipboard_action_text['paste_replacement_source']>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_callbacks_parts_outliner_mapping_part_01.py|<label>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_routing_callbacks.py|<label>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_routing_callbacks.py|<original_part_clipboard_action_text['copy_part_with_textures']>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_sections_mesh_geometry_preview_part_01.py|<_state._morph_slider_reload_action_text_helper()>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<original_part_clipboard_action_text['paste_replacement_source']>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<source_part_context_menu_text['apply']>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<spec.label>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_ignored_folders.py|Remove selected",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Change...",
-      "tool": "shortcuts.change"
-    },
-    {
-      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Record a new key",
-      "tool": "shortcuts.change"
-    },
-    {
-      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Reset to default",
-      "tool": "shortcuts.change"
-    },
-    {
-      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Unbind",
-      "tool": "shortcuts.change"
-    },
-    {
-      "key": "menu:cdmw/ui/item_icons/tab.py|Delete Source",
-      "gap": "user_only",
-      "reason": "Deletes the user's own files from disk; a tool never deletes files the user made outside CDMW's folders."
-    },
-    {
-      "key": "menu:cdmw/ui/item_icons/tab.py|Open Folder",
-      "gap": "user_only",
-      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
-    },
-    {
-      "key": "menu:cdmw/ui/item_icons/tab.py|Open In Texture Editor",
-      "tool": "item_icons.change"
-    },
-    {
-      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
-      "tool": "mesh.refit_body_sources"
-    },
-    {
-      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|Local .pac File...",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/mesh_editor/textures_panel.py|<f'{texture_role_label(row.role)}: {row.file_name}'>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/mesh_editor/workspace_interaction.py|<label>",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<'Uncheck Row' if is_checked else 'Check Row'>",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<f'Delete Checked Local Copies ({len(checked_deletable)})'>",
-      "tool": "models.delete"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<f'Download + {self._new_item_tool_name()}'>",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<f'Download Checked ({len(checked_mirrors)})'>",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<f'Show Checked File URLs ({len(checked_mirrors)})'>",
-      "tool": "models.state"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|<f'Use in {self._new_item_tool_name()}'>",
-      "tool": "models.change"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Delete Local Copy",
-      "tool": "models.delete"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Delete Local File / Folder",
-      "gap": "user_only",
-      "reason": "Deletes the user's own files from disk; a tool never deletes files the user made outside CDMW's folders."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Download This",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Generate Icon From Preview",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Open Folder",
-      "gap": "user_only",
-      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Open Model Page",
-      "gap": "user_only",
-      "reason": "Opens a web page outside CDMW."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Open Preferred File URL",
-      "gap": "user_only",
-      "reason": "Opens a web page outside CDMW."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Preview Here",
-      "tool": "models.change"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Preview In Archive Browser",
-      "tool": "models.change"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Preview This",
-      "tool": "models.change"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Select All",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Select None",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/commands.py|Show File URLs for This",
-      "tool": "models.state"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Delete Local",
-      "tool": "models.delete"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Delete No-Texture Downloads",
-      "tool": "models.delete"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Download + Create New Item",
-      "tool": "models.output"
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Open File URL",
-      "gap": "user_only",
-      "reason": "Opens a web page outside CDMW."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Open Location",
-      "gap": "user_only",
-      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
-    },
-    {
-      "key": "menu:cdmw/ui/model_library/panels.py|Open Page",
-      "gap": "user_only",
-      "reason": "Opens a web page outside CDMW."
-    },
-    {
-      "key": "menu:cdmw/ui/new_item/panels_template.py|Copy Filename",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
-    },
-    {
-      "key": "menu:cdmw/ui/new_item/panels_template.py|Open In Archive Browser",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/activation_controller.py|Exit",
-      "gap": "user_only",
-      "reason": "The tray icon's menu: showing or closing CDMW is the user's."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/activation_controller.py|Show Crimson Desert Mod Workbench",
-      "gap": "user_only",
-      "reason": "The tray icon's menu: showing or closing CDMW is the user's."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.export_diagnostics_action>",
-      "tool": "app.run_command",
-      "note": "The rail's menu repeats the shell menu's commands."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.open_about_action>",
-      "tool": "app.run_command",
-      "note": "The rail's menu repeats the shell menu's commands."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.profile_menu.menuAction()>",
-      "tool": "app.run_command",
-      "note": "The rail's menu repeats the shell menu's commands."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.window_menu.menuAction()>",
-      "tool": "app.run_command",
-      "note": "The rail's menu repeats the shell menu's commands."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|About",
-      "command": "shell.about"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Copy Latest Problem Summary",
-      "command": "shell.copy_problem_summary"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Detach Current Tool",
-      "command": "shell.detach_tool"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Documentation",
-      "command": "shell.documentation"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Export Diagnostics...",
-      "command": "shell.export_diagnostics"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Export Profile...",
-      "command": "shell.export_profile"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Import Profile...",
-      "gap": "user_only",
-      "reason": "Import Profile can replace protected settings in one step."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Open Crash Reports Folder",
-      "command": "shell.open_crash_reports"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Reattach All Tools",
-      "command": "shell.attach_all_tools"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Reattach Current Tool",
-      "command": "shell.attach_tool"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Report a Problem...",
-      "command": "shell.report_problem"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|View Error Report...",
-      "command": "shell.error_report"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Settings",
-      "command": "shell.settings"
-    },
-    {
-      "key": "menu:cdmw/ui/shell/navigation_controller.py|<as_label(f'Show {title}')>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/texture_editor_tab.py|<action>",
-      "gap": "generic_only",
-      "item": 11,
-      "milestone": "P13 MCP gap plan item 11: Textures Replace, Recolor, Upscale and Review & Export tools"
-    },
-    {
-      "key": "menu:cdmw/ui/tools/dmm_mounted_mods_page.py|Open Mod Folder",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/tools/dmm_packages_page.py|<button.text()>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:tools/new_item_rust_ui_harness.py|Copy Filename",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
-    },
-    {
-      "key": "menu:tools/new_item_rust_ui_harness.py|Open In Archive Browser",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
-    },
-    {
-      "key": "menu:tools/placement_studio/key_timeline.py|Remove this key",
-      "tool": "placement.animation"
-    },
-    {
-      "key": "menu:tools/placement_studio/ui_kit.py|<box.text()>",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
-    },
-    {
-      "key": "menu:tools/placement_studio/window.py|<reset>",
-      "tool": "placement.view"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_tasks.py|<_hang_like_text(source.label)>",
-      "tool": "placement.socket"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_tasks.py|<box.text()>",
-      "tool": "placement.view"
-    },
     {
       "key": "dialog:cdmw/ui/ai_connections/approval_prompt.py|ApprovalPrompt",
       "gap": "user_only",
@@ -3422,15 +2867,11 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/action_chart_finder_dialog.py|ActionChartFinderDialog",
-      "gap": "generic_only",
-      "item": 14,
-      "milestone": "P13 MCP gap plan item 14: action chart, sound and HKX physics tools"
+      "tool": "files.action_chart_finder"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/action_chart_link_dialog.py|ActionChartLinkDialog",
-      "gap": "generic_only",
-      "item": 14,
-      "milestone": "P13 MCP gap plan item 14: action chart, sound and HKX physics tools"
+      "tool": "files.action_chart_edit"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/dmm_mounted_mods_dialog.py|DmmMountedModsDialog",
@@ -3438,9 +2879,7 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/failure_report.py|ArchiveFailureDialog",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
+      "tool": "app.diagnostics"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/game_table_actions.py|GameTableEditDialog",
@@ -3452,9 +2891,7 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/mesh_batch_export_dialog.py|BatchMeshExportDialog",
-      "gap": "generic_only",
-      "item": 7,
-      "milestone": "P13 MCP gap plan item 7: Browse Archives selection and bulk output"
+      "tool": "files.browser_export"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/pab_bone_editor_dialog.py|PabBoneEditorDialog",
@@ -3462,15 +2899,11 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/pac_xml_editor_dialog_shell.py|PacXmlEditorDialog",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
+      "tool": "files.structured_data_export"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/path_export_dialog.py|ArchivePathExportDialog",
-      "gap": "generic_only",
-      "item": 7,
-      "milestone": "P13 MCP gap plan item 7: Browse Archives selection and bulk output"
+      "tool": "files.browser_export"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/prefab_inspector_dialog.py|PrefabInspectorDialog",
@@ -3482,27 +2915,19 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/prefab_inspector_widgets.py|AssetPickerDialog",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
+      "tool": "files.prefab_save"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/prefab_inspector_widgets.py|PlacementEditDialog",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
+      "tool": "files.prefab_save"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/prefab_inspector_widgets.py|ValueEditDialog",
-      "gap": "generic_only",
-      "item": 13,
-      "milestone": "P13 MCP gap plan item 13: Prefab Inspector, Game Tables, Skinned Decal and Add Bones tools"
+      "tool": "files.prefab_save"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/remote_finder_dialog.py|RemoteArchiveFinderDialog",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
+      "tool": "search.items"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/skinned_decal_dialog.py|SkinnedDecalDialog",
@@ -3514,37 +2939,22 @@
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/static_replacement_dialog_prompt_close.py|_EmbeddedAlignmentBuilderDialog",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: compatibility stub behind the Rust Mesh Editor host; active replacement runs through mesh.replacement_* tools."
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/static_replacement_dialog_prompt_close.py|_MeshEditorSaveAwareDialog",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: compatibility close guard behind the Rust Mesh Editor host; active save/draft runs through mesh.* tools."
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/static_replacement_icon_selection.py|AlignmentIconSelectionDialog",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "gap": "needs_pointer",
+      "by_points": "new_item.model"
     },
     {
       "key": "dialog:cdmw/ui/character_finder/dialog.py|CharacterFinderDialog",
       "tool": "characters.finder"
-    },
-    {
-      "key": "dialog:cdmw/ui/mesh_editor/port_outfit_dialog.py|PortOutfitDialog",
-      "tool": "mesh.refit_set_settings"
-    },
-    {
-      "key": "dialog:cdmw/ui/mesh_editor/refit_body_source_dialog.py|RefitBodySourceDialog",
-      "tool": "mesh.refit_body_sources"
-    },
-    {
-      "key": "dialog:cdmw/ui/npc_finder/dialog.py|NpcFinderDialog",
-      "tool": "npcs.open"
     },
     {
       "key": "dialog:cdmw/ui/commands/palette.py|CommandPalette",
@@ -3555,10 +2965,12 @@
       "tool": "shortcuts.change"
     },
     {
+      "key": "dialog:cdmw/ui/mesh_editor/existing_material_picker_dialog.py|ExistingMaterialPickerDialog",
+      "tool": "mesh.replacement_pick_existing_material"
+    },
+    {
       "key": "dialog:cdmw/ui/mesh_editor/folder_model_picker.py|FolderModelPicker",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "tool": "saved.change"
     },
     {
       "key": "dialog:cdmw/ui/mesh_editor/hair_reference_picker.py|HairReferencePickerDialog",
@@ -3573,16 +2985,20 @@
       "tool": "mesh.build_mod"
     },
     {
+      "key": "dialog:cdmw/ui/mesh_editor/port_outfit_dialog.py|PortOutfitDialog",
+      "tool": "mesh.refit_set_settings"
+    },
+    {
+      "key": "dialog:cdmw/ui/mesh_editor/refit_body_source_dialog.py|RefitBodySourceDialog",
+      "tool": "mesh.refit_body_sources"
+    },
+    {
       "key": "dialog:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|ReplaceFromArchivePickerDialog",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "tool": "mesh.replace_from_archive_plan"
     },
     {
       "key": "dialog:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|ReplaceFromArchiveReviewDialog",
-      "gap": "generic_only",
-      "item": 8,
-      "milestone": "P13 MCP gap plan item 8: Mesh Editor tools on CDMW's Qt side"
+      "tool": "mesh.replace_from_archive_export"
     },
     {
       "key": "dialog:cdmw/ui/mesh_editor/saved_work_combine.py|SavedWorkCombineDialog",
@@ -3602,21 +3018,15 @@
     },
     {
       "key": "dialog:cdmw/ui/new_item/installed_character_models.py|InstalledCharacterModels",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.model"
     },
     {
       "key": "dialog:cdmw/ui/new_item/mod_merge_dialog.py|ModMergeDialog",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.draft_file"
     },
     {
       "key": "dialog:cdmw/ui/new_item/mod_update_dialog.py|ModUpdateDialog",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.draft_file"
     },
     {
       "key": "dialog:cdmw/ui/new_item/painting_dialog.py|PaintingDialog",
@@ -3624,21 +3034,19 @@
     },
     {
       "key": "dialog:cdmw/ui/new_item/shop_picker.py|ShopPickerDialog",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.set"
     },
     {
       "key": "dialog:cdmw/ui/new_item/skinning_dialog.py|SkinningDialog",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.model"
     },
     {
       "key": "dialog:cdmw/ui/new_item/transparency_painter.py|TransparencyPaintDialog",
-      "gap": "generic_only",
-      "item": 12,
-      "milestone": "P13 MCP gap plan item 12: Create New Item extras"
+      "tool": "new_item.model"
+    },
+    {
+      "key": "dialog:cdmw/ui/npc_finder/dialog.py|NpcFinderDialog",
+      "tool": "npcs.open"
     },
     {
       "key": "dialog:cdmw/ui/policy_preview_dialog.py|TexturePolicyPreviewDialog",
@@ -3646,19 +3054,19 @@
     },
     {
       "key": "dialog:cdmw/ui/replace_assistant/archive_picker.py|RemoteArchiveOriginalDialog",
-      "gap": "generic_only",
-      "item": 11,
-      "milestone": "P13 MCP gap plan item 11: Textures Replace, Recolor, Upscale and Review & Export tools"
+      "tool": "textures.replace"
     },
     {
       "key": "dialog:cdmw/ui/replace_assistant/review_dialog.py|ReplaceAssistantReviewDialog",
-      "gap": "generic_only",
-      "item": 11,
-      "milestone": "P13 MCP gap plan item 11: Textures Replace, Recolor, Upscale and Review & Export tools"
+      "tool": "textures.replace_state"
     },
     {
       "key": "dialog:cdmw/ui/safe_upscale_wizard.py|SafeUpscaleWizard",
       "tool": "textures.upscale"
+    },
+    {
+      "key": "dialog:cdmw/ui/shell/error_report_dialog.py|ErrorReportDialog",
+      "command": "shell.error_report"
     },
     {
       "key": "dialog:cdmw/ui/shell/help_dialogs.py|AboutDialog",
@@ -3666,13 +3074,8 @@
     },
     {
       "key": "dialog:cdmw/ui/shell/problem_report_dialog.py|ProblemReportDialog",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
-    },
-    {
-      "key": "dialog:cdmw/ui/shell/error_report_dialog.py|ErrorReportDialog",
-      "command": "shell.error_report"
+      "gap": "user_only",
+      "reason": "The problem report dialog gathers user-approved diagnostic text for manual issue filing."
     },
     {
       "key": "dialog:cdmw/ui/shell/startup_dialogs.py|StartupArchivePathDialog",
@@ -3693,9 +3096,17 @@
     },
     {
       "key": "dialog:cdmw/ui/texture_workflow/independent_package_dialog.py|IndependentTexturePackageDialog",
-      "gap": "generic_only",
-      "item": 11,
-      "milestone": "P13 MCP gap plan item 11: Textures Replace, Recolor, Upscale and Review & Export tools"
+      "tool": "textures.independent_package"
+    },
+    {
+      "key": "dialog:tools/placement_studio/mocap_import_dialog.py|MocapImportDialog",
+      "gap": "user_only",
+      "reason": "Opens an interactive motion capture import file and joint-mapping dialog; placement.animation edits clips directly."
+    },
+    {
+      "key": "dialog:tools/placement_studio/mocap_studio_dialog.py|MocapStudioDialog",
+      "gap": "user_only",
+      "reason": "Live camera and video pose-capture studio dialog requiring user hardware interaction."
     },
     {
       "key": "dialog:tools/placement_studio/move_weapon.py|MoveWeaponDialog",
@@ -3707,9 +3118,7 @@
     },
     {
       "key": "dialog:tools/placement_studio/window_carry_guide.py|CarryRowsDialog",
-      "gap": "generic_only",
-      "item": 15,
-      "milestone": "P13 MCP gap plan item 15: Placement, finders, Research and library leftovers"
+      "tool": "placement.state"
     },
     {
       "key": "dialog:tools/translation_studio/ai_panel.py|ProviderSettingsDialog",
@@ -3719,494 +3128,6 @@
     {
       "key": "dialog:tools/translation_studio/ai_panel.py|TranslateDialog",
       "tool": "translation.edit"
-    },
-    {
-      "key": "host_command:blender_bridge_*",
-      "tool": "blender_bridge.status"
-    },
-    {
-      "key": "host_command:blender_bridge_apply",
-      "tool": "blender_bridge.apply"
-    },
-    {
-      "key": "host_command:blender_bridge_close",
-      "tool": "blender_bridge.status"
-    },
-    {
-      "key": "host_command:blender_bridge_discard",
-      "tool": "blender_bridge.discard"
-    },
-    {
-      "key": "host_command:blender_bridge_edit",
-      "tool": "blender_bridge.edit"
-    },
-    {
-      "key": "host_command:blender_bridge_fast_apply",
-      "tool": "blender_bridge.fast_apply"
-    },
-    {
-      "key": "host_command:blender_bridge_install",
-      "tool": "blender_bridge.status"
-    },
-    {
-      "key": "host_command:blender_bridge_review",
-      "tool": "blender_bridge.review"
-    },
-    {
-      "key": "host_command:cloth_collision_input",
-      "tool": "mesh.cloth"
-    },
-    {
-      "key": "host_command:cloth_paint_set",
-      "tool": "mesh.cloth"
-    },
-    {
-      "key": "host_command:cloth_pin_set",
-      "tool": "mesh.cloth"
-    },
-    {
-      "key": "host_command:configure_output_policy",
-      "tool": "mesh.output_policy"
-    },
-    {
-      "key": "host_command:export_free_edit",
-      "tool": "mesh.output_files"
-    },
-    {
-      "key": "host_command:export_mesh",
-      "tool": "mesh.export"
-    },
-    {
-      "key": "host_command:hair_begin",
-      "tool": "mesh.hair"
-    },
-    {
-      "key": "host_command:hair_color",
-      "tool": "mesh.hair"
-    },
-    {
-      "key": "host_command:hair_import_custom",
-      "tool": "mesh.hair"
-    },
-    {
-      "key": "host_command:hair_texture",
-      "tool": "mesh.hair"
-    },
-    {
-      "key": "host_command:hair_texture_export",
-      "tool": "mesh.hair"
-    },
-    {
-      "key": "host_command:import_editable_package",
-      "tool": "mesh.open_package"
-    },
-    {
-      "key": "host_command:layer_activate",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_copy",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_delete",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_move",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_paste",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_rename",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:layer_visibility",
-      "tool": "mesh.layers"
-    },
-    {
-      "key": "host_command:mesh_action",
-      "tool": "mesh.mesh_action"
-    },
-    {
-      "key": "host_command:morph_*",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_activate",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_apply_preset",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_apply_setup",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_bake",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_begin_correction",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_cancel_baseline",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_cancel_correction",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_capture_authored",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_capture_baseline",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_clear_driver_region",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_clear_influence",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_create",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_delete_definition",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_delete_preset",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_delete_profile",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_export_preset",
-      "tool": "mesh.output_files"
-    },
-    {
-      "key": "host_command:morph_export_recipe",
-      "tool": "mesh.output_files"
-    },
-    {
-      "key": "host_command:morph_generate_body_controls",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_import_preset",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_import_recipe",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_reset",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_reset_correction",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_reset_macros",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_save_correction",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_save_preset",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_save_profile",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_save_setup",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_corrections_enabled",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_driver_region",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_influence",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_macro",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_side_value",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_symmetry",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:morph_set_value",
-      "tool": "mesh.morph"
-    },
-    {
-      "key": "host_command:redo",
-      "tool": "mesh.redo"
-    },
-    {
-      "key": "host_command:refit_*",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_bind",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_choose_archive",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_clear",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_configure",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_diagnostics",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_fit_to_body",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_island_configure",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_load_mesh",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_restore_shape_apply",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_restore_shape_cancel",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_restore_shape_preview",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_set_driver",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:refit_use_loaded_body",
-      "tool": "mesh.refit"
-    },
-    {
-      "key": "host_command:replacement_*",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_apply",
-      "tool": "mesh.replacement_apply"
-    },
-    {
-      "key": "host_command:replacement_cancel",
-      "tool": "mesh.replacement_cancel"
-    },
-    {
-      "key": "host_command:replacement_choose",
-      "tool": "mesh.replacement_import"
-    },
-    {
-      "key": "host_command:replacement_cloth",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_collision_volumes",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_compare",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_emission",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_export_rig",
-      "tool": "mesh.output_files"
-    },
-    {
-      "key": "host_command:replacement_fit",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_guides",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_include",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_islands",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_jiggle",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_material_colours",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_physics_profile",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_reset",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_shader_controls",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_translucency",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:replacement_weapon_collisions",
-      "tool": "mesh.part_options"
-    },
-    {
-      "key": "host_command:rig_adjust_weight",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_clip_clear",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_clip_load",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_clip_playback",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_clip_scrub",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_clip_step",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_mirror_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_normalize_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_paint_stroke",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_pose_apply_preset",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_pose_preview",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_pose_reset",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_pose_set_rotation",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_prune_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_select_bone",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_set_weight",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_smooth_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_transfer_reference_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:rig_transfer_weights",
-      "tool": "mesh.weights"
-    },
-    {
-      "key": "host_command:select",
-      "tool": "mesh.select"
-    },
-    {
-      "key": "host_command:state",
-      "tool": "mesh.state"
-    },
-    {
-      "key": "host_command:topology",
-      "tool": "mesh.topology"
-    },
-    {
-      "key": "host_command:undo",
-      "tool": "mesh.undo"
-    },
-    {
-      "key": "host_command:vertex_edit",
-      "tool": "mesh.vertex_edit"
     },
     {
       "key": "helper_control:brush.falloff",
@@ -4309,10 +3230,6 @@
       "tool": "mesh.view"
     },
     {
-      "key": "helper_control:display.studio_look.exposure",
-      "tool": "mesh.view"
-    },
-    {
       "key": "helper_control:display.studio_look.custom_hdri",
       "gap": "user_only",
       "reason": "Viewport-only LookDev HDRI file chooser for visual inspection."
@@ -4321,6 +3238,10 @@
       "key": "helper_control:display.studio_look.environment",
       "gap": "user_only",
       "reason": "Viewport-only LookDev HDRI lighting environment selector for visual inspection."
+    },
+    {
+      "key": "helper_control:display.studio_look.exposure",
+      "tool": "mesh.view"
     },
     {
       "key": "helper_control:display.studio_look.light_rotation",
@@ -4343,11 +3264,6 @@
       "key": "helper_control:display.studio_look.world_opacity",
       "gap": "user_only",
       "reason": "Viewport-only LookDev backdrop opacity slider for visual inspection."
-    },
-    {
-      "key": "helper_control:viewport.shading_popover",
-      "gap": "user_only",
-      "reason": "Viewport-only shading and HDRI environment popover toggle in the 3D viewport."
     },
     {
       "key": "helper_control:history.timeline",
@@ -4760,8 +3676,1187 @@
       "by_points": "mesh.select"
     },
     {
+      "key": "helper_control:viewport.shading_popover",
+      "gap": "user_only",
+      "reason": "Viewport-only shading and HDRI environment popover toggle in the 3D viewport."
+    },
+    {
+      "key": "host_command:blender_bridge_*",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "host_command:blender_bridge_apply",
+      "tool": "blender_bridge.apply"
+    },
+    {
+      "key": "host_command:blender_bridge_close",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "host_command:blender_bridge_discard",
+      "tool": "blender_bridge.discard"
+    },
+    {
+      "key": "host_command:blender_bridge_edit",
+      "tool": "blender_bridge.edit"
+    },
+    {
+      "key": "host_command:blender_bridge_fast_apply",
+      "tool": "blender_bridge.fast_apply"
+    },
+    {
+      "key": "host_command:blender_bridge_install",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "host_command:blender_bridge_review",
+      "tool": "blender_bridge.review"
+    },
+    {
+      "key": "host_command:cloth_collision_input",
+      "tool": "mesh.cloth"
+    },
+    {
+      "key": "host_command:cloth_paint_set",
+      "tool": "mesh.cloth"
+    },
+    {
+      "key": "host_command:cloth_pin_set",
+      "tool": "mesh.cloth"
+    },
+    {
+      "key": "host_command:configure_output_policy",
+      "tool": "mesh.output_policy"
+    },
+    {
+      "key": "host_command:export_free_edit",
+      "tool": "mesh.output_files"
+    },
+    {
+      "key": "host_command:export_mesh",
+      "tool": "mesh.export"
+    },
+    {
+      "key": "host_command:hair_begin",
+      "tool": "mesh.hair"
+    },
+    {
+      "key": "host_command:hair_color",
+      "tool": "mesh.hair"
+    },
+    {
+      "key": "host_command:hair_import_custom",
+      "tool": "mesh.hair"
+    },
+    {
+      "key": "host_command:hair_texture",
+      "tool": "mesh.hair"
+    },
+    {
+      "key": "host_command:hair_texture_export",
+      "tool": "mesh.hair"
+    },
+    {
+      "key": "host_command:import_editable_package",
+      "tool": "mesh.open_package"
+    },
+    {
+      "key": "host_command:layer_activate",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_copy",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_delete",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_move",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_paste",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_rename",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:layer_visibility",
+      "tool": "mesh.layers"
+    },
+    {
+      "key": "host_command:mesh_action",
+      "tool": "mesh.mesh_action"
+    },
+    {
+      "key": "host_command:morph_*",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_activate",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_apply_preset",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_apply_setup",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_bake",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_begin_correction",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_cancel_baseline",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_cancel_correction",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_capture_authored",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_capture_baseline",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_clear_driver_region",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_clear_influence",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_create",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_delete_definition",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_delete_preset",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_delete_profile",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_export_preset",
+      "tool": "mesh.output_files"
+    },
+    {
+      "key": "host_command:morph_export_recipe",
+      "tool": "mesh.output_files"
+    },
+    {
+      "key": "host_command:morph_generate_body_controls",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_import_preset",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_import_recipe",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_reset",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_reset_correction",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_reset_macros",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_save_correction",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_save_preset",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_save_profile",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_save_setup",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_corrections_enabled",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_driver_region",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_influence",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_macro",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_side_value",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_symmetry",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:morph_set_value",
+      "tool": "mesh.morph"
+    },
+    {
+      "key": "host_command:redo",
+      "tool": "mesh.redo"
+    },
+    {
+      "key": "host_command:refit_*",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_bind",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_choose_archive",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_clear",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_configure",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_diagnostics",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_fit_to_body",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_island_configure",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_load_mesh",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_restore_shape_apply",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_restore_shape_cancel",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_restore_shape_preview",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_set_driver",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:refit_use_loaded_body",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "host_command:replacement_*",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_apply",
+      "tool": "mesh.replacement_apply"
+    },
+    {
+      "key": "host_command:replacement_cancel",
+      "tool": "mesh.replacement_cancel"
+    },
+    {
+      "key": "host_command:replacement_choose",
+      "tool": "mesh.replacement_import"
+    },
+    {
+      "key": "host_command:replacement_clear_existing_material",
+      "tool": "mesh.replacement_clear_existing_material"
+    },
+    {
+      "key": "host_command:replacement_cloth",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_collision_volumes",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_compare",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_emission",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_export_rig",
+      "tool": "mesh.output_files"
+    },
+    {
+      "key": "host_command:replacement_fit",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_guides",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_include",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_islands",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_jiggle",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_material_colours",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_physics_profile",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_pick_existing_material",
+      "tool": "mesh.replacement_pick_existing_material"
+    },
+    {
+      "key": "host_command:replacement_reset",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_shader_controls",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_translucency",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:replacement_weapon_collisions",
+      "tool": "mesh.part_options"
+    },
+    {
+      "key": "host_command:rig_adjust_weight",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_clear",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_load",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_playback",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_scrub",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_clip_step",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_mirror_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_normalize_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_paint_stroke",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_apply_preset",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_preview",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_reset",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_pose_set_rotation",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_prune_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_select_bone",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_set_weight",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_smooth_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_transfer_reference_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:rig_transfer_weights",
+      "tool": "mesh.weights"
+    },
+    {
+      "key": "host_command:select",
+      "tool": "mesh.select"
+    },
+    {
+      "key": "host_command:state",
+      "tool": "mesh.state"
+    },
+    {
+      "key": "host_command:topology",
+      "tool": "mesh.topology"
+    },
+    {
+      "key": "host_command:undo",
+      "tool": "mesh.undo"
+    },
+    {
+      "key": "host_command:vertex_edit",
+      "tool": "mesh.vertex_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Animation Speed in Motion & Combat (Experimental)...",
+      "command": "browse.speed_tuning"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Find Action Chart by Character...",
+      "command": "browse.find_action_chart",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Open Action Chart Mod...",
+      "command": "browse.open_action_chart_mod",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Add Bones...",
+      "command": "browse.add_bones",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Add to scene",
+      "command": "browse.add_to_scene"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Animation Speed in Motion & Combat (Experimental)...",
+      "command": "browse.speed_tuning"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Asset Family...",
+      "command": "browse.asset_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as FBX...",
+      "command": "browse.batch_export_fbx"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as GLB...",
+      "command": "browse.batch_export_glb"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as OBJ...",
+      "command": "browse.batch_export_obj"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Continue Earlier Work...",
+      "command": "browse.continue_earlier_work"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Copy Filename",
+      "command": "browse.copy_filename"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Action Chart (Experimental)...",
+      "command": "browse.edit_action_chart",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Game Table Values...",
+      "command": "browse.edit_game_table",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit HKX Physics...",
+      "command": "browse.hkx_physics_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Skinned Decal...",
+      "command": "browse.edit_skinned_decal",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Sound Bank as Loose Mod...",
+      "command": "browse.edit_sound_bank",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Structured Data Safely...",
+      "command": "browse.edit_structured_data"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Character and Related Game Files...",
+      "command": "browse.character_dependencies"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Decode JSON...",
+      "command": "browse.sidecar_export_json"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Family...",
+      "command": "browse.export_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export File Paths...",
+      "command": "browse.export_file_paths"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export File...",
+      "command": "browse.export_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Folder...",
+      "command": "browse.export_folder"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Prefab Edit JSON...",
+      "command": "browse.prefab_edit_export_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Skeleton Edit JSON...",
+      "command": "browse.skeleton_edit_export_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as FBX...",
+      "command": "browse.export_fbx"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as GLB...",
+      "command": "browse.export_glb"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ (Neutral Appearance)...",
+      "command": "browse.export_obj_neutral"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ...",
+      "command": "browse.export_obj"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Export WAV...",
+      "command": "browse.export_wav",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract File...",
+      "command": "browse.extract_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Filtered",
+      "command": "browse.extract_filtered"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Selected",
+      "command": "browse.extract_selected"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Filter to Family",
+      "command": "browse.filter_to_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Find Action Chart by Character...",
+      "command": "browse.find_action_chart",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Loose Mod Folder...",
+      "command": "browse.import_loose_mod_folder"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Prefab Edit JSON...",
+      "command": "browse.prefab_edit_import_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Skeleton Edit JSON...",
+      "command": "browse.skeleton_edit_import_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Import WAV as Loose Mod...",
+      "command": "browse.import_wav_loose_mod",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect Structured Data...",
+      "command": "browse.sidecar_inspect"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Prefab Inspector (Quick Dialog)...",
+      "command": "browse.prefab_inspector",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Preview Window...",
+      "command": "browse.open_preview_window"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Audio Studio",
+      "command": "browse.open_audio_studio"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Mesh Editor",
+      "command": "browse.open_in_mesh_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Motion & Combat",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Open set in Mesh Editor",
+      "command": "browse.open_set_in_mesh_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview",
+      "command": "browse.preview"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview only this file",
+      "command": "browse.preview_only_this_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Replace Embedded Sound as Loose Mod...",
+      "command": "browse.replace_embedded_sound",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/actions.py|Show Only This File",
+      "command": "browse.show_only_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/command_strip.py|<source.text()>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/command_strip.py|Edited Results...",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/header.py|<label>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/header.py|Reset Columns",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/header.py|Show All Columns",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/item_set_components.py|<label>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<change>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<copy_action>",
+      "tool": "files.prefab_read"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<move>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<retarget>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",
+      "tool": "speed.prefab_export"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<undo>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<users>",
+      "tool": "files.used_by"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_structure.py|<duplicate>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_structure.py|<remove>",
+      "tool": "files.prefab_save"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<action_text>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<icon>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/reference_preview.py|<menu_icons[kind]>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_callbacks_parts_outliner_mapping_part_01.py|<_state.original_part_clipboard_action_text['paste_replacement_source']>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active part operations use mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_callbacks_parts_outliner_mapping_part_01.py|<label>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active part operations use mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_routing_callbacks.py|<label>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active routing uses mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_routing_callbacks.py|<original_part_clipboard_action_text['copy_part_with_textures']>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active routing uses mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_sections_mesh_geometry_preview_part_01.py|<_state._morph_slider_reload_action_text_helper()>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment morph context menu behind the Rust Mesh Editor; active morph controls use mesh_shape.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<original_part_clipboard_action_text['paste_replacement_source']>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active source role controls use mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<source_part_context_menu_text['apply']>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active replacement runs through mesh.replacement_* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/static_replacement_dialog_source_role_tree_callbacks.py|<spec.label>",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: retired Qt alignment context menu behind the Rust Mesh Editor; active source role controls use mesh.* tools."
+    },
+    {
+      "key": "menu:cdmw/ui/archive_ignored_folders.py|Remove selected",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Change...",
+      "tool": "shortcuts.change"
+    },
+    {
+      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Record a new key",
+      "tool": "shortcuts.change"
+    },
+    {
+      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Reset to default",
+      "tool": "shortcuts.change"
+    },
+    {
+      "key": "menu:cdmw/ui/commands/shortcuts_page.py|Unbind",
+      "tool": "shortcuts.change"
+    },
+    {
+      "key": "menu:cdmw/ui/item_icons/tab.py|Delete Source",
+      "gap": "user_only",
+      "reason": "Deletes the user's own files from disk; a tool never deletes files the user made outside CDMW's folders."
+    },
+    {
+      "key": "menu:cdmw/ui/item_icons/tab.py|Open Folder",
+      "gap": "user_only",
+      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
+    },
+    {
+      "key": "menu:cdmw/ui/item_icons/tab.py|Open In Texture Editor",
+      "tool": "item_icons.change"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
+      "tool": "mesh.refit_body_sources"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|Local .pac File...",
+      "tool": "mesh.refit"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/textures_panel.py|<f'{texture_role_label(row.role)}: {row.file_name}'>",
+      "tool": "textures.open"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/workspace_interaction.py|<label>",
+      "tool": "mesh.select_parts"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<'Uncheck Row' if is_checked else 'Check Row'>",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<f'Delete Checked Local Copies ({len(checked_deletable)})'>",
+      "tool": "models.delete"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<f'Download + {self._new_item_tool_name()}'>",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<f'Download Checked ({len(checked_mirrors)})'>",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<f'Show Checked File URLs ({len(checked_mirrors)})'>",
+      "tool": "models.state"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|<f'Use in {self._new_item_tool_name()}'>",
+      "tool": "models.change"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Delete Local Copy",
+      "tool": "models.delete"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Delete Local File / Folder",
+      "gap": "user_only",
+      "reason": "Deletes the user's own files from disk; a tool never deletes files the user made outside CDMW's folders."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Download This",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Generate Icon From Preview",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Open Folder",
+      "gap": "user_only",
+      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Open Model Page",
+      "gap": "user_only",
+      "reason": "Opens a web page outside CDMW."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Open Preferred File URL",
+      "gap": "user_only",
+      "reason": "Opens a web page outside CDMW."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Preview Here",
+      "tool": "models.change"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Preview In Archive Browser",
+      "tool": "models.change"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Preview This",
+      "tool": "models.change"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Select All",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Select None",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/commands.py|Show File URLs for This",
+      "tool": "models.state"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Delete Local",
+      "tool": "models.delete"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Delete No-Texture Downloads",
+      "tool": "models.delete"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Download + Create New Item",
+      "tool": "models.output"
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Open File URL",
+      "gap": "user_only",
+      "reason": "Opens a web page outside CDMW."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Open Location",
+      "gap": "user_only",
+      "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
+    },
+    {
+      "key": "menu:cdmw/ui/model_library/panels.py|Open Page",
+      "gap": "user_only",
+      "reason": "Opens a web page outside CDMW."
+    },
+    {
+      "key": "menu:cdmw/ui/new_item/panels_template.py|Copy Filename",
+      "tool": "new_item.draft"
+    },
+    {
+      "key": "menu:cdmw/ui/new_item/panels_template.py|Open In Archive Browser",
+      "tool": "view.open"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/activation_controller.py|Exit",
+      "gap": "user_only",
+      "reason": "The tray icon's menu: showing or closing CDMW is the user's."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/activation_controller.py|Show Crimson Desert Mod Workbench",
+      "gap": "user_only",
+      "reason": "The tray icon's menu: showing or closing CDMW is the user's."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.export_diagnostics_action>",
+      "tool": "app.run_command",
+      "note": "The rail's menu repeats the shell menu's commands."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.open_about_action>",
+      "tool": "app.run_command",
+      "note": "The rail's menu repeats the shell menu's commands."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.profile_menu.menuAction()>",
+      "tool": "app.run_command",
+      "note": "The rail's menu repeats the shell menu's commands."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/compact/rail.py|<owner.shell.window_menu.menuAction()>",
+      "tool": "app.run_command",
+      "note": "The rail's menu repeats the shell menu's commands."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|About",
+      "command": "shell.about"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Blender Bridge (Experimental)...",
+      "tool": "blender_bridge.status"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Copy Latest Problem Summary",
+      "command": "shell.copy_problem_summary"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Detach Current Tool",
+      "command": "shell.detach_tool"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Documentation",
+      "command": "shell.documentation"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Export Diagnostics...",
+      "command": "shell.export_diagnostics"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Export Profile...",
+      "command": "shell.export_profile"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Import Profile...",
+      "gap": "user_only",
+      "reason": "Import Profile can replace protected settings in one step."
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Open Crash Reports Folder",
+      "command": "shell.open_crash_reports"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Reattach All Tools",
+      "command": "shell.attach_all_tools"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Reattach Current Tool",
+      "command": "shell.attach_tool"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Report a Problem...",
+      "command": "shell.report_problem"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|Settings",
+      "command": "shell.settings"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/menus.py|View Error Report...",
+      "command": "shell.error_report"
+    },
+    {
+      "key": "menu:cdmw/ui/shell/navigation_controller.py|<as_label(f'Show {title}')>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/texture_editor_tab.py|<action>",
+      "tool": "textures.export"
+    },
+    {
+      "key": "menu:cdmw/ui/tools/dmm_mounted_mods_page.py|Open Mod Folder",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/tools/dmm_packages_page.py|<button.text()>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:tools/new_item_rust_ui_harness.py|Copy Filename",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: developer UI harness menu outside production app workflows; use new_item.* tools."
+    },
+    {
+      "key": "menu:tools/new_item_rust_ui_harness.py|Open In Archive Browser",
+      "gap": "accepted",
+      "reason": "Accepted 2026-12-04: developer UI harness menu outside production app workflows; use view.open."
+    },
+    {
+      "key": "menu:tools/placement_studio/key_timeline.py|Remove this key",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/ui_kit.py|<box.text()>",
+      "tool": "placement.state"
+    },
+    {
+      "key": "menu:tools/placement_studio/window.py|<reset>",
+      "tool": "placement.view"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Apply from Blender",
+      "tool": "blender_bridge.apply"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Blank animation (Bind pose)",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Copy playing animation",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Export Blender .glb…",
+      "gap": "user_only",
+      "reason": "Opens a file chooser to export the current animation clip as GLB; placement.animation inspects and edits clips."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Hold current pose",
+      "tool": "placement.animation"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Import from Blender…",
+      "gap": "user_only",
+      "reason": "Opens a file chooser to import an edited animation clip from Blender; placement.animation edits clips directly."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|<label>",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|<tpl.label>",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|Load a chart move first",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_combat.py|This chart has no template events or windows to copy",
+      "gap": "accepted",
+      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
+    },
+    {
+      "key": "menu:tools/placement_studio/window_tasks.py|<_hang_like_text(source.label)>",
+      "tool": "placement.socket"
+    },
+    {
+      "key": "menu:tools/placement_studio/window_tasks.py|<box.text()>",
+      "tool": "placement.view"
+    },
+    {
       "key": "rail_page:archive_browser",
       "tool": "files.browser_state"
+    },
+    {
+      "key": "rail_page:audio_studio",
+      "tool": "audio.state"
     },
     {
       "key": "rail_page:format_explorer",
@@ -4810,88 +4905,6 @@
     {
       "key": "rail_page:translation_studio",
       "tool": "translation.review"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/action_chart_actions.py|Animation Speed in Motion & Combat (Experimental)...",
-      "command": "browse.speed_tuning"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Animation Speed in Motion & Combat (Experimental)...",
-      "command": "browse.speed_tuning"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Motion & Combat",
-      "tool": "combat.tracks"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/prefab_inspector_dialog.py|<scale>",
-      "tool": "speed.prefab_export"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Audio Studio",
-      "command": "browse.open_audio_studio"
-    },
-    {
-      "key": "rail_page:audio_studio",
-      "tool": "audio.state"
-    },
-    {
-      "key": "dialog:tools/placement_studio/mocap_import_dialog.py|MocapImportDialog",
-      "gap": "user_only",
-      "reason": "Opens an interactive motion capture import file and joint-mapping dialog; placement.animation edits clips directly."
-    },
-    {
-      "key": "dialog:tools/placement_studio/mocap_studio_dialog.py|MocapStudioDialog",
-      "gap": "user_only",
-      "reason": "Live camera and video pose-capture studio dialog requiring user hardware interaction."
-    },
-    {
-      "key": "menu:cdmw/ui/shell/menus.py|Blender Bridge (Experimental)...",
-      "tool": "blender_bridge.status"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Apply from Blender",
-      "tool": "blender_bridge.apply"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Blank animation (Bind pose)",
-      "tool": "placement.animation"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Copy playing animation",
-      "tool": "placement.animation"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Export Blender .glb…",
-      "gap": "user_only",
-      "reason": "Opens a file chooser to export the current animation clip as GLB; placement.animation inspects and edits clips."
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Hold current pose",
-      "tool": "placement.animation"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Import from Blender…",
-      "gap": "user_only",
-      "reason": "Opens a file chooser to import an edited animation clip from Blender; placement.animation edits clips directly."
-    },
-    {
-      "key": "menu:tools/placement_studio/window_combat.py|<label>",
-      "tool": "combat.tracks"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_combat.py|<tpl.label>",
-      "tool": "combat.tracks"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_combat.py|Load a chart move first",
-      "gap": "accepted",
-      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
-    },
-    {
-      "key": "menu:tools/placement_studio/window_combat.py|This chart has no template events or windows to copy",
-      "gap": "accepted",
-      "reason": "Accepted 2026-11-27: disabled placeholder menu entry with no action."
     }
   ]
 }

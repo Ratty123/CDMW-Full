@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, UNAVAILABLE, ToolError
+from cdmw.mcp.errors import FAILED, INVALID_ARGUMENTS, NOT_FOUND, REFUSED, UNAVAILABLE, ToolError
 from cdmw.mcp.names import DESTRUCTIVE, EDIT, OUTPUT, READ
 from cdmw.mcp.tools import ON_CALL, ON_UI, ON_WORKER, Tool, object_schema
 
@@ -1024,6 +1024,298 @@ def _replacement_import(call) -> dict[str, object]:
         call.context.ui_call(forget)
 
 
+def _archive_source_for_existing_materials(call):
+    """Capture the loaded archive source on the UI thread for worker-side Existing Game Material reads."""
+
+    from cdmw.core.archive_resident_index import ResidentArchiveSource
+    from cdmw.ui.ai_connections.context import NO_ARCHIVES
+    from cdmw.ui.mesh_editor import replacement_flow
+    from cdmw.ui.shell.tab_registry import DetachedToolWindow
+
+    def read():
+        window = getattr(call.context, "window", None)
+        source = replacement_flow._resident_archive_source(window)
+        if source is not None:
+            return source
+        tab = shown_document(call.context)
+        if tab is not None:
+            owner = tab.window() if callable(getattr(tab, "window", None)) else None
+            if isinstance(owner, DetachedToolWindow):
+                owner = owner.owner
+            source = replacement_flow._resident_archive_source(owner)
+            if source is not None:
+                return source
+        services = call.context.services() if callable(getattr(call.context, "services", None)) else None
+        catalogue = getattr(services, "archive_catalogue", None) if services is not None else None
+        session = getattr(catalogue, "current_session", None) if catalogue is not None else None
+        if catalogue is not None and session is not None and getattr(session, "package_root", None):
+            source = ResidentArchiveSource.capture(catalogue, session.package_root)
+            if source is not None:
+                return source
+        return None
+
+    source = call.context.ui_call(read)
+    if source is None:
+        raise ToolError(UNAVAILABLE, NO_ARCHIVES)
+    return source
+
+
+def _existing_materials_search(call) -> dict[str, object]:
+    from cdmw.services.mesh_existing_materials import search_archive_material_sources
+
+    source = _archive_source_for_existing_materials(call)
+    query = str(call.arguments.get("query") or "")
+    try:
+        workspace = call.context.app_folder()
+    except Exception:  # noqa: BLE001
+        workspace = None
+    try:
+        rows = search_archive_material_sources(source, query, limit=500, workspace=workspace)
+    except ValueError as error:
+        raise _refuse(error) from None
+    return {"sources": rows}
+
+
+def _existing_material_wrappers(call) -> dict[str, object]:
+    from cdmw.core.pac_xml_material_transplant import assess_slot_dye_compatibility
+    from cdmw.services.mesh_existing_materials import load_archive_pac_xml_materials
+
+    source = _archive_source_for_existing_materials(call)
+    path = str(call.arguments["path"])
+    target_mesh_path = str(call.arguments.get("target_mesh_path") or "")
+    if not target_mesh_path:
+        def read_target() -> str:
+            tab = shown_document(call.context)
+            session = getattr(tab, "standalone_rust_authoring_session", None) if tab is not None else None
+            if session is None:
+                return ""
+            pending = getattr(session, "pending_replacement", None)
+            if pending is not None and getattr(pending, "state", None) is not None:
+                return str(pending.state.target_path or "")
+            target_entry = tab._current_target_entry() if callable(getattr(tab, "_current_target_entry", None)) else None
+            return str(getattr(target_entry, "path", "") or "")
+
+        target_mesh_path = call.context.ui_call(read_target)
+    try:
+        mesh_path, sidecar_path, materials = load_archive_pac_xml_materials(source, path)
+    except ValueError as error:
+        raise ToolError(NOT_FOUND, str(error)) from None
+    wrappers = []
+    for info in materials:
+        dye_status, dye_message = assess_slot_dye_compatibility(
+            target_mesh_path, info.shader, info.has_dye_wiring,
+        )
+        wrappers.append({
+            "wrapper_name": info.wrapper_name,
+            "shader": info.shader,
+            "has_dye_wiring": bool(info.has_dye_wiring),
+            "dye_status": dye_status,
+            "dye_message": dye_message,
+            "texture_paths": list(info.texture_paths),
+        })
+    return {
+        "mesh_path": mesh_path,
+        "sidecar_path": sidecar_path,
+        "target_mesh_path": target_mesh_path,
+        "wrappers": wrappers,
+    }
+
+
+def _normalize_archive_lookup_path(path: str) -> str:
+    return str(path or "").strip().replace("\\", "/").lstrip("/").casefold()
+
+
+def _resolve_replace_from_archive(call):
+    from cdmw.domain.archives.replace_from_archive import (
+        ReplaceFromArchiveCharacterMode,
+        ReplaceFromArchiveRequest,
+    )
+    from cdmw.services.replace_from_archive_service import (
+        archive_entries_are_character_pair,
+        build_replace_from_archive_plan,
+    )
+
+    args = call.arguments
+    index = call.context.resident_index(call.cancel_event)
+
+    def _entry_for(raw_path: str, label: str):
+        key = _normalize_archive_lookup_path(raw_path)
+        rows = tuple(index.by_path.get(key, ()) or ())
+        if not rows:
+            raise ToolError(NOT_FOUND, f"No archive file matched {label} '{raw_path}'.")
+        return rows[0]
+
+    source_entry = _entry_for(str(args["source_path"]), "source_path")
+    target_path = str(args.get("target_path") or "").strip()
+    if not target_path:
+        def _active_target_path() -> str:
+            tab = shown_document(call.context)
+            if tab is None:
+                return ""
+            current_target = tab._current_target_entry() if callable(getattr(tab, "_current_target_entry", None)) else None
+            entry = current_target or getattr(tab, "target_entry", None)
+            if entry is not None and getattr(entry, "path", None):
+                return str(entry.path)
+            return ""
+
+        target_path = call.context.ui_call(_active_target_path)
+        if not target_path:
+            raise ToolError(
+                UNAVAILABLE,
+                "Pass 'target_path' or open a game archive mesh in the Mesh Editor first.",
+            )
+    target_entry = _entry_for(target_path, "target_path")
+    mode_arg = str(args.get("character_mode") or "auto").strip()
+    if mode_arg == "auto":
+        mode = (
+            ReplaceFromArchiveCharacterMode.PRESERVE_TARGET
+            if archive_entries_are_character_pair(target_entry, source_entry)
+            else ReplaceFromArchiveCharacterMode.NOT_CHARACTER
+        )
+    else:
+        mode = ReplaceFromArchiveCharacterMode(mode_arg)
+    request = ReplaceFromArchiveRequest(
+        target_entry=target_entry,
+        source_entry=source_entry,
+        character_mode=mode,
+    )
+    plan = build_replace_from_archive_plan(
+        request,
+        entries=index.entries,
+        entries_by_normalized_path=index.by_path,
+        entries_by_basename=index.by_basename,
+        stop_event=call.cancel_event,
+    )
+    return plan
+
+
+def _replace_from_archive_plan(call) -> dict[str, object]:
+    plan = _resolve_replace_from_archive(call)
+    return {
+        "target_path": plan.request.target_entry.path,
+        "source_path": plan.request.source_entry.path,
+        "character_mode": plan.request.character_mode.value,
+        "can_build": plan.can_build,
+        "blockers": list(plan.blockers),
+        "warnings": list(plan.warnings),
+        "actions": [
+            {
+                "role": action.role,
+                "kind": action.kind.value,
+                "source_path": action.source_path,
+                "target_path": action.target_path,
+                "note": action.note,
+            }
+            for action in plan.actions
+        ],
+    }
+
+
+def _replace_from_archive_export(call) -> dict[str, object]:
+    from cdmw.domain.packages.export_policy import ModPackageExportOptions
+    from cdmw.models import ModPackageInfo
+    from cdmw.services.replace_from_archive_service import export_replace_from_archive_plan
+
+    args = call.arguments
+    folder = Path(str(args["folder"]))
+    if not folder.is_dir():
+        raise ToolError(INVALID_ARGUMENTS, f"The output folder does not exist: {folder}")
+    plan = _resolve_replace_from_archive(call)
+    if plan.blockers or not plan.can_build:
+        raise ToolError(
+            REFUSED,
+            "; ".join(plan.blockers) or "Replace from Archive plan cannot be built.",
+            {"blockers": list(plan.blockers), "warnings": list(plan.warnings)},
+        )
+    if plan.warnings and not args.get("accept_warnings"):
+        raise ToolError(
+            REFUSED,
+            "Replace from Archive reported warnings; pass accept_warnings=true to export anyway.",
+            {"warnings": list(plan.warnings)},
+        )
+    title = str(args.get("title") or "").strip() or f"{Path(plan.request.target_entry.path).stem} Archive Replacement"
+    info = ModPackageInfo(
+        title=title,
+        version=str(args.get("version") or "1.0").strip() or "1.0",
+        author=str(args.get("author") or "").strip(),
+        description=str(args.get("description") or (
+            "Exact archive-to-archive replacement. Source game textures are referenced in place and are not duplicated."
+        )).strip(),
+    )
+    options = ModPackageExportOptions(
+        create_no_encrypt_file=bool(args.get("create_no_encrypt_file", True)),
+        create_zip=False,
+    )
+    result = export_replace_from_archive_plan(
+        plan,
+        parent_root=folder,
+        package_info=info,
+        export_options=options,
+        create_no_encrypt_file=bool(args.get("create_no_encrypt_file", True)),
+        stop_event=call.cancel_event,
+    )
+    return {
+        "target_path": plan.request.target_entry.path,
+        "source_path": plan.request.source_entry.path,
+        "character_mode": plan.request.character_mode.value,
+        "package_root": str(result.package_root),
+        "written_files": [str(path) for path in result.written_files],
+        "warnings": list(plan.warnings),
+    }
+
+
+def _replacement_pick_existing_material(call) -> dict[str, object]:
+    from cdmw.automation import authoring_commands
+    from cdmw.ui.mesh_editor import host_archive_choice
+
+    path = str(call.arguments["path"])
+    wrapper_name = str(call.arguments.get("wrapper_name") or "")
+
+    def check_pending() -> None:
+        tab = ready_document(call.context, commands=True)
+        session = getattr(tab, "standalone_rust_authoring_session", None)
+        if getattr(session, "pending_replacement", None) is None:
+            raise ToolError(INVALID_ARGUMENTS, "No replacement model waits in the mapping step; import one first.")
+        if _busy(tab):
+            raise ToolError(UNAVAILABLE, BUSY)
+
+    call.context.ui_call(check_pending)
+    source = _archive_source_for_existing_materials(call)
+    try:
+        payload, summary = host_archive_choice.resolve_existing_material_choice(source, path, wrapper_name)
+    except ValueError as error:
+        raise _refuse(error) from None
+
+    def send(c) -> dict[str, object]:
+        arguments = {key: value for key, value in c.arguments.items() if value is not None}
+        arguments["_staged_payload"] = payload
+
+        def run() -> dict[str, object]:
+            window = getattr(c.context, "window", None)
+            if shown_document(c.context) is None:
+                raise ToolError(UNAVAILABLE, NO_EDITOR)
+            try:
+                result = dict(authoring_commands.replacement_pick_existing_material(window, arguments))
+            except (ValueError, RuntimeError) as error:
+                raise _refuse(error) from None
+            if result.get("busy"):
+                raise ToolError(UNAVAILABLE, BUSY)
+            return result
+
+        return _act(c, run)
+
+    try:
+        outcome = _settled(send)(call)
+        return {**outcome, "selected": summary}
+    finally:
+        def forget() -> None:
+            tab = shown_document(call.context)
+            if tab is not None:
+                host_archive_choice.take_existing_material_choice(tab)
+
+        call.context.ui_call(forget)
+
+
 def mesh_tools() -> list[Tool]:
     text = {"type": "string", "maxLength": 256}
     return [
@@ -1188,7 +1480,7 @@ def mesh_tools() -> list[Tool]:
         Tool(name="mesh.replacement_state", family="mesh", title="Import Replacement state",
              description="Import Replacement in the shown document: whether it is offered and why not, the "
                          "parts, and the imported model waiting in the mapping step with its parts, the "
-                         "suggested targets and the weights choices.",
+                         "suggested targets, Existing Game Materials bindings, and the weights choices.",
              input_schema=object_schema(), effect=READ, route="service:mesh_rust_replacement.replacement_ui_state",
              handler=_replacement("replacement_state"), runs_on=ON_UI),
         Tool(name="mesh.replacement_import", family="mesh", title="Import Replacement",
@@ -1204,16 +1496,54 @@ def mesh_tools() -> list[Tool]:
                                                       "items": {"type": "string", "maxLength": 128}}}, ["path"]),
              effect=EDIT, route="helper:cdmw_command replacement_choose",
              handler=_replacement_import, runs_on=ON_WORKER),
+        Tool(name="mesh.existing_materials_search", family="mesh", title="Search Existing Game Materials",
+             description="Search loaded game archives for donor .pac_xml / .pami material sources for "
+                         "Existing Game Materials.",
+             input_schema=object_schema({"query": {"type": "string", "maxLength": 256}}),
+             effect=READ, route="service:mesh_existing_materials.search_archive_material_sources",
+             handler=_existing_materials_search, runs_on=ON_WORKER, paged="sources"),
+        Tool(name="mesh.existing_material_wrappers", family="mesh", title="Inspect Existing Game Material wrappers",
+             description="List material wrappers inside an archive .pac_xml / .pami (or its .pac / .pam mesh "
+                         "path), including shader names, Ver2 dye compatibility against the open target mesh, "
+                         "and referenced textures.",
+             input_schema=object_schema({"path": {"type": "string", "minLength": 1, "maxLength": 512},
+                                         "target_mesh_path": {"type": "string", "maxLength": 512}}, ["path"]),
+             effect=READ, route="service:mesh_existing_materials.load_archive_pac_xml_materials",
+             handler=_existing_material_wrappers, runs_on=ON_WORKER),
+        Tool(name="mesh.replacement_pick_existing_material", family="mesh", title="Select Existing Game Material",
+             description="Select a donor game .pac_xml / .pami material wrapper for the pending replacement "
+                         "mapping (for all imported parts, or only 'source_index' / 'source_indices').",
+             input_schema=object_schema({
+                 "path": {"type": "string", "minLength": 1, "maxLength": 512},
+                 "wrapper_name": {"type": "string", "maxLength": 256},
+                 "source_index": {"type": "integer", "minimum": 0},
+                 "source_indices": {"type": "array", "maxItems": 4096, "items": {"type": "integer", "minimum": 0}},
+             }, ["path"]),
+             effect=EDIT, route="helper:cdmw_command replacement_pick_existing_material",
+             handler=_replacement_pick_existing_material, runs_on=ON_WORKER),
+        Tool(name="mesh.replacement_clear_existing_material", family="mesh", title="Clear Existing Game Material",
+             description="Clear custom Existing Game Material donor selection(s) on the pending replacement, "
+                         "reverting to auto-detected GLB provenance if present.",
+             input_schema=object_schema({"source_index": {"type": "integer", "minimum": 0}}),
+             effect=EDIT, route="helper:cdmw_command replacement_clear_existing_material",
+             handler=_settled(_replacement("replacement_clear_existing_material")), runs_on=ON_WORKER),
         Tool(name="mesh.replacement_apply", family="mesh", title="Apply Replacement",
              description="Apply Replacement on the model in the mapping step: 'targets' gives each imported "
-                         "part's target part id (by default the suggested ones), 'materials' is original or "
-                         "imported, 'weights' the choice for a rigged model (preserve, reduce, fold, extend or "
-                         "transfer). One History step; returns the history before and after and the status line.",
+                         "part's target part id (by default the suggested ones), 'materials' is original, "
+                         "existing, or imported, optional 'part_materials' sets per-part choices, 'weights' "
+                         "the choice for a rigged model (preserve, reduce, fold, extend or transfer). One "
+                         "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},
                                          "fallback_target": {"type": "string", "maxLength": 128},
-                                         "materials": {"type": "string", "enum": ["original", "imported"],
+                                         "materials": {"type": "string", "enum": ["original", "existing", "imported"],
                                                        "default": "original"},
+                                         "part_materials": {
+                                             "type": ["array", "object"],
+                                             "items": {"type": "string", "enum": ["original", "existing", "imported"]},
+                                             "description": "Optional per-part material choices ('original', "
+                                                            "'existing', or 'imported') aligned to 'targets' or "
+                                                            "keyed by source index / target part id."},
                                          "weights": {"type": "string", "enum": ["preserve", "reduce", "fold",
                                                                                 "extend", "transfer"]}}),
              effect=EDIT, route="helper:cdmw_command replacement_apply",
@@ -1222,6 +1552,39 @@ def mesh_tools() -> list[Tool]:
              description="Cancel Import in Import Replacement's mapping step.",
              input_schema=object_schema(), effect=EDIT, route="helper:cdmw_command replacement_cancel",
              handler=_settled(_replacement("replacement_cancel")), runs_on=ON_WORKER),
+        Tool(name="mesh.replace_from_archive_plan", family="mesh", title="Plan Replace from Archive",
+             description="Inspect the read-only file mapping, companion files, warnings and blockers to replace "
+                         "target_path (or the active Mesh Editor archive mesh) with source_path from loaded game "
+                         "archives.",
+             input_schema=object_schema({
+                 "source_path": {"type": "string", "minLength": 1, "maxLength": 512},
+                 "target_path": {"type": "string", "maxLength": 512},
+                 "character_mode": {"type": "string", "default": "auto",
+                                    "enum": ["auto", "not_character", "preserve_target",
+                                             "body_head_patch", "full_source_identity"]},
+             }, ["source_path"]),
+             effect=READ, route="ui:ReplaceFromArchivePickerDialog",
+             handler=_replace_from_archive_plan, runs_on=ON_WORKER),
+        Tool(name="mesh.replace_from_archive_export", family="mesh", title="Export Replace from Archive",
+             description="Build and publish a separate loose mod package under folder replacing target_path (or the "
+                         "active Mesh Editor archive mesh) with source_path from loaded game archives. Current Mesh "
+                         "Editor edits are not included; warnings refuse unless accept_warnings is true.",
+             input_schema=object_schema({
+                 "source_path": {"type": "string", "minLength": 1, "maxLength": 512},
+                 "target_path": {"type": "string", "maxLength": 512},
+                 "folder": {"type": "string", "minLength": 1, "maxLength": 512},
+                 "character_mode": {"type": "string", "default": "auto",
+                                    "enum": ["auto", "not_character", "preserve_target",
+                                             "body_head_patch", "full_source_identity"]},
+                 "accept_warnings": {"type": "boolean", "default": False},
+                 "title": {"type": "string", "maxLength": 256},
+                 "version": {"type": "string", "maxLength": 64},
+                 "author": {"type": "string", "maxLength": 128},
+                 "description": {"type": "string", "maxLength": 1024},
+                 "create_no_encrypt_file": {"type": "boolean", "default": True},
+             }, ["source_path", "folder"]),
+             effect=OUTPUT, route="ui:ReplaceFromArchiveReviewDialog",
+             handler=_replace_from_archive_export, runs_on=ON_WORKER, output_folders=("folder",)),
     ]
 
 

@@ -141,6 +141,62 @@ def imported_material_status(pending):
     return copy.deepcopy(cached)
 
 
+def existing_material_status(pending) -> dict[str, object]:
+    """Existing Game Materials state and per-part donor bindings for a pending replacement."""
+
+    from cdmw.services.mesh_existing_materials import assess_existing_ref_dye_status
+    from cdmw.services.mesh_replacement_materials import target_sidecar
+
+    detected = getattr(pending, "detected_existing_materials", {}) or {}
+    selected = getattr(pending, "selected_existing_materials", {}) or {}
+    xml_cache = getattr(pending, "selected_existing_xml", {}) or {}
+    has_baked_preview = bool(getattr(pending, "has_baked_preview", False))
+    has_provenance = bool(getattr(pending, "has_provenance", False))
+    has_foreign_provenance = bool(getattr(pending, "has_foreign_provenance", False))
+    default_mode = str(getattr(pending, "default_material_mode", "original") or "original")
+    existing_parts = []
+    for index, _part in enumerate(getattr(pending.source.mesh, "submeshes", ()) or ()):
+        custom_ref = selected.get(index)
+        auto_ref = detected.get(index)
+        active_ref = custom_ref or auto_ref
+        xml_text = ""
+        if active_ref is not None:
+            xml_text = (
+                xml_cache.get(str(active_ref.sidecar_path).casefold())
+                or xml_cache.get(str(active_ref.source_mesh_path).casefold())
+                or ""
+            )
+        dye_status, dye_message = assess_existing_ref_dye_status(
+            pending.state.target_path, active_ref, xml_text=xml_text,
+        )
+        existing_parts.append({
+            "source_index": index,
+            "label": active_ref.display_label or active_ref.wrapper_name if active_ref is not None else "",
+            "wrapper_name": active_ref.wrapper_name if active_ref is not None else "",
+            "sidecar_path": active_ref.sidecar_path if active_ref is not None else "",
+            "source_mesh_path": active_ref.source_mesh_path if active_ref is not None else "",
+            "shader": active_ref.shader if active_ref is not None else "",
+            "custom_selected": custom_ref is not None,
+            "auto_detected": auto_ref is not None and custom_ref is None,
+            "dye_status": dye_status,
+            "dye_message": dye_message,
+        })
+    can_apply_existing = target_sidecar(pending) is not None
+    return {
+        "default_mode": default_mode,
+        "has_existing_provenance": has_provenance or bool(selected),
+        "has_foreign_provenance": has_foreign_provenance or bool(selected),
+        "has_baked_preview": has_baked_preview,
+        "baked_preview_warning": (
+            "Baked Blender preview textures cannot reproduce crimson layers or in-game dyeing. Choose Existing Game Materials to keep native shaders and dye masks."
+            if has_baked_preview
+            else ""
+        ),
+        "existing_parts": existing_parts,
+        "can_apply_existing": can_apply_existing,
+    }
+
+
 def _build_imported_material_status(pending):
     files = {str(path).casefold() for path, _digest in pending.material_source_files
              if Path(path).suffix.lower() in _IMAGE_SUFFIXES}
@@ -168,6 +224,8 @@ def _build_imported_material_status(pending):
         except ValueError:
             # An unreadable material file is reported by Apply; the mapping step stays usable.
             status["untextured_targets"] = []
+
+    status.update(existing_material_status(pending))
     return status
 
 
@@ -310,6 +368,54 @@ def run_replacement_command(authoring, command, args, stop_event):
         authoring.pending_replacement = pending
         authoring.replacement_weight_notes = ()
         return {"status": "choose_mapping"}
+    if command == "replacement_pick_existing_material":
+        pending = authoring.pending_replacement
+        if pending is None:
+            raise ValueError("Choose a replacement model first.")
+        if str(args.get("token", "")) != pending.token:
+            raise ValueError("This replacement mapping belongs to an older import. Review the current import before selecting a material.")
+        if args.get("cancelled"):
+            return {"status": "cancelled"}
+        from cdmw.domain.mesh.replacement import ExistingGameMaterialRef
+        raw_ref = args.get("_existing_material") or args.get("existing_material")
+        ref = raw_ref if isinstance(raw_ref, ExistingGameMaterialRef) else ExistingGameMaterialRef.from_dict(raw_ref)
+        xml_text = str(args.get("_existing_xml_text") or "")
+        source_indices = args.get("source_indices")
+        if source_indices is None and "source_index" in args and args.get("source_index") is not None:
+            source_indices = [int(args["source_index"])]
+        elif source_indices is None:
+            source_indices = list(range(len(getattr(pending.source.mesh, "submeshes", ()) or ())))
+        selected = dict(pending.selected_existing_materials)
+        xml_cache = dict(pending.selected_existing_xml)
+        for idx in source_indices:
+            idx_int = int(idx)
+            if 0 <= idx_int < len(pending.source.mesh.submeshes):
+                selected[idx_int] = ref
+        if xml_text:
+            xml_cache[str(ref.sidecar_path).casefold()] = xml_text
+            if ref.source_mesh_path:
+                xml_cache[str(ref.source_mesh_path).casefold()] = xml_text
+        authoring.pending_replacement = replace(
+            pending,
+            selected_existing_materials=selected,
+            selected_existing_xml=xml_cache,
+        )
+        _MATERIAL_STATUS_CACHE.pop((pending.token, getattr(pending.snapshot, "mesh_revision", None)), None)
+        return {"status": "selected_existing_material"}
+    if command == "replacement_clear_existing_material":
+        pending = authoring.pending_replacement
+        if pending is None:
+            raise ValueError("Choose a replacement model first.")
+        if str(args.get("token", "")) != pending.token:
+            raise ValueError("This replacement mapping belongs to an older import. Review the current import before resetting a material.")
+        selected = dict(pending.selected_existing_materials)
+        if "source_index" in args and args.get("source_index") is not None:
+            selected.pop(int(args["source_index"]), None)
+        else:
+            selected.clear()
+        authoring.pending_replacement = replace(pending, selected_existing_materials=selected)
+        _MATERIAL_STATUS_CACHE.pop((pending.token, getattr(pending.snapshot, "mesh_revision", None)), None)
+        return {"status": "cleared_existing_material"}
     if command == "replacement_apply":
         pending = authoring.pending_replacement
         if pending is None:
@@ -318,11 +424,78 @@ def run_replacement_command(authoring, command, args, stop_event):
             raise ValueError("This replacement mapping belongs to an older import. Review the current import before applying.")
         if pending.snapshot.mesh_revision != snapshot.mesh_revision:
             raise ValueError("The mesh changed after import preparation. Import again before applying.")
-        choice = str(args.get("materials", "original"))
+        choice = str(args.get("materials", "original") or "original")
+        if choice not in {"original", "imported", "existing"}:
+            raise ValueError("Choose original, existing, or imported materials.")
         targets = tuple(args.get("targets", ()))
+        raw_part_materials = args.get("part_materials")
+        part_choices_by_target: dict[str, str] = {}
+        existing_by_target: dict[str, object] = {}
+        if isinstance(raw_part_materials, list):
+            for idx, item_choice in enumerate(raw_part_materials):
+                if idx < len(targets) and str(item_choice or "") in {"original", "imported", "existing"}:
+                    part_choices_by_target[str(targets[idx])] = str(item_choice)
+        elif isinstance(raw_part_materials, dict):
+            for k, item_choice in raw_part_materials.items():
+                if str(k).isdigit():
+                    idx = int(k)
+                    if idx < len(targets) and str(item_choice or "") in {"original", "imported", "existing"}:
+                        part_choices_by_target[str(targets[idx])] = str(item_choice)
+                elif str(item_choice or "") in {"original", "imported", "existing"}:
+                    part_choices_by_target[str(k)] = str(item_choice)
+        for target_id in targets:
+            part_choices_by_target.setdefault(str(target_id), choice)
+        for idx, target_id in enumerate(targets):
+            if part_choices_by_target.get(str(target_id)) == "existing":
+                ref = (
+                    pending.selected_existing_materials.get(idx)
+                    or pending.detected_existing_materials.get(idx)
+                )
+                if ref is not None:
+                    existing_by_target[str(target_id)] = ref
+
         files = None
         weights = str(args.get("weights", "") or "") or None
-        if choice == "imported":
+        uses_existing = choice == "existing" or "existing" in part_choices_by_target.values()
+        uses_imported = choice == "imported" or "imported" in part_choices_by_target.values()
+        if uses_existing:
+            from cdmw.services.mesh_existing_materials import (
+                find_existing_material_slot_conflicts,
+                prepare_existing_and_mixed_materials,
+            )
+
+            conflicts = find_existing_material_slot_conflicts(
+                pending,
+                targets,
+                part_choices=part_choices_by_target,
+            )
+            if conflicts:
+                first = conflicts[0]
+                raise ValueError(
+                    f"{first['target_name']} has multiple imported parts with different Existing Game Materials ({', '.join(first['donors'])}). Map each donor material to a separate game part (each .pac part holds one shader), or select one shared material for both."
+                )
+
+            surface = None
+            if uses_imported:
+                surface = _surface_argument(args)
+                if surface is not None:
+                    imported_only = tuple(
+                        str(t) for t in targets if part_choices_by_target.get(str(t)) == "imported"
+                    )
+                    check_imported_surface_support(pending, imported_only)
+            files = prepare_existing_and_mixed_materials(
+                pending,
+                targets,
+                authoring.root,
+                stop_event,
+                part_choices=part_choices_by_target,
+                existing_materials=existing_by_target,
+                xml_cache=pending.selected_existing_xml,
+                archive_source=args.get("_archive_source"),
+                surface=surface,
+                skin_policy=weights,
+            )
+        elif uses_imported:
             from cdmw.services.mesh_replacement_materials import prepare_imported_materials
             surface = _surface_argument(args)
             if surface is not None:
@@ -330,11 +503,19 @@ def run_replacement_command(authoring, command, args, stop_event):
             files = prepare_imported_materials(pending, targets, authoring.root, stop_event, surface=surface,
                                                skin_policy=weights)
         skin_notes = []
-        mesh, state = compose_import(pending, targets, material_choice=choice, companion_files=files,
-                                     skin_policy=weights, skin_notes=skin_notes)
+        mesh, state = compose_import(
+            pending,
+            targets,
+            material_choice=choice,
+            companion_files=files,
+            skin_policy=weights,
+            skin_notes=skin_notes,
+            part_material_choices=part_choices_by_target if part_choices_by_target else None,
+            existing_materials=existing_by_target if existing_by_target else None,
+        )
         authoring._preflight_mesh_document_capacity(mesh)
         from cdmw.services.mesh_rust_replacement_materials import stage_replacement_materials
-        stage_replacement_materials(authoring, mesh, state, stop_event)
+        stage_replacement_materials(authoring, mesh, state, stop_event, archive_source=args.get("_archive_source"))
         hair_state, label = None, "Import replacement"
         if (authoring.pending_hair_import_token == pending.token and snapshot.hair_state is not None
                 and not snapshot.hair_state.payload.get("converted")):

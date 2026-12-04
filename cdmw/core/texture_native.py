@@ -870,6 +870,7 @@ def decode_dds_preview_with_directxtex(
                     timeout_warning_interval_seconds=30.0,
                     on_timeout_warning=emit_heartbeat,
                     stop_event=stop_event,
+                    recoverable_stall=True,
                 )
             except RunCancelled:
                 raise
@@ -1317,6 +1318,7 @@ def _encode_dds_requests_with_directxtex(
                 on_timeout_warning=emit_heartbeat,
                 stop_event=stop_event,
                 background=True,
+                recoverable_stall=True,
             )
         except RunCancelled:
             raise

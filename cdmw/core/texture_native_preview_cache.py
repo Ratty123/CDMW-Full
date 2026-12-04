@@ -121,6 +121,7 @@ def _ensure_preview_batch_leased(
                     timeout_warning_interval_seconds=30.0,
                     on_timeout_warning=emit_heartbeat,
                     stop_event=stop_event,
+                    recoverable_stall=True,
                 )
             except RunCancelled:
                 raise

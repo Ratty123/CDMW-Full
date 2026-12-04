@@ -25,14 +25,7 @@ PACKAGE_SCHEMA = "cdmw_blender_bridge_package_v1"
 
 
 def _pack_glb_chunks(document: Mapping[str, Any], binary: bytes) -> bytes:
-    raw = json.dumps(document, separators=(",", ":")).encode("utf-8")
-    raw += b" " * (-len(raw) % 4)
-    total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
-    out = bytearray(struct.pack("<III", glb_verify.GLB_MAGIC, 2, total))
-    out += struct.pack("<II", len(raw), glb_verify.CHUNK_JSON) + raw
-    if binary:
-        out += struct.pack("<II", len(binary), glb_verify.CHUNK_BIN) + binary
-    return bytes(out)
+    return glb_verify.pack_glb_chunks(document, binary)
 
 
 def rewrite_glb_json(data: bytes, edit) -> bytes:
@@ -118,6 +111,7 @@ def prepare_asset_glb(
 
     tagged = _pack_glb_chunks(document, binary)
     tables = glb_verify.part_tables_from_parsed(document, binary)
+    document_materials = document.get("materials") or []
     parts = []
     for index, mesh in enumerate(meshes):
         name = str(mesh["name"])
@@ -132,6 +126,20 @@ def prepare_asset_glb(
             skin = document["skins"][int(node["skin"])]
             palette = [str(nodes[j].get("name") or "") for j in skin.get("joints", [])]
         table = tables[name]
+        mat_prov_primary: dict[str, Any] | None = None
+        mat_prov_by_name: dict[str, dict[str, Any]] = {}
+        for prim in mesh.get("primitives") or ():
+            mat_idx = prim.get("material")
+            if isinstance(mat_idx, int) and 0 <= mat_idx < len(document_materials):
+                mat_doc = document_materials[mat_idx] or {}
+                prov = (mat_doc.get("extras") or {}).get("cdmw_game_material")
+                if isinstance(prov, Mapping):
+                    prov_copy = dict(prov)
+                    if mat_prov_primary is None:
+                        mat_prov_primary = prov_copy
+                    mat_name = str(mat_doc.get("name") or "").strip()
+                    if mat_name:
+                        mat_prov_by_name[mat_name] = prov_copy
         row = {
             "asset_id": asset_id, "part_index": index,
             "source_part_index": int(facts.get("source_part_index", index)),
@@ -147,6 +155,10 @@ def prepare_asset_glb(
             "piece": str(facts.get("piece") or asset_id),
             "piece_stem": str(facts.get("piece_stem") or stem),
         }
+        if mat_prov_primary is not None:
+            row["material_provenance"] = mat_prov_primary
+        if mat_prov_by_name:
+            row["material_provenance_by_name"] = mat_prov_by_name
         if facts.get("piece_display_name"):
             row["piece_display_name"] = str(facts["piece_display_name"])
         row["max_influences"] = int(facts.get("max_influences") or checks.max_influences_for(row))

@@ -10408,16 +10408,47 @@ class RustMeshAuthoringSession:
                 output_destination=str(args.get("destination", "") or ""),
             )
         elif command == "export_mesh":
+            from cdmw.services.mesh_export_materials import (
+                attach_session_game_material_provenance,
+                resolve_session_layered_materials,
+            )
             from cdmw.services.mesh_interchange_export import export_editable_mesh
-            _require_argument_keys(args, {"path", "format"}, command)
+            _require_argument_keys(args, frozenset({"path", "format", "_archive_source"}), command)
             format_name = str(args.get("format", "") or "").lower()
             path = Path(str(args.get("path", "") or "")).expanduser()
             if format_name not in {"glb", "fbx", "obj"} or path.suffix.lower() != f".{format_name}":
                 raise RustMeshValidationError("Choose a GLB, FBX or OBJ filename matching the export format.")
+            archive_source = args.get("_archive_source")
+            shadow_session = self.shadow_service._session(self.shadow_session_id)
+            authoritative = self.authoritative_service._session(self.authoritative_session_id)
+            working_path = str(getattr(getattr(authoritative, "base_mesh", None), "path", "") or "")
+
+            def _resolve_layered(snapshot_mesh) -> None:
+                resolve_session_layered_materials(
+                    snapshot_mesh,
+                    archive_source=archive_source,
+                    session=shadow_session,
+                    working_path=working_path,
+                    work_dir=self.root / "export_layered_work",
+                    tex_dir=self.root / "export_layered_textures",
+                    include_textures=True,
+                    stop_event=stop_event,
+                )
+
+            def _resolve_provenance(snapshot_mesh) -> None:
+                attach_session_game_material_provenance(
+                    snapshot_mesh,
+                    working_path=working_path,
+                    archive_source=archive_source,
+                    session=shadow_session,
+                )
+
             exported = export_editable_mesh(
                 self.shadow_service, self.shadow_session_id, path.parent,
                 name=path.stem, formats=(format_name,),
                 expected_mesh_revision=before_revision, stop_event=stop_event,
+                texture_fallback_resolver=_resolve_layered,
+                provenance_resolver=_resolve_provenance,
             )
             result = {key: exported[key] for key in ("mesh_path", "metadata_path", "report_path")}
         elif command == "export_free_edit":

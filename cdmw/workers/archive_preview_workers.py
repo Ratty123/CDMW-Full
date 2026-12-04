@@ -76,6 +76,7 @@ class _ArchivePreviewWorkerPayload:
 
 class ArchivePreviewWorker(ArchivePreviewNativeMixin, QObject):
     completed = Signal(int, object)
+    progress = Signal(int, object)
     error = Signal(int, str)
     finished = Signal()
 

@@ -1,7 +1,7 @@
 """The `.cdpatch` side of the unified project build, the Conflict Inspector and Patch Health.
 
-`docs/plans/active/unified-project-and-conflict-inspector.md` (`#6`) consumes recipes in
-three places, and this module is what it calls; `#6` itself is not built yet:
+`docs/archive/2026-12-04/plans/active/unified-project-and-conflict-inspector.md` (`#6`) consumes recipes in
+three places, and this module is what it calls:
 
 - **`patch_recipe` components.** A recipe file inside a `.cdmwproj` folder is recorded as
   a component document (`describe_component`) and read back with its path checked and its

@@ -1,6 +1,6 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (v3.0.0 — Crimson Desert Blender Studio).
+The Blender side of CDMW's Blender Bridge (v3.1.0 — Crimson Desert Blender Studio).
 Blender loads it as an extension (`cdmw_blender_bridge/blender_manifest.toml`: id
 `cdmw_blender_bridge`, name "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
@@ -21,7 +21,7 @@ weights (`rig_tools.py`), and build DMM mods or game files directly via CDMW's e
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.0.0)
+  blender_manifest.toml   extension manifest (version 3.1.0)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, 1-line header + 3 drawers, File Import/Export menus
@@ -78,7 +78,7 @@ part before `_`:
 catalog (all source strings, placeholders, no English fallback) without Blender. The mapping has not
 been tried in a running Blender, and `bpy.app.translations.locale` for Automatic is unconfirmed.
 
-Not yet wrapped in `tr()`: some check messages in `core/checks.py` (plain-English explanations exist for common codes) and raw internal enum keys. All 89 UI/panel strings wrapped in `tr()` are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`).
+All panel strings wrapped in `tr()`, category labels, `Auto (selection)`, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,
