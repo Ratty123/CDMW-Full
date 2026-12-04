@@ -146,6 +146,47 @@ class MeshRebuildResult:
     report: MeshRebuildReport
 
 
+MAX_SERIALIZED_CHANGED_BYTE_RANGES = 256
+
+
+def compact_rebuild_report_dict(
+    report: object,
+    *,
+    max_changed_byte_ranges: int = MAX_SERIALIZED_CHANGED_BYTE_RANGES,
+) -> object:
+    """Serialize a rebuild report without letting changed_byte_ranges bloat JSON past history limits."""
+    limit = max(0, int(max_changed_byte_ranges))
+    if isinstance(report, MeshRebuildReport):
+        total_ranges = len(report.changed_byte_ranges)
+        trimmed = (
+            dataclasses.replace(report, changed_byte_ranges=report.changed_byte_ranges[:limit])
+            if total_ranges > limit
+            else report
+        )
+        data = dataclasses.asdict(trimmed)
+        data["changed_range_count"] = total_ranges
+        if total_ranges > limit:
+            data["changed_byte_ranges_truncated"] = True
+        return data
+    if dataclasses.is_dataclass(report) and not isinstance(report, type):
+        data = dataclasses.asdict(report)
+    elif isinstance(report, Mapping):
+        data = dict(report)
+    else:
+        return report
+    ranges = data.get("changed_byte_ranges")
+    if isinstance(ranges, (list, tuple)):
+        total_ranges = len(ranges)
+        data.setdefault(
+            "changed_range_count",
+            int(getattr(report, "changed_range_count", total_ranges) or total_ranges),
+        )
+        if total_ranges > limit:
+            data["changed_byte_ranges"] = list(ranges[:limit])
+            data["changed_byte_ranges_truncated"] = True
+    return data
+
+
 def build_mesh(mesh: ParsedMesh, original_data: bytes) -> bytes:
     """Auto-detect format and rebuild binary from modified mesh."""
     return _build_mesh_bytes(mesh, original_data)

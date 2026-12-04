@@ -47,12 +47,12 @@ def _mesh_edit_result_with_metric(result: object, key: str, elapsed_ms: float) -
     metrics[str(key)] = max(0.0, float(elapsed_ms))
     return replace(result, metrics=metrics)
 def _rebuild_report_json_payload(report: object) -> dict[str, object]:
-    if is_dataclass(report):
-        payload = asdict(report)
-    elif isinstance(report, Mapping):
-        payload = dict(report)
+    from cdmw.modding.mesh_importer import compact_rebuild_report_dict
+
+    if is_dataclass(report) or isinstance(report, Mapping):
+        payload = compact_rebuild_report_dict(report)
     else:
-        payload = {
+        raw = {
             key: getattr(report, key)
             for key in (
                 "mesh_format",
@@ -75,10 +75,16 @@ def _rebuild_report_json_payload(report: object) -> dict[str, object]:
             )
             if hasattr(report, key)
         }
-    payload["changed_range_count"] = int(
-        getattr(report, "changed_range_count", len(tuple(payload.get("changed_byte_ranges", ()) or ()))) or 0
+        payload = compact_rebuild_report_dict(raw)
+    if isinstance(payload, Mapping):
+        payload_dict = dict(payload)
+    else:
+        payload_dict = {}
+    payload_dict.setdefault(
+        "changed_range_count",
+        int(getattr(report, "changed_range_count", len(tuple(payload_dict.get("changed_byte_ranges", ()) or ()))) or 0),
     )
-    return {str(key): _json_safe_report_value(value) for key, value in payload.items()}
+    return {str(key): _json_safe_report_value(value) for key, value in payload_dict.items()}
 def _validation_report_json_payload(report: object) -> dict[str, object]:
     if is_dataclass(report):
         payload = asdict(report)

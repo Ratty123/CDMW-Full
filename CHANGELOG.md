@@ -17,6 +17,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Changed
 
 - **Blender Bridge v3.1.0 kitbashing, provenance, and export polish**: Archive, Mesh Editor, and Blender Bridge pulls (even with Textures unchecked or loaded from local files) embed read-only game-material provenance preserved across Blender exports and joins. Added cross-link donor collection, Fix support for duplicated (`Shift+D`) and foreign-boned parts, automatic Replacement switching when deleting parts, visible export and Review warnings for painted-over baked previews, unambiguous 1:1 `.pac_xml` shader transplanting in Blender's **Build DMM Mod...**, clearer `Edit in CDMW` routing from Edit in Blender and worn-set sessions, and connected add-on version mismatch notices. Experimental; tested in Blender 5.1, not verified in game.
+- **Long-running native operations: progress heartbeats, stall reasons, and inline Retry**: Native helper operations longer than a few seconds stay alive using 45-second no-progress heartbeats (up to a 600-second safety cap) instead of failing on a flat wall-clock cutoff, showing the current stage, elapsed time, and detected cause (such as external or removable storage) inline with a **Cancel** button. If a helper genuinely stops making progress, it stops cleanly with an inline **Retry** button instead of popping the **Error Report** dialog.
 
 ### Fixed
 
@@ -27,6 +28,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Browse Archives: Edit Material Values menu action**: Restored **Edit Material Values...** in the Browse Archives context menu and command palette for `.pac_xml`, `.pam_xml`, `.pamlod_xml`, and `.pami` material sidecars.
 - **Mesh Editor: texture-only Build Mod after Finish Edit Mesh**: Fixed **Build Mod...** to build a texture-only mod when **Finish Edit Mesh** ran on an unchanged mesh with live texture or baked PBR edits, avoiding unnecessary re-export of an unmodified mesh.
 - **Textures > Recolor: loose `.dds`-only mod packages**: Fixed **Textures > Recolor** analysis and build staging to detect and recolor visible `.dds` textures in loose mod folders and ZIPs without `.pac_xml` sidecars (including numeric-prefixed layouts such as `0009/`), while keeping technical maps locked.
+- **Mesh Editor: Build Mod on large mesh replacements**: Fixed **Build Mod** failing with `Invalid or oversized mod history file` on large full-mesh replacements (such as multi-part creature meshes) when the recorded session metadata exceeded the 8 MiB history file limit, and included the offending history record name and size in oversized-file error messages.
 
 ## [0.12.0-alpha.8] - 2026-11-30
 

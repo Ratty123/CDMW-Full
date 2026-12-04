@@ -33,6 +33,7 @@ from cdmw.core.filesystem import describe_storage_location
 from cdmw.core.helper_progress import format_helper_stall_message
 from cdmw.modding.mesh_native_dispatch import last_native_mesh_core_job_stall
 from cdmw.models import ModPackageInfo, RunCancelled
+from cdmw.modding.mesh_importer import compact_rebuild_report_dict
 from cdmw.modding.mesh_parser import ParsedMesh, parse_mesh
 from cdmw.modding.mesh_exporter import export_obj
 from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
@@ -420,7 +421,7 @@ class MeshRebuildReportWorker(QObject):
             report = replace(report, output_path=str(target), export_snapshot=export_report)
             if not self.pac_only:
                 staged_report = staging_dir / f"{target.name}.export.json"
-                atomic_write_text(staged_report, json.dumps(asdict(report), indent=2) + "\n")
+                atomic_write_text(staged_report, json.dumps(compact_rebuild_report_dict(report), indent=2) + "\n")
             _raise_export_cancelled(self.stop_event)
             staged_files = tuple(path for path in staging_dir.rglob("*") if path.is_file())
             atomic_publish_files(
@@ -953,7 +954,7 @@ class MeshDirectOutputWorker(QObject):
                 payload = json.loads(metadata)
                 payload["assets"] = [
                     {"path": entry.path, "source_sha256": component.mesh_asset_source_hash,
-                     "rebuild_report": asdict(component_report) if is_dataclass(component_report) else component_report}
+                     "rebuild_report": compact_rebuild_report_dict(component_report, max_changed_byte_ranges=64)}
                     for (entry, component), component_report in zip(written, reports, strict=True)
                 ]
                 if omitted_paths:
@@ -1276,7 +1277,7 @@ class MeshDirectOutputWorker(QObject):
             "materials": "inherited_unchanged",
             "textures": "inherited_unchanged",
             "contents": ["rebuilt_mesh", "validation_metadata"],
-            "rebuild_report": asdict(report) if is_dataclass(report) else report,
+            "rebuild_report": compact_rebuild_report_dict(report),
         }
         state = getattr(snapshot, "replacement_state", None)
         if state is not None:

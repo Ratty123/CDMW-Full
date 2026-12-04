@@ -232,8 +232,16 @@ def file_mod_history(root: Path, records, *, stop_event=None) -> Path | None:
                 (staging / name).write_bytes(bytes(source))
                 continue
             source = Path(source)
-            if source.is_symlink() or not source.is_file() or source.stat().st_size > _record_limit(name):
-                raise ValueError(f"Invalid or oversized mod history file: {source}")
+            limit = _record_limit(name)
+            if source.is_symlink():
+                raise ValueError(f"Invalid or oversized mod history file ({name} is a symlink): {source}")
+            if not source.is_file():
+                raise ValueError(f"Invalid or oversized mod history file ({name} is missing): {source}")
+            size = source.stat().st_size
+            if size > limit:
+                raise ValueError(
+                    f"Invalid or oversized mod history file ({name}: {size:,} bytes exceeds {limit:,}-byte limit): {source}"
+                )
             with source.open("rb") as reader, (staging / name).open("wb") as writer:
                 while data := reader.read(1024 * 1024):
                     raise_if_cancelled(stop_event, "Mod history save cancelled.")

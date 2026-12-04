@@ -280,3 +280,98 @@ def test_histories_bound_with_the_old_descriptor_rules_are_still_found(tmp_path)
     legacy.mkdir(parents=True)
     (legacy / "new-item.json").write_text('{"item_key": 7}')
     assert mod_metadata_path(package, "new-item.json") == legacy / "new-item.json"
+
+
+def test_loose_mesh_output_caps_changed_byte_ranges_for_mod_history(tmp_path):
+    from types import SimpleNamespace
+
+    from cdmw.modding.mesh_importer import MAX_SERIALIZED_CHANGED_BYTE_RANGES, MeshRebuildReport, compact_rebuild_report_dict
+    from cdmw.models import ArchiveEntry
+    from cdmw.workers.mesh_editor_workers import MeshDirectOutputWorker
+
+    small_report = MeshRebuildReport(
+        mesh_format="pac",
+        source_asset_hash="a" * 64,
+        rebuilt_asset_hash="b" * 64,
+        source_size=1024,
+        rebuilt_size=1024,
+        parse_confidence="exact",
+        validation_status="passed",
+        byte_identical=False,
+        changed_byte_ranges=((0, 4), (16, 20)),
+    )
+    small_dict = compact_rebuild_report_dict(small_report)
+    assert tuple(small_dict["changed_byte_ranges"]) == ((0, 4), (16, 20))
+    assert small_dict["changed_range_count"] == 2
+    assert "changed_byte_ranges_truncated" not in small_dict
+
+    many_ranges = tuple((i * 12, i * 12 + 8) for i in range(300_000))
+    huge_report = replace(small_report, source_size=15_000_000, rebuilt_size=15_000_000, changed_byte_ranges=many_ranges)
+
+    archive_dir = tmp_path / "game" / "0009"
+    archive_dir.mkdir(parents=True)
+    pamt = archive_dir / "0.pamt"
+    paz = archive_dir / "0.paz"
+    pamt.write_bytes(b"index")
+    paz.write_bytes(b"payload")
+    entry = ArchiveEntry("character/model/dragon.pac", pamt, paz, 0, 7, 7, 0, 0)
+
+    class _FakeService:
+        def capture_export_snapshot(self, _sid, *, stop_event, expected_mesh_revision):
+            return SimpleNamespace(
+                hair_state=None,
+                texture_resources=(),
+                material_generation=0,
+                mesh_asset_source_hash="a" * 64,
+                mesh_revision=1,
+                native_edit_revision=1,
+            )
+
+        def rebuild_result_from_snapshot(self, _snapshot):
+            return SimpleNamespace(data=b"rebuilt mesh"), huge_report
+
+    output_root = tmp_path / "dragon-mod"
+    errors: list[str] = []
+    completed: list[object] = []
+    worker = MeshDirectOutputWorker(
+        1,
+        _FakeService(),
+        "sess",
+        entry,
+        kind="loose_mod",
+        output_path=output_root,
+        manager_profile="dmm",
+        expected_mesh_revision=1,
+    )
+    worker.completed.connect(lambda _req, res: completed.append(res))
+    worker.error.connect(lambda _req, msg: errors.append(msg))
+    worker.run()
+
+    assert not errors
+    assert len(completed) == 1
+    session_file = mod_metadata_path(output_root, "mesh-editor-session.json")
+    assert session_file.is_file()
+    assert session_file.stat().st_size < 100_000
+    payload = json.loads(session_file.read_text(encoding="utf-8"))
+    report_payload = payload["rebuild_report"]
+    assert len(report_payload["changed_byte_ranges"]) == MAX_SERIALIZED_CHANGED_BYTE_RANGES
+    assert report_payload["changed_range_count"] == 300_000
+    assert report_payload["changed_byte_ranges_truncated"] is True
+
+
+def test_file_mod_history_oversized_error_reports_name_and_bytes(tmp_path):
+    from cdmw.core.mod_export_history import file_mod_history
+
+    package = tmp_path / "mod"
+    (package / "0045").mkdir(parents=True)
+    (package / "0045/0.paz").write_bytes(b"payload")
+    oversized = tmp_path / "oversized-session.json"
+    oversized.write_bytes(b"x" * (8 * 1024 * 1024 + 5))
+
+    with pytest.raises(ValueError) as exc_info:
+        file_mod_history(package, {"mesh-editor-session.json": oversized})
+    message = str(exc_info.value)
+    assert "Invalid or oversized mod history file" in message
+    assert "mesh-editor-session.json" in message
+    assert f"{8 * 1024 * 1024 + 5:,} bytes" in message
+
