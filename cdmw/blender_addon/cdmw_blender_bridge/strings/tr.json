@@ -123,5 +123,14 @@
   "Waiting for CDMW engine...": "CDMW motoru bekleniyor...",
   "Walk Stride": "Yürüyüş Adımı",
   "Weapon Swing": "Silah Savurma",
-  "Weapons": "Silahlar"
+  "Weapons": "Silahlar",
+  "Animation Clip (.paa)": "Animasyon Klibi (.paa)",
+  "Custom Model (Create New Item)": "Ozel Model (Yeni Oge Olustur)",
+  "Exact Edit (keeps cloth & weights)": "Tam Duzenleme (kumas ve agirliklar korunur)",
+  "Full Replacement (topology changed)": "Tam Degistirme (topoloji degisti)",
+  "Import or select a mesh first": "Once bir ag ice aktarin veya secin",
+  "Mesh Edit / Replacement": "Ag Duzenleme / Degistirme",
+  "Needs Quick Fix before Export": "Disa aktarmadan once hizli duzeltme gerekli",
+  "No LOD": "LOD Yok",
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Pisirilmis onizleme dokusunun uzerine boyandi (yeniden ice aktarilirsa katmanli boya golgelendiricisini duzlestirir)."
 }

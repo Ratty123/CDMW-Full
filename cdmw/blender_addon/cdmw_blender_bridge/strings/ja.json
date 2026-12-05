@@ -123,5 +123,14 @@
   "Waiting for CDMW engine...": "CDMW エンジンを待機中...",
   "Walk Stride": "歩行",
   "Weapon Swing": "武器を振る",
-  "Weapons": "武器"
+  "Weapons": "武器",
+  "Animation Clip (.paa)": "アニメーションクリップ (.paa)",
+  "Custom Model (Create New Item)": "カスタムモデル (新規アイテム作成)",
+  "Exact Edit (keeps cloth & weights)": "精密編集 (クロスとウェイトを保持)",
+  "Full Replacement (topology changed)": "完全置換 (トポロジ変更)",
+  "Import or select a mesh first": "先にメッシュをインポートまたは選択してください",
+  "Mesh Edit / Replacement": "メッシュ編集 / 置換",
+  "Needs Quick Fix before Export": "エクスポート前にクイック修正が必要です",
+  "No LOD": "LODなし",
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "ベイク済みプレビューテクスチャが上書きペイントされました (再インポートすると多層染色シェーダーが平坦化されます)。"
 }

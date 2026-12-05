@@ -431,3 +431,108 @@ Path({json.dumps(str(report_json))}).write_text(json.dumps({{"ok": True, "route"
     assert rep["ok"] is True
     assert rep["route"] == "replacement"
     assert rep["is_kitbash"] is True
+
+
+def test_blender51_v31_audit_regressions(tmp_path: Path) -> None:
+    """Verify v3.1.0 audit fixes in real Blender 5.1: provenance isolation, donor preservation, ORM paint warning, and worn-set rules."""
+
+    blender_exe = blender_executable()
+    report_json = tmp_path / "audit_report.json"
+    driver = tmp_path / "audit_driver.py"
+    driver.write_text(
+        f"""
+import hashlib, json, sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, {json.dumps(str(ADDON_PARENT))})
+import bpy
+from mathutils import Vector
+from cdmw_blender_bridge import autofix, blender_io, session as bridge_session, textures
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+def _mk_mesh(name, mat):
+    mesh = bpy.data.meshes.new(name + "_m")
+    mesh.from_pydata([(0,0,0), (1,0,0), (0,1,0)], [], [(0,1,2)])
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    return obj
+
+# 1) _inject_exported_material_provenance must NOT match untagged ArmorMat.001 to ArmorMat.
+mat_tagged = bpy.data.materials.new("ArmorMat")
+mat_tagged["cdmw_game_material_json"] = json.dumps({{"version": 1, "source_mesh_path": "character/model/a.pac", "wrapper_name": "WrapA", "baked_preview": True, "baked_preview_roles": ["albedo", "roughness_metallic"]}})
+mat_custom = bpy.data.materials.new("ArmorMat.001")
+obj_t = _mk_mesh("ObjTagged", mat_tagged)
+obj_c = _mk_mesh("ObjCustom", mat_custom)
+# Wire ORM baked image onto mat_tagged and custom albedo image onto mat_custom.
+mat_tagged.use_nodes = True
+tree = mat_tagged.node_tree
+bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+img_alb = bpy.data.images.new("alb.png", width=4, height=4, alpha=True)
+img_orm = bpy.data.images.new("orm.png", width=4, height=4, alpha=True)
+t_alb = tree.nodes.new("ShaderNodeTexImage"); t_alb.image = img_alb
+t_orm = tree.nodes.new("ShaderNodeTexImage"); t_orm.image = img_orm
+tree.links.new(t_alb.outputs["Color"], bsdf.inputs["Base Color"])
+tree.links.new(t_orm.outputs["Color"], bsdf.inputs["Roughness"])
+
+# Export both and check ArmorMat.001 has NO cdmw_game_material extras.
+glb_out = tmp_path_glb = Path({json.dumps(str(tmp_path / "prov_iso.glb"))})
+blender_io.export_objects([obj_t, obj_c], glb_out)
+from cdmw_blender_bridge.core import glb_verify
+doc, _bin = glb_verify.parse_glb(glb_out.read_bytes())
+mats_doc = {{m["name"]: m for m in doc.get("materials", [])}}
+assert "cdmw_game_material" in (mats_doc["ArmorMat"].get("extras") or {{}})
+assert "cdmw_game_material" not in (mats_doc["ArmorMat.001"].get("extras") or {{}})
+
+# 2) textures.mark_sources & modified_baked_preview_warnings detect painted baked ORM texture.
+textures.mark_sources([obj_t])
+assert img_orm.get("cdmw_baked_preview") is True
+px = list(img_orm.pixels)
+px[0] = 0.2 if abs(px[0] - 0.2) > 0.05 else 0.9
+img_orm.pixels[:] = px
+b_warns, b_keys = textures.modified_baked_preview_warnings([obj_t])
+assert len(b_warns) == 1 and b_keys[0][2] == "roughness_metallic"
+
+# 3) detach_duplicate_tags preserves healthy cross-link donor tags while stripping duplicates.
+obj_t["cdmw_link_id"] = "edit_lnk"; obj_t["cdmw_asset_id"] = "target"; obj_t["cdmw_part_index"] = 0; obj_t["cdmw_node_name"] = "ObjTagged"
+obj_dup = _mk_mesh("ObjTagged.001", mat_custom)
+obj_dup["cdmw_link_id"] = "edit_lnk"; obj_dup["cdmw_asset_id"] = "target"; obj_dup["cdmw_part_index"] = 0; obj_dup["cdmw_node_name"] = "ObjTagged"
+obj_donor = _mk_mesh("DonorCross", mat_tagged)
+obj_donor["cdmw_link_id"] = "hub_lnk"; obj_donor["cdmw_asset_id"] = "donor_x"; obj_donor["cdmw_part_index"] = 0; obj_donor["cdmw_node_name"] = "DonorCross"
+det = autofix.detach_duplicate_tags(
+    [obj_t, obj_dup, obj_donor],
+    {{"_target_link_id": "edit_lnk", "parts": [{{"asset_id": "target", "part_index": 0}}]}},
+)
+assert "ObjTagged.001" in det
+assert "cdmw_asset_id" in obj_donor and obj_donor["cdmw_asset_id"] == "donor_x"
+
+# 4) BridgeSession._kitbash_info ignores worn-set sibling pieces & local .pac filename match,
+#    and dirty_assets() catches whole-piece deletion.
+p0 = _mk_mesh("Worn0", mat_custom); p0["cdmw_asset_id"] = "piece0"; p0["cdmw_source_path"] = "character/model/piece0.pac"
+p1 = _mk_mesh("Worn1", mat_custom)
+mat_w1 = bpy.data.materials.new("Worn1Mat")
+mat_w1["cdmw_game_material_json"] = json.dumps({{"version": 1, "source_mesh_path": "character/model/piece1.pac", "wrapper_name": "W1"}})
+p1.data.materials[0] = mat_w1
+p1["cdmw_asset_id"] = "piece1"; p1["cdmw_source_path"] = "character/model/piece1.pac"
+sess = bridge_session.BridgeSession.__new__(bridge_session.BridgeSession)
+sess.link_id = "worn_lnk"; sess.link_kind = "edit"; sess.pulled_assets = {{}}
+sess._associated_extras = lambda _parts: []
+extras, donors = sess._kitbash_info([p0, p1], "character/model/piece0.pac")
+assert donors == [], f"Unexpected false worn-set donors: {{donors}}"
+
+# Whole-piece deletion check in dirty_assets:
+sess.baseline = {{"piece0": "aaa", "piece1": "bbb"}}
+sess._fingerprints = lambda: {{"piece0": "aaa"}}
+assert sess.dirty_assets() == ["piece1"]
+
+Path({json.dumps(str(report_json))}).write_text(json.dumps({{"ok": True}}), encoding="utf-8")
+""",
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        [blender_exe, "--background", "--factory-startup", "--python-exit-code", "31", "--python", str(driver)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=False,
+    )
+    assert run.returncode == 0 and report_json.is_file(), (run.stdout + run.stderr)[-3000:]
+

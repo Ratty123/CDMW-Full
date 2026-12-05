@@ -57,7 +57,10 @@ class BlenderDirectExporter:
             shutil.copyfile(glb_path, staged_glb)
             if sidecar_path is not None and Path(sidecar_path).is_file():
                 shutil.copyfile(sidecar_path, work / f"{staged_glb.name}.meta.json")
-                edited_mesh = import_glb_with_sidecar(staged_glb)
+                try:
+                    edited_mesh = import_glb_with_sidecar(staged_glb)
+                except ValueError:
+                    edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
             else:
                 edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
 
@@ -141,7 +144,10 @@ class BlenderDirectExporter:
             shutil.copyfile(glb_path, staged_glb)
             if sidecar_path is not None and Path(sidecar_path).is_file():
                 shutil.copyfile(sidecar_path, work / f"{staged_glb.name}.meta.json")
-                edited_mesh = import_glb_with_sidecar(staged_glb)
+                try:
+                    edited_mesh = import_glb_with_sidecar(staged_glb)
+                except ValueError:
+                    edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
             else:
                 edited_mesh = import_gltf(staged_glb, preserve_authoring=True).mesh
         try:
@@ -162,27 +168,40 @@ class BlenderDirectExporter:
                     break
             return {}, has_foreign
 
-        transplants: dict[str, tuple[str, str]] = {}
+        transplants_by_key: dict[str, tuple[str, tuple[str, str]]] = {}
+        untouched_keys: set[str] = set()
         for orig_sub, ed_sub in zip(original_mesh.submeshes, edited_mesh.submeshes):
+            target_wrapper = str(getattr(orig_sub, "name", "") or getattr(orig_sub, "material", "") or "").strip()
+            target_key = target_wrapper.casefold()
             inter = getattr(ed_sub, "interchange_material", None)
             extras = inter.get("extras") if isinstance(inter, Mapping) else None
             prov = extras.get("cdmw_game_material") if isinstance(extras, Mapping) else None
             if not isinstance(prov, Mapping):
+                if target_key:
+                    untouched_keys.add(target_key)
                 continue
             donor_mesh = str(prov.get("source_mesh_path") or "").replace("\\", "/").strip("/")
             donor_sidecar = str(prov.get("sidecar_path") or "").replace("\\", "/").strip("/")
             donor_wrapper = str(prov.get("wrapper_name") or "").strip()
             if not donor_mesh or donor_mesh.casefold() == norm_target or not donor_wrapper:
+                if target_key:
+                    untouched_keys.add(target_key)
                 continue
-            target_wrapper = str(getattr(orig_sub, "material", "") or getattr(orig_sub, "name", "") or "").strip()
-            if not target_wrapper:
+            if not target_key:
                 continue
-            key = (donor_sidecar or donor_mesh, donor_wrapper)
-            prev = transplants.get(target_wrapper)
-            if prev is not None and (prev[0].casefold(), prev[1].casefold()) != (key[0].casefold(), key[1].casefold()):
+            if target_key in untouched_keys:
                 return {}, True
-            transplants[target_wrapper] = key
-        return transplants, False
+            key = (donor_sidecar or donor_mesh, donor_wrapper)
+            prev_entry = transplants_by_key.get(target_key)
+            if prev_entry is not None:
+                prev = prev_entry[1]
+                if (prev[0].casefold(), prev[1].casefold()) != (key[0].casefold(), key[1].casefold()):
+                    return {}, True
+                continue
+            transplants_by_key[target_key] = (target_wrapper, key)
+        if untouched_keys & transplants_by_key.keys():
+            return {}, True
+        return {wrap: key for wrap, key in transplants_by_key.values()}, False
 
     def export_animation_bytes(
         self,

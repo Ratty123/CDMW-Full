@@ -14,7 +14,7 @@ Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives
 `Crimson Desert Game File...`) to browse categories (`All`, `Outfits`, `Weapons`,
 `Hair`, `Characters`, `Animations`, `Props`, `NPCs`), inspect live CDMW-rendered previews, hide `_lod` clutter, bookmark
 Favorites/Recents, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files with selective toggles (`Textures`, `Skeleton & Weights`, `Test Poses`, `Rig Display` defaulting to `Stick`, `Material Preview`), auto-bind/transfer/limit/mirror
-weights (`rig_tools.py`), and build DMM mods or game files directly via CDMW's exporter.
+weights (`rig_tools.py`), kitbash parts across pulls with preserved `cdmw_game_material` provenance and automatic Replacement switching, and build DMM mods (with unambiguous 1:1 `.pac_xml` shader transplanting) or game files directly via CDMW's exporter, or finish in Mesh Editor via **Edit in CDMW**.
 
 ## Layout
 
@@ -78,7 +78,7 @@ part before `_`:
 catalog (all source strings, placeholders, no English fallback) without Blender. The mapping has not
 been tried in a running Blender, and `bpy.app.translations.locale` for Automatic is unconfirmed.
 
-All panel strings wrapped in `tr()`, category labels, `Auto (selection)`, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
+All panel strings wrapped in `tr()`, mode labels, category labels, `Auto (selection)`, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,

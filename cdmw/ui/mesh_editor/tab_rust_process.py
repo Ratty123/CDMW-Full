@@ -1673,7 +1673,7 @@ class MeshEditorRustProcessMixin:
             args = dict(event.get("arguments") or {})
             args["_archive_source"] = archive_source_for(self)
             event = {**event, "arguments": args}
-        if event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
+        if not preparation_error and event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event
             self._archive_refit_picker_active = True
             try:

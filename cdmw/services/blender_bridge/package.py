@@ -155,6 +155,8 @@ def prepare_asset_glb(
             "piece": str(facts.get("piece") or asset_id),
             "piece_stem": str(facts.get("piece_stem") or stem),
         }
+        if facts.get("piece_source_path"):
+            row["piece_source_path"] = str(facts["piece_source_path"])
         if mat_prov_primary is not None:
             row["material_provenance"] = mat_prov_primary
         if mat_prov_by_name:

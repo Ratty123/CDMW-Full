@@ -189,6 +189,16 @@ def _apply_export_texture_bindings(
                 info = dict(slots.get(key, {}), path=relative_path)
                 info.pop("missing", None)
                 slots[key] = info
+                extras = submesh.interchange_material.get("extras")
+                prov = extras.get("cdmw_game_material") if isinstance(extras, dict) else None
+                if isinstance(prov, dict):
+                    role_name = {"base": "albedo", "material": "roughness_metallic", "normal": "normal"}.get(semantic)
+                    if semantic == "base":
+                        prov["baked_preview"] = False
+                    if role_name and isinstance(prov.get("baked_preview_roles"), list):
+                        prov["baked_preview_roles"] = [r for r in prov["baked_preview_roles"] if r != role_name]
+                        if not prov["baked_preview_roles"]:
+                            prov.pop("baked_preview_roles", None)
             if semantic == "base":
                 submesh.texture = relative_path
             bindings.append(
@@ -402,10 +412,10 @@ def export_editable_mesh(
         include_rig=bool(include_rig),
         submesh_indices=submesh_indices,
     )
-    if provenance_resolver is not None:
-        provenance_resolver(snapshot.mesh)
     if include_textures and texture_fallback_resolver is not None:
         texture_fallback_resolver(snapshot.mesh)
+    if provenance_resolver is not None:
+        provenance_resolver(snapshot.mesh)
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{output_dir.name}.export-", dir=output_dir.parent) as temporary:
         staging_dir = Path(temporary)

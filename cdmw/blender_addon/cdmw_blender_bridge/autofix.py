@@ -144,7 +144,7 @@ def _package_palette(obj, package: Mapping[str, Any]) -> list[str]:
     palette = [str(b) for b in (row.get("palette") or ()) if str(b)]
     if palette:
         return palette
-    return list(
+    from_parts = list(
         dict.fromkeys(
             str(b)
             for part_row in package.get("parts", ())
@@ -152,22 +152,48 @@ def _package_palette(obj, package: Mapping[str, Any]) -> list[str]:
             if str(b)
         )
     )
+    if from_parts:
+        return from_parts
+    return [str(b) for b in (package.get("rig_bones") or ()) if str(b)]
 
 
 def remap_unknown_bones(obj, package, *, sibling_objects: Iterable = ()) -> int:
     palette = _package_palette(obj, package)
-    armature = obj.find_armature() if hasattr(obj, "find_armature") else None
-    if armature is None:
-        armature = next(
-            (s.find_armature() for s in sibling_objects if hasattr(s, "find_armature") and s.find_armature() is not None),
-            None,
-        )
     if not palette:
         return 0
-    parents = {bone.name: (bone.parent.name if bone.parent else None) for bone in armature.data.bones} if armature else {}
-    groups = _deform_groups(obj)
+    sibling_arm = next(
+        (
+            s.find_armature()
+            for s in sibling_objects
+            if s is not obj and hasattr(s, "find_armature") and s.find_armature() is not None
+        ),
+        None,
+    )
+    own_arm = obj.find_armature() if hasattr(obj, "find_armature") else None
+    armature = sibling_arm or own_arm
     palette_set = set(palette)
     changed = 0
+    if sibling_arm is not None and own_arm is not sibling_arm and hasattr(obj, "modifiers"):
+        sib_bones = {b.name for b in getattr(getattr(sibling_arm, "data", None), "bones", ()) or ()}
+        if not sib_bones or any(name in sib_bones for name in palette_set):
+            arm_mod = next((m for m in obj.modifiers if getattr(m, "type", "") == "ARMATURE"), None)
+            if arm_mod is None:
+                arm_mod = obj.modifiers.new(name="Armature", type="ARMATURE")
+            if getattr(arm_mod, "object", None) is not sibling_arm:
+                arm_mod.object = sibling_arm
+                changed += 1
+            if getattr(obj, "parent", None) is not None and getattr(obj.parent, "type", "") == "ARMATURE" and obj.parent is not sibling_arm:
+                try:
+                    world_mtx = obj.matrix_world.copy()
+                    obj.parent = sibling_arm
+                    if hasattr(obj, "matrix_parent_inverse"):
+                        obj.matrix_parent_inverse = sibling_arm.matrix_world.inverted()
+                    obj.matrix_world = world_mtx
+                except Exception:  # noqa: BLE001
+                    obj.parent = sibling_arm
+                changed += 1
+    parents = {bone.name: (bone.parent.name if bone.parent else None) for bone in armature.data.bones} if armature else {}
+    groups = _deform_groups(obj)
     for vertex in obj.data.vertices:
         rows = _vertex_weights(obj, vertex, groups)
         if not rows or all(name in palette_set for name, _w in rows):
@@ -229,6 +255,12 @@ def delete_loose_vertices(obj, package) -> int:
     return count
 
 
+def _ensure_single_user_mesh(obj) -> None:
+    mesh = getattr(obj, "data", None)
+    if mesh is not None and getattr(mesh, "users", 1) > 1 and callable(getattr(mesh, "copy", None)):
+        obj.data = mesh.copy()
+
+
 def apply_transforms(obj, package) -> int:
     """Bake unapplied transforms into the mesh; keep any sent `cdmw_matrix` baseline."""
 
@@ -238,7 +270,10 @@ def apply_transforms(obj, package) -> int:
         delta = sent.inverted() @ obj.matrix_world
         if all(abs(delta[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
             return 0
+        _ensure_single_user_mesh(obj)
         obj.data.transform(delta)
+        if delta.determinant() < 0.0 and callable(getattr(obj.data, "flip_normals", None)):
+            obj.data.flip_normals()
         obj.matrix_world = sent
         obj.data.update()
         return 1
@@ -247,8 +282,15 @@ def apply_transforms(obj, package) -> int:
         return 0
     if all(abs(local_mtx[r][c] - (1.0 if r == c else 0.0)) <= 1e-6 for r in range(4) for c in range(4)):
         return 0
+    _ensure_single_user_mesh(obj)
     obj.data.transform(local_mtx.copy())
-    obj.matrix_local = Matrix.Identity(4)
+    if local_mtx.determinant() < 0.0 and callable(getattr(obj.data, "flip_normals", None)):
+        obj.data.flip_normals()
+    if getattr(obj, "parent", None) is not None and hasattr(obj, "matrix_parent_inverse"):
+        obj.matrix_parent_inverse = Matrix.Identity(4)
+        obj.matrix_basis = Matrix.Identity(4)
+    else:
+        obj.matrix_local = Matrix.Identity(4)
     obj.data.update()
     return 1
 
@@ -276,6 +318,8 @@ def apply_deforming_modifiers(obj, package) -> int:
     from .blender_io import _rest_pose
 
     names = [m.name for m in obj.modifiers if m.type in checks.DEFORM_MODIFIERS and (m.show_viewport or m.show_render)]
+    if names:
+        _ensure_single_user_mesh(obj)
     with _rest_pose([obj]), bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
         for name in names:
             bpy.ops.object.modifier_apply(modifier=name)
@@ -305,6 +349,8 @@ def detach_duplicate_tags(objects: Iterable, package: Mapping[str, Any]) -> dict
         (str(row.get("asset_id") or ""), int(row.get("part_index", -1)))
         for row in package.get("parts", ())
     }
+    known_assets = {aid for aid, _pidx in known_keys if aid}
+    target_link_id = str(package.get("_target_link_id") or "")
     groups: dict[tuple[str, str, int], list[Any]] = {}
     for obj in objects:
         if "cdmw_part_index" not in obj.keys():
@@ -317,8 +363,9 @@ def detach_duplicate_tags(objects: Iterable, package: Mapping[str, Any]) -> dict
         groups.setdefault(key, []).append(obj)
 
     changed: dict[str, int] = {}
-    for (_lid, aid, pidx), group in groups.items():
-        if known_keys and (aid, pidx) not in known_keys:
+    for (lid, aid, pidx), group in groups.items():
+        same_target_asset = bool(known_keys) and aid in known_assets and (not target_link_id or lid == target_link_id)
+        if same_target_asset and (aid, pidx) not in known_keys:
             to_strip = list(group)
         elif len(group) > 1:
             keeper = next(

@@ -1418,9 +1418,14 @@ def _find_sidecar_material_wrapper(sidecar_text: str, target_name: str) -> Optio
         flags=re.IGNORECASE | re.DOTALL,
     )
     for match in wrapper_pattern.finditer(sidecar_text):
+        head = match.group(0).partition(">")[0]
         name_match = re.search(
-            r'(?:_subMeshName|subMeshName|SubMeshName|_submesh|submesh|MaterialName|materialName|Name|name)="([^"]+)"',
-            match.group(0),
+            r'\b(?:_subMeshName|subMeshName|SubMeshName|_submesh|submesh|MaterialName|materialName)="([^"]+)"',
+            head,
+            flags=re.IGNORECASE,
+        ) or re.search(
+            r'\b(?:Name|name)="([^"]+)"',
+            head,
             flags=re.IGNORECASE,
         )
         if name_match and _normalize_sidecar_material_name(name_match.group(1)) == normalized_target:
@@ -1443,9 +1448,14 @@ def _find_sidecar_material_wrapper_exact(sidecar_text: str, target_name: str) ->
         flags=re.IGNORECASE | re.DOTALL,
     )
     for match in wrapper_pattern.finditer(sidecar_text):
+        head = match.group(0).partition(">")[0]
         name_match = re.search(
-            r'(?:_subMeshName|subMeshName|SubMeshName|_submesh|submesh|MaterialName|materialName|Name|name)="([^"]+)"',
-            match.group(0),
+            r'\b(?:_subMeshName|subMeshName|SubMeshName|_submesh|submesh|MaterialName|materialName)="([^"]+)"',
+            head,
+            flags=re.IGNORECASE,
+        ) or re.search(
+            r'\b(?:Name|name)="([^"]+)"',
+            head,
             flags=re.IGNORECASE,
         )
         if name_match and _normalize_sidecar_material_name(name_match.group(1)) == normalized_target:

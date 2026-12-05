@@ -153,7 +153,17 @@ def search_archive_material_sources(
 
     bodies = _open_archive_bodies(archive_source)
     index = bodies.index()
-    entries = tuple(getattr(index, "entries", ()) or ())
+    entries = ()
+    matching_fn = getattr(index, "matching", None)
+    if callable(matching_fn):
+        try:
+            entries = tuple(matching_fn((".pac_xml", ".pami")) or ())
+        except TypeError:
+            entries = ()
+    if not entries and isinstance(getattr(index, "by_path", None), Mapping):
+        entries = tuple(index.by_path.values())
+    if not entries:
+        entries = tuple(getattr(index, "entries", ()) or ())
     tokens = [tok for tok in str(query or "").casefold().split() if tok]
 
     resolver = None
@@ -224,8 +234,21 @@ def read_archive_sidecar_text(archive_source, sidecar_or_mesh_path: str) -> tupl
             found_xml = _norm_path(getattr(xml_entry, "path", "") or cand) if xml_entry is not None else ""
         xml_path = found_xml or _sidecar_path_for_mesh(raw)
     if xml_entry is None:
-        raise ValueError(f"Could not locate sidecar .pac_xml for {sidecar_or_mesh_path}.")
-    data = bodies.read(xml_entry)
+        local_candidate = Path(str(sidecar_or_mesh_path or "").strip())
+        if not local_candidate.is_file() and raw and Path(raw).is_file():
+            local_candidate = Path(raw)
+        if local_candidate.suffix.lower() not in {".pac_xml", ".pami"} and local_candidate.is_file():
+            stem_xml = local_candidate.with_suffix(".pac_xml")
+            stem_pami = local_candidate.with_suffix(".pami")
+            local_candidate = stem_xml if stem_xml.is_file() else (stem_pami if stem_pami.is_file() else local_candidate)
+        if local_candidate.is_file() and local_candidate.suffix.lower() in {".pac_xml", ".pami"}:
+            xml_path = _norm_path(local_candidate)
+            mesh_path = _mesh_path_for_sidecar(xml_path)
+            data = local_candidate.read_bytes()
+        else:
+            raise ValueError(f"Could not locate sidecar .pac_xml for {sidecar_or_mesh_path}.")
+    else:
+        data = bodies.read(xml_entry)
     xml_text, _fmt = decode_pac_xml_payload(data)
     return mesh_path, xml_path, xml_text
 
@@ -298,7 +321,7 @@ def prepare_existing_and_mixed_materials(
     # Restore target-original wrappers first if requested on some replaced targets.
     original_targets = tuple(t for t in targets_tuple if resolved_choices.get(t) == "original")
     if original_targets:
-        restored = restore_original_materials(pending, targets_tuple)
+        restored = restore_original_materials(pending, original_targets)
         files_map = {_norm_key(f.path): f for f in restored}
 
     existing_targets = tuple(t for t in targets_tuple if resolved_choices.get(t) == "existing")
@@ -370,11 +393,20 @@ def prepare_existing_and_mixed_materials(
             sub_mesh.submeshes = [pending.source.mesh.submeshes[i] for i in imported_indices]
             filtered_source = copy.copy(pending.source)
             filtered_source.mesh = sub_mesh
-            filtered_pending = replace(
-                pending,
-                source=filtered_source,
-                state=replace(pending.state, companion_files=tuple(files_map.values())),
-            )
+            filtered_raw = getattr(pending, "raw_mesh", None)
+            replace_kwargs: dict[str, Any] = {
+                "source": filtered_source,
+                "state": replace(pending.state, companion_files=tuple(files_map.values())),
+            }
+            if (
+                filtered_raw is not None
+                and hasattr(filtered_raw, "submeshes")
+                and len(filtered_raw.submeshes) > max(imported_indices)
+            ):
+                raw_subset = copy.copy(filtered_raw)
+                raw_subset.submeshes = [filtered_raw.submeshes[i] for i in imported_indices]
+                replace_kwargs["raw_mesh"] = raw_subset
+            filtered_pending = replace(pending, **replace_kwargs)
         else:
             filtered_pending = replace(
                 pending,

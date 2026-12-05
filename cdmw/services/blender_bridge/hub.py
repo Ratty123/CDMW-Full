@@ -7,6 +7,7 @@ new models back to CDMW. No Mesh Editor session needs to be open upfront.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from pathlib import Path
@@ -268,6 +269,21 @@ class BlenderBridgeHub:
             if kind == "hello":
                 with self._lock:
                     self._send_hub_status()
+                    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+                    remote_ver = str(event.get("addon_version", "") or getattr(self.link.status, "remote_addon_version", "") or "").strip()
+                    bundled_ver = str(protocol.ADDON_VERSION)
+                    r_parts = tuple(int(p) for p in re.findall(r"\d+", remote_ver)) if remote_ver else ()
+                    b_parts = tuple(int(p) for p in re.findall(r"\d+", bundled_ver))
+                    if not r_parts or r_parts < b_parts:
+                        ver_warning = (
+                            f"Connected Blender Hub add-on is outdated (v{remote_ver or '3.0.0'} vs v{bundled_ver}). "
+                            "Click Install / Update Bridge in Blender and restart Blender."
+                        )
+                        self.version_note = ver_warning
+                        out.append({"kind": "addon_version_mismatch", "remote_version": remote_ver, "bundled_version": bundled_ver, "text": ver_warning})
+                    else:
+                        self.version_note = ""
                 out.append(event)
             elif kind == "rig_pull_request":
                 out.append(self._answer_rig_pull(event["seq"], event["body"]))
@@ -1013,7 +1029,9 @@ class BlenderBridgeHub:
                                     try:
                                         t_bytes = catalog.bodies.read(target_xml_entry)
                                         t_xml, t_fmt = decode_pac_xml_payload(t_bytes)
-                                        updated_xml = transplant_pac_xml_materials(t_xml, resolved_transplants)
+                                        updated_xml = transplant_pac_xml_materials(
+                                            t_xml, resolved_transplants, allow_append=False
+                                        )
                                         encoded_xml = encode_pac_xml_text(updated_xml, t_fmt)
                                         dmm_entries.append((target_xml_entry, str(target_xml_entry.path), encoded_xml))
                                         warnings = [
@@ -1029,8 +1047,8 @@ class BlenderBridgeHub:
                                         warnings.append(
                                             "Transplanted donor .pac_xml shader(s) into the DMM mod (untested in game)."
                                         )
-                                    except Exception:  # noqa: BLE001
-                                        pass
+                                    except Exception as exc:  # noqa: BLE001
+                                        warnings.append(f"Skipped donor .pac_xml transplant: {exc}")
                 mod_dir, dmm_warns = exporter.build_dmm_mod(
                     entries_payloads=dmm_entries,
                     output_root=Path(out_root),
@@ -1134,6 +1152,7 @@ class BlenderBridgeHub:
                     fallback_stem = Path(src_hint).stem or fallback_aid or "mesh"
                     validation_pkg = {
                         "generation": fallback_gen,
+                        "source_path": src_hint,
                         "assets": [{"asset_id": aid, "stem": fallback_stem} for aid in distinct_aids],
                         "parts": [],
                     }

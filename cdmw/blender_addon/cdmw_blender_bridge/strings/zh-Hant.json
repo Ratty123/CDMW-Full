@@ -123,5 +123,14 @@
   "Waiting for CDMW engine...": "等待 CDMW 引擎...",
   "Walk Stride": "邁步行走",
   "Weapon Swing": "揮動武器",
-  "Weapons": "武器"
+  "Weapons": "武器",
+  "Animation Clip (.paa)": "動畫片段 (.paa)",
+  "Custom Model (Create New Item)": "自訂模型 (建立新物品)",
+  "Exact Edit (keeps cloth & weights)": "精確編輯 (保留布料與權重)",
+  "Full Replacement (topology changed)": "完整替換 (拓樸已變更)",
+  "Import or select a mesh first": "請先匯入或選擇網格",
+  "Mesh Edit / Replacement": "網格編輯 / 替換",
+  "Needs Quick Fix before Export": "匯出前需要快速修復",
+  "No LOD": "無 LOD",
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "已在烘焙預覽紋理上覆蓋繪製 (重新匯入會將分層染色著色器壓平)。"
 }

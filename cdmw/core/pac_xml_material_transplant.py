@@ -108,12 +108,22 @@ def _find_donor_wrapper(donor_xml_text: str, donor_wrapper_name: str) -> tuple[M
             f"Donor material wrapper {donor_wrapper_name!r} was not found in the selected .pac_xml."
         )
     full_wrapper_xml = ""
+    fallback_full_xml = ""
     for w_match in _WRAPPER_RE.finditer(donor_xml_text):
         attrs = w_match.group("attrs")
-        if wanted_exact in attrs or wanted_key in attrs.casefold():
+        attr_match = _SUBMESH_ATTR_RE.search(attrs)
+        attr_name = attr_match.group(2).strip() if attr_match is not None else ""
+        if not attr_name:
+            continue
+        if attr_name == wanted_exact:
             if _MATERIAL_RE.search(w_match.group("body")) is not None:
                 full_wrapper_xml = w_match.group(0)
                 break
+        elif not fallback_full_xml and wrapper_key(attr_name) == wanted_key:
+            if _MATERIAL_RE.search(w_match.group("body")) is not None:
+                fallback_full_xml = w_match.group(0)
+    if not full_wrapper_xml:
+        full_wrapper_xml = fallback_full_xml
     return matched, full_wrapper_xml
 
 
@@ -129,6 +139,8 @@ def _clone_missing_wrapper(donor_full_xml: str, target_wrapper_name: str, newlin
 def transplant_pac_xml_materials(
     target_xml_text: str,
     transplants: Mapping[str, tuple[str, str]],
+    *,
+    allow_append: bool = True,
 ) -> str:
     """Replace named target `<Material>` blocks with exact donor `<Material>` blocks.
 
@@ -184,6 +196,11 @@ def transplant_pac_xml_materials(
 
     missing_keys = [k for k in donor_by_key if k not in replaced_keys]
     if missing_keys:
+        if not allow_append:
+            missing_names = ", ".join(donor_by_key[k][0] for k in missing_keys)
+            raise ValueError(
+                f"Target .pac_xml does not define wrapper(s): {missing_names}."
+            )
         matches = list(_WRAPPER_RE.finditer(result_text))
         if not matches:
             raise ValueError(

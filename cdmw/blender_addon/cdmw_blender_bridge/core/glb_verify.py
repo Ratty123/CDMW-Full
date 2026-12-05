@@ -77,11 +77,12 @@ def pack_glb_chunks(document: Mapping[str, Any], binary: bytes = b"") -> bytes:
 
     raw = json.dumps(document, separators=(",", ":")).encode("utf-8")
     raw += b" " * (-len(raw) % 4)
-    total = 12 + 8 + len(raw) + (8 + len(binary) if binary else 0)
+    padded_binary = binary + (b"\x00" * (-len(binary) % 4)) if binary else b""
+    total = 12 + 8 + len(raw) + (8 + len(padded_binary) if padded_binary else 0)
     out = bytearray(struct.pack("<III", GLB_MAGIC, 2, total))
     out += struct.pack("<II", len(raw), CHUNK_JSON) + raw
-    if binary:
-        out += struct.pack("<II", len(binary), CHUNK_BIN) + binary
+    if padded_binary:
+        out += struct.pack("<II", len(padded_binary), CHUNK_BIN) + padded_binary
     return bytes(out)
 
 

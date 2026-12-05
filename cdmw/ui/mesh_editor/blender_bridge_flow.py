@@ -124,6 +124,11 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
                     "source_path": single_path,
                     "staged": staged,
                     "package": single_pkg,
+                    "reply_link": controller.link,
+                    "on_result": lambda _seq, outcome, reasons=(): controller.complete_replacement(
+                        applied=(outcome == "applied"),
+                        reason="; ".join(str(r) for r in reasons if str(r)),
+                    ),
                 }
                 tab.status_message_requested.emit(
                     f"Blender Bridge: Opening {_Path(single_path).stem} on its own for Import Replacement...",
@@ -413,8 +418,10 @@ class _HubReceiver(QObject):
                 except Exception as exc:  # noqa: BLE001
                     problem = str(exc)
                 _HUB.hub.complete_live_preview(int(event.get("request_id", 0)), problem)
-            elif kind in {"rig_refused", "refused"} and _HUB.tab is not None:
-                _HUB.tab.status_message_requested.emit(f"Blender Bridge: {event.get('text', '')}", True)
+            elif kind in {"rig_refused", "refused", "addon_version_mismatch"} and _HUB.tab is not None:
+                msg_text = str(event.get("text", "") or "")
+                prefix = "" if kind == "addon_version_mismatch" else "Blender Bridge: "
+                _HUB.tab.status_message_requested.emit(f"{prefix}{msg_text}", kind != "addon_version_mismatch")
 
     @Slot(int, str)
     def failed(self, _generation, text) -> None:
@@ -1055,24 +1062,26 @@ def _deliver_hub_return_to_tab(tab, event: Mapping[str, Any]) -> None:
     staged = event["staged"]
     package = event["package"]
     seq = int(event["seq"])
+    reply_link = event.get("reply_link") or hub.link
+    result_cb = event.get("on_result") or hub.complete_mesh_return
 
     def work():
         if isinstance(doc_tab, QObject) and not isValid(doc_tab):
-            hub.complete_mesh_return(seq, outcome="refused", reasons=["Mesh Editor tab closed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab closed before handoff."])
             return
         if getattr(doc_tab, "standalone_rust_authoring_session", None) is not session:
-            hub.complete_mesh_return(seq, outcome="refused", reasons=["Mesh Editor tab changed before handoff."])
+            result_cb(seq, outcome="refused", reasons=["Mesh Editor tab changed before handoff."])
             return
         try:
             state = controller.adopt_hub_return(
                 session,
                 staged,
                 package,
-                hub_link=hub.link,
-                on_result=hub.complete_mesh_return,
+                hub_link=reply_link,
+                on_result=result_cb,
             )
         except Exception as exc:  # noqa: BLE001
-            hub.complete_mesh_return(seq, outcome="refused", reasons=[str(exc)])
+            result_cb(seq, outcome="refused", reasons=[str(exc)])
             receiver = _HUB.receiver
             if receiver is not None and not _HUB.shutting_down:
                 try:
@@ -1165,7 +1174,8 @@ def _hand_to_mesh_editor(event: Mapping[str, Any]) -> None:
     def _on_open_fail(pending_key: str, msg: str | None = None) -> None:
         _HUB.pending_mesh_handoff.pop(pending_key, None)
         reason = str(msg or "").strip()
-        hub.complete_mesh_return(
+        result_cb = event.get("on_result") or hub.complete_mesh_return
+        result_cb(
             seq,
             outcome="refused",
             reasons=[reason or "Could not open that mesh in Mesh Editor; open it in CDMW first."],

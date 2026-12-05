@@ -526,7 +526,7 @@ def _merge_interchange_export_metadata(manifest_target_path, extra_payload):
     exporter_sidecar = Path(f"{manifest_target_path}.meta.json")
     if exporter_sidecar.is_file():
         exporter_metadata = json.loads(exporter_sidecar.read_text(encoding="utf-8"))
-        for key in ("interchange_report", "interchange_joint_slots", "interchange_texture_sources", "interchange_source_skins", "allowed_edit_operations",
+        for key in ("interchange_report", "interchange_joint_slots", "interchange_texture_sources", "interchange_source_skins", "interchange_normal_spaces", "allowed_edit_operations",
                     "interchange_nodes", "interchange_animations"):
             if key in exporter_metadata:
                 extra_payload[key] = exporter_metadata[key]
@@ -850,6 +850,20 @@ def _export_archive_mesh_staged(
                     by_basename=archive_entries_by_basename,
                     stop_event=stop_event,
                 )
+            else:
+                from cdmw.services.mesh_export_materials import attach_archive_game_material_provenance
+
+                attach_archive_game_material_provenance(
+                    entry,
+                    export_mesh,
+                    by_path=archive_entries_by_normalized_path,
+                    by_basename=archive_entries_by_basename,
+                )
+            for idx, src_sub in enumerate(export_mesh.submeshes):
+                if idx < len(manifest_mesh.submeshes):
+                    prov = getattr(src_sub, "_cdmw_game_material_provenance", None)
+                    if prov is not None:
+                        manifest_mesh.submeshes[idx]._cdmw_game_material_provenance = copy.deepcopy(prov)
             output_paths[0:0] = [Path(path) for path in export_obj(
                 _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir), str(output_dir), basename)]
         else:
@@ -935,6 +949,20 @@ def _export_archive_mesh_staged(
                         by_basename=archive_entries_by_basename,
                         stop_event=stop_event,
                     )
+                else:
+                    from cdmw.services.mesh_export_materials import attach_archive_game_material_provenance
+
+                    attach_archive_game_material_provenance(
+                        entry,
+                        export_mesh,
+                        by_path=archive_entries_by_normalized_path,
+                        by_basename=archive_entries_by_basename,
+                    )
+                for idx, src_sub in enumerate(export_mesh.submeshes):
+                    if idx < len(manifest_mesh.submeshes):
+                        prov = getattr(src_sub, "_cdmw_game_material_provenance", None)
+                        if prov is not None:
+                            manifest_mesh.submeshes[idx]._cdmw_game_material_provenance = copy.deepcopy(prov)
                 export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
                 if export_kind == "glb":
                     output_paths[0:0] = [Path(path) for path in export_glb(
@@ -959,6 +987,20 @@ def _export_archive_mesh_staged(
                         by_basename=archive_entries_by_basename,
                         stop_event=stop_event,
                     )
+                else:
+                    from cdmw.services.mesh_export_materials import attach_archive_game_material_provenance
+
+                    attach_archive_game_material_provenance(
+                        entry,
+                        export_mesh,
+                        by_path=archive_entries_by_normalized_path,
+                        by_basename=archive_entries_by_basename,
+                    )
+                for idx, src_sub in enumerate(export_mesh.submeshes):
+                    if idx < len(manifest_mesh.submeshes):
+                        prov = getattr(src_sub, "_cdmw_game_material_provenance", None)
+                        if prov is not None:
+                            manifest_mesh.submeshes[idx]._cdmw_game_material_provenance = copy.deepcopy(prov)
                 export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
                 if export_kind == "glb":
                     output_paths[0:0] = [Path(path) for path in export_glb(export_mesh, output_dir, basename)]

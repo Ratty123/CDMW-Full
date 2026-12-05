@@ -123,5 +123,14 @@
   "Waiting for CDMW engine...": "CDMW 엔진 대기 중...",
   "Walk Stride": "걷는 자세",
   "Weapon Swing": "무기 휘두르기",
-  "Weapons": "무기"
+  "Weapons": "무기",
+  "Animation Clip (.paa)": "애니메이션 클립 (.paa)",
+  "Custom Model (Create New Item)": "사용자 지정 모델 (새 아이템 만들기)",
+  "Exact Edit (keeps cloth & weights)": "정밀 편집 (천과 웨이트 유지)",
+  "Full Replacement (topology changed)": "전체 교체 (토폴로지 변경됨)",
+  "Import or select a mesh first": "먼저 메시를 가져오거나 선택하세요",
+  "Mesh Edit / Replacement": "메시 편집 / 교체",
+  "Needs Quick Fix before Export": "내보내기 전에 빠른 수정이 필요합니다",
+  "No LOD": "LOD 없음",
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "베이크된 미리보기 텍스처 위에 덧칠되었습니다 (다시 가져오면 다층 염색 셰이더가 평면화됩니다)."
 }

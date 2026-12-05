@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import textwrap
 from pathlib import Path
@@ -1147,13 +1148,18 @@ class CDMW_OT_send(bpy.types.Operator):
             self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
             return {"FINISHED"}
         try:
-            current.send_return(route, include_textures=self.include_textures, asset_id=self.target_asset_id)
+            message = current.send_return(route, include_textures=self.include_textures, asset_id=self.target_asset_id)
         except session.SendRefused as exc:
             _last_checks[current.link_id] = exc.summary
             self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
             return {"CANCELLED"}
         _last_checks.pop(current.link_id, None)
-        self.report({"INFO"}, tr("Sent to CDMW. Review it there."))
+        sent_body = message.get("body", {}) if isinstance(message, dict) else {}
+        tex_warns = list(sent_body.get("texture_warnings") or ())
+        if tex_warns:
+            self.report({"WARNING"}, str(tex_warns[0]))
+        else:
+            self.report({"INFO"}, tr("Sent to CDMW. Review it there."))
         return {"FINISHED"}
 
 
@@ -1168,7 +1174,12 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        current = _resolve_session(self.link_id) or _hub() or _current()
+        current = (
+            _resolve_session(self.link_id)
+            or _active_target_session(context, _edit(), _hub())
+            or _hub()
+            or _current()
+        )
         if current is not None and current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
@@ -1191,9 +1202,17 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         layout.prop(self, "output_dir")
 
     def execute(self, context):
-        current = _resolve_session(self.link_id) or _hub() or _current()
+        current = (
+            _resolve_session(self.link_id)
+            or _active_target_session(context, _edit(), _hub())
+            or _hub()
+            or _current()
+        )
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
+            return {"CANCELLED"}
+        if current.link_kind != "hub":
+            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
         aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
@@ -1218,7 +1237,12 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
     link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        current = _resolve_session(self.link_id) or _hub() or _current()
+        current = (
+            _resolve_session(self.link_id)
+            or _active_target_session(context, _edit(), _hub())
+            or _hub()
+            or _current()
+        )
         if current is not None and current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
@@ -1233,9 +1257,17 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
         return super().invoke(context, event)
 
     def execute(self, context):
-        current = _resolve_session(self.link_id) or _hub() or _current()
+        current = (
+            _resolve_session(self.link_id)
+            or _active_target_session(context, _edit(), _hub())
+            or _hub()
+            or _current()
+        )
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
+            return {"CANCELLED"}
+        if current.link_kind != "hub":
+            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
         aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
@@ -1295,15 +1327,22 @@ class CDMW_OT_autofix(bpy.types.Operator):
             targets = [*parts, *extras]
         else:
             targets = blender_io.user_models(current.link_id)
-        if current.link_kind == "hub" and aid and pkg:
+        if pkg:
+            pkg = {**pkg, "_target_link_id": current.link_id}
+        else:
+            pkg = {"_target_link_id": current.link_id}
+        if current.link_kind == "hub" and aid:
             pkg = {
                 **pkg,
                 "assets": [a for a in pkg.get("assets", ()) if str(a.get("asset_id")) == aid],
                 "parts": [p for p in pkg.get("parts", ()) if str(p.get("asset_id")) == aid],
             }
+        if getattr(current, "rig", None) and current.rig.get("bones") and not pkg.get("rig_bones"):
+            pkg = {**pkg, "rig_bones": list(current.rig.get("bones") or ())}
         result = autofix.run_fixer(self.fixer, targets, pkg, confirmed=True)
         ctx = current.detect_export_context(selected_target)
-        _last_checks[current.link_id] = current.check(ctx["route"], asset_id=ctx.get("asset_id") or None)
+        recheck_id = (ctx.get("asset_id") or None) if current.link_kind == "hub" else None
+        _last_checks[current.link_id] = current.check(ctx["route"], asset_id=recheck_id)
         self.report({"INFO"}, tr("Auto-Fix changed {count} items.", count=result["total"]))
         return {"FINISHED"}
 
@@ -1435,7 +1474,8 @@ class CDMW_PT_bridge(bpy.types.Panel):
         if (
             hub is not None
             and getattr(hub, "bundled_addon_version", "")
-            and hub.bundled_addon_version != protocol.ADDON_VERSION
+            and tuple(int(p) for p in re.findall(r"\d+", str(hub.bundled_addon_version)))
+            > tuple(int(p) for p in re.findall(r"\d+", str(protocol.ADDON_VERSION)))
         ):
             layout.label(
                 text=tr("Bridge update available in CDMW (v{version}).", version=hub.bundled_addon_version),
@@ -1500,7 +1540,7 @@ class CDMW_PT_import(bpy.types.Panel):
                     return
                 frow = layout.row(align=True)
                 frow.prop(state, "browse_category", text="")
-                frow.prop(state, "hide_lods", text="No LOD", toggle=True)
+                frow.prop(state, "hide_lods", text=tr("No LOD"), toggle=True)
                 qrow = layout.row(align=True)
                 qrow.prop(state, "search_query", text="", icon="VIEWZOOM")
                 qrow.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
@@ -1622,6 +1662,11 @@ class CDMW_PT_export(bpy.types.Panel):
                     icon="MATERIAL",
                 )
             card.label(text=tr("Use Edit in CDMW for Existing Game Materials & dye support."), icon="INFO")
+        if ctx.get("baked_preview_warnings"):
+            card.label(
+                text=tr("Painted over a baked preview texture (flattens layered dye shader if re-imported)."),
+                icon="ERROR",
+            )
 
         issues = list(ctx.get("issues") or ())
         if not issues:

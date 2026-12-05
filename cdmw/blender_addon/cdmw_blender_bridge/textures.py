@@ -37,17 +37,32 @@ def _linked_image(socket):
     return None
 
 
-def role_images(obj) -> dict[str, Any]:
-    """{bridge role: image} across one Part's material slots."""
+def _img_key(image: Any) -> int:
+    ptr = getattr(image, "as_pointer", None)
+    if callable(ptr):
+        try:
+            raw = int(ptr())
+            if raw:
+                return raw
+        except Exception:  # noqa: BLE001
+            pass
+    return id(image)
 
-    found: dict[str, Any] = {}
-    for slot in obj.material_slots:
-        material = slot.material
-        if material is None or not material.use_nodes:
+
+def iter_role_images(obj) -> list[tuple[str, Any, Any]]:
+    """Yield unique `(bridge_role, image, material)` entries across all material slots of `obj`."""
+
+    items: list[tuple[str, Any, Any]] = []
+    seen_pairs: set[tuple[str, int]] = set()
+    for slot in getattr(obj, "material_slots", ()) or ():
+        material = getattr(slot, "material", None)
+        tree = getattr(material, "node_tree", None) if material is not None else None
+        if material is None or not getattr(material, "use_nodes", True) or tree is None:
             continue
-        shader = next((n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        shader = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
         if shader is None:
             continue
+        slot_albedo = None
         for role, sockets in (
             ("albedo", ("Base Color",)),
             ("roughness_metallic", ("Roughness", "Metallic")),
@@ -55,20 +70,30 @@ def role_images(obj) -> dict[str, Any]:
             ("normal", ("Normal",)),
             ("alpha_cutout", ("Alpha",)),
         ):
-            if role in found:
-                continue
             for socket in sockets:
                 if socket not in shader.inputs:
                     continue
                 image = _linked_image(shader.inputs[socket])
                 if image is None:
                     continue
-                if role == "alpha_cutout" and image is found.get("albedo"):
-                    # glTF wires the same RGBA image's Alpha to Principled Alpha on MASK/BLEND;
-                    # albedo already carries its alpha channel.
+                if role == "albedo":
+                    slot_albedo = image
+                elif role == "alpha_cutout" and image is slot_albedo:
                     continue
-                found[role] = image
+                pair = (role, _img_key(image))
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    items.append((role, image, material))
                 break
+    return items
+
+
+def role_images(obj) -> dict[str, Any]:
+    """{bridge role: image} across one Part's material slots."""
+
+    found: dict[str, Any] = {}
+    for role, image, _material in iter_role_images(obj):
+        found.setdefault(role, image)
     return found
 
 
@@ -78,44 +103,73 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
     from . import blender_io
 
     seen = hash_cache if hash_cache is not None else {}
+    keep_images: list[Any] = []
+    _role_sockets = (
+        ("albedo", ("Base Color",)),
+        ("roughness_metallic", ("Roughness", "Metallic")),
+        ("normal", ("Normal",)),
+    )
     for obj in objects:
-        roles = role_images(obj)
-        if not roles:
+        entries = iter_role_images(obj)
+        if not entries:
             continue
-        baked_albedo_ids: set[int] = set()
+        baked_by_img_role: dict[tuple[int, str], bool] = {}
         for slot in getattr(obj, "material_slots", ()) or ():
             mat = getattr(slot, "material", None)
             prov = blender_io.material_provenance_of(mat)
-            if not (prov and prov.get("baked_preview")):
+            if not isinstance(prov, dict):
                 continue
-            if not getattr(mat, "use_nodes", False) or getattr(mat, "node_tree", None) is None:
+            raw_roles = prov.get("baked_preview_roles")
+            baked_roles: set[str] = (
+                {str(r) for r in raw_roles if str(r)}
+                if isinstance(raw_roles, (list, tuple, set)) and raw_roles
+                else ({"albedo"} if prov.get("baked_preview") else set())
+            )
+            if not baked_roles:
                 continue
-            shader = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
-            if shader is not None and "Base Color" in shader.inputs:
-                img = _linked_image(shader.inputs["Base Color"])
-                if img is not None:
-                    baked_albedo_ids.add(id(img))
-        has_flip = blender_io.has_normal_flip(obj) if "normal" in roles else False
-        for role, image in roles.items():
+            tree = getattr(mat, "node_tree", None)
+            if not getattr(mat, "use_nodes", True) or tree is None:
+                continue
+            shader = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if shader is None:
+                continue
+            for role, sockets in _role_sockets:
+                if role not in baked_roles:
+                    continue
+                for s_name in sockets:
+                    if s_name in shader.inputs:
+                        img = _linked_image(shader.inputs[s_name])
+                        if img is not None:
+                            keep_images.append(img)
+                            baked_by_img_role[(_img_key(img), role)] = True
+                            break
+        has_flip = blender_io.has_normal_flip(obj) if any(r == "normal" for r, _, _ in entries) else False
+        for role, image, _mat in entries:
+            keep_images.append(image)
             image[SPACE_PROP] = (rules.DIRECTX if has_flip else rules.OPENGL) if role == "normal" else rules.DIRECTX
-            img_id = id(image)
+            img_id = _img_key(image)
             digest = seen.get(img_id)
             if digest is None:
                 digest = _hash(image)
                 seen[img_id] = digest
             image["cdmw_pixels_hash"] = digest
-            if role == "albedo" and img_id in baked_albedo_ids and digest:
+            if baked_by_img_role.get((img_id, role)) and digest:
                 image["cdmw_baked_preview"] = True
-                image["cdmw_baked_albedo_hash"] = digest
+                image["cdmw_baked_role"] = role
+                image["cdmw_baked_hash"] = digest
+                if role == "albedo":
+                    image["cdmw_baked_albedo_hash"] = digest
 
 
 def refresh_pixel_hashes(objects: Iterable) -> None:
     """Update stored pixel hashes after CDMW applies a texture return."""
 
     seen: dict[int, str] = {}
+    keep_images: list[Any] = []
     for obj in objects:
-        for _role, image in role_images(obj).items():
-            img_id = id(image)
+        for _role, image, _mat in iter_role_images(obj):
+            keep_images.append(image)
+            img_id = _img_key(image)
             digest = seen.get(img_id)
             if digest is None:
                 digest = _hash(image)
@@ -124,16 +178,54 @@ def refresh_pixel_hashes(objects: Iterable) -> None:
 
 
 def has_changed_textures(objects: Iterable) -> bool:
-    """True when any Part role image differs from its last synced pixel hash."""
+    """True when any role image across any material slot differs from its last synced pixel hash."""
 
     for obj in objects:
-        for _role, image in role_images(obj).items():
+        for _role, image, _mat in iter_role_images(obj):
             if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
                 continue
             current = _hash(image)
             if current and image.get("cdmw_pixels_hash") != current:
                 return True
     return False
+
+
+def modified_baked_preview_warnings(
+    objects: Iterable,
+    *,
+    fast_dirty_only: bool = False,
+) -> tuple[list[str], list[tuple[str, int, str]]]:
+    """Detect any painted-over baked preview texture across all material slots."""
+
+    warnings: list[str] = []
+    modified_keys: list[tuple[str, int, str]] = []
+    seen_warnings: set[tuple[str, int, str]] = set()
+    for obj in objects:
+        aid = str(obj.get("cdmw_asset_id") or "asset")
+        pidx = int(obj.get("cdmw_part_index", -1))
+        for role, image, _mat in iter_role_images(obj):
+            if not image.get("cdmw_baked_preview"):
+                continue
+            baked_role = str(image.get("cdmw_baked_role") or role)
+            if fast_dirty_only:
+                changed = bool(getattr(image, "is_dirty", False))
+            else:
+                if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
+                    continue
+                current = _hash(image)
+                orig_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash") or image.get("cdmw_pixels_hash")
+                changed = bool(current and orig_hash != current)
+            if not changed:
+                continue
+            key = (aid, pidx, baked_role)
+            if key in seen_warnings:
+                continue
+            seen_warnings.add(key)
+            modified_keys.append(key)
+            warnings.append(
+                f"{obj.name}: painted over a baked layered preview ({baked_role}); importing this flattens the game's layered dyeable shader."
+            )
+    return warnings, modified_keys
 
 
 def _hash(image) -> str:
@@ -196,31 +288,38 @@ def export_role_textures(
     refs = []
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    exported_slots: set[tuple[str, int, str]] = set()
     for obj in parts:
-        for role, image in role_images(obj).items():
+        aid = str(obj["cdmw_asset_id"])
+        pidx = int(obj["cdmw_part_index"])
+        for role, image, _mat in iter_role_images(obj):
             if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
+                continue
+            if (aid, pidx, role) in exported_slots:
                 continue
             current_hash = _hash(image)
             if not current_hash or image.get("cdmw_pixels_hash") == current_hash:
                 continue  # unchanged since CDMW sent it
             baked_modified = False
-            if role == "albedo" and image.get("cdmw_baked_preview"):
-                if image.get("cdmw_baked_albedo_hash") == current_hash:
+            if image.get("cdmw_baked_preview"):
+                orig_baked_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash")
+                if orig_baked_hash == current_hash:
                     if warnings_out is not None:
                         warnings_out.append(
-                            f"{obj.name}: skipped unmodified baked preview albedo to preserve native layered shader and dye masks."
+                            f"{obj.name}: skipped unmodified baked preview ({role}) to preserve native layered shader and dye masks."
                         )
                     continue
                 baked_modified = True
                 if warnings_out is not None:
                     warnings_out.append(
-                        f"{obj.name}: painted over a baked layered preview; importing this albedo overwrites the game's layered dyeable shader with a flat texture."
+                        f"{obj.name}: painted over a baked layered preview ({role}); importing this overwrites the game's layered dyeable shader with a flat texture."
                     )
             data, width, height = _rgba8(image, role=role)
             space = str(image.get(SPACE_PROP, rules.OPENGL))
             data = rules.to_space(data, role, space, rules.DIRECTX)
-            target = folder / f"{obj['cdmw_asset_id']}-{int(obj['cdmw_part_index'])}-{role}.png"
+            target = folder / f"{aid}-{pidx}-{role}.png"
             _write_png(target, data, width, height, is_color=role in {"albedo", "emissive"})
+            exported_slots.add((aid, pidx, role))
             ref = protocol.file_ref(
                 session.root,
                 target,

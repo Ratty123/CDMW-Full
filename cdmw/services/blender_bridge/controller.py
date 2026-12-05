@@ -289,6 +289,19 @@ class BlenderBridgeController:
                     "rig_display": send_opts["rig_display"],
                     "material_preview": send_opts["material_preview"],
                     "partial_pieces": partial_pieces,
+                    **(
+                        {
+                            "pieces": list(
+                                dict.fromkeys(
+                                    str(row.get("piece") or row.get("piece_stem") or "")
+                                    for row in prepared.parts
+                                    if row.get("piece") or row.get("piece_stem")
+                                )
+                            )
+                        }
+                        if partial_pieces
+                        else {}
+                    ),
                 },
             }
             if source_path:
@@ -431,10 +444,10 @@ class BlenderBridgeController:
             "ok": False,
             "mode": mode,
             "output_path": "",
-            "message": "Direct export from an Edit in Blender session uses Open in CDMW -> Build Mod.",
+            "message": "Direct export from an Edit in Blender session uses Edit in CDMW -> Build Mod.",
             "warnings": [],
         })
-        self.message = "Use Open in CDMW -> Build Mod to export from Edit in Blender."
+        self.message = "Use Edit in CDMW -> Build Mod to export from Edit in Blender."
         return {"kind": "export_failed", "mode": mode, "output_path": "", "text": self.message}
 
     def poll(self) -> list[dict[str, Any]]:
@@ -445,16 +458,25 @@ class BlenderBridgeController:
             out = []
             for event in events:
                 if event["kind"] == "hello":
+                    import re as _re
                     from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
 
                     self.blender_version = str(event.get("blender", ""))
                     note = str(event.get("note", "") or "")
-                    remote_ver = str(event.get("addon_version", "") or "")
+                    remote_ver = str(event.get("addon_version", "") or "").strip()
                     self.remote_addon_version = remote_ver
-                    if remote_ver != protocol.ADDON_VERSION:
+                    bundled_ver = str(protocol.ADDON_VERSION)
+                    r_parts = tuple(int(p) for p in _re.findall(r"\d+", remote_ver)) if remote_ver else ()
+                    b_parts = tuple(int(p) for p in _re.findall(r"\d+", bundled_ver))
+                    if not r_parts or r_parts < b_parts:
                         ver_warning = (
-                            f"Connected Blender add-on is outdated (v{remote_ver or '3.0.0'} vs v{protocol.ADDON_VERSION}). "
+                            f"Connected Blender add-on is outdated (v{remote_ver or '3.0.0'} vs v{bundled_ver}). "
                             "Click Install / Update Bridge in Blender and restart Blender."
+                        )
+                        note = f"{note} {ver_warning}".strip() if note else ver_warning
+                    elif r_parts > b_parts:
+                        ver_warning = (
+                            f"Connected Blender add-on (v{remote_ver}) is newer than this CDMW build (v{bundled_ver})."
                         )
                         note = f"{note} {ver_warning}".strip() if note else ver_warning
                     self.version_note = note

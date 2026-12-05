@@ -519,7 +519,9 @@ def _stage_existing_archive_materials(
         norm = str(file.path or "").replace("\\", "/").strip("/")
         if norm.lower().endswith((".pac_xml", ".pami")):
             try:
-                sidecar_cache[norm] = _sidecar_text(file.data)
+                decoded = _sidecar_text(file.data)
+                sidecar_cache[norm] = decoded
+                sidecar_cache[norm.lower()] = decoded
             except ValueError:
                 pass
     target_path = str(getattr(state, "target_path", "") or "").replace("\\", "/").strip("/")
@@ -546,6 +548,12 @@ def _stage_existing_archive_materials(
                 "preview_material_texture_path",
                 "preview_material_texture_dds_path",
                 "preview_material_texture_default_path",
+                "preview_emissive_texture_path",
+                "preview_emissive_texture_dds_path",
+                "preview_emissive_texture_default_path",
+                "preview_height_texture_path",
+                "preview_height_texture_dds_path",
+                "preview_height_texture_default_path",
                 "texture",
             ):
                 if hasattr(part, attr):
@@ -563,6 +571,29 @@ def _stage_existing_archive_materials(
                 stop_event=stop_event,
                 sidecar_cache=sidecar_cache,
             )
+            _slot_attr_map = {
+                "base": ("preview_texture_dds_path", "preview_texture_path"),
+                "diffuse": ("preview_texture_dds_path", "preview_texture_path"),
+                "albedo": ("preview_texture_dds_path", "preview_texture_path"),
+                "normal": ("preview_normal_texture_dds_path", "preview_normal_texture_path"),
+                "material": ("preview_material_texture_dds_path", "preview_material_texture_path"),
+                "specular": ("preview_material_texture_dds_path", "preview_material_texture_path"),
+                "emissive": ("preview_emissive_texture_dds_path", "preview_emissive_texture_path"),
+                "height": ("preview_height_texture_dds_path", "preview_height_texture_path"),
+            }
+            for part in cloned_parts:
+                for slot_kind, slot_path in getattr(part, "texture_slots", ()) or ():
+                    targets = _slot_attr_map.get(str(slot_kind or "").strip().lower())
+                    if targets is None or not slot_path:
+                        continue
+                    dds_attr, std_attr = targets
+                    path_str = str(slot_path)
+                    if not getattr(part, std_attr, ""):
+                        setattr(part, std_attr, path_str)
+                    if path_str.lower().endswith(".dds") and not getattr(part, dds_attr, ""):
+                        setattr(part, dds_attr, path_str)
+                    if std_attr == "preview_texture_path" and not getattr(part, "texture", ""):
+                        part.texture = path_str
             synthesis = _RustMaterialSynthesisState()
             added = _mesh_texture_payloads(
                 authoring.root,

@@ -126,7 +126,9 @@ def _pulled_assets(call) -> dict[str, object]:
         except Exception:
             workspace = None
         if workspace is not None:
-            index_path = workspace / "blender_bridge" / "pulled_assets.json"
+            index_path = workspace / "blender_bridge_private" / "pulled_index.json"
+            if not index_path.is_file():
+                index_path = workspace / "blender_bridge" / "pulled_assets.json"
             if index_path.is_file():
                 try:
                     raw = json.loads(index_path.read_text(encoding="utf-8"))

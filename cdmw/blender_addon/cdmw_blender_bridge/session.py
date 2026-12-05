@@ -921,20 +921,24 @@ class BridgeSession:
                     if vertex.groups:
                         digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
             digest.update(repr([tuple(m.type for m in obj.modifiers)]).encode())
-            tex_state = {}
-            for role, img in sorted(textures.role_images(obj).items()):
-                img_id = id(img)
+            tex_state: dict[str, list[tuple[str, bool]]] = {}
+            for role, img, _mat in textures.iter_role_images(obj):
+                img_id = textures._img_key(img)
                 h = tex_hashes.get(img_id)
                 if h is None:
                     h = textures._hash(img)
                     tex_hashes[img_id] = h
-                tex_state[role] = (h, bool(getattr(img, "is_dirty", False)))
+                tex_state.setdefault(role, []).append((h, bool(getattr(img, "is_dirty", False))))
             digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
     def dirty_assets(self) -> list[str]:
         current = self._fingerprints()
-        return sorted(asset for asset, value in current.items() if self.baseline.get(asset) != value)
+        return sorted(
+            asset
+            for asset in set(self.baseline) | set(current)
+            if self.baseline.get(asset) != current.get(asset)
+        )
 
     def _dirty(self) -> bool:
         return bool(self.dirty_assets())
@@ -1038,7 +1042,17 @@ class BridgeSession:
 
     def _kitbash_info(self, parts: list, source_path: str) -> tuple[list, list[str]]:
         extras = self._associated_extras(parts)
-        norm_target = str(source_path or "").replace("\\", "/").strip("/").casefold()
+        raw_sources = [str(source_path or ""), *(str(o.get("cdmw_source_path") or "") for o in parts)]
+        target_sources = {
+            s.replace("\\", "/").strip("/").casefold()
+            for s in raw_sources
+            if s.strip()
+        }
+        local_filenames = {
+            Path(s).name.casefold()
+            for s in raw_sources
+            if s.strip() and (":" in s or s.startswith(("\\\\", "/")))
+        }
         donors: list[str] = []
         seen_donors: set[str] = set()
         for obj in (*parts, *extras):
@@ -1049,10 +1063,14 @@ class BridgeSession:
                     continue
                 donor_src = str(prov.get("source_mesh_path") or "").replace("\\", "/").strip("/")
                 donor_key = donor_src.casefold()
-                if donor_key and norm_target and donor_key != norm_target and donor_key not in seen_donors:
+                if not donor_key or donor_key in target_sources:
+                    continue
+                if local_filenames and Path(donor_src).name.casefold() in local_filenames:
+                    continue
+                if donor_key not in seen_donors:
                     seen_donors.add(donor_key)
                     donors.append(Path(donor_src).stem or donor_src)
-        return extras, sorted(donors)
+        return extras, sorted(dict.fromkeys(donors))
 
     def detect_export_context(self, preferred_asset_id: str = "", *, inspect_mesh: bool = True) -> dict[str, Any]:
         """Auto-detect what artist work is selected/edited and choose the safest route."""
@@ -1095,12 +1113,17 @@ class BridgeSession:
             source_path = str(info.get("source_path") or parts[0].get("cdmw_source_path") or "")
             extras, kitbash_donors = self._kitbash_info(parts, source_path)
             is_kitbash = bool(extras or kitbash_donors)
+            from . import textures as _textures
+
+            baked_warnings, _ = _textures.modified_baked_preview_warnings(
+                [*parts, *extras], fast_dirty_only=not inspect_mesh
+            )
             if not inspect_mesh:
                 return {
-                    "kind": "mesh_edit",
-                    "route": "edit",
+                    "kind": "mesh_replacement" if is_kitbash else "mesh_edit",
+                    "route": "replacement" if is_kitbash else "edit",
                     "label": label,
-                    "mode_label": "Mesh Edit / Replacement",
+                    "mode_label": "Full Replacement (topology changed)" if is_kitbash else "Mesh Edit / Replacement",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": True,
@@ -1109,12 +1132,13 @@ class BridgeSession:
                     "extra_count": len(extras),
                     "kitbash_donors": kitbash_donors,
                     "is_kitbash": is_kitbash,
+                    "baked_preview_warnings": baked_warnings,
                 }
             pkg_parts = [
                 p for p in (self.package.get("parts") or ())
                 if not target_id or str(p.get("asset_id") or "") == target_id
             ]
-            if extras:
+            if is_kitbash:
                 rep_summary = self.check("replacement", asset_id=target_id)
                 out = {
                     "kind": "mesh_replacement",
@@ -1133,6 +1157,7 @@ class BridgeSession:
                     "extra_count": len(extras),
                     "kitbash_donors": kitbash_donors,
                     "is_kitbash": is_kitbash,
+                    "baked_preview_warnings": baked_warnings,
                 }
                 if not pkg_parts:
                     out["missing_package_meta"] = True
@@ -1152,6 +1177,7 @@ class BridgeSession:
                     "extra_count": 0,
                     "kitbash_donors": kitbash_donors,
                     "is_kitbash": is_kitbash,
+                    "baked_preview_warnings": baked_warnings,
                 }
             if not pkg_parts:
                 rep_summary = self.check("replacement", asset_id=target_id)
@@ -1289,7 +1315,7 @@ class BridgeSession:
                     "severity": "block",
                     "code": "ID_MISSING",
                     "part": ctx["label"],
-                    "message": "Custom models export as DMM mods via Open in CDMW (Create New Item).",
+                    "message": "Custom models export as DMM mods via Edit in CDMW (Create New Item).",
                 }],
                 "route": "new_item",
             })
@@ -1335,7 +1361,13 @@ class BridgeSession:
         if route != "animation":
             from . import textures
 
-            norm_target = str(ctx.get("source_path") or "").replace("\\", "/").strip("/").casefold()
+            raw_targets = [str(ctx.get("source_path") or ""), *(str(o.get("cdmw_source_path") or "") for o in parts)]
+            target_sources = {s.replace("\\", "/").strip("/").casefold() for s in raw_targets if s.strip()}
+            local_filenames = {
+                Path(s).name.casefold()
+                for s in raw_targets
+                if s.strip() and (":" in s or s.startswith(("\\\\", "/")))
+            }
             has_foreign_material = False
             for obj in (*parts, *extras):
                 if str(obj.get("cdmw_asset_id") or "") and str(obj.get("cdmw_asset_id") or "") != aid:
@@ -1344,7 +1376,11 @@ class BridgeSession:
                 for slot in getattr(obj, "material_slots", ()) or ():
                     prov = blender_io.material_provenance_of(getattr(slot, "material", None))
                     donor_mesh = str((prov or {}).get("source_mesh_path") or "").replace("\\", "/").strip("/").casefold()
-                    if donor_mesh and norm_target and donor_mesh != norm_target:
+                    if (
+                        donor_mesh
+                        and donor_mesh not in target_sources
+                        and not (local_filenames and Path(donor_mesh).name.casefold() in local_filenames)
+                    ):
                         has_foreign_material = True
                         break
                 if has_foreign_material:
@@ -1353,7 +1389,10 @@ class BridgeSession:
                 export_warnings.append(
                     "Kitbashed parts from another pulled CDMW asset were exported; use Edit in CDMW -> Existing Game Materials if direct export cannot transplant donor shaders."
                 )
-            if textures.has_changed_textures(parts):
+            b_warns, _ = textures.modified_baked_preview_warnings([*parts, *extras])
+            if b_warns:
+                export_warnings.extend(b_warns)
+            elif textures.has_changed_textures([*parts, *extras]):
                 export_warnings.append(
                     "Modified Blender textures are not included in geometry-only direct export; use Edit in CDMW with Include modified textures to update textures."
                 )
@@ -1461,7 +1500,9 @@ class BridgeSession:
         if route == "new_item":
             return blender_io.run_new_item_checks(blender_io.user_models(self.link_id), self.rig.get("bones", ()))
         parts = blender_io.tagged_parts(self.link_id)
-        target_id = self.active_pulled_asset_id(asset_id or "") if self.link_kind == "hub" else (asset_id or None)
+        target_id = self.active_pulled_asset_id(asset_id or "") if self.link_kind == "hub" else (
+            asset_id if asset_id and asset_id != "__auto__" else None
+        )
         pkg = self.package
         if target_id:
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
@@ -1547,6 +1588,7 @@ class BridgeSession:
             generation = self.generation
         dirty_pieces = self.dirty_assets() if self.worn_set() and not target_id else []
         files = []
+        all_return_objs = list(parts)
         for aid in assets:
             mine = [o for o in parts if str(o["cdmw_asset_id"]) == str(aid)]
             if not mine:
@@ -1555,14 +1597,18 @@ class BridgeSession:
             extras = self._associated_extras(mine) if route != "edit" else []
             if extras:
                 blender_io.export_parts(mine, target, extra_objects=extras)
+                all_return_objs.extend(extras)
             else:
                 blender_io.export_parts(mine, target)
             files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(aid)))
         tex_warnings: list[str] = []
-        if include_textures:
-            from . import textures
+        from . import textures
 
-            files.extend(textures.export_role_textures(self, folder, parts, warnings_out=tex_warnings))
+        if include_textures:
+            files.extend(textures.export_role_textures(self, folder, all_return_objs if route != "edit" else parts, warnings_out=tex_warnings))
+        elif route == "replacement":
+            b_warns, _ = textures.modified_baked_preview_warnings(all_return_objs)
+            tex_warnings.extend(b_warns)
         return_source_path = ""
         if target_id:
             return_source_path = str(self.pulled_assets.get(target_id, {}).get("source_path") or "")

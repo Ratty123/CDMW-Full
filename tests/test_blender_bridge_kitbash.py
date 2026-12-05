@@ -563,3 +563,167 @@ def test_hub_export_merges_client_warnings_and_transplants_unambiguous_dmm_xml(t
     finally:
         _mp.parse_mesh = orig_parse
 
+
+def test_direct_exporter_sidecar_topology_fallback_and_mixed_wrapper_ambiguity(tmp_path: Path) -> None:
+    import json
+    import pytest
+    from types import SimpleNamespace
+    from cdmw.core.pac_xml_material_transplant import transplant_pac_xml_materials
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.blender_bridge.exporter import BlenderDirectExporter
+    import cdmw.modding.mesh_parser as _mp
+
+    donor_xml_path = "character/modelproperty/1_pc/phm_00/arm/donor.pac_xml"
+    donor_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<PacXml>\n"
+        '  <SkinnedMeshMaterialWrapper _subMeshName="Body_Inside" Type="SkinnedMeshMaterialWrapper">\n'
+        '    <Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard"></Material>\n'
+        "  </SkinnedMeshMaterialWrapper>\n"
+        '  <SkinnedMeshMaterialWrapper _subMeshName="Body" Type="SkinnedMeshMaterialWrapper">\n'
+        '    <Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard_Ver2"></Material>\n'
+        "  </SkinnedMeshMaterialWrapper>\n"
+        "</PacXml>\n"
+    )
+    target_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<PacXml>\n"
+        '  <SkinnedMeshMaterialWrapper _subMeshName="SlotA" Type="SkinnedMeshMaterialWrapper">\n'
+        '    <Material Name="_resourceMaterial" _materialName="SkinnedMeshStandard"></Material>\n'
+        "  </SkinnedMeshMaterialWrapper>\n"
+        "</PacXml>\n"
+    )
+    # Exact wrapper lookup must match Body (not Body_Inside), and allow_append=False rejects missing target wrapper.
+    transplanted = transplant_pac_xml_materials(target_xml, {"SlotA": (donor_xml, "Body")}, allow_append=False)
+    assert "SkinnedMeshStandard_Ver2" in transplanted
+    with pytest.raises(ValueError, match="DoesNotExist"):
+        transplant_pac_xml_materials(target_xml, {"DoesNotExist": (donor_xml, "Body")}, allow_append=False)
+
+    # Export edited GLB with extra triangle so sidecar recovery raises ValueError -> inspect falls back to import_gltf.
+    sub0 = SubMesh(
+        name="SlotA", material="WrongMaterialName", texture="",
+        vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)],
+        normals=[(0, 0, 1)] * 4, uvs=[(0, 0), (1, 0), (0, 1), (1, 1)],
+        faces=[(0, 1, 2), (1, 3, 2)],
+    )
+    sub0._cdmw_game_material_provenance = {
+        "version": 1,
+        "source_mesh_path": "character/model/1_pc/phm_00/arm/donor.pac",
+        "sidecar_path": donor_xml_path,
+        "wrapper_name": "Body",
+        "shader": "SkinnedMeshStandard_Ver2",
+    }
+    sub1 = SubMesh(
+        name="SlotB", material="WrongB", texture="",
+        vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+        normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)],
+    )
+    orig0 = SubMesh(
+        name="SlotA", material="WrongMaterialName", texture="",
+        vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+        normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)],
+    )
+    orig1_same_wrapper = SubMesh(
+        name="slota", material="WrongB", texture="",
+        vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+        normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)],
+    )
+
+    glb_mesh = ParsedMesh(path="edit.glb", format="glb", submeshes=[sub0, sub1])
+    export_glb(glb_mesh, tmp_path, name="edit")
+    glb_path = tmp_path / "edit.glb"
+    sidecar_path = tmp_path / "edit.glb.meta.json"
+    # Break vertex_ids in sidecar to force import_glb_with_sidecar ValueError.
+    sidecar_payload = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    sidecar_payload["interchange_report"] = {"vertex_count": 999}
+    sidecar_path.write_text(json.dumps(sidecar_payload), encoding="utf-8")
+
+    exp = BlenderDirectExporter()
+    orig_parse = _mp.parse_mesh
+    try:
+        # Different target wrappers: uses orig_sub.name ("SlotA") before orig_sub.material.
+        _mp.parse_mesh = lambda _d, _p: ParsedMesh(
+            path="character/model/1_pc/phm_00/arm/target.pac",
+            format="pac",
+            submeshes=[orig0, sub1],
+        )
+        transplants, ambiguous = exp.inspect_dmm_material_transplants(
+            glb_path=glb_path, sidecar_path=sidecar_path, original_bytes=b"dummy",
+            source_path="character/model/1_pc/phm_00/arm/target.pac",
+        )
+        assert ambiguous is False
+        assert transplants == {"SlotA": (donor_xml_path, "Body")}
+
+        # Mixed donor + untouched on case-insensitively identical target wrapper -> ambiguous=True.
+        _mp.parse_mesh = lambda _d, _p: ParsedMesh(
+            path="character/model/1_pc/phm_00/arm/target.pac",
+            format="pac",
+            submeshes=[orig0, orig1_same_wrapper],
+        )
+        _t2, amb2 = exp.inspect_dmm_material_transplants(
+            glb_path=glb_path, sidecar_path=sidecar_path, original_bytes=b"dummy",
+            source_path="character/model/1_pc/phm_00/arm/target.pac",
+        )
+        assert amb2 is True
+    finally:
+        _mp.parse_mesh = orig_parse
+
+
+def test_fast_apply_pauses_baked_preview_and_hub_emits_version_mismatch_and_piece_source(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    from cdmw.domain.mesh.blender_bridge import fast_apply_decision
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.modding.mesh_interchange_materials import interchange_material
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.blender_bridge.hub import BlenderBridgeHub
+    from cdmw.services.blender_bridge.package import prepare_asset_glb
+    from cdmw.services.mesh_export_materials import _attach_game_material_provenance
+
+    allow, reasons = fast_apply_decision(enabled=True, route="edit", pauses=("BAKED_PREVIEW_TEXTURE",))
+    assert allow is False
+    assert "BAKED_PREVIEW_TEXTURE" in reasons
+
+    # Single-layer Preview Core batch with no actual bake must NOT set baked_preview=True.
+    sub = SubMesh(
+        name="PlainPart", material="PlainMat", texture="",
+        vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+        normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)],
+    )
+    sub.preview_native_material_overrides = {
+        "preview_core_material_source": {
+            "package": str(tmp_path),
+            "batch": {"shader_family": "SkinnedMeshStandard", "material_layers": [{"layer_role": "base"}]},
+            "conservation": {},
+        }
+    }
+    _attach_game_material_provenance("character/model/a/b.pac", SimpleNamespace(submeshes=[sub]))
+    mat = interchange_material(sub)
+    assert mat["extras"]["cdmw_game_material"]["baked_preview"] is False
+
+    # piece_source_path survives prepare_asset_glb.
+    mesh = ParsedMesh(path="set.pac", format="pac", submeshes=[sub])
+    export_glb(mesh, tmp_path, name="set")
+    prep = prepare_asset_glb(
+        (tmp_path / "set.glb").read_bytes(),
+        asset_id="set_1",
+        stem="set",
+        part_facts=[{"part_index": 0, "piece": "piece0", "piece_stem": "piece0", "piece_source_path": "character/model/piece0.pac"}],
+    )
+    assert prep.parts[0]["piece_source_path"] == "character/model/piece0.pac"
+
+    # Hub detects outdated v3.0.0 add-on on hello and emits addon_version_mismatch event.
+    hub = BlenderBridgeHub(tmp_path / "ws")
+    try:
+        from cdmw.blender_addon.cdmw_blender_bridge.core import mailbox as _mb
+
+        # Simulate peer writing hello message into to_cdmw queue.
+        peer = _mb.Mailbox(hub.link.root, hub.link.link_id, outbox="to_cdmw", inbox="to_blender")
+        peer.send("hello", {"blender": "5.1.1", "addon_version": "3.0.0"})
+        events = hub.poll()
+        assert any(ev.get("kind") == "addon_version_mismatch" for ev in events)
+        assert "3.0.0" in hub.version_note
+    finally:
+        hub.close()
+
+

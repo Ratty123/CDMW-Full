@@ -618,7 +618,7 @@ def update_in_place(tagged: list, created: list) -> list:
                 if "cdmw_matrix" in obj.keys():
                     target["cdmw_matrix"] = obj["cdmw_matrix"]
                 else:
-                    target["cdmw_matrix"] = [list(row) for row in obj.matrix_world]
+                    target["cdmw_matrix"] = [v for column in obj.matrix_world for v in column]
                 updated.append(target)
     for obj in created:
         if obj.name in bpy.data.objects and obj not in updated:
@@ -720,9 +720,9 @@ def wire_pbr_material(obj, part_rows: Iterable[Mapping[str, Any]]) -> int:
     flipped = 0
     for slot in obj.material_slots:
         material = slot.material
-        if material is None or not material.use_nodes:
+        tree = getattr(material, "node_tree", None) if material is not None else None
+        if material is None or not getattr(material, "use_nodes", True) or tree is None:
             continue
-        tree = material.node_tree
         for node in list(tree.nodes):
             if node.type != "NORMAL_MAP":
                 continue
@@ -959,8 +959,10 @@ def store_material_provenance(obj: Any, row: Mapping[str, Any] | Iterable[Mappin
 
     by_name = row_dict.get("material_provenance_by_name")
     primary = normalize_provenance(row_dict.get("material_provenance"))
+    slots = list(getattr(obj, "material_slots", ()) or ())
+    allow_primary_fallback = len(slots) <= 1
     stored = 0
-    for slot in getattr(obj, "material_slots", ()) or ():
+    for slot in slots:
         mat = getattr(slot, "material", None)
         if mat is None:
             continue
@@ -973,7 +975,7 @@ def store_material_provenance(obj: Any, row: Mapping[str, Any] | Iterable[Mappin
                     prov = normalize_provenance(by_name[cand])
                     if prov is not None:
                         break
-        if prov is None:
+        if prov is None and allow_primary_fallback:
             prov = primary
         if prov is None:
             continue
@@ -1006,7 +1008,7 @@ def _inject_exported_material_provenance(glb_path: Path, exported_meshes: Iterab
         if not isinstance(mat_doc, dict):
             continue
         mat_name = str(mat_doc.get("name") or "").strip()
-        prov = by_name.get(mat_name) or by_name.get(re.sub(r"\.\d{3}$", "", mat_name))
+        prov = by_name.get(mat_name)
         if prov is None:
             continue
         extras = mat_doc.get("extras")
@@ -1182,6 +1184,9 @@ def snapshot(obj) -> dict[str, Any]:
         if rot_mode == "QUATERNION":
             quat = tuple(getattr(obj, "rotation_quaternion", (1.0, 0.0, 0.0, 0.0)) or (1.0, 0.0, 0.0, 0.0))
             rot_changed = any(abs(a - b) > 1e-5 for a, b in zip(quat, (1.0, 0.0, 0.0, 0.0)))
+        elif rot_mode == "AXIS_ANGLE":
+            axis_angle = tuple(getattr(obj, "rotation_axis_angle", (0.0, 0.0, 1.0, 0.0)) or (0.0, 0.0, 1.0, 0.0))
+            rot_changed = abs(float(axis_angle[0])) > 1e-5
         else:
             euler = tuple(getattr(obj, "rotation_euler", (0.0, 0.0, 0.0)) or (0.0, 0.0, 0.0))
             rot_changed = any(abs(v) > 1e-5 for v in euler)
@@ -1210,6 +1215,18 @@ def tagged_parts(link_id: str | None = None) -> list:
     return rows
 
 
+def _id_key(value: Any) -> int:
+    ptr = getattr(value, "as_pointer", None)
+    if callable(ptr):
+        try:
+            raw = int(ptr())
+            if raw:
+                return raw
+        except Exception:  # noqa: BLE001
+            pass
+    return id(value)
+
+
 def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     """Untagged visible user meshes that belong with `parts` (same asset collection, parented, rigged, or co-selected)."""
 
@@ -1222,7 +1239,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     scene_col = getattr(getattr(bpy.context, "scene", None), "collection", None)
     collections_map = getattr(bpy.data, "collections", None)
     root_col = collections_map.get(ROOT_COLLECTION) if hasattr(collections_map, "get") else None
-    part_ids = {id(o) for o in parts_list}
+    part_ids = {_id_key(o) for o in parts_list}
     armatures = {
         obj.find_armature() for obj in parts_list if hasattr(obj, "find_armature")
     } - {None}
@@ -1230,12 +1247,14 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
         parent = getattr(obj, "parent", None)
         if parent is not None and getattr(parent, "type", "") == "ARMATURE":
             armatures.add(parent)
-    armature_ids = {id(a) for a in armatures}
+    armature_ids = {_id_key(a) for a in armatures}
+    keep_cols: list[Any] = []
     asset_col_ids: set[int] = set()
     for obj in parts_list:
         for col in getattr(obj, "users_collection", None) or ():
             if col is not scene_col and col is not root_col:
-                asset_col_ids.add(id(col))
+                keep_cols.append(col)
+                asset_col_ids.add(_id_key(col))
     any_part_selected = any(
         callable(getattr(obj, "select_get", None)) and obj.select_get()
         for obj in parts_list
@@ -1247,7 +1266,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     for obj in getattr(bpy.data, "objects", ()) or ():
         if getattr(obj, "type", "") != "MESH":
             continue
-        if id(obj) in part_ids or obj.get("cdmw_reference"):
+        if _id_key(obj) in part_ids or obj.get("cdmw_reference"):
             continue
         is_active = _is_active_cdmw_part(obj, live_ids)
         same_link = str(obj.get("cdmw_link_id") or "") == str(link_id)
@@ -1255,28 +1274,33 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             continue
         if vl_objects is not None and getattr(obj, "name", "") not in vl_objects:
             continue
-        is_hidden = (callable(getattr(obj, "hide_get", None)) and obj.hide_get()) or bool(
-            getattr(obj, "hide_viewport", False)
+        is_hidden = (
+            (callable(getattr(obj, "hide_get", None)) and obj.hide_get())
+            or bool(getattr(obj, "hide_viewport", False))
+            or (callable(getattr(obj, "visible_get", None)) and not obj.visible_get())
         )
         if is_hidden:
             continue
-        in_col = any(id(col) in asset_col_ids for col in (getattr(obj, "users_collection", None) or ()))
+        in_col = any(_id_key(col) in asset_col_ids for col in (getattr(obj, "users_collection", None) or ()))
         parent_is_part = False
         parent_match = False
         cur = getattr(obj, "parent", None)
         for _ in range(16):
             if cur is None:
                 break
-            if id(cur) in part_ids:
+            cur_id = _id_key(cur)
+            if cur_id in part_ids:
                 parent_is_part = True
                 parent_match = True
                 break
-            if id(cur) in armature_ids:
+            if cur_id in armature_ids:
                 parent_match = True
                 break
             cur = getattr(cur, "parent", None)
         arm_mod_match = any(
-            getattr(mod, "type", "") == "ARMATURE" and id(getattr(mod, "object", None)) in armature_ids
+            getattr(mod, "type", "") == "ARMATURE"
+            and getattr(mod, "object", None) is not None
+            and _id_key(getattr(mod, "object", None)) in armature_ids
             for mod in (getattr(obj, "modifiers", None) or ())
         )
         co_selected = bool(
@@ -1356,7 +1380,7 @@ def finite(value: float) -> bool:
 __all__ = [
     "FLIP_NODE_LABEL", "REFERENCE_COLLECTION", "ROOT_COLLECTION", "TAG_KEYS", "associated_extra_objects",
     "blender_version", "configure_imported_armatures", "export_parts", "extra_objects", "import_glb", "load_asset",
-    "load_reference", "option_report", "require_features", "run_checks", "set_rig_display_type",
-    "set_viewport_shading", "snapshot", "swap_mesh_data", "tag_objects", "tagged_parts",
-    "toggle_rig_visibility", "update_in_place", "wire_pbr_material",
+    "load_reference", "material_provenance_of", "normalize_provenance", "option_report", "require_features",
+    "run_checks", "set_rig_display_type", "set_viewport_shading", "snapshot", "store_material_provenance",
+    "swap_mesh_data", "tag_objects", "tagged_parts", "toggle_rig_visibility", "update_in_place", "wire_pbr_material",
 ]

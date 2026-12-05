@@ -151,3 +151,22 @@ def test_inspect_provenance_reads_glb_and_rejects_bad_inputs(tmp_path: Path) -> 
     with pytest.raises(ToolError) as corrupt:
         tool.handler(ToolCall(tool, {"path": str(bad)}, _ctx(), None))
     assert corrupt.value.code == INVALID_ARGUMENTS
+
+
+def test_pulled_assets_offline_prefers_private_pulled_index_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("cdmw.mcp.blender_bridge_tools._current_hub", lambda: None)
+    priv = tmp_path / "blender_bridge_private"
+    priv.mkdir(parents=True)
+    (priv / "pulled_index.json").write_text(
+        json.dumps({
+            "assets": [
+                {"asset_id": "p1", "stem": "priv_cloak", "display_name": "Private Cloak", "source_path": "character/cloak.pac"}
+            ]
+        }),
+        encoding="utf-8",
+    )
+    pulled_tool = _tool("blender_bridge.pulled_assets")
+    res = pulled_tool.handler(ToolCall(pulled_tool, {}, _ctx(app_folder=tmp_path), None))
+    assert res["hub_active"] is False
+    assert [row["asset_id"] for row in res["assets"]] == ["p1"]
+

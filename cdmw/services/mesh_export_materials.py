@@ -165,7 +165,6 @@ def _attach_game_material_provenance(
         overrides = getattr(submesh, "preview_native_material_overrides", None)
         pc_source = overrides.get("preview_core_material_source") if isinstance(overrides, Mapping) else None
         batch = pc_source.get("batch") if isinstance(pc_source, Mapping) else None
-        is_baked = bool(isinstance(batch, Mapping) and batch.get("material_layers"))
         if not shader and isinstance(batch, Mapping):
             shader = str(batch.get("shader_family") or batch.get("shader") or "").strip()
         submesh._cdmw_game_material_provenance = {
@@ -174,7 +173,7 @@ def _attach_game_material_provenance(
             "sidecar_path": norm_sidecar,
             "wrapper_name": wrapper_name,
             "shader": shader,
-            "baked_preview": is_baked,
+            "baked_preview": False,
         }
 
 
@@ -372,13 +371,20 @@ def attach_pac_xml_fallback_textures(
     report = None
     if xml_entry is not None:
         try:
-            xml_text = (
+            from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
+
+            cached = (
                 sidecar_cache.get(xml_path)
                 if sidecar_cache is not None and xml_path in sidecar_cache
-                else lookup.read(xml_entry).decode("utf-8", errors="replace")
+                else (sidecar_cache.get(xml_path.lower()) if sidecar_cache is not None else None)
             )
+            if cached is not None:
+                xml_text = cached
+            else:
+                xml_text, _fmt = decode_pac_xml_payload(lookup.read(xml_entry))
             if sidecar_cache is not None and xml_path and xml_path not in sidecar_cache:
                 sidecar_cache[xml_path] = xml_text
+                sidecar_cache[xml_path.lower()] = xml_text
             report = parse_pac_xml_profile(xml_text, xml_path)
         except Exception:  # noqa: BLE001 - textures are optional on export
             report = None
@@ -661,6 +667,8 @@ def attach_session_game_material_provenance(
             continue
         grouped.setdefault(mesh_path, []).append(sub)
 
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
+
     for mesh_path, subs in grouped.items():
         xml_path, xml_text = cache.get(mesh_path, ("", ""))
         if not xml_path and lookup is not None:
@@ -668,11 +676,23 @@ def attach_session_game_material_provenance(
             xml_path = found_xml
             if xml_entry is not None:
                 try:
-                    xml_text = lookup.read(xml_entry).decode("utf-8", errors="replace")
+                    xml_text, _fmt = decode_pac_xml_payload(lookup.read(xml_entry))
                 except Exception:  # noqa: BLE001
                     xml_text = ""
             cache[mesh_path] = (xml_path, xml_text)
-        elif not xml_path and "/model/" in mesh_path.lower():
+        if not xml_path:
+            local_cand = Path(mesh_path)
+            if local_cand.is_file():
+                suffix = ".pami" if mesh_path.lower().endswith((".pam", ".pamlod")) else ".pac_xml"
+                side_cand = local_cand.with_suffix(suffix)
+                if side_cand.is_file():
+                    xml_path = str(side_cand)
+                    try:
+                        xml_text, _fmt = decode_pac_xml_payload(side_cand.read_bytes())
+                    except Exception:  # noqa: BLE001
+                        xml_text = ""
+                    cache[mesh_path] = (xml_path, xml_text)
+        if not xml_path and "/model/" in mesh_path.lower():
             norm = mesh_path.lower()
             suffix = ".pami" if norm.endswith((".pam", ".pamlod")) else ".pac_xml"
             prop = mesh_path.replace("/model/", "/modelproperty/", 1).replace("/Model/", "/ModelProperty/", 1)
@@ -690,10 +710,15 @@ def attach_archive_game_material_provenance(
     mesh,
     *,
     bodies=None,
+    by_path: Mapping[str, Sequence[Any]] | None = None,
+    by_basename: Mapping[str, Sequence[Any]] | None = None,
+    read_entry: Callable[[Any], bytes] | None = None,
     local_dir: Path | None = None,
     source_path: str = "",
 ) -> None:
     """Attach `_cdmw_game_material_provenance` to archive or local submeshes even without textures."""
+
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
 
     raw_path = str(getattr(entry, "path", "") or source_path or "").replace("\\", "/").strip()
     if not raw_path:
@@ -701,13 +726,17 @@ def attach_archive_game_material_provenance(
     xml_path = ""
     xml_text = ""
     if entry is not None:
-        lookup = _ArchiveLookup(bodies=bodies) if bodies is not None else None
+        lookup = (
+            _ArchiveLookup(bodies=bodies, by_path=by_path, by_basename=by_basename, read_entry=read_entry)
+            if (bodies is not None or by_path is not None or by_basename is not None)
+            else None
+        )
         if lookup is not None:
             xml_entry, found_xml = find_model_sidecar_entry(raw_path, lookup)
             xml_path = found_xml
             if xml_entry is not None:
                 try:
-                    xml_text = lookup.read(xml_entry).decode("utf-8", errors="replace")
+                    xml_text, _fmt = decode_pac_xml_payload(lookup.read(xml_entry))
                 except Exception:  # noqa: BLE001
                     xml_text = ""
         if not xml_path and "/model/" in raw_path.lower():
@@ -725,12 +754,12 @@ def attach_archive_game_material_provenance(
             if cand.is_file():
                 xml_path = str(cand)
                 try:
-                    xml_text = cand.read_text(encoding="utf-8", errors="replace")
-                except OSError:
+                    xml_text, _fmt = decode_pac_xml_payload(cand.read_bytes())
+                except Exception:  # noqa: BLE001
                     xml_text = ""
                 break
         if not xml_path and bodies is not None:
-            lookup = _ArchiveLookup(bodies=bodies)
+            lookup = _ArchiveLookup(bodies=bodies, by_path=by_path, by_basename=by_basename, read_entry=read_entry)
             index_obj = bodies.index() if callable(getattr(bodies, "index", None)) else getattr(bodies, "index", None)
             by_b = getattr(index_obj, "by_basename", None) or getattr(bodies, "by_basename", None) or {}
             norm_base = PurePosixPath(raw_path).name.casefold()
@@ -742,7 +771,7 @@ def attach_archive_game_material_provenance(
                 xml_path = found_xml
                 if xml_entry is not None:
                     try:
-                        xml_text = lookup.read(xml_entry).decode("utf-8", errors="replace")
+                        xml_text, _fmt = decode_pac_xml_payload(lookup.read(xml_entry))
                     except Exception:  # noqa: BLE001
                         xml_text = ""
     _attach_game_material_provenance(

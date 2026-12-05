@@ -1130,19 +1130,19 @@ class AboutDocumentationEnglishMixin:
                   <li>Click Choose blender.exe... on Create New Item's Model step once. The bridge uses that saved Blender.</li>
                   <li>Open Blender Bridge in the Output section and click Install / Update Bridge in Blender. This installs the extension into your Blender and changes nothing else there.</li>
                   <li>Click Edit in Blender. CDMW starts Blender, or sends the mesh to the Blender already linked.</li>
-                  <li>In Blender open the CDMW tab in the sidebar (CDMW Bridge). Move, sculpt or reweight, and keep each Part's vertices and faces. Click Check to see problems, and Auto-Fix to fix one in one Undo step.</li>
-                  <li>Click Send to CDMW. Send as Replacement is for a changed shape.</li>
+                  <li>In Blender open the CDMW tab in the sidebar (CDMW Bridge). Move, sculpt or reweight, and keep each Part's vertices and faces. Click Check to see problems, and Fix to repair one in one Undo step.</li>
+                  <li>Click Edit in CDMW. Same-topology edits return directly; changed shapes or added/deleted parts switch automatically to Replacement.</li>
                   <li>Back in CDMW click Review Blender's return. It lists each Part's moved vertices, normals, UV0 and weights, and any warnings.</li>
                   <li>Click Apply. The edit is one Undo step. Discard drops it.</li>
                 </ol>
                 <p>If both sides changed, choose Apply Blender's version or Update Blender instead. A changed shape continues in Import Replacement.</p>
                 <p><b>Fast Apply, sets and textures</b></p>
                 <ul>
-                  <li>Tick Fast Apply (clean edits) to skip Review for clean same-topology edits. A conflict, a changed shape, an active Fit, a long cloth move, returned textures or an Archive Refit still open Review.</li>
+                  <li>Tick Fast Apply (clean edits) to skip Review for clean same-topology edits. A conflict, a changed shape, an active Fit, a long cloth move, returned textures, a modified baked preview texture or an Archive Refit still open Review.</li>
                   <li>A worn set opens as one package, and only the pieces you changed are applied.</li>
                   <li>Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.</li>
-                  <li>Send to CDMW with modified textures sends changed textures. They land in the Docked Textures panel with their own Undo, and need one matching texture open in the Texture Editor. A glTF metallic-roughness map is not pasted. Texture Editor edits on the linked mesh are pushed to Blender.</li>
-                  <li>To start in Blender, auto-connect to the open CDMW Hub (or click Launch CDMW), then browse loaded archives from Browse &amp; Import or File &gt; Import &gt; Crimson Desert (CDMW)...: Meshes, Complete Characters (.app_xml onto one fused armature), Animations (.paa onto a selected armature or rig), or Ref Rigs.</li>
+                  <li>Tick Include modified textures before clicking Edit in CDMW to send changed textures. They land in the Docked Textures panel with their own Undo, and need one matching texture open in the Texture Editor. A glTF metallic-roughness map is not pasted. Texture Editor edits on the linked mesh are pushed to Blender.</li>
+                  <li>To start in Blender, auto-connect to the open CDMW Hub (or click Launch CDMW), then browse loaded archives from Browse Archives... or File &gt; Import &gt; Crimson Desert Game Archives... (or Crimson Desert Local File (.pac/.pam/.paa/.cdmw)...): Meshes, Complete Characters (.app_xml onto one fused armature), Animations (.paa onto a selected armature or rig), or Ref Rigs.</li>
                   <li>When several pulled assets are open in Blender, pick Send Target before checking or sending; CDMW automatically opens Mesh Editor, Create New Item, or Motion &amp; Combat &gt; Clip Editor for returned work.</li>
                   <li>From Blender alone, the installed v3.1.0 add-on can start a silent headless engine (--bridge-daemon) when CDMW is closed, alerts when a newer bundled Bridge add-on is available in CDMW, organizes tools into three drawers (Import, Rig &amp; Weights, Export &amp; Mod) plus Add-on Preferences, adds category chips, Favorites, LOD filtering, and local .pac/.pam/.pamlod/.paa/.cdmw file import, and provides Auto-Bind, Transfer Weights, Clean &amp; Limit (6/4 bones), and Mirror L/R in Rig &amp; Weights.</li>
                   <li>Exporting meshes directly from Archive Browser or Mesh Editor (GLB, FBX and OBJ) attaches layered Ver2 preview textures and XML fallback maps, and GLB exports (as well as Blender Bridge archive, character, and local pulls even with Textures unchecked) embed read-only game-material provenance.</li>

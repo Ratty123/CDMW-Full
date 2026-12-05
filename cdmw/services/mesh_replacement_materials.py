@@ -305,7 +305,10 @@ def _prune_unreferenced_generated_files(files, *, preserve_keys=()):
 
 def restore_original_materials(pending, targets):
     files = {_normalized_path(file.path): file for file in pending.state.companion_files}
-    if not files or not any(part.material_choice == "imported" and part.part_id in targets for part in pending.state.parts):
+    if not files or not any(
+        part.material_choice in {"imported", "existing"} and part.part_id in targets
+        for part in pending.state.parts
+    ):
         return pending.state.companion_files
     names = _target_material_names(pending, targets)
     for baseline in pending.state.dependencies:

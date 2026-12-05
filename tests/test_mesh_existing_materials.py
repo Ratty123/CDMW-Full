@@ -539,3 +539,127 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
     finally:
         err_read.close()
         err_read.deleteLater()
+
+
+def test_search_resident_matching_restore_from_existing_and_mixed_skin_policy(tmp_path: Path, monkeypatch) -> None:
+    from types import SimpleNamespace
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.mesh_existing_materials import (
+        ExistingGameMaterialRef,
+        prepare_existing_and_mixed_materials,
+        search_archive_material_sources,
+    )
+    from cdmw.services.mesh_replacement_materials import ReplacementFile
+
+    donor_xml_path = "character/modelproperty/1_pc/phm_00/arm/donor_x.pac_xml"
+    donor_xml = _pac_xml_doc([("DonorWrap", "SkinnedMeshStandard_Ver2", "character/texture/donor_x.dds", True)])
+    target_xml_path = "character/modelproperty/1_pc/phm_00/arm/target.pac_xml"
+    target_xml = _pac_xml_doc([("Slot0", "SkinnedMeshStandard", "character/texture/orig0.dds", False), ("Slot1", "SkinnedMeshStandard", "character/texture/orig1.dds", False)])
+
+    donor_entry = SimpleNamespace(path=donor_xml_path)
+    resident_index = SimpleNamespace(
+        matching=lambda exts: [donor_entry] if ".pac_xml" in exts else [],
+        by_path={donor_xml_path.lower(): donor_entry},
+    )
+    fake_source = SimpleNamespace(open=lambda: resident_index)
+    hits = search_archive_material_sources(fake_source, "donor_x")
+    assert len(hits) == 1 and hits[0]["sidecar_path"] == donor_xml_path
+
+    # Switching from "existing" back to "original" restores baseline wrapper, and mixed "existing"+"imported" slices raw_mesh.
+    sub0 = SubMesh(name="Slot0", material="Slot0", texture="", vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)], normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)])
+    sub1 = SubMesh(name="Slot1", material="Slot1", texture="", vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)], normals=[(0, 0, 1)] * 3, uvs=[(0, 0), (1, 0), (0, 1)], faces=[(0, 1, 2)])
+    tgt_mesh = ParsedMesh(path="character/model/1_pc/phm_00/arm/target.pac", format="pac", submeshes=[sub0, sub1])
+    src_mesh = ParsedMesh(path="import.glb", format="glb", submeshes=[sub0, sub1])
+    raw_mesh = ParsedMesh(path="import.glb", format="glb", submeshes=[sub0, sub1])
+
+    monkeypatch.setattr("cdmw.modding.mesh_parser.parse_mesh", lambda *_a, **_kw: tgt_mesh)
+    captured: dict[str, object] = {}
+
+    def _fake_prepare_imported(filtered_pending, targets, *_a, **_kw):
+        captured["raw_len"] = len(filtered_pending.raw_mesh.submeshes)
+        captured["src_len"] = len(filtered_pending.source.mesh.submeshes)
+        captured["targets"] = targets
+        return filtered_pending.state.companion_files
+
+    monkeypatch.setattr("cdmw.services.mesh_replacement_materials.prepare_imported_materials", _fake_prepare_imported)
+
+    from dataclasses import dataclass
+    import hashlib
+    sha = hashlib.sha256(b"pac").hexdigest()
+    state = MeshReplacementState(
+        target_path="character/model/1_pc/phm_00/arm/target.pac",
+        target_sha256=sha,
+        parts=(
+            ReplacementPart(part_id="p0", target_index=0, material_choice="existing"),
+            ReplacementPart(part_id="p1", target_index=1, material_choice="original"),
+        ),
+        dependencies=(ReplacementFile(target_xml_path, target_xml.encode("utf-8")),),
+        companion_files=(ReplacementFile(target_xml_path, target_xml.replace("orig0.dds", "donor_x.dds").encode("utf-8")),),
+    )
+
+    @dataclass
+    class _FakePending:
+        target_part_ids: tuple[str, ...]
+        state: MeshReplacementState
+        snapshot: object
+        source: object
+        raw_mesh: object
+
+    pending = _FakePending(
+        target_part_ids=("p0", "p1"),
+        state=state,
+        snapshot=SimpleNamespace(original_data=b"pac"),
+        source=SimpleNamespace(mesh=src_mesh),
+        raw_mesh=raw_mesh,
+    )
+    # 1) Switch p0 from "existing" back to "original", p1 to "imported":
+    out_files = prepare_existing_and_mixed_materials(
+        pending, ("p0", "p1"), tmp_path, None,
+        part_choices={"p0": "original", "p1": "imported"},
+        existing_materials={},
+    )
+    assert captured == {"raw_len": 1, "src_len": 1, "targets": ("p1",)}
+    # Target baseline restored cleanly (orig0.dds back instead of donor_x.dds).
+    assert any("orig0.dds" in f.data.decode("utf-8", errors="ignore") for f in out_files) or not out_files
+
+    # 2) _stage_existing_archive_materials mirrors texture_slots onto preview_texture_path.
+    import cdmw.services.blender_bridge.bodies as _bb_bodies
+    import cdmw.services.mesh_export_materials as _mem
+    import cdmw.services.mesh_rust_authoring as _mra
+    from cdmw.services.mesh_rust_replacement_materials import _stage_existing_archive_materials
+
+    fake_dds = tmp_path / "donor_x.dds"
+    fake_dds.write_bytes(b"DDS ")
+
+    def _fake_fallback(_entry, subset, _tex_dir, **_kw):
+        subset.submeshes[0].texture_slots = [("base", str(fake_dds))]
+
+    captured_payloads: dict[str, object] = {}
+    monkeypatch.setattr(
+        _bb_bodies,
+        "ArchiveBodies",
+        lambda _src: SimpleNamespace(index=lambda: resident_index, entry=lambda _p: None),
+    )
+    monkeypatch.setattr(_mem, "attach_pac_xml_fallback_textures", _fake_fallback)
+    monkeypatch.setattr(
+        _mra,
+        "_mesh_texture_payloads",
+        lambda _root, subset, **_kw: captured_payloads.setdefault(
+            "base", getattr(subset.submeshes[0], "preview_texture_path", ""),
+        ) or [],
+    )
+    _stage_existing_archive_materials(
+        SimpleNamespace(root=tmp_path, root_identity=(0, 0)),
+        tgt_mesh,
+        SimpleNamespace(
+            target_path="character/model/1_pc/phm_00/arm/target.pac",
+            parts=[SimpleNamespace(target_index=0, material_choice="existing")],
+            dependencies=(),
+            companion_files=(ReplacementFile(target_xml_path, donor_xml.encode("utf-8")),),
+        ),
+        {},
+        [0],
+        archive_source=fake_source,
+    )
+    assert captured_payloads.get("base") == str(fake_dds)
+

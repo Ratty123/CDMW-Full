@@ -24,6 +24,15 @@ CATALOGS = ("de", "es-419", "es-ES", "fr", "it", "ja", "ko", "pl", "pt-BR", "tr"
 #: Character and rig names stay as the game names them; "Rig" is the same word in several languages.
 KEPT = frozenset(BODY_TARGETS) | {"Rig: {target}", "Animations"}
 _CATEGORY_LABELS = ("All", "Outfits", "Weapons", "Hair", "Characters", "Animations", "Props", "NPCs")
+_MODE_LABELS = (
+    "Animation Clip (.paa)",
+    "Custom Model (Create New Item)",
+    "Exact Edit (keeps cloth & weights)",
+    "Full Replacement (topology changed)",
+    "Import or select a mesh first",
+    "Mesh Edit / Replacement",
+    "Needs Quick Fix before Export",
+)
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 
 
@@ -41,7 +50,14 @@ def _source_strings() -> set[str]:
             ):
                 found.add(node.args[0].value)
     # ui.py also reaches tr() through a variable for these fixed lists, and plain_explanation() translates FRIENDLY_EXPLANATIONS.
-    return found | set(POSE_NAMES) | set(BODY_TARGETS) | set(_CATEGORY_LABELS) | set(checks.FRIENDLY_EXPLANATIONS.values())
+    return (
+        found
+        | set(POSE_NAMES)
+        | set(BODY_TARGETS)
+        | set(_CATEGORY_LABELS)
+        | set(_MODE_LABELS)
+        | set(checks.FRIENDLY_EXPLANATIONS.values())
+    )
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,12 @@ from pathlib import Path
 from cdmw.core.atomic_file import atomic_write_bytes
 
 
+_BAKED_ROLE_MAP = {
+    "baseColorTexture": "albedo",
+    "metallicRoughnessTexture": "roughness_metallic",
+    "normalTexture": "normal",
+}
+
 _SLOT_KEYS = {
     "base": "baseColorTexture", "diffuse": "baseColorTexture", "basecolor": "baseColorTexture",
     "albedo": "baseColorTexture", "metalness": "metallicTexture",
@@ -137,6 +143,13 @@ _PREVIEW_CORE_SLOT_KEYS = {
     "alpha": "opacityTexture",
     "ao": "occlusionTexture",
     "occlusion": "occlusionTexture",
+}
+
+
+_BAKED_ROLE_MAP = {
+    "baseColorTexture": "albedo",
+    "metallicRoughnessTexture": "roughness_metallic",
+    "normalTexture": "normal",
 }
 
 
@@ -546,8 +559,19 @@ def interchange_material(submesh) -> dict:
             result["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": float(emi_str)}}
     if isinstance(provenance, Mapping) and provenance:
         cdmw_prov = copy.deepcopy(dict(provenance))
-        if baked_base_used:
-            cdmw_prov["baked_preview"] = True
+        if batch_meta:
+            cdmw_prov["baked_preview"] = bool(baked_base_used)
+            baked_roles = sorted(
+                _BAKED_ROLE_MAP[k]
+                for k in baked_keys
+                if k in _BAKED_ROLE_MAP
+            )
+            if baked_roles:
+                cdmw_prov["baked_preview_roles"] = baked_roles
+            else:
+                cdmw_prov.pop("baked_preview_roles", None)
+        else:
+            cdmw_prov["baked_preview"] = bool(provenance.get("baked_preview", False))
         result.setdefault("extras", {})["cdmw_game_material"] = cdmw_prov
     return result
 

@@ -123,5 +123,14 @@
   "Waiting for CDMW engine...": "Warte auf CDMW-Engine...",
   "Walk Stride": "Gehschritt",
   "Weapon Swing": "Waffenschwung",
-  "Weapons": "Waffen"
+  "Weapons": "Waffen",
+  "Animation Clip (.paa)": "Animationsclip (.paa)",
+  "Custom Model (Create New Item)": "Benutzerdefiniertes Modell (Neues Objekt)",
+  "Exact Edit (keeps cloth & weights)": "Exakte Bearbeitung (Stoff & Gewichte bleiben)",
+  "Full Replacement (topology changed)": "Vollstaendiger Ersatz (Topologie geaendert)",
+  "Import or select a mesh first": "Zuerst ein Mesh importieren oder auswaehlen",
+  "Mesh Edit / Replacement": "Mesh-Bearbeitung / Ersatz",
+  "Needs Quick Fix before Export": "Schnellkorrektur vor dem Export noetig",
+  "No LOD": "Kein LOD",
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Eine gebackene Vorschautextur wurde uebermalt (flacht mehrschichtigen Faerbe-Shader beim Re-Import ab)."
 }
