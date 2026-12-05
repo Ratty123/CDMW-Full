@@ -24,7 +24,7 @@ from cdmw.domain.mesh.blender_bridge import (
 from . import launcher
 from .item_names import resolver_for_workspace
 from .link import CdmwLink, LinkStatus, pid_alive
-from .package import pac_part_facts, prepare_asset_glb, write_package
+from .package import pac_part_facts, prepare_asset_glb, sync_normal_space_from_sidecar, write_package
 from .returns import ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return
 
 COMMANDS = frozenset({
@@ -420,16 +420,7 @@ class BlenderBridgeController:
 
     @staticmethod
     def _sync_normal_space_from_sidecar(metadata_path: Path, part_facts: list[dict[str, Any]]) -> None:
-        try:
-            payload = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        for idx, entry in enumerate(payload.get("submeshes") or ()):
-            if idx >= len(part_facts) or not isinstance(entry, Mapping):
-                break
-            norm_info = ((entry.get("interchange_material") or {}).get("textures") or {}).get("normalTexture") or {}
-            if str(norm_info.get("normal_space", "") or "").strip().lower() == "opengl":
-                part_facts[idx]["normal_space"] = "opengl"
+        sync_normal_space_from_sidecar(metadata_path, part_facts)
 
     # -- polling ------------------------------------------------------------------------
     def _handle_export_request_locked(self, link, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Mapping
 
 from .item_names import ItemDisplayNameResolver, format_concise_item_name
-from .package import normal_space_for_submesh, pac_part_facts, prepare_asset_glb
+from .package import normal_space_for_submesh, pac_part_facts, prepare_asset_glb, sync_normal_space_from_sidecar
 
 MESH_EXTENSIONS = (".pac", ".pam", ".pamlod")
 CHARACTER_EXTENSIONS = (".app_xml",)
@@ -681,6 +681,7 @@ class ArchiveMeshCatalog:
             if norm.endswith(".pac")
             else [{"normal_space": normal_space_for_submesh(part)} for part in mesh.submeshes]
         )
+        sync_normal_space_from_sidecar(sidecar_path, part_facts)
         for fact in part_facts:
             fact["piece"] = asset_id
             fact["piece_stem"] = stem
@@ -1034,6 +1035,7 @@ class ArchiveMeshCatalog:
             glb_path = Path(exported[0])
             sidecar_path = Path(exported[1])
             facts = pac_part_facts(mesh, comp_bytes)
+            sync_normal_space_from_sidecar(sidecar_path, facts)
             for fact in facts:
                 fact["piece"] = asset_id
                 fact["piece_stem"] = comp_stem

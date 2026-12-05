@@ -512,6 +512,102 @@ def test_rebase_reports_only_texture_files_that_are_missing(tmp_path: Path) -> N
     assert rebase(tmp_path / "gone.dds", tolerate_external_files=True) != ""
 
 
+def test_bind_item_set_piece_preserves_emissive_mask_in_cache_index_store(tmp_path: Path) -> None:
+    """Direct non-layered maps (such as emissive_v2 *_emi.dds masks) in Browse's
+    workspace cache/index store or context archive_index_path root must survive
+    texture rebasing so Mesh Editor does not render unmasked glow."""
+    from cdmw.domain.model_preview_materials import PreviewMaterialTextureInput
+
+    upper = _entry(tmp_path, "cloak.pac", offset=0)
+    lower = _entry(tmp_path, "belt.pac", offset=64)
+    set_package = _write_two_piece_set_package(
+        tmp_path / "workspace" / "cache" / "preview" / "models" / "packages" / "abc" / "package",
+        upper,
+        lower,
+        material_name="cloak_mat",
+    )
+    index_gen = tmp_path / "workspace" / "cache" / "index" / "c2" / "root" / "g" / "1"
+    store = index_gen / "p" / "ab"
+    store.mkdir(parents=True)
+    emissive = store / "cloak_emi.dds"
+    emissive.write_bytes(b"DDS " + bytes(124))
+    undeclared = store / "undeclared.dds"
+    undeclared.write_bytes(b"DDS " + bytes(124))
+
+    manifest_path = set_package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for batch in manifest["batches"]:
+        batch["dds_textures"]["emissive"] = {"source_path": str(emissive)}
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    loaded = load_preview_core_set_package(set_package)
+    assert loaded is not None
+    try:
+        emi_input = PreviewMaterialTextureInput(
+            slot_kind="emissive",
+            source_texture_path="character/texture/cloak_emi.dds",
+            source_dds_path=str(emissive),
+        )
+        bogus_input = PreviewMaterialTextureInput(
+            slot_kind="opacity",
+            source_texture_path="character/texture/undeclared.dds",
+            source_dds_path=str(undeclared),
+        )
+        part = SimpleNamespace(
+            material="cloak_mat",
+            preview_normal_texture_dds_path=str(undeclared),
+            preview_emissive_texture_dds_path=str(emissive),
+            preview_material_texture_inputs=(emi_input, bogus_input),
+            preview_native_material_overrides={},
+        )
+        mesh = SimpleNamespace(path=upper.path, lod_levels=[], submeshes=[part])
+        retained = bind_item_set_piece_from_preview_core_package(
+            mesh, SimpleNamespace(selected_entry=upper), loaded, threading.Event(),
+        )
+        assert retained is not None
+        try:
+            assert part.preview_emissive_texture_dds_path == str(emissive)
+            assert part.preview_normal_texture_dds_path == ""
+            kept_inputs = tuple(part.preview_material_texture_inputs)
+            assert any(item.slot_kind == "emissive" and item.source_dds_path == str(emissive) for item in kept_inputs)
+            assert all(item.source_dds_path != str(undeclared) for item in kept_inputs)
+        finally:
+            retained.lease.release()
+    finally:
+        loaded.lease.release()
+
+    # Also verify non-workspace package layouts via context.archive_index_path.
+    custom_pkg = _write_two_piece_set_package(tmp_path / "custom_pkg", upper, lower, material_name="cloak_mat")
+    manifest_custom = json.loads((custom_pkg / "manifest.json").read_text(encoding="utf-8"))
+    for batch in manifest_custom["batches"]:
+        batch["dds_textures"]["emissive"] = {"source_path": str(emissive)}
+    (custom_pkg / "manifest.json").write_text(json.dumps(manifest_custom), encoding="utf-8")
+    index_file = index_gen / "archive_index.sqlite"
+    index_file.write_bytes(b"sqlite")
+    custom_loaded = load_preview_core_set_package(custom_pkg)
+    assert custom_loaded is not None
+    try:
+        part = SimpleNamespace(
+            material="cloak_mat",
+            preview_emissive_texture_dds_path=str(emissive),
+            preview_native_material_overrides={},
+        )
+        mesh = SimpleNamespace(path=upper.path, lod_levels=[], submeshes=[part])
+        retained = bind_item_set_piece_from_preview_core_package(
+            mesh,
+            SimpleNamespace(selected_entry=upper, archive_index_path=str(index_file)),
+            custom_loaded,
+            threading.Event(),
+        )
+        assert retained is not None
+        try:
+            assert part.preview_emissive_texture_dds_path == str(emissive)
+        finally:
+            retained.lease.release()
+    finally:
+        custom_loaded.lease.release()
+
+
 class _Service:
     """A weak-referenceable stand-in for the authoritative MeshService."""
 

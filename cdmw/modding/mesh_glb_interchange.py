@@ -80,6 +80,10 @@ def export_glb(
     payload["interchange_report"] = interchange_report(mesh, "glb", missing=missing, resolved_skeleton=bool(skeleton))
     payload["interchange_texture_sources"] = {reference: path for material in materials
                                               for reference, path in portable_texture_sources(material).items()}
+    payload["interchange_normal_spaces"] = [
+        str((material.get("textures") or {}).get("normalTexture", {}).get("normal_space", "") or "")
+        for material in materials
+    ]
     payload["interchange_joint_slots"] = _joint_slots(mesh, skeleton, bone_palette)
     payload["interchange_source_skins"] = _source_slot_skins(mesh, skeleton, bone_palette)
     if any(payload["interchange_joint_slots"]):

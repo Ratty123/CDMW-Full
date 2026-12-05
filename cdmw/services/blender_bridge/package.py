@@ -183,10 +183,17 @@ def normal_space_for_submesh(part: object) -> str:
                 normal_path = str(slot_val).strip()
                 break
     if not normal_path:
-        from cdmw.modding.mesh_interchange_materials import preview_core_material_texture_slots
+        interchange = getattr(part, "interchange_material", None)
+        if isinstance(interchange, Mapping):
+            norm_info = (interchange.get("textures") or {}).get("normalTexture") or {}
+            if isinstance(norm_info, Mapping):
+                if str(norm_info.get("normal_space", "") or "").strip().lower() == "opengl":
+                    return "opengl"
+                normal_path = str(norm_info.get("path", "") or "").strip()
+    if not normal_path:
+        from cdmw.modding.mesh_interchange_materials import preview_core_normal_path
 
-        pc_slots, _tint = preview_core_material_texture_slots(part)
-        normal_path = str(pc_slots.get("normalTexture", {}).get("path", "") or "").strip()
+        normal_path = preview_core_normal_path(part)
     norm_space_attr = str(getattr(part, "preview_normal_texture_space", "") or "").strip().lower()
     norm_policy = str(getattr(part, "preview_normal_y_policy", "") or "").strip().lower()
     # prepare_interchange_material decodes .dds normals to OpenGL +Y PNGs, and
@@ -197,6 +204,37 @@ def normal_space_for_submesh(part: object) -> str:
         or normal_path.lower().endswith((".dds", ".png"))
     )
     return "opengl" if is_opengl_normal else "directx"
+
+
+def sync_normal_space_from_sidecar(metadata_path: Path, part_facts: list[dict[str, Any]]) -> None:
+    """Propagate actual exported OpenGL normal_space from GLB sidecar to bridge `part_facts`."""
+
+    try:
+        payload = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    normal_spaces = payload.get("interchange_normal_spaces")
+    if isinstance(normal_spaces, Sequence) and not isinstance(normal_spaces, (str, bytes)):
+        for idx, space in enumerate(normal_spaces):
+            if idx >= len(part_facts):
+                break
+            if str(space or "").strip().lower() == "opengl":
+                part_facts[idx]["normal_space"] = "opengl"
+    submesh_groups = []
+    lods = payload.get("lods")
+    if isinstance(lods, Sequence) and not isinstance(lods, (str, bytes)) and lods:
+        first_lod = lods[0]
+        if isinstance(first_lod, Mapping) and isinstance(first_lod.get("submeshes"), Sequence):
+            submesh_groups.append(first_lod["submeshes"])
+    if isinstance(payload.get("submeshes"), Sequence):
+        submesh_groups.append(payload["submeshes"])
+    for entries in submesh_groups:
+        for idx, entry in enumerate(entries):
+            if idx >= len(part_facts) or not isinstance(entry, Mapping):
+                break
+            norm_info = ((entry.get("interchange_material") or {}).get("textures") or {}).get("normalTexture") or {}
+            if str(norm_info.get("normal_space", "") or "").strip().lower() == "opengl":
+                part_facts[idx]["normal_space"] = "opengl"
 
 
 def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, Any]]:
@@ -320,4 +358,4 @@ def write_package(link_root: Path, private_root: Path, generation: int, assets: 
 
 
 __all__ = ["PACKAGE_SCHEMA", "PreparedAsset", "normal_space_for_submesh", "pac_part_facts", "prepare_asset_glb",
-           "rename_private_sidecar", "rewrite_glb_json", "unique_part_names", "write_package"]
+           "rename_private_sidecar", "rewrite_glb_json", "sync_normal_space_from_sidecar", "unique_part_names", "write_package"]

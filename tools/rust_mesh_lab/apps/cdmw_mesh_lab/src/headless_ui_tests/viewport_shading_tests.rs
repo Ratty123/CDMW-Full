@@ -310,3 +310,212 @@ fn studio_look_panel_controls_expand_environment_section_cleanly() -> TestResult
     )));
     Ok(())
 }
+
+#[test]
+fn camera_navigator_renders_below_shading_bar_and_hides_on_tiny_viewport() -> TestResult {
+    let mut application = triangle_application()?;
+    let small = Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 150.0));
+    assert!(LabApplication::camera_navigator_center(small).is_none());
+
+    let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let center = LabApplication::camera_navigator_center(viewport)
+        .ok_or("missing navigator center for 1280x720 viewport")?;
+    assert!(center.x > viewport.right() - 80.0 && center.y >= 80.0);
+
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        },
+        |ui| {
+            let response = ui.allocate_rect(viewport, egui::Sense::click_and_drag());
+            let _ = response;
+            application.paint_viewport_overlay(ui, viewport);
+        },
+    );
+    output.textures_delta.clear();
+    let labels: HashSet<String> = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Text(text) => Some(text.galley.job.text.clone()),
+            _ => None,
+        })
+        .collect();
+    for axis in ["X", "Y", "Z"] {
+        assert!(
+            labels.contains(axis),
+            "expected camera navigator label {axis:?}, saw {labels:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn shared_preview_camera_navigator_paints_and_aligns_at_hidpi_scale() -> TestResult {
+    use crate::camera::{OrbitCamera, StandardView};
+    use crate::cdmw_ui::camera_navigator;
+
+    let mut harness = HudHarness::new();
+    let camera = OrbitCamera::default();
+    let logical_rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 700.0));
+    let scale = 1.5_f32;
+    let mut out = harness.ctx.run_ui(
+        RawInput {
+            screen_rect: Some(logical_rect),
+            ..Default::default()
+        },
+        |ui| {
+            let _ = harness.hud.draw(
+                ui.ctx(),
+                logical_rect,
+                ViewportShadingState {
+                    view_mode: harness.view_mode,
+                    lighting_preset: &mut harness.lighting_preset,
+                    studio_look: &mut harness.studio_look,
+                    lighting_depth: &mut harness.lighting_depth,
+                    ground_visible: &mut harness.ground_visible,
+                    ground_grid: &mut harness.ground_grid,
+                    textured_available: true,
+                    textured_reason: "",
+                    custom_hdri_label: None,
+                    custom_hdri_preview: None,
+                    custom_hdri_error: None,
+                },
+            );
+            let nav_painter = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Background,
+                egui::Id::new("cdmw_preview_camera_navigator_test"),
+            ));
+            camera_navigator::paint(&nav_painter, &camera, logical_rect, None, false);
+        },
+    );
+    out.textures_delta.clear();
+    let labels: HashSet<String> = out
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::Text(text) => Some(text.galley.job.text.clone()),
+            _ => None,
+        })
+        .collect();
+    for axis in ["X", "Y", "Z"] {
+        assert!(labels.contains(axis), "missing shared axis label {axis:?}");
+    }
+
+    // Physical pixel point (scale * logical_arm_screen) must resolve identically to logical hit.
+    let x_arm = camera_navigator::arms(&camera, logical_rect)
+        .into_iter()
+        .find(|arm| arm.view == StandardView::Right)
+        .ok_or("missing +X arm")?;
+    let physical_point = x_arm.screen * scale;
+    assert!(camera_navigator::hit(physical_point / scale, logical_rect));
+    assert_eq!(
+        camera_navigator::view_at(&camera, physical_point / scale, logical_rect),
+        Some(StandardView::Right)
+    );
+    Ok(())
+}
+
+#[test]
+fn camera_navigator_click_snaps_standard_view_without_modifying_mesh() -> TestResult {
+    let mut application = triangle_application()?;
+    application.cdmw_host_connected = true;
+    application.cdmw_orbit_mode = true;
+    let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let geometry_before = application
+        .mesh
+        .as_ref()
+        .ok_or("missing mesh")?
+        .geometry_revision;
+
+    let x_arm = application
+        .camera_navigator_arms(viewport)
+        .into_iter()
+        .find(|arm| arm.view == crate::camera::StandardView::Right)
+        .ok_or("missing +X arm")?;
+    application
+        .pointer_events
+        .push(ViewportPointerEvent::PrimaryPressed(x_arm.screen));
+    application
+        .pointer_events
+        .push(ViewportPointerEvent::PrimaryReleased(x_arm.screen));
+
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        },
+        |ui| {
+            let response = ui.allocate_rect(viewport, egui::Sense::click_and_drag());
+            application.handle_viewport_input(ui, viewport, &response);
+        },
+    );
+    output.textures_delta.clear();
+
+    let mut expected = application.camera.clone();
+    expected.set_standard_view(crate::camera::StandardView::Right);
+    assert_eq!(application.camera.orbit_state(), expected.orbit_state());
+    assert_eq!(application.status, "Camera switched to Right view");
+    let mesh = application.mesh.as_ref().ok_or("missing mesh")?;
+    assert_eq!(mesh.geometry_revision, geometry_before);
+    assert!(mesh.selection.vertices.is_empty());
+    Ok(())
+}
+
+#[test]
+fn camera_navigator_drag_orbits_camera_without_starting_edit_gesture() -> TestResult {
+    let mut application = triangle_application()?;
+    let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let center = LabApplication::camera_navigator_center(viewport)
+        .ok_or("missing navigator center")?;
+    let before = application.camera.orbit_state();
+
+    application
+        .pointer_events
+        .push(ViewportPointerEvent::PrimaryPressed(center));
+    application
+        .pointer_events
+        .push(ViewportPointerEvent::PrimaryMoved(center + glam::Vec2::new(24.0, -12.0)));
+    application
+        .pointer_events
+        .push(ViewportPointerEvent::PrimaryReleased(center + glam::Vec2::new(24.0, -12.0)));
+
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(viewport),
+            ..Default::default()
+        },
+        |ui| {
+            let response = ui.allocate_rect(viewport, egui::Sense::click_and_drag());
+            application.handle_viewport_input(ui, viewport, &response);
+        },
+    );
+    output.textures_delta.clear();
+
+    assert_ne!(application.camera.orbit_state(), before);
+    assert!(application.selection_gesture.is_none());
+    assert!(application.edit_gesture.is_none());
+    assert!(application.camera_navigator_drag.is_none());
+    Ok(())
+}
+
+#[test]
+fn camera_navigator_ignores_press_when_shading_popover_open() -> TestResult {
+    let mut application = triangle_application()?;
+    let viewport = Rect::from_min_size(Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let center = LabApplication::camera_navigator_center(viewport)
+        .ok_or("missing navigator center")?;
+    application.viewport_shading_hud.popover_open = true;
+
+    let handled = application.handle_camera_navigator_pointer(
+        &ViewportPointerEvent::PrimaryPressed(center),
+        viewport,
+    );
+    assert!(!handled);
+    assert!(application.camera_navigator_drag.is_none());
+    Ok(())
+}

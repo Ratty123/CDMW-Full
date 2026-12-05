@@ -334,6 +334,7 @@ def attach_preview_core_materials(
                 "package": str(pkg_dir),
                 "batch": dict(matched),
                 "conservation": dict(conservation) if isinstance(conservation, Mapping) else {},
+                "cull_back_faces": bool(manifest.get("d3d11_cull_back_faces", False)),
             }
             submesh.preview_native_material_overrides = overrides
             bound_any = True

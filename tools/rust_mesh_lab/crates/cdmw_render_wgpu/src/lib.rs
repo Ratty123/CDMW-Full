@@ -3935,6 +3935,7 @@ pub struct WindowRenderer {
     preview_lines_xray: bool,
     effect_lines: Option<GpuOverlayLines>,
     egui_renderer: egui_wgpu::Renderer,
+    egui_allocated_textures: HashSet<egui::TextureId>,
     texture_bind_group_layout: wgpu::BindGroupLayout,
     default_material_binding: GpuMaterialBinding,
     default_material_textures: DefaultMaterialTextures,
@@ -4016,6 +4017,7 @@ impl WindowRenderer {
             self.config.format,
             egui_wgpu::RendererOptions::default(),
         );
+        self.egui_allocated_textures.clear();
     }
 
     pub fn supports_material_layers(&self) -> bool {
@@ -4193,11 +4195,14 @@ impl WindowRenderer {
     }
 
     pub fn restore_egui_font_atlas(&mut self, image: egui::ColorImage) {
-        self.egui_renderer.update_texture(
+        let delta = egui::epaint::ImageDelta::full(image, egui::TextureOptions::LINEAR);
+        apply_egui_texture_delta(
+            &mut self.egui_renderer,
+            &mut self.egui_allocated_textures,
             &self.device,
             &self.queue,
             egui::TextureId::default(),
-            &egui::epaint::ImageDelta::full(image, egui::TextureOptions::LINEAR),
+            &delta,
         );
     }
 
@@ -4705,6 +4710,7 @@ impl WindowRenderer {
             preview_lines_xray: false,
             effect_lines: None,
             egui_renderer,
+            egui_allocated_textures: HashSet::new(),
             texture_bind_group_layout,
             default_material_binding,
             default_material_textures,
@@ -6796,8 +6802,14 @@ impl WindowRenderer {
         if let Some((textures, _)) = egui_frame {
             for (id, deltas) in &textures.set {
                 for delta in deltas {
-                    self.egui_renderer
-                        .update_texture(&self.device, &self.queue, *id, delta);
+                    apply_egui_texture_delta(
+                        &mut self.egui_renderer,
+                        &mut self.egui_allocated_textures,
+                        &self.device,
+                        &self.queue,
+                        *id,
+                        delta,
+                    );
                 }
             }
             if let Some(descriptor) = &screen_descriptor {
@@ -6849,6 +6861,7 @@ impl WindowRenderer {
         if let Some((textures, _)) = egui_frame {
             for id in &textures.free {
                 self.egui_renderer.free_texture(id);
+                self.egui_allocated_textures.remove(id);
             }
         }
         Ok(())
@@ -7053,6 +7066,7 @@ pub struct EguiWindowRenderer {
     needs_reconfigure: bool,
     pending_size: Option<PhysicalSize<u32>>,
     egui_renderer: egui_wgpu::Renderer,
+    egui_allocated_textures: HashSet<egui::TextureId>,
     clear_colour: wgpu::Color,
 }
 
@@ -7163,16 +7177,20 @@ impl EguiWindowRenderer {
             needs_reconfigure,
             pending_size: None,
             egui_renderer,
+            egui_allocated_textures: HashSet::new(),
             clear_colour,
         })
     }
 
     pub fn restore_egui_font_atlas(&mut self, image: egui::ColorImage) {
-        self.egui_renderer.update_texture(
+        let delta = egui::epaint::ImageDelta::full(image, egui::TextureOptions::LINEAR);
+        apply_egui_texture_delta(
+            &mut self.egui_renderer,
+            &mut self.egui_allocated_textures,
             &self.device,
             &self.queue,
             egui::TextureId::default(),
-            &egui::epaint::ImageDelta::full(image, egui::TextureOptions::LINEAR),
+            &delta,
         );
     }
 
@@ -7243,8 +7261,14 @@ impl EguiWindowRenderer {
         };
         for (id, deltas) in &textures.set {
             for delta in deltas {
-                self.egui_renderer
-                    .update_texture(&self.device, &self.queue, *id, delta);
+                apply_egui_texture_delta(
+                    &mut self.egui_renderer,
+                    &mut self.egui_allocated_textures,
+                    &self.device,
+                    &self.queue,
+                    *id,
+                    delta,
+                );
             }
         }
         let mut command_buffers = self.egui_renderer.update_buffers(
@@ -7282,9 +7306,28 @@ impl EguiWindowRenderer {
         }
         for id in &textures.free {
             self.egui_renderer.free_texture(id);
+            self.egui_allocated_textures.remove(id);
         }
         Ok(())
     }
+}
+
+fn apply_egui_texture_delta(
+    egui_renderer: &mut egui_wgpu::Renderer,
+    allocated: &mut HashSet<egui::TextureId>,
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    id: egui::TextureId,
+    delta: &egui::epaint::ImageDelta,
+) -> bool {
+    if delta.pos.is_some() && !allocated.contains(&id) {
+        return false;
+    }
+    egui_renderer.update_texture(device, queue, id, delta);
+    if delta.pos.is_none() {
+        allocated.insert(id);
+    }
+    true
 }
 
 fn material_texture_role_is_sampled(role: TextureRole) -> bool {
@@ -18332,6 +18375,67 @@ mod tests {
         // Updated bottom-right texel (64, 64) reflects dirty tile.
         let hit = ((64 * w + 64) * 4) as usize;
         assert_eq!(&readback[hit..hit + 4], &[210, 55, 190, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn egui_partial_delta_for_unallocated_texture_is_skipped_without_panicking() -> Result<(), RenderError>
+    {
+        let gpu = tile_upload::tests::block_on_safe(material_capture_device())?;
+        let mut egui_renderer = egui_wgpu::Renderer::new(
+            &gpu.device,
+            wgpu::TextureFormat::Bgra8UnormSrgb,
+            egui_wgpu::RendererOptions::default(),
+        );
+        let mut allocated = HashSet::new();
+        let font_id = egui::TextureId::default();
+        let partial = egui::epaint::ImageDelta::partial(
+            [0, 0],
+            egui::ColorImage::filled([2, 2], egui::Color32::WHITE),
+            egui::TextureOptions::LINEAR,
+        );
+        // Before allocation, partial updates must be ignored safely rather than panicking inside egui_wgpu.
+        assert!(!apply_egui_texture_delta(
+            &mut egui_renderer,
+            &mut allocated,
+            &gpu.device,
+            &gpu.queue,
+            font_id,
+            &partial,
+        ));
+
+        let full = egui::epaint::ImageDelta::full(
+            egui::ColorImage::filled([8, 8], egui::Color32::BLACK),
+            egui::TextureOptions::LINEAR,
+        );
+        assert!(apply_egui_texture_delta(
+            &mut egui_renderer,
+            &mut allocated,
+            &gpu.device,
+            &gpu.queue,
+            font_id,
+            &full,
+        ));
+        assert!(allocated.contains(&font_id));
+        assert!(apply_egui_texture_delta(
+            &mut egui_renderer,
+            &mut allocated,
+            &gpu.device,
+            &gpu.queue,
+            font_id,
+            &partial,
+        ));
+
+        egui_renderer.free_texture(&font_id);
+        allocated.remove(&font_id);
+        assert!(!apply_egui_texture_delta(
+            &mut egui_renderer,
+            &mut allocated,
+            &gpu.device,
+            &gpu.queue,
+            font_id,
+            &partial,
+        ));
         Ok(())
     }
 }

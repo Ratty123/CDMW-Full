@@ -2687,6 +2687,13 @@ fn layer_uniform_bits(uniform: &cdmw_render_wgpu::LayerUniform) -> Vec<u32> {
     bits
 }
 
+#[derive(Debug, Clone, Copy)]
+struct CameraNavigatorDrag {
+    start: Vec2,
+    last: Vec2,
+    moved: bool,
+}
+
 struct LabApplication {
     window: Option<Arc<Window>>,
     embedded_parent_hwnd: Option<u64>,
@@ -2855,6 +2862,7 @@ struct LabApplication {
     raw_primary_captured: bool,
     raw_orbit_captured: bool,
     raw_pan_captured: bool,
+    camera_navigator_drag: Option<CameraNavigatorDrag>,
     shortcut_keymap: shortcuts::Keymap,
     shortcut_editor: shortcuts::EditorState,
     /// True while the Mesh Editor UI draws; the lab UI keeps its fixed keys.
@@ -3149,6 +3157,7 @@ impl LabApplication {
             raw_primary_captured: false,
             raw_orbit_captured: false,
             raw_pan_captured: false,
+            camera_navigator_drag: None,
             shortcut_keymap: shortcuts::Keymap::default(),
             shortcut_editor: shortcuts::EditorState::default(),
             shortcuts_live: false,
@@ -3425,6 +3434,7 @@ impl LabApplication {
         self.preview_scene_set_aside = true; // this renderer is the edit's own
         self.prepare_renderer_replacement();
         self.configure_renderer(&mut renderer)?;
+        renderer.restore_egui_font_atlas(self.egui_context.fonts(|fonts| fonts.image()));
         let lent = self.renderer.replace(renderer);
         self.finish_renderer_replacement();
         self.egui_state = Some(egui_winit::State::new(
@@ -8097,6 +8107,9 @@ impl LabApplication {
         self.cdmw_pbr_paint.alt_eyedropper = ui.input(|input| input.modifiers.alt);
         let pointer_events = self.pointer_events.drain().collect::<Vec<_>>();
         for event in pointer_events {
+            if self.handle_camera_navigator_pointer(&event, rectangle) {
+                continue;
+            }
             if self.handle_weapon_pointer(&event, rectangle) {
                 continue;
             }
@@ -8818,10 +8831,11 @@ impl LabApplication {
     fn cancel_active_gesture(&mut self, reason: impl Into<String>) -> bool {
         self.cancel_weapon_drag();
         self.cdmw_jiggle.preview.manual_drag = None;
+        let had_navigator = self.camera_navigator_drag.take().is_some();
         let reason = reason.into();
         let had_pbr = self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active;
         self.cancel_pbr_paint_live_stroke();
-        let mut cancelled = self.cancel_hair_stroke() || had_pbr;
+        let mut cancelled = self.cancel_hair_stroke() || had_pbr || had_navigator;
         if let Some(gesture) = self.selection_gesture.take()
             && let Some(mesh) = &mut self.mesh
         {
@@ -8919,12 +8933,15 @@ impl LabApplication {
         }) {
             self.paint_active_shape(ui);
             self.paint_gizmo(ui, rectangle);
+            self.paint_camera_navigator(ui, rectangle);
             return;
         }
         if !self.ensure_projection(rectangle) {
+            self.paint_camera_navigator(ui, rectangle);
             return;
         }
         let (Some(mesh), Some(projection)) = (&self.mesh, &self.projection) else {
+            self.paint_camera_navigator(ui, rectangle);
             return;
         };
         let painter = ui.painter();
@@ -9000,6 +9017,123 @@ impl LabApplication {
         }
         self.paint_active_shape(ui);
         self.paint_gizmo(ui, rectangle);
+        self.paint_camera_navigator(ui, rectangle);
+    }
+
+    fn camera_navigator_center(rectangle: egui::Rect) -> Option<Vec2> {
+        cdmw_ui::camera_navigator::center(rectangle)
+    }
+
+    fn camera_navigator_hit(point: Vec2, rectangle: egui::Rect) -> bool {
+        cdmw_ui::camera_navigator::hit(point, rectangle)
+    }
+
+    fn camera_navigator_arms(&self, rectangle: egui::Rect) -> Vec<cdmw_ui::camera_navigator::CameraNavigatorArm> {
+        cdmw_ui::camera_navigator::arms(&self.camera, rectangle)
+    }
+
+    fn camera_navigator_view_at(
+        &self,
+        point: Vec2,
+        rectangle: egui::Rect,
+    ) -> Option<StandardView> {
+        cdmw_ui::camera_navigator::view_at(&self.camera, point, rectangle)
+    }
+
+    fn handle_camera_navigator_pointer(
+        &mut self,
+        event: &ViewportPointerEvent,
+        rectangle: egui::Rect,
+    ) -> bool {
+        match event {
+            ViewportPointerEvent::PrimaryPressed(point) => {
+                if !self.viewport_shading_hud.popover_open
+                    && Self::camera_navigator_hit(*point, rectangle)
+                {
+                    self.camera_navigator_drag = Some(CameraNavigatorDrag {
+                        start: *point,
+                        last: *point,
+                        moved: false,
+                    });
+                    return true;
+                }
+                false
+            }
+            ViewportPointerEvent::PrimaryMoved(point) => {
+                let Some(drag) = self.camera_navigator_drag.as_mut() else {
+                    return false;
+                };
+                let delta = *point - drag.last;
+                drag.last = *point;
+                if !drag.moved && point.distance(drag.start) >= 4.0 {
+                    drag.moved = true;
+                }
+                if drag.moved && delta != Vec2::ZERO {
+                    self.camera.orbit(delta);
+                    self.projection = None;
+                    self.status = "Orbit".to_owned();
+                }
+                true
+            }
+            ViewportPointerEvent::PrimaryReleased(point) => {
+                let Some(drag) = self.camera_navigator_drag.take() else {
+                    return false;
+                };
+                if !drag.moved
+                    && let Some(view) = self.camera_navigator_view_at(*point, rectangle)
+                {
+                    self.camera.set_standard_view(view);
+                    self.projection = None;
+                    self.status = format!("Camera switched to {view:?} view");
+                }
+                true
+            }
+            ViewportPointerEvent::Orbit(_) | ViewportPointerEvent::Pan(_) => false,
+        }
+    }
+
+    fn handle_viewport_camera_only_input(&mut self, rectangle: egui::Rect) {
+        let pointer_events = self.pointer_events.drain().collect::<Vec<_>>();
+        for event in pointer_events {
+            if self.handle_camera_navigator_pointer(&event, rectangle) {
+                continue;
+            }
+            match event {
+                ViewportPointerEvent::Orbit(delta) => {
+                    self.cancel_active_gesture("Camera orbit took pointer ownership");
+                    self.camera.orbit(delta);
+                    self.projection = None;
+                    self.status = "Camera orbit · release RMB to finish".to_owned();
+                }
+                ViewportPointerEvent::Pan(delta) => {
+                    self.cancel_active_gesture("Camera pan took pointer ownership");
+                    self.camera.pan(delta, rectangle);
+                    self.projection = None;
+                    self.status = "Camera pan · release MMB to finish".to_owned();
+                }
+                ViewportPointerEvent::PrimaryPressed(_)
+                | ViewportPointerEvent::PrimaryMoved(_)
+                | ViewportPointerEvent::PrimaryReleased(_) => {}
+            }
+        }
+    }
+
+    fn paint_camera_navigator(&self, ui: &egui::Ui, rectangle: egui::Rect) {
+        let pointer_blocked =
+            self.viewport_shading_hud.popover_open || self.viewport_shading_hud.pointer_over_hud(ui.ctx());
+        let hover_pos = if pointer_blocked {
+            None
+        } else {
+            ui.input(|input| input.pointer.hover_pos())
+                .map(|point| Vec2::new(point.x, point.y))
+        };
+        cdmw_ui::camera_navigator::paint(
+            ui.painter(),
+            &self.camera,
+            rectangle,
+            hover_pos,
+            self.camera_navigator_drag.is_some(),
+        );
     }
 
     fn paint_active_shape(&self, ui: &egui::Ui) {
@@ -9038,10 +9172,12 @@ impl LabApplication {
             }
         } else if (self.selection_tool == SelectionTool::Brush
             || self.viewport_tool.sculpt_tool().is_some())
+            && !self.viewport_shading_hud.pointer_over_hud(ui.ctx())
             && let Some(pointer) = ui.input(|input| input.pointer.hover_pos())
-            && self
-                .viewport_rect
-                .is_some_and(|rectangle| rectangle.contains(pointer))
+            && self.viewport_rect.is_some_and(|rectangle| {
+                rectangle.contains(pointer)
+                    && !Self::camera_navigator_hit(Vec2::new(pointer.x, pointer.y), rectangle)
+            })
         {
             painter.circle_stroke(pointer, self.brush_radius, stroke);
         }
@@ -9166,6 +9302,7 @@ impl LabApplication {
         // forcing signature miss ensures textures, layers, and direct edits re-upload cleanly.
         self.cdmw_configured_materials_sig = None;
         self.cdmw_bound_material_count = 0;
+        self.pending_egui_textures.clear();
         self.viewport_shading_hud.clear_textures();
         self.invalidate_pbr_paint_renderer_resources();
     }

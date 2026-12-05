@@ -2769,10 +2769,13 @@ def _rust_material_package_external_texture_roots(
 
     Archive Browser's durable package is stored below ``preview/models`` while
     its native, directly uploadable DDS files live below the sibling
-    ``preview/native/dds`` cache.  The package-cache lease deliberately keeps
-    manifest-referenced DDS files alive during pruning, so Rust may copy those
-    exact manifest members into its own session.  Unrelated absolute paths are
-    never admitted merely because they appear on a preview-model object.
+    ``preview/native/dds`` cache and its prepared archive DDS files live in the
+    sibling ``cache/index`` store.  Similarly, Mesh Editor sessions below
+    ``cache/mesh_editor_sessions`` may consume manifest-declared DDS files from
+    ``cache/index``.  The package-cache lease keeps manifest-referenced DDS
+    files alive during pruning, so Rust may copy those exact manifest members
+    into its own session.  Unrelated absolute paths are never admitted merely
+    because they appear on a preview-model object.
     """
 
     root = package_root.resolve()
@@ -2781,9 +2784,24 @@ def _rust_material_package_external_texture_roots(
         name = ancestor.name.casefold()
         if name == "models":
             candidates.append(ancestor.parent / "native" / "dds")
+            if (
+                ancestor.parent.name.casefold() == "preview"
+                and ancestor.parent.parent.name.casefold() == "cache"
+            ):
+                candidates.append(ancestor.parent.parent / "index")
             break
         if name == "native_preview_core":
             candidates.append(ancestor / "dds")
+            if ancestor.parent.name.casefold() == "cache":
+                candidates.append(ancestor.parent / "index")
+            elif (
+                ancestor.parent.name.casefold() == "preview"
+                and ancestor.parent.parent.name.casefold() == "cache"
+            ):
+                candidates.append(ancestor.parent.parent / "index")
+            break
+        if name == "mesh_editor_sessions" and ancestor.parent.name.casefold() == "cache":
+            candidates.append(ancestor.parent / "index")
             break
     resolved: list[Path] = []
     for candidate in candidates:
@@ -7912,10 +7930,20 @@ def _prepare_shadow_mesh_materials(
                 or "Resolved Archive Browser material context did not match any editable mesh parts."
             )
         else:
+            extra_roots: tuple[Path, ...] = ()
+            index_text = str(getattr(preview_context, "archive_index_path", "") or "").strip()
+            if index_text:
+                try:
+                    index_path = Path(index_text).expanduser()
+                    if index_path.is_file():
+                        extra_roots = (index_path.parent,)
+                except (OSError, RuntimeError, ValueError):
+                    extra_roots = ()
             _rebased, package_reason = _rebase_rust_preview_texture_paths(
                 shadow_mesh,
                 getattr(preview_context, "material_package_path", ""),
                 stop_event=stop_event,
+                extra_texture_roots=extra_roots,
             )
             if package_reason:
                 texture_unavailable_reason = (

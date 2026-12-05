@@ -5623,6 +5623,69 @@ class RustMeshAuthoringTests(unittest.TestCase):
             admitted = read(package, extra_texture_roots=(cache,))
             self.assertEqual(frozenset({os.path.normcase(str(declared.resolve()))}), admitted)
 
+    def test_external_texture_roots_admit_sibling_cache_index_only_for_cache_packages(self) -> None:
+        from cdmw.domain.model_preview_materials import PreviewMaterialTextureInput
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            index_dir = root / "workspace" / "cache" / "index" / "c2" / "r" / "g" / "1" / "p" / "aa"
+            index_dir.mkdir(parents=True)
+            declared_emi = index_dir / "cloak_emi.dds"
+            declared_emi.write_bytes(b"DDS " + b"e" * 64)
+            undeclared = index_dir / "other.dds"
+            undeclared.write_bytes(b"DDS " + b"u" * 64)
+
+            browse_pkg = (
+                root / "workspace" / "cache" / "preview" / "models" / "packages" / "h1" / "package"
+            )
+            browse_pkg.mkdir(parents=True)
+            (browse_pkg / "manifest.json").write_text(json.dumps({"batches": [
+                {"dds_textures": {"emissive": {"source_path": str(declared_emi)}}},
+            ]}), encoding="utf-8")
+
+            session_pkg = root / "workspace" / "cache" / "mesh_editor_sessions" / "sess1"
+            session_pkg.mkdir(parents=True)
+
+            # Workspace cache packages admit sibling cache/index, while arbitrary temp packages do not.
+            browse_roots = rust_authoring_module._rust_material_package_external_texture_roots(browse_pkg)
+            self.assertIn((root / "workspace" / "cache" / "index").resolve(), browse_roots)
+            session_roots = rust_authoring_module._rust_material_package_external_texture_roots(session_pkg)
+            self.assertIn((root / "workspace" / "cache" / "index").resolve(), session_roots)
+
+            arbitrary_pkg = root / "arbitrary" / "models" / "pkg"
+            arbitrary_pkg.mkdir(parents=True)
+            self.assertEqual(
+                (),
+                rust_authoring_module._rust_material_package_external_texture_roots(arbitrary_pkg),
+            )
+
+            admitted = rust_authoring_module._rust_material_package_declared_texture_paths(browse_pkg)
+            self.assertEqual(frozenset({os.path.normcase(str(declared_emi.resolve()))}), admitted)
+
+            mesh = SimpleNamespace(
+                lod_levels=[],
+                submeshes=[SimpleNamespace(
+                    preview_emissive_texture_dds_path=str(declared_emi),
+                    preview_texture_dds_path=str(undeclared),
+                    preview_material_texture_inputs=(
+                        PreviewMaterialTextureInput(
+                            slot_kind="emissive",
+                            source_texture_path="character/texture/cloak_emi.dds",
+                            source_dds_path=str(declared_emi),
+                        ),
+                    ),
+                )],
+            )
+            rebased, reason = rust_authoring_module._rebase_rust_preview_texture_paths(
+                mesh,
+                browse_pkg,
+                tolerate_external_files=True,
+            )
+            self.assertEqual("", reason)
+            self.assertEqual(str(declared_emi), mesh.submeshes[0].preview_emissive_texture_dds_path)
+            self.assertEqual("", mesh.submeshes[0].preview_texture_dds_path)
+            self.assertGreaterEqual(rebased, 1)
+
     def test_texture_copy_links_a_same_volume_source_and_still_hashes_it(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             temporary_root = Path(temporary)

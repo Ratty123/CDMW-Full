@@ -18,6 +18,7 @@ mod refit_diagnostics;
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
 #[cfg(test)]
 mod theme_readability;
+pub(crate) mod camera_navigator;
 pub(crate) mod viewport_shading;
 
 pub(crate) mod numeric {
@@ -7175,6 +7176,8 @@ impl LabApplication {
             let edit_allowed = !busy && (self.viewport_tool == ViewportTool::Select || authoring);
             if edit_allowed || busy || self.cdmw_pbr_paint.is_painting_active() {
                 self.handle_viewport_input(ui, rectangle, &response);
+            } else {
+                self.handle_viewport_camera_only_input(rectangle);
             }
             self.highlight_cdmw_part_names_from_viewport(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);

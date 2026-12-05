@@ -76,13 +76,16 @@ def _legacy_binding_signature(part):
     return hashlib.sha256(_canonical_json_bytes(_json_safe(_binding_signature_values(part)))).hexdigest()
 
 
-def bind_preview_core_material_source(part, package, batch, conservation):
+def bind_preview_core_material_source(part, package, batch, conservation, *, cull_back_faces: bool | None = None):
     overrides = dict(getattr(part, "preview_native_material_overrides", {}) or {})
-    overrides["preview_core_material_source"] = {
+    source_entry = {
         "package": str(package), "batch": dict(batch), "conservation": dict(conservation),
         "binding_signature": _binding_signature(part),
         "binding_signature_version": 2,
     }
+    if cull_back_faces is not None:
+        source_entry["cull_back_faces"] = bool(cull_back_faces)
+    overrides["preview_core_material_source"] = source_entry
     part.preview_native_material_overrides = overrides
 
 
@@ -288,7 +291,13 @@ def bind_authoring_preview_core_materials(mesh, package_path, *, manifest=None):
             original_index = getattr(part, "cdmw_mesh_edit_topology_source_submesh_index", index)
             rows = batches.get(original_index, ())
             if len(rows) == 1 and rows[0].get("material_name") == getattr(part, "material", ""):
-                bind_preview_core_material_source(part, package, rows[0], manifest["material_conservation"])
+                bind_preview_core_material_source(
+                    part,
+                    package,
+                    rows[0],
+                    manifest["material_conservation"],
+                    cull_back_faces=bool(manifest.get("d3d11_cull_back_faces", False)),
+                )
 
 
 _DEFAULT_BIND_AUTHORING_PREVIEW_CORE_MATERIALS = bind_authoring_preview_core_materials
@@ -317,12 +326,34 @@ class PreviewCoreSetPackage:
     batches_by_basename: Mapping[str, tuple[str, ...]]
 
 
-def _preview_core_extra_texture_roots(package: Path, cache_root: Path | str | None = None) -> tuple[Path, ...]:
+def _context_archive_index_texture_roots(context: object) -> tuple[Path, ...]:
+    index_text = str(getattr(context, "archive_index_path", "") or "").strip()
+    if not index_text:
+        return ()
+    try:
+        index_path = Path(index_text).expanduser()
+        if index_path.is_file():
+            return (index_path.parent,)
+    except (OSError, RuntimeError, ValueError):
+        return ()
+    return ()
+
+
+def _preview_core_extra_texture_roots(
+    package: Path,
+    cache_root: Path | str | None = None,
+    *,
+    context: object = None,
+    extra_roots: Sequence[Path] = (),
+) -> tuple[Path, ...]:
     candidates: list[Path] = []
     if package.name == "package" and package.parent.parent.name == "packages":
         candidates.append(package.parent.parent.parent / "dds")
     if cache_root is not None:
         candidates.append(Path(cache_root) / "dds")
+    candidates.extend(extra_roots)
+    if context is not None:
+        candidates.extend(_context_archive_index_texture_roots(context))
     seen: set[str] = set()
     roots: list[Path] = []
     for candidate in candidates:
@@ -543,17 +574,22 @@ def bind_item_set_piece_from_preview_core_package(
                 restore_parts()
                 lease.release()
                 return None
-        # Browse's set package draws the archive worker's prepared files (the
-        # catalogue's store), which are outside its lease. Refusing them sent every
-        # piece to its own Preview Core job (about 2 s a file, 2026-11-23). The piece
-        # is bound to the package's Preview Core materials below, which carry those
-        # textures, as a single-file open is: the refused base paths are left empty,
-        # and only a layer source that is really gone sends the piece back.
+        # Browse's set package may reference prepared DDS files stored in the
+        # archive worker's index store.  Preview Core's layer graph does not
+        # include direct non-layered maps such as emissive masks (*_emi.dds) or
+        # plain standard base/material maps, so manifest-declared DDS paths
+        # in the sibling cache/index store or context archive_index_path root
+        # are preserved alongside package-local textures, while still rejecting
+        # undeclared files.
         _rebased, unavailable_reason = _rebase_rust_preview_texture_paths(
             mesh,
             set_package.package,
             stop_event=stop_event,
-            extra_texture_roots=set_package.extra_texture_roots,
+            extra_texture_roots=_preview_core_extra_texture_roots(
+                set_package.package,
+                context=context,
+                extra_roots=set_package.extra_texture_roots,
+            ),
             tolerate_external_files=True,
         )
         if unavailable_reason and preview_core_missing_material_source(
@@ -563,8 +599,15 @@ def bind_item_set_piece_from_preview_core_package(
             lease.release()
             return None
         conservation = set_package.manifest["material_conservation"]
+        cull_back_faces = bool(set_package.manifest.get("d3d11_cull_back_faces", False))
         for part, batch in matched_pairs:
-            bind_preview_core_material_source(part, set_package.package, batch, conservation)
+            bind_preview_core_material_source(
+                part,
+                set_package.package,
+                batch,
+                conservation,
+                cull_back_faces=cull_back_faces,
+            )
         raise_if_cancelled(stop_event, "Item set loading cancelled")
         return ArchiveRefitPreviewLease(SimpleNamespace(material_package_lease=lease), context)
     except BaseException:
@@ -615,7 +658,13 @@ def native_companion_reference_mesh(mesh, package_path, cancelled=lambda: False)
     for part in reference.submeshes:
         batch = batches.get(int(getattr(part, "cdmw_mesh_edit_topology_source_submesh_index", -1)))
         if batch is not None and batch.get("material_name") == getattr(part, "material", ""):
-            bind_preview_core_material_source(part, package, batch, manifest["material_conservation"])
+            bind_preview_core_material_source(
+                part,
+                package,
+                batch,
+                manifest["material_conservation"],
+                cull_back_faces=bool(manifest.get("d3d11_cull_back_faces", False)),
+            )
     refresh_mesh_totals(reference)
     return reference
 
@@ -760,9 +809,18 @@ def prepare_item_set_material_source(mesh, context, cache_root, stop_event, *, r
         # Discard old CPU-preview paths outside this graph's declared resources.
         # The native DDS sources themselves were validated above.
         # The job's temporary package references DDS files in this set's own
-        # native cache, which the package location alone does not reveal.
+        # native cache or the archive index store, which the package location
+        # alone does not always reveal.
         _rebase_rust_preview_texture_paths(
-            mesh, package, stop_event=stop_event, extra_texture_roots=(Path(cache_root) / "dds",))
+            mesh,
+            package,
+            stop_event=stop_event,
+            extra_texture_roots=_preview_core_extra_texture_roots(
+                package,
+                cache_root,
+                context=context,
+            ),
+        )
         if bind_authoring_preview_core_materials is _DEFAULT_BIND_AUTHORING_PREVIEW_CORE_MATERIALS:
             bind_authoring_preview_core_materials(mesh, package, manifest=manifest)
         else:

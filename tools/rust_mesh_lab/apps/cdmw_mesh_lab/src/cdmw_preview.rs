@@ -552,6 +552,7 @@ pub struct PreviewApplication {
     hovered_gizmo_handle: Option<String>,
     gizmo_drag: Option<GizmoDrag>,
     navigator_drag: Option<NavigatorDrag>,
+    hovered_navigator: (bool, Option<StandardView>),
     pending_gizmo_update: Option<PendingGizmoUpdate>,
     scene_revision: u64,
     effect_clock: EffectClock,
@@ -699,6 +700,7 @@ impl PreviewApplication {
             hovered_gizmo_handle: None,
             gizmo_drag: None,
             navigator_drag: None,
+            hovered_navigator: (false, None),
             pending_gizmo_update: None,
             scene_revision: 1,
             effect_clock: EffectClock::new(),
@@ -1039,8 +1041,11 @@ impl PreviewApplication {
 
     fn reset_egui_hud(&mut self) {
         self.viewport_shading_hud.clear_textures();
+        self.viewport_shading_hud.popover_open = false;
+        self.hovered_navigator = (false, None);
         self.pending_egui_textures.clear();
         self.egui_state = None;
+        self.egui_context = egui::Context::default();
     }
 
     fn ensure_egui_hud(&mut self, window: &Window) {
@@ -2765,24 +2770,6 @@ impl PreviewApplication {
             );
         }
 
-        let navigator_center = self.navigator_center();
-        let rectangle = self.viewport_rect();
-        if !capture
-            && let Some(anchor) =
-                self.camera
-                    .point_on_view_plane(navigator_center, self.camera.target(), rectangle)
-        {
-            let length = self.camera.world_units_per_pixel(rectangle) * 28.0 * self.ui_scale();
-            push_camera_navigator(
-                &mut emphasis_lines,
-                anchor,
-                length,
-                self.camera.right(),
-                self.camera.up(),
-                guide_colours.gizmo,
-            );
-        }
-
         let comparison_mode = self
             .state
             .presentation
@@ -3699,53 +3686,33 @@ impl PreviewApplication {
         best.map(|(_, handle)| handle)
     }
 
-    fn navigator_center(&self) -> Vec2 {
+    fn logical_viewport_rect(&self) -> Rect {
         let rectangle = self.viewport_rect();
-        let scale = self.ui_scale();
-        let inset = 58.0 * scale;
-        let top_inset = if rectangle.height() >= 200.0 * scale {
-            96.0 * scale
-        } else {
-            inset
-        };
-        Vec2::new(rectangle.right() - inset, rectangle.top() + top_inset)
+        let scale = self.ui_scale().max(1.0e-6);
+        Rect::from_min_size(
+            Pos2::ZERO,
+            EguiVec2::new(rectangle.width() / scale, rectangle.height() / scale),
+        )
     }
 
     fn navigator_view_at(&self, point: Vec2) -> Option<StandardView> {
-        if !point.is_finite() {
+        if self.icon_capture || self.viewport_shading_hud.popover_open {
             return None;
         }
-        let rectangle = self.viewport_rect();
-        let center = self.navigator_center();
-        let anchor = self
-            .camera
-            .point_on_view_plane(center, self.camera.target(), rectangle)?;
-        let length = self.camera.world_units_per_pixel(rectangle) * 28.0 * self.ui_scale();
-        let mut best: Option<(f32, StandardView)> = None;
-        for (axis, positive, negative) in [
-            (Vec3::X, StandardView::Right, StandardView::Left),
-            (Vec3::Y, StandardView::Top, StandardView::Bottom),
-            (Vec3::Z, StandardView::Back, StandardView::Front),
-        ] {
-            for (endpoint, view) in [
-                (anchor + axis * length, positive),
-                (anchor - axis * length, negative),
-            ] {
-                if let Some(projected) = self.camera.project(endpoint, rectangle) {
-                    let distance = projected.screen.distance(point);
-                    if distance <= 13.0 * self.ui_scale()
-                        && best.as_ref().is_none_or(|(current, _)| distance < *current)
-                    {
-                        best = Some((distance, view));
-                    }
-                }
-            }
-        }
-        best.map(|(_, view)| view)
+        let scale = self.ui_scale().max(1.0e-6);
+        crate::cdmw_ui::camera_navigator::view_at(
+            &self.camera,
+            point / scale,
+            self.logical_viewport_rect(),
+        )
     }
 
     fn navigator_hit(&self, point: Vec2) -> bool {
-        point.is_finite() && point.distance(self.navigator_center()) <= 48.0 * self.ui_scale()
+        if self.icon_capture || self.viewport_shading_hud.popover_open {
+            return false;
+        }
+        let scale = self.ui_scale().max(1.0e-6);
+        crate::cdmw_ui::camera_navigator::hit(point / scale, self.logical_viewport_rect())
     }
 
     fn placement_payload(&self) -> Value {
@@ -3813,6 +3780,7 @@ impl PreviewApplication {
             self.emit_gizmo("cancel", &drag.tool, &drag.handle, &drag.start_placement);
         }
         self.navigator_drag = None;
+        self.hovered_navigator = (false, None);
         self.orbiting = false;
         self.panning = false;
         self.left_camera_drag = false;
@@ -4205,6 +4173,11 @@ impl ApplicationHandler for PreviewApplication {
                         self.hovered_gizmo_handle = hovered;
                         window.request_redraw();
                     }
+                    let nav_hover = (self.navigator_hit(current), self.navigator_view_at(current));
+                    if nav_hover != self.hovered_navigator {
+                        self.hovered_navigator = nav_hover;
+                        window.request_redraw();
+                    }
                 }
                 if self.part_picking_enabled() && !self.orbiting && !self.panning {
                     let part = self.pick_part(current);
@@ -4320,6 +4293,15 @@ impl ApplicationHandler for PreviewApplication {
                 }
                 _ => {}
             },
+            WindowEvent::CursorLeft { .. } => {
+                self.pointer = None;
+                if self.hovered_navigator != (false, None) {
+                    self.hovered_navigator = (false, None);
+                    if self.visible {
+                        window.request_redraw();
+                    }
+                }
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 if egui_consumed || pointer_over_hud {
                     window.request_redraw();
@@ -4407,6 +4389,26 @@ impl ApplicationHandler for PreviewApplication {
                                 self.view_mode = mode;
                                 hud_view_mode_changed = true;
                             }
+                            let nav_hover = if self.viewport_shading_hud.popover_open
+                                || self.viewport_shading_hud.pointer_over_hud(ui.ctx())
+                            {
+                                None
+                            } else {
+                                ui.ctx()
+                                    .input(|input| input.pointer.hover_pos())
+                                    .map(|point| Vec2::new(point.x, point.y))
+                            };
+                            let nav_painter = ui.ctx().layer_painter(egui::LayerId::new(
+                                egui::Order::Background,
+                                egui::Id::new("cdmw_preview_camera_navigator"),
+                            ));
+                            crate::cdmw_ui::camera_navigator::paint(
+                                &nav_painter,
+                                &self.camera,
+                                hud_rect,
+                                nav_hover,
+                                self.navigator_drag.is_some(),
+                            );
                             hud_changed = res.changed;
                             hud_browse = res.browse_custom_hdri;
                             hud_clear = res.clear_custom_hdri;
@@ -5377,54 +5379,6 @@ fn push_transform_gizmo(
         handle,
         selected_colour(selected, "center", [0.88, 0.90, 0.96, 1.0], highlight),
     );
-}
-
-fn push_camera_navigator(
-    lines: &mut Vec<EffectLineVertex>,
-    center: Vec3,
-    length: f32,
-    camera_right: Vec3,
-    camera_up: Vec3,
-    colours: [[f32; 4]; 3],
-) {
-    let width = length * 0.012;
-    for step in 0..32 {
-        let first = std::f32::consts::TAU * step as f32 / 32.0;
-        let second = std::f32::consts::TAU * (step + 1) as f32 / 32.0;
-        push_effect_line(
-            lines,
-            center + (camera_right * first.cos() + camera_up * first.sin()) * length * 1.45,
-            center + (camera_right * second.cos() + camera_up * second.sin()) * length * 1.45,
-            [0.52, 0.56, 0.66, 0.58],
-        );
-    }
-    for (index, (axis, glyph)) in [(Vec3::X, 'X'), (Vec3::Y, 'Y'), (Vec3::Z, 'Z')]
-        .into_iter()
-        .enumerate()
-    {
-        let colour = colours[index];
-        for sign in [-1.0_f32, 1.0] {
-            let end = center + axis * length * sign;
-            let dimmed = if sign > 0.0 {
-                colour
-            } else {
-                [colour[0] * 0.45, colour[1] * 0.45, colour[2] * 0.45, 0.78]
-            };
-            push_outlined_line(lines, center, end, camera_right, camera_up, width, dimmed);
-            push_billboard_diamond(lines, end, camera_right, camera_up, length * 0.12, dimmed);
-            if sign > 0.0 {
-                push_axis_label(
-                    lines,
-                    end,
-                    camera_right,
-                    camera_up,
-                    length * 0.09,
-                    glyph,
-                    colour,
-                );
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -6515,6 +6469,100 @@ mod follow_tests {
         assert!(
             followed_part.tangents.iter().all(|t| t[1] != 1.0),
             "old tangents are not kept"
+        );
+    }
+
+    #[test]
+    fn reset_egui_hud_resets_context_so_next_frame_reuploads_font_atlas() {
+        let mut ctx = egui::Context::default();
+        let viewport = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let mut hud = ViewportShadingHud::default();
+        hud.popover_open = true;
+        let mut lighting_preset = LightingPreset::StudioFixed;
+        let mut studio_look = StudioLookSettings::default();
+        let mut lighting_depth = LightingDepthSettings::default();
+        let mut ground_visible = true;
+        let mut ground_grid = true;
+
+        let mut first = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(viewport),
+                ..Default::default()
+            },
+            |ui| {
+                let _ = hud.draw(
+                    ui.ctx(),
+                    viewport,
+                    ViewportShadingState {
+                        view_mode: ViewMode::TexturedSolid,
+                        lighting_preset: &mut lighting_preset,
+                        studio_look: &mut studio_look,
+                        lighting_depth: &mut lighting_depth,
+                        ground_visible: &mut ground_visible,
+                        ground_grid: &mut ground_grid,
+                        textured_available: true,
+                        textured_reason: "",
+                        custom_hdri_label: None,
+                        custom_hdri_preview: None,
+                        custom_hdri_error: None,
+                    },
+                );
+            },
+        );
+        let first_uploaded_font = first
+            .textures_delta
+            .set
+            .iter()
+            .any(|(id, deltas)| {
+                *id == egui::TextureId::default()
+                    && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
+            });
+        first.textures_delta.clear();
+        assert!(first_uploaded_font, "initial frame uploads full font atlas");
+
+        // Simulate PreviewApp::reset_egui_hud() when renderer is lent/returned or reset.
+        hud.clear_textures();
+        hud.popover_open = false;
+        ctx = egui::Context::default();
+
+        let mut after_reset = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(viewport),
+                ..Default::default()
+            },
+            |ui| {
+                let _ = hud.draw(
+                    ui.ctx(),
+                    viewport,
+                    ViewportShadingState {
+                        view_mode: ViewMode::TexturedSolid,
+                        lighting_preset: &mut lighting_preset,
+                        studio_look: &mut studio_look,
+                        lighting_depth: &mut lighting_depth,
+                        ground_visible: &mut ground_visible,
+                        ground_grid: &mut ground_grid,
+                        textured_available: true,
+                        textured_reason: "",
+                        custom_hdri_label: None,
+                        custom_hdri_preview: None,
+                        custom_hdri_error: None,
+                    },
+                );
+            },
+        );
+        let reset_uploaded_font = after_reset
+            .textures_delta
+            .set
+            .iter()
+            .any(|(id, deltas)| {
+                *id == egui::TextureId::default()
+                    && deltas.iter().any(egui::epaint::ImageDelta::is_whole)
+            });
+        after_reset.textures_delta.clear();
+        assert!(!hud.popover_open);
+        assert!(
+            reset_uploaded_font,
+            "post-reset frame must re-upload full font atlas instead of emitting partial updates"
         );
     }
 }

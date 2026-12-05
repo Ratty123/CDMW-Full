@@ -109,9 +109,13 @@ _ALPHA_MODE_MAP = {
     "opaque": "OPAQUE",
     "mask": "MASK",
     "cutout": "MASK",
+    "alpha_cutout": "MASK",
+    "alphacutout": "MASK",
     "alpha_test": "MASK",
     "alphatest": "MASK",
     "blend": "BLEND",
+    "alpha_blend": "BLEND",
+    "alphablend": "BLEND",
     "translucent": "BLEND",
 }
 
@@ -190,39 +194,90 @@ def preview_core_material_properties(submesh) -> dict[str, object]:
     return _extract_presentation_extras(batch)
 
 
+def preview_core_normal_path(submesh) -> str:
+    """Return a bound Preview Core normal texture path without triggering baking."""
+
+    overrides = getattr(submesh, "preview_native_material_overrides", None)
+    if not isinstance(overrides, Mapping):
+        return ""
+    source = overrides.get("preview_core_material_source")
+    if not isinstance(source, Mapping):
+        return ""
+    batch = source.get("batch")
+    if not isinstance(batch, Mapping):
+        return ""
+    pkg_text = str(source.get("package") or "").strip()
+    package_dir: Path | None = None
+    if pkg_text:
+        pkg_path = Path(pkg_text)
+        package_dir = pkg_path.parent if (pkg_path.is_file() or pkg_path.suffix.lower() == ".json") else pkg_path
+
+    raw_textures = batch.get("textures")
+    if isinstance(raw_textures, Mapping):
+        raw_ref = raw_textures.get("normal")
+        ref_path = raw_ref.get("path") if isinstance(raw_ref, Mapping) else raw_ref
+        resolved = _existing_preview_core_path(ref_path, package_dir)
+        if resolved:
+            return resolved
+
+    dds_textures = batch.get("dds_textures")
+    if isinstance(dds_textures, Mapping):
+        desc = dds_textures.get("normal")
+        ref_path = (desc.get("source_path") or desc.get("path")) if isinstance(desc, Mapping) else desc
+        resolved = _existing_preview_core_path(ref_path, package_dir)
+        if resolved:
+            return resolved
+
+    layers = batch.get("material_layers")
+    if isinstance(layers, (list, tuple)):
+        for layer in layers:
+            if isinstance(layer, Mapping):
+                resolved = _existing_preview_core_path(layer.get("normal_source"), package_dir)
+                if resolved:
+                    return resolved
+    return ""
+
+
 def preview_core_material_texture_slots(
     submesh,
 ) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None]:
     """Resolve existing texture file slots from a bound Preview Core material source."""
 
-    slots, fallback_tint, _baked = _preview_core_material_texture_slots_with_meta(submesh)
+    slots, fallback_tint, _baked, _meta = _preview_core_material_texture_slots_with_meta(submesh)
     return slots, fallback_tint
 
 
 def _preview_core_material_texture_slots_with_meta(
     submesh,
-) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None, bool]:
-    """Resolve existing texture file slots plus whether baseColorTexture was layer-baked."""
+) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None, frozenset[str], dict[str, object]]:
+    """Resolve existing texture file slots plus baked keys and batch surface metadata."""
 
     overrides = getattr(submesh, "preview_native_material_overrides", None)
     if not isinstance(overrides, Mapping):
-        return {}, None, False
+        return {}, None, frozenset(), {}
     source = overrides.get("preview_core_material_source")
     if not isinstance(source, Mapping):
-        return {}, None, False
+        return {}, None, frozenset(), {}
     batch = source.get("batch")
     if not isinstance(batch, Mapping):
-        return {}, None, False
+        return {}, None, frozenset(), {}
     pkg_text = str(source.get("package") or "").strip()
     package_dir: Path | None = None
     if pkg_text:
         pkg_path = Path(pkg_text)
-        package_dir = pkg_path.parent if pkg_path.is_file() else pkg_path
+        package_dir = pkg_path.parent if (pkg_path.is_file() or pkg_path.suffix.lower() == ".json") else pkg_path
 
     slots: dict[str, dict[str, object]] = {}
-    baked_base_used = False
+    baked_keys: set[str] = set()
+    cull_back_faces = source.get("cull_back_faces")
+    explicit_double_sided = bool(batch.get("two_sided", batch.get("double_sided", False)))
+    batch_meta: dict[str, object] = {
+        "alpha_mode": str(batch.get("alpha_mode", "") or "").strip(),
+        "alpha_cutoff": batch.get("alpha_threshold", batch.get("alpha_cutoff")),
+        "double_sided": explicit_double_sided or (cull_back_faces is not True),
+        "base_tint_only_fallback": bool(batch.get("base_tint_only_fallback", False)),
+    }
 
-    baked: dict[str, object] = {}
     if isinstance(batch.get("material_layers"), (list, tuple)) and batch.get("material_layers"):
         from cdmw.modding.material_layer_bake import bake_preview_core_material
 
@@ -230,10 +285,15 @@ def _preview_core_material_texture_slots_with_meta(
         baked_base = str(baked.get("base_path") or "").strip()
         if baked_base and Path(baked_base).is_file():
             slots["baseColorTexture"] = {"path": baked_base, "texCoord": 0}
-            baked_base_used = True
+            baked_keys.add("baseColorTexture")
         baked_orm = str(baked.get("metallic_roughness_path") or "").strip()
         if baked_orm and Path(baked_orm).is_file():
             slots["metallicRoughnessTexture"] = {"path": baked_orm, "texCoord": 0}
+            baked_keys.add("metallicRoughnessTexture")
+        baked_normal = str(baked.get("normal_path") or "").strip()
+        if baked_normal and Path(baked_normal).is_file():
+            slots["normalTexture"] = {"path": baked_normal, "texCoord": 0, "normal_space": "opengl"}
+            baked_keys.add("normalTexture")
 
     raw_textures = batch.get("textures")
     if isinstance(raw_textures, Mapping):
@@ -300,7 +360,7 @@ def _preview_core_material_texture_slots_with_meta(
             if {"baseColorTexture", "normalTexture", "metallicRoughnessTexture"} <= slots.keys():
                 break
 
-    return slots, fallback_tint, baked_base_used
+    return slots, fallback_tint, frozenset(baked_keys), batch_meta
 
 
 def interchange_material(submesh) -> dict:
@@ -412,14 +472,26 @@ def interchange_material(submesh) -> dict:
     if emission_path and "emissiveTexture" not in slots:
         slots["emissiveTexture"] = {"path": emission_path, "texCoord": 0}
     had_base_before_pc = "baseColorTexture" in slots
-    pc_slots, fallback_tint, baked_base_used = _preview_core_material_texture_slots_with_meta(submesh)
+    pc_slots, fallback_tint, baked_keys, batch_meta = _preview_core_material_texture_slots_with_meta(submesh)
     for key, info in pc_slots.items():
         if key == "metallicRoughnessTexture" and {"roughnessTexture", "metallicTexture"} & slots.keys():
             continue
-        if key == "baseColorTexture" and baked_base_used:
+        if key in baked_keys:
             slots[key] = dict(info)
         else:
             slots.setdefault(key, dict(info))
+    if batch_meta:
+        if result["alphaMode"] == "OPAQUE" and batch_meta.get("alpha_mode"):
+            mapped_alpha = _ALPHA_MODE_MAP.get(str(batch_meta["alpha_mode"]).strip().lower())
+            if mapped_alpha:
+                result["alphaMode"] = mapped_alpha
+        if result["alphaMode"] == "MASK" and "alphaCutoff" not in result and batch_meta.get("alpha_cutoff") is not None:
+            cutoff_val = _number(batch_meta["alpha_cutoff"], None)
+            if cutoff_val is not None:
+                result["alphaCutoff"] = max(0.0, min(1.0, float(cutoff_val)))
+        if not result["doubleSided"] and batch_meta.get("double_sided"):
+            result["doubleSided"] = True
+    baked_base_used = "baseColorTexture" in baked_keys
     base_from_fallback_layer = (not had_base_before_pc) and ("baseColorTexture" in slots) and (fallback_tint is not None)
     if "baseColorTexture" not in slots and getattr(submesh, "texture", ""):
         slots["baseColorTexture"] = {"path": str(submesh.texture), "texCoord": 0}
@@ -451,11 +523,17 @@ def interchange_material(submesh) -> dict:
         name.casefold() in parameters for name in ("roughnessFactor", "roughness")
     ):
         pbr["roughnessFactor"] = float(pc_props["roughness_factor"])
-    if "baseColorTexture" in slots and len(source_color) < 3 and not any(
+    if "baseColorTexture" in slots and not any(
         name.casefold() in parameters for name in ("baseColorFactor", "diffuseFactor")
     ):
-        base_rgb = list(fallback_tint) if base_from_fallback_layer and fallback_tint is not None else [1.0, 1.0, 1.0]
-        pbr["baseColorFactor"] = [*base_rgb, pbr["baseColorFactor"][3]]
+        if baked_base_used:
+            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, pbr["baseColorFactor"][3]]
+        elif base_from_fallback_layer and fallback_tint is not None:
+            pbr["baseColorFactor"] = [*fallback_tint, pbr["baseColorFactor"][3]]
+        elif "baseColorTexture" in pc_slots and not batch_meta.get("base_tint_only_fallback"):
+            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, pbr["baseColorFactor"][3]]
+        elif len(source_color) < 3:
+            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, pbr["baseColorFactor"][3]]
     if "emissiveTexture" in slots and not any(
         name.casefold() in parameters for name in ("emissiveColor", "emissionColor", "emissiveFactor")
     ):
