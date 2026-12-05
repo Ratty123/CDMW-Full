@@ -661,6 +661,7 @@ def test_archive_controls_wire_finder_in_classic_and_compact_layouts(monkeypatch
     npc_button.click()
     assert len(messages) == 3 and "NPC Finder requires an updated archive helper" in messages[2]
     from PySide6.QtCore import Qt
+    from PySide6.QtGui import QWindow
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QFrame
     filters_button = root._cdmw_compact_archive_more_filters_button
@@ -690,9 +691,67 @@ def test_archive_controls_wire_finder_in_classic_and_compact_layouts(monkeypatch
     window.show()
     filters_button.click()
     _APPLICATION.processEvents()
-    QTest.mouseClick(window.windowHandle(), Qt.MouseButton.LeftButton, pos=window.rect().bottomRight())
+    handle = window.windowHandle()
+    assert isinstance(handle, QWindow)
+    QTest.mouseClick(handle, Qt.MouseButton.LeftButton, pos=window.rect().bottomRight())
     _APPLICATION.processEvents()
     assert not filters_popup.isVisible()
+    window.deleteLater()
+    _APPLICATION.processEvents()
+
+
+def test_archive_command_strip_invalidates_reparented_layout_items():
+    global _APPLICATION
+    _APPLICATION = QApplication.instance() or QApplication([])
+    import gc
+    import shiboken6
+    from PySide6.QtWidgets import QWidgetItem
+    from cdmw.ui.archive_browser.controls_panel import ArchiveControlsPanelMixin
+    from cdmw.ui.archive_browser.asset_catalog_dialog import ArchiveAssetCatalogDialogMixin
+    from cdmw.ui.archive_browser.command_strip import build_archive_command_strip
+    from cdmw.ui.archive_browser.edited_results import ArchiveEditedResultsMixin
+    from cdmw.constants import DEFAULT_UI_THEME
+
+    class Window(ArchiveControlsPanelMixin, ArchiveAssetCatalogDialogMixin, ArchiveEditedResultsMixin, QWidget):
+        def _build_archive_location_controls(self): pass
+        def _open_archive_extension_picker(self): pass
+        def _canonicalize_archive_extension_filter_control(self): pass
+        def _rebuild_archive_extension_filter_choices(self, *_): pass
+
+    window = Window()
+    window.archive = window
+    window.shell = SimpleNamespace(_archive_controls_sidebar_bounds=lambda: (290, 360, 520),
+                                   current_theme_key=DEFAULT_UI_THEME)
+    window.textures = SimpleNamespace(_add_combo_choice=lambda combo, label, value: combo.addItem(label, value))
+    window.archive_splitter = QSplitter(window)
+    window.archive_catalogue_service = SimpleNamespace(character_catalog_available=False)
+    window._build_archive_controls_panel(lambda *_: None)
+
+    moved_widgets = (
+        window.archive_scan_button,
+        window.archive_refresh_scan_button,
+        window.archive_asset_catalog_button,
+        window.archive_character_finder_button,
+        window.archive_npc_finder_button,
+        window.archive_dmm_mods_button,
+        window.archive_filter_edit,
+        window.archive_path_search_button,
+        window.archive_extension_filter_combo,
+        window.archive_extension_picker_button,
+    )
+    moved_items = [
+        item for item in gc.get_objects()
+        if isinstance(item, QWidgetItem)
+        and shiboken6.isValid(item)
+        and any(item.widget() is widget for widget in moved_widgets)
+    ]
+    assert len(moved_items) == len(moved_widgets)
+
+    root = QWidget(window)
+    QVBoxLayout(root)
+    build_archive_command_strip(window, root)
+    gc.collect()
+    assert all(not shiboken6.isValid(item) for item in moved_items)
     window.deleteLater()
     _APPLICATION.processEvents()
 

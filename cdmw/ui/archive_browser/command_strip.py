@@ -2,7 +2,32 @@
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QAction, QKeyEvent
-from PySide6.QtWidgets import QAbstractButton, QFrame, QGroupBox, QHBoxLayout, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QFrame, QGroupBox, QHBoxLayout, QLayout, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from shiboken6 import delete as _shiboken_delete, isValid as _shiboken_is_valid
+
+
+def _detach_from_layout(widget: QWidget) -> None:
+    """Take and delete ``widget``'s old layout item before reparenting it.
+
+    Reparenting a widget directly out of a nested Qt layout frees the C++
+    ``QWidgetItem`` without notifying Shiboken6 (``QWidgetItem`` is not a
+    ``QObject``), leaving a stale address in Shiboken's wrapper table that
+    later allocations (such as ``QWidget.windowHandle()``) can collide with.
+    """
+    parent = widget.parentWidget()
+    if parent is None:
+        return
+    root_layout = parent.layout()
+    if root_layout is None:
+        return
+    for candidate in (root_layout, *root_layout.findChildren(QLayout)):
+        index = candidate.indexOf(widget)
+        if index < 0:
+            continue
+        item = candidate.takeAt(index)
+        if item is not None and _shiboken_is_valid(item):
+            _shiboken_delete(item)
+        return
 
 
 def hide_enclosing_popup(widget: QWidget) -> None:
@@ -27,6 +52,7 @@ class _ArchiveFiltersPopup(QFrame):
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)
+        _detach_from_layout(filters)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(filters)
@@ -103,16 +129,21 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
         buttons = (*buttons, pick_from_game)
     for button in buttons:
         button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        _detach_from_layout(button)
         layout.addWidget(button)
     search_edit.setMinimumWidth(100)
     search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    _detach_from_layout(search_edit)
     layout.addWidget(search_edit, stretch=1)
+    _detach_from_layout(search_button)
     layout.addWidget(search_button)
     extension.setMinimumWidth(78)
     extension.setMaximumWidth(160)
+    _detach_from_layout(extension)
     layout.addWidget(extension)
     extension_picker.setMinimumWidth(0)
     extension_picker.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+    _detach_from_layout(extension_picker)
     layout.addWidget(extension_picker)
 
     filters_group = archive.archive_filters_group
