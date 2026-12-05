@@ -43,7 +43,7 @@ from cdmw.core.archive import ensure_archive_preview_source
 from cdmw.core.common import (
     read_file_bytes_cancellable,
 )
-from cdmw.core.filesystem import quarantine_verified_directory
+from cdmw.core.filesystem import filesystem_path, logical_path, quarantine_verified_directory, resolve_logical_path
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.domain.mesh import MeshEditCommand, MeshEditResult, MeshEditSelection
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport, describe_mesh_export_issue
@@ -1665,29 +1665,31 @@ def _editable_package_sidecar_path(mesh_path: Path) -> Path | None:
 
 
 def _is_reparse_point(path: Path) -> bool:
-    attributes = int(getattr(path.lstat(), "st_file_attributes", 0) or 0)
+    attributes = int(getattr(filesystem_path(path).lstat(), "st_file_attributes", 0) or 0)
     return bool(attributes & int(getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0) or 0))
 
 
 def _require_owned_path(path: Path, root: Path) -> None:
-    if path.is_symlink() or _is_reparse_point(path):
+    io_path = filesystem_path(path)
+    if io_path.is_symlink() or _is_reparse_point(io_path):
         raise RustMeshProtocolError(
             f"Mesh session contains a link or reparse point: {path.name}"
         )
-    resolved = path.resolve(strict=True)
-    if resolved != root and root not in resolved.parents:
+    resolved = resolve_logical_path(path, strict=True)
+    owned_root = logical_path(root)
+    if resolved != owned_root and owned_root not in resolved.parents:
         raise RustMeshProtocolError("Mesh session entry escaped its owned directory")
 
 
 def _validate_owned_profile_tree(root: Path) -> tuple[int, int]:
-    owned_root = root.resolve(strict=True)
-    _require_owned_path(root, owned_root)
-    stack: list[tuple[Path, int]] = [(root, 0)]
+    owned_root = resolve_logical_path(root, strict=True)
+    _require_owned_path(owned_root, owned_root)
+    stack: list[tuple[Path, int]] = [(owned_root, 0)]
     entry_count = 0
     total_bytes = 0
     while stack:
         directory, depth = stack.pop()
-        for item in directory.iterdir():
+        for item in filesystem_path(directory).iterdir():
             entry_count += 1
             _require_owned_path(item, owned_root)
             if item.is_dir():
@@ -1746,12 +1748,12 @@ def _write_owned_profile_tree(
 
 
 def _validate_owned_generated_tree(root: Path, session_root: Path) -> tuple[int, int]:
-    stack: list[tuple[Path, int]] = [(root, 0)]
+    stack: list[tuple[Path, int]] = [(logical_path(root), 0)]
     entry_count = 0
     total_bytes = 0
     while stack:
         directory, depth = stack.pop()
-        for item in directory.iterdir():
+        for item in filesystem_path(directory).iterdir():
             entry_count += 1
             if entry_count > _GENERATED_MAX_ENTRIES:
                 raise RustMeshProtocolError(
@@ -1786,17 +1788,18 @@ def _session_root_identity(
     root: Path | str,
     expected: tuple[int, int] | None = None,
 ) -> tuple[int, int]:
-    path = Path(os.path.abspath(os.fspath(root)))
-    if not path.exists() or path.is_symlink() or _is_reparse_point(path):
+    path = logical_path(os.path.abspath(os.fspath(logical_path(root))))
+    io_path = filesystem_path(path)
+    if not io_path.exists() or io_path.is_symlink() or _is_reparse_point(io_path):
         raise RustMeshProtocolError(
             "Mesh session root is missing, replaced, or redirected"
         )
-    if not path.is_dir():
+    if not io_path.is_dir():
         raise RustMeshProtocolError("Mesh session root is not a directory")
-    resolved = path.resolve(strict=True)
+    resolved = logical_path(io_path.resolve(strict=True))
     if resolved != path:
         raise RustMeshProtocolError("Mesh session root changed canonical location")
-    root_stat = path.stat()
+    root_stat = io_path.stat()
     identity = (int(root_stat.st_dev), int(root_stat.st_ino))
     if expected is not None and identity != tuple(expected):
         raise RustMeshProtocolError("Mesh session root was replaced")
@@ -1826,7 +1829,7 @@ def _pinned_session_root(
         )
         create_file.restype = wintypes.HANDLE
         handle = create_file(
-            str(root),
+            str(filesystem_path(root)),
             0,
             0x00000001 | 0x00000002,
             None,
@@ -1951,7 +1954,7 @@ def _validate_owned_texture_edits_tree(root: Path, session_root: Path) -> int:
     texture alone is 64 MiB); they have limits of their own."""
 
     entry_count = 0
-    for item in root.iterdir():
+    for item in filesystem_path(root).iterdir():
         entry_count += 1
         if entry_count > _LIVE_TEXTURE_EDITS_MAX_ENTRIES:
             raise RustMeshProtocolError("Live texture edits contain too many entries")
@@ -1972,7 +1975,7 @@ def _validate_owned_view_captures(root: Path, session_root: Path) -> int:
     the first command after a capture was refused and the editor closed (2026-11-24)."""
 
     entry_count = 0
-    for item in root.iterdir():
+    for item in filesystem_path(root).iterdir():
         entry_count += 1
         if entry_count > _VIEW_CAPTURES_MAX_ENTRIES:
             raise RustMeshProtocolError("View captures contain too many entries")
@@ -1989,7 +1992,7 @@ def _validate_owned_session_tree(
     expected_root_identity: tuple[int, int] | None = None,
 ) -> tuple[int, int]:
     _session_root_identity(root, expected_root_identity)
-    owned_root = root.resolve(strict=True)
+    owned_root = resolve_logical_path(root, strict=True)
     allowed_files = {
         "manifest.json",
         "document.json",
@@ -2003,7 +2006,7 @@ def _validate_owned_session_tree(
     }
     entry_count = 0
     total_bytes = 0
-    for item in root.iterdir():
+    for item in filesystem_path(owned_root).iterdir():
         entry_count += 1
         _require_owned_path(item, owned_root)
         name = item.name
@@ -2173,15 +2176,16 @@ def _atomic_write_payload(
         raise RustMeshProtocolError("Mesh session contains too many owned entries")
     if total_bytes > _SESSION_MAX_TOTAL_BYTES:
         raise RustMeshProtocolError("Mesh session exceeds the 768 MiB aggregate limit")
-    destination = root / name
-    temporary = root / f".{name}.{uuid4().hex}.tmp"
+    destination = logical_path(root) / name
+    temporary = logical_path(root) / f".{name}.{uuid4().hex}.tmp"
+    io_temporary = filesystem_path(temporary)
     try:
-        temporary.write_bytes(data)
+        io_temporary.write_bytes(data)
         _session_root_identity(root, expected_root_identity)
-        os.replace(temporary, destination)
+        os.replace(io_temporary, filesystem_path(destination))
     finally:
-        if temporary.exists() and not temporary.is_symlink():
-            temporary.unlink()
+        if io_temporary.exists() and not io_temporary.is_symlink():
+            io_temporary.unlink()
     return {
         "path": name,
         "data_type": BINARY_MESH_DOCUMENT_TYPE if binary else str(data_type or "json"),

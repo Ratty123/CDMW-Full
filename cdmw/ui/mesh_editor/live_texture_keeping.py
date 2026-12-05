@@ -14,6 +14,8 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
+from cdmw.core.filesystem import filesystem_path
+
 KEPT_TEXT = "Texture edits are kept in this draft."
 NOT_KEPT_TEXT = "Texture edits are not kept yet: Finish keeps them in the draft."
 RESTORED_TEXT = "The texture edits kept in this draft are shown on the model again."
@@ -177,7 +179,7 @@ class LiveTextureKeeper(QObject):
         """Read the edits kept in the draft at ``root`` and show them again; False when it
         keeps none."""
 
-        if not (Path(root) / "textures" / "manifest.json").is_file():
+        if not filesystem_path(Path(root) / "textures" / "manifest.json").is_file():
             return False
         generation, signals = self._generation, self._signals
 

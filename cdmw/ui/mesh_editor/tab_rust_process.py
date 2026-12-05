@@ -1048,9 +1048,11 @@ class MeshEditorRustProcessMixin:
     def _live_texture_draft_root(self) -> Path | None:
         """The document's draft folder, once it exists on disk (a planned draft is not yet)."""
 
+        from cdmw.core.filesystem import filesystem_path
+
         manifest = getattr(self, "mesh_editor_draft_manifest_path", None)
         try:
-            return Path(manifest).parent if manifest is not None and Path(manifest).is_file() else None
+            return Path(manifest).parent if manifest is not None and filesystem_path(manifest).is_file() else None
         except (OSError, TypeError, ValueError):
             return None
 

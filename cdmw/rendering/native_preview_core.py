@@ -21,6 +21,7 @@ from cdmw.core.common import (
     run_process_with_cancellation,
     start_bounded_text_stream_drain,
 )
+from cdmw.core.filesystem import filesystem_path
 from cdmw.core.helper_progress import (
     HelperProgressEvent,
     emit_helper_progress,
@@ -144,11 +145,11 @@ def prune_native_preview_core_cache(
 
 
 def _native_preview_core_manifest_dds_paths(package_path: str | Path) -> tuple[Path, ...]:
-    manifest_path = Path(package_path) / "manifest.json"
-    if not manifest_path.is_file():
+    io_manifest_path = filesystem_path(Path(package_path) / "manifest.json")
+    if not io_manifest_path.is_file():
         return ()
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(io_manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return ()
     batches = manifest.get("batches") if isinstance(manifest, Mapping) else None
@@ -906,11 +907,11 @@ def _repair_native_preview_core_manifest(
     package_path: str | Path,
     render_settings: Optional[ModelPreviewRenderSettings],
 ) -> Dict[str, Any]:
-    manifest_path = Path(package_path) / "manifest.json"
-    if not manifest_path.is_file():
+    io_manifest_path = filesystem_path(Path(package_path) / "manifest.json")
+    if not io_manifest_path.is_file():
         return {}
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(io_manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return {}
     if not isinstance(manifest, Mapping):
@@ -953,7 +954,7 @@ def _repair_native_preview_core_manifest(
     if "render_settings" not in updated:
         updated["render_settings"] = render_settings_to_native_preview_core_dict(render_settings)
     if dict(manifest) != updated:
-        manifest_path.write_text(json.dumps(updated, separators=(",", ":")), encoding="utf-8")
+        io_manifest_path.write_text(json.dumps(updated, separators=(",", ":")), encoding="utf-8")
     return {
         "native_preview_core_manifest_repaired": True,
         "native_preview_core_repaired_metal_batches": repaired_metal_batches,
@@ -1357,7 +1358,8 @@ def run_native_preview_core_preview_job(
             job_root_path=str(job_root),
         )
     elapsed_ms = max(0.0, (time.perf_counter() - started) * 1000.0)
-    if returncode != 0 and not report_path.is_file():
+    io_report_path = filesystem_path(report_path)
+    if returncode != 0 and not io_report_path.is_file():
         detail = (stderr_text or stdout_text or "").strip()
         remove_preview_job_root(job_root)
         return NativePreviewCoreAttempt(
@@ -1368,7 +1370,7 @@ def run_native_preview_core_preview_job(
             job_root_path=str(job_root),
         )
     try:
-        report = json.loads(report_path.read_text(encoding="utf-8"))
+        report = json.loads(io_report_path.read_text(encoding="utf-8"))
     except Exception as exc:
         remove_preview_job_root(job_root)
         return NativePreviewCoreAttempt(

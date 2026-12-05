@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from cdmw.core.filesystem import filesystem_path, logical_path, resolve_logical_path
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.domain.material_layer_uv import detail_mask_sources
 from cdmw.modding.mesh_deformer import copy_extra_submesh_attrs
@@ -476,28 +477,28 @@ def _build_transient_package(
     cancelled: Callable[[], bool] | None,
 ) -> RustPreviewPackage:
     _check_cancelled(cancelled)
-    cache_root.mkdir(parents=True, exist_ok=True)
-    transient = Path(tempfile.mkdtemp(prefix="cdmw_rust_preview_", dir=str(cache_root)))
+    filesystem_path(cache_root).mkdir(parents=True, exist_ok=True)
+    transient = logical_path(tempfile.mkdtemp(prefix="cdmw_rust_preview_", dir=os.fspath(filesystem_path(cache_root))))
     try:
         package = builder(transient / "package")
         _check_cancelled(cancelled)
         return package  # Successful output is transferred to the caller.
     except BaseException:
-        shutil.rmtree(transient, ignore_errors=True)
+        shutil.rmtree(filesystem_path(transient), ignore_errors=True)
         raise
 
 
 def _discard_undelivered_transient(package: RustPreviewPackage, cache_root: Path) -> None:
     """Release this request's private output if its consumer did not accept it."""
 
-    package_dir = package.package_dir.resolve()
+    package_dir = resolve_logical_path(package.package_dir)
     transient = package_dir.parent
     if (
         package_dir.name == "package"
         and transient.name.startswith("cdmw_rust_preview_")
-        and transient.parent == cache_root.resolve()
+        and transient.parent == resolve_logical_path(cache_root)
     ):
-        shutil.rmtree(transient, ignore_errors=True)
+        shutil.rmtree(filesystem_path(transient), ignore_errors=True)
 
 
 def build_or_lookup_rust_preview_package_with_builder(
@@ -576,7 +577,7 @@ def validate_resident_rust_preview_package(package_dir: Path | str) -> tuple[boo
 
 def _source_manifest(package_dir: Path) -> Mapping[str, object]:
     try:
-        payload = json.loads((package_dir / "manifest.json").read_text(encoding="utf-8"))
+        payload = json.loads(filesystem_path(package_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return payload if isinstance(payload, Mapping) else {}
@@ -1200,9 +1201,10 @@ def native_material_package_for_rust_preview(package_dir: Path) -> Path | None:
     """
 
     def read_mapping(path: Path) -> Mapping[str, object]:
-        if path.stat().st_size > 8 * 1024 * 1024:
+        io_path = filesystem_path(path)
+        if io_path.stat().st_size > 8 * 1024 * 1024:
             return {}
-        value = json.loads(path.read_text(encoding="utf-8-sig"))
+        value = json.loads(io_path.read_text(encoding="utf-8-sig"))
         return value if isinstance(value, Mapping) else {}
 
     def read_fact(path: Path, fact):
@@ -1210,12 +1212,12 @@ def native_material_package_for_rust_preview(package_dir: Path) -> Path | None:
         # Mesh Editor launch: each is parsed once while it is unchanged. The
         # limit is the one Preview Core manifests are written and read under; a
         # set's package passes 8 MiB (Demenissian Council Robes: 10.4 MB).
-        if path.stat().st_size > _PREVIEW_MANIFEST_MAX_BYTES:
+        if filesystem_path(path).stat().st_size > _PREVIEW_MANIFEST_MAX_BYTES:
             return fact({})
         return json_file_fact(path, fact, encoding="utf-8-sig")
 
     try:
-        package = Path(package_dir).resolve()
+        package = resolve_logical_path(package_dir)
         schema, source_path = read_fact(package / "manifest.json", _rust_manifest_source_fact)
         if schema != RUST_PREVIEW_PACKAGE:
             return None
@@ -1225,7 +1227,7 @@ def native_material_package_for_rust_preview(package_dir: Path) -> Path | None:
         source_text = str(metadata.get("source_package", "") or "").strip()
         if not source_text:
             return None
-        native_package = Path(source_text).resolve(strict=True)
+        native_package = resolve_logical_path(source_text, strict=True)
         if native_package == package:
             return None
         native_metadata = read_mapping(native_package.parent / "cache_entry.json")

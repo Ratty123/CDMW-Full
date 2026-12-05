@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from cdmw.core.atomic_file import atomic_write_text
+from cdmw.core.filesystem import filesystem_path
 from cdmw.services import mesh_rust_preview_files as _preview_files
 from cdmw.services.mesh_rust_preview_files import (
     atomic_preview_publication,
@@ -76,16 +77,18 @@ def promote_rust_preview_package_from_preview_core(
         raise ValueError("Direct preview does not match the material source.")
     validate_preview_files(direct_root, manifest)
     package_dir = Path(output_package_dir)
-    package_dir.mkdir(parents=True, exist_ok=False)
+    filesystem_path(package_dir).mkdir(parents=True, exist_ok=False)
     root_identity = _session_root_identity(package_dir)
     for name in sorted(_resource_names(manifest)):
         _cancelled(cancelled)
         target = package_dir / name
-        target.parent.mkdir(parents=True, exist_ok=True)
+        io_target = filesystem_path(target)
+        io_source = filesystem_path(direct_root / name)
+        io_target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            os.link(direct_root / name, target)
+            os.link(io_source, io_target)
         except OSError:
-            shutil.copyfile(direct_root / name, target)
+            shutil.copyfile(io_source, io_target)
     # Verify structure, containment, and sizes on the linked copy without
     # re-hashing the exact inodes that were just verified at line 77.
     validate_preview_files(package_dir, manifest, hash_unverified=False)

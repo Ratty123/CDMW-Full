@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from PIL import Image
 
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.core.texture_editor import (
     _PROJECT_VERSION,
     _VISIBLE_TEXTURE_TYPES,
@@ -41,13 +42,13 @@ _PROJECT_OWNED_ASSET_FOLDERS = frozenset({"layers", "masks", "floating"})
 
 def make_texture_editor_workspace_root(base_dir: Path) -> Path:
     root = workspace_paths(base_dir)["texture_editor_workspace_root"]
-    root.mkdir(parents=True, exist_ok=True)
+    filesystem_path(root).mkdir(parents=True, exist_ok=True)
     return root
 
 def build_texture_editor_document_root(workspace_root: Path, title: str) -> Path:
     safe_title = _safe_slug(title or "texture_editor")
     root = workspace_root / f"{safe_title}_{uuid.uuid4().hex[:8]}"
-    root.mkdir(parents=True, exist_ok=True)
+    filesystem_path(root).mkdir(parents=True, exist_ok=True)
     return root
 
 def normalize_texture_editor_source_to_png(
@@ -57,8 +58,8 @@ def normalize_texture_editor_source_to_png(
     output_stem: str = "",
     stop_event: object = None,
 ) -> Path:
-    resolved = source_path.expanduser().resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    resolved = resolve_logical_path(source_path)
+    filesystem_path(output_dir).mkdir(parents=True, exist_ok=True)
     suffix = resolved.suffix.lower()
     stem = output_stem.strip() or resolved.stem
     output_path = output_dir / f"{stem}.png"
@@ -77,16 +78,15 @@ def normalize_texture_editor_source_to_png(
                 max_dimension=0,
             )
         )
-        if Path(preview_path).expanduser().resolve() != output_path.expanduser().resolve():
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            import shutil
-
-            shutil.copy2(preview_path, output_path)
+        if resolve_logical_path(preview_path) != resolve_logical_path(output_path):
+            io_output = filesystem_path(output_path)
+            io_output.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(filesystem_path(preview_path), io_output)
         return output_path
     if suffix not in {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tga", ".tif", ".tiff"}:
         raise ValueError(f"Unsupported texture source for Texture Editor: {resolved.suffix}")
-    with Image.open(resolved) as image:
-        image.convert("RGBA").save(output_path, format="PNG")
+    with Image.open(filesystem_path(resolved)) as image:
+        image.convert("RGBA").save(filesystem_path(output_path), format="PNG")
     return output_path
 
 def derive_texture_editor_binding(
@@ -94,7 +94,7 @@ def derive_texture_editor_binding(
     *,
     binding: Optional[TextureEditorSourceBinding] = None,
 ) -> Tuple[TextureEditorSourceBinding, Optional[DdsInfo]]:
-    resolved = source_path.expanduser().resolve()
+    resolved = resolve_logical_path(source_path)
     source_binding = dataclasses.replace(binding) if binding is not None else TextureEditorSourceBinding()
     source_binding.source_path = str(resolved)
     if not source_binding.source_identity_path:
@@ -104,7 +104,7 @@ def derive_texture_editor_binding(
     dds_info: Optional[DdsInfo] = None
     original_dds = Path(source_binding.original_dds_path).expanduser() if source_binding.original_dds_path else (resolved if resolved.suffix.lower() == ".dds" else None)
     try:
-        if original_dds and original_dds.exists():
+        if original_dds and filesystem_path(original_dds).exists():
             dds_info = parse_dds(original_dds)
             source_binding.original_dds_format = dds_info.dds_format
             if not source_binding.original_dds_path and original_dds == resolved:
@@ -147,7 +147,7 @@ def create_texture_editor_document_from_source(
     whose pixels were read directly.
     """
 
-    resolved = source_path.expanduser().resolve()
+    resolved = resolve_logical_path(source_path)
     binding, _dds_info = derive_texture_editor_binding(resolved, binding=binding)
     document_root = build_texture_editor_document_root(workspace_root, resolved.stem)
     normalized_png: Optional[Path] = None
@@ -363,18 +363,20 @@ def _texture_editor_assets_dir(project_path: Path) -> Path:
 
 
 def _path_exists(path: Path) -> bool:
-    return path.exists() or path.is_symlink()
+    io_path = filesystem_path(path)
+    return io_path.exists() or io_path.is_symlink()
 
 
 def _remove_path(path: Path) -> None:
-    if path.is_symlink() or path.is_file():
-        path.unlink(missing_ok=True)
-    elif path.exists():
-        shutil.rmtree(path)
+    io_path = filesystem_path(path)
+    if io_path.is_symlink() or io_path.is_file():
+        io_path.unlink(missing_ok=True)
+    elif io_path.exists():
+        shutil.rmtree(io_path)
 
 
 def _replace_path(source: Path, destination: Path) -> None:
-    os.replace(source, destination)
+    os.replace(filesystem_path(source), filesystem_path(destination))
 
 
 def _write_texture_editor_project(
@@ -386,7 +388,7 @@ def _write_texture_editor_project(
     floating_pixels: Optional[np.ndarray],
 ) -> Tuple[TextureEditorLayer, ...]:
     layers_dir = assets_dir / "layers"
-    layers_dir.mkdir(parents=True)
+    filesystem_path(layers_dir).mkdir(parents=True)
 
     saved_layers: List[TextureEditorLayer] = []
     saved_masks: Dict[str, str] = {}
@@ -401,7 +403,7 @@ def _write_texture_editor_project(
         saved_layers.append(dataclasses.replace(layer, relative_png_path=relative_png.as_posix()))
         if layer.mask_layer_id and layer.mask_layer_id in layer_pixels:
             masks_dir = assets_dir / "masks"
-            masks_dir.mkdir(parents=True, exist_ok=True)
+            filesystem_path(masks_dir).mkdir(parents=True, exist_ok=True)
             mask_name = f"{index:02d}_{_safe_slug(layer.name)}_mask.png"
             save_rgba_array_png(layer_pixels[layer.mask_layer_id], masks_dir / mask_name)
             saved_masks[layer.mask_layer_id] = (PurePosixPath("masks") / mask_name).as_posix()
@@ -430,11 +432,11 @@ def _write_texture_editor_project(
     }
     if document.floating_selection is not None and floating_pixels is not None:
         floating_dir = assets_dir / "floating"
-        floating_dir.mkdir(parents=True)
+        filesystem_path(floating_dir).mkdir(parents=True)
         floating_name = "floating_selection.png"
         save_rgba_array_png(floating_pixels, floating_dir / floating_name)
         payload["floating_pixels_path"] = (PurePosixPath("floating") / floating_name).as_posix()
-    project_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    filesystem_path(project_path).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return tuple(saved_layers)
 
 
@@ -482,7 +484,7 @@ def _publish_texture_editor_project(
     project_backup_ready = False
     try:
         if had_project:
-            shutil.copy2(project_path, backup_project_path)
+            shutil.copy2(filesystem_path(project_path), filesystem_path(backup_project_path))
             project_backup_ready = True
         if had_assets:
             _replace_path(assets_dir, backup_assets_dir)
@@ -513,11 +515,11 @@ def _publish_texture_editor_project(
     # and other tools hold those paths; only the folders a save writes are replaced.
     retained_all = True
     if had_assets:
-        for child in tuple(backup_assets_dir.iterdir()):
+        for child in tuple(filesystem_path(backup_assets_dir).iterdir()):
             if child.name in _PROJECT_OWNED_ASSET_FOLDERS or _path_exists(assets_dir / child.name):
                 continue
             try:
-                _replace_path(child, assets_dir / child.name)
+                _replace_path(backup_assets_dir / child.name, assets_dir / child.name)
             except OSError:
                 retained_all = False
     for backup_path in (backup_project_path, backup_assets_dir):
@@ -538,11 +540,11 @@ def save_texture_editor_project(
 ) -> TextureEditorDocument:
     from cdmw.core.protected_roots import check_writable
 
-    project_path = project_path.expanduser().resolve()
+    project_path = resolve_logical_path(project_path)
     assets_dir = _texture_editor_assets_dir(project_path)
     check_writable(project_path)
     check_writable(assets_dir)
-    project_path.parent.mkdir(parents=True, exist_ok=True)
+    filesystem_path(project_path).parent.mkdir(parents=True, exist_ok=True)
     transaction_id = uuid.uuid4().hex
     staged_project_path = project_path.parent / f".{project_path.name}.{transaction_id}.tmp.json"
     staged_assets_dir = _texture_editor_assets_dir(staged_project_path)
@@ -577,8 +579,8 @@ def save_texture_editor_project(
 def load_texture_editor_project(
     project_path: Path,
 ) -> Tuple[TextureEditorDocument, Dict[str, np.ndarray], Optional[np.ndarray]]:
-    resolved = project_path.expanduser().resolve()
-    data = json.loads(resolved.read_text(encoding="utf-8"))
+    resolved = resolve_logical_path(project_path)
+    data = json.loads(filesystem_path(resolved).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"Not a Texture Editor project: {resolved.name}")
     try:
@@ -612,7 +614,7 @@ def load_texture_editor_project(
             thumbnail_cache_key=str(layer_data.get("thumbnail_cache_key", "")),
         )
         png_path = assets_dir / Path(layer.relative_png_path)
-        if png_path.exists():
+        if filesystem_path(png_path).exists():
             layer_pixels[layer.layer_id] = _load_rgba_array(png_path)
             layers.append(layer)
         else:
@@ -621,7 +623,7 @@ def load_texture_editor_project(
     if isinstance(masks_raw, dict):
         for mask_layer_id, relative_path in masks_raw.items():
             mask_path = assets_dir / Path(str(relative_path))
-            if mask_path.exists():
+            if filesystem_path(mask_path).exists():
                 try:
                     layer_pixels[str(mask_layer_id)] = _load_rgba_array(mask_path)
                 except Exception:
@@ -632,7 +634,7 @@ def load_texture_editor_project(
     floating_pixels_path = str(data.get("floating_pixels_path", "") or "").strip()
     if floating_pixels_path:
         floating_path = assets_dir / Path(floating_pixels_path)
-        if floating_path.exists():
+        if filesystem_path(floating_path).exists():
             floating_pixels = _load_rgba_array(floating_path)
         else:
             missing_assets.append(str(floating_path))

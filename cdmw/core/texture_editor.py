@@ -18,6 +18,7 @@ from cdmw.domain.textures.editor_layers import (
     create_texture_editor_layer_mask,
     update_texture_editor_layer,
 )
+from cdmw.core.filesystem import filesystem_path
 from cdmw.models import (
     DdsInfo,
     TextureEditorAdjustmentLayer,
@@ -36,7 +37,7 @@ _VISIBLE_TEXTURE_TYPES = {"color", "ui", "emissive", "impostor", "unknown"}
 
 
 def _load_rgba_array(path: Path) -> np.ndarray:
-    with Image.open(path) as image:
+    with Image.open(filesystem_path(path)) as image:
         return np.asarray(image.convert("RGBA"), dtype=np.uint8).copy()
 
 
@@ -44,8 +45,9 @@ def save_rgba_array_png(array: np.ndarray, output_path: Path) -> Path:
     from cdmw.core.protected_roots import check_writable
 
     check_writable(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.asarray(array, dtype=np.uint8), "RGBA").save(output_path, format="PNG")
+    io_path = filesystem_path(output_path)
+    io_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.asarray(array, dtype=np.uint8), "RGBA").save(io_path, format="PNG")
     return output_path
 
 

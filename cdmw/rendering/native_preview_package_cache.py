@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping, Optional, Sequence, Tuple
 
 from cdmw.core.file_permissions import inherit_parent_permissions
+from cdmw.core.filesystem import filesystem_path, logical_path, resolve_logical_path
 
 
 # Discard packages baked before authored PAC colour-layer opacity was retained.
@@ -95,7 +96,7 @@ class NativePreviewPackagePathLease:
 
     def __init__(self, package_dir: Path) -> None:
         self._released = True
-        self.package_dir = Path(package_dir).resolve()
+        self.package_dir = resolve_logical_path(package_dir)
         self._path_id = _resolved_path_key(self.package_dir)
         with _CACHE_STATE_LOCK:
             _acquire_active_package_path(self.package_dir, self._path_id)
@@ -168,14 +169,14 @@ def native_preview_package_cache_tiers(cache_root: Path) -> Tuple[Path, ...]:
 
 
 def native_preview_package_cache_entry_dir(cache_root: Path, cache_key: str) -> Path:
-    return native_preview_package_cache_packages_root(cache_root) / str(cache_key)
+    return native_preview_package_cache_packages_root(logical_path(cache_root)) / str(cache_key)
 
 
 def _resolved_path_key(path: Path) -> str:
     try:
-        return os.path.normcase(str(Path(path).resolve()))
+        return os.path.normcase(str(resolve_logical_path(path)))
     except OSError:
-        return os.path.normcase(str(Path(path).absolute()))
+        return os.path.normcase(str(logical_path(os.path.abspath(os.fspath(logical_path(path))))))
 
 
 def _cache_key_id(cache_root: Path, cache_key: str) -> tuple[str, str]:
@@ -200,7 +201,7 @@ def _release_active_package_path(path_id: str) -> None:
 
 
 def mark_native_preview_package_path_recent(package_dir: Path) -> None:
-    package_path = Path(package_dir).resolve()
+    package_path = resolve_logical_path(package_dir)
     with _CACHE_STATE_LOCK:
         _RECENT_PACKAGE_PATHS[_resolved_path_key(package_path)] = (
             package_path,
@@ -262,13 +263,14 @@ def _staging_is_leased(staging_entry_dir: Path) -> bool:
 
 
 def create_native_preview_package_staging_dir(cache_root: Path, *, leased: bool = False) -> Path:
-    packages_root = native_preview_package_cache_packages_root(cache_root)
+    packages_root = native_preview_package_cache_packages_root(logical_path(cache_root))
+    io_packages_root = filesystem_path(packages_root)
     if not leased:
-        packages_root.mkdir(parents=True, exist_ok=True)
-        return Path(tempfile.mkdtemp(prefix="_staging_", dir=str(packages_root)))
+        io_packages_root.mkdir(parents=True, exist_ok=True)
+        return logical_path(tempfile.mkdtemp(prefix="_staging_", dir=os.fspath(io_packages_root)))
     with _CACHE_STATE_LOCK:
-        packages_root.mkdir(parents=True, exist_ok=True)
-        staging_entry_dir = Path(tempfile.mkdtemp(prefix="_staging_", dir=str(packages_root)))
+        io_packages_root.mkdir(parents=True, exist_ok=True)
+        staging_entry_dir = logical_path(tempfile.mkdtemp(prefix="_staging_", dir=os.fspath(io_packages_root)))
         _acquire_staging_lease(staging_entry_dir)
         return staging_entry_dir
 
@@ -278,9 +280,9 @@ def release_native_preview_package_staging_dir(
     *,
     cleanup: bool = False,
 ) -> None:
-    staging_entry_dir = Path(staging_entry_dir)
+    staging_entry_dir = logical_path(staging_entry_dir)
     if cleanup:
-        shutil.rmtree(staging_entry_dir, ignore_errors=True)
+        shutil.rmtree(filesystem_path(staging_entry_dir), ignore_errors=True)
     _release_staging_lease(staging_entry_dir)
 
 
@@ -380,18 +382,19 @@ def acquire_native_preview_package_cache_lease_for_path(
     """Pin a live package; durable cache entries also pin their cache key."""
 
     try:
-        package_path = Path(package_dir).resolve()
+        resolved_package_path = resolve_logical_path(package_dir)
     except (OSError, ValueError):
         return None
+    package_path = filesystem_path(resolved_package_path)
     if not package_path.is_dir():
         return None
-    entry_dir = package_path.parent
+    entry_dir = resolved_package_path.parent
     packages_root = entry_dir.parent
-    if package_path.name != "package" or packages_root.name != "packages":
+    if resolved_package_path.name != "package" or packages_root.name != "packages":
         with _CACHE_STATE_LOCK:
             if not package_path.is_dir():
                 return None
-            return NativePreviewPackagePathLease(package_path)
+            return NativePreviewPackagePathLease(resolved_package_path)
     cache_key = entry_dir.name
     if not cache_key or cache_key.startswith("_staging_"):
         return None
@@ -412,8 +415,8 @@ def is_temp_native_preview_package_path(path_value: object) -> bool:
 
 def is_durable_native_preview_package_path(cache_root: Path, path_value: object) -> bool:
     try:
-        package_path = Path(str(path_value or "")).resolve()
-        packages_root = native_preview_package_cache_packages_root(cache_root).resolve()
+        package_path = resolve_logical_path(str(path_value or ""))
+        packages_root = resolve_logical_path(native_preview_package_cache_packages_root(cache_root))
     except (OSError, ValueError):
         return False
     if package_path.name != "package":
@@ -431,26 +434,27 @@ def _metadata_path(entry_dir: Path) -> Path:
 
 def _read_metadata(entry_dir: Path) -> dict:
     try:
-        payload = json.loads(_metadata_path(entry_dir).read_text(encoding="utf-8"))
+        payload = json.loads(filesystem_path(_metadata_path(entry_dir)).read_text(encoding="utf-8"))
     except Exception:
         return {}
     return dict(payload) if isinstance(payload, Mapping) else {}
 
 
 def _write_metadata(entry_dir: Path, metadata: Mapping[str, object]) -> None:
-    entry_dir.mkdir(parents=True, exist_ok=True)
+    filesystem_path(entry_dir).mkdir(parents=True, exist_ok=True)
     payload = dict(metadata)
     payload.setdefault("schema", NATIVE_PREVIEW_PACKAGE_CACHE_SCHEMA)
     payload["last_access_ns"] = int(time.time_ns())
-    temp_path = _metadata_path(entry_dir).with_suffix(".tmp")
+    io_meta = filesystem_path(_metadata_path(entry_dir))
+    temp_path = io_meta.with_suffix(".tmp")
     temp_path.write_text(json.dumps(payload, separators=(",", ":"), default=str), encoding="utf-8")
-    os.replace(temp_path, _metadata_path(entry_dir))
+    os.replace(temp_path, io_meta)
 
 
 def _directory_size(path: Path) -> int:
     total = 0
     try:
-        iterator = path.rglob("*")
+        iterator = filesystem_path(path).rglob("*")
         for child in iterator:
             try:
                 if child.is_file():
@@ -481,7 +485,7 @@ def _cached_total_bytes(cache_root: Path) -> int:
         packages_root = native_preview_package_cache_packages_root(cache_root)
         total = 0
         try:
-            children = tuple(path for path in packages_root.iterdir() if path.is_dir())
+            children = tuple(logical_path(path) for path in filesystem_path(packages_root).iterdir() if path.is_dir())
         except OSError:
             children = ()
         for entry_dir in children:
@@ -533,19 +537,21 @@ def lookup_native_preview_package_cache(
     key = str(cache_key or "").strip()
     if not key:
         return None
+    cache_root = logical_path(cache_root)
     with native_preview_package_cache_build_lock(cache_root, key):
         entry_dir = native_preview_package_cache_entry_dir(cache_root, key)
+        io_entry_dir = filesystem_path(entry_dir)
         package_dir = entry_dir / "package"
         metadata = _read_metadata(entry_dir)
         if int(metadata.get("schema", 0) or 0) != NATIVE_PREVIEW_PACKAGE_CACHE_SCHEMA:
             if not _cache_key_is_protected(cache_root, key):
-                shutil.rmtree(entry_dir, ignore_errors=True)
+                shutil.rmtree(io_entry_dir, ignore_errors=True)
                 _invalidate_cached_total_bytes(cache_root)
             return None
         ok, _missing = validate_package(package_dir)
         if not ok:
             if not _cache_key_is_protected(cache_root, key):
-                shutil.rmtree(entry_dir, ignore_errors=True)
+                shutil.rmtree(io_entry_dir, ignore_errors=True)
                 _invalidate_cached_total_bytes(cache_root)
             return None
         metadata = dict(metadata)
@@ -567,32 +573,35 @@ def store_native_preview_package_cache(
     target_bytes: int,
 ) -> Optional[NativePreviewPackageCacheHit]:
     key = str(cache_key or "").strip()
+    cache_root = logical_path(cache_root)
+    staging_entry_dir = logical_path(staging_entry_dir)
+    io_staging_entry_dir = filesystem_path(staging_entry_dir)
     if not key:
-        shutil.rmtree(staging_entry_dir, ignore_errors=True)
+        shutil.rmtree(io_staging_entry_dir, ignore_errors=True)
         return None
-    staging_entry_dir = Path(staging_entry_dir)
     _acquire_staging_lease(staging_entry_dir)
     try:
         with native_preview_package_cache_build_lock(cache_root, key):
             staging_package_dir = staging_entry_dir / "package"
             ok, _missing = validate_package(staging_package_dir)
             if not ok:
-                shutil.rmtree(staging_entry_dir, ignore_errors=True)
+                shutil.rmtree(io_staging_entry_dir, ignore_errors=True)
                 return None
             final_entry_dir = native_preview_package_cache_entry_dir(cache_root, key)
-            if final_entry_dir.exists():
+            io_final_entry_dir = filesystem_path(final_entry_dir)
+            if io_final_entry_dir.exists():
                 hit = lookup_native_preview_package_cache(cache_root, key, validate_package=validate_package)
                 if hit is not None:
-                    shutil.rmtree(staging_entry_dir, ignore_errors=True)
+                    shutil.rmtree(io_staging_entry_dir, ignore_errors=True)
                     return hit
                 if _cache_key_is_active(cache_root, key):
                     return None
-                shutil.rmtree(final_entry_dir, ignore_errors=True)
+                shutil.rmtree(io_final_entry_dir, ignore_errors=True)
                 _invalidate_cached_total_bytes(cache_root)
-                if final_entry_dir.exists():
+                if io_final_entry_dir.exists():
                     return None
             packages_root = native_preview_package_cache_packages_root(cache_root)
-            packages_root.mkdir(parents=True, exist_ok=True)
+            filesystem_path(packages_root).mkdir(parents=True, exist_ok=True)
             metadata_payload = dict(metadata)
             metadata_payload.update(
                 {
@@ -609,7 +618,7 @@ def store_native_preview_package_cache(
                 # Publish and account as one short critical section. An unlocked
                 # size scan must not count the new entry before its increment.
                 with _CACHE_STATE_LOCK:
-                    staging_entry_dir.replace(final_entry_dir)
+                    os.replace(io_staging_entry_dir, io_final_entry_dir)
                     _add_cached_total_bytes(
                         cache_root, int(metadata_payload.get("package_bytes", 0) or 0),
                     )
@@ -617,7 +626,7 @@ def store_native_preview_package_cache(
                 hit = lookup_native_preview_package_cache(cache_root, key, validate_package=validate_package)
                 if hit is None:
                     return None
-                shutil.rmtree(staging_entry_dir, ignore_errors=True)
+                shutil.rmtree(io_staging_entry_dir, ignore_errors=True)
                 return hit
             inherit_parent_permissions(final_entry_dir)
             _mark_cache_key_recent(cache_root, key)
@@ -646,27 +655,30 @@ def prune_native_preview_package_cache(
     target_bytes: int,
     protected_keys: Sequence[str] = (),
 ) -> dict:
+    cache_root = logical_path(cache_root)
     flush_native_preview_package_cache_accesses(cache_root)
     packages_root = native_preview_package_cache_packages_root(cache_root)
-    if max_bytes <= 0 or target_bytes < 0 or not packages_root.is_dir():
+    io_packages_root = filesystem_path(packages_root)
+    if max_bytes <= 0 or target_bytes < 0 or not io_packages_root.is_dir():
         return {"entries": 0, "bytes": 0, "removed_entries": 0, "removed_bytes": 0}
     with _CACHE_STATE_LOCK:
         generation = _CACHE_TOTAL_GENERATIONS.get(_resolved_path_key(Path(cache_root)), 0)
     entries: list[tuple[int, int, Path]] = []
     total_bytes = 0
     try:
-        children = tuple(path for path in packages_root.iterdir() if path.is_dir())
+        children = tuple(logical_path(path) for path in io_packages_root.iterdir() if path.is_dir())
     except OSError:
         return {"entries": 0, "bytes": 0, "removed_entries": 0, "removed_bytes": 0}
     protected = {str(key or "").strip() for key in protected_keys if str(key or "").strip()}
     for entry_dir in children:
+        io_entry_dir = filesystem_path(entry_dir)
         if entry_dir.name.startswith("_staging_"):
             if not _staging_is_leased(entry_dir):
-                shutil.rmtree(entry_dir, ignore_errors=True)
+                shutil.rmtree(io_entry_dir, ignore_errors=True)
             continue
         # Published metadata is replaced atomically. Size collection needs only
         # a snapshot, and cannot acquire other builders' locks while publishing.
-        if not entry_dir.is_dir():
+        if not io_entry_dir.is_dir():
             continue
         metadata = _read_metadata(entry_dir)
         size = _metadata_package_bytes(metadata, entry_dir)
@@ -676,7 +688,7 @@ def prune_native_preview_package_cache(
             last_access_ns = 0
         if last_access_ns <= 0:
             try:
-                last_access_ns = int(entry_dir.stat().st_mtime_ns)
+                last_access_ns = int(io_entry_dir.stat().st_mtime_ns)
             except OSError:
                 last_access_ns = 0
         total_bytes += size
@@ -695,10 +707,11 @@ def prune_native_preview_package_cache(
         try:
             if entry_dir.name in protected or _cache_key_is_protected(cache_root, entry_dir.name):
                 continue
-            if not entry_dir.is_dir():
+            io_entry_dir = filesystem_path(entry_dir)
+            if not io_entry_dir.is_dir():
                 continue
-            shutil.rmtree(entry_dir, ignore_errors=True)
-            if entry_dir.exists():
+            shutil.rmtree(io_entry_dir, ignore_errors=True)
+            if io_entry_dir.exists():
                 continue
             _invalidate_cached_total_bytes(cache_root)
             total_bytes -= size
@@ -745,28 +758,31 @@ def clear_native_preview_package_cache_tiers(cache_root: Path) -> None:
 
 
 def clear_native_preview_package_cache(cache_root: Path) -> None:
+    cache_root = logical_path(cache_root)
     flush_native_preview_package_cache_accesses(cache_root)
     packages_root = native_preview_package_cache_packages_root(cache_root)
+    io_packages_root = filesystem_path(packages_root)
     try:
-        children = tuple(path for path in packages_root.iterdir() if path.is_dir())
+        children = tuple(logical_path(path) for path in io_packages_root.iterdir() if path.is_dir())
     except OSError:
         _invalidate_cached_total_bytes(cache_root)
         return
     for entry_dir in children:
+        io_entry_dir = filesystem_path(entry_dir)
         if entry_dir.name.startswith("_staging_"):
             if not _staging_is_leased(entry_dir):
-                shutil.rmtree(entry_dir, ignore_errors=True)
+                shutil.rmtree(io_entry_dir, ignore_errors=True)
             continue
         lock = native_preview_package_cache_build_lock(cache_root, entry_dir.name)
         if not lock.acquire(blocking=False):
             continue
         try:
             if not _cache_key_is_active(cache_root, entry_dir.name):
-                shutil.rmtree(entry_dir, ignore_errors=True)
+                shutil.rmtree(io_entry_dir, ignore_errors=True)
         finally:
             lock.release()
     try:
-        packages_root.rmdir()
+        io_packages_root.rmdir()
     except OSError:
         pass
     # Active/busy entries and failed deletions still occupy disk space.

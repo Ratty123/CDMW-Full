@@ -29,6 +29,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Callable, TypeVar
 
+from cdmw.core.filesystem import filesystem_path, logical_path
+
 T = TypeVar("T")
 
 _LIMIT = 1024
@@ -72,10 +74,11 @@ def json_file_fact(
     the memo's key.
     """
 
-    text_path = os.fspath(path)
-    key = (os.path.normcase(os.path.abspath(text_path)), encoding)
-    family = (os.path.normcase(os.path.basename(text_path)), encoding)
-    before = os.stat(text_path)
+    logical = os.fspath(logical_path(path))
+    io_path = os.fspath(filesystem_path(logical))
+    key = (os.path.normcase(os.path.abspath(logical)), encoding)
+    family = (os.path.normcase(os.path.basename(logical)), encoding)
+    before = os.stat(io_path)
     identity = _identity(before) if stat.S_ISREG(before.st_mode) else None
     memorable = identity is not None and bool(identity[1])
     if memorable:
@@ -85,7 +88,7 @@ def json_file_fact(
                 _facts.move_to_end(key)
                 return known[1][fact]  # type: ignore[return-value]
     read_at_ns = time.time_ns()
-    with open(text_path, "rb") as stream:
+    with open(io_path, "rb") as stream:
         opened = _identity(os.fstat(stream.fileno()))
         data = stream.read()
     payload = json.loads(data.decode(encoding))

@@ -15,6 +15,7 @@ from uuid import uuid4
 # again after their folder is made, and right before each move into place; staged
 # sources are checked too, since moving them takes them out of where they are.
 from cdmw.core.file_permissions import inherit_parent_permissions
+from cdmw.core.filesystem import filesystem_path, logical_path
 from cdmw.core.protected_roots import check_removable, check_writable
 
 
@@ -22,7 +23,7 @@ def _replace(staged: Path, target: Path, *, folder: bool = False) -> None:
     check = check_removable if folder else check_writable
     check(staged)
     check(target)
-    os.replace(staged, target)
+    os.replace(filesystem_path(staged), filesystem_path(target))
 
 
 def _settle_published(target: Path) -> None:
@@ -33,14 +34,14 @@ def _settle_published(target: Path) -> None:
 
 def _temporary_file(target: Path) -> tuple[int, Path]:
     check_writable(target)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    filesystem_path(target.parent).mkdir(parents=True, exist_ok=True)
     check_writable(target)
     descriptor, name = tempfile.mkstemp(
         prefix=f".{target.name}.",
         suffix=".tmp",
-        dir=target.parent,
+        dir=os.fspath(filesystem_path(target.parent)),
     )
-    return descriptor, Path(name)
+    return descriptor, logical_path(name)
 
 
 @contextmanager
@@ -52,7 +53,7 @@ def atomic_binary_writer(path: Path | str, *, durable: bool = True) -> Iterator[
     output and anything that is the only copy keep the default.
     """
 
-    target = Path(path)
+    target = logical_path(path)
     descriptor, temporary = _temporary_file(target)
     try:
         with os.fdopen(descriptor, "wb") as handle:
@@ -65,7 +66,7 @@ def atomic_binary_writer(path: Path | str, *, durable: bool = True) -> Iterator[
     finally:
         if descriptor >= 0:
             os.close(descriptor)
-        temporary.unlink(missing_ok=True)
+        filesystem_path(temporary).unlink(missing_ok=True)
 
 
 @contextmanager
@@ -77,7 +78,7 @@ def atomic_text_writer(
     ``durable`` as for :func:`atomic_binary_writer`.
     """
 
-    target = Path(path)
+    target = logical_path(path)
     descriptor, temporary = _temporary_file(target)
     try:
         with os.fdopen(descriptor, "w", encoding=encoding, newline="") as handle:
@@ -90,7 +91,7 @@ def atomic_text_writer(
     finally:
         if descriptor >= 0:
             os.close(descriptor)
-        temporary.unlink(missing_ok=True)
+        filesystem_path(temporary).unlink(missing_ok=True)
 
 
 def atomic_write_bytes(path: Path | str, data: bytes, *, durable: bool = True) -> None:
@@ -106,36 +107,37 @@ def atomic_write_text(
 
 
 def atomic_copy_file(source: Path | str, destination: Path | str) -> None:
-    with Path(source).open("rb") as source_handle, atomic_binary_writer(destination) as destination_handle:
+    with filesystem_path(source).open("rb") as source_handle, atomic_binary_writer(destination) as destination_handle:
         shutil.copyfileobj(source_handle, destination_handle, length=1024 * 1024)
 
 
 def atomic_publish_files(files: Mapping[Path | str, Path | str]) -> None:
     """Publish staged files as one rollback-capable operation."""
 
-    pairs = [(Path(staged), Path(target)) for staged, target in files.items()]
+    pairs = [(logical_path(staged), logical_path(target)) for staged, target in files.items()]
     for staged, target in pairs:
         check_writable(staged)
         check_writable(target)
     if len({target for _staged, target in pairs}) != len(pairs):
         raise ValueError("atomic publication targets must be unique")
-    if any(not staged.is_file() for staged, _target in pairs):
+    if any(not filesystem_path(staged).is_file() for staged, _target in pairs):
         raise FileNotFoundError("atomic publication requires every staged file")
     published: list[tuple[Path, Path | None]] = []
     success = False
     try:
         for staged, target in pairs:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.exists() and not target.is_file():
+            io_target = filesystem_path(target)
+            io_target.parent.mkdir(parents=True, exist_ok=True)
+            if io_target.exists() and not io_target.is_file():
                 raise IsADirectoryError(target)
-            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if target.exists() else None
+            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if io_target.exists() else None
             if backup is not None:
                 _replace(target, backup)
             try:
                 _replace(staged, target)
             except Exception:
                 if backup is not None:
-                    os.replace(backup, target)
+                    os.replace(filesystem_path(backup), io_target)
                 raise
             published.append((target, backup))
             _settle_published(target)
@@ -143,14 +145,16 @@ def atomic_publish_files(files: Mapping[Path | str, Path | str]) -> None:
     finally:
         if not success:
             for target, backup in reversed(published):
-                if backup is not None and backup.exists():
-                    os.replace(backup, target)
+                io_target = filesystem_path(target)
+                io_backup = filesystem_path(backup) if backup is not None else None
+                if io_backup is not None and io_backup.exists():
+                    os.replace(io_backup, io_target)
                 else:
-                    target.unlink(missing_ok=True)
+                    io_target.unlink(missing_ok=True)
         else:
             for _target, backup in published:
                 if backup is not None:
-                    backup.unlink(missing_ok=True)
+                    filesystem_path(backup).unlink(missing_ok=True)
 
 
 def atomic_publish_directory(
@@ -161,31 +165,33 @@ def atomic_publish_directory(
     retain_backup: bool = False,
 ) -> Path | None:
     """Publish with rollback; optionally refuse replacement or retain and return old output."""
-    staged_path = Path(staged)
-    target_path = Path(target)
+    staged_path = logical_path(staged)
+    target_path = logical_path(target)
     check_removable(staged_path)
     check_removable(target_path)
-    if not staged_path.is_dir():
+    io_staged = filesystem_path(staged_path)
+    io_target = filesystem_path(target_path)
+    if not io_staged.is_dir():
         raise NotADirectoryError(staged_path)
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    if target_path.exists() and not target_path.is_dir():
+    io_target.parent.mkdir(parents=True, exist_ok=True)
+    if io_target.exists() and not io_target.is_dir():
         raise NotADirectoryError(target_path)
-    if target_path.exists() and not replace_existing:
+    if io_target.exists() and not replace_existing:
         raise FileExistsError(f"Destination already exists: {target_path}")
-    backup = target_path.with_name(f".{target_path.name}.{uuid4().hex}.bak") if target_path.exists() else None
+    backup = target_path.with_name(f".{target_path.name}.{uuid4().hex}.bak") if io_target.exists() else None
     if backup is not None:
         _replace(target_path, backup, folder=True)
     try:
         _replace(staged_path, target_path, folder=True)
     except Exception:
         if backup is not None:
-            os.replace(backup, target_path)
+            os.replace(filesystem_path(backup), io_target)
         raise
     _settle_published(target_path)
     if backup is not None:
         if retain_backup:
             return backup
-        shutil.rmtree(backup, ignore_errors=True)
+        shutil.rmtree(filesystem_path(backup), ignore_errors=True)
     return None
 
 
@@ -196,47 +202,52 @@ def atomic_publish_paths(
     replace_existing: bool = True,
 ) -> None:
     """Publish files and directories together, restoring prior output on failure."""
-    pairs = [(Path(staged), Path(target)) for staged, target in paths]
+    pairs = [(logical_path(staged), logical_path(target)) for staged, target in paths]
     for staged, target in pairs:
         check_removable(staged)
         check_removable(target)
     if len({os.path.normcase(str(target.absolute())) for _, target in pairs}) != len(pairs):
         raise ValueError("atomic publication targets must be unique")
     for staged, target in pairs:
-        if not staged.exists():
+        io_staged = filesystem_path(staged)
+        io_target = filesystem_path(target)
+        if not io_staged.exists():
             raise FileNotFoundError(staged)
-        if not replace_existing and (target.exists() or target.is_symlink()):
+        if not replace_existing and (io_target.exists() or io_target.is_symlink()):
             raise FileExistsError(f"Destination already exists: {target}")
-        if target.exists() and not target.is_symlink() and staged.is_dir() != target.is_dir():
+        if io_target.exists() and not io_target.is_symlink() and io_staged.is_dir() != io_target.is_dir():
             raise ValueError(f"atomic publication cannot change the target type: {target}")
 
     def remove(path: Path) -> None:
-        if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
+        io_path = filesystem_path(path)
+        if io_path.is_dir() and not io_path.is_symlink():
+            shutil.rmtree(io_path)
         else:
-            path.unlink(missing_ok=True)
+            io_path.unlink(missing_ok=True)
 
     published: list[tuple[Path, Path | None]] = []
     try:
         for staged, target in pairs:
             if check_cancelled is not None:
                 check_cancelled()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if not replace_existing and (target.exists() or target.is_symlink()):
+            io_staged = filesystem_path(staged)
+            io_target = filesystem_path(target)
+            io_target.parent.mkdir(parents=True, exist_ok=True)
+            if not replace_existing and (io_target.exists() or io_target.is_symlink()):
                 raise FileExistsError(f"Destination already exists: {target}")
-            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if replace_existing and (target.exists() or target.is_symlink()) else None
+            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if replace_existing and (io_target.exists() or io_target.is_symlink()) else None
             check_removable(staged)
             check_removable(target)
             if backup is not None:
-                target.replace(backup)
+                io_target.replace(filesystem_path(backup))
             try:
                 if replace_existing:
-                    staged.replace(target)
+                    io_staged.replace(io_target)
                 else:
-                    staged.rename(target)
+                    io_staged.rename(io_target)
             except BaseException:
                 if backup is not None:
-                    backup.replace(target)
+                    filesystem_path(backup).replace(io_target)
                 raise
             published.append((target, backup))
             _settle_published(target)
@@ -246,7 +257,7 @@ def atomic_publish_paths(
         for target, backup in reversed(published):
             remove(target)
             if backup is not None:
-                backup.replace(target)
+                filesystem_path(backup).replace(filesystem_path(target))
         raise
     else:
         for _, backup in published:

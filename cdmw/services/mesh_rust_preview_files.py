@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from cdmw.core.file_permissions import inherit_parent_permissions
+from cdmw.core.filesystem import filesystem_path, logical_path, resolve_logical_path
 from cdmw.domain.cancellation import RunCancelled
 
 # One SHA-256 per file per process. Preview files are immutable once
@@ -80,12 +81,12 @@ def remember_verified_preview_file(
     key = _verified_file_key(stat_result)
     if key is None or len(str(digest or "")) != 64:
         return
-    if path is not None:
-        try:
-            if _verified_file_key(os.stat(path)) != key:
+    try:
+        if path is not None:
+            if _verified_file_key(os.stat(filesystem_path(path))) != key:
                 return
-        except OSError:
-            return
+    except OSError:
+        return
     mtime = key[3]
     margin = _VERIFIED_COARSE_MIN_AGE_NS if mtime % _VERIFIED_COARSE_STEP_NS == 0 else _VERIFIED_MIN_AGE_NS
     if verified_at_ns - mtime < margin:
@@ -110,13 +111,16 @@ def atomic_preview_publication(builder):
     @wraps(builder)
     def publish(*args, **kwargs):
         output = kwargs.get("output_package_dir")
-        root = Path(kwargs.get("output_root") or Path(tempfile.gettempdir()) / "cdmw_rust_preview")
-        destination = Path(output) if output is not None else root / f"package_{uuid4().hex}"
-        destination = destination.absolute()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists():
+        root = logical_path(kwargs.get("output_root") or Path(tempfile.gettempdir()) / "cdmw_rust_preview")
+        destination = logical_path(output) if output is not None else root / f"package_{uuid4().hex}"
+        destination = logical_path(os.path.abspath(os.fspath(destination)))
+        io_destination = filesystem_path(destination)
+        io_destination.parent.mkdir(parents=True, exist_ok=True)
+        if io_destination.exists():
             raise FileExistsError(destination)
-        staging = Path(tempfile.mkdtemp(prefix=".rust-preview-", dir=destination.parent))
+        staging = logical_path(
+            tempfile.mkdtemp(prefix=".rust-preview-", dir=os.fspath(filesystem_path(destination.parent)))
+        )
         package_dir = staging / "package"
         try:
             result = builder(*args, **{**kwargs, "output_package_dir": package_dir})
@@ -133,12 +137,12 @@ def atomic_preview_publication(builder):
                 output_dir=destination / result.output_dir.relative_to(package_dir),
                 edit_operations_path=destination / result.edit_operations_path.relative_to(package_dir),
             )
-            os.rename(package_dir, destination)
+            os.rename(filesystem_path(package_dir), io_destination)
             inherit_parent_permissions(destination)
             return published
         finally:
             # Only this freshly allocated sibling is owned by this invocation.
-            shutil.rmtree(staging)
+            shutil.rmtree(filesystem_path(staging))
 
     return publish
 
@@ -171,11 +175,11 @@ def _contained_file(root: Path, relative: PurePosixPath, real_dirs: set[Path]) -
         pending.append(directory)
         directory = directory.parent
     for directory in pending:
-        identity = os.lstat(directory)
+        identity = os.lstat(filesystem_path(directory))
         if _is_link(identity) or not stat.S_ISDIR(identity.st_mode):
             raise ValueError("preview resource path is not contained")
         real_dirs.add(directory)
-    identity = os.lstat(candidate)
+    identity = os.lstat(filesystem_path(candidate))
     if _is_link(identity) or not stat.S_ISREG(identity.st_mode):
         raise ValueError("preview resource path is not contained")
     return candidate, identity
@@ -199,7 +203,7 @@ def validate_preview_files(
     that holds a referenced file, once the whole check has passed.
     """
 
-    root = package_dir.resolve(strict=True)
+    root = resolve_logical_path(package_dir, strict=True)
     if not str(payload.get("session_id", "")).strip() or int(payload.get("process_generation", 0)) <= 0:
         raise ValueError("preview session identity is missing")
     policy = payload.get("output_policy")
@@ -290,7 +294,7 @@ def validate_preview_files(
                     # verified this package already followed them.
                     # effects_overlay.json is a pure payload with no nested
                     # file references, so SHA-256 verification alone suffices.
-                    with candidate.open(encoding="utf-8") as stream:
+                    with filesystem_path(candidate).open(encoding="utf-8") as stream:
                         nested = json.load(stream)
                     if not isinstance(nested, dict):
                         raise ValueError("preview JSON resource is not an object")
@@ -304,7 +308,7 @@ def validate_preview_files(
         def _verify_one(item: tuple[Path, str]) -> None:
             candidate, digest = item
             verified_at_ns = time.time_ns()
-            with candidate.open("rb") as stream:
+            with filesystem_path(candidate).open("rb") as stream:
                 before = os.fstat(stream.fileno())
                 actual = hashlib.file_digest(stream, "sha256").hexdigest().upper()
             if actual != digest:

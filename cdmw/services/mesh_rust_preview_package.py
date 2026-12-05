@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from cdmw.services.mesh_rust_authoring import _RustMaterialSynthesisState
 
 from cdmw.core.atomic_file import atomic_write_bytes, atomic_write_text
+from cdmw.core.filesystem import filesystem_path, logical_path, resolve_logical_path
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.domain.material_layer_uv import (
     pac_blend_layer_surface,
@@ -209,7 +210,7 @@ def _write_effect_texture_resources(
             raise ValueError("Effect preview sprite textures exceed the aggregate size limit.")
         relative = f"effect_textures/{digest.casefold()}.dds"
         if digest not in written:
-            texture_dir.mkdir(parents=True, exist_ok=True)
+            filesystem_path(texture_dir).mkdir(parents=True, exist_ok=True)
             _session_root_identity(package_dir, expected_root_identity)
             atomic_write_bytes(package_dir / Path(relative), data, durable=_preview_files.PREVIEW_CACHE_FSYNC)
             _session_root_identity(package_dir, expected_root_identity)
@@ -342,10 +343,10 @@ def _existing_preview_image(source: object, attributes: Sequence[str]) -> Path |
         if not value:
             continue
         try:
-            path = Path(value).expanduser().resolve(strict=True)
+            path = resolve_logical_path(value, strict=True)
         except (OSError, RuntimeError):
             continue
-        if path.is_file() and path.suffix.casefold() in {
+        if filesystem_path(path).is_file() and path.suffix.casefold() in {
             ".bmp",
             ".gif",
             ".jpeg",
@@ -388,10 +389,10 @@ def _encode_non_dds_preview_textures(
                 declared_dds = str(getattr(submesh, dds_attribute, "") or "").strip()
                 if declared_dds:
                     try:
-                        dds_path = Path(declared_dds).expanduser().resolve(strict=True)
+                        dds_path = resolve_logical_path(declared_dds, strict=True)
                     except (OSError, RuntimeError):
                         dds_path = None
-                    if dds_path is not None and dds_path.is_file():
+                    if dds_path is not None and filesystem_path(dds_path).is_file():
                         direct_roles.add(role)
                         continue
                 image_path = _existing_preview_image(submesh, image_attributes)
@@ -526,12 +527,12 @@ def _preview_core_child(package_dir: Path, value: object) -> Path | None:
     if not text:
         return None
     try:
-        root = package_dir.resolve(strict=True)
-        child = (root / text).resolve(strict=True)
+        root = resolve_logical_path(package_dir, strict=True)
+        child = resolve_logical_path(root / text, strict=True)
         child.relative_to(root)
     except (OSError, RuntimeError, ValueError):
         return None
-    return child if child.is_file() else None
+    return child if filesystem_path(child).is_file() else None
 
 
 def _copy_preview_core_binary(
@@ -554,19 +555,21 @@ def _copy_preview_core_binary(
         raise ValueError("Unsupported Preview Core binary role.")
     if expected_byte_length <= 0:
         raise ValueError("Preview Core binary payload is empty.")
+    io_source = filesystem_path(source)
     try:
-        source_before = source.stat()
+        source_before = io_source.stat()
     except OSError as exc:
         raise ValueError("Preview Core binary payload is missing.") from exc
-    if source_before.st_size != expected_byte_length or source.is_symlink():
+    if source_before.st_size != expected_byte_length or io_source.is_symlink():
         raise ValueError("Preview Core binary payload size does not match its manifest.")
 
     temporary = package_dir / f".preview-{kind}-{file_index:04d}-{uuid4().hex}.tmp"
+    io_temporary = filesystem_path(temporary)
     digest = hashlib.sha256()
     byte_length = 0
     try:
         try:
-            os.link(source, temporary)
+            os.link(io_source, io_temporary)
             linked = True
         except OSError:
             linked = False
@@ -577,7 +580,7 @@ def _copy_preview_core_binary(
                 byte_length = int(source_before.st_size)
                 sha256 = known_sha256.upper()
             else:
-                with temporary.open("rb") as reader:
+                with io_temporary.open("rb") as reader:
                     while True:
                         _cancelled(cancelled)
                         block = reader.read(_PREVIEW_CORE_COPY_CHUNK_BYTES)
@@ -588,7 +591,7 @@ def _copy_preview_core_binary(
                 sha256 = digest.hexdigest().upper()
                 remember_verified_preview_file(source_before, sha256, verified_at_ns, path=source)
         else:
-            with source.open("rb") as reader, temporary.open("xb") as writer:
+            with io_source.open("rb") as reader, io_temporary.open("xb") as writer:
                 while True:
                     _cancelled(cancelled)
                     block = reader.read(_PREVIEW_CORE_COPY_CHUNK_BYTES)
@@ -602,7 +605,7 @@ def _copy_preview_core_binary(
                     os.fsync(writer.fileno())
             sha256 = digest.hexdigest().upper()
             remember_verified_preview_file(source_before, sha256, verified_at_ns, path=source)
-        source_after = source.stat()
+        source_after = io_source.stat()
         source_identity_before = (
             int(source_before.st_dev),
             int(source_before.st_ino),
@@ -621,7 +624,7 @@ def _copy_preview_core_binary(
         destination = package_dir / name
         _cancelled(cancelled)
         _session_root_identity(package_dir, expected_root_identity)
-        os.replace(temporary, destination)
+        os.replace(io_temporary, filesystem_path(destination))
         return {
             "path": name,
             "data_type": data_type,
@@ -631,26 +634,28 @@ def _copy_preview_core_binary(
             "content_type": "application/octet-stream",
         }
     finally:
-        if temporary.exists() and not temporary.is_symlink():
-            temporary.unlink()
+        if io_temporary.exists() and not io_temporary.is_symlink():
+            io_temporary.unlink()
 
 
 def _preview_core_material_source(package_dir: Path, value: object) -> Path | None:
     text = str(value or "").strip()
     if not text:
         return None
-    candidate = Path(text).expanduser()
+    candidate = logical_path(text).expanduser()
     try:
         if candidate.is_absolute():
-            candidate = candidate.resolve(strict=True)
+            candidate = resolve_logical_path(candidate, strict=True)
         else:
             candidate = _preview_core_child(package_dir, text)
     except (OSError, RuntimeError):
         return None
+    if candidate is None:
+        return None
+    io_candidate = filesystem_path(candidate)
     if (
-        candidate is None
-        or not candidate.is_file()
-        or candidate.is_symlink()
+        not io_candidate.is_file()
+        or io_candidate.is_symlink()
         or candidate.suffix.casefold() != ".dds"
     ):
         return None
@@ -707,7 +712,7 @@ def _preview_core_material_resource_index(
             byte_length = int(reference.get("byte_length", 0))
         except (TypeError, ValueError, OverflowError):
             byte_length = 0
-        if len(sha256) == 64 and byte_length > 0 and (package_dir / path).is_file():
+        if len(sha256) == 64 and byte_length > 0 and filesystem_path(package_dir / path).is_file():
             if sha256 not in resources:
                 resources[sha256] = reference
                 total_bytes += byte_length
@@ -730,7 +735,7 @@ def _prehash_preview_core_material_sources(
             continue
         seen.add(source)
         try:
-            st = source.stat()
+            st = filesystem_path(source).stat()
         except OSError:
             continue
         if st.st_size <= 0 or st.st_size > _PREVIEW_CORE_MATERIAL_RESOURCE_BYTES:
@@ -753,7 +758,7 @@ def _prehash_preview_core_material_sources(
             raise RunCancelled("preview package preparation cancelled.")
         verified_at_ns = time.time_ns()
         digest = hashlib.sha256()
-        with source.open("rb") as reader:
+        with filesystem_path(source).open("rb") as reader:
             while True:
                 if abort.is_set() or (cancelled is not None and cancelled()):
                     raise RunCancelled("preview package preparation cancelled.")
@@ -761,7 +766,7 @@ def _prehash_preview_core_material_sources(
                 if not block:
                     break
                 digest.update(block)
-        after = source.stat()
+        after = filesystem_path(source).stat()
         after_id = (int(after.st_dev), int(after.st_ino), int(after.st_size), int(after.st_mtime_ns))
         if after_id != identity:
             return None
@@ -806,26 +811,28 @@ def _copy_preview_core_material_resource(
         _session_root_identity,
     )
 
+    io_source = filesystem_path(source)
     try:
-        source_size = source.stat().st_size
+        source_size = io_source.stat().st_size
     except OSError as exc:
         raise ValueError("Preview Core material DDS is missing.") from exc
     if source_size <= 0 or source_size > _PREVIEW_CORE_MATERIAL_RESOURCE_BYTES:
         raise ValueError("Preview Core material DDS is outside the package size limit.")
     temporary = package_dir / f".material-texture-{uuid4().hex}.tmp"
+    io_temporary = filesystem_path(temporary)
     digest = hashlib.sha256()
     byte_length = 0
     try:
         # Immutable DDS cache files are safe to hardlink on the same volume
         # for both durable preview caches and transient editor sessions.
         try:
-            os.link(source, temporary)
+            os.link(io_source, io_temporary)
             linked = True
         except OSError:
             linked = False
         verified_at_ns = time.time_ns()
         if linked:
-            source_before = os.stat(source)
+            source_before = os.stat(io_source)
             before_identity = (
                 int(source_before.st_dev),
                 int(source_before.st_ino),
@@ -845,7 +852,7 @@ def _copy_preview_core_material_resource(
                     )
                 sha256 = known_sha256.upper()
             else:
-                with temporary.open("rb") as reader:
+                with io_temporary.open("rb") as reader:
                     while True:
                         _cancelled(cancelled)
                         block = reader.read(_PREVIEW_CORE_COPY_CHUNK_BYTES)
@@ -859,9 +866,9 @@ def _copy_preview_core_material_resource(
                             )
                 sha256 = digest.hexdigest().upper()
                 remember_verified_preview_file(source_before, sha256, verified_at_ns, path=source)
-            source_after = os.stat(source)
+            source_after = os.stat(io_source)
         else:
-            with source.open("rb") as reader, temporary.open("xb") as writer:
+            with io_source.open("rb") as reader, io_temporary.open("xb") as writer:
                 source_before = os.fstat(reader.fileno())
                 while True:
                     _cancelled(cancelled)
@@ -905,7 +912,7 @@ def _copy_preview_core_material_resource(
         while True:
             name = f"texture-{next_index:04d}-{sha256[:12].lower()}.dds"
             next_index += 1
-            if not (package_dir / name).exists():
+            if not filesystem_path(package_dir / name).exists():
                 break
         reference: dict[str, object] = {
             "path": name,
@@ -917,12 +924,12 @@ def _copy_preview_core_material_resource(
         }
         _cancelled(cancelled)
         _session_root_identity(package_dir, expected_root_identity)
-        os.replace(temporary, package_dir / name)
+        os.replace(io_temporary, filesystem_path(package_dir / name))
         resources[sha256] = reference
         return copy.deepcopy(reference), next_index, aggregate_bytes + byte_length
     finally:
-        if temporary.exists() and not temporary.is_symlink():
-            temporary.unlink()
+        if io_temporary.exists() and not io_temporary.is_symlink():
+            io_temporary.unlink()
 
 
 def _preview_core_layer_float(value: object, *, fallback: float = 0.0) -> float:
@@ -1592,7 +1599,7 @@ def _copy_preview_core_material_layers(
                             f"Preview Core material graph DDS is missing: {archive_path or source_text}"
                         )
                     if quality == "full":
-                        source_stat = source.stat()
+                        source_stat = filesystem_path(source).stat()
                         source_identity = (
                             source_stat.st_dev, source_stat.st_ino,
                             source_stat.st_size, source_stat.st_mtime_ns,
@@ -1616,7 +1623,7 @@ def _copy_preview_core_material_layers(
                                     prehashed=prehashed,
                                 )
                             )
-                            source_after = source.stat()
+                            source_after = filesystem_path(source).stat()
                             if source_identity != (
                                 source_after.st_dev, source_after.st_ino,
                                 source_after.st_size, source_after.st_mtime_ns,
@@ -1678,7 +1685,7 @@ def _preview_core_batch_centre(source_package, raw_batch, center, scale):
     total = [0.0, 0.0, 0.0]
     used = 0
     try:
-        with path.open("rb") as handle:
+        with filesystem_path(path).open("rb") as handle:
             for index in range(0, count, step):
                 handle.seek(index * 92)
                 record = handle.read(12)
@@ -2115,7 +2122,7 @@ def _preview_core_material_sample(
     face_indices = _deterministic_luminance_face_indices(vertex_count // 3)
     if not face_indices:
         return [], [], []
-    with geometry_path.open("rb") as stream, mmap.mmap(
+    with filesystem_path(geometry_path).open("rb") as stream, mmap.mmap(
         stream.fileno(), 0, access=mmap.ACCESS_READ
     ) as payload:
         try:
@@ -2422,7 +2429,7 @@ def _copy_preview_core_geometry(raw_batches, source_package, package_dir, root_i
         if source_identity is not None:
             try:
                 identity_size_matches = (
-                    source_identity.stat().st_size
+                    filesystem_path(source_identity).stat().st_size
                     == vertex_count * _PREVIEW_CORE_IDENTITY.size
                 )
             except OSError:
@@ -2484,11 +2491,11 @@ def _copy_preview_core_geometry(raw_batches, source_package, package_dir, root_i
 
 
 def _validated_preview_core_source(preview_core_package_dir, source_manifest):
-    source_package = Path(preview_core_package_dir).expanduser().resolve(strict=True)
+    source_package = resolve_logical_path(preview_core_package_dir, strict=True)
     manifest = dict(source_manifest or {})
     if not manifest:
         try:
-            loaded = json.loads((source_package / "manifest.json").read_text(encoding="utf-8"))
+            loaded = json.loads(filesystem_path(source_package / "manifest.json").read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise ValueError("Preview Core manifest is missing or invalid.") from exc
         if not isinstance(loaded, Mapping):
@@ -2568,11 +2575,11 @@ def build_rust_preview_package_from_preview_core(
         else Path(tempfile.gettempdir()) / "cdmw_rust_preview"
     )
     package_dir = (
-        Path(output_package_dir)
+        logical_path(output_package_dir)
         if output_package_dir is not None
         else root / f"package_{int(time.time() * 1000)}_{uuid4().hex[:8]}"
     )
-    package_dir.mkdir(parents=True, exist_ok=False)
+    filesystem_path(package_dir).mkdir(parents=True, exist_ok=False)
     root_identity = _session_root_identity(package_dir)
     document = _atomic_write_payload(
         package_dir,
@@ -2878,9 +2885,10 @@ def _composite_preview_core_material_graph(package_dir, scene, textures, present
         center = (0.0, 0.0, 0.0)
         scale = 1.0
         source_manifest_path = source_pkg_path / "manifest.json"
-        if source_manifest_path.is_file() and source_manifest_path.stat().st_size <= _PREVIEW_MANIFEST_MAX_BYTES:
+        io_source_manifest = filesystem_path(source_manifest_path)
+        if io_source_manifest.is_file() and io_source_manifest.stat().st_size <= _PREVIEW_MANIFEST_MAX_BYTES:
             try:
-                source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+                source_manifest = json.loads(io_source_manifest.read_text(encoding="utf-8"))
                 raw_center = source_manifest.get("normalization_center", ())
                 if isinstance(raw_center, (list, tuple)) and len(raw_center) >= 3:
                     center = (float(raw_center[0]), float(raw_center[1]), float(raw_center[2]))
@@ -2981,11 +2989,11 @@ def _write_preview_mesh_resources(package_dir, scene, root_identity, include_mat
     if include_material_resources:
         with tempfile.TemporaryDirectory(
             prefix="cdmw-rust-preview-images-",
-            dir=package_dir.parent,
+            dir=os.fspath(filesystem_path(package_dir.parent)),
         ) as preview_image_staging:
             image_overrides = _encode_non_dds_preview_textures(
                 scene,
-                Path(preview_image_staging),
+                logical_path(preview_image_staging),
                 stop_event,
                 synthesis,
             )
@@ -3061,11 +3069,11 @@ def build_rust_preview_package(
         else Path(tempfile.gettempdir()) / "cdmw_rust_preview"
     )
     package_dir = (
-        Path(output_package_dir)
+        logical_path(output_package_dir)
         if output_package_dir is not None
         else root / f"package_{int(time.time() * 1000)}_{uuid4().hex[:8]}"
     )
-    package_dir.mkdir(parents=True, exist_ok=False)
+    filesystem_path(package_dir).mkdir(parents=True, exist_ok=False)
     root_identity = _session_root_identity(package_dir)
 
     scene = _scene_mesh(mesh, reference_mesh)
@@ -3181,11 +3189,11 @@ def build_rust_preview_package(
 
 
 def _preview_manifest_package_dir(path: Path | str) -> tuple[Path, Path]:
-    package_dir = Path(path)
-    if package_dir.is_file():
+    package_dir = logical_path(path)
+    if filesystem_path(package_dir).is_file():
         package_dir = package_dir.parent
     manifest_path = package_dir / "manifest.json"
-    if manifest_path.stat().st_size > _PREVIEW_MANIFEST_MAX_BYTES:
+    if filesystem_path(manifest_path).stat().st_size > _PREVIEW_MANIFEST_MAX_BYTES:
         raise ValueError("preview manifest exceeds its size limit")
     return package_dir, manifest_path
 
@@ -3207,7 +3215,7 @@ def _checked_preview_manifest(payload: object) -> dict:
 
 def _read_preview_manifest(path: Path | str) -> tuple[Path, dict]:
     package_dir, manifest_path = _preview_manifest_package_dir(path)
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload = json.loads(filesystem_path(manifest_path).read_text(encoding="utf-8"))
     return package_dir, _checked_preview_manifest(payload)
 
 
@@ -3220,12 +3228,14 @@ def rust_preview_package_from_path(path: Path | str) -> RustPreviewPackage:
     # read once per unchanged file (the UI thread asks on every package load).
     package_dir, manifest_path = _preview_manifest_package_dir(path)
     session_id = json_file_fact(manifest_path, _preview_manifest_session_id)
+    resolved_dir = resolve_logical_path(package_dir)
+    resolved_manifest = resolve_logical_path(manifest_path)
     return RustPreviewPackage(
-        package_dir=package_dir.resolve(),
-        manifest_path=manifest_path.resolve(),
-        status_path=package_dir / "rust-preview-status.json",
-        output_dir=package_dir,
-        edit_operations_path=package_dir / "rust-preview-read-only.json",
+        package_dir=resolved_dir,
+        manifest_path=resolved_manifest,
+        status_path=resolved_dir / "rust-preview-status.json",
+        output_dir=resolved_dir,
+        edit_operations_path=resolved_dir / "rust-preview-read-only.json",
         scene_session_id=session_id,
     )
 
@@ -3246,12 +3256,12 @@ _valid_packages: "OrderedDict[str, tuple]" = OrderedDict()
 
 def _package_stamp(manifest_path: Path, folders) -> tuple | None:
     try:
-        manifest = os.stat(manifest_path)
+        manifest = os.stat(filesystem_path(manifest_path))
         if not int(getattr(manifest, "st_ino", 0) or 0):
             return None
         stamps = [(str(manifest_path), manifest.st_dev, manifest.st_ino, manifest.st_size, manifest.st_mtime_ns)]
         for folder in sorted(folders, key=str):
-            identity = os.lstat(folder)
+            identity = os.lstat(filesystem_path(folder))
             stamps.append((str(folder), identity.st_dev, identity.st_ino, identity.st_mtime_ns))
     except OSError:
         return None
@@ -3332,9 +3342,10 @@ def validate_rust_preview_package(path: Path | str, *, hash_unverified: bool = T
 
 
 def build_rust_preview_prewarm_package(cache_root: Path | str) -> RustPreviewPackage:
-    root = Path(cache_root) / "rust_preview" / "prewarm"
-    root.mkdir(parents=True, exist_ok=True)
-    for candidate in sorted(root.glob("package_*"), reverse=True):
+    root = logical_path(cache_root) / "rust_preview" / "prewarm"
+    filesystem_path(root).mkdir(parents=True, exist_ok=True)
+    for io_candidate in sorted(filesystem_path(root).glob("package_*"), reverse=True):
+        candidate = logical_path(io_candidate)
         try:
             if not validate_rust_preview_package(candidate):
                 return rust_preview_package_from_path(candidate)

@@ -45,6 +45,27 @@ def filesystem_path(path: Path | str) -> Path:
     return Path("\\\\?\\" + value)
 
 
+def logical_path(path: Path | str) -> Path:
+    """Strip any Windows extended-length prefix so logical paths stay plain."""
+    value = os.fspath(path)
+    if os.name != "nt":
+        return Path(value)
+    if value.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + value[8:])
+    if value.startswith("\\\\?\\"):
+        return Path(value[4:])
+    return Path(value)
+
+
+def resolve_logical_path(path: Path | str, *, strict: bool = False) -> Path:
+    """Resolve ``path`` past Windows MAX_PATH and return its plain logical form."""
+    expanded = logical_path(path).expanduser()
+    if os.name != "nt":
+        return expanded.resolve(strict=strict)
+    resolved = filesystem_path(expanded).resolve(strict=strict)
+    return logical_path(resolved)
+
+
 @functools.lru_cache(maxsize=1)
 def _windows_filesystem_api():
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -333,5 +354,7 @@ __all__ = [
     "StorageLocationInfo",
     "describe_storage_location",
     "filesystem_path",
+    "logical_path",
     "quarantine_verified_directory",
+    "resolve_logical_path",
 ]

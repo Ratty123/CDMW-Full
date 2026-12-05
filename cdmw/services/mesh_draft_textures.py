@@ -23,6 +23,7 @@ from typing import Dict, Optional, Tuple
 
 import numpy as np
 
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.models import TextureEditorDocument
 
 MANIFEST_VERSION = 1
@@ -136,20 +137,20 @@ _LOCKS_GUARD = threading.Lock()
 
 def _draft_lock(draft_root: Path) -> threading.Lock:
     """One lock per draft folder: saves and removals rewrite the manifest in turn (M7)."""
-    key = str(Path(draft_root).expanduser().resolve()).casefold()
+    key = str(resolve_logical_path(draft_root)).casefold()
     with _LOCKS_GUARD:
         return _LOCKS.setdefault(key, threading.Lock())
 
 
 def _root(draft_root: Path) -> Path:
-    return Path(draft_root).expanduser().resolve() / TEXTURES_FOLDER
+    return resolve_logical_path(draft_root) / TEXTURES_FOLDER
 
 
 def _read_manifest(draft_root: Path) -> Dict[str, dict]:
-    path = _root(draft_root) / MANIFEST_NAME
-    if not path.is_file():
+    io_path = filesystem_path(_root(draft_root) / MANIFEST_NAME)
+    if not io_path.is_file():
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(io_path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or int(data.get("version", 0) or 0) > MANIFEST_VERSION:
         raise ValueError("This draft's texture list was saved by a newer CDMW.")
     rows = data.get("textures") or {}
@@ -161,7 +162,7 @@ def _write_manifest(draft_root: Path, rows: Dict[str, dict]) -> None:
 
     payload = {"version": MANIFEST_VERSION, "textures": {key: rows[key] for key in sorted(rows)}}
     root = _root(draft_root)
-    root.mkdir(parents=True, exist_ok=True)
+    filesystem_path(root).mkdir(parents=True, exist_ok=True)
     atomic_write_bytes(root / MANIFEST_NAME, (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
@@ -204,9 +205,9 @@ def remove_draft_texture(draft_root: Path, resource_id: str, channel: str) -> No
         rows = _read_manifest(draft_root)
         if rows.pop(key, None) is not None:
             _write_manifest(draft_root, rows)
-        folder = _root(draft_root) / key
-        if folder.is_dir():
-            shutil.rmtree(folder, ignore_errors=True)
+        io_folder = filesystem_path(_root(draft_root) / key)
+        if io_folder.is_dir():
+            shutil.rmtree(io_folder, ignore_errors=True)
 
 
 def _restore_project_backup(project: Path, load):
@@ -225,44 +226,45 @@ def _restore_project_backup(project: Path, load):
     from cdmw.core.texture_editor_project_io import _texture_editor_assets_dir
 
     folder, assets = project.parent, _texture_editor_assets_dir(project)
+    io_project, io_assets = filesystem_path(project), filesystem_path(assets)
     prefix = f".{project.name}."
-    backups = sorted((path for path in folder.glob(f"{prefix}*.backup") if path.is_file()),
+    backups = sorted((path for path in filesystem_path(folder).glob(f"{prefix}*.backup") if path.is_file()),
                      key=lambda path: path.stat().st_mtime, reverse=True)
-    for backup in backups:
-        transaction = backup.name[len(prefix):-len(".backup")]
-        assets_backup = folder / f".{assets.name}.{transaction}.backup"
-        if not assets_backup.is_dir():
+    for io_backup in backups:
+        transaction = io_backup.name[len(prefix):-len(".backup")]
+        io_assets_backup = filesystem_path(folder / f".{assets.name}.{transaction}.backup")
+        if not io_assets_backup.is_dir():
             continue  # half a backup: not enough to restore from
-        aside_project = folder / f".{project.name}.{transaction}.failed"
-        aside_assets = folder / f".{assets.name}.{transaction}.failed"
+        io_aside_project = filesystem_path(folder / f".{project.name}.{transaction}.failed")
+        io_aside_assets = filesystem_path(folder / f".{assets.name}.{transaction}.failed")
         moved_project = moved_assets = restored_assets = False
         try:
-            if project.exists():
-                os.replace(project, aside_project)
+            if io_project.exists():
+                os.replace(io_project, io_aside_project)
                 moved_project = True
-            if assets.exists():
-                os.replace(assets, aside_assets)
+            if io_assets.exists():
+                os.replace(io_assets, io_aside_assets)
                 moved_assets = True
-            os.replace(assets_backup, assets)
+            os.replace(io_assets_backup, io_assets)
             restored_assets = True
-            shutil.copy2(backup, project)
+            shutil.copy2(io_backup, io_project)
             document, pixels, _floating = load(project)
         except (OSError, ValueError, KeyError, TypeError):
             # Put it all back as it was found; the next backup, if any, is tried.
             try:
-                project.unlink(missing_ok=True)
+                io_project.unlink(missing_ok=True)
                 if restored_assets:
-                    os.replace(assets, assets_backup)
+                    os.replace(io_assets, io_assets_backup)
                 if moved_assets:
-                    os.replace(aside_assets, assets)
+                    os.replace(io_aside_assets, io_assets)
                 if moved_project:
-                    os.replace(aside_project, project)
+                    os.replace(io_aside_project, io_project)
             except OSError:
                 return None
             continue
-        for leftover in (backup, aside_project):
+        for leftover in (io_backup, io_aside_project):
             leftover.unlink(missing_ok=True)
-        shutil.rmtree(aside_assets, ignore_errors=True)
+        shutil.rmtree(io_aside_assets, ignore_errors=True)
         return document, pixels
     return None
 
@@ -299,7 +301,7 @@ def load_draft_textures(draft_root: Path) -> Tuple[LoadedDraftTexture, ...]:
             continue
         project = _root(draft_root) / str(row.get("project") or f"{key}/{key}.json")
         try:
-            if not project.resolve().is_relative_to(_root(draft_root)):
+            if not resolve_logical_path(project).is_relative_to(_root(draft_root)):
                 raise ValueError("its project is outside the draft")
             document, pixels, _floating = load_texture_editor_project(project)
         except (OSError, ValueError, KeyError, TypeError) as exc:

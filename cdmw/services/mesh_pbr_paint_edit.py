@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Iterable, Mapping
 
+from cdmw.core.filesystem import filesystem_path, logical_path
+
 EDIT_DIRNAME = "pbr_paint_edit"
 TILES_DIRNAME = "tiles"
 CACHE_DIRNAME = "pbr_paint_cache"
@@ -129,10 +131,11 @@ class PbrPaintKeepResult:
 
 
 def _plain_files(directory: Path, pattern: re.Pattern[str], limit: int, max_bytes: int, what: str) -> int:
-    if directory.is_symlink() or not directory.is_dir():
+    io_directory = filesystem_path(directory)
+    if io_directory.is_symlink() or not io_directory.is_dir():
         raise PbrPaintEditError(f"{what} must be a plain folder")
     count = 0
-    for item in directory.iterdir():
+    for item in io_directory.iterdir():
         count += 1
         if (
             count > limit
@@ -150,8 +153,9 @@ def validate_session_entry(item: Path) -> int | None:
     hold only the names the helper writes; None when ``item`` is not one of them.
     Their bytes do not count toward the session's limit: they have limits of their own."""
 
-    name = item.name
-    if item.is_symlink() or not item.is_dir():
+    io_item = filesystem_path(item)
+    name = io_item.name
+    if io_item.is_symlink() or not io_item.is_dir():
         return None
     if name == APPLY_DIRNAME:
         return _plain_files(item, APPLY_RE, MAX_APPLY_FILES, MAX_APPLY_FILE_BYTES, "3D PBR Paint apply")
@@ -164,10 +168,10 @@ def validate_session_entry(item: Path) -> int | None:
 
 def _validate_edit_folder(folder: Path) -> int:
     count = 0
-    for item in folder.iterdir():
+    for item in filesystem_path(folder).iterdir():
         count += 1
         if item.name == TILES_DIRNAME and item.is_dir() and not item.is_symlink():
-            count += _plain_files(item, _TILE_ANY_RE, MAX_KEPT_TILES, MAX_TILE_FILE_BYTES, "3D PBR Paint tile")
+            count += _plain_files(folder / TILES_DIRNAME, _TILE_ANY_RE, MAX_KEPT_TILES, MAX_TILE_FILE_BYTES, "3D PBR Paint tile")
             continue
         if item.name == COMPONENT_FILENAME and item.is_file() and not item.is_symlink():
             continue  # the draft's index of the component
@@ -236,13 +240,14 @@ def _tile_names(stack: Mapping[str, object]) -> tuple[set[str], list[PbrPaintLay
 def read_part_edit(path: Path) -> PbrPaintPartEdit:
     """One part's kept edit, summarised (tile names checked, pixels never read)."""
 
+    io_path = filesystem_path(path)
     match = PART_EDIT_RE.fullmatch(path.name)
     if match is None:
         raise PbrPaintEditError(f"Not a kept 3D PBR Paint part: {path.name}")
-    if path.stat().st_size > MAX_PART_EDIT_BYTES:
+    if io_path.stat().st_size > MAX_PART_EDIT_BYTES:
         raise PbrPaintEditError(f"The kept layers of {path.name} are too large.")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(io_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise PbrPaintEditError(f"The kept layers of {path.name} could not be read: {exc}") from None
     if not isinstance(data, Mapping) or data.get("schema") != PART_EDIT_SCHEMA or data.get("key") != match.group(1):
@@ -267,9 +272,10 @@ def read_part_edit(path: Path) -> PbrPaintPartEdit:
 
 
 def _part_files(folder: Path) -> list[Path]:
-    if not folder.is_dir():
+    io_folder = filesystem_path(folder)
+    if not io_folder.is_dir():
         return []
-    return sorted(item for item in folder.iterdir()
+    return sorted(logical_path(item) for item in io_folder.iterdir()
                   if item.is_file() and not item.is_symlink() and PART_EDIT_RE.fullmatch(item.name))
 
 
@@ -297,7 +303,7 @@ def summarize_pbr_paint_edit(root: Path | None) -> PbrPaintEditSummary:
         return PbrPaintEditSummary()
     root = Path(root)
     parts = read_kept_parts(root)
-    tiles_dir = root / EDIT_DIRNAME / TILES_DIRNAME
+    tiles_dir = filesystem_path(root / EDIT_DIRNAME / TILES_DIRNAME)
     tile_files = tile_bytes = 0
     if tiles_dir.is_dir():
         for item in tiles_dir.iterdir():
@@ -305,7 +311,7 @@ def summarize_pbr_paint_edit(root: Path | None) -> PbrPaintEditSummary:
                 tile_files += 1
                 tile_bytes += item.stat().st_size
     cache_files = cache_bytes = 0
-    for cache_dir in (_draft_cache_dir(root), root / CACHE_DIRNAME):
+    for cache_dir in (filesystem_path(_draft_cache_dir(root)), filesystem_path(root / CACHE_DIRNAME)):
         if cache_dir.is_dir():
             for item in cache_dir.iterdir():
                 if item.is_file() and CACHE_RE.fullmatch(item.name):
@@ -323,10 +329,11 @@ def _draft_cache_dir(draft_root: Path) -> Path:
 
 
 def _copy_atomically(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".tmp")
-    shutil.copyfile(source, temporary)
-    os.replace(temporary, target)
+    io_target = filesystem_path(target)
+    io_target.parent.mkdir(parents=True, exist_ok=True)
+    io_temporary = io_target.with_name(io_target.name + ".tmp")
+    shutil.copyfile(filesystem_path(source), io_temporary)
+    os.replace(io_temporary, io_target)
 
 
 def _copy_tiles(source: Path, target: Path, wanted: Iterable[str]) -> int:
@@ -334,9 +341,11 @@ def _copy_tiles(source: Path, target: Path, wanted: Iterable[str]) -> int:
     for name in sorted(set(wanted)):
         src = source / f"{name}.t16"
         dst = target / f"{name}.t16"
-        if dst.is_file():
+        io_src = filesystem_path(src)
+        io_dst = filesystem_path(dst)
+        if io_dst.is_file():
             continue
-        if not src.is_file() or src.is_symlink() or src.stat().st_size > MAX_TILE_FILE_BYTES:
+        if not io_src.is_file() or io_src.is_symlink() or io_src.stat().st_size > MAX_TILE_FILE_BYTES:
             raise PbrPaintEditError(f"Tile {name[:12]}... of the kept layers is missing.")
         _copy_atomically(src, dst)
         copied += 1
@@ -344,7 +353,7 @@ def _copy_tiles(source: Path, target: Path, wanted: Iterable[str]) -> int:
 
 
 def _remove_unnamed_tiles(folder: Path) -> int:
-    tiles_dir = folder / TILES_DIRNAME
+    tiles_dir = filesystem_path(folder / TILES_DIRNAME)
     if not tiles_dir.is_dir():
         return 0
     named: set[str] = set()
@@ -372,7 +381,7 @@ def _copy_parts(source_root: Path, target_root: Path, *, replace: bool) -> tuple
     problems: list[str] = []
     for path in _part_files(source):
         destination = target / path.name
-        if destination.is_file() and not replace:
+        if filesystem_path(destination).is_file() and not replace:
             continue  # a part already painted here is newer than the one being copied
         try:
             part = read_part_edit(path)
@@ -385,25 +394,28 @@ def _copy_parts(source_root: Path, target_root: Path, *, replace: bool) -> tuple
 
 
 def _copy_cache(source_dir: Path, target_dir: Path, *, gitignore: bool) -> int:
-    if not source_dir.is_dir():
+    io_source_dir = filesystem_path(source_dir)
+    io_target_dir = filesystem_path(target_dir)
+    if not io_source_dir.is_dir():
         return 0
     copied = 0
-    for item in sorted(source_dir.iterdir()):
+    for item in sorted(io_source_dir.iterdir()):
         match = CACHE_RE.fullmatch(item.name)
         if match is None or item.is_symlink() or not item.is_file() or item.stat().st_size > MAX_CACHE_FILE_BYTES:
             continue
         target = target_dir / item.name
-        if target.is_file() and target.stat().st_size == item.stat().st_size:
+        io_target = filesystem_path(target)
+        if io_target.is_file() and io_target.stat().st_size == item.stat().st_size:
             continue
         _copy_atomically(item, target)
         copied += 1
         # The part's older bakes (another mesh or setting) are no longer wanted.
-        for other in target_dir.iterdir():
+        for other in io_target_dir.iterdir():
             other_match = CACHE_RE.fullmatch(other.name)
             if other.name != item.name and other_match is not None and other_match.group(1) == match.group(1):
                 other.unlink(missing_ok=True)
-    if gitignore and target_dir.is_dir():
-        ignore = target_dir.parent / ".gitignore"
+    if gitignore and io_target_dir.is_dir():
+        ignore = io_target_dir.parent / ".gitignore"
         if not ignore.is_file():
             ignore.write_text(_GITIGNORE, encoding="utf-8")
     return copied
@@ -432,11 +444,12 @@ def write_component_index(draft_root: Path) -> Path | None:
                         "regenerable": list(REGENERABLE_MAPS)},
     }
     target = folder / COMPONENT_FILENAME
+    io_target = filesystem_path(target)
     text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
-    if not target.is_file() or target.read_text(encoding="utf-8") != text:
-        temporary = target.with_name(target.name + ".tmp")
-        temporary.write_text(text, encoding="utf-8")
-        os.replace(temporary, target)
+    if not io_target.is_file() or io_target.read_text(encoding="utf-8") != text:
+        io_temporary = io_target.with_name(io_target.name + ".tmp")
+        io_temporary.write_text(text, encoding="utf-8")
+        os.replace(io_temporary, io_target)
     return target
 
 
@@ -465,14 +478,15 @@ def remove_kept_parts(draft_root: Path, keys: Iterable[str]) -> int:
     removed = 0
     for key in sorted(set(keys)):
         path = folder / f"edit-{key}.json"
-        if PART_EDIT_RE.fullmatch(path.name) is None or not path.is_file():
+        io_path = filesystem_path(path)
+        if PART_EDIT_RE.fullmatch(path.name) is None or not io_path.is_file():
             continue
-        path.unlink()
+        io_path.unlink()
         removed += 1
     if removed:
         _remove_unnamed_tiles(folder)
         if write_component_index(draft_root) is None:
-            (folder / COMPONENT_FILENAME).unlink(missing_ok=True)
+            filesystem_path(folder / COMPONENT_FILENAME).unlink(missing_ok=True)
         touch_draft_saved(draft_root)
     return removed
 
@@ -496,9 +510,9 @@ def session_has_unkept_edit(session_root: Path | None, draft_root: Path | None) 
     for path in _part_files(Path(session_root) / EDIT_DIRNAME):
         if draft_root is None:
             return True
-        kept = Path(draft_root) / EDIT_DIRNAME / path.name
+        io_kept = filesystem_path(Path(draft_root) / EDIT_DIRNAME / path.name)
         try:
-            if not kept.is_file() or kept.read_bytes() != path.read_bytes():
+            if not io_kept.is_file() or io_kept.read_bytes() != filesystem_path(path).read_bytes():
                 return True
         except OSError:
             return True
@@ -511,8 +525,9 @@ def clear_pbr_paint_edit(draft_root: Path | None) -> None:
     if draft_root is None:
         return
     for folder in (Path(draft_root) / EDIT_DIRNAME, _draft_cache_dir(draft_root)):
-        if folder.is_dir() and not folder.is_symlink():
-            shutil.rmtree(folder, ignore_errors=True)
+        io_folder = filesystem_path(folder)
+        if io_folder.is_dir() and not io_folder.is_symlink():
+            shutil.rmtree(io_folder, ignore_errors=True)
 
 
 def touch_draft_saved(draft_root: Path) -> None:
@@ -524,7 +539,7 @@ def touch_draft_saved(draft_root: Path) -> None:
     manifest = Path(draft_root) / WORKSPACE_MANIFEST_NAME
     with SAVED_WORK_LOCK:
         try:
-            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            payload = json.loads(filesystem_path(manifest).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
         if not isinstance(payload, dict) or payload.get("format") != WORKSPACE_MANIFEST_FORMAT:
@@ -551,7 +566,7 @@ def portable_component_files(draft_root: Path) -> tuple[str, ...]:
     if not files:
         return ()
     index = root / EDIT_DIRNAME / COMPONENT_FILENAME
-    if index.is_file():
+    if filesystem_path(index).is_file():
         files.append(f"{EDIT_DIRNAME}/{COMPONENT_FILENAME}")
     files.extend(f"{EDIT_DIRNAME}/{TILES_DIRNAME}/{name}.t16" for name in sorted(names))
     for item in files:
@@ -585,8 +600,9 @@ def pbr_paint_edit_hooks(draft_root: Path | None) -> PbrPaintEditHooks:
                      "regenerable": list(REGENERABLE_MAPS)}
     baked: list[Mapping[str, object]] = []
     manifest = root / PBR_OVERRIDES_DIRNAME / _MANIFEST_FILENAME
+    io_manifest = filesystem_path(manifest)
     try:
-        data = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+        data = json.loads(io_manifest.read_text(encoding="utf-8")) if io_manifest.is_file() else {}
     except (OSError, ValueError):
         data = {}
     for row in data.get("overrides", ()) if isinstance(data, Mapping) else ():

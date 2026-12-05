@@ -29,6 +29,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor: texture-only Build Mod after Finish Edit Mesh**: Fixed **Build Mod...** to build a texture-only mod when **Finish Edit Mesh** ran on an unchanged mesh with live texture or baked PBR edits, avoiding unnecessary re-export of an unmodified mesh.
 - **Textures > Recolor: loose `.dds`-only mod packages**: Fixed **Textures > Recolor** analysis and build staging to detect and recolor visible `.dds` textures in loose mod folders and ZIPs without `.pac_xml` sidecars (including numeric-prefixed layouts such as `0009/`), while keeping technical maps locked.
 - **Mesh Editor: Build Mod on large mesh replacements**: Fixed **Build Mod** failing with `Invalid or oversized mod history file` on large full-mesh replacements (such as multi-part creature meshes) when the recorded session metadata exceeded the 8 MiB history file limit, and included the offending history record name and size in oversized-file error messages.
+- **Mesh Editor & Archive Preview: Windows long-path `[WinError 3]` failures**: Fixed Mesh Editor live texture and 3D PBR Paint draft saving, draft copy/delete, and Archive Preview package validation and cache publication failing with `[WinError 3]` when Windows Long Paths are disabled and workspace or cache paths exceed 260 characters.
 
 ## [0.12.0-alpha.8] - 2026-11-30
 

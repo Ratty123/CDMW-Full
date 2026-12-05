@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.models import ArchiveEntry
 from cdmw.services.atomic_file_service import atomic_write_text
@@ -200,7 +201,7 @@ def _float(value: object, default: float = 0.0) -> float:
 
 def _read_json(path: Path) -> Mapping[str, object] | None:
     try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        payload = json.loads(filesystem_path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return payload if isinstance(payload, Mapping) else None
@@ -208,7 +209,7 @@ def _read_json(path: Path) -> Mapping[str, object] | None:
 
 def _sha256_file(path: Path, stop_event: threading.Event | None = None) -> str:
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with filesystem_path(path).open("rb") as handle:
         while block := handle.read(1024 * 1024):
             raise_if_cancelled(stop_event, "Saved work was cancelled.")
             digest.update(block)
@@ -253,8 +254,8 @@ def entry_from_record(record: Mapping[str, object]) -> ArchiveEntry:
 
 
 def _inside(root: Path, candidate: Path) -> bool:
-    root = Path(root).resolve()
-    resolved = Path(candidate).resolve()
+    root = resolve_logical_path(root)
+    resolved = resolve_logical_path(candidate)
     return resolved != root and root in resolved.parents
 
 
@@ -275,7 +276,7 @@ def plan_session_draft(
     source_hash = _clean_sha(source_sha256)
     if not source_hash:
         raise ValueError("A Mesh Editor draft needs the exact SHA-256 of its source mesh.")
-    root = Path(draft_root).expanduser().resolve()
+    root = resolve_logical_path(draft_root)
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now if now is not None else time.time()))
     workspace = root / f"{_slug(default_display_name(entry.path))}-{stamp}-{uuid4().hex[:6]}"
     created = float(now if now is not None else time.time())
@@ -319,17 +320,17 @@ def ensure_session_draft_workspace(
     """Create the planned draft folder with its baseline copies, once."""
 
     manifest_path = Path(plan.manifest_path)
-    if manifest_path.is_file():
+    if filesystem_path(manifest_path).is_file():
         return manifest_path
     data = bytes(source_data or b"")
     if hashlib.sha256(data).hexdigest() != plan.manifest.get("source_asset_sha256"):
         raise ValueError("The draft's source mesh changed before it could be saved.")
     workspace = Path(plan.workspace_dir)
     baseline = workspace / BASELINE_DIRNAME
-    baseline.mkdir(parents=True, exist_ok=True)
+    filesystem_path(baseline).mkdir(parents=True, exist_ok=True)
     source_name = PurePosixPath(str(plan.manifest.get("source_archive_path") or "source")).name or "source"
     mesh_file = baseline / f"00000-{source_name}"
-    mesh_file.write_bytes(data)
+    filesystem_path(mesh_file).write_bytes(data)
     total = len(data)
     files: list[dict[str, object]] = []
     for index, entry in enumerate(plan.baseline_entries, start=1):
@@ -337,12 +338,12 @@ def ensure_session_draft_workspace(
         if entry.prepared_path is None:
             continue
         source = Path(entry.prepared_path)
-        size = source.stat().st_size
+        size = filesystem_path(source).stat().st_size
         total += size
         if total > MAX_BASELINE_BYTES:
             raise ValueError("The draft's edited source files exceed the 1 GiB limit.")
         target = baseline / f"{index:05d}-{entry.basename}"
-        shutil.copyfile(source, target)
+        shutil.copyfile(filesystem_path(source), filesystem_path(target))
         digest = _sha256_file(target, stop_event)
         if entry.prepared_sha256 and digest != entry.prepared_sha256.casefold():
             raise ValueError(f"An edited source file changed while saving the draft: {entry.path}")
@@ -793,24 +794,25 @@ def duplicate_saved_draft(draft_root: Path | str, row: SavedWorkRow, name: str) 
             **dict(manifest), "display_name": cleaned, "created_at": now, "updated_at": now,
             "mesh_layer_project": PROJECT_RELATIVE_PATH}, indent=2, sort_keys=True))
     except BaseException:
-        shutil.rmtree(target, ignore_errors=True)
+        shutil.rmtree(filesystem_path(target), ignore_errors=True)
         raise
     return target / WORKSPACE_MANIFEST_NAME
 
 
 def _remove_owned_draft(root: Path, workspace: Path) -> None:
-    workspace = Path(workspace).resolve()
+    root = resolve_logical_path(root)
+    workspace = resolve_logical_path(workspace)
     if not _inside(root, workspace) or workspace.parent != root:
         raise ValueError("This draft is not in CDMW's draft folder.")
     if read_draft_manifest(workspace / WORKSPACE_MANIFEST_NAME) is None:
         raise ValueError("This folder is not a Mesh Editor draft.")
-    shutil.rmtree(workspace)
+    shutil.rmtree(filesystem_path(workspace))
 
 
 def delete_saved_draft(draft_root: Path | str, row: SavedWorkRow) -> None:
     if row.is_built_mod or row.is_item_package:
         raise ValueError("Built mods are removed from the list, never deleted here.")
-    _remove_owned_draft(Path(draft_root).expanduser().resolve(), row.folder)
+    _remove_owned_draft(resolve_logical_path(draft_root), row.folder)
 
 
 def remove_built_mod_from_list(draft_root: Path | str, row: SavedWorkRow) -> None:
@@ -839,6 +841,7 @@ def _copy_draft(source_workspace: Path, target_workspace: Path, stop_event) -> N
     """Copy a draft with its baseline and newest generations only."""
 
     source_workspace = Path(source_workspace)
+    io_source = filesystem_path(source_workspace)
     project_dir = source_workspace / PurePosixPath(PROJECT_RELATIVE_PATH).parent
     descriptor = _read_json(source_workspace / PROJECT_RELATIVE_PATH) or {}
     keep = {str(descriptor.get("current_generation") or ""), str(descriptor.get("previous_generation") or "")}
@@ -850,23 +853,23 @@ def _copy_draft(source_workspace: Path, target_workspace: Path, stop_event) -> N
     recovery = read_editor_recovery(project_dir)
     if recovery is not None:
         keep.add(str(recovery["generation"]))
-    target_workspace.mkdir(parents=True, exist_ok=False)
-    for path in sorted(source_workspace.rglob("*")):
+    filesystem_path(target_workspace).mkdir(parents=True, exist_ok=False)
+    for io_path in sorted(io_source.rglob("*")):
         raise_if_cancelled(stop_event, "Saved work was cancelled.")
-        relative = path.relative_to(source_workspace)
-        if path.is_symlink():
+        relative = io_path.relative_to(io_source)
+        if io_path.is_symlink():
             raise ValueError("A draft cannot contain linked files.")
         if (relative.parts and project_dir.name == relative.parts[0] and len(relative.parts) > 1
                 and relative.parts[1].startswith("generation-") and relative.parts[1] not in keep):
             continue
         if relative.parts and relative.parts[0] == LOCAL_CACHE_DIRNAME:
             continue  # machine-local, regenerable caches (baked mesh maps) stay behind
-        target = target_workspace / relative
-        if path.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
+        io_target = filesystem_path(target_workspace / relative)
+        if io_path.is_dir():
+            io_target.mkdir(parents=True, exist_ok=True)
         else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
+            io_target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(io_path, io_target)
 
 
 def register_built_mod(
@@ -908,7 +911,7 @@ def register_built_mod(
                 "mesh_layer_project": PROJECT_RELATIVE_PATH, "built_mod_id": record_id,
                 "updated_at": time.time()}, indent=2, sort_keys=True))
         except BaseException:
-            shutil.rmtree(frozen, ignore_errors=True)
+            shutil.rmtree(filesystem_path(frozen), ignore_errors=True)
             raise
         draft_dir = frozen.name
     record = {
