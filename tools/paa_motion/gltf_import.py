@@ -106,7 +106,36 @@ _TIME_EPSILON = 1e-4
 
 
 def _sample(times: Sequence[float], values: Sequence[Tuple[float, ...]], at: float,
-            rotation: bool, step: bool) -> Tuple[float, ...]:
+            rotation: bool, step: bool, cubic: bool = False) -> Tuple[float, ...]:
+    if cubic and len(values) == len(times) * 3:
+        if at <= times[0]:
+            val = values[1]
+            return quat_normalize(val) if rotation else val
+        if at >= times[-1]:
+            val = values[-2]
+            return quat_normalize(val) if rotation else val
+        index = min(max(1, bisect_left(times, at)), len(times) - 1)
+        left, right = times[index - 1], times[index]
+        dt = right - left
+        if dt <= 0.0:
+            val = values[(index - 1) * 3 + 1]
+            return quat_normalize(val) if rotation else val
+        t = (at - left) / dt
+        t2 = t * t
+        t3 = t2 * t
+        h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+        h10 = t3 - 2.0 * t2 + t
+        h01 = -2.0 * t3 + 3.0 * t2
+        h11 = t3 - t2
+        v0 = values[(index - 1) * 3 + 1]
+        b0 = values[(index - 1) * 3 + 2]
+        a1 = values[index * 3]
+        v1 = values[index * 3 + 1]
+        out = tuple(
+            h00 * p0 + h10 * (dt * m0) + h01 * p1 + h11 * (dt * m1)
+            for p0, m0, p1, m1 in zip(v0, b0, v1, a1)
+        )
+        return quat_normalize(out) if rotation else out
     if at <= times[0]:
         return values[0]
     if at >= times[-1]:
@@ -150,7 +179,7 @@ def import_animation(path, skeleton, template: MotionClip, *, animation: int = 0
     nodes = document.get("nodes") or []
     by_name = {bone.name: bone for bone in skeleton.bones}
 
-    channels: Dict[int, Dict[str, Tuple[List[float], List[Tuple[float, ...]], bool]]] = {}
+    channels: Dict[int, Dict[str, Tuple[List[float], List[Tuple[float, ...]], bool, bool]]] = {}
     end = 0.0
     for channel in chosen.get("channels", []):
         target = channel.get("target", {})
@@ -161,11 +190,11 @@ def import_animation(path, skeleton, template: MotionClip, *, animation: int = 0
         times = [row[0] for row in _accessor(document, blob, sampler["input"])]
         values = _accessor(document, blob, sampler["output"])
         interpolation = sampler.get("interpolation", "LINEAR")
-        if interpolation == "CUBICSPLINE":
-            values = values[1::3]  # in-tangent, value, out-tangent per key
-        if not times or len(values) != len(times):
+        is_cubic = interpolation == "CUBICSPLINE"
+        expected_len = len(times) * (3 if is_cubic else 1)
+        if not times or len(values) != expected_len:
             continue
-        channels.setdefault(node, {})[path_name] = (times, values, interpolation == "STEP")
+        channels.setdefault(node, {})[path_name] = (times, values, interpolation == "STEP", is_cubic)
         end = max(end, times[-1])
 
     matched: List[str] = []
@@ -223,8 +252,8 @@ def _track(bone, data, last: int, template: BoneTrack) -> BoneTrack:
         for name, default in (("translation", bind.translation), ("rotation", bind.rotation),
                               ("scale", bind.scale)):
             if name in data:
-                times, values, step = data[name]
-                parts[name] = _sample(times, values, at, name == "rotation", step)
+                times, values, step, is_cubic = data[name]
+                parts[name] = _sample(times, values, at, name == "rotation", step, is_cubic)
             else:
                 parts[name] = default
         local = Transform(translation=tuple(parts["translation"])[:3],  # type: ignore[arg-type]
@@ -263,16 +292,35 @@ class MocapInspectResult:
     coverage: float
     duration_s: float
     frame_count: int
+    takes: Tuple[str, ...] = ()
+    native_backend: str = ""
 
 
 def inspect_mocap_file(path, skeleton, *, animation: int = 0) -> MocapInspectResult:
-    """Inspect a `.bvh`, `.glb`, or `.gltf` clip's joint hierarchy and auto-detected rig mapping."""
+    """Inspect a `.bvh`, `.glb`, `.gltf`, `.fbx`, `.fapspack`, or `.motion` clip."""
 
+    from cdmw.modding.mesh_native_fbx_motion import inspect_native_fbx_motion, native_fbx_motion_available
     from .bvh import parse_bvh
+    from .motion_pack import inspect_motion_pack
     from .retarget import detect_rig_mapping
 
     src = Path(path)
     ext = src.suffix.lower()
+    if src.is_dir() or ext in {".fapspack", ".motion"}:
+        pack = inspect_motion_pack(src, take_index=animation)
+        res = detect_rig_mapping(pack.slot_names, skeleton)
+        return MocapInspectResult(
+            source_format=pack.format,
+            preset="motion_pack",
+            source_joints=pack.slot_names,
+            mapping=dict(res.mapping),
+            unmatched=res.unmatched_sources,
+            coverage=res.coverage,
+            duration_s=pack.duration_s,
+            frame_count=pack.frame_count,
+            takes=pack.takes,
+            native_backend="motion_pack",
+        )
     if ext == ".bvh":
         motion = parse_bvh(src)
         names = [j.name for j in motion.joints]
@@ -286,6 +334,38 @@ def inspect_mocap_file(path, skeleton, *, animation: int = 0) -> MocapInspectRes
             coverage=res.coverage,
             duration_s=motion.duration,
             frame_count=motion.frame_count,
+        )
+    if ext == ".fbx":
+        if not native_fbx_motion_available():
+            raise GltfImportError(
+                "Native FBX helper is unavailable or disabled; FBX files require Blender fallback on import."
+            )
+        fbx = inspect_native_fbx_motion(src)
+        takes = fbx.takes
+        take = takes[min(max(0, animation), len(takes) - 1)] if takes else None
+        anim_ids = set(take.animated_node_ids) if take is not None else set()
+        joint_priorities: Dict[str, int] = {}
+        relevant: List[str] = []
+        for idx, node in enumerate(fbx.nodes):
+            prio = 3 if node.is_skinned else (2 if node.is_bone else (1 if idx in anim_ids else 0))
+            if prio > joint_priorities.get(node.name, -1):
+                joint_priorities[node.name] = prio
+            if node.is_skinned or node.is_bone or idx in anim_ids:
+                relevant.append(node.name)
+        names = relevant if relevant else [n.name for n in fbx.nodes]
+        res = detect_rig_mapping(names, skeleton, joint_priorities=joint_priorities)
+        dur = take.duration if take is not None else 0.0
+        return MocapInspectResult(
+            source_format="fbx",
+            preset=res.preset,
+            source_joints=tuple(names),
+            mapping=dict(res.mapping),
+            unmatched=res.unmatched_sources,
+            coverage=res.coverage,
+            duration_s=dur,
+            frame_count=max(1, int(round(dur * FPS)) + 1),
+            takes=tuple(t.name for t in takes),
+            native_backend=fbx.backend or "cdmw_mesh_core_ufbx",
         )
     if ext in {".glb", ".gltf"}:
         document, blob = _load(src)
@@ -310,6 +390,10 @@ def inspect_mocap_file(path, skeleton, *, animation: int = 0) -> MocapInspectRes
             if times:
                 end = max(end, times[-1])
         res = detect_rig_mapping(names, skeleton)
+        take_names = tuple(
+            str(anim.get("name") or f"Take {idx + 1}")
+            for idx, anim in enumerate(animations)
+        )
         return MocapInspectResult(
             source_format=ext.lstrip("."),
             preset=res.preset,
@@ -319,6 +403,7 @@ def inspect_mocap_file(path, skeleton, *, animation: int = 0) -> MocapInspectRes
             coverage=res.coverage,
             duration_s=end,
             frame_count=max(1, int(round(end * FPS)) + 1),
+            takes=take_names,
         )
     raise GltfImportError(f"Unsupported mocap format for direct inspection: {src.suffix}")
 
@@ -338,9 +423,20 @@ def import_mocap_file(
     """Import `.bvh`, `.glb`, `.gltf`, or `.fbx` onto `skeleton` and optionally apply mocap cleanup."""
 
     import tempfile
+    from cdmw.modding.mesh_native_fbx_motion import native_fbx_motion_available
     from .bvh import parse_bvh
     from .mocap_cleanup import apply_mocap_cleanup
-    from .retarget import RetargetReport, retarget_bvh_to_clip, retarget_gltf_to_clip
+    from .retarget import RetargetReport, retarget_bvh_to_clip, retarget_fbx_to_clip, retarget_gltf_to_clip
+
+    fit_options = None
+    if cleanup is not None and (getattr(cleanup, "fit_contacts", False) or getattr(cleanup, "body_clearance", False)):
+        from .fit import FitOptions
+
+        fit_options = FitOptions(
+            floor=True,
+            contacts=bool(getattr(cleanup, "fit_contacts", False)),
+            clearance=bool(getattr(cleanup, "body_clearance", False)),
+        )
 
     src = Path(path)
     ext = src.suffix.lower()
@@ -348,7 +444,12 @@ def import_mocap_file(
     if ext == ".bvh":
         motion = parse_bvh(src)
         raw_report = retarget_bvh_to_clip(
-            motion, skeleton, template, custom_mapping=custom_mapping, should_stop=should_stop
+            motion,
+            skeleton,
+            template,
+            custom_mapping=custom_mapping,
+            fit_options=fit_options,
+            should_stop=should_stop,
         )
     elif ext in {".glb", ".gltf"}:
         raw_report = retarget_gltf_to_clip(
@@ -357,46 +458,70 @@ def import_mocap_file(
             template,
             animation=animation,
             custom_mapping=custom_mapping,
+            fit_options=fit_options,
+            should_stop=should_stop,
+        )
+    elif src.is_dir() or ext in {".fapspack", ".motion"}:
+        from .motion_pack import import_motion_pack
+
+        raw_report = import_motion_pack(
+            src,
+            skeleton,
+            take_index=animation,
+            template=template,
+            fit_options=fit_options,
             should_stop=should_stop,
         )
     elif ext == ".fbx":
-        import threading
-        from cdmw.services.fbx_blender_conversion import convert_fbx_to_glb
-
-        blender = str(blender_exe or "").strip()
-        if not blender:
-            from cdmw.ui.new_item.blender_setting import blender_for_fbx
-
-            blender = blender_for_fbx()
-        bound = getattr(should_stop, "__self__", None)
-        if isinstance(bound, threading.Event):
-            stop_ev = bound
-            watcher_done = None
+        if native_fbx_motion_available():
+            raw_report = retarget_fbx_to_clip(
+                src,
+                skeleton,
+                template,
+                animation=animation,
+                custom_mapping=custom_mapping,
+                fit_options=fit_options,
+                should_stop=should_stop,
+            )
         else:
-            stop_ev = threading.Event()
-            watcher_done = threading.Event()
-            if should_stop is not None:
-                def _watch_cancel() -> None:
-                    while not watcher_done.wait(0.05):
-                        if should_stop():
-                            stop_ev.set()
-                            return
+            import threading
+            from cdmw.services.fbx_blender_conversion import convert_fbx_to_glb
 
-                threading.Thread(target=_watch_cancel, daemon=True).start()
-        try:
-            with tempfile.TemporaryDirectory(prefix="cdmw_mocap_fbx_") as tmp_dir:
-                converted = convert_fbx_to_glb(src, blender, output_dir=Path(tmp_dir), stop_event=stop_ev)
-                raw_report = retarget_gltf_to_clip(
-                    converted.glb,
-                    skeleton,
-                    template,
-                    animation=animation,
-                    custom_mapping=custom_mapping,
-                    should_stop=should_stop,
-                )
-        finally:
-            if watcher_done is not None:
-                watcher_done.set()
+            blender = str(blender_exe or "").strip()
+            if not blender:
+                from cdmw.ui.new_item.blender_setting import blender_for_fbx
+
+                blender = blender_for_fbx()
+            bound = getattr(should_stop, "__self__", None)
+            if isinstance(bound, threading.Event):
+                stop_ev = bound
+                watcher_done = None
+            else:
+                stop_ev = threading.Event()
+                watcher_done = threading.Event()
+                if should_stop is not None:
+                    def _watch_cancel() -> None:
+                        while not watcher_done.wait(0.05):
+                            if should_stop():
+                                stop_ev.set()
+                                return
+
+                    threading.Thread(target=_watch_cancel, daemon=True).start()
+            try:
+                with tempfile.TemporaryDirectory(prefix="cdmw_mocap_fbx_") as tmp_dir:
+                    converted = convert_fbx_to_glb(src, blender, output_dir=Path(tmp_dir), stop_event=stop_ev)
+                    raw_report = retarget_gltf_to_clip(
+                        converted.glb,
+                        skeleton,
+                        template,
+                        animation=animation,
+                        custom_mapping=custom_mapping,
+                        fit_options=fit_options,
+                        should_stop=should_stop,
+                    )
+            finally:
+                if watcher_done is not None:
+                    watcher_done.set()
     else:
         raise GltfImportError(f"Unsupported mocap file extension: {src.suffix}")
 
@@ -408,6 +533,7 @@ def import_mocap_file(
             cleanup,
             base_clip=base_clip or template,
             should_stop=should_stop,
+            _skip_body_fit=fit_options is not None,
         )
     return RetargetReport(
         clip=final_clip,

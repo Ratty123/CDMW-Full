@@ -45,56 +45,32 @@ from .pose import (
     sample_delta,
     sample_delta_channel,
 )
+from .rig_slots import (
+    ALL_SLOTS,
+    BIP01_SLOT_ALIASES,
+    BODY_SLOTS,
+    canonical_slot_for_name,
+    compute_body_facing,
+    compute_reference_stance,
+    detect_numbered_spine,
+    estimate_rest_floor_y,
+    fill_missing_body_places,
+    mat3_from_quat,
+    mat3_mul,
+    mat3_transpose,
+    mat3_vec,
+    measure_leg_length,
+    quat_from_mat3,
+    rest_pose_distance,
+    rotation_mat3_from_matrix16,
+)
 
 
 class RetargetError(ValueError):
     """Raised when a source skeleton or pose stream cannot map onto the target `.pab` rig."""
 
 
-CANONICAL_JOINTS: Tuple[str, ...] = (
-    "hips",
-    "spine",
-    "spine1",
-    "spine2",
-    "neck",
-    "head",
-    "left_shoulder",
-    "left_upper_arm",
-    "left_forearm",
-    "left_hand",
-    "right_shoulder",
-    "right_upper_arm",
-    "right_forearm",
-    "right_hand",
-    "left_thigh",
-    "left_shin",
-    "left_foot",
-    "left_toe",
-    "right_thigh",
-    "right_shin",
-    "right_foot",
-    "right_toe",
-    "left_thumb1",
-    "left_thumb2",
-    "left_index1",
-    "left_index2",
-    "left_middle1",
-    "left_middle2",
-    "left_ring1",
-    "left_ring2",
-    "left_pinky1",
-    "left_pinky2",
-    "right_thumb1",
-    "right_thumb2",
-    "right_index1",
-    "right_index2",
-    "right_middle1",
-    "right_middle2",
-    "right_ring1",
-    "right_ring2",
-    "right_pinky1",
-    "right_pinky2",
-)
+CANONICAL_JOINTS: Tuple[str, ...] = ALL_SLOTS
 
 CORE_HUMANOID_JOINTS: Tuple[str, ...] = (
     "hips",
@@ -126,50 +102,7 @@ def _norm_bone(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", text.lower())
 
 
-_BIP01_ALIASES: Dict[str, Tuple[str, ...]] = {
-    "hips": ("bip01pelvis", "pelvis", "bip01"),
-    "spine": ("bip01spine",),
-    "spine1": ("bip01spine1",),
-    "spine2": ("bip01spine2", "bip01chest"),
-    "neck": ("bip01neck", "bip01neck1"),
-    "head": ("bip01head",),
-    "left_shoulder": ("bip01lclavicle", "bip01leftclavicle"),
-    "left_upper_arm": ("bip01lupperarm", "bip01leftupperarm"),
-    "left_forearm": ("bip01lforearm", "bip01leftforearm"),
-    "left_hand": ("bip01lhand", "bip01lefthand"),
-    "right_shoulder": ("bip01rclavicle", "bip01rightclavicle"),
-    "right_upper_arm": ("bip01rupperarm", "bip01rightupperarm"),
-    "right_forearm": ("bip01rforearm", "bip01rightforearm"),
-    "right_hand": ("bip01rhand", "bip01righthand"),
-    "left_thigh": ("bip01lthigh", "bip01leftthigh"),
-    "left_shin": ("bip01lcalf", "bip01leftcalf"),
-    "left_foot": ("bip01lfoot", "bip01leftfoot"),
-    "left_toe": ("bip01ltoe0", "bip01lefttoe0", "bip01ltoe"),
-    "right_thigh": ("bip01rthigh", "bip01rightthigh"),
-    "right_shin": ("bip01rcalf", "bip01rightcalf"),
-    "right_foot": ("bip01rfoot", "bip01rightfoot"),
-    "right_toe": ("bip01rtoe0", "bip01righttoe0", "bip01rtoe"),
-    "left_thumb1": ("bip01lfinger0",),
-    "left_thumb2": ("bip01lfinger01",),
-    "left_index1": ("bip01lfinger1",),
-    "left_index2": ("bip01lfinger11",),
-    "left_middle1": ("bip01lfinger2",),
-    "left_middle2": ("bip01lfinger21",),
-    "left_ring1": ("bip01lfinger3",),
-    "left_ring2": ("bip01lfinger31",),
-    "left_pinky1": ("bip01lfinger4",),
-    "left_pinky2": ("bip01lfinger41",),
-    "right_thumb1": ("bip01rfinger0",),
-    "right_thumb2": ("bip01rfinger01",),
-    "right_index1": ("bip01rfinger1",),
-    "right_index2": ("bip01rfinger11",),
-    "right_middle1": ("bip01rfinger2",),
-    "right_middle2": ("bip01rfinger21",),
-    "right_ring1": ("bip01rfinger3",),
-    "right_ring2": ("bip01rfinger31",),
-    "right_pinky1": ("bip01rfinger4",),
-    "right_pinky2": ("bip01rfinger41",),
-}
+_BIP01_ALIASES: Dict[str, Tuple[str, ...]] = BIP01_SLOT_ALIASES
 
 RIG_PRESETS: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "bip01": _BIP01_ALIASES,
@@ -313,6 +246,78 @@ RIG_PRESETS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "right_foot": ("rightfoot", "rfoot"),
         "right_toe": ("righttoebase", "rtoes"),
     },
+    "vrm": {
+        "hips": ("jbipchips",),
+        "spine": ("jbipcspine",),
+        "spine1": ("jbipcchest",),
+        "spine2": ("jbipcupperchest",),
+        "neck": ("jbipcneck",),
+        "head": ("jbipchead",),
+        "left_shoulder": ("jbiplshoulder",),
+        "left_upper_arm": ("jbiplupperarm",),
+        "left_forearm": ("jbipllowerarm",),
+        "left_hand": ("jbiplhand",),
+        "right_shoulder": ("jbiprshoulder",),
+        "right_upper_arm": ("jbiprupperarm",),
+        "right_forearm": ("jbiprlowerarm",),
+        "right_hand": ("jbiprhand",),
+        "left_thigh": ("jbiplupperleg",),
+        "left_shin": ("jbipllowerleg",),
+        "left_foot": ("jbiplfoot",),
+        "left_toe": ("jbipltoebase",),
+        "right_thigh": ("jbiprupperleg",),
+        "right_shin": ("jbiprlowerleg",),
+        "right_foot": ("jbiprfoot",),
+        "right_toe": ("jbiprtoebase",),
+    },
+    "cc": {
+        "hips": ("ccbasepelvis", "ccbasehip"),
+        "spine": ("ccbasespine01",),
+        "spine1": ("ccbasespine02",),
+        "spine2": ("ccbasespine03",),
+        "neck": ("ccbasenecktwist01", "ccbaseneck"),
+        "head": ("ccbasehead",),
+        "left_shoulder": ("ccbaselclavicle",),
+        "left_upper_arm": ("ccbaselupperarm",),
+        "left_forearm": ("ccbaselforearm",),
+        "left_hand": ("ccbaselhand",),
+        "right_shoulder": ("ccbaserclavicle",),
+        "right_upper_arm": ("ccbaserupperarm",),
+        "right_forearm": ("ccbaserforearm",),
+        "right_hand": ("ccbaserhand",),
+        "left_thigh": ("ccbaselthigh",),
+        "left_shin": ("ccbaselcalf",),
+        "left_foot": ("ccbaselfoot",),
+        "left_toe": ("ccbaseltoe0", "ccbaseltoebase"),
+        "right_thigh": ("ccbaserthigh",),
+        "right_shin": ("ccbasercalf",),
+        "right_foot": ("ccbaserfoot",),
+        "right_toe": ("ccbasertoe0", "ccbasertoebase"),
+    },
+    "unreal": {
+        "hips": ("pelvis",),
+        "spine": ("spine01",),
+        "spine1": ("spine02",),
+        "spine2": ("spine03",),
+        "neck": ("neck01",),
+        "head": ("head",),
+        "left_shoulder": ("claviclel",),
+        "left_upper_arm": ("upperarml",),
+        "left_forearm": ("lowerarml",),
+        "left_hand": ("handl",),
+        "right_shoulder": ("clavicler",),
+        "right_upper_arm": ("upperarmr",),
+        "right_forearm": ("lowerarmr",),
+        "right_hand": ("handr",),
+        "left_thigh": ("thighl",),
+        "left_shin": ("calfl",),
+        "left_foot": ("footl",),
+        "left_toe": ("balll",),
+        "right_thigh": ("thighr",),
+        "right_shin": ("calfr",),
+        "right_foot": ("footr",),
+        "right_toe": ("ballr",),
+    },
 }
 
 
@@ -388,17 +393,21 @@ def detect_rig_mapping(
     skeleton,
     *,
     custom_mapping: Optional[Mapping[str, str]] = None,
+    joint_priorities: Optional[Mapping[str, int]] = None,
 ) -> RigMappingResult:
     """Detect the best source preset and build a `{source_name: target_bone_name}` map."""
 
     target_by_canonical = _resolve_target_canonical_bones(skeleton)
     target_names_exact = {bone.name: bone for bone in getattr(skeleton, "bones", ()) or ()}
     canonical_to_target = {k: b.name for k, b in target_by_canonical.items()}
+    priorities = joint_priorities or {}
 
     source_by_norm: Dict[str, str] = {}
     for src in source_names:
         norm = _norm_bone(src)
-        if norm and norm not in source_by_norm:
+        if not norm:
+            continue
+        if norm not in source_by_norm or priorities.get(src, 0) > priorities.get(source_by_norm[norm], 0):
             source_by_norm[norm] = src
 
     best_preset = "custom"
@@ -416,13 +425,29 @@ def detect_rig_mapping(
             best_hits = hits
             best_preset = preset_name
 
-    # Fallback direct exact normalized match for extra matching names.
+    # Fallback: universal canonical slot matching (handles VRM/CC/Unreal/Valve/numberedSpine/suffixes)
+    # and direct normalized exact matches, preferring higher-priority (skinned) bones when deduplicating.
+    used_targets = set(best_hits.values())
+    numbered_spine = detect_numbered_spine(source_names)
     target_by_norm = {_norm_bone(b.name): b.name for b in getattr(skeleton, "bones", ()) or ()}
-    for src in source_names:
-        if src not in best_hits:
-            norm = _norm_bone(src)
-            if norm in target_by_norm:
-                best_hits[src] = target_by_norm[norm]
+    ordered_sources = sorted(
+        enumerate(source_names),
+        key=lambda item: (-priorities.get(item[1], 0), item[0]),
+    )
+    for _idx, src in ordered_sources:
+        if src in best_hits:
+            continue
+        norm = _norm_bone(src)
+        if norm in target_by_norm and target_by_norm[norm] not in used_targets:
+            best_hits[src] = target_by_norm[norm]
+            used_targets.add(target_by_norm[norm])
+            continue
+        slot = canonical_slot_for_name(src, numbered_spine=numbered_spine)
+        if slot is not None and slot in target_by_canonical:
+            tgt_name = target_by_canonical[slot].name  # type: ignore[attr-defined]
+            if tgt_name not in used_targets:
+                best_hits[src] = tgt_name
+                used_targets.add(tgt_name)
 
     if custom_mapping:
         for src, dst in custom_mapping.items():
@@ -832,12 +857,318 @@ def _bake_retarged_clip(
     )
 
 
+_ALIGN_REQUIRED_CHILD: Dict[str, str] = {
+    "left_upper_arm": "left_forearm",
+    "left_forearm": "left_hand",
+    "left_hand": "left_middle1",
+    "right_upper_arm": "right_forearm",
+    "right_forearm": "right_hand",
+    "right_hand": "right_middle1",
+    "left_thigh": "left_shin",
+    "left_shin": "left_foot",
+    "left_foot": "left_toe",
+    "right_thigh": "right_shin",
+    "right_shin": "right_foot",
+    "right_foot": "right_toe",
+}
+
+
+@dataclass(frozen=True)
+class SampledSkeletonMotion:
+    """Evaluated world-space rest candidates and per-frame poses for retargeting."""
+
+    names: Tuple[str, ...]
+    duration: float
+    fps: float
+    rest_candidates: Tuple[Tuple[Sequence[Vec3], Sequence[Quat]], ...]
+    frame_positions: Tuple[Sequence[Vec3], ...]
+    frame_rotations: Tuple[Sequence[Quat], ...]
+    joint_priorities: Optional[Mapping[str, int]] = None
+    animation: str = ""
+    reported_names: Optional[Tuple[str, ...]] = None
+
+
+def _invert_mat16(m: Sequence[float]) -> Optional[Matrix]:
+    """Invert a 4x4 affine row-major matrix, returning `None` if singular."""
+
+    a, b, c = m[0], m[1], m[2]
+    d, e, f = m[4], m[5], m[6]
+    g, h, i = m[8], m[9], m[10]
+    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+    if abs(det) < 1e-12:
+        return None
+    inv = (
+        (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det,
+        (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det,
+        (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det,
+    )
+    tx, ty, tz = m[12], m[13], m[14]
+    return (
+        inv[0], inv[1], inv[2], 0.0,
+        inv[3], inv[4], inv[5], 0.0,
+        inv[6], inv[7], inv[8], 0.0,
+        -(tx * inv[0] + ty * inv[3] + tz * inv[6]),
+        -(tx * inv[1] + ty * inv[4] + tz * inv[7]),
+        -(tx * inv[2] + ty * inv[5] + tz * inv[8]),
+        1.0,
+    )
+
+
+def retarget_sampled_motion_to_clip(
+    sampled: SampledSkeletonMotion,
+    skeleton,
+    template: Optional[MotionClip] = None,
+    *,
+    custom_mapping: Optional[Mapping[str, str]] = None,
+    fit_options=None,
+    use_reference_stance: bool = True,
+    should_stop=None,
+) -> RetargetReport:
+    """Retarget pre-sampled world transforms onto `skeleton` via body facing & reference stance."""
+
+    def check() -> None:
+        if should_stop is not None and should_stop():
+            raise RetargetError("Mocap retarget cancelled.")
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if not bones:
+        raise RetargetError("No skeleton loaded to retarget onto.")
+    if not sampled.rest_candidates or not sampled.frame_positions:
+        raise RetargetError("The motion clip has no sampled frames.")
+
+    query_names = sampled.reported_names if sampled.reported_names is not None else sampled.names
+    mapping_res = detect_rig_mapping(
+        query_names,
+        skeleton,
+        custom_mapping=custom_mapping,
+        joint_priorities=sampled.joint_priorities,
+    )
+    # Allow rest-only skeleton joints to augment canonical mapping if not already covered.
+    if sampled.reported_names is not None and len(sampled.names) > len(sampled.reported_names):
+        full_map = detect_rig_mapping(
+            sampled.names,
+            skeleton,
+            custom_mapping=custom_mapping,
+            joint_priorities=sampled.joint_priorities,
+        )
+        merged = dict(full_map.mapping)
+        merged.update(mapping_res.mapping)
+        active_mapping = merged
+        canon_to_target = full_map.canonical_to_target
+    else:
+        active_mapping = dict(mapping_res.mapping)
+        canon_to_target = dict(mapping_res.canonical_to_target)
+
+    if not active_mapping:
+        raise RetargetError("Could not match any joint to this character skeleton.")
+
+    priorities = sampled.joint_priorities or {}
+    src_idx_by_name: Dict[str, int] = {}
+    for idx, name in enumerate(sampled.names):
+        if name not in src_idx_by_name or priorities.get(name, 0) > priorities.get(sampled.names[src_idx_by_name[name]], 0):
+            src_idx_by_name[name] = idx
+
+    bind_world = _bind_world(skeleton)
+    target_by_name = {bone.name: bone for bone in bones}
+    target_canonical_pos = _canonical_rest_positions_for_target(skeleton, bind_world)
+    target_to_canonical = {v: k for k, v in canon_to_target.items()}
+
+    src_canon_idx: Dict[str, int] = {}
+    for s_name, t_name in active_mapping.items():
+        s_idx = src_idx_by_name.get(s_name)
+        canon = target_to_canonical.get(t_name)
+        if s_idx is not None and canon is not None:
+            src_canon_idx[canon] = s_idx
+
+    # Score candidate rest poses and select the most neutral standing stance.
+    best_idx = 0
+    best_score = float("inf")
+    for cand_idx, (c_pos, _c_rot) in enumerate(sampled.rest_candidates):
+        cand_canon = {
+            canon: c_pos[s_idx]
+            for canon, s_idx in src_canon_idx.items()
+            if s_idx < len(c_pos)
+        }
+        score = rest_pose_distance(cand_canon)
+        if cand_idx == 0 or score < best_score - 0.02:
+            best_score = score
+            best_idx = cand_idx
+    src_rest_pos, src_rest_rot = sampled.rest_candidates[best_idx]
+
+    src_canonical_pos: Dict[str, Vec3] = {
+        canon: src_rest_pos[s_idx]
+        for canon, s_idx in src_canon_idx.items()
+        if s_idx < len(src_rest_pos)
+    }
+
+    facing_src = compute_body_facing(src_canonical_pos)
+    to_body_src = mat3_transpose(facing_src)
+    facing_tgt = compute_body_facing(target_canonical_pos)
+    to_body_tgt = mat3_transpose(facing_tgt)
+
+    src_leg = measure_leg_length(src_canonical_pos)
+    tgt_leg = measure_leg_length(target_canonical_pos)
+
+    src_hips_name = next(
+        (s for s, t in active_mapping.items() if target_to_canonical.get(t) == "hips"),
+        sampled.names[0],
+    )
+    src_hips_idx = src_idx_by_name.get(src_hips_name, 0)
+    src_hips_rest = src_rest_pos[src_hips_idx] if src_hips_idx < len(src_rest_pos) else (0.0, 0.95, 0.0)
+    src_hips_rest_body = mat3_vec(src_hips_rest, to_body_src)
+    src_floor = estimate_rest_floor_y(
+        {k: mat3_vec(p, to_body_src) for k, p in src_canonical_pos.items()},
+        src_leg,
+    )
+
+    tgt_hips_bone = target_by_name.get(active_mapping.get(src_hips_name, "")) or target_by_name.get(canon_to_target.get("hips", ""))
+    tgt_hips_idx = tgt_hips_bone.index if tgt_hips_bone is not None else None
+    tgt_hips_rest = tuple(bind_world[tgt_hips_idx][12:15]) if tgt_hips_idx is not None else (0.0, 0.95, 0.0)
+    tgt_hips_rest_body = mat3_vec(tgt_hips_rest, to_body_tgt)
+    tgt_floor = estimate_rest_floor_y(
+        {k: mat3_vec(p, to_body_tgt) for k, p in target_canonical_pos.items()},
+        tgt_leg,
+    )
+
+    def _to_centered_body(pos_map: Mapping[str, Vec3], to_body, hips_body: Vec3, floor_y: float) -> Dict[str, Vec3]:
+        out_map: Dict[str, Vec3] = {}
+        for k, p in pos_map.items():
+            pb = mat3_vec(p, to_body)
+            out_map[k] = (pb[0] - hips_body[0], pb[1] - floor_y, pb[2] - hips_body[2])
+        return out_map
+
+    src_body_raw = _to_centered_body(src_canonical_pos, to_body_src, src_hips_rest_body, src_floor)
+    tgt_body_raw = _to_centered_body(target_canonical_pos, to_body_tgt, tgt_hips_rest_body, tgt_floor)
+    src_rest_body = fill_missing_body_places(src_body_raw, src_leg)
+    tgt_rest_body = fill_missing_body_places(tgt_body_raw, tgt_leg)
+
+    src_align_full = compute_reference_stance(src_rest_body) if use_reference_stance else {}
+    tgt_align_full = compute_reference_stance(tgt_rest_body) if use_reference_stance else {}
+
+    src_has_slots = set(src_canonical_pos)
+    tgt_has_slots = set(target_canonical_pos)
+    paired_align: Dict[str, Tuple[Quat, Quat]] = {}
+    if use_reference_stance:
+        for slot in ALL_SLOTS:
+            req = _ALIGN_REQUIRED_CHILD.get(slot)
+            if req is not None and (req not in src_has_slots or req not in tgt_has_slots):
+                continue
+            if slot not in src_has_slots or slot not in tgt_has_slots:
+                continue
+            sa = src_align_full.get(slot, IDENTITY_QUAT)
+            ta = tgt_align_full.get(slot, IDENTITY_QUAT)
+            if sa != IDENTITY_QUAT or ta != IDENTITY_QUAT:
+                paired_align[slot] = (sa, ta)
+
+    pair_entries: List[Tuple[int, int, Optional[str]]] = []
+    for s_name, t_name in active_mapping.items():
+        s_idx = src_idx_by_name.get(s_name)
+        t_bone = target_by_name.get(t_name)
+        if s_idx is not None and t_bone is not None:
+            pair_entries.append((s_idx, t_bone.index, target_to_canonical.get(t_name)))
+
+    target_rest_rot = [
+        quat_from_mat3(rotation_mat3_from_matrix16(bind_world[i]))
+        for i in range(len(bones))
+    ]
+    scale_ratio = _hip_height(target_canonical_pos) / _hip_height(src_canonical_pos)
+    last_frame = max(0, len(sampled.frame_positions) - 1)
+    tpl = template if template is not None else blank_clip(skeleton, length=max(1, last_frame) / FPS)
+
+    # Precompute 3x3 rest matrices for source bones.
+    src_rest_m3_inv = [mat3_transpose(mat3_from_quat(q)) for q in src_rest_rot]
+    align_mats = {
+        slot: mat3_mul(mat3_from_quat(ta), mat3_transpose(mat3_from_quat(sa)))
+        for slot, (sa, ta) in paired_align.items()
+    }
+
+    fit_solver = None
+    if fit_options is not None:
+        from .fit import BodyFitSolver
+
+        fit_solver = BodyFitSolver(skeleton)
+
+    frame_deltas: List[Dict[int, Transform]] = []
+    for f_idx, (s_pos, s_rot) in enumerate(zip(sampled.frame_positions, sampled.frame_rotations)):
+        if f_idx % 12 == 0:
+            check()
+        if fit_solver is not None:
+            sample_turns: Dict[str, Quat] = {}
+            sample_places_raw: Dict[str, Vec3] = {}
+            for s_idx, _t_idx, canon in pair_entries:
+                if canon is None or s_idx >= len(s_rot):
+                    continue
+                m_delta_world = mat3_mul(src_rest_m3_inv[s_idx], mat3_from_quat(s_rot[s_idx]))
+                m_delta_body = mat3_mul(mat3_mul(facing_src, m_delta_world), to_body_src)
+                sa = src_align_full.get(canon, IDENTITY_QUAT)
+                m_turn = mat3_mul(mat3_transpose(mat3_from_quat(sa)), m_delta_body)
+                sample_turns[canon] = quat_from_mat3(m_turn)
+                if canon in BODY_SLOTS and s_idx < len(s_pos):
+                    pb = mat3_vec(s_pos[s_idx], to_body_src)
+                    sample_places_raw[canon] = (
+                        pb[0] - src_hips_rest_body[0],
+                        pb[1] - src_floor,
+                        pb[2] - src_hips_rest_body[2],
+                    )
+            sample_places = fill_missing_body_places(sample_places_raw, src_leg)
+            target_world_rot, hips_world_pos = fit_solver.solve_frame(
+                sample_turns,
+                sample_places,
+                src_has_slots,
+                src_leg,
+                src_rest_body,
+                fit_options,
+            )
+        else:
+            target_world_rot = {}
+            for s_idx, t_idx, canon in pair_entries:
+                if s_idx >= len(s_rot):
+                    continue
+                m_delta_world = mat3_mul(src_rest_m3_inv[s_idx], mat3_from_quat(s_rot[s_idx]))
+                m_delta_body = mat3_mul(mat3_mul(facing_src, m_delta_world), to_body_src)
+                if canon is not None and canon in align_mats:
+                    m_tgt_body = mat3_mul(align_mats[canon], m_delta_body)
+                else:
+                    m_tgt_body = m_delta_body
+                m_tgt_world = mat3_mul(mat3_mul(to_body_tgt, m_tgt_body), facing_tgt)
+                delta_world = quat_from_mat3(m_tgt_world)
+                target_world_rot[t_idx] = quat_normalize(quat_multiply(delta_world, target_rest_rot[t_idx]))
+
+            hips_cur = s_pos[src_hips_idx] if src_hips_idx < len(s_pos) else src_hips_rest
+            hips_disp = _v_sub(hips_cur, src_hips_rest)
+            hips_body = mat3_vec(hips_disp, to_body_src)
+            hips_tgt_world = mat3_vec(hips_body, facing_tgt)
+            hips_world_pos = (
+                tgt_hips_rest[0] + hips_tgt_world[0] * scale_ratio,
+                tgt_hips_rest[1] + hips_tgt_world[1] * scale_ratio,
+                tgt_hips_rest[2] + hips_tgt_world[2] * scale_ratio,
+            )
+
+        frame_deltas.append(
+            _root_delta_for_world_target(
+                bones, bind_world, target_world_rot, tgt_hips_idx, hips_world_pos, tgt_hips_rest, tpl
+            )
+        )
+
+    clip = _bake_retarged_clip(skeleton, template, frame_deltas, max(1, last_frame))
+    matched = tuple(sorted(set(mapping_res.mapping.values())))
+    return RetargetReport(
+        clip=clip,
+        preset=mapping_res.preset,
+        matched=matched,
+        unmatched=mapping_res.unmatched_sources,
+        seconds=clip.duration,
+        animation=sampled.animation,
+    )
+
+
 def retarget_bvh_to_clip(
     bvh: BvhMotion,
     skeleton,
     template: Optional[MotionClip] = None,
     *,
     custom_mapping: Optional[Mapping[str, str]] = None,
+    fit_options=None,
     should_stop=None,
 ) -> RetargetReport:
     """Retarget a parsed `BvhMotion` onto Crimson Desert's `skeleton` at 30 Hz."""
@@ -850,81 +1181,38 @@ def retarget_bvh_to_clip(
     if not bones:
         raise RetargetError("No skeleton loaded to retarget onto.")
 
-    src_names = [j.name for j in bvh.joints]
+    src_names = tuple(j.name for j in bvh.joints)
     mapping_res = detect_rig_mapping(src_names, skeleton, custom_mapping=custom_mapping)
     if not mapping_res.mapping:
         raise RetargetError("Could not match any BVH joint to this character skeleton.")
 
-    bind_world = _bind_world(skeleton)
-    target_by_name = {bone.name: bone for bone in bones}
-    target_canonical_pos = _canonical_rest_positions_for_target(skeleton, bind_world)
-
     src_rest_pos, src_rest_rot = bvh.rest_world_transforms()
-    target_to_canonical = {v: k for k, v in mapping_res.canonical_to_target.items()}
-    src_canonical_pos: Dict[str, Vec3] = {}
-    for s_name, t_name in mapping_res.mapping.items():
-        s_idx = bvh.joint_index(s_name)
-        canon = target_to_canonical.get(t_name)
-        if s_idx is not None and canon is not None:
-            src_canonical_pos[canon] = src_rest_pos[s_idx]
-
-    q_align = _compute_world_alignment(src_canonical_pos, target_canonical_pos)
-    q_align_inv = _quat_conj(q_align)
-    scale_ratio = _hip_height(target_canonical_pos) / _hip_height(src_canonical_pos)
-
-    src_hips_name = next((s for s, t in mapping_res.mapping.items() if target_to_canonical.get(t) == "hips"), src_names[0])
-    src_hips_idx = bvh.joint_index(src_hips_name) or 0
-    tgt_hips_bone = target_by_name.get(mapping_res.mapping.get(src_hips_name, ""))
-    tgt_hips_idx = tgt_hips_bone.index if tgt_hips_bone is not None else None
-    tgt_hips_rest = tuple(bind_world[tgt_hips_idx][12:15]) if tgt_hips_idx is not None else (0.0, 0.95, 0.0)
-    src_hips_rest = src_rest_pos[src_hips_idx]
-
-    pair_indices: List[Tuple[int, int]] = []
-    for s_name, t_name in mapping_res.mapping.items():
-        s_idx = bvh.joint_index(s_name)
-        t_bone = target_by_name.get(t_name)
-        if s_idx is not None and t_bone is not None:
-            pair_indices.append((s_idx, t_bone.index))
-
-    target_rest_rot = [transform_of(bind_world[i]).rotation for i in range(len(bones))]
     last_frame = max(1, int(round(bvh.duration * FPS)))
-    tpl = template if template is not None else blank_clip(skeleton, length=last_frame / FPS)
-
-    frame_deltas: List[Dict[int, Transform]] = []
+    frame_positions: List[List[Vec3]] = []
+    frame_rotations: List[List[Quat]] = []
     for out_f in range(last_frame + 1):
         if out_f % 12 == 0:
             check()
         src_f = (out_f / FPS) / max(bvh.frame_time, 1e-6)
         s_pos, s_rot = bvh.evaluate_world_transforms(src_f)
-        target_world_rot: Dict[int, Quat] = {}
-        for s_idx, t_idx in pair_indices:
-            # Delta world rotation in aligned world frame * target bind world rotation.
-            delta_src = quat_multiply(s_rot[s_idx], _quat_conj(src_rest_rot[s_idx]))
-            delta_aligned = quat_multiply(q_align, quat_multiply(delta_src, q_align_inv))
-            target_world_rot[t_idx] = quat_normalize(quat_multiply(delta_aligned, target_rest_rot[t_idx]))
+        frame_positions.append(s_pos)
+        frame_rotations.append(s_rot)
 
-        hips_disp = _v_sub(s_pos[src_hips_idx], src_hips_rest)
-        hips_aligned = quat_rotate(q_align, hips_disp)
-        hips_world_pos: Vec3 = (
-            tgt_hips_rest[0] + hips_aligned[0] * scale_ratio,
-            tgt_hips_rest[1] + hips_aligned[1] * scale_ratio,
-            tgt_hips_rest[2] + hips_aligned[2] * scale_ratio,
-        )
-        frame_deltas.append(
-            _root_delta_for_world_target(
-                bones, bind_world, target_world_rot, tgt_hips_idx, hips_world_pos, tgt_hips_rest, tpl
-            )
-        )
-
-    clip = _bake_retarged_clip(skeleton, template, frame_deltas, last_frame)
-    matched = tuple(sorted(set(mapping_res.mapping.values())))
-    return RetargetReport(
-        clip=clip,
-        preset=mapping_res.preset,
-        matched=matched,
-        unmatched=mapping_res.unmatched_sources,
-        seconds=clip.duration,
-        animation="",
+    sampled = SampledSkeletonMotion(
+        names=src_names,
+        duration=last_frame / FPS,
+        fps=FPS,
+        rest_candidates=((src_rest_pos, src_rest_rot),),
+        frame_positions=tuple(frame_positions),
+        frame_rotations=tuple(frame_rotations),
+    )
+    return retarget_sampled_motion_to_clip(
+        sampled,
+        skeleton,
+        template,
+        custom_mapping=custom_mapping,
+        fit_options=fit_options,
+        should_stop=should_stop,
     )
 
 
@@ -935,9 +1223,10 @@ def retarget_gltf_to_clip(
     *,
     animation: int = 0,
     custom_mapping: Optional[Mapping[str, str]] = None,
+    fit_options=None,
     should_stop=None,
 ) -> RetargetReport:
-    """Import a `.glb`/`.gltf` clip, retargeting Mixamo/SMPL/custom hierarchies onto `skeleton`."""
+    """Import a `.glb`/`.gltf` clip, retargeting Mixamo/SMPL/VRM/CC/Unreal/custom hierarchies onto `skeleton`."""
 
     from pathlib import Path
     from .gltf_import import GltfImportError, _accessor, _bone_for, _load, _sample, import_animation
@@ -966,12 +1255,12 @@ def retarget_gltf_to_clip(
         for ch in chosen.get("channels", [])
         if ch.get("target", {}).get("node") is not None
     })
-    anim_names = [
+    anim_names = tuple(
         str(nodes[i].get("name", f"node {i}")) if i < len(nodes) else f"node {i}"
         for i in anim_node_indices
-    ]
+    )
     exact_hits = sum(1 for name in anim_names if _bone_for(name, by_exact) is not None)
-    if custom_mapping is None and exact_hits >= max(3, len(anim_names) // 2):
+    if custom_mapping is None and fit_options is None and exact_hits >= max(3, len(anim_names) // 2):
         tpl = template if template is not None else blank_clip(skeleton, length=1.0)
         direct = import_animation(path, skeleton, tpl, animation=animation, should_stop=should_stop)
         return RetargetReport(
@@ -983,12 +1272,6 @@ def retarget_gltf_to_clip(
             animation=direct.animation,
         )
 
-    mapping_res = detect_rig_mapping(anim_names, skeleton, custom_mapping=custom_mapping)
-    if not mapping_res.mapping:
-        raise GltfImportError(
-            "No animated node in the file matches a bone of this character."
-        )
-
     # Reconstruct node parent pointers & rest local TRS.
     parents = [-1] * len(nodes)
     for p_idx, node in enumerate(nodes):
@@ -996,12 +1279,49 @@ def retarget_gltf_to_clip(
             if 0 <= child_idx < len(nodes):
                 parents[child_idx] = p_idx
 
+    skinned_nodes: set[int] = set()
+    skin_bind_world: Dict[int, Matrix] = {}
+    for skin in document.get("skins") or []:
+        joints = list(skin.get("joints") or ())
+        for j_idx in joints:
+            if isinstance(j_idx, int) and 0 <= j_idx < len(nodes):
+                skinned_nodes.add(j_idx)
+        ibm_idx = skin.get("inverseBindMatrices")
+        if isinstance(ibm_idx, int):
+            try:
+                ibms = _accessor(document, blob, ibm_idx)
+            except (KeyError, IndexError, ValueError):
+                ibms = []
+            if len(ibms) == len(joints):
+                for j_idx, ibm in zip(joints, ibms):
+                    if isinstance(j_idx, int) and 0 <= j_idx < len(nodes) and len(ibm) == 16:
+                        inv = _invert_mat16(ibm)
+                        if inv is not None:
+                            skin_bind_world[j_idx] = inv
+
+    all_node_names = tuple(str(node.get("name", f"node {i}")) for i, node in enumerate(nodes))
+    joint_priorities: Dict[str, int] = {}
+    for idx, name in enumerate(all_node_names):
+        prio = 2 if idx in skinned_nodes else (1 if idx in anim_node_indices else 0)
+        if prio > joint_priorities.get(name, -1):
+            joint_priorities[name] = prio
+
+    mapping_check = detect_rig_mapping(
+        all_node_names if skinned_nodes else anim_names,
+        skeleton,
+        custom_mapping=custom_mapping,
+        joint_priorities=joint_priorities,
+    )
+    if not mapping_check.mapping:
+        raise GltfImportError("No animated node in the file matches a bone of this character.")
+
     rest_locals: List[Transform] = []
     for node in nodes:
         if "matrix" in node and len(node["matrix"]) == 16:
             mat = tuple(float(v) for v in node["matrix"])
-            # Column-major glTF matrix is element-for-element the row-vector affine matrix `transform_of` expects.
-            tr = transform_of(mat)  # type: ignore[arg-type]
+            rot_q = quat_from_mat3(rotation_mat3_from_matrix16(mat))  # type: ignore[arg-type]
+            tr_base = transform_of(mat)  # type: ignore[arg-type]
+            tr = Transform(translation=tr_base.translation, rotation=rot_q, scale=tr_base.scale)
         else:
             t = tuple(float(v) for v in node.get("translation", (0.0, 0.0, 0.0))[:3])
             r = quat_normalize(tuple(float(v) for v in node.get("rotation", (0.0, 0.0, 0.0, 1.0))[:4]))  # type: ignore[arg-type]
@@ -1009,7 +1329,7 @@ def retarget_gltf_to_clip(
             tr = Transform(translation=t, rotation=r, scale=s)  # type: ignore[arg-type]
         rest_locals.append(tr)
 
-    channels: Dict[int, Dict[str, Tuple[List[float], List[Tuple[float, ...]], bool]]] = {}
+    channels: Dict[int, Dict[str, Tuple[List[float], List[Tuple[float, ...]], bool, bool]]] = {}
     end = 0.0
     for channel in chosen.get("channels", []):
         target = channel.get("target", {})
@@ -1020,11 +1340,11 @@ def retarget_gltf_to_clip(
         times = [row[0] for row in _accessor(document, blob, sampler["input"])]
         values = _accessor(document, blob, sampler["output"])
         interp = sampler.get("interpolation", "LINEAR")
-        if interp == "CUBICSPLINE":
-            values = values[1::3]
-        if not times or len(values) != len(times):
+        is_cubic = interp == "CUBICSPLINE"
+        expected_len = len(times) * (3 if is_cubic else 1)
+        if not times or len(values) != expected_len:
             continue
-        channels.setdefault(node, {})[path_name] = (times, values, interp == "STEP")
+        channels.setdefault(node, {})[path_name] = (times, values, interp == "STEP", is_cubic)
         end = max(end, times[-1])
 
     def eval_world(at: Optional[float]) -> Tuple[List[Vec3], List[Quat]]:
@@ -1042,9 +1362,9 @@ def retarget_gltf_to_clip(
             tr = base
             if at is not None and n in channels:
                 ch = channels[n]
-                t_val = _sample(ch["translation"][0], ch["translation"][1], at, False, ch["translation"][2]) if "translation" in ch else base.translation
-                r_val = _sample(ch["rotation"][0], ch["rotation"][1], at, True, ch["rotation"][2]) if "rotation" in ch else base.rotation
-                s_val = _sample(ch["scale"][0], ch["scale"][1], at, False, ch["scale"][2]) if "scale" in ch else base.scale
+                t_val = _sample(ch["translation"][0], ch["translation"][1], at, False, ch["translation"][2], ch["translation"][3]) if "translation" in ch else base.translation
+                r_val = _sample(ch["rotation"][0], ch["rotation"][1], at, True, ch["rotation"][2], ch["rotation"][3]) if "rotation" in ch else base.rotation
+                s_val = _sample(ch["scale"][0], ch["scale"][1], at, False, ch["scale"][2], ch["scale"][3]) if "scale" in ch else base.scale
                 tr = Transform(translation=t_val[:3], rotation=quat_normalize(r_val[:4]), scale=s_val[:3])  # type: ignore[arg-type]
             if 0 <= p < len(nodes):
                 offset = quat_rotate(rot[p], tr.translation)
@@ -1059,79 +1379,147 @@ def retarget_gltf_to_clip(
             solve(n)
         return pos, rot
 
-    src_rest_pos, src_rest_rot = eval_world(None)
-    node_by_name = {
-        str(nodes[i].get("name", f"node {i}")): i
-        for i in anim_node_indices
-        if i < len(nodes)
-    }
+    default_rest_pos, default_rest_rot = eval_world(None)
+    rest_candidates: List[Tuple[List[Vec3], List[Quat]]] = [(default_rest_pos, default_rest_rot)]
+    if skin_bind_world:
+        ibm_pos: List[Vec3] = list(default_rest_pos)
+        ibm_rot: List[Quat] = list(default_rest_rot)
+        for n_idx, mat in skin_bind_world.items():
+            ibm_pos[n_idx] = (mat[12], mat[13], mat[14])
+            ibm_rot[n_idx] = quat_from_mat3(rotation_mat3_from_matrix16(mat))
+        rest_candidates.append((ibm_pos, ibm_rot))
 
-    bind_world = _bind_world(skeleton)
-    target_by_name = {bone.name: bone for bone in bones}
-    target_canonical_pos = _canonical_rest_positions_for_target(skeleton, bind_world)
-    target_to_canonical = {v: k for k, v in mapping_res.canonical_to_target.items()}
-
-    src_canonical_pos: Dict[str, Vec3] = {}
-    for s_name, t_name in mapping_res.mapping.items():
-        n_idx = node_by_name.get(s_name)
-        canon = target_to_canonical.get(t_name)
-        if n_idx is not None and canon is not None:
-            src_canonical_pos[canon] = src_rest_pos[n_idx]
-
-    q_align = _compute_world_alignment(src_canonical_pos, target_canonical_pos)
-    q_align_inv = _quat_conj(q_align)
-    scale_ratio = _hip_height(target_canonical_pos) / _hip_height(src_canonical_pos)
-
-    src_hips_name = next((s for s, t in mapping_res.mapping.items() if target_to_canonical.get(t) == "hips"), anim_names[0])
-    src_hips_idx = node_by_name.get(src_hips_name, 0)
-    tgt_hips_bone = target_by_name.get(mapping_res.mapping.get(src_hips_name, ""))
-    tgt_hips_idx = tgt_hips_bone.index if tgt_hips_bone is not None else None
-    tgt_hips_rest = tuple(bind_world[tgt_hips_idx][12:15]) if tgt_hips_idx is not None else (0.0, 0.95, 0.0)
-    src_hips_rest = src_rest_pos[src_hips_idx]
-
-    pairs: List[Tuple[int, int]] = []
-    for s_name, t_name in mapping_res.mapping.items():
-        n_idx = node_by_name.get(s_name)
-        t_bone = target_by_name.get(t_name)
-        if n_idx is not None and t_bone is not None:
-            pairs.append((n_idx, t_bone.index))
-
-    target_rest_rot = [transform_of(bind_world[i]).rotation for i in range(len(bones))]
     last_frame = max(1, int(round(end * FPS)))
-    tpl = template if template is not None else blank_clip(skeleton, length=last_frame / FPS)
-
-    frame_deltas: List[Dict[int, Transform]] = []
+    frame_positions: List[List[Vec3]] = []
+    frame_rotations: List[List[Quat]] = []
     for f in range(last_frame + 1):
         if f % 12 == 0:
             check()
         s_pos, s_rot = eval_world(f / FPS)
-        target_world_rot: Dict[int, Quat] = {}
-        for n_idx, t_idx in pairs:
-            delta_src = quat_multiply(s_rot[n_idx], _quat_conj(src_rest_rot[n_idx]))
-            delta_aligned = quat_multiply(q_align, quat_multiply(delta_src, q_align_inv))
-            target_world_rot[t_idx] = quat_normalize(quat_multiply(delta_aligned, target_rest_rot[t_idx]))
-        hips_disp = _v_sub(s_pos[src_hips_idx], src_hips_rest)
-        hips_aligned = quat_rotate(q_align, hips_disp)
-        hips_world_pos: Vec3 = (
-            tgt_hips_rest[0] + hips_aligned[0] * scale_ratio,
-            tgt_hips_rest[1] + hips_aligned[1] * scale_ratio,
-            tgt_hips_rest[2] + hips_aligned[2] * scale_ratio,
-        )
-        frame_deltas.append(
-            _root_delta_for_world_target(
-                bones, bind_world, target_world_rot, tgt_hips_idx, hips_world_pos, tgt_hips_rest, tpl
-            )
-        )
+        frame_positions.append(s_pos)
+        frame_rotations.append(s_rot)
 
-    clip = _bake_retarged_clip(skeleton, template, frame_deltas, last_frame)
-    matched = tuple(sorted(set(mapping_res.mapping.values())))
-    return RetargetReport(
-        clip=clip,
-        preset=mapping_res.preset,
-        matched=matched,
-        unmatched=mapping_res.unmatched_sources,
-        seconds=clip.duration,
+    sampled = SampledSkeletonMotion(
+        names=all_node_names,
+        duration=last_frame / FPS,
+        fps=FPS,
+        rest_candidates=tuple(rest_candidates),
+        frame_positions=tuple(frame_positions),
+        frame_rotations=tuple(frame_rotations),
+        joint_priorities=joint_priorities,
         animation=str(chosen.get("name", "")),
+        reported_names=anim_names if not skinned_nodes else tuple(
+            all_node_names[i] for i in sorted(set(anim_node_indices) | skinned_nodes)
+        ),
+    )
+    return retarget_sampled_motion_to_clip(
+        sampled,
+        skeleton,
+        template,
+        custom_mapping=custom_mapping,
+        fit_options=fit_options,
+        should_stop=should_stop,
+    )
+
+
+def retarget_fbx_to_clip(
+    path,
+    skeleton,
+    template: Optional[MotionClip] = None,
+    *,
+    animation: int = 0,
+    custom_mapping: Optional[Mapping[str, str]] = None,
+    fit_options=None,
+    should_stop=None,
+) -> RetargetReport:
+    """Import an `.fbx` animation natively via `ufbx` and retarget onto `skeleton` at 30 Hz."""
+
+    import threading
+    from pathlib import Path
+    from cdmw.modding.mesh_native_fbx_motion import sample_native_fbx_motion
+
+    def check() -> None:
+        if should_stop is not None and should_stop():
+            raise RetargetError("Mocap retarget cancelled.")
+
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if not bones:
+        raise RetargetError("No skeleton loaded to retarget onto.")
+
+    check()
+    bound = getattr(should_stop, "__self__", None)
+    if isinstance(bound, threading.Event):
+        stop_ev = bound
+        watcher_done = None
+    else:
+        stop_ev = threading.Event()
+        watcher_done = threading.Event()
+        if should_stop is not None:
+            def _watch_cancel() -> None:
+                while not watcher_done.wait(0.05):
+                    if should_stop():
+                        stop_ev.set()
+                        return
+
+            threading.Thread(target=_watch_cancel, daemon=True).start()
+    try:
+        fbx = sample_native_fbx_motion(
+            Path(path),
+            take_index=animation,
+            fps=FPS,
+            stop_event=stop_ev,
+        )
+    finally:
+        if watcher_done is not None:
+            watcher_done.set()
+
+    check()
+    node_names = tuple(node.name for node in fbx.nodes)
+    anim_ids = set(fbx.takes[fbx.take_index].animated_node_ids) if 0 <= fbx.take_index < len(fbx.takes) else set()
+    joint_priorities: Dict[str, int] = {}
+    reported_indices: List[int] = []
+    for idx, node in enumerate(fbx.nodes):
+        prio = 3 if node.is_skinned else (2 if node.is_bone else (1 if idx in anim_ids else 0))
+        if prio > joint_priorities.get(node.name, -1):
+            joint_priorities[node.name] = prio
+        if node.is_skinned or node.is_bone or idx in anim_ids:
+            reported_indices.append(idx)
+
+    rest_candidates = tuple(
+        (
+            [tuple(pos) for pos, _rot in slab],
+            [tuple(rot) for _pos, rot in slab],
+        )
+        for slab in fbx.rest_candidates
+    )
+    frame_positions = tuple(
+        [tuple(pos) for pos, _rot in slab]
+        for slab in fbx.frame_worlds
+    )
+    frame_rotations = tuple(
+        [tuple(rot) for _pos, rot in slab]
+        for slab in fbx.frame_worlds
+    )
+    reported_names = tuple(node_names[i] for i in reported_indices) if reported_indices else node_names
+
+    sampled = SampledSkeletonMotion(
+        names=node_names,
+        duration=fbx.duration,
+        fps=fbx.fps,
+        rest_candidates=rest_candidates,
+        frame_positions=frame_positions,
+        frame_rotations=frame_rotations,
+        joint_priorities=joint_priorities,
+        animation=fbx.take_name,
+        reported_names=reported_names,
+    )
+    return retarget_sampled_motion_to_clip(
+        sampled,
+        skeleton,
+        template,
+        custom_mapping=custom_mapping,
+        fit_options=fit_options,
+        should_stop=should_stop,
     )
 
 
@@ -1575,12 +1963,17 @@ class LiveLandmarkRetargeter:
         base_clip: Optional[MotionClip] = None,
         base_frame: float = 0.0,
         confidence_threshold: float = 0.40,
+        joint_limits: bool = True,
     ) -> None:
+        from .ik_limits import _skeleton_body_context
+
         ok, reason = is_humanoid_skeleton(skeleton)
         if not ok:
             raise RetargetError(reason)
         self._skeleton = skeleton
         self._solver = _LandmarkFrameSolver(skeleton, confidence_threshold=confidence_threshold)
+        self._joint_limits = bool(joint_limits)
+        self._limits_context = _skeleton_body_context(skeleton) if self._joint_limits else None
         self._filters: Dict[str, Tuple[_OneEuro1D, _OneEuro1D, _OneEuro1D]] = {}
         self._missing_run: Dict[str, int] = {}
         self._neutral_yaw_inv: Quat = IDENTITY_QUAT
@@ -1728,6 +2121,17 @@ class LiveLandmarkRetargeter:
                 self._mirror_solver = _Mirror(self._skeleton)
             deltas = self._mirror_solver.frame(deltas)
 
+        if self._joint_limits:
+            from .ik_limits import clamp_pose_deltas
+
+            clamped = clamp_pose_deltas(
+                self._skeleton,
+                {idx: tr for idx, tr in enumerate(deltas)},
+                preserve_authored=True,
+                _context=self._limits_context,
+            )
+            deltas = [clamped[idx] for idx in range(len(deltas))]
+
         if upper_body_only or preserve_weapon_grip:
             for index in range(len(bones)):
                 if (upper_body_only and not self._upper_mask[index]) or (
@@ -1751,6 +2155,7 @@ def retarget_landmarks_to_clip(
     *,
     confidence_threshold: float = 0.40,
     extra_rotation: Quat = IDENTITY_QUAT,
+    joint_limits: bool = True,
     should_stop=None,
 ) -> RetargetReport:
     """Convert a sequence of canonical 3D pose-landmark frames into a `MotionClip`."""
@@ -1822,6 +2227,9 @@ def retarget_landmarks_to_clip(
     )
     legs_tracked = leg_visible_frames >= max(1, int(math.ceil(0.20 * len(resampled))))
 
+    from .ik_limits import _skeleton_body_context, clamp_pose_deltas
+
+    limits_ctx = _skeleton_body_context(skeleton) if joint_limits else None
     frame_deltas: List[Dict[int, Transform]] = []
     for out_f, (pts, confs) in enumerate(resampled):
         if out_f % 12 == 0:
@@ -1843,17 +2251,18 @@ def retarget_landmarks_to_clip(
                     solver.tgt_hips_rest[1] + disp[1],
                     solver.tgt_hips_rest[2] + disp[2],
                 )
-        frame_deltas.append(
-            _root_delta_for_world_target(
-                solver.bones,
-                solver.bind_world,
-                target_world_rot,
-                solver.tgt_hips_idx,
-                hips_world_pos,
-                solver.tgt_hips_rest,
-                tpl,
-            )
+        raw_deltas = _root_delta_for_world_target(
+            solver.bones,
+            solver.bind_world,
+            target_world_rot,
+            solver.tgt_hips_idx,
+            hips_world_pos,
+            solver.tgt_hips_rest,
+            tpl,
         )
+        if joint_limits and limits_ctx is not None:
+            raw_deltas = clamp_pose_deltas(skeleton, raw_deltas, preserve_authored=True, _context=limits_ctx)
+        frame_deltas.append(raw_deltas)
 
     clip = _bake_retarged_clip(skeleton, template, frame_deltas, last_frame)
     return RetargetReport(
@@ -1875,10 +2284,13 @@ __all__ = [
     "RetargetError",
     "RetargetReport",
     "RigMappingResult",
+    "SampledSkeletonMotion",
     "conform_clip_to_template",
     "detect_rig_mapping",
     "is_humanoid_skeleton",
     "retarget_bvh_to_clip",
+    "retarget_fbx_to_clip",
     "retarget_gltf_to_clip",
     "retarget_landmarks_to_clip",
+    "retarget_sampled_motion_to_clip",
 ]

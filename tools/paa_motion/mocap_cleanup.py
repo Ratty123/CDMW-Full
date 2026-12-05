@@ -45,6 +45,9 @@ class MocapCleanupOptions:
     speed: float = 1.0
     trim_start: float = 0.0
     trim_end: float = 0.0
+    fit_contacts: bool = False
+    body_clearance: bool = False
+    enforce_joint_limits: bool = False
 
 
 def _sample_all_deltas(clip: MotionClip, skeleton, last_frame: int) -> Dict[int, List[Transform]]:
@@ -217,8 +220,9 @@ def apply_mocap_cleanup(
     *,
     base_clip: Optional[MotionClip] = None,
     should_stop=None,
+    _skip_body_fit: bool = False,
 ) -> MotionClip:
-    """Apply smoothing, root lock, upper-body isolation, grip protection, foot IK, and loop blending."""
+    """Apply smoothing, root lock, upper-body isolation, grip protection, foot IK, body fit, limits, and loop blending."""
 
     def check() -> None:
         if should_stop is not None and should_stop():
@@ -310,7 +314,99 @@ def apply_mocap_cleanup(
             ]
 
     check()
-    # 6. Foot ground-lock IK (skipped if upper_body_only already preserves game legs).
+    # 6. Contact & body-capsule clearance fitting (when run standalone after load/import).
+    if (
+        (options.fit_contacts or options.body_clearance)
+        and not _skip_body_fit
+        and not options.upper_body_only
+    ):
+        from .fit import BodyFitSolver, FitOptions
+        from .pose import IDENTITY_MATRIX, quat_multiply as _qm
+        from .rig_slots import (
+            BODY_SLOTS,
+            fill_missing_body_places,
+            mat3_from_quat,
+            mat3_mul,
+            mat3_transpose,
+            mat3_vec,
+            quat_from_mat3,
+            rotation_mat3_from_matrix16,
+        )
+
+        solver = BodyFitSolver(skeleton)
+        fit_opt = FitOptions(
+            floor=bool(options.foot_ground_lock),
+            contacts=bool(options.fit_contacts),
+            clearance=bool(options.body_clearance),
+        )
+        src_has_slots = set(solver.canon_to_idx)
+        for f in range(last_frame + 1):
+            if f % 12 == 0:
+                check()
+            world_mats = [IDENTITY_MATRIX] * len(bones)
+            for idx, bone in enumerate(bones):
+                bind = bind_transform(bone)
+                lm = matrix_of(compose(bind, deltas[idx][f]))
+                p = bone.parent_index
+                world_mats[idx] = matrix_multiply(lm, world_mats[p]) if 0 <= p < idx else lm
+            sample_turns = {}
+            sample_places_raw = {}
+            for slot, idx in solver.canon_to_idx.items():
+                wrot = quat_from_mat3(rotation_mat3_from_matrix16(world_mats[idx]))
+                m_dw = mat3_mul(mat3_transpose(mat3_from_quat(solver.target_rest_rot[idx])), mat3_from_quat(wrot))
+                m_db = mat3_mul(mat3_mul(solver.facing_tgt, m_dw), solver.to_body_tgt)
+                sa = solver.tgt_align.get(slot, IDENTITY_QUAT)
+                sample_turns[slot] = quat_from_mat3(mat3_mul(mat3_transpose(mat3_from_quat(sa)), m_db))
+                if slot in BODY_SLOTS:
+                    pb = mat3_vec((float(world_mats[idx][12]), float(world_mats[idx][13]), float(world_mats[idx][14])), solver.to_body_tgt)
+                    sample_places_raw[slot] = (
+                        pb[0] - solver.hips_rest_body[0],
+                        pb[1] - solver.floor_y,
+                        pb[2] - solver.hips_rest_body[2],
+                    )
+            sample_places = fill_missing_body_places(sample_places_raw, solver.tgt_leg)
+            target_world_rot, hips_world_pos = solver.solve_frame(
+                sample_turns, sample_places, src_has_slots, solver.tgt_leg, solver.tgt_rest_body, fit_opt
+            )
+            solved_world_rot: List[Tuple[float, float, float, float]] = [IDENTITY_QUAT] * len(bones)
+            hips_delta = tuple(hips_world_pos[i] - solver.hips_rest[i] for i in range(3))
+            for idx, bone in enumerate(bones):
+                if options.preserve_weapon_grip and bone.name_hash in grip_hashes:
+                    continue
+                bind = bind_transform(bone)
+                parent = bone.parent_index
+                p_w_rot = solved_world_rot[parent] if 0 <= parent < idx else IDENTITY_QUAT
+                d_rot = target_world_rot.get(idx)
+                local_rot = quat_normalize(_qm((-p_w_rot[0], -p_w_rot[1], -p_w_rot[2], p_w_rot[3]), d_rot)) if d_rot is not None else compose(bind, deltas[idx][f]).rotation
+                solved_world_rot[idx] = quat_normalize(_qm(p_w_rot, local_rot))
+                local_trans = compose(bind, deltas[idx][f]).translation
+                if solver.hips_idx is not None and idx == solver.hips_idx:
+                    off = (
+                        hips_delta[0],
+                        hips_delta[1],
+                        hips_delta[2],
+                    )
+                    from .pose import quat_rotate as _qr
+
+                    w_off = _qr((-p_w_rot[0], -p_w_rot[1], -p_w_rot[2], p_w_rot[3]), off)
+                    local_trans = (bind.translation[0] + w_off[0], bind.translation[1] + w_off[1], bind.translation[2] + w_off[2])
+                deltas[idx][f] = decompose(bind, Transform(translation=local_trans, rotation=local_rot, scale=bind.scale))
+
+    # 7. Anatomical joint limits (clamps hyper-extension & extreme twist without touching face/prop bones).
+    if options.enforce_joint_limits:
+        from .ik_limits import clamp_pose_deltas
+
+        for f in range(last_frame + 1):
+            if f % 20 == 0:
+                check()
+            frame_map = {idx: deltas[idx][f] for idx in range(len(bones))}
+            clamped = clamp_pose_deltas(skeleton, frame_map, preserve_authored=True)
+            for idx, tr in clamped.items():
+                if options.preserve_weapon_grip and bones[idx].name_hash in grip_hashes:
+                    continue
+                deltas[idx][f] = tr
+
+    # 8. Foot ground-lock IK (skipped if upper_body_only already preserves game legs).
     if options.foot_ground_lock and not options.upper_body_only:
         _apply_foot_ground_lock(skeleton, deltas, last_frame)
 

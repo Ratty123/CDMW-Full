@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "mikktspace.h"
+#include "ufbx.h"
 #include "xatlas.h"
 
 #include "mesh_core.hpp"

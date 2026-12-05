@@ -47,6 +47,8 @@ class _MocapImportWorker(QObject):
         base_clip,
         blender_exe: str,
         stop_event: threading.Event,
+        *,
+        animation: int = 0,
     ) -> None:
         super().__init__()
         self._request_id = request_id
@@ -58,6 +60,7 @@ class _MocapImportWorker(QObject):
         self._base_clip = base_clip
         self._blender_exe = blender_exe
         self._stop = stop_event
+        self._animation = int(animation)
 
     @Slot()
     def run(self) -> None:
@@ -68,6 +71,7 @@ class _MocapImportWorker(QObject):
                 self._path,
                 self._skeleton,
                 self._template,
+                animation=self._animation,
                 custom_mapping=self._custom_mapping,
                 cleanup=self._cleanup,
                 base_clip=self._base_clip,
@@ -116,7 +120,7 @@ class MocapImportDialog(QDialog):
         root.setSpacing(8)
 
         intro = QLabel(translate_active_ui_text(
-            "Load a .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx motion clip. "
+            "Load a .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, .fbx, or Motion Pack (.fapspack/.motion) clip. "
             "Standard humanoid rigs map automatically onto Bip01."
         ))
         intro.setObjectName("HintLabel")
@@ -127,12 +131,26 @@ class MocapImportDialog(QDialog):
         file_row.setContentsMargins(0, 0, 0, 0)
         file_row.setSpacing(6)
         self._path_edit = QLineEdit()
-        self._path_edit.setPlaceholderText(translate_active_ui_text("Choose a .bvh, .glb, .gltf, or .fbx animation file…"))
+        self._path_edit.setPlaceholderText(translate_active_ui_text(
+            "Choose a .bvh, .glb, .gltf, .fbx, .fapspack, or .motion file…"
+        ))
         self._browse_button = QPushButton(translate_active_ui_text("Browse…"))
         self._browse_button.clicked.connect(self._browse_file)
         file_row.addWidget(self._path_edit, 1)
         file_row.addWidget(self._browse_button)
         root.addLayout(file_row)
+
+        take_row = QHBoxLayout()
+        take_row.setContentsMargins(0, 0, 0, 0)
+        take_row.setSpacing(6)
+        self._take_label = QLabel(translate_active_ui_text("Animation take"))
+        self._take_combo = QComboBox()
+        self._take_combo.currentIndexChanged.connect(self._on_take_changed)
+        self._take_label.setVisible(False)
+        self._take_combo.setVisible(False)
+        take_row.addWidget(self._take_label)
+        take_row.addWidget(self._take_combo, 1)
+        root.addLayout(take_row)
 
         self._summary_label = QLabel(translate_active_ui_text("No file inspected yet."))
         self._summary_label.setObjectName("HintLabel")
@@ -176,6 +194,8 @@ class MocapImportDialog(QDialog):
         self._foot_lock_box = QCheckBox(translate_active_ui_text("Lock feet to floor"))
         self._foot_lock_box.setChecked(True)
         self._mirror_box = QCheckBox(translate_active_ui_text("Mirror left && right"))
+        self._fit_contacts_box = QCheckBox(translate_active_ui_text("Fit contacts && clearance"))
+        self._joint_limits_box = QCheckBox(translate_active_ui_text("Anatomical joint limits"))
         cleanup_form.add(
             translate_active_ui_text("Cleanup"),
             kit.row(self._in_place_box, self._upper_body_box, spacing=12),
@@ -186,7 +206,7 @@ class MocapImportDialog(QDialog):
         )
         cleanup_form.add(
             "",
-            kit.row(self._mirror_box, spacing=12),
+            kit.row(self._mirror_box, self._fit_contacts_box, self._joint_limits_box, spacing=12),
         )
 
         self._speed_spin = QDoubleSpinBox()
@@ -236,21 +256,26 @@ class MocapImportDialog(QDialog):
             self,
             translate_active_ui_text("Choose a mocap file"),
             "",
-            "Motion Capture (*.bvh *.glb *.gltf *.fbx)",
+            "Motion Capture & Packs (*.bvh *.glb *.gltf *.fbx *.fapspack *.motion)",
         )
         if path:
             self._path_edit.setText(path)
 
     def _on_path_changed(self, text: str) -> None:
         p = Path(text.strip()) if text.strip() else None
-        if p is None or not p.is_file():
+        if p is None or (not p.is_file() and not (p.is_dir() and list(p.glob("*.motion")))):
             self._apply_button.setEnabled(False)
-            self._summary_label.setText(translate_active_ui_text("Choose a valid .bvh, .glb, .gltf, or .fbx file."))
+            self._summary_label.setText(translate_active_ui_text(
+                "Choose a valid .bvh, .glb, .gltf, .fbx, .fapspack, or .motion file."
+            ))
             return
         self.load_file(p)
 
-    def load_file(self, path: Path | str) -> None:
-        """Inspect `path` cleanly and populate preset + editable bone-mapping table."""
+    def load_file(self, path: Path | str, *, animation: int = 0) -> None:
+        """Inspect `path` cleanly and populate preset, take selector & editable bone-mapping table."""
+
+        from cdmw.modding.mesh_native_fbx_motion import native_fbx_motion_available
+        from tools.paa_motion.gltf_import import inspect_mocap_file
 
         p = Path(path)
         if self._path_edit.text().strip() != str(p):
@@ -258,35 +283,60 @@ class MocapImportDialog(QDialog):
             self._path_edit.setText(str(p))
             self._path_edit.blockSignals(False)
 
-        if p.suffix.lower() == ".fbx":
+        if p.suffix.lower() == ".fbx" and not native_fbx_motion_available():
             self._source_joints = ()
             self._mapping_table.setRowCount(0)
             self._mapping_section.set_expanded(False)
+            self._set_takes(())
             self._summary_label.setText(translate_active_ui_text(
-                f"{p.name}: FBX file — converts via Blender and maps onto Bip01 on Apply."
-            ))
+                "{name}: FBX file (converts via Blender and maps onto Bip01 on Apply)."
+            ).format(name=p.name))
             self._apply_button.setEnabled(True)
             return
 
-        from tools.paa_motion.gltf_import import inspect_mocap_file
-
         try:
-            info = inspect_mocap_file(p, self._skeleton)
+            info = inspect_mocap_file(p, self._skeleton, animation=animation)
         except Exception as exc:  # noqa: BLE001
+            self._set_takes(())
             self._summary_label.setText(str(exc))
             self._apply_button.setEnabled(False)
             return
 
+        self._set_takes(info.takes, selected=animation)
         self._source_joints = info.source_joints
         self._custom_mapping = dict(info.mapping)
         self._populate_mapping_table(info.source_joints, info.mapping)
         pct = int(round(info.coverage * 100))
         self._summary_label.setText(translate_active_ui_text(
-            f"Detected rig: {info.preset} · {len(info.mapping)} matched bone(s) · "
-            f"{pct}% core coverage · {info.duration_s:.2f} s ({info.frame_count} frames)."
+            "Detected rig: {preset} · {matched} matched bone(s) · {pct}% core coverage · {dur:.2f} s ({frames} frames)."
+        ).format(
+            preset=info.preset,
+            matched=len(info.mapping),
+            pct=pct,
+            dur=info.duration_s,
+            frames=info.frame_count,
         ))
         self._mapping_section.set_expanded(info.preset == "unknown" or info.coverage < 0.5)
         self._apply_button.setEnabled(True)
+
+    def _set_takes(self, takes: tuple[str, ...], *, selected: int = 0) -> None:
+        self._take_combo.blockSignals(True)
+        self._take_combo.clear()
+        for name in takes:
+            self._take_combo.addItem(name)
+        visible = len(takes) > 1
+        self._take_label.setVisible(visible)
+        self._take_combo.setVisible(visible)
+        if takes:
+            self._take_combo.setCurrentIndex(min(max(0, selected), len(takes) - 1))
+        self._take_combo.blockSignals(False)
+
+    def _on_take_changed(self, index: int) -> None:
+        if index < 0:
+            return
+        text = self._path_edit.text().strip()
+        if text and Path(text).is_file():
+            self.load_file(Path(text), animation=index)
 
     def _populate_mapping_table(self, source_joints: tuple[str, ...], mapping: Dict[str, str]) -> None:
         target_names = [""] + [b.name for b in getattr(self._skeleton, "bones", ()) or ()]
@@ -319,14 +369,19 @@ class MocapImportDialog(QDialog):
             loop_blend_frames=self._loop_spin.value(),
             mirror=self._mirror_box.isChecked(),
             speed=self._speed_spin.value(),
+            fit_contacts=self._fit_contacts_box.isChecked(),
+            body_clearance=self._fit_contacts_box.isChecked(),
+            enforce_joint_limits=self._joint_limits_box.isChecked(),
         )
 
     def _start_import(self) -> None:
+        from cdmw.modding.mesh_native_fbx_motion import native_fbx_motion_available
+
         path_text = self._path_edit.text().strip()
         if not path_text or not Path(path_text).is_file():
             return
         blender_exe = ""
-        if Path(path_text).suffix.lower() == ".fbx":
+        if Path(path_text).suffix.lower() == ".fbx" and not native_fbx_motion_available():
             blender_exe = self._blender_provider() if callable(self._blender_provider) else ""
             if not blender_exe:
                 from cdmw.ui.new_item.blender_setting import blender_for_fbx, prompt_for_blender_executable
@@ -345,6 +400,7 @@ class MocapImportDialog(QDialog):
         self._status_label.setVisible(True)
 
         custom_map = dict(self._custom_mapping) if self._source_joints else None
+        animation_idx = max(0, self._take_combo.currentIndex()) if self._take_combo.count() > 0 else 0
         thread = QThread()
         worker = _MocapImportWorker(
             req_id,
@@ -356,6 +412,7 @@ class MocapImportDialog(QDialog):
             self._base_clip,
             blender_exe,
             self._stop_event,
+            animation=animation_idx,
         )
         worker.moveToThread(thread)
         thread.started.connect(worker.run)

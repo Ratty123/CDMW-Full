@@ -461,6 +461,22 @@ int fbx_export_json_command(const std::string& job_path, const std::string& repo
     }
 }
 
+int fbx_motion_json_command(const std::string& job_path, const std::string& report_path) {
+    try {
+        JsonParser parser(read_text_file(job_path));
+        const JsonValue root = parser.parse();
+        write_text_file(report_path, fbx_motion_report_json(root));
+        return 0;
+    } catch (const std::exception& exc) {
+        try {
+            write_text_file(report_path, error_report_json(exc.what()));
+        } catch (...) {
+        }
+        std::cerr << exc.what() << "\n";
+        return 2;
+    }
+}
+
 int cleanup_json_command(const std::string& job_path, const std::string& report_path) {
     try {
         JsonParser parser(read_text_file(job_path));
@@ -650,6 +666,7 @@ int mesh_core_json_command(const std::string& command, const std::string& job_pa
     if (command == "obj-manifest-json") return obj_manifest_json_command(job_path, report_path);
     if (command == "fbx-geometry-json") return fbx_geometry_json_command(job_path, report_path);
     if (command == "fbx-export-json") return fbx_export_json_command(job_path, report_path);
+    if (command == "fbx-motion-json") return fbx_motion_json_command(job_path, report_path);
     if (command == "cleanup-json") return cleanup_json_command(job_path, report_path);
     if (command == "edit-json") return edit_json_command(job_path, report_path);
     if (command == "preview-identity-json") return preview_identity_json_command(job_path, report_path);

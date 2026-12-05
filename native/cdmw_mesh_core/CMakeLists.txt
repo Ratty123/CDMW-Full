@@ -30,6 +30,7 @@ set(MESH_CORE_OWNER_SOURCES
     src/owners/interchange_02.cpp
     src/owners/interchange_fbx_shapes.cpp
     src/owners/interchange_03.cpp
+    src/owners/interchange_fbx_motion.cpp
     src/owners/reports_01.cpp
     src/owners/reports_02.cpp
     src/owners/reports_03.cpp
@@ -81,6 +82,7 @@ add_library(cdmw-mesh-core-owners OBJECT
     src/mesh_interaction_abi.h
     ${MESH_CORE_OWNER_SOURCES}
     third_party/mikktspace/mikktspace.c
+    third_party/ufbx/ufbx.c
     third_party/xatlas/xatlas.cpp
 )
 set_source_files_properties(${MESH_CORE_OWNER_SOURCES} PROPERTIES UNITY_GROUP mesh_core_owners)
@@ -95,7 +97,7 @@ target_compile_features(cdmw-mesh-core-owners PRIVATE cxx_std_17)
 target_compile_definitions(cdmw-mesh-core-owners PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 # The unity group can exceed COFF's default section limit with newer MSVC.
 target_compile_options(cdmw-mesh-core-owners PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/bigobj>)
-target_include_directories(cdmw-mesh-core-owners PRIVATE src third_party/mikktspace third_party/xatlas)
+target_include_directories(cdmw-mesh-core-owners PRIVATE src third_party/mikktspace third_party/ufbx third_party/xatlas)
 
 add_executable(cdmw-mesh-core src/main.cpp)
 target_compile_features(cdmw-mesh-core PRIVATE cxx_std_17)

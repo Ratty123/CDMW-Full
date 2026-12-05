@@ -39,8 +39,10 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
+from .facial import FacialLayer, apply_facial_layers, face_bone_hashes, face_bone_indices
 from .format import FLAG_PACKED, FLAG_SKELETON_PATH, FLAG_UNIT_SCALE, FPS, PAA_VERSION, BoneTrack, Key, MotionClip
 from .pose import (
+    IDENTITY_MATRIX,
     IDENTITY_QUAT,
     UNIT_SCALE,
     Matrix,
@@ -128,6 +130,10 @@ class ReachTrack:
     #: Keep the hand or foot at the angle the clip gives it while the arm or leg moves.
     keep_angle: bool = True
     smooth: bool = True
+    #: How strongly parent clavicle and upper spine follow extreme reaches (0..1).
+    spine_give: float = 0.0
+    #: Prevent hyper-extension or anatomically impossible twists while solving limbs.
+    joint_limits: bool = True
 
 
 @dataclass(frozen=True)
@@ -164,6 +170,7 @@ class ClipEdit:
     pose: Tuple[PoseTrack, ...] = ()
     reach: Tuple[ReachTrack, ...] = ()
     joins: Tuple[Join, ...] = ()
+    facial: Tuple[FacialLayer, ...] = ()
 
     @cached_property
     def base_length(self) -> float:
@@ -190,7 +197,7 @@ class ClipEdit:
     @property
     def is_identity(self) -> bool:
         return not (self.retimed or self.mirror or self.splices or self.pose or self.reach
-                    or self.joins or abs(self.root_distance - 1.0) > 1e-9
+                    or self.joins or self.facial or abs(self.root_distance - 1.0) > 1e-9
                     or abs(self.root_yaw) > 1e-9)
 
     @property
@@ -831,6 +838,16 @@ def _apply_reach(track: ReachTrack, skeleton, frames, series_of, deltas, check) 
     _left, _up, forward = character_axes(skeleton)
     leg = any(word in bones[end_i].name.lower() for word in ("foot", "toe", "ankle"))
     fallback = forward if leg else (-forward[0], -forward[1], -forward[2])
+    use_limits_or_give = bool(track.joint_limits or track.spine_give > 1e-4)
+    limits_context = None
+    if use_limits_or_give:
+        from .ik_limits import _skeleton_body_context, solve_limb_with_limits_and_give
+
+        limits_context = _skeleton_body_context(skeleton)
+        for p_idx in path:
+            if p_idx not in binds:
+                binds[p_idx] = bind_transform(bones[p_idx])
+                hashes[p_idx] = bones[p_idx].name_hash
     for frame, (holder, u, lo, e) in zip(frames, poses):
         if frame % 16 == 0:
             check()
@@ -846,14 +863,35 @@ def _apply_reach(track: ReachTrack, skeleton, frames, series_of, deltas, check) 
             pole = _to_world(u, reference)
         else:
             pole = quat_rotate(turns[frame], fallback)
-        u2, lo2, e2 = _solve_limb(u, lo, e, target, pole, track.keep_angle)  # type: ignore[arg-type]
-        new_locals = (
-            (upper_i, u2 if holder is None else matrix_multiply(u2, _inverse(holder))),
-            (lower_i, matrix_multiply(lo2, _inverse(u2))),
-            (end_i, matrix_multiply(e2, _inverse(lo2))),
-        )
-        for index, matrix in new_locals:
-            deltas[hashes[index]][frame] = decompose(binds[index], transform_of(matrix))
+        if use_limits_or_give:
+            locals_arr: List[Matrix] = [IDENTITY_MATRIX] * len(bones)
+            for b_i in binds:
+                locals_arr[b_i] = local(b_i, frame)
+            solved = solve_limb_with_limits_and_give(
+                skeleton,
+                locals_arr,
+                end_i,
+                target,
+                pole,
+                keep_angle=bool(track.keep_angle),
+                spine_give=float(track.spine_give),
+                enforce_limits=bool(track.joint_limits),
+                _context=limits_context,
+            )
+            for index, matrix in solved.items():
+                if index not in hashes:
+                    hashes[index] = bones[index].name_hash
+                    binds[index] = bind_transform(bones[index])
+                deltas[hashes[index]][frame] = decompose(binds[index], transform_of(matrix))
+        else:
+            u2, lo2, e2 = _solve_limb(u, lo, e, target, pole, track.keep_angle)  # type: ignore[arg-type]
+            new_locals = (
+                (upper_i, u2 if holder is None else matrix_multiply(u2, _inverse(holder))),
+                (lower_i, matrix_multiply(lo2, _inverse(u2))),
+                (end_i, matrix_multiply(e2, _inverse(lo2))),
+            )
+            for index, matrix in new_locals:
+                deltas[hashes[index]][frame] = decompose(binds[index], transform_of(matrix))
 
 
 # ── joining: root travel carries on ──────────────────────────────────
@@ -1066,6 +1104,15 @@ def render(edit: ClipEdit, skeleton, *, should_stop=None) -> MotionClip:
         if chain is None:
             raise EditError("Reach needs a hand or foot with an arm or leg above it")
         reach_bones |= {bones[i].name_hash for i in chain}
+        if track.spine_give > 1e-4:
+            parent_i = bones[chain[0]].parent_index
+            while 0 <= parent_i < len(bones):
+                p_name = bones[parent_i].name.lower()
+                if any(tok in p_name for tok in ("clavicle", "shoulder", "spine")):
+                    reach_bones.add(bones[parent_i].name_hash)
+                parent_i = bones[parent_i].parent_index
+    facial_layers = tuple(edit.facial)
+    facial_hashes = face_bone_hashes(skeleton) if (facial_layers and bones) else frozenset()
     root_hashes = {t.name_hash for t in base.tracks if t.root_motion}
     base_roots = {t.name_hash for t in base.tracks if t.root_motion and t.translation}
     for join in edit.joins:
@@ -1076,7 +1123,7 @@ def render(edit: ClipEdit, skeleton, *, should_stop=None) -> MotionClip:
     if edit.mirror and not bones:
         raise EditError("Mirroring needs the character's skeleton")
 
-    touched = set(splice_bones) | set(pose_by_hash) | reach_bones
+    touched = set(splice_bones) | set(pose_by_hash) | reach_bones | set(facial_hashes)
     if root_edit:
         touched |= root_hashes
     if whole:
@@ -1297,6 +1344,24 @@ def render(edit: ClipEdit, skeleton, *, should_stop=None) -> MotionClip:
         order = sorted(reach_tracks, key=lambda t: getattr(bone_by_hash.get(t.end), "index", 0))
         for track in order:
             _apply_reach(track, skeleton, frames, series_of, deltas, check)
+
+    if facial_layers and bones and facial_hashes:
+        f_indices = face_bone_indices(skeleton)
+        peak_cache: Dict[int, float] = {}
+        for frame in frames:
+            if frame % 16 == 0:
+                check()
+            frame_face = {idx: deltas[bones[idx].name_hash][frame] for idx in f_indices}
+            blended_face = apply_facial_layers(
+                frame_face,
+                skeleton,
+                facial_layers,
+                float(frame),
+                FPS,
+                _peak_cache=peak_cache,
+            )
+            for idx, tr in blended_face.items():
+                deltas[bones[idx].name_hash][frame] = tr
 
     check()
     skeletal: List[BoneTrack] = []

@@ -278,6 +278,15 @@ class AnimationEditorMixin:
         self._new_anim_menu.addSeparator()
         self._new_anim_menu.addAction("Apply from Blender", self._apply_clip_from_blender)
         self._new_anim_menu.addAction("Export Blender .glb…", self._export_for_blender)
+        self._new_anim_menu.addSeparator()
+        self._new_anim_menu.addAction(
+            translate_active_ui_text("Retarget .paa from another rig…"),
+            self._retarget_paa_from_other_rig,
+        )
+        self._new_anim_menu.addAction(
+            translate_active_ui_text("Export Motion Pack (.fapspack)…"),
+            self._export_motion_pack,
+        )
 
         create_form.add(
             "Capture",
@@ -354,6 +363,8 @@ class AnimationEditorMixin:
         self._mocap_preserve_grip_box.setChecked(True)
         self._mocap_foot_lock_box = QCheckBox("Lock feet to floor")
         self._mocap_foot_lock_box.setChecked(True)
+        self._mocap_fit_contacts_box = QCheckBox(translate_active_ui_text("Fit contacts && clearance"))
+        self._mocap_joint_limits_box = QCheckBox(translate_active_ui_text("Anatomical joint limits"))
         self._mocap_loop_spin = QSpinBox()
         self._mocap_loop_spin.setRange(0, 30)
         self._mocap_loop_spin.setSuffix(" f")
@@ -362,11 +373,14 @@ class AnimationEditorMixin:
             self._mocap_upper_body_box,
             self._mocap_preserve_grip_box,
             self._mocap_foot_lock_box,
+            self._mocap_fit_contacts_box,
+            self._mocap_joint_limits_box,
         ):
             box.toggled.connect(self._reapply_mocap_cleanup)
         self._mocap_loop_spin.valueChanged.connect(self._reapply_mocap_cleanup)
         mc_form.add("Cleanup", kit.row(self._mocap_in_place_box, self._mocap_upper_body_box))
         mc_form.add("", kit.row(self._mocap_preserve_grip_box, self._mocap_foot_lock_box))
+        mc_form.add("", kit.row(self._mocap_fit_contacts_box, self._mocap_joint_limits_box))
         mc_form.add("Loop blend", self._mocap_loop_spin)
         mc_layout.addWidget(kit.Section("Mocap Cleanup", mc_form, expanded=True))
         self._mocap_cleanup_widget.setVisible(False)
@@ -405,6 +419,9 @@ class AnimationEditorMixin:
         layers_layout.addWidget(kit.section_from_group(self._build_splice_box(), "Borrow body parts",
                                                        expanded=False))
         layers_layout.addWidget(kit.section_from_group(self._build_join_box(), "Join another animation",
+                                                       expanded=False))
+        layers_layout.addWidget(kit.section_from_group(self._build_facial_box(),
+                                                       translate_active_ui_text("Facial expressions"),
                                                        expanded=False))
         adv_layout.addWidget(self._advanced_edit_layers)
         self._advanced_edit_section = kit.Section("Advanced / Manual Editing", adv_holder, expanded=False)
@@ -606,6 +623,25 @@ class AnimationEditorMixin:
             "How far it reaches: 0 % leaves the arm or leg as the animation has it.")
         self._reach_weight.valueChanged.connect(self._on_reach_value_changed)
         form.addRow("Strength:", self._reach_weight)
+
+        self._reach_spine_give = _spin(0.0, 100.0, 5.0, 0, " %")
+        self._reach_spine_give.setValue(0.0)
+        self._reach_spine_give.setMaximumWidth(self._reach_spine_give.fontMetrics().horizontalAdvance("100 %") + 48)
+        self._reach_spine_give.setToolTip(translate_active_ui_text(
+            "Allow the clavicle and upper spine to follow extreme reaches naturally."
+        ))
+        self._reach_spine_give.valueChanged.connect(self._on_reach_settings_changed)
+        self._reach_joint_limits = QCheckBox(translate_active_ui_text("Joint limits"))
+        self._reach_joint_limits.setChecked(True)
+        self._reach_joint_limits.setToolTip(translate_active_ui_text(
+            "Prevent backward elbow/knee bending and unnatural twists while solving limbs."
+        ))
+        self._reach_joint_limits.toggled.connect(self._on_reach_settings_changed)
+        follow_row = QHBoxLayout()
+        follow_row.addWidget(self._reach_spine_give)
+        follow_row.addWidget(self._reach_joint_limits)
+        follow_row.addStretch(1)
+        form.addRow(translate_active_ui_text("Body follow:"), follow_row)
         layout.addLayout(form)
 
         row = QHBoxLayout()
@@ -695,6 +731,72 @@ class AnimationEditorMixin:
         self._join_remove = QPushButton("Remove")
         self._join_remove.clicked.connect(self._remove_join)
         actions.addWidget(self._join_remove)
+        actions.addStretch(1)
+        row.addLayout(actions)
+        layout.addLayout(row)
+        return box
+
+    def _build_facial_box(self) -> QGroupBox:
+        box = QGroupBox(translate_active_ui_text("7. Facial expressions"))
+        layout = QVBoxLayout(box)
+        box.setToolTip(translate_active_ui_text(
+            "Layer an additive B_face_com expression .paa clip without touching body animation."
+        ))
+        self._facial_browse_path = ""
+        clip_row = QHBoxLayout()
+        self._facial_clip_combo = QComboBox()
+        self._facial_clip_combo.setMinimumContentsLength(18)
+        self._facial_clip_combo.setToolTip(translate_active_ui_text("Facial expression clip from archive."))
+        self._facial_browse_button = QPushButton(translate_active_ui_text("Browse .paa…"))
+        self._facial_browse_button.clicked.connect(self._browse_facial_clip)
+        clip_row.addWidget(self._facial_clip_combo, 1)
+        clip_row.addWidget(self._facial_browse_button)
+        layout.addLayout(clip_row)
+
+        form = QFormLayout()
+        self._facial_strength = _spin(0.0, 150.0, 5.0, 0, " %")
+        self._facial_strength.setValue(100.0)
+        self._facial_start = _spin(0.0, 60.0, 0.05, 2, " s")
+        self._facial_start.setValue(0.0)
+        self._facial_duration = _spin(0.0, 60.0, 0.05, 2, " s")
+        self._facial_duration.setValue(1.0)
+        self._facial_fade = _spin(0.0, 2.0, 0.05, 2, " s")
+        self._facial_fade.setValue(0.15)
+        self._facial_ease = QComboBox()
+        for mode in ("smooth", "linear", "ease_in", "ease_out", "sharp"):
+            self._facial_ease.addItem(mode, mode)
+        self._facial_play_motion = QCheckBox(translate_active_ui_text("Play motion"))
+        self._facial_play_motion.setToolTip(translate_active_ui_text(
+            "Play the facial clip timeline instead of holding its peak expression pose."
+        ))
+        top_ctrl = QHBoxLayout()
+        top_ctrl.addWidget(self._facial_strength)
+        top_ctrl.addWidget(QLabel(translate_active_ui_text("Start:")))
+        top_ctrl.addWidget(self._facial_start)
+        top_ctrl.addWidget(QLabel(translate_active_ui_text("Duration:")))
+        top_ctrl.addWidget(self._facial_duration)
+        form.addRow(translate_active_ui_text("Strength:"), top_ctrl)
+        bot_ctrl = QHBoxLayout()
+        bot_ctrl.addWidget(self._facial_fade)
+        bot_ctrl.addWidget(QLabel(translate_active_ui_text("Ease:")))
+        bot_ctrl.addWidget(self._facial_ease)
+        bot_ctrl.addWidget(self._facial_play_motion)
+        bot_ctrl.addStretch(1)
+        form.addRow(translate_active_ui_text("Fade:"), bot_ctrl)
+        layout.addLayout(form)
+
+        row = QHBoxLayout()
+        self._facial_list = QListWidget()
+        self._facial_list.setMaximumHeight(74)
+        row.addWidget(self._facial_list, 1)
+        actions = QVBoxLayout()
+        actions.setSpacing(4)
+        self._facial_add = QPushButton(translate_active_ui_text("Add"))
+        self._facial_add.clicked.connect(self._add_facial_layer)
+        actions.addWidget(self._facial_add)
+        self._facial_remove = QPushButton(translate_active_ui_text("Remove"))
+        self._facial_remove.clicked.connect(self._remove_facial_layer)
+        actions.addWidget(self._facial_remove)
         actions.addStretch(1)
         row.addLayout(actions)
         layout.addLayout(row)
@@ -903,7 +1005,7 @@ class AnimationEditorMixin:
         self._pose_clipboard = None
         if "_mocap_cleanup_widget" in self.__dict__:
             self._mocap_cleanup_widget.setVisible(False)
-        for name in ("_clip_edit_task", "_splice_task", "_join_task", "_import_task"):
+        for name in ("_clip_edit_task", "_splice_task", "_join_task", "_import_task", "_facial_task", "_retarget_rig_task"):
             task = getattr(self, name, None)
             if task is not None:
                 task.cancel()
@@ -1155,7 +1257,7 @@ class AnimationEditorMixin:
         if callable(stop_live):
             stop_live(hide_panel=False, restore_pose=False)
         self._clip_edit_pending = None
-        for name in ("_clip_edit_task", "_splice_task", "_join_task", "_import_task"):
+        for name in ("_clip_edit_task", "_splice_task", "_join_task", "_import_task", "_facial_task", "_retarget_rig_task"):
             task = getattr(self, name, None)
             if task is not None:
                 task.shutdown()
@@ -1252,6 +1354,16 @@ class AnimationEditorMixin:
             for entry in found:
                 combo.addItem(f"{trimmed(entry.name)} [{entry.category}]", entry)
             combo.blockSignals(False)
+        if "_facial_clip_combo" in self.__dict__:
+            from tools.paa_motion.facial import discover_facial_clip_entries
+
+            all_entries, _total = index.filter(rig=ANY, category=ANY, text="", include_lod=True, limit=200)
+            facial = discover_facial_clip_entries(all_entries)
+            self._facial_clip_combo.blockSignals(True)
+            self._facial_clip_combo.clear()
+            for entry in facial:
+                self._facial_clip_combo.addItem(f"{trimmed(entry.name)} [{entry.category}]", entry)
+            self._facial_clip_combo.blockSignals(False)
 
     def _refresh_clip_edit_picker(self) -> None:
         if not self._tab_built("edit"):
@@ -1375,6 +1487,8 @@ class AnimationEditorMixin:
             self._mocap_upper_body_box.setChecked(cleanup_options.upper_body_only)
             self._mocap_preserve_grip_box.setChecked(cleanup_options.preserve_weapon_grip)
             self._mocap_foot_lock_box.setChecked(cleanup_options.foot_ground_lock)
+            self._mocap_fit_contacts_box.setChecked(bool(getattr(cleanup_options, "fit_contacts", False)))
+            self._mocap_joint_limits_box.setChecked(bool(getattr(cleanup_options, "enforce_joint_limits", False)))
             self._mocap_loop_spin.setValue(int(cleanup_options.loop_blend_frames))
             self._clip_edit_syncing = False
         if "_mocap_cleanup_widget" in self.__dict__:
@@ -1423,6 +1537,9 @@ class AnimationEditorMixin:
             loop_blend_frames=self._mocap_loop_spin.value(),
             mirror=bool(getattr(prev, "mirror", False)),
             speed=float(getattr(prev, "speed", 1.0) or 1.0),
+            fit_contacts=self._mocap_fit_contacts_box.isChecked(),
+            body_clearance=self._mocap_fit_contacts_box.isChecked(),
+            enforce_joint_limits=self._mocap_joint_limits_box.isChecked(),
         )
         self._mocap_cleanup_opts = opts
         cleaned = apply_mocap_cleanup(
@@ -1969,8 +2086,21 @@ class AnimationEditorMixin:
         )
         edit = edit.with_reach_key(end, key)
         track = edit.reach_track(end)
-        if track is not None and track.keep_angle != self._reach_keep_angle.isChecked():
-            edit = edit.with_reach(replace(track, keep_angle=self._reach_keep_angle.isChecked()))
+        if track is not None:
+            keep_angle = self._reach_keep_angle.isChecked()
+            spine_give = self._reach_spine_give.value() / 100.0
+            joint_limits = self._reach_joint_limits.isChecked()
+            if (
+                track.keep_angle != keep_angle
+                or abs(track.spine_give - spine_give) > 1e-5
+                or track.joint_limits != joint_limits
+            ):
+                edit = edit.with_reach(replace(
+                    track,
+                    keep_angle=keep_angle,
+                    spine_give=spine_give,
+                    joint_limits=joint_limits,
+                ))
         self._set_clip_edit(edit)
 
     def _on_reach_value_changed(self, _value: float) -> None:
@@ -2004,6 +2134,18 @@ class AnimationEditorMixin:
         track = edit.reach_track(end) if edit is not None and end else None
         if track is not None and not self._clip_edit_syncing:
             self._set_clip_edit(edit.with_reach(replace(track, keep_angle=bool(checked))))
+
+    def _on_reach_settings_changed(self, *_args) -> None:
+        from dataclasses import replace
+
+        edit, end = self._clip_edit, self._selected_reach_end()
+        track = edit.reach_track(end) if edit is not None and end else None
+        if track is not None and not self._clip_edit_syncing:
+            self._set_clip_edit(edit.with_reach(replace(
+                track,
+                spine_give=self._reach_spine_give.value() / 100.0,
+                joint_limits=self._reach_joint_limits.isChecked(),
+            )))
 
     def _on_reach_end_changed(self, _index: int) -> None:
         self._refresh_clip_edit_controls()
@@ -2509,6 +2651,8 @@ class AnimationEditorMixin:
             spin.setValue(round(sum(o * a for o, a in zip(offset, axis)) * 100.0, 1))
         self._reach_weight.setValue(round(weight * 100.0))
         self._reach_keep_angle.setChecked(track.keep_angle if track is not None else True)
+        self._reach_spine_give.setValue(round((track.spine_give if track is not None else 0.0) * 100.0))
+        self._reach_joint_limits.setChecked(track.joint_limits if track is not None else True)
         self._clip_edit_syncing = False
 
     def _refresh_clip_edit_controls(self) -> None:
@@ -2589,8 +2733,15 @@ class AnimationEditorMixin:
             self._reach_keys.item(self._reach_keys.count() - 1).setData(Qt.UserRole, key.frame)
         has_limbs = self._reach_end_box.count() > 0
         for widget in (self._reach_plant, self._reach_release, self._reach_keep_angle,
-                       self._reach_weight, *self._reach_move):
+                       self._reach_weight, self._reach_spine_give, self._reach_joint_limits,
+                       *self._reach_move):
             widget.setEnabled(has_limbs)
+        if "_facial_list" in self.__dict__:
+            self._facial_list.clear()
+            for layer in edit.facial:
+                self._facial_list.addItem(
+                    f"{layer.label or 'Facial'} ({layer.start:.2f}s+{layer.duration:.2f}s, {layer.strength:.0%})"
+                )
         previous_join_row = self._join_list.currentRow()
         self._join_list.clear()
         base_stem = (self._clip_edit_label or "Base clip").rsplit("/", 1)[-1].removesuffix(".paa")
@@ -2843,3 +2994,225 @@ class AnimationEditorMixin:
         self._clip_edit_status.setText(translate_active_ui_text(
             "Added to Your mod. Save it there; edit again and add again to replace this version."))
         return True
+
+    # ── Facial expressions, cross-rig retarget & Motion Pack export ──
+
+    def _browse_facial_clip(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            translate_active_ui_text("Choose facial .paa clip"),
+            "",
+            "Crimson Desert motion (*.paa)",
+        )
+        if path:
+            self._facial_browse_path = path
+            self.statusBar().showMessage(path)
+
+    def _add_facial_layer(self) -> None:
+        from pathlib import Path
+        from .background import LatestTask
+        from .clips import read_clip
+        from tools.paa_motion.format import parse_paa
+
+        if self._clip_edit is None:
+            return
+        disk_path = str(getattr(self, "_facial_browse_path", "") or "").strip()
+        entry = self._facial_clip_combo.currentData() if hasattr(self, "_facial_clip_combo") else None
+        if not disk_path and entry is None:
+            self.statusBar().showMessage(translate_active_ui_text(
+                "Pick or browse a facial expression .paa clip first."
+            ))
+            return
+
+        if getattr(self, "_facial_task", None) is None:
+            self._facial_task = LatestTask(self)
+            self._facial_task.setObjectName("animation_facial_read")
+            self._facial_task.ready.connect(self._facial_read)
+
+        base = self._clip_edit.base
+        params = (
+            self._facial_start.value(),
+            self._facial_duration.value(),
+            self._facial_strength.value() / 100.0,
+            self._facial_fade.value(),
+            str(self._facial_ease.currentData() or "smooth"),
+            bool(self._facial_play_motion.isChecked()),
+        )
+
+        def work(cancelled, _progress):
+            if cancelled():
+                return None
+            if disk_path and Path(disk_path).is_file():
+                p = Path(disk_path)
+                clip = parse_paa(p.read_bytes(), name=p.stem)
+                label = p.stem
+            else:
+                clip = parse_paa(read_clip(entry), name=entry.name)
+                label = entry.name
+            return None if cancelled() else (clip, label, params, base)
+
+        self._facial_browse_path = ""
+        self._facial_task.submit(work)
+
+    def _facial_read(self, value, error) -> None:
+        from dataclasses import replace
+        from tools.paa_motion.facial import FacialLayer
+
+        if error or value is None or self._clip_edit is None:
+            if error:
+                self.statusBar().showMessage(str(error))
+            return
+        clip, label, params, base = value
+        if base is not self._clip_edit.base:
+            return
+        start, duration, strength, fade, ease_mode, play_motion = params
+        layer = FacialLayer(
+            source=clip,
+            label=label,
+            start=start,
+            duration=duration,
+            strength=strength,
+            fade_in=fade,
+            fade_out=fade,
+            ease=ease_mode,
+            play_motion=play_motion,
+        )
+        self._set_clip_edit(replace(self._clip_edit, facial=self._clip_edit.facial + (layer,)))
+
+    def _remove_facial_layer(self) -> None:
+        from dataclasses import replace
+
+        if self._clip_edit is None:
+            return
+        row = self._facial_list.currentRow()
+        if row < 0 or row >= len(self._clip_edit.facial):
+            return
+        kept = list(self._clip_edit.facial)
+        del kept[row]
+        self._set_clip_edit(replace(self._clip_edit, facial=tuple(kept)))
+
+    def _export_motion_pack(self) -> None:
+        if self._clip_edit is None:
+            return
+        stem = (self._clip_edit_target.rsplit("/", 1)[-1].removesuffix(".paa")
+                if self._clip_edit_target else (self._clip_edit_label or "motion"))
+        path, _filter = QFileDialog.getSaveFileName(
+            self,
+            translate_active_ui_text("Export Motion Pack"),
+            f"{stem}.fapspack",
+            "Motion Pack (*.fapspack);;Canonical Motion (*.motion)",
+        )
+        if path:
+            self._when_rendered(lambda: self._write_motion_pack(path))
+
+    def _write_motion_pack(self, path: str) -> None:
+        from pathlib import Path
+        from cdmw.core.protected_roots import ProtectedGameFolderWrite, check_writable
+        from tools.paa_motion.motion_pack import MotionPackError, export_clip_as_motion_pack
+
+        clip = self._clip_edit_rendered
+        skeleton = self._editor_skeleton()
+        if clip is None or skeleton is None:
+            return
+        try:
+            target = Path(path)
+            check_writable(target)
+            export_clip_as_motion_pack(clip, skeleton, target)
+        except (ProtectedGameFolderWrite, MotionPackError, OSError) as exc:
+            QMessageBox.warning(self, translate_active_ui_text("Export Motion Pack"), str(exc))
+            return
+        self.statusBar().showMessage(f"Wrote {path}")
+
+    def _retarget_paa_from_other_rig(self) -> None:
+        from pathlib import Path
+        from cdmw.modding.skeleton_parser import parse_pab
+        from tools.paa_motion.fit import BodyFitSolver, FitOptions
+        from tools.paa_motion.fit import retarget_paa_between_skeletons
+        from tools.paa_motion.format import parse_paa
+        from .background import LatestTask
+
+        target_skel = self._editor_skeleton()
+        if target_skel is None or not getattr(target_skel, "bones", ()):
+            QMessageBox.warning(
+                self,
+                translate_active_ui_text("Retarget .paa from another rig"),
+                translate_active_ui_text("Load a target character first before retargeting."),
+            )
+            return
+        paa_path_str, _ = QFileDialog.getOpenFileName(
+            self,
+            translate_active_ui_text("Choose source .paa animation"),
+            "",
+            "Crimson Desert motion (*.paa)",
+        )
+        if not paa_path_str:
+            return
+        paa_path = Path(paa_path_str)
+        try:
+            src_clip = parse_paa(paa_path.read_bytes(), name=paa_path.stem)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
+            return
+
+        # Try resolving declared skeleton_path from archive first; prompt for .pab if unavailable.
+        src_skel = None
+        declared = str(getattr(src_clip, "skeleton_path", "") or "").replace("\\", "/").strip("/")
+        reader = getattr(self, "_archive_bytes", None)
+        if declared and callable(reader):
+            try:
+                pab_bytes = reader(declared)
+                if pab_bytes:
+                    src_skel = parse_pab(bytes(pab_bytes), declared)
+            except Exception:  # noqa: BLE001
+                src_skel = None
+
+        if src_skel is None:
+            pab_path_str, _ = QFileDialog.getOpenFileName(
+                self,
+                translate_active_ui_text("Choose source .pab skeleton"),
+                str(paa_path.parent),
+                "Crimson Desert skeleton (*.pab)",
+            )
+            if not pab_path_str:
+                return
+            pab_path = Path(pab_path_str)
+            try:
+                src_skel = parse_pab(pab_path.read_bytes(), pab_path.name)
+            except Exception as exc:  # noqa: BLE001
+                QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(exc))
+                return
+
+        if getattr(self, "_retarget_rig_task", None) is None:
+            self._retarget_rig_task = LatestTask(self)
+            self._retarget_rig_task.setObjectName("animation_retarget_cross_rig")
+            self._retarget_rig_task.ready.connect(self._on_retarget_rig_done)
+
+        template = self._clip_edit.base if self._clip_edit is not None else (
+            self._playback.clip if self._playback.loaded else None
+        )
+        label = paa_path.stem
+
+        def work(cancelled, _progress):
+            if cancelled():
+                return None
+            report = retarget_paa_between_skeletons(
+                src_clip,
+                src_skel,
+                target_skel,
+                template=template,
+                fit_options=FitOptions(floor=True, contacts=True, clearance=True),
+                should_stop=cancelled,
+            )
+            return None if cancelled() else (report.clip, label)
+
+        self.statusBar().showMessage(translate_active_ui_text("Retargeting animation across rigs…"))
+        self._retarget_rig_task.submit(work)
+
+    def _on_retarget_rig_done(self, value, error) -> None:
+        if error:
+            QMessageBox.warning(self, translate_active_ui_text("Retarget .paa from another rig"), str(error))
+            return
+        if value is None:
+            return
+        clip, label = value
+        self._apply_mocap_result(clip, label, None, raw_clip=clip)
