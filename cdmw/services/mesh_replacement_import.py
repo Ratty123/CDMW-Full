@@ -358,6 +358,31 @@ def pending_skin_source(pending, skin_policy=None):
     return (*apply_skin_policy(pending.raw_mesh, pending.skin_snapshot, pending.state, policy), pending.state)
 
 
+def _pac_parts_with_cloth_bindings(data: bytes) -> frozenset[int]:
+    if not data or data[:4] != b"PAR ":
+        return frozenset()
+    from cdmw.modding.pac_cloth import pac_cloth_binding, pac_cloth_lods
+
+    try:
+        levels = pac_cloth_lods(data)
+    except ValueError:
+        return frozenset()
+    if not levels:
+        return frozenset()
+    found: set[int] = set()
+    for index in range(len(levels[0].submeshes)):
+        try:
+            if any(
+                pac_cloth_binding(data, offset) is not None
+                for level in levels
+                for offset in level.submeshes[index].source_vertex_offsets
+            ):
+                found.add(index)
+        except ValueError:
+            continue
+    return frozenset(found)
+
+
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
                    skin_policy=None, skin_notes=None, part_material_choices=None,
                    existing_materials=None):
@@ -409,6 +434,13 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
     skin_reference = parse_mesh(pending.snapshot.original_data, base_state.target_path)
     if base_state.neutral_coordinates:
         skin_reference = base_state.neutral_appearance.to_neutral(skin_reference)
+    cloth_target_indices = (
+        _pac_parts_with_cloth_bindings(pending.snapshot.original_data)
+        if skin_reference.format.lower() == "pac"
+        and getattr(pending.snapshot, "hair_state", None) is None
+        else frozenset()
+    )
+    skin_surfaces = {}
     parts = []
     source_to_detected = getattr(pending, "detected_existing_materials", {}) or {}
     existing_map = dict(existing_materials or {})
@@ -431,23 +463,57 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         imported.name, imported.material, imported.texture = donor.name, donor.material, donor.texture
         copy_extra_submesh_attrs(donor, imported)
         from cdmw.modding.mesh_skinning import (
-            ensure_final_target_skin_weights, has_valid_target_skin_weights, SOURCE_VERTEX_MAP_TOPOLOGY,
+            ensure_final_target_skin_weights, has_valid_target_skin_weights,
+            source_vertex_map_is_target_donor_lineage, SOURCE_VERTEX_MAP_TOPOLOGY,
         )
+        from cdmw.modding.static_mesh_runtime_builder import _template_skin_surface
         if base_state.neutral_appearance is not None:
             # Transfer on the displayed target surface before any inverse
             # transform. Never let the writer guess weights in source space.
             imported.source_vertex_map_authority = SOURCE_VERTEX_MAP_TOPOLOGY
+        target_skin_ref = skin_reference.submeshes[binding.target_index]
+        has_authored_weights = has_valid_target_skin_weights(imported)
+        skin_donor = target_skin_ref
+        if not has_authored_weights and not source_vertex_map_is_target_donor_lineage(target_skin_ref, imported):
+            surface_key = (
+                target_skin_ref.source_skin_weight_layout,
+                target_skin_ref.source_vertex_stride,
+                tuple(target_skin_ref.source_bone_palette),
+            )
+            cached_surface = skin_surfaces.get(surface_key)
+            if cached_surface is None:
+                cached_surface = _template_skin_surface(skin_reference, target_skin_ref)
+                skin_surfaces[surface_key] = cached_surface
+            skin_donor = replace(
+                cached_surface,
+                name=target_skin_ref.name,
+                material=target_skin_ref.material,
+                texture=target_skin_ref.texture,
+                source_descriptor_offset=target_skin_ref.source_descriptor_offset,
+            )
         # Kept weights pass through unchanged; only a transfer is worth a note.
-        ensure_final_target_skin_weights(imported, skin_reference.submeshes[binding.target_index],
+        ensure_final_target_skin_weights(imported, skin_donor,
                                          target_index=binding.target_index,
-                                         summary=None if has_valid_target_skin_weights(imported) else skin_notes)
+                                         summary=None if has_authored_weights else skin_notes)
         setattr(imported, PART_ID_ATTRIBUTE, binding.part_id)
         candidate.submeshes[index] = imported
         existing_ref = None
         if part_choice == "existing":
             existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
+        cloth_rule = binding.cloth
+        if (cloth_rule is None and binding.cloth_guides is None
+                and binding.target_index in cloth_target_indices):
+            from cdmw.domain.mesh.cloth import PacClothRule
+            cloth_rule = PacClothRule(0.0)
+            if skin_notes is not None:
+                skin_notes.append(
+                    f"Disabled inherited cloth on {donor.name or binding.part_id}: "
+                    "replacement geometry cannot follow the original model's cloth guides. "
+                    "Use Mesh Data > Cloth to restore or author new cloth guides."
+                )
         parts.append(replace(binding, included=True, material_choice=part_choice,
             excluded_island_faces=(),
+            cloth=cloth_rule,
             source_label=pending.label,
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),

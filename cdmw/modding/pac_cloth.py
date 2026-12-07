@@ -144,6 +144,6 @@ def apply_pac_cloth_rules(data: bytes, rules: Mapping[int, PacClothRule], *, app
                     result[offset + 12:offset + 16] = PAC_SKIN_EXTRA_INDEX_SENTINEL
                     result[offset + 32:offset + 36] = bytes(4)
                 result[offset + 39] = (data[offset + 39] & 0xC0) | blend
-    if any(not count for count in bound.values()):
+    if any(not count and rules[index].amount > 0.0 for index, count in bound.items()):
         raise ValueError("A selected part has no retained cloth bindings in its output. Restore its source skinning before editing cloth.")
     return bytes(result)

@@ -265,3 +265,141 @@ def test_malformed_cloth_generation_recovers_previous_draft(tmp_path, monkeypatc
         if not host.closed:
             host.cancel()
         service.close_edit_session(host.authoritative_session_id, force_without_saving=True)
+
+
+def test_replacement_import_disables_inherited_cloth_by_default_and_preserves_untouched_parts(tmp_path, monkeypatch):
+    import struct
+    from cdmw.modding.pac_cloth import decode_pac_cloth_binding
+    from cdmw.modding.skeleton_parser import Bone, Skeleton
+    from cdmw.models import ArchiveEntry
+    from cdmw.services.mesh_service import MeshService
+    from tests.test_mesh_rust_authoring import _with_resolvable_bone_palette
+    from tests.test_scene_importer_gltf import _write_glb
+
+    data = bytearray(_distinct_lods())
+    for level in pac_cloth_lods(data):
+        for index, part in enumerate(level.submeshes):
+            record = _record(palette=(1, 2, 3, 4, 5 + index * 10, 6 + index * 10),
+                             weights=(60, 50, 40, 30, 20, 10, 25, 20), extra=(0., 7.), gate=0)
+            for vertex_idx, offset in enumerate(part.source_vertex_offsets):
+                if index == 0 and vertex_idx == 0:
+                    data[offset + 28] = 255
+                    data[offset + 29:offset + 36] = bytes(7)
+                    data[offset + 39] = 63
+                    continue
+                for start, end in ((12, 16), (20, 36), (39, 40)):
+                    data[offset + start:offset + end] = record[start:end]
+    data = bytes(data)
+    monkeypatch.setattr("tests.test_mesh_rust_authoring_exact_output._pac_fixture", lambda **kw: data)
+    paths = source_variants(tmp_path / "sources")
+    _, service, host = _open_exact_session(tmp_path / "host")
+    with ExitStack() as stack:
+        stack.callback(service.close_edit_session, host.authoritative_session_id, force_without_saving=True)
+        stack.callback(lambda: host.cancel() if not host.closed else None)
+        parts = host.state_payload()["replacement"]["parts"]
+        first, second = parts[0]["id"], parts[1]["id"]
+        entry = ArchiveEntry("owned-rust-exact.pac", tmp_path / "0.pamt", tmp_path / "0.paz", 0, 0, 0, 0, 0)
+        context = SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={})
+        command(host, "replacement_choose", {
+            "scope": "selected", "source_path": str(paths[1]), "part_ids": [first],
+            "_archive_entry": entry, "_archive_dependencies": context,
+        })
+        applied = command(host, "replacement_apply", {"targets": [first], "materials": "original"})
+        notes = applied["state"]["replacement"]["weight_notes"]
+        assert any("Disabled inherited cloth" in note for note in notes)
+        state = host.shadow_service._session(host.shadow_session_id).replacement_state
+        assert state.parts[0].cloth == PacClothRule(0.0)
+        assert state.parts[1].cloth is None
+        output = shadow_output(host)
+        for level in pac_cloth_lods(output):
+            for offset in level.submeshes[0].source_vertex_offsets:
+                assert decode_pac_cloth_binding(output, offset) is None
+                assert output[offset + 32:offset + 36] == bytes(4)
+            for offset in level.submeshes[1].source_vertex_offsets:
+                assert pac_cloth_binding(output, offset) is not None
+        command(host, "undo")
+        assert shadow_output(host) == data
+        command(host, "redo")
+        assert shadow_output(host) == output
+        command(host, "replacement_cloth", {"part_ids": [first], "reset": True})
+        restored = shadow_output(host)
+        assert any(
+            pac_cloth_binding(restored, offset) is not None
+            for offset in pac_cloth_lods(restored)[0].submeshes[0].source_vertex_offsets
+        )
+        assert second != first
+
+    # A replacement with 5 bone weights per vertex drops all donor cloth bindings during rebuild;
+    # the default PacClothRule(0.0) must still succeed rather than refusing with no retained cloth.
+    skeleton = Skeleton(
+        path="character/model/owned-rust-exact.pab",
+        bones=[Bone(index=i, name=f"bone{i}", name_hash=0xA2000000 + i, position=(float(i), float(i % 2), 0.0))
+               for i in range(8)],
+        bone_count=8,
+    )
+    rigged_data = _with_resolvable_bone_palette(data, tuple(b.name_hash for b in skeleton.bones))
+    mesh = parse_pac(rigged_data, "owned-rust-exact.pac")
+    mesh._cdmw_original_data = rigged_data
+    mesh_service = MeshService()
+    sid = mesh_service.open_edit_session(mesh, session_id="cloth-5bone", mode="edit").session_id
+    mesh_service.attach_skeleton(sid, skeleton, source_path=skeleton.path)
+    host2 = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=mesh_service, active_session_id=sid),
+        tmp_path / "host2", process_generation=2,
+    )
+    try:
+        chunks, views, accessors = [], [], []
+        def accessor(rows, code, kind, component):
+            values = [v for row in rows for v in row]
+            raw = struct.pack("<" + code * len(values), *values)
+            views.append({"buffer": 0, "byteOffset": sum(map(len, chunks)), "byteLength": len(raw)})
+            chunks.append(raw + b"\0" * (-len(raw) % 4))
+            accessors.append({"bufferView": len(views) - 1, "componentType": component, "count": len(rows), "type": kind})
+            return len(accessors) - 1
+        attrs = {
+            "POSITION": accessor([(0, 0, 0), (1, 0, 0), (0, 1, 0)], "f", "VEC3", 5126),
+            "NORMAL": accessor([(0, 0, 1)] * 3, "f", "VEC3", 5126),
+            "TEXCOORD_0": accessor([(0, 0), (1, 0), (0, 1)], "f", "VEC2", 5126),
+            "JOINTS_0": accessor([(0, 1, 2, 3)] * 3, "H", "VEC4", 5123),
+            "WEIGHTS_0": accessor([(0.2, 0.2, 0.2, 0.2)] * 3, "f", "VEC4", 5126),
+            "JOINTS_1": accessor([(4, 0, 0, 0)] * 3, "H", "VEC4", 5123),
+            "WEIGHTS_1": accessor([(0.2, 0.0, 0.0, 0.0)] * 3, "f", "VEC4", 5126),
+        }
+        indices = accessor([(0,), (1,), (2,)], "H", "SCALAR", 5123)
+        from cdmw.modding.mesh_glb_assets import skeleton_skin
+        skin = skeleton_skin(skeleton)
+        document = {
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": sum(map(len, chunks))}],
+            "bufferViews": views,
+            "accessors": accessors,
+            "materials": [{"name": "part0"}],
+            "meshes": [{"primitives": [{"attributes": attrs, "indices": indices, "material": 0}]}],
+            "nodes": [{"name": "part0", "mesh": 0, "skin": 0}, *skin["nodes"]],
+            "skins": [{"joints": [j + 1 for j in skin["joints"]],
+                       "inverseBindMatrices": accessor(skin["inverse_bind_matrices"], "f", "MAT4", 5126)}],
+            "scenes": [{"nodes": [0, 1]}],
+            "scene": 0,
+        }
+        for node in document["nodes"][1:]:
+            if "children" in node:
+                node["children"] = [c + 1 for c in node["children"]]
+        glb_path = tmp_path / "five_bones.glb"
+        from tests.test_scene_importer_gltf import _write_glb
+        _write_glb(glb_path, document, b"".join(chunks))
+        target_id = host2.state_payload()["replacement"]["parts"][0]["id"]
+        entry = ArchiveEntry("owned-rust-exact.pac", tmp_path / "0.pamt", tmp_path / "0.paz", 0, 0, 0, 0, 0)
+        context = SimpleNamespace(entries_by_basename={}, entries_by_normalized_path={})
+        command(host2, "replacement_choose", {
+            "scope": "selected", "source_path": str(glb_path), "part_ids": [target_id],
+            "_archive_entry": entry, "_archive_dependencies": context,
+        })
+        command(host2, "replacement_apply", {"targets": [target_id], "materials": "original", "weights": "preserve"})
+        rebuilt = shadow_output(host2)
+        for level in pac_cloth_lods(rebuilt):
+            for offset in level.submeshes[0].source_vertex_offsets:
+                assert decode_pac_cloth_binding(rebuilt, offset) is None
+    finally:
+        if not host2.closed:
+            host2.cancel()
+        mesh_service.close_edit_session(sid, force_without_saving=True)

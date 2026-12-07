@@ -86,3 +86,13 @@ def shadow_output(session):
     if snapshot.replacement_state is None:
         return snapshot.original_data
     return prepare_replacement_output(snapshot).data
+
+
+def test_apply_pac_cloth_rules_zero_amount_allows_part_without_retained_cloth():
+    source = _pac_fixture(skinned=True)
+    for level in pac_cloth_lods(source):
+        for offset in level.submeshes[0].source_vertex_offsets:
+            assert pac_cloth_binding(source, offset) is None
+    assert apply_pac_cloth_rules(source, {0: PacClothRule(0.0)}) == source
+    with pytest.raises(ValueError, match="no retained cloth bindings"):
+        apply_pac_cloth_rules(source, {0: PacClothRule(0.5)})

@@ -9,6 +9,9 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
+- **Mesh Editor: Import Replacement cloth handling and multi-part weight transfer**:
+  - **Import Replacement...** now disables inherited donor cloth bindings by default on replaced cloth PAC parts (while keeping untouched parts, existing cloth rules, and custom guide parts unchanged, recording the change in last-import weight notes, and clearing disabled cloth rules when creating new cloth guides) so replacement geometry is not pulled toward the original model's cloth guides.
+  - **Mesh Editor: Transfer from Original across multi-part PACs**: **Transfer from Original** in **Import Replacement...** now samples weights across all compatible skinned parts of the original PAC rather than only the single mapped target part, preserving consistent weights on merged meshes and across part seams.
 - **Mesh Editor & Blender Bridge: native `.pac_xml` material transplant XML validation**: Fixed **Existing Game Materials** (**Import Replacement...** -> **Apply Replacement**) and Blender Bridge **Build DMM Mod...** rejecting real multi-root Crimson Desert `.pac_xml` files (`<SkinnedMeshPropertyCommon/>` followed by `<ModelPropertyList>`) with `Transplanted .pac_xml failed XML validation: junk after document element: line 2, column 0`.
 
 ## [0.12.0-alpha.9] - 2026-12-06

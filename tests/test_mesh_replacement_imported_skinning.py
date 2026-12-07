@@ -493,3 +493,66 @@ def test_a_rig_export_that_keeps_files_checks_the_name_it_writes(tmp_path):
     with pytest.raises(FileExistsError, match="sword_rig.glb"):  # no edit: refused before the rig is read
         export_template_rig_glb(SimpleNamespace(), "weapon/sword.pac", tmp_path, replace=False)
     assert (tmp_path / "sword_edited_rig.glb").read_bytes() == b"mine too"
+
+
+def test_transfer_from_original_uses_combined_compatible_surface_across_parts(tmp_path):
+    original, _ = _minimal_two_part_pac_original()
+    skeleton = Skeleton(bones=[Bone(index=i, name=f"bone{i}", name_hash=0x12340000 + i,
+                                    position=(float(i), 0.0, 0.0)) for i in range(8)])
+    order = (7, 5, 2, 0, 1, 3, 4, 6)
+    original = _with_resolvable_bone_palette(original, tuple(skeleton.bones[i].name_hash for i in order))
+    data = bytearray(original)
+    parsed = parse_mesh(original, "character/model/armor/target.pac")
+    # Place target1 around x = 10..11 (target0 remains at x = 0..1) and give them distinct slot weights.
+    struct.pack_into("<f", data, parsed.submeshes[1].source_descriptor_offset + 11, 10.0)
+    for level in parse_mesh(bytes(data), parsed.path).lod_levels or [parsed.submeshes]:
+        for part_index, part in enumerate(level):
+            for offset in part.source_vertex_offsets:
+                slot = part_index  # target0 -> slot 0, target1 -> slot 1
+                struct.pack_into("<I", data, offset + 20, slot)
+                data[offset + 28] = 255
+                data[offset + 29:offset + 36] = bytes(7)
+                data[offset + 39] = 63
+    raw = bytes(data)
+    mesh = parse_mesh(raw, parsed.path)
+    mesh._cdmw_original_data = raw
+    service = MeshService()
+    sid = service.open_edit_session(mesh).session_id
+    service._session(sid).skeleton = skeleton
+    try:
+        # 1. Single unrigged replacement spanning both target0 (x=0) and target1 (x=10) mapped onto target0.
+        spanning_obj = tmp_path / "spanning.obj"
+        spanning_obj.write_text(
+            "o combined\n"
+            "v 0 0 0\nv 10 0 0\nv 10 1 0\n"
+            "f 1 2 3\n"
+        )
+        before = service.capture_export_snapshot(sid)
+        pending = prepare_import(before, spanning_obj)
+        first_id, second_id = pending.target_part_ids
+        notes = []
+        composed, _state = compose_import(pending, (first_id,), skin_notes=notes)
+        assert composed.submeshes[0].bone_indices == [(0,), (1,), (1,)]
+        assert composed.submeshes[0].bone_weights == [(1.0,), (1.0,), (1.0,)]
+        assert any("target0" in note for note in notes)
+
+        # 2. Multi-part replacement sharing a coincident seam vertex at x=6.0 receives identical
+        #    weights across both parts, and each target part keeps its own name in skin_notes.
+        seam_obj = tmp_path / "seam.obj"
+        seam_obj.write_text(
+            "o part_a\n"
+            "v 0 0 0\nv 6 0 0\nv 0 1 0\n"
+            "f 1 2 3\n"
+            "o part_b\n"
+            "v 10 0 0\nv 6 0 0\nv 10 1 0\n"
+            "f 4 5 6\n"
+        )
+        pending_seam = prepare_import(before, seam_obj)
+        seam_notes = []
+        seam_mesh, _ = compose_import(pending_seam, (first_id, second_id), skin_notes=seam_notes)
+        assert seam_mesh.submeshes[0].bone_indices[1] == seam_mesh.submeshes[1].bone_indices[1] == (1,)
+        assert seam_mesh.submeshes[0].bone_weights[1] == seam_mesh.submeshes[1].bone_weights[1] == (1.0,)
+        assert any("target0" in note for note in seam_notes)
+        assert any("target1" in note for note in seam_notes)
+    finally:
+        service.close_edit_session(sid)

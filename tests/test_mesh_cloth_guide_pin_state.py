@@ -108,3 +108,25 @@ def test_a_refused_guide_build_is_asked_once_per_change(monkeypatch):
     assert len(calls) == 2
     authoring.replacement_comparison = "original"
     assert guides.authored_cloth_source(authoring, session) == (session.original_data, None)
+
+
+def test_create_guides_clears_zero_cloth_rule_but_keeps_partial_rule(monkeypatch):
+    from cdmw.domain.mesh.cloth import PacClothRule
+    from cdmw.services import mesh_rust_replacement
+
+    data = guide_free_pac(lods=3)
+    authoring, _, _, replacement = host([], None)
+    monkeypatch.setattr(mesh_rust_replacement, "replacement_ui_state", lambda _authoring: replacement)
+    monkeypatch.setattr(guides, "mesh_with_part_ids", lambda _snapshot, _state: None)
+    monkeypatch.setattr(guides, "commit_replacement", lambda _service, _snapshot, _mesh, new, **_: new)
+    arguments = {"part_ids": ["a"], "source_lod": 0, "fixed_above": 0.0, "reduce_skinning": False, "use_pins": False}
+
+    zero_state = State((Part(part_id="a", target_index=0, cloth=PacClothRule(0.0)),))
+    authoring.shadow_service._session(1).replacement_state = zero_state
+    cleared = guides.set_guide_rule(authoring, Snapshot(zero_state, data), arguments, entry=None, dependencies=(), stop_event=None)
+    assert cleared.parts[0].cloth is None and cleared.parts[0].cloth_guides is not None
+
+    partial_state = State((Part(part_id="a", target_index=0, cloth=PacClothRule(0.5)),))
+    authoring.shadow_service._session(1).replacement_state = partial_state
+    kept = guides.set_guide_rule(authoring, Snapshot(partial_state, data), arguments, entry=None, dependencies=(), stop_event=None)
+    assert kept.parts[0].cloth == PacClothRule(0.5) and kept.parts[0].cloth_guides is not None

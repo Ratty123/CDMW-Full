@@ -143,8 +143,15 @@ def set_guide_rule(authoring, snapshot, args, *, entry, dependencies, stop_event
                                  "or pin the guides by height.")
             rules[key] = PacClothGuideRule(args.get("source_lod"), args.get("fixed_above"), palette,
                                            args.get("reduce_skinning", False), pins)
-    parts = tuple(replace(p, cloth_guides=rules.get(p.part_id), cloth=None if reset else p.cloth)
-                  if p.part_id in keys else p for p in state.parts)
+    parts = tuple(
+        replace(
+            p,
+            cloth_guides=rules.get(p.part_id),
+            cloth=None if (reset or (p.cloth is not None and p.cloth.amount == 0.0)) else p.cloth,
+        )
+        if p.part_id in keys else p
+        for p in state.parts
+    )
     if parts == state.parts:
         return authoring.shadow_service.session_view(authoring.shadow_session_id)
     state = replace(state, parts=parts, revision=state.revision + 1)
