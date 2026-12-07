@@ -7,6 +7,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Mesh Editor & Blender Bridge: native `.pac_xml` material transplant XML validation**: Fixed **Existing Game Materials** (**Import Replacement...** -> **Apply Replacement**) and Blender Bridge **Build DMM Mod...** rejecting real multi-root Crimson Desert `.pac_xml` files (`<SkinnedMeshPropertyCommon/>` followed by `<ModelPropertyList>`) with `Transplanted .pac_xml failed XML validation: junk after document element: line 2, column 0`.
+
 ## [0.12.0-alpha.9] - 2026-12-06
 
 ### Highlights

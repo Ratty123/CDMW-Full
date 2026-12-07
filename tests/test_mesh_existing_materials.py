@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -662,4 +663,225 @@ def test_search_resident_matching_restore_from_existing_and_mixed_skin_policy(tm
         archive_source=fake_source,
     )
     assert captured_payloads.get("base") == str(fake_dds)
+
+
+def _two_root_pac_xml_doc(
+    variants: list[tuple[str, list[tuple[str, str, str, bool]]]],
+    *,
+    newline: str = "\r\n",
+    bom: bool = False,
+    xml_decl: bool = False,
+) -> str:
+    prop_blocks = []
+    for prop_idx, wrappers in variants:
+        wrapper_blocks = []
+        for idx, (name, shader, dds_path, dyeable) in enumerate(wrappers, start=10):
+            dye_param = (
+                '\t\t\t\t\t\t\t<MaterialParameterBool StringItemID="_dyeingEnable" ItemID="99" _name="_dyeingEnable" _value="true" Index="1"/>\n'
+                '\t\t\t\t\t\t\t<MaterialParameterTexture StringItemID="_colorBlendingMaskTexture" ItemID="100" _name="_colorBlendingMaskTexture" Index="2">\n'
+                '\t\t\t\t\t\t\t\t<ResourceReferencePath_ITexture Name="_value" _path="character/texture/mask_cb.dds"/>\n'
+                '\t\t\t\t\t\t\t</MaterialParameterTexture>\n'
+                if dyeable
+                else ""
+            )
+            wrapper_blocks.append(
+                f'\t\t\t\t<SkinnedMeshMaterialWrapper ItemID="{idx}" _subMeshName="{name}">\n'
+                f'\t\t\t\t\t<Material Name="_resourceMaterial" _materialName="{shader}">\n'
+                f'\t\t\t\t\t\t<Vector Name="_permutations"/>\n'
+                f'\t\t\t\t\t\t<Vector Name="_parameters">\n'
+                f'\t\t\t\t\t\t\t<MaterialParameterTexture StringItemID="_baseColorTexture" ItemID="1" _name="_baseColorTexture" Index="0">\n'
+                f'\t\t\t\t\t\t\t\t<ResourceReferencePath_ITexture Name="_value" _path="{dds_path}"/>\n'
+                f'\t\t\t\t\t\t\t</MaterialParameterTexture>\n'
+                f'{dye_param}'
+                f'\t\t\t\t\t\t</Vector>\n'
+                f'\t\t\t\t\t</Material>\n'
+                f'\t\t\t\t</SkinnedMeshMaterialWrapper>'
+            )
+        joined_wrappers = "\n".join(wrapper_blocks)
+        prop_blocks.append(
+            f'\t<ModelProperty Index="{prop_idx}" Version="Reflection">\n'
+            f'\t\t<SkinnedMeshProperty ReflectObjectXMLDataVersion="9">\n'
+            f'\t\t\t<Vector Name="_subMeshResources" IdBase="99" isOverrided="true">\n'
+            f'{joined_wrappers}\n'
+            f'\t\t\t</Vector>\n'
+            f'\t\t</SkinnedMeshProperty>\n'
+            f'\t</ModelProperty>'
+        )
+    prefix = ""
+    if bom:
+        prefix += "\ufeff"
+    if xml_decl:
+        prefix += '<?xml version="1.0" encoding="utf-8"?>\n'
+    body = (
+        f'{prefix}<SkinnedMeshPropertyCommon ReflectObjectXMLDataVersion="9"/>\n'
+        f'<ModelPropertyList>\n'
+        + "\n".join(prop_blocks)
+        + "\n</ModelPropertyList>\n"
+    )
+    return body.replace("\n", newline)
+
+
+def test_transplant_pac_xml_two_root_shipped_format_and_golden_fixture():
+    from cdmw.core.pac_xml_references import parse_pac_xml_references
+    from cdmw.domain.pac_xml_editor import (
+        decode_pac_xml_payload,
+        encode_pac_xml_text,
+        parse_pac_xml_payload,
+    )
+
+    golden = Path(
+        "tests/fixtures/new_item_golden/character/modelproperty/1_pc/1_phm/weapon/1_onehandweapon/cd_phm_01_sword_0109.pac_xml"
+    )
+    raw_bytes = golden.read_bytes()
+    text, fmt = decode_pac_xml_payload(raw_bytes)
+    assert fmt.bom == b"\xef\xbb\xbf"
+
+    before = {m.wrapper_name: m for m in list_pac_xml_materials(text)}
+    guard_info = before["cd_phm_01_sword_guard_0109"]
+    blade_info = before["cd_phm_01_blade_0109"]
+    acc_info = before["cd_phm_01_sword_acc_0109"]
+
+    out = transplant_pac_xml_materials(
+        text,
+        {"cd_phm_01_sword_handle_0109": (text, "cd_phm_01_sword_guard_0109")},
+    )
+    assert out.startswith('<SkinnedMeshPropertyCommon ReflectObjectXMLDataVersion="9"/>\r\n<ModelPropertyList>')
+    assert "\r\n" in out
+
+    after = {m.wrapper_name: m for m in list_pac_xml_materials(out)}
+    assert after["cd_phm_01_sword_handle_0109"].shader == guard_info.shader
+    assert after["cd_phm_01_sword_handle_0109"].texture_paths == guard_info.texture_paths
+    assert after["cd_phm_01_blade_0109"].texture_paths == blade_info.texture_paths
+    assert after["cd_phm_01_sword_acc_0109"].texture_paths == acc_info.texture_paths
+
+    encoded = encode_pac_xml_text(out, fmt)
+    assert encoded.startswith(b"\xef\xbb\xbf<SkinnedMeshPropertyCommon")
+    parse_pac_xml_payload(encoded)
+    parse_pac_xml_references(encoded)
+
+    # Raw BOM-prefixed and XML-declaration-prefixed two-root strings validate and retain their prefix.
+    bom_target = _two_root_pac_xml_doc(
+        [("0", [("SlotA", "SkinnedMeshStandard", "character/texture/a_orig.dds", False)])],
+        bom=True,
+    )
+    decl_donor = _two_root_pac_xml_doc(
+        [("0", [("DonorWrap", "SkinnedMeshStandard_Ver2", "character/texture/donor_v2.dds", True)])],
+        newline="\n",
+        xml_decl=True,
+    )
+    bom_out = transplant_pac_xml_materials(bom_target, {"SlotA": (decl_donor, "DonorWrap")})
+    assert bom_out.startswith('\ufeff<SkinnedMeshPropertyCommon ReflectObjectXMLDataVersion="9"/>\r\n')
+    assert "character/texture/donor_v2.dds" in bom_out
+
+    decl_out = transplant_pac_xml_materials(decl_donor, {"DonorWrap": (bom_target, "SlotA")})
+    assert decl_out.startswith('<?xml version="1.0" encoding="utf-8"?>\n<SkinnedMeshPropertyCommon')
+    assert "character/texture/a_orig.dds" in decl_out
+
+    # Multi-variant two-root .pac_xml updates the named wrapper across both ModelProperty blocks.
+    multi_target = _two_root_pac_xml_doc([
+        ("0", [("SlotA", "SkinnedMeshStandard", "character/texture/v0_a.dds", False),
+               ("SlotB", "SkinnedMeshStandard", "character/texture/v0_b.dds", False)]),
+        ("1", [("SlotA", "SkinnedMeshStandard", "character/texture/v1_a.dds", False),
+               ("SlotB", "SkinnedMeshStandard", "character/texture/v1_b.dds", False)]),
+    ])
+    multi_out = transplant_pac_xml_materials(multi_target, {"SlotA": (decl_donor, "DonorWrap")})
+    assert multi_out.count("character/texture/donor_v2.dds") == 2
+    assert "character/texture/v0_b.dds" in multi_out
+    assert "character/texture/v1_b.dds" in multi_out
+
+    # allow_append=True escapes XML/regex characters in target wrapper name and preserves relative indentation.
+    special_target = r'Part\1&"Quote"'
+    appended = transplant_pac_xml_materials(
+        bom_target,
+        {special_target: (decl_donor, "DonorWrap")},
+        allow_append=True,
+    )
+    assert '_subMeshName="Part\\1&amp;&quot;Quote&quot;"' in appended
+    assert (
+        '\t\t\t\t<SkinnedMeshMaterialWrapper ItemID="10" _subMeshName="Part\\1&amp;&quot;Quote&quot;">\r\n'
+        '\t\t\t\t\t<Material Name="_resourceMaterial"'
+    ) in appended
+
+    # Negative check: genuinely malformed XML still fails validation.
+    broken_target = bom_target.replace("</ModelPropertyList>", "<BrokenTag></ModelPropertyList>")
+    with pytest.raises(ValueError, match="Transplanted .pac_xml failed XML validation"):
+        transplant_pac_xml_materials(broken_target, {"SlotA": (decl_donor, "DonorWrap")})
+
+    broken_donor = decl_donor.replace("</Vector>\n\t\t\t\t\t</Material>", "</Material>")
+    with pytest.raises(ValueError, match="Transplanted .pac_xml failed XML validation"):
+        transplant_pac_xml_materials(bom_target, {"SlotA": (broken_donor, "DonorWrap")})
+
+
+def test_prepare_existing_and_mixed_materials_preserves_bom_crlf_on_two_root_pac_xml(tmp_path: Path, monkeypatch) -> None:
+    import hashlib
+    from cdmw.domain.pac_xml_editor import parse_pac_xml_payload
+    from cdmw.services.mesh_existing_materials import prepare_existing_and_mixed_materials
+
+    orig_xml_path = "character/modelproperty/1_pc/2_phw/armor/11_hand/cd_phw_01_hand_00_0380.pac_xml"
+    orig_mesh_path = "character/model/1_pc/2_phw/armor/11_hand/cd_phw_01_hand_00_0380.pac"
+    donor_xml_path = "character/modelproperty/1_pc/2_phw/armor/11_hand/cd_phw_00_sho_00_0170.pac_xml"
+
+    target_bytes = _two_root_pac_xml_doc(
+        [("0", [("CD_PHM_00_Hand_00_0376", "SkinnedMeshStandard", "character/texture/orig_hand.dds", False)])],
+        newline="\r\n",
+        bom=True,
+    ).encode("utf-8")
+    donor_text = _two_root_pac_xml_doc(
+        [("0", [("cd_phw_00_sho_00_0170", "SkinnedMeshStandard_Ver2", "character/texture/donor_sho.dds", True)])],
+        newline="\r\n",
+        bom=False,
+    )
+
+    orig_mesh_obj = ParsedMesh(
+        path=orig_mesh_path,
+        format="pac",
+        submeshes=[
+            SubMesh(
+                name="CD_PHM_00_Hand_00_0376",
+                material="CD_PHM_00_Hand_00_0376",
+                texture="",
+                vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+                normals=[(0, 0, 1)] * 3,
+                uvs=[(0, 0), (1, 0), (0, 1)],
+                faces=[(0, 1, 2)],
+            )
+        ],
+    )
+    state = MeshReplacementState(
+        target_path=orig_mesh_path,
+        target_sha256=hashlib.sha256(b"dummy").hexdigest(),
+        parts=(ReplacementPart(part_id="p0", target_index=0),),
+        dependencies=(ReplacementFile(orig_xml_path, target_bytes),),
+    )
+    donor_ref = ExistingGameMaterialRef(
+        source_mesh_path="character/model/1_pc/2_phw/armor/11_hand/cd_phw_00_sho_00_0170.pac",
+        sidecar_path=donor_xml_path,
+        wrapper_name="cd_phw_00_sho_00_0170",
+        shader="SkinnedMeshStandard_Ver2",
+    )
+    pending = SimpleNamespace(
+        snapshot=SimpleNamespace(original_data=b"dummy", mesh_revision=1),
+        state=state,
+        source=SimpleNamespace(mesh=orig_mesh_obj),
+        target_part_ids=("p0",),
+        detected_existing_materials={0: donor_ref},
+    )
+    monkeypatch.setattr("cdmw.modding.mesh_parser.parse_mesh", lambda _d, _p: orig_mesh_obj)
+
+    out_files = prepare_existing_and_mixed_materials(
+        pending,
+        ("p0",),
+        tmp_path,
+        part_choices={"p0": "existing"},
+        existing_materials={"p0": donor_ref},
+        xml_cache={donor_xml_path: donor_text},
+    )
+    sidecar = next(f for f in out_files if f.path.lower() == orig_xml_path.lower())
+    assert sidecar.data.startswith(b"\xef\xbb\xbf<SkinnedMeshPropertyCommon")
+    assert b"\r\n" in sidecar.data
+    parse_pac_xml_payload(sidecar.data)
+    mats = {m.wrapper_name: m for m in list_pac_xml_materials(sidecar.data.decode("utf-8-sig"))}
+    assert mats["CD_PHM_00_Hand_00_0376"].shader == "SkinnedMeshStandard_Ver2"
+    assert mats["CD_PHM_00_Hand_00_0376"].has_dye_wiring is True
+    assert "character/texture/donor_sho.dds" in mats["CD_PHM_00_Hand_00_0376"].texture_paths
 

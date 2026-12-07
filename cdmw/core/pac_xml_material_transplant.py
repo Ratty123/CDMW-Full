@@ -12,6 +12,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Mapping
+from xml.sax.saxutils import escape
 
 from cdmw.core.item_dye_material import has_dye_wiring
 from cdmw.core.material_shader_controls import edit_material_variants
@@ -25,6 +26,18 @@ from cdmw.core.pac_xml_standard_material import (
 
 _SUBMESH_ATTR_RE = re.compile(r'(_subMeshName=")([^"]*)(")')
 _INDEX_ATTR_RE = re.compile(r'\bIndex="(\d+)"')
+_XML_DECLARATION_RE = re.compile(r"^\s*<\?xml\b[^>]*\?>", re.IGNORECASE)
+
+
+def _validate_transplanted_xml(text: str) -> None:
+    normalized = str(text).lstrip("\ufeff")
+    normalized = _XML_DECLARATION_RE.sub("", normalized, count=1)
+    try:
+        root = ET.fromstring(f"<PacXmlTransplantRoot>{normalized}</PacXmlTransplantRoot>")
+    except ET.ParseError as exc:
+        raise ValueError(f"Transplanted .pac_xml failed XML validation: {exc}") from exc
+    if not len(root):
+        raise ValueError("Transplanted .pac_xml failed XML validation: document contains no XML elements.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +105,7 @@ def _reindent_block(block: str, *, from_indent: str, to_indent: str, newline: st
     return newline.join(adjusted)
 
 
-def _find_donor_wrapper(donor_xml_text: str, donor_wrapper_name: str) -> tuple[MaterialWrapper, str]:
+def _find_donor_wrapper(donor_xml_text: str, donor_wrapper_name: str) -> tuple[MaterialWrapper, str, str]:
     wanted_exact = str(donor_wrapper_name or "").strip()
     wanted_key = wrapper_key(wanted_exact)
     wrappers = find_material_wrappers(donor_xml_text)
@@ -108,29 +121,42 @@ def _find_donor_wrapper(donor_xml_text: str, donor_wrapper_name: str) -> tuple[M
             f"Donor material wrapper {donor_wrapper_name!r} was not found in the selected .pac_xml."
         )
     full_wrapper_xml = ""
+    full_wrapper_indent = ""
     fallback_full_xml = ""
+    fallback_indent = ""
     for w_match in _WRAPPER_RE.finditer(donor_xml_text):
         attrs = w_match.group("attrs")
         attr_match = _SUBMESH_ATTR_RE.search(attrs)
         attr_name = attr_match.group(2).strip() if attr_match is not None else ""
         if not attr_name:
             continue
+        line_start = donor_xml_text.rfind("\n", 0, w_match.start()) + 1
+        raw_indent = donor_xml_text[line_start : w_match.start()]
+        wrapper_indent = raw_indent if (raw_indent and not raw_indent.strip()) else ""
         if attr_name == wanted_exact:
             if _MATERIAL_RE.search(w_match.group("body")) is not None:
                 full_wrapper_xml = w_match.group(0)
+                full_wrapper_indent = wrapper_indent
                 break
         elif not fallback_full_xml and wrapper_key(attr_name) == wanted_key:
             if _MATERIAL_RE.search(w_match.group("body")) is not None:
                 fallback_full_xml = w_match.group(0)
+                fallback_indent = wrapper_indent
     if not full_wrapper_xml:
         full_wrapper_xml = fallback_full_xml
-    return matched, full_wrapper_xml
+        full_wrapper_indent = fallback_indent
+    return matched, full_wrapper_xml, full_wrapper_indent
 
 
 def _clone_missing_wrapper(donor_full_xml: str, target_wrapper_name: str, newline: str) -> str:
     if not donor_full_xml:
         raise ValueError(f"Cannot synthesize missing wrapper block for {target_wrapper_name!r}.")
-    replaced, count = _SUBMESH_ATTR_RE.subn(rf"\g<1>{target_wrapper_name}\g<3>", donor_full_xml, count=1)
+    escaped_name = escape(str(target_wrapper_name), {'"': "&quot;"})
+    replaced, count = _SUBMESH_ATTR_RE.subn(
+        lambda match: f"{match.group(1)}{escaped_name}{match.group(3)}",
+        donor_full_xml,
+        count=1,
+    )
     if count != 1:
         raise ValueError(f"Donor wrapper attributes could not be retargeted to {target_wrapper_name!r}.")
     return newline.join(replaced.splitlines())
@@ -154,12 +180,12 @@ def transplant_pac_xml_materials(
     if not transplants:
         return target_xml_text
 
-    donor_by_key: dict[str, tuple[str, MaterialWrapper, str, str]] = {}
+    donor_by_key: dict[str, tuple[str, MaterialWrapper, str, str, str]] = {}
     for target_name, pair in transplants.items():
         if not isinstance(pair, (tuple, list)) or len(pair) != 2:
             raise ValueError(f"Invalid material transplant specification for {target_name!r}.")
         donor_xml, donor_wrapper_name = str(pair[0] or ""), str(pair[1] or "")
-        donor_wrapper, donor_full_xml = _find_donor_wrapper(donor_xml, donor_wrapper_name)
+        donor_wrapper, donor_full_xml, donor_wrapper_indent = _find_donor_wrapper(donor_xml, donor_wrapper_name)
         key = wrapper_key(target_name)
         if not key:
             raise ValueError("Target wrapper name cannot be empty.")
@@ -168,6 +194,7 @@ def transplant_pac_xml_materials(
             donor_wrapper,
             donor_xml[donor_wrapper.start : donor_wrapper.end],
             donor_full_xml,
+            donor_wrapper_indent,
         )
 
     newline = _newline_of(target_xml_text)
@@ -181,7 +208,7 @@ def transplant_pac_xml_materials(
             spec = donor_by_key.get(key)
             if spec is None:
                 continue
-            _orig_target, donor_wrapper, donor_block, _full_xml = spec
+            _orig_target, donor_wrapper, donor_block, _full_xml, _donor_indent = spec
             reindented = _reindent_block(
                 donor_block,
                 from_indent=donor_wrapper.indent,
@@ -216,15 +243,19 @@ def transplant_pac_xml_materials(
             indent_prefix = ""
         additions: list[str] = []
         for key in missing_keys:
-            orig_target, _donor_wrapper, _donor_block, full_xml = donor_by_key[key]
+            orig_target, _donor_wrapper, _donor_block, full_xml, donor_wrapper_indent = donor_by_key[key]
             cloned = _clone_missing_wrapper(full_xml, orig_target, newline)
-            additions.append(_reindent_block(cloned, from_indent="", to_indent=indent_prefix, newline=newline))
+            additions.append(
+                _reindent_block(
+                    cloned,
+                    from_indent=donor_wrapper_indent,
+                    to_indent=indent_prefix,
+                    newline=newline,
+                )
+            )
         result_text = result_text[:insert_pos] + newline + newline.join(additions) + result_text[insert_pos:]
 
-    try:
-        ET.fromstring(result_text)
-    except ET.ParseError as exc:
-        raise ValueError(f"Transplanted .pac_xml failed XML validation: {exc}") from exc
+    _validate_transplanted_xml(result_text)
 
     return result_text
 
