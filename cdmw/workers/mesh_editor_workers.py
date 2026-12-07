@@ -920,7 +920,15 @@ class MeshDirectOutputWorker(QObject):
                 requests, cross_report = retarget_outfit_for_build(
                     snapshot, self.service.cached_morph_state(self.session_id), cross, requests,
                     stop_event=self.stop_event)
-            layers = self._layer_visibility(requests, additions) if self.keep_layers else None
+            layers = None
+            if self.keep_layers:
+                refit_body_ids = frozenset()
+                if self.include_refit_body and getattr(snapshot, "archive_refit_context", None) is not None:
+                    from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+
+                    refit_body_ids = frozenset(asset.entry.identity for asset in archive_refit_body_assets(
+                        snapshot.archive_refit_context, self.service.cached_morph_state(self.session_id)))
+                layers = self._layer_visibility(requests, additions, written, body_identities=refit_body_ids)
             hiding = self._body_hiding_patches(requests, additions, written) if self.body_hiding is not None else None
             if self.stop_event.is_set():
                 raise RunCancelled("Mesh output cancelled")
@@ -1142,16 +1150,52 @@ class MeshDirectOutputWorker(QObject):
         self.progress_changed.emit(self.request_id, 100, "Mesh-only output is ready.")
         return result
 
-    def _layer_visibility(self, requests: list, additions: list):
-        """Append the experimental prefab and shrink-rule patches for the edited PAC."""
+    def _layer_visibility(
+        self,
+        requests: list,
+        additions: list,
+        written: list | None = None,
+        *,
+        body_identities: frozenset = frozenset(),
+    ):
+        """Append the experimental prefab and shrink-rule patches for the edited outfit PAC(s)."""
         from cdmw.core.archive_extraction import read_archive_entry_data
         from cdmw.services.local_mesh_source import is_local_mesh_entry
+        from cdmw.services.mesh_archive_results import BODY_RESULT_NOTE
         from cdmw.services.mesh_layer_visibility import mounted_entries, prepare_layer_visibility, wanted_for_layers
+        from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
 
-        if is_local_mesh_entry(self.entry):
+        normalize = lambda path: str(path).replace("\\", "/").casefold()
+        if written is None:
+            root_entry = self.entry
+            pacs: tuple[str, ...] = (self.entry.path,)
+        else:
+            archive_pac_entries = [
+                entry for entry, _component in written
+                if str(entry.path).casefold().endswith(".pac")
+                and not is_reference_body_entry(entry)
+                and not is_local_mesh_entry(entry)
+            ]
+            garment_entries = [
+                entry for entry in archive_pac_entries
+                if getattr(entry, "identity", None) not in body_identities
+            ] or archive_pac_entries
+            request_paths = {normalize(request.entry.path) for request in requests}
+            seen_pacs = {normalize(entry.path) for entry in garment_entries}
+            for inherited in (self.inherited_archive_outputs or ()):
+                norm = normalize(inherited.path)
+                if (norm in request_paths and norm not in seen_pacs and norm.endswith(".pac")
+                        and getattr(inherited, "prepared_note", "") != BODY_RESULT_NOTE
+                        and not is_reference_body_entry(inherited) and not is_local_mesh_entry(inherited)
+                        and getattr(inherited, "identity", None) not in body_identities):
+                    garment_entries.append(inherited)
+                    seen_pacs.add(norm)
+            root_entry = garment_entries[0] if garment_entries else self.entry
+            pacs = tuple(dict.fromkeys(entry.path for entry in garment_entries)) or (self.entry.path,)
+        if is_local_mesh_entry(root_entry):
             raise ValueError("Layers underneath require a game archive mesh, not a standalone local file.")
         self.progress_changed.emit(self.request_id, 60, "Reading the game's prefabs and shrink rules...")
-        entries = mounted_entries(archive_entry_game_root(self.entry), wanted_for_layers, stop_event=self.stop_event)
+        entries = mounted_entries(archive_entry_game_root(root_entry), wanted_for_layers, stop_event=self.stop_event)
         status = ["Reading the game's prefabs and shrink rules..."]
 
         def log(message):
@@ -1159,7 +1203,7 @@ class MeshDirectOutputWorker(QObject):
             self.progress_changed.emit(self.request_id, 70, message)
 
         layers = prepare_layer_visibility(
-            self.entry.path, self.keep_layers, entries,
+            pacs[0] if len(pacs) == 1 else pacs, self.keep_layers, entries,
             lambda item: read_archive_entry_data(item, self.stop_event)[0],
             stop_event=self.stop_event,
             on_log=log,
@@ -1168,7 +1212,6 @@ class MeshDirectOutputWorker(QObject):
         )
         # Writing the mod reports nothing of its own; say so instead of leaving the scan's message up.
         self.progress_changed.emit(self.request_id, 80, "Writing the mod folder...")
-        normalize = lambda path: str(path).replace("\\", "/").casefold()
         taken = {normalize(request.entry.path) for request in requests} | {normalize(item.path) for item in additions}
         for entry, data in layers.patches:
             if normalize(entry.path) in taken:

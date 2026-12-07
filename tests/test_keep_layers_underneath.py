@@ -350,3 +350,96 @@ def test_a_failed_build_mod_says_why_in_a_dialog(monkeypatch):
     tab.standalone_output_kind = "archive_result"
     direct.MeshEditorDirectOutputMixin._handle_mesh_direct_output_error(tab, 3, "x")
     assert len(shown) == 1
+
+
+def test_mesh_output_retags_all_pacs_sharing_one_prefab_and_is_order_independent():
+    ub = PAC
+    ub_sub = "character/model/1_pc/1_phm/armor/9_upperbody/cd_phm_00_ub_0001_sub01.pac"
+    lb = "character/model/1_pc/1_phm/armor/10_lowerbody/cd_phm_00_lb_0001.pac"
+    root = "character/bin__/prefab/1_pc/test/"
+    files = {
+        SHRINK_PATH: SHRINK,
+        root + "outfit.prefab": prefab(((ub, "Hand"), (ub_sub, "Hand"), (lb, "Shoulder"), (OTHER_PAC, "Helm"))),
+    }
+    entries, read = mesh_entries(files)
+    out = prepare_layer_visibility((ub, ub_sub, lb), ("Nude",), entries, read)
+    patched = {entry.path: data for entry, data in out.patches}
+    assert set(patched) == {SHRINK_PATH, root + "outfit.prefab"}
+    tags = [dict(o.values)["_shrinkTag"].text for o in decode_prefab_binary(patched[root + "outfit.prefab"]).objects]
+    by_source = {p["source_tag"]: p["tag"] for p in out.record["profiles"]}
+    assert set(by_source) == {"Hand", "Shoulder"}
+    assert tags == [by_source["Hand"], by_source["Hand"], by_source["Shoulder"], "Helm"]
+    assert receivers(patched[SHRINK_PATH], by_source["Hand"]) == {"Underwear"}
+    assert receivers(patched[SHRINK_PATH], by_source["Shoulder"]) == {"Helm"}
+    assert receivers(patched[SHRINK_PATH], "Hand") == {"Nude", "Underwear"}
+    assert receivers(patched[SHRINK_PATH], "Shoulder") == {"Helm", "Nude"}
+    assert out.record["mesh"] == ub and out.record["meshes"] == [ub, ub_sub, lb]
+    reordered = prepare_layer_visibility((lb, ub_sub, ub), ("Nude",), entries, read)
+    assert reordered.record["profiles"] == out.record["profiles"]
+
+
+def test_mesh_output_retags_separate_prefabs_and_reports_unbound_before_unlisted():
+    ub = PAC
+    lb = "character/model/1_pc/1_phm/armor/10_lowerbody/cd_phm_00_lb_0001.pac"
+    unbound = "character/model/1_pc/1_phm/armor/10_lowerbody/cd_phm_00_unbound.pac"
+    root = "character/bin__/prefab/1_pc/test/"
+    files = {
+        SHRINK_PATH: SHRINK,
+        root + "ub.prefab": prefab(((ub, "Hand"),)),
+        root + "lb.prefab": prefab(((lb, "Shoulder"),)),
+    }
+    entries, read = mesh_entries(files)
+    out = prepare_layer_visibility((ub, lb, unbound), ("Nude", "Lowerbody"), entries, read)
+    patched = {entry.path: data for entry, data in out.patches}
+    assert set(patched) == {SHRINK_PATH, root + "ub.prefab", root + "lb.prefab"}
+    assert any("No prefab binds cd_phm_00_unbound.pac" in note for note in out.notes)
+    assert "none of this equipment's shrink rules cut Lowerbody;" in out.notes[-1]
+
+
+def test_build_mod_worker_applies_keep_layers_to_all_written_outfit_pacs(monkeypatch):
+    import cdmw.services.mesh_layer_visibility as layers
+    from cdmw.services.mesh_refit_body_sources import REFERENCE_NOTE_PREFIX
+    from cdmw.workers.mesh_editor_workers import MeshDirectOutputWorker
+
+    ub = PAC
+    lb = "character/model/1_pc/1_phm/armor/10_lowerbody/cd_phm_00_lb_0001.pac"
+    body_pac = OTHER_PAC
+    root = "character/bin__/prefab/1_pc/test/"
+    files = {
+        SHRINK_PATH: SHRINK,
+        root + "outfit.prefab": prefab(((ub, "Hand"), (lb, "Shoulder"))),
+        root + "body.prefab": prefab(((body_pac, "Helm"),)),
+    }
+    entries, read = mesh_entries(files)
+    monkeypatch.setattr(layers, "mounted_entries", lambda *_a, **_k: entries)
+    monkeypatch.setattr("cdmw.workers.mesh_editor_workers.archive_entry_game_root", lambda _entry: "game")
+    monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda entry, _stop=None: (read(entry), False, ""))
+
+    ub_entry = SimpleNamespace(path=ub, identity=("p", 1), prepared_note="")
+    lb_entry = SimpleNamespace(path=lb, identity=("p", 2), prepared_note="")
+    body_entry = SimpleNamespace(path=body_pac, identity=("p", 3), prepared_note="")
+    ref_body_entry = SimpleNamespace(path=body_pac, identity=("p", 4), prepared_note=REFERENCE_NOTE_PREFIX + "dmm")
+
+    # Worn set editing both ub and lb: both components in the shared prefab are retagged.
+    worn_worker = MeshDirectOutputWorker(1, None, "s", ub_entry, kind="loose_mod", keep_layers=("Nude",))
+    requests = []
+    out = worn_worker._layer_visibility(requests, [], [(ub_entry, None), (lb_entry, None)])
+    assert {p["source_tag"] for p in out.record["profiles"]} == {"Hand", "Shoulder"}
+    assert {r.entry.path for r in requests} == {SHRINK_PATH, root + "outfit.prefab"}
+
+    # Worn set where only the secondary lb piece was edited: ub keeps its vanilla tag.
+    lb_only_requests = []
+    lb_only = worn_worker._layer_visibility(lb_only_requests, [], [(lb_entry, None)])
+    assert [p["source_tag"] for p in lb_only.record["profiles"]] == ["Shoulder"]
+    tags = [dict(o.values)["_shrinkTag"].text for o in decode_prefab_binary(lb_only_requests[0].payload_data).objects]
+    assert tags[0] == "Hand" and tags[1] != "Shoulder"
+
+    # Morph & Refit started from a body: skips both reference and included refit bodies when garments are written.
+    body_worker = MeshDirectOutputWorker(1, None, "s", body_entry, kind="loose_mod", keep_layers=("Nude",))
+    refit_requests = []
+    refit_out = body_worker._layer_visibility(
+        refit_requests, [], [(body_entry, None), (ref_body_entry, None), (lb_entry, None)],
+        body_identities=frozenset({body_entry.identity}),
+    )
+    assert refit_out.record["mesh"] == lb
+    assert {r.entry.path for r in refit_requests} == {SHRINK_PATH, root + "outfit.prefab"}

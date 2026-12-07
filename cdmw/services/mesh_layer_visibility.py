@@ -10,10 +10,10 @@ suffixes shared with other items and stay unchanged. Archives are only read.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path, PurePosixPath
-from typing import Callable, Mapping
 
 from cdmw.core.equipment_visibility import SHRINK_PATH, clone_shrink_rules, shrink_rule_names
 from cdmw.domain.cancellation import raise_if_cancelled
@@ -84,8 +84,18 @@ def _allocator(pac_path, known):
     return allocate
 
 
+def _normalize_pac_paths(pac_paths: str | Sequence[str]) -> tuple[dict[str, str], tuple[str, ...]]:
+    raw = (pac_paths,) if isinstance(pac_paths, str) else tuple(str(path) for path in pac_paths)
+    by_key: dict[str, str] = {}
+    for path in raw:
+        key = _key(path)
+        if key and key not in by_key:
+            by_key[key] = str(path)
+    return by_key, tuple(by_key.values())
+
+
 def prepare_layer_visibility(
-    pac_path: str,
+    pac_path: str | Sequence[str],
     keep_layers,
     entries: Mapping[str, object],
     read: Callable[[object], bytes],
@@ -94,7 +104,7 @@ def prepare_layer_visibility(
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int], None] | None = None,
 ) -> LayerVisibilityOutput:
-    """Plan the prefab and descriptor patches for ``pac_path``.
+    """Plan the prefab and descriptor patches for ``pac_path`` (one path or a sequence).
 
     ``entries`` maps normalized archive paths to entries of the mounted game, and
     ``read`` returns an entry's bytes. ``on_progress(done, total)`` follows the prefab
@@ -107,15 +117,21 @@ def prepare_layer_visibility(
     shrink_entry = entries.get(_key(SHRINK_PATH))
     if shrink_entry is None:
         raise ValueError(f"The mounted game has no {SHRINK_PATH}.")
+    targets_by_key, ordered_paths = _normalize_pac_paths(pac_path)
+    if not targets_by_key:
+        return _unchanged(ordered_paths, choice, [], "No mesh was given, so it has no shrink rule to change.")
     shrink = read(shrink_entry)
     known = shrink_rule_names(shrink)
-    target = _key(pac_path)
+    label = ", ".join(dict.fromkeys(PurePosixPath(path).name for path in ordered_paths))
     prefabs = sorted(path for path in entries if path.startswith(PREFAB_ROOT) and path.endswith(".prefab"))
     if on_log:
-        on_log(f"Finding the prefabs that use {PurePosixPath(target).name} ({len(prefabs)} prefabs)...")
-    allocate = _allocator(pac_path, known)
+        on_log(f"Finding the prefabs that use {label} ({len(prefabs)} prefabs)...")
+    seed = ordered_paths[0] if len(ordered_paths) == 1 else "|".join(sorted(targets_by_key))
+    allocate = _allocator(seed, known)
     rule_receivers = rule_receivers_reader(shrink)
-    profiles, patches, prefab_records, warnings, cut = [], [], [], [], set()
+    basenames = tuple(dict.fromkeys(PurePosixPath(path).name.encode("utf-8").lower() for path in ordered_paths))
+    target_keys = tuple(targets_by_key)
+    profiles, patches, prefab_records, warnings, cut, matched_targets = [], [], [], [], set(), set()
     for index, path in enumerate(prefabs):
         if index % 256 == 0:
             raise_if_cancelled(stop_event, "Layer visibility lookup cancelled.")
@@ -125,48 +141,57 @@ def prepare_layer_visibility(
         if int(getattr(entry, "orig_size", 0) or 0) > _MAX_PREFAB_BYTES:
             continue
         data = read(entry)
-        # Cheap byte test first: most prefabs never mention this mesh.
-        if PurePosixPath(target).name.encode() not in data.lower():
+        # Cheap byte test first: most prefabs never mention these meshes.
+        lowered = data.lower()
+        if not any(name in lowered for name in basenames):
             continue
-        # A prefab that may bind this mesh but cannot be read exactly would keep
+        # A prefab that may bind one of these meshes but cannot be read exactly would keep
         # cutting in that item; refuse instead of shipping a partial change.
         try:
-            bound = component_shrink_tags(data, (target,))
+            bound = component_shrink_tags(data, target_keys)
         except ValueError as exc:
             raise ValueError(f"{entry.path} mentions this mesh but cannot be read exactly: {exc}") from exc
         if not bound:
             continue
-        retag = retag_prefab_components(entry.path, data, {target: choice}, known, allocate, profiles, rule_receivers)
+        matched_targets.update(bound)
+        selected = {target: choice for target in bound}
+        retag = retag_prefab_components(entry.path, data, selected, known, allocate, profiles, rule_receivers)
         cut |= retag.cut
         warnings.extend(retag.warnings)
         if retag.data != data:
             patches.append((entry, retag.data))
         prefab_records.append({"prefab": entry.path, "components": retag.details})
     if not prefab_records:
-        return _unchanged(pac_path, choice, prefab_records,
-                          f"No prefab uses {PurePosixPath(target).name}, so it has no shrink rule to change.")
+        return _unchanged(ordered_paths, choice, prefab_records,
+                          f"No prefab uses {label}, so it has no shrink rule to change.")
     unlisted = sorted(name for name in choice.keep_receivers if name.casefold() not in cut)
     if not profiles:
-        # Nothing the author ticked is cut by this mesh. That is an answer, not a
-        # failure: build the mod unchanged and say which layers the mesh does cut.
+        # Nothing the author ticked is cut by these meshes. That is an answer, not a
+        # failure: build the mod unchanged and say which layers the meshes do cut.
         if cut:
             reason = (f"The shrink rules this mesh uses do not cut {', '.join(unlisted)}; "
                       f"they cut {', '.join(_cut_names(prefab_records, rule_receivers))}.")
         else:
             reason = "The prefabs that use this mesh have no shrink tag CDMW can change."
-        return _unchanged(pac_path, choice, prefab_records, reason, warnings)
+        return _unchanged(ordered_paths, choice, prefab_records, reason, warnings)
     changed = clone_shrink_rules(shrink, tuple(profiles))
     patches.append((shrink_entry, changed))
+    missing = [PurePosixPath(targets_by_key[key]).name for key in targets_by_key if key not in matched_targets]
+    missing_notes = ([f"No prefab binds {', '.join(missing)}; its layers underneath are unchanged."]
+                     if missing else [])
     # Generic notes first: the status bar keeps the last message, which should be
-    # the one about this mesh.
+    # the one about this mesh (or an unlisted-layer warning).
     notes = [
         "Layers underneath is experimental and needs in-game testing. The preview does not simulate shrink rules.",
         "Whole-part hide rules are unchanged; other equipment can still hide or cut these layers.",
         "This mod ships its own partshrinkdesc.xml. Another mod that ships that file replaces these rules, or loses its own.",
+        *missing_notes,
         *warnings, *unlisted_layer_warnings(choice.keep_receivers, cut),
     ]
-    record = {"experimental": True, "mesh": pac_path, "keep_layers": sorted(choice.keep_receivers),
+    record = {"experimental": True, "mesh": ordered_paths[0], "keep_layers": sorted(choice.keep_receivers),
               "prefabs": prefab_records, "profiles": [profile_record(p) for p in profiles]}
+    if len(ordered_paths) > 1:
+        record["meshes"] = list(ordered_paths)
     return LayerVisibilityOutput(tuple(patches), tuple(dict.fromkeys(notes)), record)
 
 
@@ -178,12 +203,16 @@ def _cut_names(prefab_records, rule_receivers) -> list[str]:
     return [name for name in dict.fromkeys(names) if name.casefold() in clothing] or ["no clothing layer"]
 
 
-def _unchanged(pac_path, choice, prefab_records, reason, warnings=()) -> LayerVisibilityOutput:
-    """Keep layers underneath changes nothing for this mesh; the mod is built without it."""
+def _unchanged(pac_paths, choice, prefab_records, reason, warnings=()) -> LayerVisibilityOutput:
+    """Keep layers underneath changes nothing for these meshes; the mod is built without it."""
+    _, ordered_paths = _normalize_pac_paths(pac_paths)
     notes = [*warnings, f"Keep layers underneath changed nothing: {reason} "
              "The mod was built without its own shrink rules."]
-    record = {"experimental": True, "mesh": pac_path, "keep_layers": sorted(choice.keep_receivers),
+    record = {"experimental": True, "mesh": ordered_paths[0] if ordered_paths else "",
+              "keep_layers": sorted(choice.keep_receivers),
               "prefabs": prefab_records, "profiles": [], "unchanged": reason}
+    if len(ordered_paths) > 1:
+        record["meshes"] = list(ordered_paths)
     return LayerVisibilityOutput((), tuple(dict.fromkeys(notes)), record)
 
 
