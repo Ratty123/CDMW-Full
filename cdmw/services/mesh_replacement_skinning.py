@@ -22,6 +22,16 @@ REST_JOINT_TOLERANCE = 1e-3
 #: game update, say) cannot move a single vertex, so it must not block the import.
 UNUSED_REST_JOINT_TOLERANCE = 1e-2
 
+_BLENDER_UNWEIGHTED_JOINT = "neutral_bone"
+
+
+def _joint_vertex_count(part, joint_index: int) -> int:
+    return sum(
+        1
+        for joints_row, weights_row in zip(part.bone_indices, part.bone_weights)
+        if any(joint == joint_index and weight > 0.0 for joint, weight in zip(joints_row, weights_row))
+    )
+
 
 def _bind_matrix(values):
     if len(values) != 16:
@@ -245,10 +255,22 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
             raise ValueError(f"Imported skin requires complete joint weights in {part.name}.")
         nodes, joints = skin["nodes"], skin["joints"]
         used = {joint for row in part.bone_indices for joint in row}
-        remap, used_names, kept = {}, set(), set()
         for joint in sorted(used):
             if not 0 <= joint < len(joints):
                 raise ValueError(f"Imported skin references an invalid joint in {part.name}.")
+        for joint in sorted(used):
+            name = str(nodes[joints[joint]].get("name", ""))
+            if name == _BLENDER_UNWEIGHTED_JOINT and name not in slots_by_name:
+                unweighted = _joint_vertex_count(part, joint)
+                part_label = part.name or f"Part {index}"
+                raise ValueError(
+                    f"Blender created neutral_bone because {part_label} has vertices with zero bone weight ({unweighted:,} unweighted). "
+                    "Weight every vertex to game bones in Blender "
+                    "(Edit Mode > Select > Select All by Trait > Ungrouped Vertices, or Weight Paint > Overlays > Zero Weights) "
+                    "and export again."
+                )
+        remap, used_names, kept = {}, set(), set()
+        for joint in sorted(used):
             name = str(nodes[joints[joint]].get("name", ""))
             if name and name not in used_names and fold and name not in slots_by_name:
                 target = fold_target(skin, joints[joint], bones, palette_names)

@@ -511,9 +511,17 @@ def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices
         reports.append(report)
     if missing_parts:
         names = sorted({name for missing in missing_parts.values() for name in missing})
-        error = ValueError(f"Missing equipment palette bones: {', '.join(names)}. "
-                           "Keep imported weights cannot substitute bones. Palette extension requires separate validation. "
-                           + "; ".join(f"{part}: {', '.join(missing)}" for part, missing in missing_parts.items()))
+        if "neutral_bone" in names:
+            error = ValueError(
+                f"Missing equipment palette bones: {', '.join(names)}. "
+                "Blender created neutral_bone because some vertices have zero bone weight; weight every vertex to game bones in Blender "
+                "(Edit Mode > Select > Select All by Trait > Ungrouped Vertices) and export again. "
+                + "; ".join(f"{part}: {', '.join(missing)}" for part, missing in missing_parts.items())
+            )
+        else:
+            error = ValueError(f"Missing equipment palette bones: {', '.join(names)}. "
+                               "Keep imported weights cannot substitute bones. Palette extension requires separate validation. "
+                               + "; ".join(f"{part}: {', '.join(missing)}" for part, missing in missing_parts.items()))
         # New Item adds what the user can do about bones the skeleton lacks.
         error.missing_bones = tuple(names)
         raise error

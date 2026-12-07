@@ -9,9 +9,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
-- **Mesh Editor: Import Replacement cloth handling and multi-part weight transfer**:
+- **Mesh Editor: Import Replacement cloth handling, auto-mapping, and `neutral_bone` diagnostics**:
   - **Import Replacement...** now disables inherited donor cloth bindings by default on replaced cloth PAC parts (while keeping untouched parts, existing cloth rules, and custom guide parts unchanged, recording the change in last-import weight notes, and clearing disabled cloth rules when creating new cloth guides) so replacement geometry is not pulled toward the original model's cloth guides.
   - **Mesh Editor: Transfer from Original across multi-part PACs**: **Transfer from Original** in **Import Replacement...** now samples weights across all compatible skinned parts of the original PAC rather than only the single mapped target part, preserving consistent weights on merged meshes and across part seams.
+  - **Mesh Editor: auto-mapping with `(null)` or shared material names**: Fixed **Import Replacement...** scrambling exact part-name matches on multi-part PACs whose submeshes use placeholder `(null)` or shared material names, and prioritized exact raw part names when numeric suffixes differ (such as `Wing_0001` vs `Wing_0001_01`).
+  - **Mesh Editor & Create New Item: `neutral_bone` zero-weight guidance**: Improved weight-check diagnostics in **Import Replacement...** and **Create New Item** to explain that Blender's `neutral_bone` joint comes from unweighted vertices, naming the affected part and vertex count instead of reporting an armature mismatch.
 - **Mesh Editor & Blender Bridge: native `.pac_xml` material transplant XML validation**: Fixed **Existing Game Materials** (**Import Replacement...** -> **Apply Replacement**) and Blender Bridge **Build DMM Mod...** rejecting real multi-root Crimson Desert `.pac_xml` files (`<SkinnedMeshPropertyCommon/>` followed by `<ModelPropertyList>`) with `Transplanted .pac_xml failed XML validation: junk after document element: line 2, column 0`.
 
 ## [0.12.0-alpha.9] - 2026-12-06

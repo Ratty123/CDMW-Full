@@ -279,6 +279,7 @@
   "Blend jiggle-bone weights",
   "Blend the selected vertices' weights with their neighbours.",
   "Blender Bridge",
+  "Blender created neutral_bone because {value_0} has vertices with zero bone weight ({value_1} unweighted). Weight every vertex to game bones in Blender (Edit Mode > Select > Select All by Trait > Ungrouped Vertices, or Weight Paint > Overlays > Zero Weights) and export again.",
   "Blender {value_0}",
   "Blends this surface with what is behind it. Colour mixing and Colour reduction control colour coverage; Surface detail and shine controls highlights and normal-map detail separately. Approximate viewport preview; the game's projection-dependent surface weighting is not reproduced. Test lighting, depth and shadows in game.",
   "Blocked by Morph & Refit",

@@ -159,3 +159,14 @@ def test_new_item_preflight_folds_on_request_and_still_refuses_keep(tmp_path):
     mapped, reports = preflight_imported_skin(mesh, target, skeleton, TARGET, choices=(SkinningChoice(0, "fold"),))
     assert mapped.submeshes[0].bone_indices[0] == (3,)
     assert "bone8 to bone3" in reports[0].summary()
+
+
+def test_new_item_preflight_explains_neutral_bone_zero_weights(tmp_path):
+    skeleton = rig()
+    target = guide_free_pac(parts=2)
+    mesh = import_scene_mesh_with_report(
+        source_glb(tmp_path, names=("bone3", "neutral_bone")),
+        preserve_skinning=True).mesh
+    with pytest.raises(ValueError, match="Blender created neutral_bone because some vertices have zero bone weight") as exc_info:
+        preflight_imported_skin(mesh, target, skeleton, TARGET)
+    assert exc_info.value.missing_bones == ("neutral_bone",)

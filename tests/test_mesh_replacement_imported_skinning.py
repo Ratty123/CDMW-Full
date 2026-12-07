@@ -556,3 +556,33 @@ def test_transfer_from_original_uses_combined_compatible_surface_across_parts(tm
         assert any("target1" in note for note in seam_notes)
     finally:
         service.close_edit_session(sid)
+
+
+@pytest.mark.parametrize("children", [None, {"bone5": ("neutral_bone",)}])
+def test_neutral_bone_reports_unweighted_vertices_and_allows_transfer(editor, tmp_path, children):
+    service, sid, _ = editor
+    before = service.capture_export_snapshot(sid)
+    glb = source_glb(tmp_path, names=("bone5", "neutral_bone", "bone2"), children=children)
+    pending = prepare_import(before, glb)
+    skin = pending.skin
+    assert skin.rigged and skin.default_policy == ""
+    assert not skin.option("preserve").available
+    assert "neutral_bone" in skin.option("preserve").reason
+    assert "armour has vertices with zero bone weight (2 unweighted)" in skin.option("preserve").reason
+    assert not skin.option("reduce").available
+    assert not skin.option("fold").available
+    assert "zero bone weight" in skin.option("fold").reason
+    assert not skin.option("extend").available
+    assert "zero bone weight" in skin.option("extend").reason
+    assert "neutral_bone" in skin.summary and "zero bone weight" in skin.summary
+    assert skin.option("transfer").available
+    with pytest.raises(ValueError, match="armour has vertices with zero bone weight \\(2 unweighted\\)"):
+        compose_import(pending, (pending.target_part_ids[0],), skin_policy="preserve")
+
+    notes = []
+    mesh, state = compose_import(pending, (pending.target_part_ids[0],), skin_policy="transfer", skin_notes=notes)
+    assert mesh.submeshes[0].bone_indices == [(0,)] * 3
+    assert mesh.submeshes[0].bone_weights == [(1.0,)] * 3
+    assert any("transferred 3 vertices" in note for note in notes)
+    commit_replacement(service, before, mesh, state, label="Import with transferred weights")
+    assert _written_row(service.capture_export_snapshot(sid), 0, 0) == pytest.approx({0: 1.0}, abs=1 / 255)

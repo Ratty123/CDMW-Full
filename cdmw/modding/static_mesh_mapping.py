@@ -77,6 +77,21 @@ _SPECIAL_RUNTIME_SLOT_TOKENS = {
     "tassel",
 }
 
+_PLACEHOLDER_MATERIALS = frozenset({"", "null", "(null)", "none", "(none)"})
+
+
+def _effective_material(value: str | None) -> str:
+    text = str(value or "").strip()
+    return "" if text.lower() in _PLACEHOLDER_MATERIALS else text
+
+
+def _duplicate_target_group_key(target: SubMesh) -> str:
+    mat_key = re.sub(r"[^a-z0-9]+", "", _effective_material(target.material).lower())
+    name_key = re.sub(r"[^a-z0-9]+", "", str(target.name or "").strip().lower())
+    if mat_key and name_key:
+        return f"{mat_key}::{name_key}"
+    return mat_key or name_key
+
 def suggest_static_submesh_mappings(
     original_mesh: ParsedMesh,
     replacement_mesh: ParsedMesh,
@@ -98,7 +113,7 @@ def suggest_static_submesh_mappings(
         return [
             StaticSubmeshMapping(
                 target_submesh_index=0,
-                target_submesh_name=original_mesh.submeshes[0].material or original_mesh.submeshes[0].name,
+                target_submesh_name=_effective_material(original_mesh.submeshes[0].material) or original_mesh.submeshes[0].name,
                 source_submesh_indices=render_source_indices,
                 target_material_slot_index=0,
                 merge_sources=True,
@@ -182,7 +197,7 @@ def suggest_static_submesh_mappings(
         mappings.append(
             StaticSubmeshMapping(
                 target_submesh_index=target_index,
-                target_submesh_name=target.material or target.name,
+                target_submesh_name=_effective_material(target.material) or target.name,
                 source_submesh_indices=source_indices,
                 target_material_slot_index=target_index,
                 merge_sources=True,
@@ -232,13 +247,15 @@ def _rebalance_duplicate_material_assignments(
 ) -> None:
     targets_by_material: dict[str, list[int]] = {}
     for target_index, target in enumerate(original_mesh.submeshes):
-        key = re.sub(r"[^a-z0-9]+", "", str(target.material or target.name or "").lower())
+        key = _duplicate_target_group_key(target)
         if not key:
             continue
         targets_by_material.setdefault(key, []).append(target_index)
 
     for target_indices in targets_by_material.values():
         if len(target_indices) < 2:
+            continue
+        if all(len(assignments.get(target_index, ())) <= 1 for target_index in target_indices):
             continue
         source_indices: list[int] = []
         seen_sources: set[int] = set()
@@ -302,8 +319,8 @@ def _append_special_runtime_slot_mapping_findings(
             source = replacement_mesh.submeshes[source_index]
             if _source_matches_special_runtime_slot(source):
                 continue
-            source_label = source.material or source.name or f"source {source_index}"
-            target_label = target.material or target.name or f"target {target_index}"
+            source_label = _effective_material(source.material) or source.name or f"source {source_index}"
+            target_label = _effective_material(target.material) or target.name or f"target {target_index}"
             findings.append(f"{source_label} -> {target_label} ({', '.join(sorted(slot_tokens))})")
     if not findings:
         return
@@ -392,7 +409,8 @@ def _confidence_label(score: float) -> str:
 
 
 def _name_text(submesh: SubMesh) -> str:
-    return f"{submesh.name} {submesh.material} {submesh.texture}".replace("_", " ").replace(".", " ").lower()
+    material = _effective_material(submesh.material)
+    return f"{submesh.name} {material} {submesh.texture}".replace("_", " ").replace(".", " ").lower()
 
 
 def _special_runtime_slot_tokens(submesh: SubMesh) -> set[str]:
@@ -426,9 +444,17 @@ def _token_score(
     if source_text.strip() and target_text.strip() and source_text.strip() == target_text.strip():
         score += 80.0
     if source_submesh is not None and target_submesh is not None:
+        source_raw_name = str(source_submesh.name or "").strip().casefold()
+        target_raw_name = str(target_submesh.name or "").strip().casefold()
+        if source_raw_name and source_raw_name == target_raw_name:
+            score += 40.0
         if _normalized_label(source_submesh.name) and _normalized_label(source_submesh.name) == _normalized_label(target_submesh.name):
             score += 60.0
-        if _normalized_label(source_submesh.material) and _normalized_label(source_submesh.material) == _normalized_label(target_submesh.material):
+        source_material = _effective_material(source_submesh.material)
+        target_material = _effective_material(target_submesh.material)
+        if source_material and target_material and source_material.casefold() == target_material.casefold():
+            score += 20.0
+        if _normalized_label(source_material) and _normalized_label(source_material) == _normalized_label(target_material):
             score += 70.0
     overlap = source_tokens & target_tokens
     score += float(len(overlap) * 8)

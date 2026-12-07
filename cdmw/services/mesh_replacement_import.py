@@ -317,6 +317,11 @@ def _palette_extension_for(mesh, snapshot, skin_snapshot, state):
     known = {str(bone.name) for bone in getattr(skeleton, "bones", ()) or ()}
     foreign = [name for name in missing if name not in known]
     if foreign:
+        if foreign == ["neutral_bone"]:
+            return None, None, (), (
+                "Blender created neutral_bone because some vertices have zero bone weight, so it cannot be added to this model's bone list. "
+                "Weight every vertex to game bones in Blender and export again."
+            )
         return None, None, (), (f"Not in this model's game skeleton, so they cannot be added: {', '.join(foreign)}. "
                                 "Choose Move to Parent Bones, or weight to game bones only.")
     if state.neutral_coordinates:

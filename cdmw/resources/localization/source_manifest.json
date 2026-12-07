@@ -24657,6 +24657,26 @@
       ]
     },
     {
+      "key": "Blender created neutral_bone because some vertices have zero bone weight, so it cannot be added to this model's bone list. Weight every vertex to game bones in Blender and export again.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_import.py",
+          "line": 321,
+          "sink": "python-return:_palette_extension_for"
+        }
+      ]
+    },
+    {
+      "key": "Blender created neutral_bone because {value_0} has vertices with zero bone weight ({value_1} unweighted). Weight every vertex to game bones in Blender (Edit Mode > Select > Select All by Trait > Ungrouped Vertices, or Weight Paint > Overlays > Zero Weights) and export again.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_skinning.py",
+          "line": 266,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Blender did not finish converting {value_0} within {value_1}s.",
       "origins": [
         {
@@ -25851,7 +25871,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 323,
+          "line": 328,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -38331,7 +38351,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 386,
+          "line": 416,
           "sink": "ValueError"
         }
       ]
@@ -39426,7 +39446,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 346,
+          "line": 351,
           "sink": "ValueError"
         }
       ]
@@ -39631,12 +39651,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 371,
+          "line": 401,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 376,
+          "line": 406,
           "sink": "ValueError"
         },
         {
@@ -40301,7 +40321,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 497,
+          "line": 568,
           "sink": "ValueError"
         }
       ]
@@ -87631,7 +87651,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 507,
+          "line": 578,
           "sink": "ValueError"
         }
       ]
@@ -88011,7 +88031,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 532,
+          "line": 603,
           "sink": "ValueError"
         }
       ]
@@ -88201,7 +88221,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 275,
+          "line": 297,
           "sink": "ValueError"
         }
       ]
@@ -88211,7 +88231,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 97,
+          "line": 107,
           "sink": "ValueError"
         }
       ]
@@ -88221,7 +88241,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 256,
+          "line": 278,
           "sink": "ValueError"
         }
       ]
@@ -88231,7 +88251,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 264,
+          "line": 286,
           "sink": "ValueError"
         }
       ]
@@ -88346,7 +88366,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 380,
+          "line": 410,
           "sink": "ValueError"
         }
       ]
@@ -88376,7 +88396,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 428,
+          "line": 465,
           "sink": "ValueError"
         }
       ]
@@ -88441,7 +88461,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 83,
+          "line": 93,
           "sink": "ValueError"
         }
       ]
@@ -88451,7 +88471,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 43,
+          "line": 53,
           "sink": "ValueError"
         }
       ]
@@ -88461,7 +88481,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 100,
+          "line": 110,
           "sink": "ValueError"
         }
       ]
@@ -88471,7 +88491,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 109,
+          "line": 119,
           "sink": "ValueError"
         }
       ]
@@ -88481,7 +88501,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 53,
+          "line": 63,
           "sink": "ValueError"
         }
       ]
@@ -88491,7 +88511,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 28,
+          "line": 38,
           "sink": "ValueError"
         }
       ]
@@ -88501,7 +88521,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 34,
+          "line": 44,
           "sink": "ValueError"
         }
       ]
@@ -88511,7 +88531,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 279,
+          "line": 301,
           "sink": "ValueError"
         }
       ]
@@ -88521,7 +88541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 283,
+          "line": 305,
           "sink": "ValueError"
         }
       ]
@@ -88531,7 +88551,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 270,
+          "line": 292,
           "sink": "ValueError"
         }
       ]
@@ -88541,7 +88561,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 251,
+          "line": 260,
           "sink": "ValueError"
         }
       ]
@@ -88551,7 +88571,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 245,
+          "line": 255,
           "sink": "ValueError"
         }
       ]
@@ -88561,7 +88581,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 287,
+          "line": 309,
           "sink": "ValueError"
         }
       ]
@@ -88581,7 +88601,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 231,
+          "line": 241,
           "sink": "ValueError"
         }
       ]
@@ -88591,7 +88611,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 226,
+          "line": 236,
           "sink": "ValueError"
         }
       ]
@@ -104291,7 +104311,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 402,
+          "line": 432,
           "sink": "ValueError"
         }
       ]
@@ -111357,11 +111377,21 @@
       ]
     },
     {
+      "key": "Missing equipment palette bones: {value_0}. Blender created neutral_bone because some vertices have zero bone weight; weight every vertex to game bones in Blender (Edit Mode > Select > Select All by Trait > Ungrouped Vertices) and export again. {value_1}",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_skinning_preflight.py",
+          "line": 515,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Missing equipment palette bones: {value_0}. Keep imported weights cannot substitute bones. Palette extension requires separate validation. {value_1}",
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 514,
+          "line": 522,
           "sink": "ValueError"
         }
       ]
@@ -120446,7 +120476,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 644,
+          "line": 652,
           "sink": "ValueError"
         }
       ]
@@ -124791,7 +124821,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 320,
+          "line": 325,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -158536,12 +158566,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 466,
+          "line": 537,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 479,
+          "line": 550,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -158811,12 +158841,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 470,
+          "line": 541,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 475,
+          "line": 546,
           "sink": "ValueError"
         }
       ]
@@ -162291,7 +162321,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 130,
+          "line": 140,
           "sink": "ValueError"
         }
       ]
@@ -162301,7 +162331,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 150,
+          "line": 160,
           "sink": "ValueError"
         }
       ]
@@ -162311,7 +162341,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 157,
+          "line": 167,
           "sink": "ValueError"
         }
       ]
@@ -168366,7 +168396,7 @@
         },
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 536,
+          "line": 607,
           "sink": "ValueError"
         }
       ]
@@ -184126,7 +184156,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 224,
+          "line": 234,
           "sink": "ValueError"
         }
       ]
@@ -192286,7 +192316,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 233,
+          "line": 243,
           "sink": "ValueError"
         }
       ]
@@ -197131,7 +197161,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 648,
+          "line": 656,
           "sink": "ValueError"
         }
       ]
@@ -198181,7 +198211,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_skinning.py",
-          "line": 302,
+          "line": 324,
           "sink": "ValueError"
         }
       ]
@@ -200886,7 +200916,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 527,
+          "line": 598,
           "sink": "ValueError"
         }
       ]
@@ -202496,7 +202526,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 400,
+          "line": 430,
           "sink": "ValueError"
         }
       ]
@@ -202526,12 +202556,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 583,
+          "line": 591,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 589,
+          "line": 597,
           "sink": "ValueError"
         }
       ]
@@ -202541,7 +202571,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 587,
+          "line": 595,
           "sink": "ValueError"
         }
       ]
@@ -202831,7 +202861,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 536,
+          "line": 544,
           "sink": "ValueError"
         }
       ]
@@ -202841,7 +202871,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 532,
+          "line": 540,
           "sink": "ValueError"
         }
       ]
@@ -205951,7 +205981,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 329,
+          "line": 334,
           "sink": "python-return:_palette_extension_for"
         }
       ]
@@ -206036,7 +206066,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_replacement_import.py",
-          "line": 534,
+          "line": 605,
           "sink": "ValueError"
         }
       ]
@@ -260481,7 +260511,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 669,
+          "line": 677,
           "sink": "ValueError"
         }
       ]
@@ -260491,7 +260521,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_skinning_preflight.py",
-          "line": 672,
+          "line": 680,
           "sink": "ValueError"
         }
       ]

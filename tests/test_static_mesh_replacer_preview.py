@@ -3557,6 +3557,100 @@ class StaticMeshReplacementPreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Independent added mesh parts cannot be written"):
             build_static_mesh_replacement(b"not a real par", original, replacement, options)
 
+    def test_static_mapping_preserves_exact_names_when_pac_materials_are_null_or_shared(self) -> None:
+        vertices = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        faces = [(0, 1, 2)]
+        original = _mesh(
+            "cd_m0004_00_wyvern_00_0001.pac",
+            [
+                SubMesh(name="CD_M0113_00_Wyvern_Eye_0001", material="CD_Animal_00_Eye_iris_0005", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001_01", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Body_0001", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Head_0001", material="(null)", vertices=vertices, faces=faces),
+            ],
+        )
+
+        # 1. Importing 4 of 5 parts with custom Blender materials must keep exact 1:1 target mapping
+        # and use the target submesh name (never '(null)') as target_submesh_name.
+        subset_wing_01 = _mesh(
+            "drogon_final.glb",
+            [
+                SubMesh(name="CD_M0004_00_Wyvern_Body_0001", material="BodyMat", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Head_0001", material="HeadMat", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001_01", material="WingMat", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0113_00_Wyvern_Eye_0001", material="EyeMat", vertices=vertices, faces=faces),
+            ],
+        )
+        mappings = suggest_static_submesh_mappings(original, subset_wing_01)
+        self.assertEqual([[3], [2], [], [0], [1]], [m.source_submesh_indices for m in mappings])
+        self.assertEqual("CD_M0004_00_Wyvern_Body_0001", mappings[3].target_submesh_name)
+        self.assertEqual("CD_M0004_00_Wyvern_Head_0001", mappings[4].target_submesh_name)
+
+        # 2. Importing Wing_0001 without Wing_0001_01 must prefer exact Wing_0001 over Wing_0001_01.
+        subset_wing_main = _mesh(
+            "drogon_wing_main.glb",
+            [
+                SubMesh(name="CD_M0004_00_Wyvern_Body_0001", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Head_0001", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0113_00_Wyvern_Eye_0001", material="(null)", vertices=vertices, faces=faces),
+            ],
+        )
+        mappings_wing_main = suggest_static_submesh_mappings(original, subset_wing_main)
+        self.assertEqual([[3], [], [2], [0], [1]], [m.source_submesh_indices for m in mappings_wing_main])
+
+        # 3. Importing all 5 parts in reversed order maps all 5 1:1.
+        all_reversed = _mesh(
+            "drogon_all.glb",
+            [
+                SubMesh(name="CD_M0004_00_Wyvern_Head_0001", material="Mat4", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Body_0001", material="Mat3", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001", material="Mat2", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0004_00_Wyvern_Wing_0001_01", material="Mat1", vertices=vertices, faces=faces),
+                SubMesh(name="CD_M0113_00_Wyvern_Eye_0001", material="Mat0", vertices=vertices, faces=faces),
+            ],
+        )
+        mappings_all = suggest_static_submesh_mappings(original, all_reversed)
+        self.assertEqual([[4], [3], [2], [1], [0]], [m.source_submesh_indices for m in mappings_all])
+
+        # 4. Distinct-named target submeshes sharing a real material keep their exact name matches,
+        # and '(null)' on both source and target does not act as a material match.
+        shared_real = _mesh(
+            "dragon_shared_mat.pac",
+            [
+                SubMesh(name="Wing", material="Dragon_Scale", vertices=vertices, faces=faces),
+                SubMesh(name="Body", material="Dragon_Scale", vertices=vertices, faces=faces),
+                SubMesh(name="Head", material="Dragon_Scale", vertices=vertices, faces=faces),
+            ],
+        )
+        subset_shared = _mesh(
+            "subset_shared.glb",
+            [
+                SubMesh(name="Body", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="Head", material="(null)", vertices=vertices, faces=faces),
+            ],
+        )
+        mappings_shared = suggest_static_submesh_mappings(shared_real, subset_shared)
+        self.assertEqual([[], [0], [1]], [m.source_submesh_indices for m in mappings_shared])
+
+        null_source_vs_named = _mesh(
+            "null_test.glb",
+            [
+                SubMesh(name="Unrelated_Alpha", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="Body", material="Custom", vertices=vertices, faces=faces),
+            ],
+        )
+        null_targets = _mesh(
+            "null_targets.pac",
+            [
+                SubMesh(name="Tail", material="(null)", vertices=vertices, faces=faces),
+                SubMesh(name="Body", material="(null)", vertices=vertices, faces=faces),
+            ],
+        )
+        mappings_null = suggest_static_submesh_mappings(null_targets, null_source_vs_named)
+        self.assertEqual([[0], [1]], [m.source_submesh_indices for m in mappings_null])
+
 
 if __name__ == "__main__":
     unittest.main()
