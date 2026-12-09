@@ -7,6 +7,14 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+## [0.12.0-alpha.10] - 2026-12-09
+
+### Highlights
+
+- **Browse Archives: Action Chart body masks, paired lower clips, and Advanced Hex Inspector (experimental).** Action Chart Editor now edits animation **Body mask** (`MaskPart`, such as `FullBody`) and **Paired lower clip** (with automatic match hash sync) and jumps directly to the selected animation header via **Inspect Raw Bytes (Advanced)...**, alongside a new read-only **Inspect / Patch Hex (Advanced)...** dialog with decoded `.paac`/`.paacdesc` highlights and opt-in fixed-length in-place patching to loose files or DMM mods. Setting `FullBody` on `fist_upper.paac` idle rows was externally reported working in game; other masks, paired lower edits, and raw hex patches were tested offline only.
+- **Mesh Export & Blender Bridge: 4096px layered material bakes.** Raised the layered PBR bake ceiling from 1024px to 4096px for FBX, OBJ, GLB, and Blender Bridge exports, sizing canvases from active tiled detail UV repeat scales, base normals, and overlays so high-resolution Ver2 armor details export sharply without stalling.
+- **Mesh Editor & Create New Item: Import Replacement, Worn Set, and skinning fixes.** Fixed inherited donor cloth pulls on replaced parts, multi-part **Transfer from Original** weight sampling, `(null)`/shared-material submesh auto-mapping, `neutral_bone` diagnostics, multi-root `.pac_xml` validation in **Existing Game Materials** and Blender Bridge **Build DMM Mod...**, **Keep layers underneath (experimental)** across multi-piece Worn Sets and Morph & Refit builds, and visible warnings plus **Import details** summaries when unskinned models (such as `.obj`) fall back to template weight transfer in **Create New Item**.
+
 ### Added
 
 - **Browse Archives: Action Chart Editor body mask and paired lower-clip editing**: Added **Body mask** (`MaskPart` from `maskanimationparts.xml`, such as `FullBody`) and **Paired lower clip** (with automatic lower-clip match hash sync) to Action Chart Editor's animation controls, plus an **Inspect Raw Bytes (Advanced)...** shortcut to jump directly to the selected animation header. Archive-verified across shipped charts; setting `FullBody` on `fist_upper.paac` idle rows was externally reported working in game, while other masks and paired lower edits have not been tested in game.
@@ -23,6 +31,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor: Keep layers underneath across multi-piece Worn Sets and Morph & Refit builds**: Fixed **Keep layers underneath (experimental)** in **Build Mod** applying only to the primary mesh instead of every edited outfit piece in a Worn Set or Morph & Refit build, so multi-part outfits (`ub_`, `ub_sub`, `lb`) now retag all edited components and ship one combined `partshrinkdesc.xml` together. Experimental; test in game.
 - **Mesh Export & Blender Bridge: layered material bake resolution**: Raised the layered PBR bake ceiling from 1024px to 4096px for FBX, OBJ, GLB, and Blender Bridge exports, sized baked canvases from base normals, overlays, and active tiled detail UV repeat scales instead of only the blend mask or base diffuse, and optimized tiled sampling so high-resolution Ver2 armor filigree exports cleanly without stalling.
 - **Create New Item: unskinned model weight warning and transfer summary**: Importing an unskinned model (such as an `.obj` or a model exported without an armature) for a skinned wearable template while a non-transfer **Weights** choice is selected now displays a visible warning explaining that template weight transfer will be used instead and how to keep authored weights or transfer from the character body, and **Import details** now reports template weight transfers after **Apply placement** instead of hiding them when no authored-skin report exists.
+
+### Docs
+
+- **Help & Contributor Documentation**: Updated in-app **Help > Documentation** across all 13 built-in languages for Action Chart body mask and paired lower-clip editing and **Inspect / Patch Hex (Advanced)...**, and updated `CONTRIBUTING.md` for fork PRs and current CDMW workflows.
 
 ## [0.12.0-alpha.9] - 2026-12-06
 
