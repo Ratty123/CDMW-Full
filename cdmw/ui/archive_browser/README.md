@@ -1114,3 +1114,8 @@ token matching is limited to the resolved set, and the plan says so. These packa
 root so the appearance manifest can find and verify every companion. The extraction
 service's `include_package_directory=False` selects this layout for both extraction and
 collision checks; ordinary extraction keeps its archive package directory by default.
+
+## Action Chart Body Masks and Hex Inspector (Advanced)
+
+- **Action Chart Editor (`action_chart_editor_dialog.py`, `action_chart_edit_service.py`)**: Animation rows expose `Body mask` (`AnimationInfoData +0x46` -> `table[0]` `MaskPart` from `maskanimationparts.xml`, e.g. `FullBody`) and `Paired lower clip` (`+0xA0` -> `table[1]`, automatically updating the `hashlittle("character/motion/" + clip, 0xC5EDE)` lookup key at `+0x1C`). Setting `FullBody` on `fist_upper.paac` idle rows is an external in-game report; other masks and paired lower edits are archive-verified only.
+- **Hex Inspector & In-Place Patcher (`hex_inspector_dialog.py`, `hex_inspector_actions.py`, `cdmw/core/hex_inspector.py`, `cdmw/services/hex_patch_export_service.py`)**: Right-click any archive entry and choose **Inspect / Patch Hex (Advanced)...** (or click **Inspect Raw Bytes (Advanced)...** from Action Chart Editor). Opens read-only with virtualized 16-byte rows, decoded `.paac`/`.paacdesc` span highlights and field notes, offset/section jump, and hex/ASCII search. Opting into **Enable in-place byte editing (Advanced)** unlocks fixed-length byte/scalar overwrites, undo/redo, live diffing, structural invariant checks, loose-file save, and DMM archive-group mod export (tested offline only).

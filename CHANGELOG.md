@@ -7,6 +7,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Browse Archives: Action Chart Editor body mask and paired lower-clip editing**: Added **Body mask** (`MaskPart` from `maskanimationparts.xml`, such as `FullBody`) and **Paired lower clip** (with automatic lower-clip match hash sync) to Action Chart Editor's animation controls, plus an **Inspect Raw Bytes (Advanced)...** shortcut to jump directly to the selected animation header. Archive-verified across shipped charts; setting `FullBody` on `fist_upper.paac` idle rows was externally reported working in game, while other masks and paired lower edits have not been tested in game.
+- **Browse Archives: Advanced Hex Inspector & In-Place Patcher (experimental)**: Added **Inspect / Patch Hex (Advanced)...** to the Browse Archives context menu and command palette for viewing any archive entry's hex/ASCII bytes with decoded `.paac`/`.paacdesc` section highlights, field annotations, Go-to-Offset, and hex/text search, plus an opt-in **Enable in-place byte editing (Advanced)** mode for fixed-length in-place byte/number patches, diff review, structural warnings, loose-file save, and DMM mod export. Tested offline only; raw patches are tied to the target game build.
+
 ### Fixed
 
 - **Mesh Editor: Import Replacement cloth handling, auto-mapping, and `neutral_bone` diagnostics**:

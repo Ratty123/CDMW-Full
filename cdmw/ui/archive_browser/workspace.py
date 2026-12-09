@@ -32,6 +32,7 @@ from cdmw.ui.archive_browser.controller import ArchiveBrowserRowPayloadMixin
 from cdmw.ui.archive_browser.controller import ArchiveBrowserTreeControllerMixin
 from cdmw.ui.archive_browser.actions import ArchiveBrowserActionMixin
 from cdmw.ui.archive_browser.action_chart_actions import ArchiveActionChartActionsMixin
+from cdmw.ui.archive_browser.hex_inspector_actions import ArchiveHexInspectorActionsMixin
 from cdmw.ui.archive_browser.pab_json_actions import ArchivePabJsonActionsMixin
 from cdmw.ui.archive_browser.asset_family_references import ArchiveAssetFamilyReferenceMixin
 from cdmw.ui.archive_browser.asset_family_panel import ArchiveAssetFamilyPanelMixin
@@ -167,6 +168,7 @@ class ArchiveBrowserWorkspace(
     ArchiveBrowserTreeControllerMixin,
     ArchiveBrowserActionMixin,
     ArchiveActionChartActionsMixin,
+    ArchiveHexInspectorActionsMixin,
     ArchivePabJsonActionsMixin,
     ArchiveAssetFamilyReferenceMixin,
     ArchiveAssetFamilyPanelMixin,

@@ -991,3 +991,125 @@ def test_the_finder_lists_included_charts_under_each_slot(qt_app):
     dialog.tree.setCurrentItem(included)
     dialog.edit_button.click()
     assert dialog.selected_path == BRANCHSET
+
+
+# --- body mask and paired lower clip (Option A) --------------------------------------
+
+
+def test_mask_part_loader_and_animation_mask_paired_lower_round_trip(stored):
+    from cdmw.core.action_chart_binary import paired_lower_clip_hash
+    from cdmw.services.action_chart_edit_service import (
+        DEFAULT_MASK_PART_NAMES,
+        MASK_ANIMATION_PARTS_PATH,
+        change_summary,
+        load_mask_part_names,
+        parse_mask_part_names,
+    )
+
+    xml_payload = (
+        '<MaskAnimationParts>\n'
+        '  <MaskPart Name="Spine_Upper" />\n'
+        '  <MaskPart Name="FullBody" />\n'
+        '  <MaskPart Name="FullBody" />\n'
+        '</MaskAnimationParts>\n'
+    ).encode("utf-8")
+    assert parse_mask_part_names(xml_payload) == ("Spine_Upper", "FullBody")
+
+    xml_entry = stored(MASK_ANIMATION_PARTS_PATH, xml_payload)
+    assert load_mask_part_names({MASK_ANIMATION_PARTS_PATH: xml_entry}, lambda item: item.paz_file.read_bytes()) == (
+        "Spine_Upper",
+        "FullBody",
+    )
+    assert load_mask_part_names({}, lambda item: b"") == DEFAULT_MASK_PART_NAMES
+    assert load_mask_part_names({MASK_ANIMATION_PARTS_PATH: xml_entry}, lambda _item: (_ for _ in ()).throw(OSError("io"))) == (
+        DEFAULT_MASK_PART_NAMES
+    )
+
+    data = chart_bytes()
+    request = ActionChartEditRequest(
+        resources=(AnimationResourceEdit(0, mask_part="FullBody", paired_lower_clip=CLIPS[1]),)
+    )
+    edited = apply_action_chart_edits(data, request, virtual_path=PATH)
+    anim0 = edited.chart.animations[0]
+    assert edited.chart.mask_part_name(anim0) == "FullBody"
+    assert edited.chart.paired_lower_clip_name(anim0) == CLIPS[1]
+    assert anim0.paired_lower_clip_hash == paired_lower_clip_hash(CLIPS[1])
+    assert edited.chart.animations[1].paired_lower_clip_hash == 0
+
+    rows_t0 = {(row.value, row.uses) for row in string_rows(edited.chart, edited.data, 0)}
+    rows_t1 = {(row.value, row.uses) for row in string_rows(edited.chart, edited.data, 1)}
+    assert ("FullBody", 1) in rows_t0
+    assert (CLIPS[1], 2) in rows_t1
+
+    diff = compare_charts(data, edited.data, virtual_path=PATH)
+    assert {(c.animation, c.field, c.old, c.new) for c in diff.resources} == {
+        (0, "mask_part", "", "FullBody"),
+        (0, "paired_lower_clip", "", CLIPS[1]),
+    }
+    summary = change_summary(diff)
+    assert "animation 0 body mask: - -> FullBody" in summary
+    assert f"animation 0 paired lower clip: - -> {CLIPS[1]}" in summary
+
+    cleared = apply_action_chart_edits(
+        edited.data,
+        ActionChartEditRequest(resources=(AnimationResourceEdit(0, mask_part="", paired_lower_clip=""),)),
+        virtual_path=PATH,
+    )
+    anim0_cleared = cleared.chart.animations[0]
+    assert cleared.chart.mask_part_name(anim0_cleared) == ""
+    assert cleared.chart.paired_lower_clip_name(anim0_cleared) == ""
+    assert anim0_cleared.mask_part_index == 0xFFFF
+    assert anim0_cleared.paired_lower_clip_index == 0xFFFF
+    assert anim0_cleared.paired_lower_clip_hash == 0
+
+
+def test_dialog_edits_body_mask_paired_lower_and_launches_hex_inspector(qt_app):
+    opened_offsets: list[int] = []
+    data = chart_bytes()
+    dialog = _editor(
+        data,
+        mask_part_names=("Spine_Upper", "FullBody"),
+        open_hex_inspector=opened_offsets.append,
+    )
+    assert dialog.animation_table.columnCount() == 7
+    assert dialog.animation_table.horizontalHeaderItem(6).text() == "Body mask"
+    assert dialog.animation_table.item(0, 6).text() == ""
+    assert dialog.animation_table.property("_cdmwKeepFixedColumns") is True
+    assert dialog.value_table.property("_cdmwKeepFixedColumns") is True
+    assert dialog.event_table.property("_cdmwKeepFixedColumns") is True
+    assert dialog.detail_tabs.count() == 2
+    assert [dialog.detail_tabs.tabText(i) for i in range(2)] == ["Timing", "Frame events"]
+
+    dialog.animation_table.selectRow(0)
+    assert dialog.inspect_raw_bytes_button.isEnabled()
+    dialog.inspect_raw_bytes_button.click()
+    assert opened_offsets == [dialog._chart.animations[0].offset]
+
+    dialog.mask_part_combo.setCurrentText("FullBody")
+    dialog.paired_lower_edit.setText(CLIPS[1])
+    dialog.set_resources_button.click()
+    assert dialog.pending_list.count() == 2
+    pending_texts = [dialog.pending_list.item(i).text() for i in range(dialog.pending_list.count())]
+    assert any("body mask" in text and "FullBody" in text for text in pending_texts)
+    assert any("paired lower clip" in text for text in pending_texts)
+
+    dialog.apply_button.click()
+    _wait_idle(dialog)
+
+    assert dialog.animation_table.item(0, 6).text() == "FullBody"
+    changes_text = dialog.changes_view.toPlainText()
+    assert "Animation 0 body mask: - -> FullBody" in changes_text
+    assert f"Animation 0 paired lower clip: - -> {CLIPS[1]}" in changes_text
+
+    # Custom mask text is also accepted via editable combo box.
+    dialog.animation_table.selectRow(1)
+    dialog.mask_part_combo.setEditText("CustomMask")
+    dialog.set_resources_button.click()
+    dialog.apply_button.click()
+    _wait_idle(dialog)
+    assert dialog.animation_table.item(1, 6).text() == "CustomMask"
+
+    dialog.reset_button.click()
+    assert dialog.animation_table.item(0, 6).text() == ""
+    assert dialog.animation_table.item(1, 6).text() == ""
+

@@ -30,6 +30,7 @@ from cdmw.core.action_chart_binary import (
     event_references,
     event_users,
     frame_event_at,
+    paired_lower_clip_hash,
     replace_chart_strings,
     retarget_animation,
     retarget_chart_string,
@@ -74,9 +75,12 @@ def frame_events() -> bytes:
     return socket + bytes(effect)
 
 
-def animation(index: int, *, end: float, arrays: dict, events: list, layout=ANIMATION_ARRAYS) -> bytes:
+def animation(index: int, *, end: float, arrays: dict, events: list, layout=ANIMATION_ARRAYS,
+              mask_part: int = 0xFFFF, paired_lower: int = 0xFFFF, paired_hash: int = 0) -> bytes:
     header = bytearray(0xA8)
     struct.pack_into("<ff", header, 0, 0.0, end)
+    struct.pack_into("<I", header, 0x1C, paired_hash)
+    struct.pack_into("<H", header, 0x46, mask_part)
     offset = 0
     body = b""
     for slot, (name, width) in enumerate(layout):
@@ -86,7 +90,7 @@ def animation(index: int, *, end: float, arrays: dict, events: list, layout=ANIM
             assert len(record) == width
             body += record
         offset += len(records) * width
-    struct.pack_into("<4H", header, 0x9C, index, index, 0xFFFF, 0 if index == 0 else 0xFFFF)
+    struct.pack_into("<4H", header, 0x9C, index, index, paired_lower, 0 if index == 0 else 0xFFFF)
     instances = b"".join(struct.pack("<ffIII", begin, end_, dword, sequence, 0x1FFFF)
                          for sequence, (begin, end_, dword) in enumerate(events))
     return bytes(header) + body + bytes([len(events)]) + instances
@@ -287,6 +291,35 @@ def test_one_animation_can_change_clip_and_blend_without_moving_the_others():
     assert again.blend_name(again.animations[0]) == ""
     with pytest.raises(ActionChartError, match="needs a clip"):
         set_animation_resources(data, 0, clip="")
+
+
+def test_animation_mask_part_and_paired_lower_clip_round_trip():
+    data = chart_bytes()
+    # Set body mask (appended to table 0) and paired lower clip (reusing CLIPS[1] -> index 1 + hash).
+    patched = set_animation_resources(data, 0, mask_part="FullBody", paired_lower_clip=CLIPS[1])
+    chart = decode_action_chart(patched)
+    anim0 = chart.animations[0]
+    anim1 = chart.animations[1]
+    assert chart.mask_part_name(anim0) == "FullBody"
+    assert chart.mask_part_name(anim1) == ""
+    assert chart.paired_lower_clip_name(anim0) == CLIPS[1]
+    assert anim0.paired_lower_clip_hash == paired_lower_clip_hash(CLIPS[1])
+    assert anim1.paired_lower_clip_hash == 0
+    assert chart.tables[0].values == ("upperaction/1_pc/1_phm/common_upper_branchset", "FullBody")
+    assert chart.include_names == (0,)  # existing table 0 index preserved
+
+    # Reuse existing table 0 entry, then clear both back to 0xFFFF / 0.
+    reused = set_animation_resources(patched, 1, mask_part="FullBody")
+    assert len(reused) == len(patched)
+    assert decode_action_chart(reused).mask_part_name(decode_action_chart(reused).animations[1]) == "FullBody"
+
+    cleared = set_animation_resources(patched, 0, mask_part="", paired_lower_clip="")
+    after = decode_action_chart(cleared)
+    assert after.animations[0].mask_part_index == 0xFFFF
+    assert after.animations[0].paired_lower_clip_index == 0xFFFF
+    assert after.animations[0].paired_lower_clip_hash == 0
+    assert after.mask_part_name(after.animations[0]) == ""
+    assert after.paired_lower_clip_name(after.animations[0]) == ""
 
 
 def test_event_edits_copy_a_shared_event_for_one_animation():

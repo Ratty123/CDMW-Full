@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import struct
 import tempfile
 import threading
@@ -36,6 +37,7 @@ from cdmw.core.action_chart_binary import (
     FRAME_EVENT_REFERENCES,
     LAYOUT_CHART,
     MODEL_ATTACHMENT_SOCKET_KIND,
+    NAME_TABLE,
     NO_INDEX,
     ActionChart,
     ActionChartError,
@@ -54,6 +56,7 @@ from cdmw.core.action_chart_binary import (
     event_sound_keys,
     event_users,
     event_values,
+    paired_lower_clip_hash,
     read_chart_value,
     frame_event_at,
     retarget_chart_string,
@@ -73,6 +76,20 @@ DMM_ARCHIVE_GROUP = "0036"
 CDMW_GENERATOR = "Crimson Desert Mod Workbench"
 #: Tables whose entries are names the chart defines rather than files.
 NAME_TABLES = frozenset({3, 6, 7, 9})
+MASK_ANIMATION_PARTS_PATH = "character/descriptors/maskanimationlayer/maskanimationparts.xml"
+DEFAULT_MASK_PART_NAMES = (
+    "FullBody",
+    "Pelvis",
+    "Spine_Upper",
+    "Spine2_Upper",
+    "BothArms",
+    "BothArmsNoSplice",
+    "BothHands",
+    "RightArm",
+    "LeftArm",
+    "Head",
+)
+_MASK_PART_NAME_RE = re.compile(r'<MaskPart\b[^>]*\bName="([^"]+)"')
 
 #: Per-animation fields in the order the editor lists them; `item` counts records.
 _ARRAY_FIELDS = (
@@ -115,11 +132,13 @@ class StringRetarget:
 
 @dataclass(frozen=True, slots=True)
 class AnimationResourceEdit:
-    """Give one animation its own clip and/or blend space (None keeps it, "" clears a blend)."""
+    """Give one animation its own clip, blend space, body mask, or paired lower clip (None keeps it, "" clears)."""
 
     animation: int
     clip: Optional[str] = None
     blend: Optional[str] = None
+    mask_part: Optional[str] = None
+    paired_lower_clip: Optional[str] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -370,6 +389,36 @@ def build_resource_catalog(chart: ActionChart, paths_by_extension: Mapping[str, 
     return catalogs
 
 
+def parse_mask_part_names(xml_bytes: bytes) -> tuple[str, ...]:
+    """Extract unique `<MaskPart Name="...">` entries from `maskanimationparts.xml` in order."""
+
+    text = bytes(xml_bytes).decode("utf-8", "replace")
+    seen: set[str] = set()
+    names: list[str] = []
+    for match in _MASK_PART_NAME_RE.finditer(text):
+        name = match.group(1).strip()
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    return tuple(names)
+
+
+def load_mask_part_names(
+    entries_by_normalized_path: Mapping[str, ArchiveEntry],
+    read_entry: Callable[[ArchiveEntry], bytes],
+) -> tuple[str, ...]:
+    """Read `MaskPart` names from the archive's `maskanimationparts.xml`, or return curated defaults."""
+
+    entry = entries_by_normalized_path.get(MASK_ANIMATION_PARTS_PATH)
+    if entry is None:
+        return DEFAULT_MASK_PART_NAMES
+    try:
+        parsed = parse_mask_part_names(read_entry(entry))
+    except (OSError, ValueError):
+        return DEFAULT_MASK_PART_NAMES
+    return parsed or DEFAULT_MASK_PART_NAMES
+
+
 def unknown_resources(request: ActionChartEditRequest, catalogs: Mapping[int, TableCatalog]) -> tuple[tuple[int, str], ...]:
     """(table, value) pairs a request names that the catalog does not know."""
 
@@ -379,6 +428,8 @@ def unknown_resources(request: ActionChartEditRequest, catalogs: Mapping[int, Ta
             named.append((ANIMATION_TABLE, item.clip))
         if item.blend:
             named.append((BLEND_TABLE, item.blend))
+        if item.paired_lower_clip:
+            named.append((ANIMATION_TABLE, item.paired_lower_clip))
     for item in request.events:
         table = event_field_table(item.field)
         if table is not None and isinstance(item.value, str) and item.value:
@@ -516,15 +567,25 @@ def string_rows(chart: ActionChart, data: bytes, table: int) -> tuple[StringRow,
 
     raw = chart.tables[table].raw
     uses: Optional[list[int]] = None
-    if table in (ANIMATION_TABLE, BLEND_TABLE):
+    if table == ANIMATION_TABLE:
         uses = [0] * len(raw)
         for animation in chart.animations:
-            at = animation.clip_index if table == ANIMATION_TABLE else animation.blend_index
+            for at in (animation.clip_index, animation.paired_lower_clip_index):
+                if 0 <= at < len(uses):
+                    uses[at] += 1
+    elif table == BLEND_TABLE:
+        uses = [0] * len(raw)
+        for animation in chart.animations:
+            at = animation.blend_index
             if 0 <= at < len(uses):
                 uses[at] += 1
-    elif table == 0:
+    elif table == NAME_TABLE:
         uses = [0] * len(raw)
         for at in chart.include_names:
+            if 0 <= at < len(uses):
+                uses[at] += 1
+        for animation in chart.animations:
+            at = animation.mask_part_index
             if 0 <= at < len(uses):
                 uses[at] += 1
     elif any(ref_table == table for refs in FRAME_EVENT_REFERENCES.values() for _r, _o, ref_table in refs):
@@ -614,6 +675,12 @@ def compare_charts(original: bytes, edited: bytes, *, virtual_path: str) -> Acti
             resources.append(ResourceChange(old_anim.index, "clip", before.clip_name(old_anim), after.clip_name(new_anim)))
         if old_anim.blend_index != new_anim.blend_index:
             resources.append(ResourceChange(old_anim.index, "blend", before.blend_name(old_anim), after.blend_name(new_anim)))
+        if old_anim.mask_part_index != new_anim.mask_part_index:
+            resources.append(ResourceChange(old_anim.index, "mask_part", before.mask_part_name(old_anim), after.mask_part_name(new_anim)))
+        if (old_anim.paired_lower_clip_index != new_anim.paired_lower_clip_index
+                or old_anim.paired_lower_clip_hash != new_anim.paired_lower_clip_hash):
+            resources.append(ResourceChange(old_anim.index, "paired_lower_clip",
+                                            before.paired_lower_clip_name(old_anim), after.paired_lower_clip_name(new_anim)))
         if len(old_anim.events) != len(new_anim.events):
             raise ActionChartError(f"animation {old_anim.index} changed its number of frame events")
         for item, (old_ref, new_ref) in enumerate(zip(old_anim.events, new_anim.events)):
@@ -664,8 +731,15 @@ def apply_action_chart_edits(
             patched, _count = retarget_chart_string(patched, retarget.table, retarget.old, retarget.new,
                                                     virtual_path=virtual_path)
     for resource in request.resources:
-        patched = set_animation_resources(patched, resource.animation, clip=resource.clip, blend=resource.blend,
-                                          virtual_path=virtual_path)
+        patched = set_animation_resources(
+            patched,
+            resource.animation,
+            clip=resource.clip,
+            blend=resource.blend,
+            mask_part=resource.mask_part,
+            paired_lower_clip=resource.paired_lower_clip,
+            virtual_path=virtual_path,
+        )
     if request.events:
         current = load_editable_chart(patched, virtual_path)
         if current.frame_event_buffer is None:
@@ -690,6 +764,15 @@ def apply_action_chart_edits(
             raise ActionChartError(f"animation {resource.animation} does not read back clip {resource.clip!r}")
         if resource.blend is not None and chart.blend_name(animation) != resource.blend:
             raise ActionChartError(f"animation {resource.animation} does not read back blend space {resource.blend!r}")
+        if resource.mask_part is not None and chart.mask_part_name(animation) != resource.mask_part:
+            raise ActionChartError(f"animation {resource.animation} does not read back body mask {resource.mask_part!r}")
+        if resource.paired_lower_clip is not None:
+            if chart.paired_lower_clip_name(animation) != resource.paired_lower_clip:
+                raise ActionChartError(
+                    f"animation {resource.animation} does not read back paired lower clip {resource.paired_lower_clip!r}"
+                )
+            if animation.paired_lower_clip_hash != paired_lower_clip_hash(resource.paired_lower_clip):
+                raise ActionChartError(f"animation {resource.animation} paired lower clip hash mismatch")
     for edit in request.events:
         stored = _event_value(chart, patched, edit.animation, edit.event, edit.field)
         if not _same_value(stored, edit.value):
@@ -711,7 +794,8 @@ def change_summary(changes: ActionChartChanges, *, limit: int = 12) -> str:
     for change in changes.strings:
         parts.append(f"{ACTION_CHART_STRING_TABLES[change.table]}: {change.old} -> {change.new}")
     for change in changes.resources:
-        parts.append(f"animation {change.animation} {change.field}: {change.old or '-'} -> {change.new or '-'}")
+        field_label = {"mask_part": "body mask", "paired_lower_clip": "paired lower clip"}.get(change.field, change.field)
+        parts.append(f"animation {change.animation} {field_label}: {change.old or '-'} -> {change.new or '-'}")
     for change in changes.events:
         parts.append(f"animation {change.animation} event {change.item + 1} {change.field}: {change.old} -> {change.new}")
     for change in changes.values:
@@ -1452,6 +1536,8 @@ def write_action_chart_mod(
 
 __all__ = [
     "ACTION_CHART_EXTENSION",
+    "DEFAULT_MASK_PART_NAMES",
+    "MASK_ANIMATION_PARTS_PATH",
     "chart_record_rows",
     "event_sound_names",
     "CHART_ROOT",
@@ -1508,7 +1594,9 @@ __all__ = [
     "is_editable_action_chart_path",
     "iter_value_rows",
     "load_editable_chart",
+    "load_mask_part_names",
     "mod_destination",
+    "parse_mask_part_names",
     "string_rows",
     "unknown_resources",
     "write_action_chart_mod",

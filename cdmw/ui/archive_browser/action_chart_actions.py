@@ -32,6 +32,7 @@ from cdmw.services.action_chart_edit_service import (
     compare_charts,
     is_editable_action_chart_path,
     load_editable_chart,
+    load_mask_part_names,
     mod_destination,
     read_chart_mod,
     write_action_chart_mod,
@@ -76,6 +77,7 @@ class _PreparedChart:
     includes: Optional[dict] = None
     #: The shared Wwise name index (sound event names), or None when it could not be read.
     sound_names: object = None
+    mask_part_names: tuple[str, ...] = ()
 
 
 class ArchiveActionChartActionsMixin:
@@ -158,7 +160,8 @@ class ArchiveActionChartActionsMixin:
 
             return _PreparedChart(index, entry, entry.path, data, edited, changes, catalogs,
                                   chart_users(rows, entry.path, includes), tuple(rows), clip_uses, includes,
-                                  sound_names_with_fallback(root, sound_mapping))
+                                  sound_names_with_fallback(root, sound_mapping),
+                                  load_mask_part_names(sound_mapping, _read))
 
         def _open_prepared_action_chart(result: object) -> None:
             if not isinstance(result, _PreparedChart):
@@ -190,6 +193,10 @@ class ArchiveActionChartActionsMixin:
                 clip_uses=prepared.clip_uses,
                 chart_users_of=lambda path: chart_users(prepared.character_rows, path, prepared.includes),
                 sound_names=prepared.sound_names,
+                mask_part_names=prepared.mask_part_names,
+                open_hex_inspector=lambda offset, entry=prepared.entry: self._open_hex_inspector_for_entry(
+                    entry, initial_offset=offset
+                ),
                 export_details=lambda payload: self._ask_action_chart_export(prepared.entry, payload, mod),
                 export_writer=self._action_chart_export_writer(prepared),
                 export_done=self._action_chart_mod_written,

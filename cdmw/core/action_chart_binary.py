@@ -56,6 +56,8 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.archive_format import hashlittle
+
 ACTION_CHART_STRING_TABLES = (
     "names",
     "animations",
@@ -68,8 +70,11 @@ ACTION_CHART_STRING_TABLES = (
     "sequencers",
     "prefabs",
 )
+NAME_TABLE = 0
 ANIMATION_TABLE = 1
 BLEND_TABLE = 5
+PAIRED_LOWER_CLIP_PREFIX = "character/motion/"
+PAIRED_LOWER_CLIP_HASH_SEED = 0xC5EDE
 ANIMATION_HEADER_SIZE = 0xA8
 NODE_SIZE = 0x120
 FRAME_EVENT_INSTANCE_SIZE = 20
@@ -345,6 +350,9 @@ class AnimationInfo:
     blend_index: int
     arrays: tuple[ChartArray, ...]
     events: tuple[FrameEventRef, ...]
+    mask_part_index: int = NO_INDEX
+    paired_lower_clip_index: int = NO_INDEX
+    paired_lower_clip_hash: int = 0
 
     def array(self, name: str) -> ChartArray:
         for item in self.arrays:
@@ -412,6 +420,12 @@ class ActionChart:
 
     def blend_name(self, animation: AnimationInfo) -> str:
         return self.tables[BLEND_TABLE].value(animation.blend_index) if self.tables else ""
+
+    def mask_part_name(self, animation: AnimationInfo) -> str:
+        return self.tables[NAME_TABLE].value(animation.mask_part_index) if self.tables else ""
+
+    def paired_lower_clip_name(self, animation: AnimationInfo) -> str:
+        return self.tables[ANIMATION_TABLE].value(animation.paired_lower_clip_index) if self.tables else ""
 
 
 def _text(raw: bytes) -> str:
@@ -531,9 +545,15 @@ def _decode_chart_layout(data: bytes, animation_arrays, array_layout: str, *, ha
             if ref.sequence != sequence:
                 raise ActionChartError(f"animation {index}: frame event {sequence} carries sequence {ref.sequence}")
         start, end = struct.unpack_from("<ff", header, 0)
+        paired_hash, = struct.unpack_from("<I", header, 0x1C)
+        mask_part, = struct.unpack_from("<H", header, 0x46)
         clip, = struct.unpack_from("<H", header, 0x9C)
+        paired_lower, = struct.unpack_from("<H", header, 0xA0)
         blend, = struct.unpack_from("<H", header, 0xA2)
-        animations.append(AnimationInfo(index, header_at, start, end, clip, blend, tuple(arrays), events))
+        animations.append(AnimationInfo(
+            index, header_at, start, end, clip, blend, tuple(arrays), events,
+            mask_part, paired_lower, paired_hash,
+        ))
     stream.counted("I", 8, "u64 list")
     stream.counted("I", 4, "u32 list A")
     stream.counted("I", 4, "u32 list B")
@@ -1268,13 +1288,32 @@ def _patch_fields(data: bytes, chart: ActionChart, fields: Sequence[tuple[int, s
     return patched
 
 
-def set_animation_resources(data: bytes, animation: int, *, clip: Optional[str] = None, blend: Optional[str] = None,
-                            virtual_path: str = "") -> bytes:
-    """Point one animation at another clip and/or blend space; other animations keep theirs.
+def paired_lower_clip_hash(clip: str) -> int:
+    """Pearl Abyss key (`hashlittle("character/motion/" + clip, 0xC5EDE)`) for a paired lower clip."""
 
-    A path the chart does not hold yet is appended to its table. `blend=""` clears the
-    blend space (0xFFFF, as most shipped animations have). The header carries the clip
-    index twice (+0x9C and +0x9E, equal in every shipped animation); both are written.
+    text = str(clip or "").strip().replace("\\", "/").lstrip("/")
+    if not text:
+        return 0
+    _encode_value(text)
+    full = text if text.lower().startswith(PAIRED_LOWER_CLIP_PREFIX) else PAIRED_LOWER_CLIP_PREFIX + text
+    return hashlittle(full.encode("ascii"), PAIRED_LOWER_CLIP_HASH_SEED)
+
+
+def set_animation_resources(
+    data: bytes,
+    animation: int,
+    *,
+    clip: Optional[str] = None,
+    blend: Optional[str] = None,
+    mask_part: Optional[str] = None,
+    paired_lower_clip: Optional[str] = None,
+    virtual_path: str = "",
+) -> bytes:
+    """Point one animation at another clip, blend space, body mask, or paired lower clip.
+
+    A path or name the chart does not hold yet is appended to its table. Empty string
+    clears the optional field (`0xFFFF`, plus `0` for the paired lower clip hash).
+    The header carries the clip index twice (+0x9C and +0x9E); both are written.
     """
 
     data = bytes(data)
@@ -1291,6 +1330,17 @@ def set_animation_resources(data: bytes, animation: int, *, clip: Optional[str] 
     if blend is not None:
         data, chart, index = _string_index(data, chart, BLEND_TABLE, blend)
         fields.append((chart.animations[animation].offset + 0xA2, "H", index))
+    if mask_part is not None:
+        data, chart, index = _string_index(data, chart, NAME_TABLE, mask_part)
+        fields.append((chart.animations[animation].offset + 0x46, "H", index))
+    if paired_lower_clip is not None:
+        if paired_lower_clip == "":
+            at = chart.animations[animation].offset
+            fields += [(at + 0xA0, "H", NO_INDEX), (at + 0x1C, "I", 0)]
+        else:
+            data, chart, index = _string_index(data, chart, ANIMATION_TABLE, paired_lower_clip)
+            at = chart.animations[animation].offset
+            fields += [(at + 0xA0, "H", index), (at + 0x1C, "I", paired_lower_clip_hash(paired_lower_clip))]
     return _patch_fields(data, chart, fields) if fields else data
 
 
@@ -1922,6 +1972,8 @@ __all__ = [
     "FrameEvent",
     "FrameEventRef",
     "MODEL_ATTACHMENT_SOCKET_KIND",
+    "NAME_TABLE",
+    "paired_lower_clip_hash",
     "SocketEventPayload",
     "SoundKey",
     "StringTable",

@@ -218,6 +218,8 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._start_archive_sound_bank_edit(e)),
     ContextCommand("open_audio_studio", "Open in Audio Studio", "read", _only(".bnk", ".wem", ".pasound"),
                    lambda b, e: b._open_audio_studio(e.path)),
+    ContextCommand("hex_inspector", "Inspect / Patch Hex (Advanced)...", "edit", _any_file,
+                   lambda b, e: b._open_current_archive_hex_inspector()),
     ContextCommand("export_folder", "Export Folder...", "output", _any_file,
                    lambda b, e: b.extract_selected_archive_entries(), needs="folder"),
     ContextCommand("export_file_paths", "Export File Paths...", "output", _any_file, _paths_export,

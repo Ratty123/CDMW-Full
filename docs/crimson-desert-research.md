@@ -2140,6 +2140,25 @@ runtime dump, archives read-only):
   sequencer (table 8). Sound events carry no string reference; they carry
   Pearl Abyss keys of `.pasound` records, which name them
   ([Section 11.3](#113-audio-and-video)).
+- **Body masks and lower-body clip pairing (2026-12-08, game `2.06`, read-only scan of all 558 charts / 108,801 animations).**
+  `AnimationInfoData +0x46` holds a `u16` index into string table 0 (or `0xFFFF`) naming a
+  `MaskPart` from `character/descriptors/maskanimationlayer/maskanimationparts.xml` (such as
+  `Spine2_Upper`, `BothHands`, or `FullBody`; 0 out-of-range indices across 108,801 animations).
+  On lower-synced upper wait nodes (node byte `+0x0F0 == 1`, such as `fist_upper.paac`'s `fist_wait`
+  and `sword_upper.paac`'s `weapon1h_wait`), `AnimationInfoData +0xA0` (`u16` index into table 1, or
+  `0xFFFF`) names the paired lower-body clip and `+0x1C` (`u32`) stores
+  `hashlittle("character/motion/" + clip, 0xC5EDE)` (`15,571` / `15,571` exact matches, `0` mismatches,
+  and `0` nonzero `+0x1C` hashes without `+0xA0`).
+  Although `Player_Kliff_Lower` binds its `Fist` slot to `loweraction/2_mon/common_fist_lower.paac`
+  (shared with `Player_PHW_Lower` and 12 NPC/monster lower packages; 1 node `fist_bt_wait`,
+  `0x71589004`), zero branches in any `1_pc` lower chart target `0x71589004` or `common_fist_lower`.
+  Instead, `basic_lower` branches via `common_lower_branchset` into player-only
+  `loweraction/1_pc/1_phm/auxweapon_onehand_lower.paac` (`weapon1h_shield_wait` `0xDF773D35` and
+  `weapon1h_shield_bt_wait` `0xE4E70B84`), and `fist_upper`'s `fist_wait` (`0xF2683C1C`) matches
+  179 of `auxweapon_onehand_lower`'s 214 clips.
+  Across all 86,618 shipped nodes, node byte `+0x0F0` partitions upper-spliced actions (`0x00`),
+  lower-synced multi-animation wait tables (`0x01`), full-body actions and all 10,501 lower-body
+  nodes (`0x02`), and upper idle (`0x03`).
 - **Typed fields and what stays raw (2026-11-25).** Eight combat event kinds (Attack,
   Projectile, SoundEvent, VoiceSound, TimeScale, CameraShake, Rotate, IllusionEffect)
   have typed f32 or u32 payload slots, listed only where every value of every shipped
@@ -2313,6 +2332,11 @@ runtime dump, archives read-only):
   `basic_lower` has its own dodge and roll animations and is the likely source,
   which is not tested. Socket-event `begin` edits were seen working in game on
   2026-11-08 and 2026-11-09 ([Section 7.5](#75-weapon-carry-sockets-mirrored-carries-and-swap-timing)).
+  External in-game report (2026-12-08, not run locally): setting `AnimationInfoData +0x46` to
+  `FullBody` (`table[0][20]`, defined on `Bip01 Pelvis` in `maskanimationparts.xml`) on
+  `fist_upper.paac`'s `fist_wait` idle rows enabled authored pelvis and leg motion on Kliff's
+  equipped unarmed idle in game without changing sword or unequipped idles; other masks, paired
+  lower-clip edits, and arbitrary hex patches remain unverified in game here.
 - **Descriptor.** `.paacdesc` is fully decoded: each character package names its
   main chart and the charts for its weapon slots (Player_Kliff's Sword slot is
   `upperaction/1_pc/1_phm/sword_upper`). `.paatt` was not needed for the charts

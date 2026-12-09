@@ -46,6 +46,7 @@ from pathlib import PurePosixPath
 
 from cdmw.core.action_chart_binary import ANIMATION_TABLE, BLEND_TABLE, ActionChartError, ChartValueEdit
 from cdmw.services.action_chart_edit_service import (
+    DEFAULT_MASK_PART_NAMES,
     ActionChartChanges,
     ActionChartEditRequest,
     ActionChartEditResult,
@@ -77,7 +78,7 @@ _MODE_FIELD = "mode"
 _BLEND_TIME_FIELD = "blend time"
 #: Pending-list item tags; integers so they are never mistaken for interface text.
 _RETARGET, _RESOURCE, _EVENT, _VALUE, _LINKED = range(5)
-_RESOURCE_FIELDS = ("clip", "blend")
+_RESOURCE_FIELDS = ("clip", "blend", "mask_part", "paired_lower_clip")
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +189,8 @@ class ActionChartEditorDialog(QDialog):
         clip_uses: Optional[Mapping[str, Sequence[ClipUse]]] = None,
         chart_users_of: Optional[Callable[[str], Sequence[str]]] = None,
         sound_names: object = None,
+        mask_part_names: Sequence[str] = (),
+        open_hex_inspector: Optional[Callable[[int], None]] = None,
         title: str = "",
         parent: Optional[QWidget] = None,
     ) -> None:
@@ -210,6 +213,12 @@ class ActionChartEditorDialog(QDialog):
         self._show_in_browser = show_in_browser
         self._clip_uses = clip_uses
         self._chart_users_of = chart_users_of
+        self._open_hex_inspector = open_hex_inspector
+        merged_masks = list(dict.fromkeys(
+            [str(name).strip() for name in (mask_part_names or DEFAULT_MASK_PART_NAMES) if str(name).strip()]
+            + [self._chart.mask_part_name(anim) for anim in self._chart.animations if self._chart.mask_part_name(anim)]
+        ))
+        self._mask_part_names = tuple(merged_masks)
         #: Clip changes for other charts of the same mod: (chart, old clip) -> new clip.
         #: They are applied at export, so Apply and Re-read leaves them pending.
         self._linked: dict[tuple[str, str], str] = {}
@@ -238,14 +247,14 @@ class ActionChartEditorDialog(QDialog):
         self.setWindowTitle(title or "Action Chart Editor")
         self._fit_to_screen()
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(6)
         top = QHBoxLayout()
         top.setSpacing(10)
         heading_box = QWidget()
         heading = QVBoxLayout(heading_box)
         heading.setContentsMargins(0, 0, 0, 0)
-        heading.setSpacing(2)
+        heading.setSpacing(1)
         self.title_label = QLabel(_file_name(self._path))
         self.title_label.setObjectName("actionChartTitleLabel")
         from cdmw.ui.shell.theme_controller import apply_relative_font
@@ -256,31 +265,29 @@ class ActionChartEditorDialog(QDialog):
         self.header_label = QLabel()
         self.header_label.setObjectName("HintLabel")
         self.header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.header_label.setWordWrap(True)
+        self.header_label.setWordWrap(False)
         heading.addWidget(self.header_label)
         top.addWidget(heading_box, 1)
-        warning = QLabel("Experimental")
-        warning.setObjectName("WarningBadge")
-        warning.setToolTip(
-            "Action chart editing is new and has not been confirmed in game. Your game files are not changed: "
-            "the edited chart is written into a DMM mod folder that you enable in DMM."
-        )
-        top.addWidget(warning, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(top)
 
-        rate_row = QHBoxLayout()
         rate_label = QLabel("Chart speed rate:")
         rate_label.setToolTip("ActionSpeedRate: scales the playback speed of every animation in this chart.")
-        rate_row.addWidget(rate_label)
+        top.addWidget(rate_label, 0, Qt.AlignmentFlag.AlignVCenter)
         self.rate_spin = QDoubleSpinBox()
         self.rate_spin.setDecimals(4)
         self.rate_spin.setRange(0.0001, 100.0)
         self.rate_spin.setSingleStep(0.05)
         self.rate_spin.setToolTip("Scales the playback speed of every animation in this chart.")
         self.rate_spin.valueChanged.connect(self._rate_changed)
-        rate_row.addWidget(self.rate_spin)
-        rate_row.addStretch(1)
-        layout.addLayout(rate_row)
+        top.addWidget(self.rate_spin, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        warning = QLabel("Experimental")
+        warning.setObjectName("WarningBadge")
+        warning.setToolTip(
+            "Action chart editing is new and has not been confirmed in game. Your game files are not changed: "
+            "the edited chart is written into a DMM mod folder that you enable in DMM."
+        )
+        top.addWidget(warning, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(top)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_animations_tab(), "Animations")
@@ -298,6 +305,7 @@ class ActionChartEditorDialog(QDialog):
 
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
+        self.status_label.setVisible(False)
         layout.addWidget(self.status_label)
         buttons = QHBoxLayout()
         self.apply_button = QPushButton("Apply and Re-read")
@@ -332,13 +340,22 @@ class ActionChartEditorDialog(QDialog):
     def _build_animations_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        self.animation_filter_edit = QLineEdit()
-        self.animation_filter_edit.setPlaceholderText("Filter animations by clip or blend space...")
-        self.animation_filter_edit.textChanged.connect(self._filter_animations)
-        layout.addWidget(self.animation_filter_edit)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(6)
         splitter = QSplitter(Qt.Orientation.Horizontal)
-        self.animation_table = QTableWidget(0, 6)
-        self.animation_table.setHorizontalHeaderLabels(["#", "Clip", "Blend space", "Start (s)", "End (s)", "Events"])
+        splitter.setChildrenCollapsible(False)
+
+        left_pane = QWidget()
+        left_layout = QVBoxLayout(left_pane)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(6)
+        self.animation_filter_edit = QLineEdit()
+        self.animation_filter_edit.setPlaceholderText("Filter animations by clip, blend space or body mask...")
+        self.animation_filter_edit.textChanged.connect(self._filter_animations)
+        left_layout.addWidget(self.animation_filter_edit)
+
+        self.animation_table = QTableWidget(0, 7)
+        self.animation_table.setHorizontalHeaderLabels(["#", "Clip", "Blend space", "Start (s)", "End (s)", "Events", "Body mask"])
         self.animation_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.animation_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.animation_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -346,27 +363,33 @@ class ActionChartEditorDialog(QDialog):
         self.animation_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.animation_table.setProperty("_cdmwKeepElide", True)
         self.animation_table.setProperty("_cdmwPrimaryColumn", 1)
-        self.animation_table.setMinimumWidth(260)
+        self.animation_table.setProperty("_cdmwKeepFixedColumns", True)
+        self.animation_table.setMinimumWidth(420)
         header = self.animation_table.horizontalHeader()
+        header.setMinimumSectionSize(36)
         header.setStretchLastSection(False)
-        for column in (0, 2, 3, 4, 5):
+        for column in (0, 2, 3, 4, 5, 6):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((0, 46), (2, 130), (3, 62), (4, 62), (5, 52)):
+        for column, width in ((0, 44), (2, 125), (3, 58), (4, 58), (5, 48), (6, 96)):
             self.animation_table.setColumnWidth(column, width)
         self.animation_table.setToolTip("Hover a clip or blend space to see its whole path.")
         self.animation_table.verticalHeader().setVisible(False)
         self.animation_table.itemSelectionChanged.connect(self._animation_selected)
-        splitter.addWidget(self.animation_table)
+        left_layout.addWidget(self.animation_table, 1)
+        splitter.addWidget(left_pane)
 
-        # The detail column is a splitter of panes that keep their minimum height; when
-        # the window is short it scrolls instead of squashing the event editors.
-        self.detail_splitter = QSplitter(Qt.Orientation.Vertical)
-        self.detail_splitter.setChildrenCollapsible(False)
+        right_pane = QWidget()
+        right_layout = QVBoxLayout(right_pane)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(6)
 
-        resources = QGroupBox("Clip and blend space")
+        resources = QGroupBox("Clip, blend space and body mask")
         resources.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         grid = QGridLayout(resources)
+        grid.setContentsMargins(8, 6, 8, 6)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
         grid.addWidget(QLabel("Clip:"), 0, 0)
         self.clip_edit = QLineEdit()
         self.clip_edit.setPlaceholderText("1_pc/1_phm/cd_phm_....paa")
@@ -377,10 +400,31 @@ class ActionChartEditorDialog(QDialog):
         self.blend_edit.setPlaceholderText("Empty: no blend space")
         self.blend_edit.setCompleter(self._completer(BLEND_TABLE, self.blend_edit))
         grid.addWidget(self.blend_edit, 1, 1)
+        grid.addWidget(QLabel("Body mask:"), 2, 0)
+        self.mask_part_combo = QComboBox()
+        self.mask_part_combo.setEditable(True)
+        self.mask_part_combo.addItem("")
+        self.mask_part_combo.addItems(list(self._mask_part_names))
+        if self.mask_part_combo.lineEdit() is not None:
+            self.mask_part_combo.lineEdit().setPlaceholderText("Empty: chart default")
+        self.mask_part_combo.setToolTip(
+            "MaskPart from maskanimationparts.xml (+0x46). Empty keeps the chart's default upper/lower split; "
+            "FullBody lets an upper wait animation drive pelvis and legs."
+        )
+        grid.addWidget(self.mask_part_combo, 2, 1)
+        grid.addWidget(QLabel("Paired lower clip:"), 3, 0)
+        self.paired_lower_edit = QLineEdit()
+        self.paired_lower_edit.setPlaceholderText("Empty: not synced to a lower-body clip")
+        self.paired_lower_edit.setCompleter(self._completer(ANIMATION_TABLE, self.paired_lower_edit))
+        self.paired_lower_edit.setToolTip(
+            "Lower-body clip matched by hash (+0xA0 / +0x1C) on lower-synced wait nodes. "
+            "Changing it updates the match hash automatically."
+        )
+        grid.addWidget(self.paired_lower_edit, 3, 1)
         from cdmw.ui.wrapping_layout import WrappingLayout
 
         resource_buttons = WrappingLayout()
-        resource_buttons.setSpacing(6)
+        resource_buttons.setSpacing(4)
         self.clip_length_button = QPushButton("Use Clip Length")
         self.clip_length_button.setToolTip("Read the clip in the Clip field and set this animation's Clip end to its length.")
         self.clip_length_button.clicked.connect(self._use_clip_length)
@@ -396,25 +440,30 @@ class ActionChartEditorDialog(QDialog):
         self.set_resources_button.clicked.connect(self._set_resources)
         self.undo_resources_button = QPushButton("Undo")
         self.undo_resources_button.clicked.connect(self._undo_resources)
-        resource_buttons.addWidget(self.set_resources_button)
-        resource_buttons.addWidget(self.undo_resources_button)
-        grid.addLayout(resource_buttons, 2, 1)
-        clip_buttons = WrappingLayout()
-        clip_buttons.setSpacing(6)
-        clip_buttons.addWidget(self.clip_length_button)
-        clip_buttons.addWidget(self.show_clip_button)
         self.other_charts_button = QPushButton("Other Charts Playing This Clip...")
         self.other_charts_button.setToolTip(
             "Change this clip in other charts too. The game may play it from another chart than this one."
         )
         self.other_charts_button.clicked.connect(self._open_other_charts)
         self.other_charts_button.setVisible(self._clip_uses is not None)
-        clip_buttons.addWidget(self.other_charts_button)
-        grid.addLayout(clip_buttons, 3, 1)
+        self.inspect_raw_bytes_button = QPushButton("Inspect Raw Bytes (Advanced)...")
+        self.inspect_raw_bytes_button.setToolTip(
+            "Open this chart in the Advanced Hex Inspector positioned at the selected animation header."
+        )
+        self.inspect_raw_bytes_button.clicked.connect(self._open_raw_bytes)
+        self.inspect_raw_bytes_button.setVisible(self._open_hex_inspector is not None)
+        resource_buttons.addWidget(self.set_resources_button)
+        resource_buttons.addWidget(self.undo_resources_button)
+        resource_buttons.addWidget(self.clip_length_button)
+        resource_buttons.addWidget(self.show_clip_button)
+        resource_buttons.addWidget(self.other_charts_button)
+        resource_buttons.addWidget(self.inspect_raw_bytes_button)
+        grid.addLayout(resource_buttons, 4, 0, 1, 2)
         self.clip_info_label = QLabel()
         self.clip_info_label.setObjectName("HintLabel")
         self.clip_info_label.setWordWrap(True)
-        grid.addWidget(self.clip_info_label, 4, 1)
+        self.clip_info_label.setVisible(self._clip_uses is not None)
+        grid.addWidget(self.clip_info_label, 5, 0, 1, 2)
         resource_hint = (
             "Clip paths are relative to character/motion/. If the new clip is longer or shorter, "
             "change Clip start and Clip end under Timing."
@@ -422,18 +471,27 @@ class ActionChartEditorDialog(QDialog):
         resources.setToolTip(resource_hint)
         self.clip_edit.setToolTip(resource_hint)
         grid.setColumnStretch(1, 1)
-        self.detail_splitter.addWidget(resources)
+        right_layout.addWidget(resources)
 
-        timing = QGroupBox("Timing")
-        timing_layout = QVBoxLayout(timing)
+        self.detail_tabs = QTabWidget()
+
+        timing_page = QWidget()
+        timing_layout = QVBoxLayout(timing_page)
+        timing_layout.setContentsMargins(4, 4, 4, 4)
+        timing_layout.setSpacing(4)
         self.value_table = QTableWidget(0, 3)
         self.value_table.setHorizontalHeaderLabels(["Value", "Current", "New"])
-        self.value_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.value_table.setProperty("_cdmwKeepFixedColumns", True)
+        self.value_table.setProperty("_cdmwKeepElide", True)
+        self.value_table.setProperty("_cdmwPrimaryColumn", 0)
+        val_header = self.value_table.horizontalHeader()
+        val_header.setStretchLastSection(False)
+        val_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        val_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        val_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
         self.value_table.setColumnWidth(1, 88)
         self.value_table.setColumnWidth(2, 88)
         self.value_table.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.value_table.setProperty("_cdmwKeepElide", True)
-        self.value_table.setProperty("_cdmwPrimaryColumn", 0)
         self.value_table.verticalHeader().setVisible(False)
         self.value_table.setEditTriggers(
             QAbstractItemView.EditTrigger.DoubleClicked
@@ -442,43 +500,53 @@ class ActionChartEditorDialog(QDialog):
         )
         self.value_table.setToolTip("Type a new value in the New column. Clear the cell to drop the edit.")
         self.value_table.itemChanged.connect(self._value_edited)
-        self.value_table.setMinimumHeight(110)
-        timing_layout.addWidget(self.value_table)
-        timing.setToolTip(
+        self.value_table.setMinimumHeight(180)
+        timing_layout.addWidget(self.value_table, 1)
+        timing_page.setToolTip(
             "Some moves, such as dodges and rolls, may play from the character's lower-body chart "
             "(for Kliff, basic_lower). If a timing change does not show in game, check that chart too."
         )
-        self.detail_splitter.addWidget(timing)
+        self.detail_tabs.addTab(timing_page, "Timing")
 
-        events = QGroupBox("Frame events")
-        events_layout = QVBoxLayout(events)
+        events_page = QWidget()
+        events_page_layout = QVBoxLayout(events_page)
+        events_page_layout.setContentsMargins(4, 4, 4, 4)
+        events_page_layout.setSpacing(4)
+        self.detail_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.detail_splitter.setChildrenCollapsible(False)
+
         self.event_table = QTableWidget(0, 5)
         self.event_table.setHorizontalHeaderLabels(["#", "Event", "Begins (s)", "Shared by", "Names"])
         self.event_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.event_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.event_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.event_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((0, 38), (1, 135), (2, 74), (3, 68)):
-            self.event_table.setColumnWidth(column, width)
-        self.event_table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.event_table.setProperty("_cdmwKeepFixedColumns", True)
         self.event_table.setProperty("_cdmwKeepElide", True)
         self.event_table.setProperty("_cdmwPrimaryColumn", 4)
+        ev_header = self.event_table.horizontalHeader()
+        ev_header.setStretchLastSection(False)
+        for column in (0, 1, 2, 3):
+            ev_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+        ev_header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        for column, width in ((0, 38), (1, 135), (2, 68), (3, 66)):
+            self.event_table.setColumnWidth(column, width)
+        self.event_table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.event_table.verticalHeader().setVisible(False)
         self.event_table.itemSelectionChanged.connect(self._event_selected)
-        self.event_table.setMinimumHeight(110)
-        events_layout.addWidget(self.event_table, 1)
-        self.detail_splitter.addWidget(events)
+        self.event_table.setMinimumHeight(160)
+        self.detail_splitter.addWidget(self.event_table)
 
         selected = QGroupBox("Selected event")
         selected_layout = QVBoxLayout(selected)
-        events_layout = selected_layout
+        selected_layout.setContentsMargins(8, 6, 8, 6)
+        selected_layout.setSpacing(4)
         self.event_form_host = QWidget()
         self.event_form = QFormLayout(self.event_form_host)
         self.event_form.setContentsMargins(0, 0, 0, 0)
-        events_layout.addWidget(self.event_form_host)
+        selected_layout.addWidget(self.event_form_host)
         self.event_note = QLabel()
         self.event_note.setWordWrap(True)
-        events_layout.addWidget(self.event_note)
+        selected_layout.addWidget(self.event_note)
         scope_row = WrappingLayout()
         scope_row.setSpacing(6)
         self.only_this_radio = QRadioButton("Only this animation")
@@ -490,7 +558,7 @@ class ActionChartEditorDialog(QDialog):
         self._scope_group.addButton(self.every_user_radio)
         scope_row.addWidget(self.only_this_radio)
         scope_row.addWidget(self.every_user_radio)
-        events_layout.addLayout(scope_row)
+        selected_layout.addLayout(scope_row)
         event_buttons = WrappingLayout()
         event_buttons.setSpacing(6)
         self.set_event_button = QPushButton("Set Event Fields")
@@ -499,22 +567,25 @@ class ActionChartEditorDialog(QDialog):
         self.undo_event_button.clicked.connect(self._undo_event_fields)
         event_buttons.addWidget(self.set_event_button)
         event_buttons.addWidget(self.undo_event_button)
-        events_layout.addLayout(event_buttons)
-        events_layout.addStretch(1)
-        self.detail_splitter.addWidget(selected)
-        self.detail_splitter.setStretchFactor(0, 0)
-        self.detail_splitter.setStretchFactor(1, 2)
-        self.detail_splitter.setStretchFactor(2, 2)
-        self.detail_splitter.setStretchFactor(3, 1)
-        self.detail_splitter.setSizes([135, 210, 210, 175])
+        selected_layout.addLayout(event_buttons)
+        selected_layout.addStretch(1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
-        scroll.setWidget(self.detail_splitter)
-        splitter.addWidget(scroll)
-        splitter.setSizes([520, 760])
+        selected_scroll = QScrollArea()
+        selected_scroll.setWidgetResizable(True)
+        selected_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        selected_scroll.setWidget(selected)
+        self.detail_splitter.addWidget(selected_scroll)
+        self.detail_splitter.setStretchFactor(0, 3)
+        self.detail_splitter.setStretchFactor(1, 2)
+        self.detail_splitter.setSizes([340, 210])
+        events_page_layout.addWidget(self.detail_splitter, 1)
+        self.detail_tabs.addTab(events_page, "Frame events")
+
+        right_layout.addWidget(self.detail_tabs, 1)
+        splitter.addWidget(right_pane)
+        splitter.setStretchFactor(0, 11)
+        splitter.setStretchFactor(1, 9)
+        splitter.setSizes([820, 640])
         layout.addWidget(splitter, 1)
         return page
 
@@ -557,8 +628,15 @@ class ActionChartEditorDialog(QDialog):
         self.string_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.string_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.string_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.string_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.string_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.string_table.setProperty("_cdmwKeepFixedColumns", True)
+        str_header = self.string_table.horizontalHeader()
+        str_header.setStretchLastSection(False)
+        str_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        str_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        str_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        str_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.string_table.setColumnWidth(0, 48)
+        self.string_table.setColumnWidth(2, 60)
         self.string_table.verticalHeader().setVisible(False)
         self.string_table.itemSelectionChanged.connect(self._string_selected)
         layout.addWidget(self.string_table, 1)
@@ -607,11 +685,11 @@ class ActionChartEditorDialog(QDialog):
     def _fit_to_screen(self) -> None:
         screen = self.screen() if hasattr(self, "screen") else None
         available = screen.availableGeometry() if screen is not None else None
-        width, height = 1280, 860
+        width, height = 1500, 940
         if available is not None:
             width = min(width, int(available.width() * 0.94))
-            height = min(height, int(available.height() * 0.9))
-        self.resize(max(width, 640), max(height, 480))
+            height = min(height, int(available.height() * 0.92))
+        self.resize(max(width, 720), max(height, 520))
 
     def _sync_review_panel(self) -> None:
         """Hide the pending and changes lists until either has something in it."""
@@ -626,16 +704,19 @@ class ActionChartEditorDialog(QDialog):
 
     def _refresh_all(self) -> None:
         chart = self._chart
-        text = f"{self._path}\n{len(chart.animations):,} animations, {len(chart.tables[1].raw):,} clips"
+        parts = [
+            self._path,
+            f"{len(chart.animations):,} animations, {len(chart.tables[1].raw):,} clips",
+        ]
         if self._used_by:
             # Entries read "Player_Kliff (Selector, via ...)": the header names the users, the tooltip says how.
             names = list(dict.fromkeys(user.split(" (", 1)[0] for user in self._used_by))
             shown = ", ".join(names[:3])
             if len(names) > 3:
-                text = text + "\n" + f"Used by: {shown} and {len(names) - 3} more"
+                parts.append(f"Used by: {shown} and {len(names) - 3} more")
             else:
-                text = text + "\n" + f"Used by: {shown}"
-        self.header_label.setText(text)
+                parts.append(f"Used by: {shown}")
+        self.header_label.setText("  |  ".join(parts))
         self.header_label.setToolTip("Used by:\n" + "\n".join(self._used_by) if self._used_by else "")
         self._filling = True
         try:
@@ -656,6 +737,8 @@ class ActionChartEditorDialog(QDialog):
         for position, animation in enumerate(chart.animations):
             index_item = QTableWidgetItem(str(animation.index))
             index_item.setData(_KEY_ROLE, animation.index)
+            mask_item = QTableWidgetItem(chart.mask_part_name(animation))
+            mask_item.setData(_PATH_ROLE, chart.paired_lower_clip_name(animation))
             cells = (
                 index_item,
                 _path_item(chart.clip_name(animation)),
@@ -663,6 +746,7 @@ class ActionChartEditorDialog(QDialog):
                 QTableWidgetItem(_number(animation.start_time)),
                 QTableWidgetItem(_number(animation.end_time)),
                 QTableWidgetItem(str(len(animation.events))),
+                mask_item,
             )
             for column, item in enumerate(cells):
                 self.animation_table.setItem(position, column, item)
@@ -679,11 +763,14 @@ class ActionChartEditorDialog(QDialog):
 
     def _fill_resources(self, index: Optional[int]) -> None:
         enabled = index is not None
-        for widget in (self.clip_edit, self.blend_edit, self.set_resources_button, self.undo_resources_button):
+        for widget in (self.clip_edit, self.blend_edit, self.mask_part_combo,
+                       self.paired_lower_edit, self.set_resources_button, self.undo_resources_button):
             widget.setEnabled(enabled)
         if index is None:
             self.clip_edit.clear()
             self.blend_edit.clear()
+            self.mask_part_combo.setCurrentText("")
+            self.paired_lower_edit.clear()
             return
         animation = self._chart.animations[index]
         pending = self._pending_resources.get(index, {})
@@ -695,6 +782,14 @@ class ActionChartEditorDialog(QDialog):
         bold_blend.setBold("blend" in pending)
         self.blend_edit.setFont(bold_blend)
         self.blend_edit.setText(pending.get("blend", self._chart.blend_name(animation)))
+        bold_mask = QFont(self.mask_part_combo.font())
+        bold_mask.setBold("mask_part" in pending)
+        self.mask_part_combo.setFont(bold_mask)
+        self.mask_part_combo.setCurrentText(pending.get("mask_part", self._chart.mask_part_name(animation)))
+        bold_lower = QFont(self.paired_lower_edit.font())
+        bold_lower.setBold("paired_lower_clip" in pending)
+        self.paired_lower_edit.setFont(bold_lower)
+        self.paired_lower_edit.setText(pending.get("paired_lower_clip", self._chart.paired_lower_clip_name(animation)))
         self._show_other_charts(self._chart.clip_name(animation))
 
     def _other_charts(self, clip: str) -> tuple[ClipUse, ...]:
@@ -904,6 +999,14 @@ class ActionChartEditorDialog(QDialog):
                 item = QListWidgetItem(f"Animation {animation} blend space: {fields['blend'] or '-'}")
                 item.setData(_KEY_ROLE, (_RESOURCE, (animation, 1)))
                 self.pending_list.addItem(item)
+            if "mask_part" in fields:
+                item = QListWidgetItem(f"Animation {animation} body mask: {fields['mask_part'] or '-'}")
+                item.setData(_KEY_ROLE, (_RESOURCE, (animation, 2)))
+                self.pending_list.addItem(item)
+            if "paired_lower_clip" in fields:
+                item = QListWidgetItem(f"Animation {animation} paired lower clip: {fields['paired_lower_clip'] or '-'}")
+                item.setData(_KEY_ROLE, (_RESOURCE, (animation, 3)))
+                self.pending_list.addItem(item)
         for (animation, event, field), (value, only_this) in self._pending_events.items():
             label = _field_text(field)
             if only_this:
@@ -932,8 +1035,12 @@ class ActionChartEditorDialog(QDialog):
         for change in self._changes.resources:
             if change.field == "clip":
                 view.appendPlainText(f"Animation {change.animation} clip: {change.old} -> {change.new}")
-            else:
+            elif change.field == "blend":
                 view.appendPlainText(f"Animation {change.animation} blend space: {change.old or '-'} -> {change.new or '-'}")
+            elif change.field == "mask_part":
+                view.appendPlainText(f"Animation {change.animation} body mask: {change.old or '-'} -> {change.new or '-'}")
+            elif change.field == "paired_lower_clip":
+                view.appendPlainText(f"Animation {change.animation} paired lower clip: {change.old or '-'} -> {change.new or '-'}")
         for change in self._changes.events:
             label = _field_text(change.field)
             view.appendPlainText(
@@ -976,7 +1083,11 @@ class ActionChartEditorDialog(QDialog):
         for position in range(self.animation_table.rowCount()):
             clip = self.animation_table.item(position, 1)
             blend = self.animation_table.item(position, 2)
-            haystack = " ".join(str(item.data(_PATH_ROLE) or "") for item in (clip, blend) if item is not None).lower()
+            mask = self.animation_table.item(position, 6)
+            parts = [str(item.data(_PATH_ROLE) or "") for item in (clip, blend, mask) if item is not None]
+            if mask is not None:
+                parts.append(mask.text())
+            haystack = " ".join(parts).lower()
             self.animation_table.setRowHidden(position, bool(needle) and needle not in haystack)
 
     def _filter_strings(self, text: str) -> None:
@@ -1042,6 +1153,8 @@ class ActionChartEditorDialog(QDialog):
         animation = self._chart.animations[index]
         clip = self.clip_edit.text().strip().replace("\\", "/")
         blend = self.blend_edit.text().strip().replace("\\", "/")
+        mask_part = self.mask_part_combo.currentText().strip()
+        paired_lower = self.paired_lower_edit.text().strip().replace("\\", "/")
         if not clip:
             self._set_status("An animation needs a clip.", error=True)
             return
@@ -1050,6 +1163,10 @@ class ActionChartEditorDialog(QDialog):
             fields["clip"] = clip
         if blend != self._chart.blend_name(animation):
             fields["blend"] = blend
+        if mask_part != self._chart.mask_part_name(animation):
+            fields["mask_part"] = mask_part
+        if paired_lower != self._chart.paired_lower_clip_name(animation):
+            fields["paired_lower_clip"] = paired_lower
         if fields:
             self._pending_resources[index] = fields
         else:
@@ -1089,6 +1206,13 @@ class ActionChartEditorDialog(QDialog):
         clip = self._clip_field()
         if clip and self._show_in_browser is not None:
             self._show_in_browser(clip)
+
+    def _open_raw_bytes(self) -> None:
+        if self._open_hex_inspector is None:
+            return
+        index = self._selected_animation()
+        offset = self._chart.animations[index].offset if index is not None and 0 <= index < len(self._chart.animations) else 0
+        self._open_hex_inspector(offset)
 
     def _undo_resources(self) -> None:
         index = self._selected_animation()
@@ -1234,12 +1358,19 @@ class ActionChartEditorDialog(QDialog):
     def _set_status(self, text: str, *, error: bool = False) -> None:
         self.status_label.setStyleSheet("color: #d9534f;" if error else "")
         self.status_label.setText(text)
+        self.status_label.setVisible(bool(text))
 
     # --- apply, reset, export ---------------------------------------------------------
 
     def pending_request(self) -> ActionChartEditRequest:
         resources = tuple(
-            AnimationResourceEdit(animation, clip=fields.get("clip"), blend=fields.get("blend"))
+            AnimationResourceEdit(
+                animation,
+                clip=fields.get("clip"),
+                blend=fields.get("blend"),
+                mask_part=fields.get("mask_part"),
+                paired_lower_clip=fields.get("paired_lower_clip"),
+            )
             for animation, fields in self._pending_resources.items()
         )
         events = tuple(

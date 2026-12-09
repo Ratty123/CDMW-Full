@@ -680,6 +680,16 @@ class ArchiveBrowserActionMixin:
                     lambda _checked=False, current_entry=entry: self._start_archive_sound_bank_edit(current_entry)
                 )
 
+        _add_menu_section("data", "Advanced")
+        hex_inspector_action = menu.addAction(menu_icons["data"], "Inspect / Patch Hex (Advanced)...")
+        hex_inspector_action.setToolTip(
+            "Inspect raw bytes with decoded structure highlights and optionally export fixed-size in-place byte patches as a DMM mod. "
+            "Experimental; raw patches are tied to the current game build."
+        )
+        hex_inspector_action.triggered.connect(
+            lambda _checked=False, current_entry=entry: self._open_hex_inspector_for_entry(current_entry)
+        )
+
         elapsed_ms = max(0.0, (time.perf_counter() - context_started_at) * 1000.0)
         self.shell.append_archive_log(
             f"Archive context menu timing | build={elapsed_ms:.0f}ms | path={entry.path}",
