@@ -524,9 +524,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         controller.model_changed.connect(lambda _result: self.refresh_preview())
         controller.model_import_changed.connect(lambda _source: self._show_model(controller.model_result))
         controller.model_import_changed.connect(lambda _source: self.refresh_preview())
-        # A model that arrived clears the note about an earlier failed import.
+        # A model that arrived clears the note about an earlier failed import, while keeping unskinned warnings.
         controller.model_import_changed.connect(
-            lambda source: self.import_problem.setVisible(False) if source is not None else None)
+            lambda source: self._refresh_unskinned_warning(clear_failure=source is not None))
         controller.model_placement_changed.connect(self._placement_changed)
         controller.busy_changed.connect(self._busy_changed)
         controller.operation_progress.connect(self._operation_progress)
@@ -1183,6 +1183,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.retry_transfer_button.clicked.connect(self._retry_import_with_transfer)
         problem_layout.addWidget(self.retry_transfer_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.import_problem.setVisible(False)
+        self._showing_unskinned_warning = False
         self._last_import_path = None
         from cdmw.ui.new_item.installed_character_models import InstalledCharacterModels
         self.installed_models = InstalledCharacterModels(self._controller, self)
@@ -1450,12 +1451,28 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.plain_pbr.setEnabled(not keep)
         self.own_sheath.setEnabled(not keep)
         self._refresh_import_widgets()
+        self._refresh_unskinned_warning()
         self._controller.invalidate_plan()
         self._refresh_apply_status()
         self._refresh_source_actions()
         self.refresh_glow_parts()
         self.refresh_texture_maps()
         self.refresh_preview()
+
+    def _refresh_unskinned_warning(self, *, clear_failure: bool = False) -> None:
+        from cdmw.ui.new_item.import_details import unskinned_weights_warning_note
+
+        source = self._controller.model_import
+        keep = self.keep_model.isChecked()
+        warning = None if (source is None or keep) else unskinned_weights_warning_note(source)
+        if warning is not None:
+            self._showing_unskinned_warning = True
+            self.import_problem_note.set_note(warning[0], WARN)
+            self.retry_transfer_button.setVisible(False)
+            self.import_problem.setVisible(True)
+        elif self._showing_unskinned_warning or clear_failure:
+            self._showing_unskinned_warning = False
+            self.import_problem.setVisible(False)
 
     def _refresh_import_widgets(self) -> None:
         keep = self.keep_model.isChecked()
@@ -2118,6 +2135,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             self.plain_pbr.setEnabled(False)
             self.own_sheath.setEnabled(False)
             self._refresh_import_widgets()
+            self._refresh_unskinned_warning()
             self._refresh_apply_status()
             return
         self._refresh_import_widgets()
@@ -2142,11 +2160,15 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
                 self.import_summary.setToolTip(head)
             lines.append(note(f"{head}: the rebuilt mesh is {size:,} bytes, {extras} side file(s)", OK))
             from cdmw.ui.new_item.import_details import build_note_lines
-            lines.extend(build_note_lines(getattr(result, "notes", ())))
+            lines.extend(build_note_lines(
+                getattr(result, "notes", ()),
+                include_weight_transfers=not (source is not None and source.skinning_reports),
+            ))
             self.apply_status.set_note("Applied: the plan will write this mesh.", OK)
         elif source is not None:
             self.apply_status.set_note("Placement not applied yet. Apply placement builds the mesh the item exports.", WARN)
         self.model_status.set_lines(lines)
+        self._refresh_unskinned_warning()
         self._sync_placement_numbers(self._controller.model_placement)
         self._refresh_apply_status()
 

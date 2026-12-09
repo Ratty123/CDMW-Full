@@ -981,3 +981,97 @@ def test_rigged_glb_and_nonrigid_pac_on_static_and_socket_weapon_templates_clear
     assert not imp.raw_import_mesh.has_bones
     assert not tab.model_panel.skinning_button.isEnabled()
     assert any("static/rigid attachment" in n for n in imp.notes)
+
+
+def test_unskinned_obj_import_for_wearable_warns_visibly_and_reports_template_transfer(
+    studio, editor, tmp_path, monkeypatch
+):
+    from cdmw.domain.mesh.skin_policy import SkinningPartReport
+    from cdmw.services.new_item_planning import ModelFiles
+
+    app, tab = studio
+    service, sid, _order = editor
+    snapshot = service.capture_export_snapshot(sid)
+    obj_path = tmp_path / "custom_outfit.obj"
+    obj_path.write_text(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n",
+        encoding="utf-8",
+    )
+
+    # Weapon / non-wearable template does not emit the wearable unskinned weights warning.
+    assert tab.controller.start_model_import(obj_path, skin_policy="preserve")
+    _finish(app, tab.controller)
+    assert tab.controller.model_import is not None
+    assert tab.controller.model_import.unskinned_weights_warning == ""
+    assert tab.model_panel.import_problem.isHidden()
+
+    target_path = "character/model/1_pc/2_phw/armor/9_upperbody/cd_phw_00_ub_00_0170.pac"
+    prefab_path = "character/bin__/prefab/1_pc/02_phw/armor/9_upperbody/cd_phw_00_ub_00_0170.prefab"
+    armor_snap = _pac_snapshot({target_path: snapshot.original_data, prefab_path: b""})
+    real_snap = tab.controller.snapshot
+
+    class _WearableSnapProxy:
+        def __getattr__(self, name):
+            return getattr(real_snap, name)
+
+        def has_entry(self, path):
+            return str(path or "").replace("\\", "/").strip("/").casefold() in armor_snap.archive_index_maps()[0]
+
+        def payload(self, path):
+            return armor_snap.payload(path)
+
+        def entry(self, path):
+            return armor_snap.entry(path)
+
+        def archive_index_maps(self):
+            return armor_snap.archive_index_maps()
+
+    monkeypatch.setattr(tab.controller, "snapshot", _WearableSnapProxy())
+    monkeypatch.setattr(tab.controller, "_template_is_wearable", lambda: True)
+    monkeypatch.setattr(tab.controller, "_active_variant", (prefab_path, target_path))
+    monkeypatch.setattr(tab.controller, "template_primary_entry", lambda: armor_snap.entry(target_path))
+
+    # Importing OBJ under Keep imported weights surfaces a visible warning and Import details note.
+    assert tab.controller.start_model_import(obj_path, skin_policy="preserve")
+    _finish(app, tab.controller)
+    source = tab.controller.model_import
+    assert source is not None
+    assert source.unskinned_weights_warning == "obj"
+    assert not tab.model_panel.import_problem.isHidden()
+    assert tab.model_panel.retry_transfer_button.isHidden()
+    assert "OBJ files do not store bone weights or an armature" in tab.model_panel.import_problem_note.plain_text()
+    assert "OBJ files do not store bone weights or an armature" in tab.model_panel.model_status.plain_text()
+
+    # Toggling Keep template model hides the warning banner; switching back to Import restores it.
+    tab.model_panel.keep_model.setChecked(True)
+    assert tab.model_panel.import_problem.isHidden()
+    tab.model_panel.import_model.setChecked(True)
+    assert not tab.model_panel.import_problem.isHidden()
+
+    # Apply placement summarizes transferred weights when no authored skinning report exists.
+    built = ModelFiles(b"built", notes=(
+        "Skin weights target 0 (Upper): transferred 120 vertices; surface-distance p95 0.01 (limit 0.05).",
+    ))
+    tab.controller.set_imported_model(armor_snap.entry(target_path), built, source.scene)
+    assert "Weights transferred from the template (120 vertices across 1 target(s))." in tab.model_panel.model_status.plain_text()
+
+    # Choosing explicit skinning via Skin weights... clears the unskinned warning banner.
+    monkeypatch.setattr(
+        "cdmw.services.mesh_skinning_preflight.prepare_new_item_skin",
+        lambda mesh, *_a, **_k: (mesh, (SkinningPartReport(0, "custom", "transfer", target_path),)),
+    )
+    assert tab.controller.start_model_skinning((SkinningChoice(0, "transfer"),))
+    _finish(app, tab.controller)
+    assert source.unskinned_weights_warning == ""
+    assert tab.model_panel.import_problem.isHidden()
+
+    # Importing OBJ under Transfer from template stays quiet on the banner and explains transfer in details.
+    assert tab.controller.start_model_import(obj_path, skin_policy="transfer")
+    _finish(app, tab.controller)
+    assert tab.controller.model_import is not None
+    assert tab.controller.model_import.unskinned_weights_warning == ""
+    assert tab.model_panel.import_problem.isHidden()
+    assert (
+        "Weights: no bone weights in file; Apply placement will transfer weights from the template."
+        in tab.model_panel.model_status.plain_text()
+    )

@@ -175,6 +175,7 @@ class ModelPanelPreviewMixin:
 
     def _start_import(self, path: Path, policy: object) -> None:
         self._last_import_path = Path(path)
+        self._showing_unskinned_warning = False
         self.import_problem.setVisible(False)
         self._controller.start_model_import(Path(path), skin_policy=policy)
 
@@ -284,6 +285,7 @@ class ModelPanelPreviewMixin:
             self._controller.set_model_placement(placement)
 
     def _import_failed(self, message: object) -> None:
+        self._showing_unskinned_warning = False
         text = str(message or "The model could not be read.")
         # Keep or Reduce refuses a rig that does not fit the template's skeleton.
         bones = self.import_skin_policy.currentData() != "transfer" and any(

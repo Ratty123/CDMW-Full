@@ -41,6 +41,27 @@ def _part_lines(report) -> list:
     return lines
 
 
+def unskinned_weights_warning_note(source) -> tuple[str, str] | None:
+    """Warning note when an unskinned file was imported under a non-transfer weights choice."""
+
+    kind = str(getattr(source, "unskinned_weights_warning", "") or "")
+    if not kind:
+        return None
+    if kind == "obj":
+        return note(
+            "OBJ files do not store bone weights or an armature, so the selected Weights choice was not applied. "
+            "Apply placement will transfer weights from the template instead. Export a rigged GLB (glTF 2.0) with "
+            "its armature to keep your weights, or open Skin weights… to transfer from the verified body.",
+            WARN,
+        )
+    return note(
+        "This file has no bone weights or armature, so the selected Weights choice was not applied. "
+        "Apply placement will transfer weights from the template instead. Export a rigged GLB (glTF 2.0) with "
+        "its armature to keep your weights, or open Skin weights… to transfer from the verified body.",
+        WARN,
+    )
+
+
 def import_detail_lines(source) -> list:
     """(text, tone) rows for Import details: the file, its weights per part, then file notes."""
 
@@ -57,6 +78,12 @@ def import_detail_lines(source) -> list:
             lines.append(note("Weights: the model's own weights, in the game's bind pose."))
         for report in reports:
             lines.extend(_part_lines(report))
+    else:
+        unskinned = unskinned_weights_warning_note(source)
+        if unskinned is not None:
+            lines.append(unskinned)
+        elif getattr(source, "skinning_target", ""):
+            lines.append(note("Weights: no bone weights in file; Apply placement will transfer weights from the template."))
     notes = [str(text) for text in getattr(source, "notes", ()) if str(text) not in summaries]
     if notes:
         lines.append(note("File: what the reader found"))
@@ -64,17 +91,25 @@ def import_detail_lines(source) -> list:
     return lines
 
 
-def build_note_lines(notes) -> list:
+def build_note_lines(notes, *, include_weight_transfers: bool = False) -> list:
     """Apply placement's notes as bullets; per-target weight lines already shown above are dropped."""
 
     lines, far = [], 0
+    transferred, transfer_targets = 0, 0
     for text in (str(value).strip() for value in notes or ()):
-        if not text or _TRANSFERRED.match(text):
+        if not text:
+            continue
+        if match := _TRANSFERRED.match(text):
+            if include_weight_transfers:
+                transferred += int(match["count"].replace(",", ""))
+                transfer_targets += 1
             continue
         if _FAR.match(text):
             far += 1
             continue
         lines.append(note("• " + text, WARN if text.startswith("Warning") else None))
+    if transfer_targets:
+        lines.append(note(f"• Weights transferred from the template ({transferred:,} vertices across {transfer_targets} target(s))."))
     if far:
         lines.append(note(f"• {far} weight target(s) matched far from the template's surface; check how they bend.", WARN))
     return lines

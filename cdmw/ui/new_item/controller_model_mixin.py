@@ -524,6 +524,28 @@ class NewItemModelControllerMixin:
                             result.skinning_reports, result.skinning_target = reports, import_entry.path
                             result.skinning_choices = choices
                             result.notes += tuple(item.summary() for item in reports)
+                    if wearable and not authored and skin_policy != "transfer":
+                        from cdmw.services.mesh_skinning_preflight import _template_is_static_or_rigid
+
+                        has_entry = getattr(import_snapshot, "has_entry", None)
+                        target_data = (
+                            import_snapshot.payload(import_entry.path)
+                            if (not callable(has_entry) or has_entry(import_entry.path))
+                            else b""
+                        )
+                        if target_data and not _template_is_static_or_rigid(
+                            target_data, import_entry.path, attachment_prefab_data=attachment_prefab_data
+                        ):
+                            is_obj = (
+                                result.model_path.suffix.casefold() == ".obj"
+                                or chosen.suffix.casefold() == ".obj"
+                            )
+                            result.unskinned_weights_warning = "obj" if is_obj else "unrigged"
+                            from cdmw.ui.new_item.import_details import unskinned_weights_warning_note
+
+                            warning_note = unskinned_weights_warning_note(result)
+                            if warning_note is not None:
+                                log(f"Warning: {warning_note[0]}")
                 else:
                     from cdmw.services.mesh_skinning_preflight import has_authored_skin
                     authored = has_authored_skin(result.scene.mesh)
@@ -798,6 +820,7 @@ class NewItemModelControllerMixin:
             source.bounds, source.centroid, source.principal_frame = analysis.bounds, analysis.centroid, analysis.principal_frame
             source.texture_count, source.skinning_reports, source.skinning_choices = textures, reports, choices
             source.skinning_transform = tuple(transfer_transform)
+            source.unskinned_weights_warning = ""
             source.notes = tuple(item.summary() for item in reports)
             source.mesh_generation += 1
             source.skinning_generation = source.mesh_generation

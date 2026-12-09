@@ -841,6 +841,8 @@ class ModelImportSource:
     skinning_target: str = ""
     raw_import_mesh: object = None
     skinning_choices: tuple = ()
+    #: Non-empty when an unskinned file was imported under a non-transfer weights policy for a skinned wearable.
+    unskinned_weights_warning: str = ""
     #: the Skeleton Edit recipe the weights were prepared against (its bones appended to the template's rig)
     skeleton_edit: object = None
     skinning_generation: int = 0
