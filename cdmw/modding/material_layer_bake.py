@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import math
+import struct
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -33,6 +34,9 @@ from cdmw.domain.material_layer_uv import (
     pac_scratch_bytes,
 )
 
+DEFAULT_LAYER_BAKE_MAX_SIZE = 4096
+_SAMPLE_STRIP_ROWS = 256
+_SAMPLE_MASK_CHUNK = 524_288
 _CHANNEL_INDEX = {"r": 0, "g": 1, "b": 2}
 _LEGACY_DYE_FAMILIES = frozenset(
     {
@@ -418,49 +422,147 @@ def _decode_rgba_cached(
     return arr
 
 
+def _image_dimensions(path: Path | None, predecoded: Mapping[Path, Path] | None = None) -> tuple[int, int] | None:
+    """Return (width, height) from image/DDS headers without decoding full pixel buffers."""
+    if path is None:
+        return None
+    try:
+        resolved = path.expanduser().resolve()
+    except OSError:
+        resolved = path
+    if resolved.suffix.lower() == ".dds" and resolved.is_file():
+        try:
+            with resolved.open("rb") as stream:
+                header = stream.read(20)
+            if len(header) >= 20 and header[:4] == b"DDS ":
+                height, width = struct.unpack_from("<II", header, 12)
+                if width > 0 and height > 0:
+                    return int(width), int(height)
+        except OSError:
+            pass
+    candidate = predecoded.get(resolved) if predecoded else None
+    source = candidate if (candidate is not None and candidate.is_file()) else resolved
+    if not source.is_file():
+        return None
+    try:
+        from PIL import Image
+
+        with Image.open(source) as img:
+            width, height = int(img.width), int(img.height)
+            return (width, height) if width > 0 and height > 0 else None
+    except (OSError, ValueError):
+        return None
+
+
 def _sample_uv_grid_np(np, src_rgba, out_w: int, out_h: int, lu, lv):
+    del out_w, out_h
     sh, sw = src_rgba.shape[:2]
-    fx = lu * sw - 0.5
-    fy = lv * sh - 0.5
+    lu32 = lu if getattr(lu, "dtype", None) == np.float32 else np.asarray(lu, dtype=np.float32)
+    lv32 = lv if getattr(lv, "dtype", None) == np.float32 else np.asarray(lv, dtype=np.float32)
+    fx = lu32 * np.float32(sw) - np.float32(0.5)
+    fy = lv32 * np.float32(sh) - np.float32(0.5)
     x0 = np.floor(fx).astype(np.int32)
     y0 = np.floor(fy).astype(np.int32)
-    wx = (fx - x0).astype(np.float32)[..., None]
-    wy = (fy - y0).astype(np.float32)[..., None]
+    wx = (fx - x0)[..., None]
+    wy = (fy - y0)[..., None]
 
-    x0_w = np.mod(x0, sw)
-    y0_w = np.mod(y0, sh)
-    x1_w = np.mod(x0 + 1, sw)
-    y1_w = np.mod(y0 + 1, sh)
+    sw32 = np.int32(sw)
+    sh32 = np.int32(sh)
+    one32 = np.int32(1)
+    if sw & (sw - 1) == 0:
+        sw_mask = np.int32(sw - 1)
+        x0_w = x0 & sw_mask
+        x1_w = (x0 + one32) & sw_mask
+    else:
+        x0_w = x0 % sw32
+        x1_w = (x0 + one32) % sw32
+    if sh & (sh - 1) == 0:
+        sh_mask = np.int32(sh - 1)
+        y0_w = y0 & sh_mask
+        y1_w = (y0 + one32) & sh_mask
+    else:
+        y0_w = y0 % sh32
+        y1_w = (y0 + one32) % sh32
 
-    c00 = src_rgba[y0_w, x0_w]
-    c10 = src_rgba[y0_w, x1_w]
-    c01 = src_rgba[y1_w, x0_w]
-    c11 = src_rgba[y1_w, x1_w]
-    return (c00 * (1.0 - wx) + c10 * wx) * (1.0 - wy) + (c01 * (1.0 - wx) + c11 * wx) * wy
+    src_c = np.ascontiguousarray(src_rgba)
+    flat = src_c.reshape(-1, src_c.shape[-1])
+    row0 = y0_w * sw32
+    row1 = y1_w * sw32
+    omx = np.float32(1.0) - wx
+    omy = np.float32(1.0) - wy
+    out = flat[row0 + x0_w]
+    out *= omx * omy
+    tmp = flat[row0 + x1_w]
+    tmp *= wx * omy
+    out += tmp
+    tmp = flat[row1 + x0_w]
+    tmp *= omx * wy
+    out += tmp
+    tmp = flat[row1 + x1_w]
+    tmp *= wx * wy
+    out += tmp
+    return out
 
 
 def _sample_tiled_rgba_np(np, src_rgba, out_w: int, out_h: int, uv_transform: Sequence[float]):
     """Bilinearly sample wrapped UVs `u' = a0*u + a2*v + a4, v' = a1*u + a3*v + a5`."""
     a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
-    ux = (np.arange(out_w, dtype=np.float64) + 0.5) / float(out_w)
-    vy = (np.arange(out_h, dtype=np.float64) + 0.5) / float(out_h)
+    coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
+    src_c = np.ascontiguousarray(src_rgba)
+    ux = (np.arange(out_w, dtype=coord_dtype) + 0.5) / float(out_w)
+    out = np.empty((out_h, out_w, src_c.shape[-1]), dtype=np.float32)
+    for y0 in range(0, out_h, _SAMPLE_STRIP_ROWS):
+        y1 = min(out_h, y0 + _SAMPLE_STRIP_ROWS)
+        vy = (np.arange(y0, y1, dtype=coord_dtype) + 0.5) / float(out_h)
+        lu = (a0 * ux[None, :] + a2 * vy[:, None] + tx) % 1.0
+        lv = (a1 * ux[None, :] + a3 * vy[:, None] + ty) % 1.0
+        out[y0:y1] = _sample_uv_grid_np(np, src_c, out_w, y1 - y0, lu, lv)
+    return out
 
-    lu = (a0 * ux[None, :] + a2 * vy[:, None] + tx) % 1.0
-    lv = (a1 * ux[None, :] + a3 * vy[:, None] + ty) % 1.0
-    return _sample_uv_grid_np(np, src_rgba, out_w, out_h, lu, lv)
+
+def _sample_tiled_masked_rgba_np(
+    np,
+    src_rgba,
+    out_w: int,
+    out_h: int,
+    uv_transform: Sequence[float],
+    ys,
+    xs,
+):
+    """Bilinearly sample wrapped UVs only at the selected `(ys, xs)` pixel coordinates."""
+    a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
+    coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
+    src_c = np.ascontiguousarray(src_rgba)
+    count = len(ys)
+    out = np.empty((count, src_c.shape[-1]), dtype=np.float32)
+    for start in range(0, count, _SAMPLE_MASK_CHUNK):
+        end = min(count, start + _SAMPLE_MASK_CHUNK)
+        u = (xs[start:end].astype(coord_dtype) + 0.5) / float(out_w)
+        v = (ys[start:end].astype(coord_dtype) + 0.5) / float(out_h)
+        lu = (a0 * u + a2 * v + tx) % 1.0
+        lv = (a1 * u + a3 * v + ty) % 1.0
+        out[start:end] = _sample_uv_grid_np(np, src_c, out_w, out_h, lu, lv)
+    return out
 
 
 def _sample_clamped_rgba_np(np, src_rgba, out_w: int, out_h: int, uv_transform: Sequence[float]):
     """Bilinearly sample clamped [0.005, 0.995] UVs + return (rgba, inside_bool_mask)."""
     a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
-    ux = (np.arange(out_w, dtype=np.float64) + 0.5) / float(out_w)
-    vy = (np.arange(out_h, dtype=np.float64) + 0.5) / float(out_h)
-    bu = a0 * ux[None, :] + a2 * vy[:, None] + tx
-    bv = a1 * ux[None, :] + a3 * vy[:, None] + ty
-    inside = (bu >= 0.005) & (bu <= 0.995) & (bv >= 0.005) & (bv <= 0.995)
-    lu = np.clip(bu, 0.005, 0.995)
-    lv = np.clip(bv, 0.005, 0.995)
-    return _sample_uv_grid_np(np, src_rgba, out_w, out_h, lu, lv), inside
+    coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
+    src_c = np.ascontiguousarray(src_rgba)
+    ux = (np.arange(out_w, dtype=coord_dtype) + 0.5) / float(out_w)
+    out = np.empty((out_h, out_w, src_c.shape[-1]), dtype=np.float32)
+    inside = np.empty((out_h, out_w), dtype=bool)
+    for y0 in range(0, out_h, _SAMPLE_STRIP_ROWS):
+        y1 = min(out_h, y0 + _SAMPLE_STRIP_ROWS)
+        vy = (np.arange(y0, y1, dtype=coord_dtype) + 0.5) / float(out_h)
+        bu = a0 * ux[None, :] + a2 * vy[:, None] + tx
+        bv = a1 * ux[None, :] + a3 * vy[:, None] + ty
+        inside[y0:y1] = (bu >= 0.005) & (bu <= 0.995) & (bv >= 0.005) & (bv <= 0.995)
+        lu = np.clip(bu, 0.005, 0.995)
+        lv = np.clip(bv, 0.005, 0.995)
+        out[y0:y1] = _sample_uv_grid_np(np, src_c, out_w, y1 - y0, lu, lv)
+    return out, inside
 
 
 def _resize_rgba_np(np, src_rgba, out_w: int, out_h: int):
@@ -886,7 +988,7 @@ def _eye_uv_grids_np(np, out_w: int, out_h: int, p0_word: int, p1_word: int):
 
 def _save_png_atomic(pil_image, dest: Path) -> None:
     buf = io.BytesIO()
-    pil_image.save(buf, format="PNG", compress_level=2)
+    pil_image.save(buf, format="PNG", compress_level=1)
     atomic_write_bytes(dest, buf.getvalue())
 
 
@@ -894,7 +996,7 @@ def bake_preview_core_material(
     source: Mapping[str, Any],
     *,
     cache_dir: Path | None = None,
-    max_size: int = 1024,
+    max_size: int = DEFAULT_LAYER_BAKE_MAX_SIZE,
 ) -> dict[str, Any]:
     """Composite layered Preview Core materials to cached base-color, ORM & normal PNGs."""
 
@@ -1220,15 +1322,15 @@ def bake_preview_core_material(
         else "hair_skin"
     )
     sig_payload: dict[str, Any] = {
-        "v": 2,
+        "v": 3,
         "mode": mode_tag,
         "resp_kind": resp_kind,
         "max_size": int(max_size),
         "base_color": base_color_rgb,
         "mask": _file_sig(blend_mask_path),
         "base_diffuse": _file_sig(base_diffuse_path),
-        "base_normal": _file_sig(base_normal_path) if needs_normal_bake else None,
-        "base_material": _file_sig(base_material_path) if needs_orm_bake else None,
+        "base_normal": _file_sig(base_normal_path),
+        "base_material": _file_sig(base_material_path),
         "base_height": _file_sig(base_height_path) if is_blend_height else None,
         "detail_mask": _file_sig(detail_mask_path),
         "legacy_seeds": legacy_seeds,
@@ -1365,30 +1467,109 @@ def bake_preview_core_material(
     def _normal_arr(p: Path):
         return _decode_rgba_cached(p, decoded_cache, predecoded_normal, is_normal=True)
 
-    # Determine full natural resolution across primary canvases (never crush a 1024px base to a 256px mask).
-    canvas_dims: list[tuple[int, int]] = []
+    # Determine full natural resolution across all 1:1 UV0 canvases and active tiled layers.
+    primary_dims: list[tuple[int, int]] = []
     mask_rgba = _color_arr(blend_mask_path) if blend_mask_path is not None else None
     if mask_rgba is not None:
-        canvas_dims.append((mask_rgba.shape[1], mask_rgba.shape[0]))
+        primary_dims.append((mask_rgba.shape[1], mask_rgba.shape[0]))
     base_diff_src = _color_arr(base_diffuse_path) if base_diffuse_path is not None else None
     if base_diff_src is not None:
-        canvas_dims.append((base_diff_src.shape[1], base_diff_src.shape[0]))
+        primary_dims.append((base_diff_src.shape[1], base_diff_src.shape[0]))
     base_mat_src = _color_arr(base_material_path) if (needs_orm_bake and base_material_path is not None) else None
-    if not canvas_dims and base_mat_src is not None:
-        canvas_dims.append((base_mat_src.shape[1], base_mat_src.shape[0]))
-    if not canvas_dims and eye_inputs is not None:
+    if base_mat_src is not None:
+        primary_dims.append((base_mat_src.shape[1], base_mat_src.shape[0]))
+    else:
+        dims = _image_dimensions(base_material_path, predecoded_color)
+        if dims is not None:
+            primary_dims.append(dims)
+    for p, predec in (
+        (base_normal_path, predecoded_normal),
+        (base_height_path if is_blend_height else None, predecoded_color),
+        (overlay_path, predecoded_color),
+        (detail_mask_path, predecoded_color),
+    ):
+        dims = _image_dimensions(p, predec)
+        if dims is not None:
+            primary_dims.append(dims)
+    if is_eye and eye_inputs is not None:
         for role in ("iris_diffuse", "pupil_diffuse"):
-            if eye_inputs.get(role) is not None:
-                arr = _color_arr(eye_inputs[role])
-                canvas_dims.append((arr.shape[1], arr.shape[0]))
-    if not canvas_dims:
-        canvas_dims.append((256, 256))
+            dims = _image_dimensions(eye_inputs.get(role), predecoded_color)
+            if dims is not None:
+                primary_dims.append(dims)
+    if not primary_dims:
+        primary_dims.append((256, 256))
 
-    nat_w = max(w for w, _h in canvas_dims)
-    nat_h = max(h for _w, h in canvas_dims)
+    nat_w = max(w for w, _h in primary_dims)
+    nat_h = max(h for _w, h in primary_dims)
     scale = min(1.0, float(max_size) / float(max(nat_w, nat_h, 1))) if max_size > 0 else 1.0
     out_w = max(1, int(round(nat_w * scale)))
     out_h = max(1, int(round(nat_h * scale)))
+
+    active_detail_slots: set[int] = set(detail_specs)
+    if mask_rgba is not None:
+        nr, ng, nb = mask_rgba[..., 0], mask_rgba[..., 1], mask_rgba[..., 2]
+        if is_ver2:
+            n_sum = nr + ng + nb
+            n_inv = np.where(n_sum >= 1e-5, 1.0 / np.maximum(n_sum, 1e-5), 0.0)
+            nmr = np.where(n_sum >= 1e-5, nr * n_inv, 1.0)
+            nmg = np.where(n_sum >= 1e-5, ng * n_inv, 0.0)
+            nmb = np.where(n_sum >= 1e-5, nb * n_inv, 0.0)
+            native_slot = np.where((nmr >= nmg) & (nmr >= nmb), 0, np.where(nmg >= nmb, 1, 2))
+            active_detail_slots = {
+                slot
+                for slot in detail_specs
+                if bool(np.any(native_slot == slot))
+                or (needs_orm_bake and slot > 0 and bool(np.any(mask_rgba[..., slot] > 1e-5)))
+            }
+        elif is_legacy:
+            native_slot = np.where((nr >= ng) & (nr >= nb), 0, np.where(ng >= nb, 1, 2))
+            active_detail_slots = {
+                slot
+                for slot, spec in detail_specs.items()
+                if (spec["colour_authored"] and bool(np.any(native_slot == slot)))
+                or ((needs_normal_bake or needs_orm_bake) and bool(np.any(mask_rgba[..., slot] > 1e-5)))
+            }
+        else:
+            active_detail_slots = {
+                slot
+                for slot in detail_specs
+                if bool(np.any(mask_rgba[..., slot] > 1e-5))
+            }
+
+    def _raise_for_uv_source(
+        path: Path | None,
+        uv_transform: Sequence[float],
+        predecoded: Mapping[Path, Path] | None,
+    ) -> None:
+        nonlocal out_w, out_h
+        dims = _image_dimensions(path, predecoded)
+        if dims is None:
+            return
+        sw, sh = dims
+        a0, a1, a2, a3 = (float(uv_transform[i]) for i in range(4))
+        req_w = max(1, int(math.ceil(math.hypot(a0 * sw, a1 * sh))))
+        req_h = max(1, int(math.ceil(math.hypot(a2 * sw, a3 * sh))))
+        if max_size > 0:
+            req_w = min(req_w, int(max_size))
+            req_h = min(req_h, int(max_size))
+        out_w = max(out_w, req_w)
+        out_h = max(out_h, req_h)
+
+    for slot in sorted(active_detail_slots):
+        spec = detail_specs.get(slot)
+        if spec is None or float(spec["opacity"]) <= 0.0:
+            continue
+        if spec["colour_authored"] and (not is_overlay_mode or bool(spec["flags"] & 1)):
+            _raise_for_uv_source(spec["diffuse"], spec["uv"], predecoded_color)
+        if needs_normal_bake and spec.get("normal") is not None and (is_blend_height or bool(spec["flags"] & 2)):
+            _raise_for_uv_source(spec["normal"], spec["uv"], predecoded_normal)
+        if needs_orm_bake and spec.get("material") is not None and (is_blend_height or bool(spec["flags"] & 4)):
+            _raise_for_uv_source(spec["material"], spec["uv"], predecoded_color)
+
+    if blend_symbol is not None and float(blend_symbol["opacity"]) > 0.0:
+        _raise_for_uv_source(blend_symbol["diffuse"], blend_symbol["uv"], predecoded_color)
+        if needs_normal_bake and (blend_symbol["flags"] & 2):
+            _raise_for_uv_source(blend_symbol.get("normal"), blend_symbol["uv"], predecoded_normal)
 
     mask_resized = (
         _resize_rgba_np(np, mask_rgba, out_w, out_h)
@@ -1565,36 +1746,6 @@ def bake_preview_core_material(
             )
 
     elif is_ver2:
-        layer_colors: list[Any] = [base_lin, base_lin, base_lin]
-        layer_responses: list[Any] = [base_sp_rgba[..., 1:3].copy() for _ in range(3)]
-        response_opacities = [1.0, 1.0, 1.0]
-        layer_normals: list[Any] = [
-            base_normal_ts.copy() if base_normal_ts is not None else None for _ in range(3)
-        ]
-        normal_weights = [np.zeros((out_h, out_w), dtype=np.float32) for _ in range(3)]
-
-        for slot, spec in detail_specs.items():
-            diff_src = _color_arr(spec["diffuse"])
-            sampled = _sample_tiled_rgba_np(np, diff_src, out_w, out_h, spec["uv"])
-            col_lin = _srgb_to_linear_np(np, sampled[..., :3])
-            layer_colors[slot] = _apply_layer_tint_np(np, col_lin, spec["tint"])
-            if resp_gb is not None:
-                if spec.get("material") is not None and (spec["flags"] & 4):
-                    mat_src = _color_arr(spec["material"])
-                    mat_sampled = _sample_tiled_rgba_np(np, mat_src, out_w, out_h, spec["uv"])
-                    layer_responses[slot] = mat_sampled[..., 1:3]
-                    response_opacities[slot] = spec["opacity"]
-                elif spec["flags"] & 4:
-                    response_opacities[slot] = spec["opacity"]
-                else:
-                    response_opacities[slot] = 0.0
-            if out_normal_ts is not None and spec.get("normal") is not None and (spec["flags"] & 2):
-                norm_src = _normal_arr(spec["normal"])
-                norm_sampled = _sample_tiled_rgba_np(np, norm_src, out_w, out_h, spec["uv"])
-                layer_normals[slot] = _rotate_layer_normal_np(np, _unpack_normal_np(np, norm_sampled), spec["uv"])
-                alpha_w = np.clip(sampled[..., 3], 0.0, 1.0) if (spec["flags"] & 1) else 1.0
-                normal_weights[slot] = spec["opacity"] * alpha_w * np.where(np.clip(raw_mask[..., slot], 0.0, 1.0) > 0.0, 1.0, 0.0)
-
         r, g, b = raw_mask[..., 0], raw_mask[..., 1], raw_mask[..., 2]
         mask_sum = r + g + b
         inv_sum = np.where(mask_sum >= 1e-5, 1.0 / np.maximum(mask_sum, 1e-5), 0.0)
@@ -1602,37 +1753,86 @@ def bake_preview_core_material(
         mg = np.where(mask_sum >= 1e-5, g * inv_sum, 0.0)
         mb = np.where(mask_sum >= 1e-5, b * inv_sum, 0.0)
         norm_mask = (mr, mg, mb)
-
         slot_idx = np.where((mr >= mg) & (mr >= mb), 0, np.where(mg >= mb, 1, 2))
-        albedo_lin = np.where(
-            slot_idx[..., None] == 0,
-            layer_colors[0],
-            np.where(slot_idx[..., None] == 1, layer_colors[1], layer_colors[2]),
-        )
 
-        if out_normal_ts is not None:
-            chosen_ln = np.where(
-                slot_idx[..., None] == 0,
-                layer_normals[0],
-                np.where(slot_idx[..., None] == 1, layer_normals[1], layer_normals[2]),
-            )
-            chosen_nw = np.where(
-                slot_idx == 0,
-                normal_weights[0],
-                np.where(slot_idx == 1, normal_weights[1], normal_weights[2]),
-            )[..., None]
-            has_nw = chosen_nw > 1e-5
-            if np.any(has_nw):
-                layered_n = _ver2_layer_normal_np(np, base_normal_ts, chosen_ln)
-                mixed_n = _safe_normalize_np(np, base_normal_ts * (1.0 - chosen_nw) + layered_n * chosen_nw)
-                out_normal_ts = np.where(has_nw, mixed_n, out_normal_ts)
+        for slot, spec in detail_specs.items():
+            ys, xs = np.nonzero(slot_idx == slot)
+            if not len(ys):
+                continue
+            diff_src = _color_arr(spec["diffuse"])
+            sampled = _sample_tiled_masked_rgba_np(np, diff_src, out_w, out_h, spec["uv"], ys, xs)
+            col_lin = _srgb_to_linear_np(np, sampled[:, :3])
+            albedo_lin[ys, xs] = _apply_layer_tint_np(np, col_lin, spec["tint"])
+            if out_normal_ts is not None and spec.get("normal") is not None and (spec["flags"] & 2):
+                alpha_w = np.clip(sampled[:, 3], 0.0, 1.0) if (spec["flags"] & 1) else 1.0
+                nw = spec["opacity"] * alpha_w * np.where(np.clip(raw_mask[ys, xs, slot], 0.0, 1.0) > 0.0, 1.0, 0.0)
+                nw_mask = nw > 1e-5
+                if np.any(nw_mask):
+                    nys, nxs = ys[nw_mask], xs[nw_mask]
+                    norm_src = np.ascontiguousarray(_normal_arr(spec["normal"])[..., :3])
+                    norm_sampled = _sample_tiled_masked_rgba_np(np, norm_src, out_w, out_h, spec["uv"], nys, nxs)
+                    ln = _rotate_layer_normal_np(np, _unpack_normal_np(np, norm_sampled), spec["uv"])
+                    bn = base_normal_ts[nys, nxs]
+                    layered_n = _ver2_layer_normal_np(np, bn, ln)
+                    nw3 = nw[nw_mask, None].astype(np.float32)
+                    out_normal_ts[nys, nxs] = _safe_normalize_np(np, bn * (1.0 - nw3) + layered_n * nw3)
 
         if resp_gb is not None:
-            resp = layer_responses[0] * response_opacities[0]
-            w_g = np.clip(np.clip(g, 0.0, 1.0) * response_opacities[1], 0.0, 1.0)[..., None]
-            resp = resp * (1.0 - w_g) + layer_responses[1] * w_g
-            w_b = np.clip(np.clip(b, 0.0, 1.0) * response_opacities[2], 0.0, 1.0)[..., None]
-            resp = resp * (1.0 - w_b) + layer_responses[2] * w_b
+            slot_ops: dict[int, float] = {}
+            for slot in (1, 2):
+                if slot in detail_specs:
+                    spec_s = detail_specs[slot]
+                    slot_ops[slot] = float(spec_s["opacity"]) if (spec_s["flags"] & 4) else 0.0
+                else:
+                    slot_ops[slot] = 1.0
+            w1 = np.clip(np.clip(g, 0.0, 1.0) * slot_ops[1], 0.0, 1.0) if slot_ops[1] > 0.0 else None
+            w2 = np.clip(np.clip(b, 0.0, 1.0) * slot_ops[2], 0.0, 1.0) if slot_ops[2] > 0.0 else None
+
+            if 0 in detail_specs:
+                spec0 = detail_specs[0]
+                op0 = float(spec0["opacity"])
+                if spec0.get("material") is not None and (spec0["flags"] & 4) and op0 > 0.0:
+                    need0 = np.ones((out_h, out_w), dtype=bool)
+                    if w1 is not None:
+                        need0 &= w1 < 1.0
+                    if w2 is not None:
+                        need0 &= w2 < 1.0
+                    mat0_gb = np.ascontiguousarray(_color_arr(spec0["material"])[..., 1:3])
+                    if bool(np.all(need0)):
+                        resp = _sample_tiled_rgba_np(np, mat0_gb, out_w, out_h, spec0["uv"]) * np.float32(op0)
+                    else:
+                        resp = np.zeros((out_h, out_w, 2), dtype=np.float32)
+                        y0s, x0s = np.nonzero(need0)
+                        if len(y0s):
+                            resp[y0s, x0s] = _sample_tiled_masked_rgba_np(
+                                np, mat0_gb, out_w, out_h, spec0["uv"], y0s, x0s
+                            ) * np.float32(op0)
+                elif (spec0["flags"] & 4) and op0 > 0.0:
+                    resp = base_sp_rgba[..., 1:3] * np.float32(op0)
+                else:
+                    resp = np.zeros((out_h, out_w, 2), dtype=np.float32)
+            else:
+                resp = base_sp_rgba[..., 1:3].copy()
+
+            for slot, w_ch in ((1, w1), (2, w2)):
+                if w_ch is None:
+                    continue
+                active = w_ch > 1e-5
+                if slot == 1 and w2 is not None:
+                    active &= w2 < 1.0
+                wys, wxs = np.nonzero(active)
+                if not len(wys):
+                    continue
+                spec_s = detail_specs.get(slot)
+                w_val = w_ch[wys, wxs, None].astype(np.float32)
+                if spec_s is not None and spec_s.get("material") is not None and (spec_s["flags"] & 4):
+                    mat_gb = np.ascontiguousarray(_color_arr(spec_s["material"])[..., 1:3])
+                    layer_resp = _sample_tiled_masked_rgba_np(
+                        np, mat_gb, out_w, out_h, spec_s["uv"], wys, wxs
+                    )
+                else:
+                    layer_resp = base_sp_rgba[wys, wxs, 1:3]
+                resp[wys, wxs] = resp[wys, wxs] * (1.0 - w_val) + layer_resp * w_val
             resp_gb = resp
 
         dm_rgba = (
@@ -1648,23 +1848,25 @@ def bake_preview_core_material(
                 t = np.clip((dg - low) / max(high - low, 1e-5), 0.0, 1.0)
                 w = np.clip(t * t * (3.0 - 2.0 * t) * intensity, 0.0, 1.0)
                 w = w * (norm_mask[slot] > 1e-5) * (slot_idx == slot)
-                if not np.any(w > 1e-4):
+                gys, gxs = np.nonzero(w > 1e-4)
+                if not len(gys):
                     continue
                 g_diff = _color_arr(gspec["diffuse"])
-                g_sampled = _sample_tiled_rgba_np(np, g_diff, out_w, out_h, gspec["uv"])
-                g_lin = _apply_layer_tint_np(np, _srgb_to_linear_np(np, g_sampled[..., :3]), gspec["tint"])
-                w3 = w[..., None]
-                albedo_lin = albedo_lin * (1.0 - w3) + g_lin * w3
+                g_sampled = _sample_tiled_masked_rgba_np(np, g_diff, out_w, out_h, gspec["uv"], gys, gxs)
+                g_lin = _apply_layer_tint_np(np, _srgb_to_linear_np(np, g_sampled[:, :3]), gspec["tint"])
+                w3 = w[gys, gxs, None].astype(np.float32)
+                albedo_lin[gys, gxs] = albedo_lin[gys, gxs] * (1.0 - w3) + g_lin * w3
                 if resp_gb is not None and gspec.get("material") is not None:
-                    g_mat = _color_arr(gspec["material"])
-                    g_mat_s = _sample_tiled_rgba_np(np, g_mat, out_w, out_h, gspec["uv"])
-                    resp_gb = resp_gb * (1.0 - w3) + g_mat_s[..., 1:3] * w3
+                    g_mat = np.ascontiguousarray(_color_arr(gspec["material"])[..., 1:3])
+                    g_mat_s = _sample_tiled_masked_rgba_np(np, g_mat, out_w, out_h, gspec["uv"], gys, gxs)
+                    resp_gb[gys, gxs] = resp_gb[gys, gxs] * (1.0 - w3) + g_mat_s * w3
                 if out_normal_ts is not None and gspec.get("normal") is not None:
-                    g_norm_s = _sample_tiled_rgba_np(np, _normal_arr(gspec["normal"]), out_w, out_h, gspec["uv"])
+                    g_norm = np.ascontiguousarray(_normal_arr(gspec["normal"])[..., :3])
+                    g_norm_s = _sample_tiled_masked_rgba_np(np, g_norm, out_w, out_h, gspec["uv"], gys, gxs)
                     gn = _rotate_layer_normal_np(np, _unpack_normal_np(np, g_norm_s), gspec["uv"])
                     neutral = np.array([0.0, 0.0, 1.0], dtype=np.float32)
                     soiled = _safe_normalize_np(np, neutral * (1.0 - w3) + gn * w3)
-                    out_normal_ts = np.where(w3 > 1e-5, _layer_rnm_np(np, out_normal_ts, soiled), out_normal_ts)
+                    out_normal_ts[gys, gxs] = _layer_rnm_np(np, out_normal_ts[gys, gxs], soiled)
 
         if dm_rgba is not None and any(spec["scratch_steps"] is not None or spec["scratch_tint"] is not None for spec in detail_specs.values()):
             wear = dm_rgba[..., 0]
@@ -1815,4 +2017,4 @@ def bake_preview_core_material(
     return result
 
 
-__all__ = ["bake_preview_core_material"]
+__all__ = ["DEFAULT_LAYER_BAKE_MAX_SIZE", "bake_preview_core_material"]

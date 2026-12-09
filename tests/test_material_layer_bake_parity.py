@@ -486,3 +486,368 @@ def test_alpha_cutout_double_sided_and_sidecar_normal_space_sync(tmp_path: Path)
     sync_normal_space_from_sidecar(meta, facts)
     assert facts[0]["normal_space"] == "opengl"
     assert facts[1]["normal_space"] == "opengl"
+
+
+def test_ver2_bake_preserves_base_normal_size_over_small_blend_mask(tmp_path: Path) -> None:
+    from cdmw.modding.material_layer_bake import DEFAULT_LAYER_BAKE_MAX_SIZE
+
+    assert DEFAULT_LAYER_BAKE_MAX_SIZE == 4096
+
+    pkg = tmp_path / "pkg_norm"
+    base_norm_small = _write_png(pkg / "base_n_256.png", (128, 128, 255, 255), size=(256, 256))
+    blend_mask_small = _write_png(pkg / "mask_64.png", (255, 0, 0, 255), size=(64, 64))
+    det_diff = _write_png(pkg / "det_64.png", (180, 140, 100, 255), size=(64, 64))
+
+    source_no_norm_bake = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {
+                    "layer_role": "base",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "normal_source": str(base_norm_small),
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(blend_mask_small),
+                    "diffuse_source": str(det_diff),
+                    "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_small = bake_preview_core_material(source_no_norm_bake, cache_dir=tmp_path / "cache_small")
+    assert baked_small.get("base_path")
+    with Image.open(baked_small["base_path"]) as img:
+        assert img.size == (256, 256)
+
+    # Overwriting base_normal_path at the same path must invalidate the cache even when needs_normal_bake=False.
+    inval_cache = tmp_path / "cache_inval"
+    inval_norm = pkg / "base_n_inval.png"
+    _write_png(inval_norm, (128, 128, 255, 255), size=(512, 512))
+    source_inval = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {
+                    "layer_role": "base",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "normal_source": str(inval_norm),
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(blend_mask_small),
+                    "diffuse_source": str(det_diff),
+                    "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_inval_512 = bake_preview_core_material(source_inval, cache_dir=inval_cache)
+    with Image.open(baked_inval_512["base_path"]) as img:
+        assert img.size == (512, 512)
+    _write_png(inval_norm, (128, 128, 255, 255), size=(2048, 2048))
+    baked_inval_2k = bake_preview_core_material(source_inval, cache_dir=inval_cache)
+    with Image.open(baked_inval_2k["base_path"]) as img:
+        assert img.size == (2048, 2048)
+
+    base_norm_2k = _write_png(pkg / "base_n_2048.png", (128, 128, 255, 255), size=(2048, 2048))
+    blend_mask_512 = _write_png(pkg / "mask_512.png", (255, 0, 0, 255), size=(512, 512))
+    det_norm = _write_png(pkg / "det_n_64.png", (190, 128, 255, 255), size=(64, 64))
+    source_with_norm_bake = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {
+                    "layer_role": "base",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "normal_source": str(base_norm_2k),
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(blend_mask_512),
+                    "diffuse_source": str(det_diff),
+                    "normal_source": str(det_norm),
+                    "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_2k = bake_preview_core_material(source_with_norm_bake, cache_dir=tmp_path / "cache_2k")
+    assert baked_2k.get("base_path") and baked_2k.get("normal_path")
+    with Image.open(baked_2k["base_path"]) as img:
+        assert img.size == (2048, 2048)
+    with Image.open(baked_2k["normal_path"]) as img:
+        assert img.size == (2048, 2048)
+
+
+def test_ver2_bake_scales_up_for_tiled_detail_and_respects_explicit_max_size(tmp_path: Path) -> None:
+    pkg = tmp_path / "pkg_tiled"
+    mask = _write_png(pkg / "mask.png", (255, 0, 0, 255), size=(64, 64))
+
+    stripes_128 = np.zeros((128, 128, 4), dtype=np.uint8)
+    stripes_128[:, ::2] = (240, 240, 240, 255)
+    stripes_128[:, 1::2] = (20, 20, 20, 255)
+    det_128 = _write_png(pkg / "det_128.png", stripes_128)
+
+    src_1k = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2"},
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask),
+                    "diffuse_source": str(det_128),
+                    "uv_transform": [8.0, 0.0, 0.0, 8.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_1k = bake_preview_core_material(src_1k, cache_dir=tmp_path / "c_1k")
+    with Image.open(baked_1k["base_path"]) as img:
+        assert img.size == (1024, 1024)
+        px = np.asarray(img.convert("RGB"), dtype=np.uint8)
+    assert int(px[..., 0].max()) > 200
+    assert int(px[..., 0].min()) < 40
+
+    det_512 = _write_png(pkg / "det_512.png", (180, 180, 180, 255), size=(512, 512))
+    src_4k = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2"},
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask),
+                    "diffuse_source": str(det_512),
+                    "uv_transform": [8.0, 0.0, 0.0, 8.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_4k = bake_preview_core_material(src_4k, cache_dir=tmp_path / "c_4k")
+    with Image.open(baked_4k["base_path"]) as img:
+        assert img.size == (4096, 4096)
+
+    baked_capped = bake_preview_core_material(src_4k, cache_dir=tmp_path / "c_512", max_size=512)
+    with Image.open(baked_capped["base_path"]) as img:
+        assert img.size == (512, 512)
+
+
+def test_bake_anisotropic_detail_does_not_crush_perpendicular_axis_and_skips_inactive_slots(tmp_path: Path) -> None:
+    pkg = tmp_path / "pkg_aniso"
+    base_diff = _write_png(pkg / "base_256x128.png", (180, 180, 180, 255), size=(256, 128))
+    mask = _write_png(pkg / "mask_r_only.png", (255, 0, 0, 255), size=(64, 64))
+    det_32 = _write_png(pkg / "det_32.png", (160, 160, 160, 255), size=(32, 32))
+
+    src_aniso = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2", "diffuse_source": str(base_diff)},
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask),
+                    "diffuse_source": str(det_32),
+                    "uv_transform": [32.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_aniso = bake_preview_core_material(src_aniso, cache_dir=tmp_path / "c_aniso", max_size=512)
+    with Image.open(baked_aniso["base_path"]) as img:
+        assert img.size == (512, 128)
+
+    det_64 = _write_png(pkg / "det_64.png", (160, 160, 160, 255), size=(64, 64))
+    det_256 = _write_png(pkg / "det_256.png", (90, 90, 90, 255), size=(256, 256))
+    src_inactive = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2"},
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask),
+                    "diffuse_source": str(det_64),
+                    "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "b",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask),
+                    "diffuse_source": str(det_256),
+                    "uv_transform": [16.0, 0.0, 0.0, 16.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+            ],
+        },
+    }
+    baked_inactive = bake_preview_core_material(src_inactive, cache_dir=tmp_path / "c_inactive")
+    with Image.open(baked_inactive["base_path"]) as img:
+        assert img.size == (64, 64)
+
+
+def test_ver2_masked_multi_slot_albedo_normal_orm_and_grime_parity(tmp_path: Path) -> None:
+    pkg = tmp_path / "pkg_multi"
+
+    # 3 distinct regions: top-left R, top-right G, bottom B.
+    mask_arr = np.zeros((64, 64, 4), dtype=np.uint8)
+    mask_arr[:32, :32] = (255, 0, 0, 255)
+    mask_arr[:32, 32:] = (0, 255, 0, 255)
+    mask_arr[32:, :] = (0, 0, 255, 255)
+    mask_p = _write_png(pkg / "mask.png", mask_arr)
+
+    # Sparse grime on R only in rows 0..8, cols 0..16.
+    mg_arr = np.zeros((64, 64, 4), dtype=np.uint8)
+    mg_arr[:8, :16] = (0, 255, 0, 255)
+    mg_p = _write_png(pkg / "mg.png", mg_arr)
+
+    base_n = _write_png(pkg / "base_n.png", (128, 128, 255, 255), size=(64, 64))
+    diff_r = _write_png(pkg / "diff_r.png", (140, 140, 140, 255), size=(32, 32))
+    diff_g = _write_png(pkg / "diff_g.png", (140, 140, 140, 255), size=(32, 32))
+    diff_b = _write_png(pkg / "diff_b.png", (140, 140, 140, 255), size=(32, 32))
+    norm_r = _write_png(pkg / "norm_r.png", (220, 128, 255, 255), size=(32, 32))
+    norm_g = _write_png(pkg / "norm_g.png", (40, 128, 255, 255), size=(32, 32))
+    norm_b = _write_png(pkg / "norm_b.png", (128, 220, 255, 255), size=(32, 32))
+    mat_r = _write_png(pkg / "mat_r.png", (255, 40, 230, 255), size=(32, 32))
+    mat_g = _write_png(pkg / "mat_g.png", (255, 200, 30, 255), size=(32, 32))
+    mat_b = _write_png(pkg / "mat_b.png", (255, 120, 130, 255), size=(32, 32))
+    grime_d = _write_png(pkg / "grime_d.png", (20, 15, 10, 255), size=(16, 16))
+    grime_m = _write_png(pkg / "grime_m.png", (255, 240, 0, 255), size=(16, 16))
+
+    source = {
+        "package": str(pkg / "manifest.json"),
+        "batch": {
+            "shader_family": "SkinnedMeshStandard_Ver2",
+            "material_layers": [
+                {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2", "normal_source": str(base_n)},
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask_p),
+                    "diffuse_source": str(diff_r),
+                    "normal_source": str(norm_r),
+                    "material_source": str(mat_r),
+                    "tint": [0.95, 0.25, 0.2, 1.0],
+                    "uv_transform": [2.0, 0.0, 0.0, 2.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "g",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask_p),
+                    "diffuse_source": str(diff_g),
+                    "normal_source": str(norm_g),
+                    "material_source": str(mat_g),
+                    "tint": [0.2, 0.9, 0.3, 1.0],
+                    "uv_transform": [2.0, 0.0, 0.0, 2.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+                {
+                    "layer_role": "detail",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "b",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask_p),
+                    "diffuse_source": str(diff_b),
+                    "normal_source": str(norm_b),
+                    "material_source": str(mat_b),
+                    "tint": [0.25, 0.4, 0.95, 1.0],
+                    "uv_transform": [2.0, 0.0, 0.0, 2.0, 0.0, 0.0],
+                    "blend_flags": 15,
+                    "blend_opacity": 1.0,
+                },
+                {
+                    "layer_role": "grime",
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "mask_channel": "r",
+                    "mask_parameter": "_colorBlendingMaskTexture",
+                    "mask_source": str(mask_p),
+                    "detail_mask_source": str(mg_p),
+                    "diffuse_source": str(grime_d),
+                    "material_source": str(grime_m),
+                    "tint": [0.2, 0.15, 0.1, 1.0],
+                    "uv_transform": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                    "grime_blend": [64, 192, 128],
+                },
+            ],
+        },
+    }
+
+    baked = bake_preview_core_material(source, cache_dir=tmp_path / "cache_multi")
+    rgb = np.asarray(Image.open(baked["base_path"]).convert("RGB"), dtype=np.float32)
+    orm = np.asarray(Image.open(baked["metallic_roughness_path"]).convert("RGB"), dtype=np.float32)
+    nrm = np.asarray(Image.open(baked["normal_path"]).convert("RGB"), dtype=np.float32)
+
+    # Color per region (clean R, G, B) + grime darkening on top-left R
+    r_clean = rgb[20, 20]
+    g_clean = rgb[16, 48]
+    b_clean = rgb[48, 32]
+    r_grime = rgb[2, 2]
+    assert r_clean[0] > r_clean[1] + 50 and r_clean[0] > r_clean[2] + 50
+    assert g_clean[1] > g_clean[0] + 50 and g_clean[1] > g_clean[2] + 50
+    assert b_clean[2] > b_clean[0] + 50 and b_clean[2] > b_clean[1] + 50
+    assert r_grime.mean() < r_clean.mean() - 40
+
+    # Normal tilt per region
+    assert nrm[20, 20, 0] > 170
+    assert nrm[16, 48, 0] < 90
+    assert nrm[48, 32, 1] > 170
+
+    # ORM roughness (G) and metalness (B) per region + grime matte override
+    assert orm[20, 20, 1] < 70 and orm[20, 20, 2] > 200
+    assert orm[16, 48, 1] > 170 and orm[16, 48, 2] < 60
+    assert 95 < orm[48, 32, 1] < 145 and 105 < orm[48, 32, 2] < 155
+    assert orm[2, 2, 1] > orm[20, 20, 1] + 120 and orm[2, 2, 2] < 40
