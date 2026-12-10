@@ -5,7 +5,27 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.11] - 2026-12-10
+
+### Highlights
+
+- **Game Update `2.07.00` (`1.0.0.3999`) compatibility across Create New Item, Combat & Action Charts, UI & HUD Studio, Table Editors, and DLC builds.** Updated decoded static gameplay table and condition layouts, Action Chart `.paac` array and frame-event decoders/writers, `.uibinary` per-node script layouts, and DLC `0.paver` version fallback (verified offline against the `1.0.0.3999` archive corpus; in-game behaviour of edited outputs remains untested).
+- **Blender Bridge (v3.1.1): fast multi-import, Starter Rig isolation, and much faster textured GLB exports.** Fingerprinting clean textures from compressed bytes eliminates progressive freezes across multiple imports in one Blender session and keeps Starter Rig items isolated by default, while batched/parallel RGB material baking and an automatic multi-material pixel budget cut multi-piece Worn Set **Edit in Blender** export times dramatically and prevent multi-piece outfits from exceeding the 1 GiB GLB limit.
+
+### Fixed
+
+- **Blender Bridge: much faster textured exports and multi-piece Worn Set GLB size fix**:
+  - Accelerated layered Preview Core material baking across multi-piece Worn Sets and archive pulls by batching DDS texture decodes, parallelizing material bakes, encoding opaque baked textures as RGB PNGs, skipping unused channel-split copies on GLB exports, and reusing baked textures across repeated **Edit in Blender** sessions.
+  - Added an automatic pixel-budget cap for GLB exports that combine many unique layered materials (keeping single pieces and up to four full-4K materials at `4096px` while scaling large multi-piece outfits such as four-piece armor sets to `2048px` or `1024px`) so textured multi-piece **Edit in Blender** packages no longer fail with `Edit in Blender rejected: The GLB exceeds 1 GiB`.
+- **Blender Bridge (v3.1.1): multi-import performance, 4K texture memory usage, and Starter Rig isolation**:
+  - Clean packed or file-backed textures (including 4096px layered PBR bakes) are now fingerprinted from their compressed bytes instead of decoding uncompressed float buffers on every import, sidebar redraw, and status check, eliminating progressive freezes and memory buildup when importing multiple items into one Blender session (with pixel-level dirty detection preserved whenever a texture is painted or edited).
+  - Sidebar redraws and background status polling no longer re-hash untouched previously imported assets or re-read link metadata from disk on every redraw, and mesh validation snapshots read Blender mesh buffers directly.
+  - Standalone outfits attached to a shared CDMW Starter Rig now stay isolated in their own collections unless explicitly moved into the target collection, parented to a target part, or co-selected for kitbashing. Users with the previously installed v3.1.0 add-on should click **Install / Update Bridge** after updating CDMW.
+- **Game Update `2.07.00` (`1.0.0.3999`) compatibility across Create New Item, Combat & Action Charts, UI & HUD Studio, Table Editors, and DLC builds** (read-only archive corpus verified offline; in-game behaviour of edited outputs remains untested):
+  - **Static gameplay tables and conditions**: Updated table layouts and `ConditionData` discrimination across all decoded static tables (including `ItemInfo` `PageData` opacity conditions while keeping behavior round-trips compatible with pre-patch rows, `ItemUseInfo` inline condition entries, and the updated store stock sizes); the newly added `dyeingcolorpalleteinfo` tables remain unmodelled.
+  - **Action Chart Editor & Combat Studio**: Added `2.07` `.paac` array and frame-event layouts (`aiMoveSpeedInfoArray`, resized projectile/guide/summon events, and new event kind `186`) while keeping `2.04`–`2.06` chart read/write compatibility.
+  - **UI & HUD Studio**: Updated `.uibinary` decoding and round-tripping for `N3840` per-node script lists across all shipped layouts.
+  - **Mod metadata & voiceover**: Added fallback to base `meta/0.paver` when `dlc_01`'s `0.paver` reports `0.00.00` during loose/archive metadata detection.
 
 ## [0.12.0-alpha.10] - 2026-12-09
 
