@@ -211,6 +211,7 @@ class BridgeSession:
         self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
+        self._loading_package = False
         # Hub browse & multi-asset state
         self.archives_loaded = False
         self.archive_entries = 0
@@ -635,8 +636,9 @@ class BridgeSession:
             self.last_result = dict(body)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
-                textures.refresh_pixel_hashes(blender_io.tagged_parts(self.link_id))
-                self.baseline = self._fingerprints()
+                image_hashes: dict[int, str] = {}
+                textures.refresh_pixel_hashes(blender_io.tagged_parts(self.link_id), hash_cache=image_hashes)
+                self.baseline = self._fingerprints(image_hashes=image_hashes)
                 self.touched = set()
                 self.sync = "in_sync"
             elif body.get("outcome") == "superseded":
@@ -659,171 +661,175 @@ class BridgeSession:
             self.last_error = str(body["error"])
             self.state = "connected"
             return
-        refs = {str(ref.get("role")): ref for ref in body.get("files", ()) if ref.get("role") in {"package", "reference"}}
-        package_path = protocol.resolve_payload(self.root, refs["package"])
-        package = json.loads(package_path.read_text(encoding="utf-8"))
-        if package.get("kind") == "rig":
-            blender_io.load_rig(protocol.resolve_payload(self.root, refs["reference"]))
-            self.rig = {"target": package.get("target"), "bones": list(package.get("rig_bones") or ())}
-            self.last_error = ""
-            self.state = "connected"
-            self.mailbox.send("loaded", {"generation": int(package["generation"]), "assets": [], "parts": [],
-                                         "rig": package.get("target")})
-            return
-        if package.get("kind") in {"animation", "pulled_animation"}:
-            asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
-            asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
-            ref = asset_refs[str(asset_meta["asset_id"])]
-            generation = int(package["generation"])
-            glb_file = protocol.resolve_payload(self.root, ref)
-            if package.get("kind") == "pulled_animation":
-                loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
-                self.active_animation = {
-                    "asset_id": str(asset_meta["asset_id"]),
-                    "clip_name": str(package.get("clip_name") or package.get("source") or "animation"),
-                    "source_path": str(package.get("source_path") or ""),
-                    "skeleton_path": str(package.get("skeleton_path") or ""),
-                    "generation": generation,
-                }
-                if not self.package:
+        self._loading_package = True
+        try:
+            refs = {str(ref.get("role")): ref for ref in body.get("files", ()) if ref.get("role") in {"package", "reference"}}
+            package_path = protocol.resolve_payload(self.root, refs["package"])
+            package = json.loads(package_path.read_text(encoding="utf-8"))
+            if package.get("kind") == "rig":
+                blender_io.load_rig(protocol.resolve_payload(self.root, refs["reference"]))
+                self.rig = {"target": package.get("target"), "bones": list(package.get("rig_bones") or ())}
+                self.last_error = ""
+                self.state = "connected"
+                self.mailbox.send("loaded", {"generation": int(package["generation"]), "assets": [], "parts": [],
+                                             "rig": package.get("target")})
+                return
+            if package.get("kind") in {"animation", "pulled_animation"}:
+                asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
+                asset_meta = (package.get("assets") or [{"asset_id": "animation"}])[0]
+                ref = asset_refs[str(asset_meta["asset_id"])]
+                generation = int(package["generation"])
+                glb_file = protocol.resolve_payload(self.root, ref)
+                if package.get("kind") == "pulled_animation":
+                    loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
+                    self.active_animation = {
+                        "asset_id": str(asset_meta["asset_id"]),
+                        "clip_name": str(package.get("clip_name") or package.get("source") or "animation"),
+                        "source_path": str(package.get("source_path") or ""),
+                        "skeleton_path": str(package.get("skeleton_path") or ""),
+                        "generation": generation,
+                    }
+                    if not self.package:
+                        self.package = package
+                else:
+                    loaded = blender_io.load_animation(glb_file, package, link_id=self.link_id, generation=generation)
                     self.package = package
+                    self.generation = generation
+                    self.synced_revision = int(package.get("mesh_revision", 0) or 0)
+                    self.baseline = {}
+                    self.touched = set()
+                    self.sync = "in_sync"
+                self.state = "connected"
+                self.last_error = ""
+                self.mailbox.send("loaded", {
+                    "generation": generation,
+                    "assets": [str(asset_meta["asset_id"])],
+                    "parts": [],
+                    "objects": len(loaded),
+                })
+                return
+            asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
+            generation = int(package["generation"])
+            existing = blender_io.tagged_parts(self.link_id)
+            prior_active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
+            attach_armature = (
+                prior_active
+                if package.get("attach_selected_rig")
+                and prior_active is not None
+                and getattr(prior_active, "type", "") == "ARMATURE"
+                else None
+            )
+            loaded = []
+            all_imported = []
+            image_hashes: dict[int, str] = {}
+            source_path = str(package.get("source_path", "") or "")
+            asset_sources = dict(package.get("asset_sources") or {})
+            char_stem = str(package.get("character_stem") or "")
+            send_opts = dict(package.get("send_options") or {})
+            rig_display = str(send_opts.get("rig_display", "stick") or "stick")
+            for asset in package["assets"]:
+                aid = str(asset["asset_id"])
+                glb = protocol.resolve_payload(self.root, asset_refs[aid])
+                piece_source_path = str(asset_sources.get(aid, source_path) or "")
+                mine = [o for o in existing if str(o.get("cdmw_asset_id")) == aid]
+                if mine:
+                    created = blender_io.import_glb(glb)
+                    updated = blender_io.update_in_place(mine, created)
+                    rows = [r for r in package.get("parts", ()) if str(r.get("asset_id")) == aid]
+                    for obj in updated:
+                        obj["cdmw_generation"] = generation
+                        if piece_source_path:
+                            obj["cdmw_source_path"] = piece_source_path
+                        if char_stem:
+                            obj["cdmw_character_stem"] = char_stem
+                        # Materials live on the mesh datablock, so the swapped-in ones need provenance and normal flip.
+                        blender_io.store_material_provenance(obj, rows)
+                        blender_io.wire_pbr_material(obj, rows)
+                    from . import textures
+
+                    textures.mark_sources(updated, hash_cache=image_hashes)
+                    loaded.extend(updated)
+                    all_imported.extend(updated)
+                else:
+                    new_objs = blender_io.load_asset(
+                        glb,
+                        package,
+                        asset,
+                        link_id=self.link_id,
+                        generation=generation,
+                        root_subcollection=char_stem,
+                        rig_display=rig_display,
+                        image_hashes=image_hashes,
+                    )
+                    all_imported.extend(new_objs)
+                    for obj in new_objs:
+                        if piece_source_path:
+                            obj["cdmw_source_path"] = piece_source_path
+                        if char_stem:
+                            obj["cdmw_character_stem"] = char_stem
+                        if obj.type == "MESH" and "cdmw_part_index" in obj.keys():
+                            loaded.append(obj)
+                if package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"):
+                    self.pulled_assets[aid] = {
+                        "asset_id": aid,
+                        "stem": str(asset.get("stem") or aid),
+                        "display_name": str(asset.get("display_name") or package.get("display_name") or ""),
+                        "character_stem": char_stem,
+                        "source_path": piece_source_path,
+                        "generation": generation,
+                        "local_file": bool(package.get("local_file", False)),
+                    }
+            if attach_armature is not None and all_imported:
+                blender_io.attach_meshes_to_armature(all_imported, attach_armature)
+            elif package.get("fuse_armature") and char_stem and all_imported:
+                blender_io.fuse_character_armatures(all_imported, char_stem, rig_display=rig_display)
+            if send_opts.get("material_preview"):
+                blender_io.set_viewport_shading("MATERIAL")
+            from . import ui as _ui
+
+            recent_label = str(package.get("display_name") or package.get("source") or "")
+            record_recent(_ui.bridge_root(), source_path, recent_label, str(package.get("kind") or "mesh"))
+            if "reference" in refs and not any(o.get("cdmw_reference") for o in bpy.data.objects):
+                blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
+            if (package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append")) and self.package:
+                incoming_ids = {str(a["asset_id"]) for a in package.get("assets", ())}
+                merged_assets = [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) not in incoming_ids]
+                merged_assets.extend(package.get("assets", ()))
+                merged_parts = [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) not in incoming_ids]
+                merged_parts.extend(package.get("parts", ()))
+                merged_poses = dict(self.package.get("test_poses") or {})
+                if package.get("test_poses"):
+                    merged_poses = dict(package["test_poses"])
+                self.package = {
+                    **package,
+                    "assets": merged_assets,
+                    "parts": merged_parts,
+                    **({"test_poses": merged_poses} if merged_poses else {}),
+                }
             else:
-                loaded = blender_io.load_animation(glb_file, package, link_id=self.link_id, generation=generation)
                 self.package = package
-                self.generation = generation
-                self.synced_revision = int(package.get("mesh_revision", 0) or 0)
-                self.baseline = {}
+            self.generation = generation
+            self.last_error = ""
+            _start_mode(loaded, package.get("start"))
+            self.synced_revision = int(package.get("mesh_revision", 0) or 0)
+            is_append = bool(package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"))
+            loaded_pieces = {str(o.get("cdmw_piece") or o["cdmw_asset_id"]) for o in loaded}
+            if is_append and self.baseline and loaded_pieces:
+                self.baseline.update(self._fingerprints(image_hashes=image_hashes, pieces=loaded_pieces))
+                self.touched.difference_update(loaded_pieces)
+                self.sync = "edited_in_blender" if self.touched else "in_sync"
+            else:
+                self.baseline = self._fingerprints(image_hashes=image_hashes)
                 self.touched = set()
                 self.sync = "in_sync"
             self.state = "connected"
-            self.last_error = ""
             self.mailbox.send("loaded", {
-                "generation": generation,
-                "assets": [str(asset_meta["asset_id"])],
-                "parts": [],
-                "objects": len(loaded),
+                "generation": generation, "assets": [a["asset_id"] for a in package["assets"]],
+                "parts": [{"asset_id": o["cdmw_asset_id"], "part_index": int(o["cdmw_part_index"]),
+                           "object": o.name} for o in loaded],
             })
-            return
-        asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
-        generation = int(package["generation"])
-        existing = blender_io.tagged_parts(self.link_id)
-        prior_active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
-        attach_armature = (
-            prior_active
-            if package.get("attach_selected_rig")
-            and prior_active is not None
-            and getattr(prior_active, "type", "") == "ARMATURE"
-            else None
-        )
-        loaded = []
-        all_imported = []
-        image_hashes: dict[int, str] = {}
-        source_path = str(package.get("source_path", "") or "")
-        asset_sources = dict(package.get("asset_sources") or {})
-        char_stem = str(package.get("character_stem") or "")
-        send_opts = dict(package.get("send_options") or {})
-        rig_display = str(send_opts.get("rig_display", "stick") or "stick")
-        for asset in package["assets"]:
-            aid = str(asset["asset_id"])
-            glb = protocol.resolve_payload(self.root, asset_refs[aid])
-            piece_source_path = str(asset_sources.get(aid, source_path) or "")
-            mine = [o for o in existing if str(o.get("cdmw_asset_id")) == aid]
-            if mine:
-                created = blender_io.import_glb(glb)
-                updated = blender_io.update_in_place(mine, created)
-                rows = [r for r in package.get("parts", ()) if str(r.get("asset_id")) == aid]
-                for obj in updated:
-                    obj["cdmw_generation"] = generation
-                    if piece_source_path:
-                        obj["cdmw_source_path"] = piece_source_path
-                    if char_stem:
-                        obj["cdmw_character_stem"] = char_stem
-                    # Materials live on the mesh datablock, so the swapped-in ones need provenance and normal flip.
-                    blender_io.store_material_provenance(obj, rows)
-                    blender_io.wire_pbr_material(obj, rows)
-                from . import textures
-
-                textures.mark_sources(updated, hash_cache=image_hashes)
-                loaded.extend(updated)
-                all_imported.extend(updated)
-            else:
-                new_objs = blender_io.load_asset(
-                    glb,
-                    package,
-                    asset,
-                    link_id=self.link_id,
-                    generation=generation,
-                    root_subcollection=char_stem,
-                    rig_display=rig_display,
-                    image_hashes=image_hashes,
-                )
-                all_imported.extend(new_objs)
-                for obj in new_objs:
-                    if piece_source_path:
-                        obj["cdmw_source_path"] = piece_source_path
-                    if char_stem:
-                        obj["cdmw_character_stem"] = char_stem
-                    if obj.type == "MESH" and "cdmw_part_index" in obj.keys():
-                        loaded.append(obj)
-            if package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"):
-                self.pulled_assets[aid] = {
-                    "asset_id": aid,
-                    "stem": str(asset.get("stem") or aid),
-                    "display_name": str(asset.get("display_name") or package.get("display_name") or ""),
-                    "character_stem": char_stem,
-                    "source_path": piece_source_path,
-                    "generation": generation,
-                    "local_file": bool(package.get("local_file", False)),
-                }
-        if attach_armature is not None and all_imported:
-            blender_io.attach_meshes_to_armature(all_imported, attach_armature)
-        elif package.get("fuse_armature") and char_stem and all_imported:
-            blender_io.fuse_character_armatures(all_imported, char_stem, rig_display=rig_display)
-        if send_opts.get("material_preview"):
-            blender_io.set_viewport_shading("MATERIAL")
-        from . import ui as _ui
-
-        recent_label = str(package.get("display_name") or package.get("source") or "")
-        record_recent(_ui.bridge_root(), source_path, recent_label, str(package.get("kind") or "mesh"))
-        if "reference" in refs and not any(o.get("cdmw_reference") for o in bpy.data.objects):
-            blender_io.load_reference(protocol.resolve_payload(self.root, refs["reference"]))
-        if (package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append")) and self.package:
-            incoming_ids = {str(a["asset_id"]) for a in package.get("assets", ())}
-            merged_assets = [a for a in self.package.get("assets", ()) if str(a.get("asset_id")) not in incoming_ids]
-            merged_assets.extend(package.get("assets", ()))
-            merged_parts = [p for p in self.package.get("parts", ()) if str(p.get("asset_id")) not in incoming_ids]
-            merged_parts.extend(package.get("parts", ()))
-            merged_poses = dict(self.package.get("test_poses") or {})
-            if package.get("test_poses"):
-                merged_poses = dict(package["test_poses"])
-            self.package = {
-                **package,
-                "assets": merged_assets,
-                "parts": merged_parts,
-                **({"test_poses": merged_poses} if merged_poses else {}),
-            }
-        else:
-            self.package = package
-        self.generation = generation
-        self.last_error = ""
-        _start_mode(loaded, package.get("start"))
-        self.synced_revision = int(package.get("mesh_revision", 0) or 0)
-        is_append = bool(package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"))
-        loaded_pieces = {str(o.get("cdmw_piece") or o["cdmw_asset_id"]) for o in loaded}
-        if is_append and self.baseline and loaded_pieces:
-            self.baseline.update(self._fingerprints(image_hashes=image_hashes, pieces=loaded_pieces))
-            self.touched.difference_update(loaded_pieces)
-            self.sync = "edited_in_blender" if self.touched else "in_sync"
-        else:
-            self.baseline = self._fingerprints(image_hashes=image_hashes)
-            self.touched = set()
-            self.sync = "in_sync"
-        self.state = "connected"
-        self.mailbox.send("loaded", {
-            "generation": generation, "assets": [a["asset_id"] for a in package["assets"]],
-            "parts": [{"asset_id": o["cdmw_asset_id"], "part_index": int(o["cdmw_part_index"]),
-                       "object": o.name} for o in loaded],
-        })
+        finally:
+            self._loading_package = False
 
     # -- dirty tracking --------------------------------------------------------
     def _fingerprints(
@@ -932,11 +938,21 @@ class BridgeSession:
             digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
-    def dirty_assets(self) -> list[str]:
-        current = self._fingerprints()
+    def dirty_assets(self, *, pieces: set[str] | None = None) -> list[str]:
+        if pieces is None:
+            current = self._fingerprints()
+            return sorted(
+                asset
+                for asset in set(self.baseline) | set(current)
+                if self.baseline.get(asset) != current.get(asset)
+            )
+        target_pieces = set(pieces)
+        if not target_pieces:
+            return []
+        current = self._fingerprints(pieces=target_pieces)
         return sorted(
             asset
-            for asset in set(self.baseline) | set(current)
+            for asset in target_pieces
             if self.baseline.get(asset) != current.get(asset)
         )
 
@@ -952,11 +968,14 @@ class BridgeSession:
         self._last_status = now
         # The depsgraph handler marks touched pieces; no per-vertex walk runs on Blender's main
         # thread each second. Before reporting a clean-to-dirty transition, verify fingerprints
-        # so spurious post-import depsgraph notifications do not mark an unedited mesh as edited.
+        # for the touched pieces so spurious post-import notifications do not mark an unedited scene dirty.
         dirty = bool(self.touched)
         dirty_assets: list[str] = []
         if dirty and not self._last_dirty:
-            dirty_assets = self.dirty_assets()
+            if "dirty_assets" in self.__dict__:
+                dirty_assets = self.dirty_assets()
+            else:
+                dirty_assets = self.dirty_assets(pieces=set(self.touched))
             if not dirty_assets:
                 self.touched.clear()
                 dirty = False
@@ -1096,10 +1115,17 @@ class BridgeSession:
                 "session_kind": self.link_kind,
             }
 
-        target_id = self.active_pulled_asset_id(preferred_asset_id) if self.link_kind == "hub" else None
-        parts = blender_io.tagged_parts(self.link_id)
-        if target_id:
-            parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
+        all_parts = blender_io.tagged_parts(self.link_id)
+        if self.link_kind == "hub":
+            if "active_pulled_asset_id" in self.__dict__:
+                target_id = self.active_pulled_asset_id(preferred_asset_id)
+            else:
+                target_id = self.active_pulled_asset_id(
+                    preferred_asset_id, fast_only=not inspect_mesh, tagged=all_parts
+                )
+        else:
+            target_id = None
+        parts = [o for o in all_parts if str(o.get("cdmw_asset_id")) == target_id] if target_id else all_parts
         if parts:
             info = self.pulled_assets.get(target_id or "", {})
             label = str(
@@ -1389,10 +1415,11 @@ class BridgeSession:
                 export_warnings.append(
                     "Kitbashed parts from another pulled CDMW asset were exported; use Edit in CDMW -> Existing Game Materials if direct export cannot transplant donor shaders."
                 )
-            b_warns, _ = textures.modified_baked_preview_warnings([*parts, *extras])
+            tex_hash_cache: dict[int, str] = {}
+            b_warns, _ = textures.modified_baked_preview_warnings([*parts, *extras], hash_cache=tex_hash_cache)
             if b_warns:
                 export_warnings.extend(b_warns)
-            elif textures.has_changed_textures([*parts, *extras]):
+            elif textures.has_changed_textures([*parts, *extras], hash_cache=tex_hash_cache):
                 export_warnings.append(
                     "Modified Blender textures are not included in geometry-only direct export; use Edit in CDMW with Include modified textures to update textures."
                 )
@@ -1430,10 +1457,17 @@ class BridgeSession:
             choices.append((aid, label, str(info.get("source_path") or "")))
         return choices
 
-    def active_pulled_asset_id(self, preferred: str = "") -> str | None:
+    def active_pulled_asset_id(
+        self,
+        preferred: str = "",
+        *,
+        fast_only: bool = False,
+        tagged: list | None = None,
+    ) -> str | None:
         """Pick the pulled asset targeted by explicit choice, selection, dirty state, or live scene parts."""
 
-        live_aids = {str(o.get("cdmw_asset_id") or "") for o in blender_io.tagged_parts(self.link_id)}
+        all_parts = list(tagged) if tagged is not None else blender_io.tagged_parts(self.link_id)
+        live_aids = {str(o.get("cdmw_asset_id") or "") for o in all_parts}
         live_aids.discard("")
         if not self.pulled_assets and not live_aids:
             return None
@@ -1446,17 +1480,27 @@ class BridgeSession:
             aid = str(active_obj.get("cdmw_asset_id", "") or "")
             if aid and (aid in live_aids or (not live_aids and aid in self.pulled_assets)):
                 return aid
-            if not aid and live_aids:
-                all_parts = blender_io.tagged_parts(self.link_id)
+            if not aid and live_aids and getattr(active_obj, "type", "") == "MESH":
                 for cand_aid in self.pulled_assets if self.pulled_assets else live_aids:
                     if cand_aid not in live_aids:
                         continue
                     cand_parts = [o for o in all_parts if str(o.get("cdmw_asset_id")) == cand_aid]
                     if active_obj in self._associated_extras(cand_parts):
                         return cand_aid
-        for aid in self.dirty_assets():
-            if aid in live_aids or (not live_aids and aid in self.pulled_assets):
-                return aid
+        if fast_only:
+            dirty_candidates = sorted(getattr(self, "touched", ()) or ())
+            piece_to_aid = {
+                str(o.get("cdmw_piece") or o.get("cdmw_asset_id") or ""): str(o.get("cdmw_asset_id") or "")
+                for o in all_parts
+            }
+            for cand in dirty_candidates:
+                resolved = cand if (cand in live_aids or (not live_aids and cand in self.pulled_assets)) else piece_to_aid.get(cand, "")
+                if resolved and (resolved in live_aids or (not live_aids and resolved in self.pulled_assets)):
+                    return resolved
+        else:
+            for aid in self.dirty_assets():
+                if aid in live_aids or (not live_aids and aid in self.pulled_assets):
+                    return aid
         if live_aids:
             return next((aid for aid in self.pulled_assets if aid in live_aids), next(iter(live_aids)))
         return next(iter(self.pulled_assets), None)
@@ -1685,16 +1729,41 @@ def on_depsgraph_update(scene, depsgraph) -> None:
 
     if not _sessions:
         return
+    if not any(
+        s.state == "connected" and not getattr(s, "_loading_package", False)
+        for s in _sessions.values()
+    ):
+        return
+    types = getattr(bpy, "types", None)
+    obj_type = getattr(types, "Object", None)
+    mesh_type = getattr(types, "Mesh", None)
+    updated_meshes: set[Any] = set()
     for update in depsgraph.updates:
         if not update.is_updated_geometry and not getattr(update, "is_updated_transform", False):
             continue
         datablock = getattr(update.id, "original", update.id)
-        objects = [datablock] if isinstance(datablock, bpy.types.Object) else [
-            obj for obj in bpy.data.objects if getattr(obj, "data", None) == datablock]
-        for obj in objects:
+        if obj_type is not None and isinstance(datablock, obj_type):
+            link_id = datablock.get("cdmw_link_id") if "cdmw_part_index" in datablock.keys() else None
+            current = _sessions.get(link_id) if link_id else None
+            if (
+                current is not None
+                and current.state == "connected"
+                and not getattr(current, "_loading_package", False)
+            ):
+                current.touched.add(str(datablock.get("cdmw_piece") or datablock.get("cdmw_asset_id", "")))
+        elif mesh_type is None or isinstance(datablock, mesh_type):
+            updated_meshes.add(datablock)
+    if updated_meshes:
+        for obj in bpy.data.objects:
+            if getattr(obj, "data", None) not in updated_meshes:
+                continue
             link_id = obj.get("cdmw_link_id") if "cdmw_part_index" in obj.keys() else None
             current = _sessions.get(link_id) if link_id else None
-            if current is not None and current.state == "connected":
+            if (
+                current is not None
+                and current.state == "connected"
+                and not getattr(current, "_loading_package", False)
+            ):
                 current.touched.add(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
 
 

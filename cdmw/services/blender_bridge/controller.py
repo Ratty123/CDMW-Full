@@ -222,8 +222,9 @@ class BlenderBridgeController:
                     fact["palette"] = []
                     fact["weights_omitted"] = True
             archive_source = args.get("_archive_source")
+            layered_cache_dir = link.private_root.parent / "_layered_cache"
             fallback_resolver = (
-                self._archive_texture_fallback_resolver(archive_source, session, working, export_dir)
+                self._archive_texture_fallback_resolver(archive_source, session, working, layered_cache_dir)
                 if send_opts["include_textures"] and archive_source is not None
                 else None
             )
@@ -412,7 +413,7 @@ class BlenderBridgeController:
         return facts
 
     @staticmethod
-    def _archive_texture_fallback_resolver(archive_source, session, working, export_dir: Path):
+    def _archive_texture_fallback_resolver(archive_source, session, working, cache_dir: Path):
         """Extract Preview Core layered and `.pac_xml`/`.pami` DDS textures for exported submeshes."""
         from cdmw.services.mesh_export_materials import resolve_session_layered_materials
 
@@ -424,8 +425,8 @@ class BlenderBridgeController:
                 archive_source=archive_source,
                 session=session,
                 working_path=working_path,
-                work_dir=export_dir / "_layered_work",
-                tex_dir=export_dir / "_archive_textures",
+                work_dir=cache_dir / "_layered_work",
+                tex_dir=cache_dir / "_archive_textures",
                 include_textures=True,
             )
 

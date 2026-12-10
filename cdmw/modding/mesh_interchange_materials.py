@@ -13,12 +13,6 @@ from pathlib import Path
 from cdmw.core.atomic_file import atomic_write_bytes
 
 
-_BAKED_ROLE_MAP = {
-    "baseColorTexture": "albedo",
-    "metallicRoughnessTexture": "roughness_metallic",
-    "normalTexture": "normal",
-}
-
 _SLOT_KEYS = {
     "base": "baseColorTexture", "diffuse": "baseColorTexture", "basecolor": "baseColorTexture",
     "albedo": "baseColorTexture", "metalness": "metallicTexture",
@@ -260,8 +254,77 @@ def preview_core_material_texture_slots(
     return slots, fallback_tint
 
 
+def submesh_has_disk_texture(submesh) -> bool:
+    """Return True when `submesh` already references an existing disk texture without triggering bakes."""
+
+    source = getattr(submesh, "interchange_material", None)
+    if isinstance(source, Mapping):
+        for info in (source.get("textures") or {}).values():
+            raw = str((info or {}).get("path", "") or "").strip() if isinstance(info, Mapping) else ""
+            if raw and Path(raw).is_file():
+                return True
+
+    for row in getattr(submesh, "texture_slots", ()) or ():
+        if isinstance(row, (tuple, list)) and len(row) >= 2:
+            raw = str(row[1] or "").strip()
+            if raw and Path(raw).is_file():
+                return True
+
+    for row in getattr(submesh, "preview_material_texture_inputs", ()) or ():
+        if str(getattr(row, "sidecar_kind", "") or getattr(row, "sidecar_path", "") or ""):
+            continue
+        raw = str(
+            getattr(row, "source_texture_path", "")
+            or getattr(row, "source_dds_path", "")
+            or getattr(row, "preview_texture_path", "")
+            or ""
+        ).strip()
+        if raw and Path(raw).is_file():
+            return True
+
+    for attr in (
+        "preview_texture_path",
+        "preview_normal_texture_path",
+        "preview_material_texture_path",
+        "preview_emissive_texture_path",
+        "texture",
+    ):
+        raw = str(getattr(submesh, attr, "") or "").strip()
+        if raw and Path(raw).is_file():
+            return True
+
+    overrides = getattr(submesh, "preview_native_material_overrides", None)
+    pc_source = overrides.get("preview_core_material_source") if isinstance(overrides, Mapping) else None
+    batch = pc_source.get("batch") if isinstance(pc_source, Mapping) else None
+    if isinstance(batch, Mapping):
+        pkg_text = str(pc_source.get("package") or "").strip()
+        package_dir: Path | None = None
+        if pkg_text:
+            pkg_path = Path(pkg_text)
+            package_dir = pkg_path.parent if (pkg_path.is_file() or pkg_path.suffix.lower() == ".json") else pkg_path
+        for group_key in ("textures", "dds_textures"):
+            mapping = batch.get(group_key)
+            if isinstance(mapping, Mapping):
+                for ref in mapping.values():
+                    raw_ref = (ref.get("source_path") or ref.get("path")) if isinstance(ref, Mapping) else ref
+                    if _existing_preview_core_path(raw_ref, package_dir):
+                        return True
+        layers = batch.get("material_layers")
+        if isinstance(layers, (list, tuple)):
+            for layer in layers:
+                if not isinstance(layer, Mapping):
+                    continue
+                for key in ("diffuse_source", "normal_source", "material_source", "mask_source"):
+                    if _existing_preview_core_path(layer.get(key), package_dir):
+                        return True
+    return False
+
+
 def _preview_core_material_texture_slots_with_meta(
     submesh,
+    *,
+    bake_max_size: int | None = None,
+    prebaked: Mapping[str, object] | None = None,
 ) -> tuple[dict[str, dict[str, object]], tuple[float, float, float] | None, frozenset[str], dict[str, object]]:
     """Resolve existing texture file slots plus baked keys and batch surface metadata."""
 
@@ -294,7 +357,15 @@ def _preview_core_material_texture_slots_with_meta(
     if isinstance(batch.get("material_layers"), (list, tuple)) and batch.get("material_layers"):
         from cdmw.modding.material_layer_bake import bake_preview_core_material
 
-        baked = bake_preview_core_material(source)
+        if prebaked is not None:
+            baked = dict(prebaked)
+        elif bake_max_size is None:
+            baked = bake_preview_core_material(source)
+        else:
+            try:
+                baked = bake_preview_core_material(source, max_size=int(bake_max_size))
+            except TypeError:
+                baked = bake_preview_core_material(source)
         baked_base = str(baked.get("base_path") or "").strip()
         if baked_base and Path(baked_base).is_file():
             slots["baseColorTexture"] = {"path": baked_base, "texCoord": 0}
@@ -376,7 +447,12 @@ def _preview_core_material_texture_slots_with_meta(
     return slots, fallback_tint, frozenset(baked_keys), batch_meta
 
 
-def interchange_material(submesh) -> dict:
+def interchange_material(
+    submesh,
+    *,
+    bake_max_size: int | None = None,
+    prebaked: Mapping[str, object] | None = None,
+) -> dict:
     """Use the authored source definition when present, otherwise resolved inputs."""
     provenance = getattr(submesh, "_cdmw_game_material_provenance", None)
     source = getattr(submesh, "interchange_material", None)
@@ -485,7 +561,11 @@ def interchange_material(submesh) -> dict:
     if emission_path and "emissiveTexture" not in slots:
         slots["emissiveTexture"] = {"path": emission_path, "texCoord": 0}
     had_base_before_pc = "baseColorTexture" in slots
-    pc_slots, fallback_tint, baked_keys, batch_meta = _preview_core_material_texture_slots_with_meta(submesh)
+    pc_slots, fallback_tint, baked_keys, batch_meta = _preview_core_material_texture_slots_with_meta(
+        submesh,
+        bake_max_size=bake_max_size,
+        prebaked=prebaked,
+    )
     for key, info in pc_slots.items():
         if key == "metallicRoughnessTexture" and {"roughnessTexture", "metallicTexture"} & slots.keys():
             continue
@@ -580,6 +660,8 @@ def predecode_interchange_dds_textures(
     submeshes,
     output_dir: Path,
     source_dir: Path | None = None,
+    *,
+    resolved_materials: list[dict] | tuple[dict, ...] | None = None,
 ) -> dict[tuple[str, bool], Path]:
     """Decode all unique referenced `.dds` textures in one DirectXTex batch call."""
 
@@ -595,8 +677,12 @@ def predecode_interchange_dds_textures(
     requested: list[tuple[tuple[str, bool], str]] = []
     seen_req: set[tuple[str, bool]] = set()
 
-    for submesh in tuple(submeshes or ()):
-        material = interchange_material(submesh)
+    materials_iter = (
+        resolved_materials
+        if resolved_materials is not None
+        else [interchange_material(submesh) for submesh in tuple(submeshes or ())]
+    )
+    for material in materials_iter:
         for key, info in material.get("textures", {}).items():
             reference = str(info.get("path", "") or "")
             if not reference:
@@ -657,9 +743,11 @@ def prepare_interchange_material(
     *,
     predecoded_dds: Mapping[tuple[str, bool], Path] | None = None,
     written_png_modes: dict[Path, bool] | None = None,
+    resolved_material: dict | None = None,
+    derive_orm_channels: bool = True,
 ) -> tuple[dict, list[str], list[str]]:
     """Copy complete inputs; DDS is retained and gets a PNG interchange copy."""
-    material = interchange_material(submesh)
+    material = copy.deepcopy(resolved_material) if resolved_material is not None else interchange_material(submesh)
     material["_cdmw_texture_sources"] = {}
     companions, missing = [], []
     tex_dir = output_dir / "textures"
@@ -719,7 +807,7 @@ def prepare_interchange_material(
                 info["normal_space"] = "opengl"
         info["path"] = target.relative_to(output_dir).as_posix()
     packed = material.get("textures", {}).get("metallicRoughnessTexture", {})
-    if packed.get("path") and not packed.get("missing"):
+    if derive_orm_channels and packed.get("path") and not packed.get("missing"):
         needed_channels: list[tuple[str, str, Path]] = []
         packed_file = output_dir / packed["path"]
         packed_stem = Path(packed["path"]).stem
@@ -1007,9 +1095,14 @@ def interchange_report(mesh, format_name: str, *, missing=(), resolved_skeleton=
             "animation_editing": "unsupported"}
 
 
-def interchange_metadata_payload(submesh):
+def interchange_metadata_payload(submesh, *, resolved_material: Mapping[str, object] | None = None):
+    mat_payload = (
+        copy.deepcopy(dict(resolved_material))
+        if resolved_material is not None
+        else interchange_material(submesh)
+    )
     return {"channel_presence": {"uv0": bool(submesh.uvs), "normals": bool(submesh.normals), "tangents": bool(submesh.tangents)},
-            "interchange_material": interchange_material(submesh),
+            "interchange_material": mat_payload,
             "interchange_vertices": [list(v) for v in submesh.vertices],
             "interchange_faces": [list(f) for f in submesh.faces],
             "interchange_uv_sets": {str(k): [list(row) for row in rows] for k, rows in submesh.uv_sets.items()},

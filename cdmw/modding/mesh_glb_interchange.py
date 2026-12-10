@@ -14,7 +14,9 @@ import numpy as np
 from cdmw.core.atomic_file import atomic_write_bytes
 
 from .mesh_exporter import write_roundtrip_manifest
+from .material_layer_bake import prebake_preview_core_materials, resolve_glb_layer_bake_max_size
 from .mesh_interchange_materials import (
+    interchange_material,
     interchange_report,
     portable_texture_sources,
     predecode_interchange_dds_textures,
@@ -55,6 +57,7 @@ def export_glb(
     extra_payload: Mapping[str, object] | None = None,
     skeleton: object = None,
     bone_palette: Sequence[int] | None = None,
+    bake_max_size: int | None = None,
 ) -> list[str]:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -62,15 +65,36 @@ def export_glb(
     companions, missing = [], []
     materials = []
     source_dir = Path(mesh.path).parent if mesh.path else None
-    predecoded_dds = predecode_interchange_dds_textures(mesh.submeshes, root, source_dir)
+    effective_bake_max_size = (
+        int(bake_max_size)
+        if bake_max_size is not None
+        else resolve_glb_layer_bake_max_size(mesh.submeshes)
+    )
+    prebaked = prebake_preview_core_materials(mesh.submeshes, max_size=effective_bake_max_size)
+    resolved_materials = [
+        interchange_material(
+            submesh,
+            bake_max_size=effective_bake_max_size,
+            prebaked=prebaked.get(idx),
+        )
+        for idx, submesh in enumerate(mesh.submeshes)
+    ]
+    predecoded_dds = predecode_interchange_dds_textures(
+        mesh.submeshes,
+        root,
+        source_dir,
+        resolved_materials=resolved_materials,
+    )
     written_png_modes: dict[Path, bool] = {}
-    for submesh in mesh.submeshes:
+    for idx, submesh in enumerate(mesh.submeshes):
         material, files, absent = prepare_interchange_material(
             submesh,
             root,
             source_dir,
             predecoded_dds=predecoded_dds,
             written_png_modes=written_png_modes,
+            resolved_material=resolved_materials[idx],
+            derive_orm_channels=False,
         )
         materials.append(material)
         companions.extend(files)
@@ -89,7 +113,12 @@ def export_glb(
     if any(payload["interchange_joint_slots"]):
         from .mesh_exporter import _OBJ_ROUNDTRIP_ALLOWED_EDIT_OPERATIONS
         payload["allowed_edit_operations"] = [*_OBJ_ROUNDTRIP_ALLOWED_EDIT_OPERATIONS, "replace_skin_weights_same_count"]
-    sidecar_path = write_roundtrip_manifest(mesh, glb_path, extra_payload=payload)
+    sidecar_path = write_roundtrip_manifest(
+        mesh,
+        glb_path,
+        extra_payload=payload,
+        resolved_materials=resolved_materials,
+    )
     return list(dict.fromkeys([str(glb_path), str(sidecar_path), *companions]))
 
 
@@ -506,7 +535,7 @@ def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=No
     if extensions:
         document["extensionsUsed"] = sorted(extensions)
     document["buffers"] = [{"byteLength": len(buffer)}]
-    return _pack_glb(document, bytes(buffer))
+    return _pack_glb(document, memoryview(buffer))
 
 
 def _rows_or_default(rows: Sequence[Sequence[float]], count: int, default: tuple[float, ...]) -> list[tuple[float, ...]]:
@@ -633,13 +662,21 @@ def _append_buffer_view(buffer: bytearray, buffer_views: list[dict[str, object]]
     return len(buffer_views) - 1
 
 
-def _pack_glb(document: dict[str, object], binary: bytes) -> bytes:
+def _pack_glb(document: dict[str, object], binary: bytes | bytearray | memoryview) -> bytes:
     json_chunk = _pad4(json.dumps(document, separators=(",", ":")).encode("utf-8"), b" ")
-    bin_chunk = _pad4(binary, b"\x00")
-    total_length = 12 + 8 + len(json_chunk) + 8 + len(bin_chunk)
-    return b"glTF" + struct.pack("<II", 2, total_length) + struct.pack("<I4s", len(json_chunk), b"JSON") + json_chunk + struct.pack(
-        "<I4s", len(bin_chunk), b"BIN\x00"
-    ) + bin_chunk
+    bin_len = len(binary)
+    bin_pad = (4 - (bin_len % 4)) % 4
+    bin_chunk_len = bin_len + bin_pad
+    total_length = 12 + 8 + len(json_chunk) + 8 + bin_chunk_len
+    out = bytearray(total_length)
+    struct.pack_into("<4sII", out, 0, b"glTF", 2, total_length)
+    struct.pack_into("<I4s", out, 12, len(json_chunk), b"JSON")
+    j_end = 20 + len(json_chunk)
+    out[20:j_end] = json_chunk
+    struct.pack_into("<I4s", out, j_end, bin_chunk_len, b"BIN\x00")
+    b_start = j_end + 8
+    out[b_start : b_start + bin_len] = binary
+    return bytes(out)
 
 
 def _pad4(data: bytes, pad_byte: bytes) -> bytes:

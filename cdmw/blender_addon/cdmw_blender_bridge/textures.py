@@ -161,10 +161,10 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
                     image["cdmw_baked_albedo_hash"] = digest
 
 
-def refresh_pixel_hashes(objects: Iterable) -> None:
+def refresh_pixel_hashes(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> None:
     """Update stored pixel hashes after CDMW applies a texture return."""
 
-    seen: dict[int, str] = {}
+    seen = hash_cache if hash_cache is not None else {}
     keep_images: list[Any] = []
     for obj in objects:
         for _role, image, _mat in iter_role_images(obj):
@@ -177,14 +177,19 @@ def refresh_pixel_hashes(objects: Iterable) -> None:
             image["cdmw_pixels_hash"] = digest
 
 
-def has_changed_textures(objects: Iterable) -> bool:
+def has_changed_textures(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> bool:
     """True when any role image across any material slot differs from its last synced pixel hash."""
 
+    seen = hash_cache if hash_cache is not None else {}
+    keep_images: list[Any] = []
     for obj in objects:
         for _role, image, _mat in iter_role_images(obj):
-            if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
-                continue
-            current = _hash(image)
+            keep_images.append(image)
+            img_id = _img_key(image)
+            current = seen.get(img_id)
+            if current is None:
+                current = _hash(image)
+                seen[img_id] = current
             if current and image.get("cdmw_pixels_hash") != current:
                 return True
     return False
@@ -194,12 +199,15 @@ def modified_baked_preview_warnings(
     objects: Iterable,
     *,
     fast_dirty_only: bool = False,
+    hash_cache: dict[int, str] | None = None,
 ) -> tuple[list[str], list[tuple[str, int, str]]]:
     """Detect any painted-over baked preview texture across all material slots."""
 
     warnings: list[str] = []
     modified_keys: list[tuple[str, int, str]] = []
     seen_warnings: set[tuple[str, int, str]] = set()
+    seen = hash_cache if hash_cache is not None else {}
+    keep_images: list[Any] = []
     for obj in objects:
         aid = str(obj.get("cdmw_asset_id") or "asset")
         pidx = int(obj.get("cdmw_part_index", -1))
@@ -210,11 +218,16 @@ def modified_baked_preview_warnings(
             if fast_dirty_only:
                 changed = bool(getattr(image, "is_dirty", False))
             else:
-                if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
+                keep_images.append(image)
+                img_id = _img_key(image)
+                current = seen.get(img_id)
+                if current is None:
+                    current = _hash(image)
+                    seen[img_id] = current
+                if not current:
                     continue
-                current = _hash(image)
                 orig_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash") or image.get("cdmw_pixels_hash")
-                changed = bool(current and orig_hash != current)
+                changed = bool(orig_hash != current)
             if not changed:
                 continue
             key = (aid, pidx, baked_role)
@@ -231,11 +244,31 @@ def modified_baked_preview_warnings(
 def _hash(image) -> str:
     import hashlib
 
-    total = len(image.pixels)
+    is_dirty = bool(getattr(image, "is_dirty", False))
+    if not is_dirty:
+        packed = getattr(image, "packed_file", None)
+        if packed is not None:
+            packed_data = getattr(packed, "data", None)
+            if packed_data:
+                return "packed:" + hashlib.sha256(packed_data).hexdigest()
+        if getattr(image, "source", "") == "FILE":
+            raw_path = str(getattr(image, "filepath", "") or "").strip()
+            if raw_path:
+                bp = getattr(bpy, "path", None)
+                abspath_fn = getattr(bp, "abspath", None) if bp is not None else None
+                resolved_raw = str(abspath_fn(raw_path)) if callable(abspath_fn) else raw_path
+                try:
+                    disk_path = Path(resolved_raw)
+                    if disk_path.is_file() and disk_path.stat().st_size <= 256 * 1024 * 1024:
+                        return "file:" + hashlib.sha256(disk_path.read_bytes()).hexdigest()
+                except OSError:
+                    pass
+    pixels_prop = getattr(image, "pixels", ())
+    total = len(pixels_prop)
     if total <= 0:
         return ""
     pixels = np.empty(total, dtype=np.float32)
-    image.pixels.foreach_get(pixels)
+    pixels_prop.foreach_get(pixels)
     return hashlib.sha256(memoryview(pixels)).hexdigest()
 
 
@@ -282,6 +315,7 @@ def export_role_textures(
     parts: Iterable,
     *,
     warnings_out: list[str] | None = None,
+    hash_cache: dict[int, str] | None = None,
 ) -> list[dict[str, Any]]:
     """PNG refs for every changed role image of the tagged Parts; normals go to DirectX."""
 
@@ -289,17 +323,24 @@ def export_role_textures(
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     exported_slots: set[tuple[str, int, str]] = set()
+    seen = hash_cache if hash_cache is not None else {}
+    keep_images: list[Any] = []
     for obj in parts:
         aid = str(obj["cdmw_asset_id"])
         pidx = int(obj["cdmw_part_index"])
         for role, image, _mat in iter_role_images(obj):
-            if tuple(image.size) == (0, 0) or len(image.pixels) == 0:
-                continue
             if (aid, pidx, role) in exported_slots:
                 continue
-            current_hash = _hash(image)
+            keep_images.append(image)
+            img_id = _img_key(image)
+            current_hash = seen.get(img_id)
+            if current_hash is None:
+                current_hash = _hash(image)
+                seen[img_id] = current_hash
             if not current_hash or image.get("cdmw_pixels_hash") == current_hash:
                 continue  # unchanged since CDMW sent it
+            if tuple(image.size) == (0, 0):
+                continue
             baked_modified = False
             if image.get("cdmw_baked_preview"):
                 orig_baked_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash")

@@ -21,7 +21,7 @@ import hashlib
 from dataclasses import asdict
 from pathlib import Path, PurePath
 from datetime import UTC, datetime
-from typing import Optional
+from typing import Mapping, Optional, Sequence
 
 from cdmw.core.atomic_file import atomic_write_bytes, atomic_write_text
 
@@ -268,6 +268,7 @@ def _sidecar_submesh_contract(
     original_data: bytes,
     *,
     asset_submesh: object | None = None,
+    resolved_material: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     vertices = tuple(getattr(submesh, "vertices", ()) or ())
     faces = tuple(getattr(submesh, "faces", ()) or ())
@@ -302,13 +303,18 @@ def _sidecar_submesh_contract(
         "bone_layout": _submesh_bone_layout(submesh),
     }
     from .mesh_interchange_materials import interchange_metadata_payload
-    payload.update(interchange_metadata_payload(submesh))
+    payload.update(interchange_metadata_payload(submesh, resolved_material=resolved_material))
     payload.update(_submesh_raw_vertex_records_payload(submesh, original_data))
     payload.update(_submesh_unknown_fields_payload(submesh))
     return payload
 
 
-def _sidecar_lods(mesh: ParsedMesh, original_data: bytes) -> list[dict[str, object]]:
+def _sidecar_lods(
+    mesh: ParsedMesh,
+    original_data: bytes,
+    *,
+    resolved_materials: Sequence[Mapping[str, object]] | None = None,
+) -> list[dict[str, object]]:
     raw_lods = tuple(getattr(mesh, "lod_levels", ()) or ())
     source_lods = raw_lods if raw_lods else (tuple(getattr(mesh, "submeshes", ()) or ()),)
     asset_lods = tuple(getattr(mesh, "_cdmw_mesh_asset_lods", ()) or ())
@@ -330,6 +336,11 @@ def _sidecar_lods(mesh: ParsedMesh, original_data: bytes) -> list[dict[str, obje
                     submesh,
                     original_data,
                     asset_submesh=asset_submeshes[submesh_index] if submesh_index < len(asset_submeshes) else None,
+                    resolved_material=(
+                        resolved_materials[submesh_index]
+                        if lod_index == 0 and resolved_materials is not None and submesh_index < len(resolved_materials)
+                        else None
+                    ),
                 )
                 for submesh_index, submesh in enumerate(tuple(submeshes or ()))
             ],
@@ -349,7 +360,11 @@ def _sidecar_import_rules(mesh: ParsedMesh, source_identity: dict[str, object]) 
     }
 
 
-def _roundtrip_contract_payload(mesh: ParsedMesh) -> dict[str, object]:
+def _roundtrip_contract_payload(
+    mesh: ParsedMesh,
+    *,
+    resolved_materials: Sequence[Mapping[str, object]] | None = None,
+) -> dict[str, object]:
     original_data = mesh_export_original_data(mesh)
     source_identity = mesh_export_source_identity(mesh)
     rules = _sidecar_import_rules(mesh, source_identity)
@@ -362,7 +377,7 @@ def _roundtrip_contract_payload(mesh: ParsedMesh) -> dict[str, object]:
         "skeleton_info": mesh_skinning_contract(mesh),
         "material_slots": _mesh_material_slots_payload(mesh),
         "unknown_sections": _mesh_unknown_sections_payload(mesh),
-        "lods": _sidecar_lods(mesh, original_data),
+        "lods": _sidecar_lods(mesh, original_data, resolved_materials=resolved_materials),
         "import_rules": rules,
         "rules": rules,
         "allowed_edit_operations": list(_OBJ_ROUNDTRIP_ALLOWED_EDIT_OPERATIONS),
@@ -373,8 +388,13 @@ def _roundtrip_contract_payload(mesh: ParsedMesh) -> dict[str, object]:
     return payload
 
 
-def _roundtrip_manifest_extra_payload(mesh: ParsedMesh, extra_payload: Optional[dict]) -> dict[str, object]:
-    payload = _roundtrip_contract_payload(mesh)
+def _roundtrip_manifest_extra_payload(
+    mesh: ParsedMesh,
+    extra_payload: Optional[dict],
+    *,
+    resolved_materials: Sequence[Mapping[str, object]] | None = None,
+) -> dict[str, object]:
+    payload = _roundtrip_contract_payload(mesh, resolved_materials=resolved_materials)
     for attr in ("interchange_nodes", "interchange_animations"):
         if getattr(mesh, attr, None):
             payload[attr] = copy.deepcopy(getattr(mesh, attr))
@@ -389,6 +409,7 @@ def _build_roundtrip_manifest_payload(
     *,
     companion_path: str = "",
     extra_payload: Optional[dict] = None,
+    resolved_materials: Sequence[Mapping[str, object]] | None = None,
 ) -> dict:
     from .mesh_interchange_materials import interchange_metadata_payload
     original_data = mesh_export_original_data(mesh)
@@ -414,14 +435,21 @@ def _build_roundtrip_manifest_payload(
                 "face_count": len(submesh.faces),
                 "original_vertex_stride": int(getattr(submesh, "source_vertex_stride", 0) or 0),
                 "source_vertex_map": _coerce_submesh_source_vertex_map(submesh),
-                **interchange_metadata_payload(submesh),
+                **interchange_metadata_payload(
+                    submesh,
+                    resolved_material=(
+                        resolved_materials[index]
+                        if resolved_materials is not None and index < len(resolved_materials)
+                        else None
+                    ),
+                ),
                 **_submesh_raw_vertex_records_payload(submesh, original_data),
                 **_submesh_unknown_fields_payload(submesh),
             }
             for index, submesh in enumerate(mesh.submeshes)
         ],
     }
-    payload.update(_roundtrip_manifest_extra_payload(mesh, extra_payload))
+    payload.update(_roundtrip_manifest_extra_payload(mesh, extra_payload, resolved_materials=resolved_materials))
     return payload
 
 
@@ -431,6 +459,7 @@ def write_roundtrip_manifest(
     *,
     companion_path: str | Path = "",
     extra_payload: Optional[dict] = None,
+    resolved_materials: Sequence[Mapping[str, object]] | None = None,
 ) -> Path:
     sidecar_path = _obj_roundtrip_sidecar_path(export_path)
     try:
@@ -443,7 +472,9 @@ def write_roundtrip_manifest(
                 mesh,
                 export_path,
                 companion_path=companion_path,
-                extra_payload=_roundtrip_manifest_extra_payload(mesh, extra_payload),
+                extra_payload=_roundtrip_manifest_extra_payload(
+                    mesh, extra_payload, resolved_materials=resolved_materials
+                ),
             ):
                 return sidecar_path
         except Exception:
@@ -453,6 +484,7 @@ def write_roundtrip_manifest(
         str(export_path),
         companion_path=str(companion_path or ""),
         extra_payload=extra_payload,
+        resolved_materials=resolved_materials,
     )
     atomic_write_text(sidecar_path, json.dumps(payload, indent=2))
     return sidecar_path

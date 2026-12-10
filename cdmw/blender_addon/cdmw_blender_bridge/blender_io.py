@@ -324,14 +324,21 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     parent_col = _collection(_collection_name(ROOT_COLLECTION, root_subcollection, "Character"), root) if root_subcollection else root
     col_prefix = f"{ROOT_COLLECTION}/{root_subcollection}" if root_subcollection else ROOT_COLLECTION
     asset_label = str(asset.get("display_name") or asset.get("stem") or asset["asset_id"])
-    target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
-    _move_to(created, target)
     configure_imported_armatures(created, rig_display=rig_display)
     tagged = tag_objects(created, package, asset, link_id=link_id, generation=generation)
     rows = {int(r["part_index"]): r for r in _part_rows(package, str(asset["asset_id"]))}
     pieces = {str(r.get("piece_stem") or "") for r in rows.values()}
     piece_labels = _piece_collection_labels(rows.values(), str(asset["asset_id"]))
-    active_col = target
+    target = None
+    if len(pieces) <= 1:
+        target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
+        _move_to(created, target)
+    else:
+        tagged_set = set(tagged)
+        untagged = [o for o in created if o not in tagged_set]
+        if untagged:
+            target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
+            _move_to(untagged, target)
     for obj in tagged:
         row = rows.get(int(obj["cdmw_part_index"]), {})
         piece_key = str(row.get("piece") or asset["asset_id"])
@@ -345,12 +352,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
             _move_to([obj], active_col)
         store_material_provenance(obj, row)
         wire_pbr_material(obj, rows.values())
-    if len(pieces) > 1 and not target.objects and not target.children:
-        try:
-            bpy.data.collections.remove(target)
-        except Exception:  # noqa: BLE001
-            pass
-    _activate_collection(target if len(pieces) <= 1 else parent_col)
+    _activate_collection(target if (len(pieces) <= 1 and target is not None) else parent_col)
     from . import textures
 
     textures.mark_sources(tagged, hash_cache=image_hashes)
@@ -1144,24 +1146,57 @@ def deform_bone_names(obj) -> set[str]:
 def snapshot(obj) -> dict[str, Any]:
     """Plain facts about one Part for `core.checks.check_part`."""
 
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
     mesh = obj.data
     count = len(mesh.vertices)
-    positions = [tuple(v.co) for v in mesh.vertices]
+    if np is not None and count and hasattr(mesh.vertices, "foreach_get"):
+        co = np.empty(count * 3, dtype=np.float64)
+        mesh.vertices.foreach_get("co", co)
+        positions = list(zip(co[0::3].tolist(), co[1::3].tolist(), co[2::3].tolist()))
+    else:
+        positions = [tuple(v.co) for v in mesh.vertices]
     faces = [list(p.vertices) for p in mesh.polygons]
     ids = None
     attribute = mesh.attributes.get(ID_ATTRIBUTE)
     if attribute is not None and attribute.domain == "POINT" and attribute.data_type in {"FLOAT", "INT"}:
-        ids = [float(d.value) for d in attribute.data]
+        if np is not None and len(attribute.data) and hasattr(attribute.data, "foreach_get"):
+            id_arr = np.empty(len(attribute.data), dtype=np.float64)
+            attribute.data.foreach_get("value", id_arr)
+            ids = id_arr.tolist()
+        else:
+            ids = [float(d.value) for d in attribute.data]
+    n_loops = len(getattr(mesh, "loops", ()))
     try:
-        # Transform Blender Z-up normals (x, y, z) to glTF Y-up (x, z, -y) to match source_normals.
-        corner_normals = [(float(n.vector[0]), float(n.vector[2]), -float(n.vector[1])) for n in mesh.corner_normals]
+        corner_normals_prop = mesh.corner_normals
     except AttributeError:  # Blender 4.0 and older
         mesh.calc_normals_split()
-        corner_normals = [(float(loop.normal[0]), float(loop.normal[2]), -float(loop.normal[1])) for loop in mesh.loops]
+        if np is not None and n_loops and hasattr(mesh.loops, "foreach_get"):
+            nm = np.empty(n_loops * 3, dtype=np.float64)
+            mesh.loops.foreach_get("normal", nm)
+            corner_normals = list(zip(nm[0::3].tolist(), nm[2::3].tolist(), (-nm[1::3]).tolist()))
+        else:
+            corner_normals = [(float(loop.normal[0]), float(loop.normal[2]), -float(loop.normal[1])) for loop in mesh.loops]
+    else:
+        # Transform Blender Z-up normals (x, y, z) to glTF Y-up (x, z, -y) to match source_normals.
+        if np is not None and n_loops and hasattr(corner_normals_prop, "foreach_get"):
+            nm = np.empty(n_loops * 3, dtype=np.float64)
+            corner_normals_prop.foreach_get("vector", nm)
+            corner_normals = list(zip(nm[0::3].tolist(), nm[2::3].tolist(), (-nm[1::3]).tolist()))
+        else:
+            corner_normals = [(float(n.vector[0]), float(n.vector[2]), -float(n.vector[1])) for n in corner_normals_prop]
     corner_uvs = []
     if mesh.uv_layers:
         layer = mesh.uv_layers[0]
-        corner_uvs = [tuple(layer.data[i].uv) for i in range(len(mesh.loops))]
+        if np is not None and n_loops and len(layer.data) == n_loops and hasattr(layer.data, "foreach_get"):
+            uv = np.empty(n_loops * 2, dtype=np.float64)
+            layer.data.foreach_get("uv", uv)
+            corner_uvs = list(zip(uv[0::2].tolist(), uv[1::2].tolist()))
+        else:
+            corner_uvs = [tuple(layer.data[i].uv) for i in range(n_loops)]
     deform = deform_bone_names(obj)
     names = {group.index: group.name for group in obj.vertex_groups}
     weights = []
@@ -1248,6 +1283,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
         if parent is not None and getattr(parent, "type", "") == "ARMATURE":
             armatures.add(parent)
     armature_ids = {_id_key(a) for a in armatures}
+    shared_starter_rig = any(callable(getattr(a, "get", None)) and bool(a.get("cdmw_rig")) for a in armatures)
     keep_cols: list[Any] = []
     asset_col_ids: set[int] = set()
     for obj in parts_list:
@@ -1307,10 +1343,10 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             any_part_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
         )
         if is_active and same_link:
-            # Guard same-character sibling pieces on a shared rig from accidental pickup unless
-            # explicitly placed into the target collection, parented to a target part, or selected together.
+            # Guard same-character siblings and standalone pulls sharing a CDMW Starter Rig from accidental
+            # pickup unless explicitly placed into the target collection, parented to a target part, or co-selected.
             obj_char_stem = str(obj.get("cdmw_character_stem") or "")
-            if obj_char_stem and obj_char_stem in target_char_stems:
+            if shared_starter_rig or (obj_char_stem and obj_char_stem in target_char_stems):
                 if in_col or parent_is_part or co_selected:
                     associated.append(obj)
             elif in_col or parent_match or arm_mod_match or co_selected:

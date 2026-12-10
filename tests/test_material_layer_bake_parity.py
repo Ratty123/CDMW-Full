@@ -851,3 +851,149 @@ def test_ver2_masked_multi_slot_albedo_normal_orm_and_grime_parity(tmp_path: Pat
     assert orm[16, 48, 1] > 170 and orm[16, 48, 2] < 60
     assert 95 < orm[48, 32, 1] < 145 and 105 < orm[48, 32, 2] < 155
     assert orm[2, 2, 1] > orm[20, 20, 1] + 120 and orm[2, 2, 2] < 40
+
+
+def test_opaque_bake_writes_rgb_pngs_and_preserves_transparent_base_alpha(tmp_path: Path) -> None:
+    pkg = tmp_path / "pkg_rgb"
+    mask = _write_png(pkg / "mask.png", (255, 0, 0, 255), size=(16, 16))
+    det = _write_png(pkg / "det.png", (180, 120, 90, 255), size=(16, 16))
+    det_n = _write_png(pkg / "det_n.png", (160, 128, 255, 255), size=(16, 16))
+    det_m = _write_png(pkg / "det_m.png", (255, 110, 200, 255), size=(16, 16))
+    opaque_base = _write_png(pkg / "base_opaque.png", (200, 200, 200, 255), size=(16, 16))
+
+    alpha_arr = np.full((16, 16, 4), (200, 200, 200, 255), dtype=np.uint8)
+    alpha_arr[:8, :8, 3] = 90
+    cutout_base = _write_png(pkg / "base_cutout.png", alpha_arr)
+
+    def _src(base_path: Path) -> dict:
+        return {
+            "package": str(pkg / "manifest.json"),
+            "batch": {
+                "shader_family": "SkinnedMeshStandard_Ver2",
+                "material_layers": [
+                    {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2", "diffuse_source": str(base_path)},
+                    {
+                        "layer_role": "detail",
+                        "shader_family": "SkinnedMeshStandard_Ver2",
+                        "mask_channel": "r",
+                        "mask_parameter": "_colorBlendingMaskTexture",
+                        "mask_source": str(mask),
+                        "diffuse_source": str(det),
+                        "normal_source": str(det_n),
+                        "material_source": str(det_m),
+                        "blend_flags": 15,
+                        "blend_opacity": 1.0,
+                    },
+                ],
+            },
+        }
+
+    opaque_baked = bake_preview_core_material(_src(opaque_base), cache_dir=tmp_path / "cache_opaque")
+    for key in ("base_path", "metallic_roughness_path", "normal_path"):
+        with Image.open(opaque_baked[key]) as img:
+            assert img.mode == "RGB", key
+
+    cutout_baked = bake_preview_core_material(_src(cutout_base), cache_dir=tmp_path / "cache_cutout")
+    with Image.open(cutout_baked["base_path"]) as img:
+        assert img.mode == "RGBA"
+        px = np.asarray(img)
+        assert int(px[:8, :8, 3].mean()) < 120
+        assert int(px[8:, 8:, 3].min()) == 255
+    for key in ("metallic_roughness_path", "normal_path"):
+        with Image.open(cutout_baked[key]) as img:
+            assert img.mode == "RGB", key
+
+
+def test_tiled_sampling_cv2_matches_numpy_reference() -> None:
+    from cdmw.modding.material_layer_bake import (
+        _sample_tiled_masked_rgba_np,
+        _sample_tiled_rgba_np,
+        _sample_uv_grid_np,
+    )
+
+    rng = np.random.default_rng(42)
+    out_w, out_h = 128, 96
+    xform = [3.2, -0.45, 0.35, 2.7, 0.17, -0.29]
+    a0, a1, a2, a3, tx, ty = xform
+    ux = (np.arange(out_w, dtype=np.float32) + 0.5) / float(out_w)
+    vy = (np.arange(out_h, dtype=np.float32) + 0.5) / float(out_h)
+    lu = (a0 * ux[None, :] + a2 * vy[:, None] + tx) % 1.0
+    lv = (a1 * ux[None, :] + a3 * vy[:, None] + ty) % 1.0
+
+    for channels in (2, 3, 4):
+        src = rng.uniform(0.0, 1.0, (32, 32, channels)).astype(np.float32)
+        ref = _sample_uv_grid_np(np, src, out_w, out_h, lu, lv)
+        got = _sample_tiled_rgba_np(np, src, out_w, out_h, xform)
+        assert got.shape == ref.shape
+        diff = np.abs(got - ref)
+        assert float(diff.max()) < 0.025
+        assert float(diff.mean()) < 0.004
+
+        ys, xs = np.nonzero(np.ones((out_h, out_w), dtype=bool))
+        got_masked = _sample_tiled_masked_rgba_np(np, src, out_w, out_h, xform, ys, xs)
+        assert float(np.abs(got_masked - ref[ys, xs]).max()) < 0.025
+
+
+def test_glb_pixel_budget_scales_multi_material_bakes_and_skips_orm_splits(tmp_path: Path) -> None:
+    from cdmw.modding.material_layer_bake import (
+        prebake_preview_core_materials,
+        resolve_glb_layer_bake_max_size,
+    )
+    from cdmw.modding.mesh_glb_interchange import export_glb
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+
+    pkg = tmp_path / "pkg_budget"
+    mask = _write_png(pkg / "mask.png", (255, 0, 0, 255), size=(32, 32))
+    det = _write_png(pkg / "det_512.png", (180, 120, 90, 255), size=(512, 512))
+    det_n = _write_png(pkg / "det_n.png", (160, 128, 255, 255), size=(64, 64))
+    det_m = _write_png(pkg / "det_m.png", (255, 110, 200, 255), size=(64, 64))
+
+    def _make_sub(idx: int) -> SubMesh:
+        sub = SubMesh(
+            name=f"Part_{idx}",
+            material=f"Mat_{idx}",
+            vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
+            normals=[(0.0, 0.0, 1.0)] * 3,
+            uvs=[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+            faces=[(0, 1, 2)],
+        )
+        sub.preview_native_material_overrides = {
+            "preview_core_material_source": {
+                "package": str(pkg / f"m{idx}.json"),
+                "batch": {
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "material_layers": [
+                        {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2"},
+                        {
+                            "layer_role": "detail",
+                            "shader_family": "SkinnedMeshStandard_Ver2",
+                            "mask_channel": "r",
+                            "mask_parameter": "_colorBlendingMaskTexture",
+                            "mask_source": str(mask),
+                            "diffuse_source": str(det),
+                            "normal_source": str(det_n),
+                            "material_source": str(det_m),
+                            "tint": [0.9, 0.1 + 0.02 * idx, 0.2, 1.0],
+                            "uv_transform": [8.0, 0.0, 0.0, 8.0, 0.0, 0.0],
+                            "blend_flags": 15,
+                            "blend_opacity": 1.0,
+                        },
+                    ],
+                },
+            }
+        }
+        return sub
+
+    assert resolve_glb_layer_bake_max_size([_make_sub(i) for i in range(4)]) == 4096
+    assert resolve_glb_layer_bake_max_size([_make_sub(i) for i in range(14)]) == 2048
+    assert resolve_glb_layer_bake_max_size([_make_sub(i) for i in range(20)]) == 1024
+
+    subs_small = [_make_sub(i) for i in range(3)]
+    prebaked = prebake_preview_core_materials(subs_small, max_size=64)
+    assert set(prebaked.keys()) == {0, 1, 2}
+
+    mesh = ParsedMesh(path=str(pkg / "armor.pac"), format="pac", submeshes=subs_small)
+    files = export_glb(mesh, tmp_path / "glb_out", "armor", bake_max_size=64)
+    assert not any(str(f).endswith(("-G.png", "-B.png")) for f in files)
+    with Image.open(prebaked[0]["base_path"]) as img:
+        assert img.size == (64, 64)

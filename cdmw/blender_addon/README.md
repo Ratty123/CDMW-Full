@@ -1,6 +1,6 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (v3.1.0 — Crimson Desert Blender Studio).
+The Blender side of CDMW's Blender Bridge (v3.1.1 — Crimson Desert Blender Studio).
 Blender loads it as an extension (`cdmw_blender_bridge/blender_manifest.toml`: id
 `cdmw_blender_bridge`, name "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
@@ -21,7 +21,7 @@ weights (`rig_tools.py`), kitbash parts across pulls with preserved `cdmw_game_m
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.1.0)
+  blender_manifest.toml   extension manifest (version 3.1.1)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
   ui.py                   Preferences, 1-line header + 3 drawers, File Import/Export menus

@@ -226,3 +226,89 @@ def test_export_editable_mesh_runs_provenance_without_textures(tmp_path):
     prov = doc["materials"][0]["extras"]["cdmw_game_material"]
     assert prov["source_mesh_path"] == mesh.path
     assert prov["sidecar_path"] == "character/modelproperty/1_pc/phm_00/arm/cd_phm_00_arm_0071.pac_xml"
+
+
+def test_resolve_session_layered_materials_does_not_bake_when_disk_source_exists(tmp_path, monkeypatch):
+    import cdmw.services.mesh_export_materials as mem
+
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    diff = pkg / "det.png"
+    mask = pkg / "mask.png"
+    Image.new("RGBA", (4, 4), (200, 100, 80, 255)).save(diff)
+    Image.new("RGBA", (4, 4), (255, 0, 0, 255)).save(mask)
+
+    sub = SimpleNamespace(
+        name="ArmorSub",
+        material="ArmorMat",
+        texture="",
+        texture_slots=(),
+        preview_native_material_overrides={
+            "preview_core_material_source": {
+                "package": str(pkg),
+                "batch": {
+                    "shader_family": "SkinnedMeshStandard_Ver2",
+                    "material_layers": [
+                        {"layer_role": "base", "shader_family": "SkinnedMeshStandard_Ver2"},
+                        {
+                            "layer_role": "detail",
+                            "mask_channel": "r",
+                            "mask_source": str(mask),
+                            "diffuse_source": str(diff),
+                        },
+                    ],
+                },
+            }
+        },
+    )
+    mesh = SimpleNamespace(path="character/model/1_pc/armor.pac", submeshes=[sub])
+
+    monkeypatch.setattr(
+        "cdmw.modding.material_layer_bake.bake_preview_core_material",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not bake")),
+    )
+    monkeypatch.setattr(
+        mem,
+        "attach_layered_archive_materials",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("must not re-attach")),
+    )
+    provenance_calls: list[object] = []
+    monkeypatch.setattr(
+        mem,
+        "attach_session_game_material_provenance",
+        lambda m, **_kw: provenance_calls.append(m),
+    )
+
+    mem.resolve_session_layered_materials(
+        mesh,
+        archive_source=object(),
+        session=None,
+        working_path=mesh.path,
+        work_dir=tmp_path / "work",
+        tex_dir=tmp_path / "tex",
+        include_textures=True,
+    )
+    assert provenance_calls == [mesh]
+
+
+def test_controller_fallback_resolver_uses_persistent_layered_cache(tmp_path, monkeypatch):
+    from cdmw.services.blender_bridge.controller import BlenderBridgeController
+    import cdmw.services.mesh_export_materials as mem
+
+    seen: dict[str, Path] = {}
+
+    def _fake_resolve(_mesh, **kwargs):
+        seen["work_dir"] = Path(kwargs["work_dir"])
+        seen["tex_dir"] = Path(kwargs["tex_dir"])
+
+    monkeypatch.setattr(mem, "resolve_session_layered_materials", _fake_resolve)
+    cache_root = tmp_path / "blender_bridge_private" / "_layered_cache"
+    resolver = BlenderBridgeController._archive_texture_fallback_resolver(
+        archive_source=object(),
+        session=SimpleNamespace(archive_refit_context=None),
+        working=SimpleNamespace(path="character/model/armor.pac"),
+        cache_dir=cache_root,
+    )
+    resolver(SimpleNamespace(submeshes=[]))
+    assert seen["work_dir"] == cache_root / "_layered_work"
+    assert seen["tex_dir"] == cache_root / "_archive_textures"

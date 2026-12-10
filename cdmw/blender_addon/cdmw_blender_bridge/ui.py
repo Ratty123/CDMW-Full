@@ -25,6 +25,8 @@ _workspace: Path | None = None
 _last_checks: dict[str, dict] = {}
 _import_popup_width: int = 0
 _suppress_search_updates: bool = False
+_home_payload_cache: tuple[str, int, int, dict] | None = None
+_link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
 _SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str]] = [
     ("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")
 ]
@@ -55,11 +57,19 @@ def remember_workspace(bridge_root: Path) -> None:
 
 
 def _home_payload() -> dict:
+    global _home_payload_cache
     home = Path(__file__).with_name("cdmw_home.json")
     try:
+        st = home.stat()
+        key = (str(home), int(st.st_mtime_ns), int(st.st_size))
+        if _home_payload_cache is not None and _home_payload_cache[:3] == key:
+            return _home_payload_cache[3]
         payload = json.loads(home.read_text(encoding="utf-8"))
-        return payload if isinstance(payload, dict) else {}
+        normalized = payload if isinstance(payload, dict) else {}
+        _home_payload_cache = (*key, normalized)
+        return normalized
     except (OSError, ValueError, TypeError):
+        _home_payload_cache = None
         return {}
 
 
@@ -1410,13 +1420,26 @@ class CDMW_OT_pose(bpy.types.Operator):
 
 
 def _link_targets(link_id: str) -> list[str]:
+    global _link_targets_cache
     root = bridge_root()
     if root is None:
         return []
-    for row in registry.read_registry(root):
-        if row["link_id"] == link_id:
-            return [str(t) for t in row.get("targets") or ()]
-    return []
+    reg_path = registry.registry_path(root)
+    try:
+        st = reg_path.stat()
+        key = (str(reg_path), int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        _link_targets_cache = None
+        return []
+    if _link_targets_cache is not None and _link_targets_cache[:3] == key:
+        return list(_link_targets_cache[3].get(link_id, ()))
+    mapping = {
+        str(row["link_id"]): [str(t) for t in row.get("targets") or ()]
+        for row in registry.read_registry(root)
+        if row.get("link_id")
+    }
+    _link_targets_cache = (*key, mapping)
+    return list(mapping.get(link_id, ()))
 
 
 # -- panels ---------------------------------------------------------------------

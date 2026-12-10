@@ -15,9 +15,12 @@ import hashlib
 import io
 import json
 import math
+import os
 import struct
 import tempfile
+import threading
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +38,17 @@ from cdmw.domain.material_layer_uv import (
 )
 
 DEFAULT_LAYER_BAKE_MAX_SIZE = 4096
+DEFAULT_GLB_LAYER_BAKE_PIXEL_BUDGET = 68 * 1024 * 1024
+_GLB_BAKE_RES_LADDER = (4096, 2048, 1024, 512)
 _SAMPLE_STRIP_ROWS = 256
 _SAMPLE_MASK_CHUNK = 524_288
 _CHANNEL_INDEX = {"r": 0, "g": 1, "b": 2}
+
+_CV2_SENTINEL = object()
+_cv2_cached: Any = _CV2_SENTINEL
+_LUT_LOCK = threading.Lock()
+_SRGB_TO_LIN_LUT: Any = None
+_LIN_TO_SRGB_LUT: Any = None
 _LEGACY_DYE_FAMILIES = frozenset(
     {
         "skinnedmeshstandard",
@@ -156,19 +167,55 @@ def _dds_slot_path(batch: Mapping[str, Any], slot: str, package_dir: Path | None
     return None
 
 
+def _cv2_module():
+    global _cv2_cached
+    if _cv2_cached is _CV2_SENTINEL:
+        try:
+            import cv2  # type: ignore[import-not-found]
+        except Exception:  # noqa: BLE001
+            _cv2_cached = None
+        else:
+            _cv2_cached = cv2
+    return _cv2_cached
+
+
+def _ensure_srgb_luts(np):
+    global _SRGB_TO_LIN_LUT, _LIN_TO_SRGB_LUT
+    s2l = _SRGB_TO_LIN_LUT
+    l2s = _LIN_TO_SRGB_LUT
+    if s2l is not None and l2s is not None:
+        return s2l, l2s
+    with _LUT_LOCK:
+        if _SRGB_TO_LIN_LUT is None or _LIN_TO_SRGB_LUT is None:
+            x = np.linspace(0.0, 1.0, 65536, dtype=np.float32)
+            _SRGB_TO_LIN_LUT = np.where(
+                x <= np.float32(0.04045),
+                x / np.float32(12.92),
+                np.power((x + np.float32(0.055)) / np.float32(1.055), np.float32(2.4)),
+            ).astype(np.float32)
+            _LIN_TO_SRGB_LUT = np.where(
+                x <= np.float32(0.0031308),
+                x * np.float32(12.92),
+                np.float32(1.055) * np.power(np.maximum(x, np.float32(1e-12)), np.float32(1.0 / 2.4)) - np.float32(0.055),
+            ).astype(np.float32)
+        return _SRGB_TO_LIN_LUT, _LIN_TO_SRGB_LUT
+
+
 def _srgb_to_linear_scalar(value: float) -> float:
     c = max(0.0, min(1.0, float(value)))
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
 def _srgb_to_linear_np(np, arr):
-    c = np.clip(arr, 0.0, 1.0)
-    return np.where(c <= 0.04045, c / 12.92, np.power((c + 0.055) / 1.055, 2.4))
+    s2l, _l2s = _ensure_srgb_luts(np)
+    idx = (np.clip(arr, np.float32(0.0), np.float32(1.0)) * np.float32(65535.0) + np.float32(0.5)).astype(np.int32)
+    return s2l[idx]
 
 
 def _linear_to_srgb_np(np, arr):
-    c = np.clip(arr, 0.0, 1.0)
-    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-12), 1.0 / 2.4) - 0.055)
+    _s2l, l2s = _ensure_srgb_luts(np)
+    idx = (np.clip(arr, np.float32(0.0), np.float32(1.0)) * np.float32(65535.0) + np.float32(0.5)).astype(np.int32)
+    return l2s[idx]
 
 
 def _overlay_blend_np(np, base, blend):
@@ -383,9 +430,9 @@ def _predecode_dds_batch(
                     fixed = _with_reconstructed_normal_z(img.convert("RGBA"))
                 buf = io.BytesIO()
                 fixed.save(buf, format="PNG", compress_level=1)
-                atomic_write_bytes(cached_png, buf.getvalue())
+                atomic_write_bytes(cached_png, buf.getvalue(), durable=False)
             else:
-                atomic_write_bytes(cached_png, decoded_path.read_bytes())
+                atomic_write_bytes(cached_png, decoded_path.read_bytes(), durable=False)
             out[resolved] = cached_png
         except OSError:
             out[resolved] = decoded_path
@@ -398,10 +445,16 @@ def _decode_rgba_cached(
     predecoded_pngs: Mapping[Path, Path] | None = None,
     *,
     is_normal: bool = False,
+    cache_lock: threading.Lock | None = None,
 ):
     key_path = path.resolve()
-    key = (key_path, is_normal) if not cache or isinstance(next(iter(cache)), tuple) else key_path
-    cached = cache.get(key)  # type: ignore[arg-type]
+    if cache_lock is not None:
+        key: Any = (key_path, is_normal)
+        with cache_lock:
+            cached = cache.get(key)  # type: ignore[arg-type]
+    else:
+        key = (key_path, is_normal) if not cache or isinstance(next(iter(cache)), tuple) else key_path
+        cached = cache.get(key)  # type: ignore[arg-type]
     if cached is not None:
         return cached
     import numpy as np
@@ -411,14 +464,19 @@ def _decode_rgba_cached(
     if predecoded is not None and predecoded.is_file():
         with Image.open(predecoded) as img:
             arr = np.asarray(img.convert("RGBA"), dtype=np.float32) / 255.0
+    else:
+        from cdmw.modding.mesh_interchange_materials import _decode_non_png_to_rgba
+
+        img = _decode_non_png_to_rgba(key_path, key_path.read_bytes(), is_normal=is_normal)
+        arr = np.asarray(img.convert("RGBA"), dtype=np.float32) / 255.0
+    if cache_lock is not None:
+        with cache_lock:
+            existing = cache.get(key)  # type: ignore[arg-type]
+            if existing is not None:
+                return existing
+            cache[key] = arr  # type: ignore[index]
+    else:
         cache[key] = arr  # type: ignore[index]
-        return arr
-
-    from cdmw.modding.mesh_interchange_materials import _decode_non_png_to_rgba
-
-    img = _decode_non_png_to_rgba(key_path, key_path.read_bytes(), is_normal=is_normal)
-    arr = np.asarray(img.convert("RGBA"), dtype=np.float32) / 255.0
-    cache[key] = arr  # type: ignore[index]
     return arr
 
 
@@ -504,11 +562,67 @@ def _sample_uv_grid_np(np, src_rgba, out_w: int, out_h: int, lu, lv):
     return out
 
 
+def _warp_tiled_cv2(
+    np,
+    src_c,
+    out_w: int,
+    out_h: int,
+    uv_transform: Sequence[float],
+    *,
+    x0: int = 0,
+    y0: int = 0,
+    dst_w: int | None = None,
+    dst_h: int | None = None,
+):
+    """Fast wrapped affine sampling via OpenCV; returns None to fall back to NumPy."""
+    cv2 = _cv2_module()
+    if cv2 is None or getattr(src_c, "ndim", 0) != 3:
+        return None
+    sh, sw, ch = src_c.shape
+    w_out = int(out_w if dst_w is None else dst_w)
+    h_out = int(out_h if dst_h is None else dst_h)
+    if sw <= 0 or sh <= 0 or ch not in (1, 2, 3, 4) or w_out <= 0 or h_out <= 0:
+        return None
+    if w_out >= 32767 or h_out >= 32767:
+        return None
+    a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
+    m00 = a0 * sw / float(out_w)
+    m01 = a2 * sw / float(out_h)
+    m10 = a1 * sh / float(out_w)
+    m11 = a3 * sh / float(out_h)
+    if max(abs(m00) * w_out + abs(m01) * h_out, abs(m10) * w_out + abs(m11) * h_out) >= 1_000_000.0:
+        return None
+    m02 = (((a0 * (x0 + 0.5) / float(out_w) + a2 * (y0 + 0.5) / float(out_h) + tx) % 1.0) * sw) - 0.5
+    m12 = (((a1 * (x0 + 0.5) / float(out_w) + a3 * (y0 + 0.5) / float(out_h) + ty) % 1.0) * sh) - 0.5
+    if m02 < 0.0:
+        m02 += sw
+    if m12 < 0.0:
+        m12 += sh
+    mat = np.array([[m00, m01, m02], [m10, m11, m12]], dtype=np.float64)
+    src_f32 = src_c if (src_c.dtype == np.float32 and src_c.flags["C_CONTIGUOUS"]) else np.ascontiguousarray(src_c, dtype=np.float32)
+    try:
+        warped = cv2.warpAffine(
+            src_f32,
+            mat,
+            (w_out, h_out),
+            flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+            borderMode=cv2.BORDER_WRAP,
+        )
+    except cv2.error:
+        return None
+    if ch == 1 and warped.ndim == 2:
+        warped = warped[..., None]
+    return warped
+
+
 def _sample_tiled_rgba_np(np, src_rgba, out_w: int, out_h: int, uv_transform: Sequence[float]):
     """Bilinearly sample wrapped UVs `u' = a0*u + a2*v + a4, v' = a1*u + a3*v + a5`."""
+    src_c = np.ascontiguousarray(src_rgba)
+    warped = _warp_tiled_cv2(np, src_c, out_w, out_h, uv_transform)
+    if warped is not None:
+        return warped
     a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
     coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
-    src_c = np.ascontiguousarray(src_rgba)
     ux = (np.arange(out_w, dtype=coord_dtype) + 0.5) / float(out_w)
     out = np.empty((out_h, out_w, src_c.shape[-1]), dtype=np.float32)
     for y0 in range(0, out_h, _SAMPLE_STRIP_ROWS):
@@ -530,10 +644,23 @@ def _sample_tiled_masked_rgba_np(
     xs,
 ):
     """Bilinearly sample wrapped UVs only at the selected `(ys, xs)` pixel coordinates."""
-    a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
-    coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
     src_c = np.ascontiguousarray(src_rgba)
     count = len(ys)
+    if count <= 0:
+        return np.empty((0, src_c.shape[-1]), dtype=np.float32)
+    if count >= 4096 and _cv2_module() is not None:
+        y0 = int(ys.min())
+        y1 = int(ys.max()) + 1
+        x0 = int(xs.min())
+        x1 = int(xs.max()) + 1
+        bw = x1 - x0
+        bh = y1 - y0
+        if bw * bh <= max(count * 8, 65536):
+            warped = _warp_tiled_cv2(np, src_c, out_w, out_h, uv_transform, x0=x0, y0=y0, dst_w=bw, dst_h=bh)
+            if warped is not None:
+                return np.ascontiguousarray(warped[ys - y0, xs - x0])
+    a0, a1, a2, a3, tx, ty = (float(uv_transform[i]) for i in range(6))
+    coord_dtype = np.float64 if max(abs(a0), abs(a1), abs(a2), abs(a3), abs(tx), abs(ty)) > 1024.0 else np.float32
     out = np.empty((count, src_c.shape[-1]), dtype=np.float32)
     for start in range(0, count, _SAMPLE_MASK_CHUNK):
         end = min(count, start + _SAMPLE_MASK_CHUNK)
@@ -569,6 +696,22 @@ def _resize_rgba_np(np, src_rgba, out_w: int, out_h: int):
     sh, sw = src_rgba.shape[:2]
     if sw == out_w and sh == out_h:
         return src_rgba
+    cv2 = _cv2_module()
+    if cv2 is not None and getattr(src_rgba, "ndim", 0) == 3 and src_rgba.shape[2] in (1, 2, 3, 4):
+        src_f32 = (
+            src_rgba
+            if (src_rgba.dtype == np.float32 and src_rgba.flags["C_CONTIGUOUS"])
+            else np.ascontiguousarray(src_rgba, dtype=np.float32)
+        )
+        interp = cv2.INTER_AREA if (out_w < sw or out_h < sh) else cv2.INTER_LINEAR
+        try:
+            resized = cv2.resize(src_f32, (out_w, out_h), interpolation=interp)
+        except cv2.error:
+            resized = None
+        if resized is not None:
+            if src_rgba.shape[2] == 1 and resized.ndim == 2:
+                resized = resized[..., None]
+            return resized
     from PIL import Image
 
     pil = Image.fromarray((np.clip(src_rgba, 0.0, 1.0) * 255.0).round().astype(np.uint8), "RGBA")
@@ -986,10 +1129,10 @@ def _eye_uv_grids_np(np, out_w: int, out_h: int, p0_word: int, p1_word: int):
     return (uvp_u % 1.0, uvp_v % 1.0), (uvi_u % 1.0, uvi_v % 1.0), (uvpu_u % 1.0, uvpu_v % 1.0), r
 
 
-def _save_png_atomic(pil_image, dest: Path) -> None:
+def _save_png_atomic(pil_image, dest: Path, *, compress_level: int = 3) -> None:
     buf = io.BytesIO()
-    pil_image.save(buf, format="PNG", compress_level=1)
-    atomic_write_bytes(dest, buf.getvalue())
+    pil_image.save(buf, format="PNG", compress_level=compress_level)
+    atomic_write_bytes(dest, buf.getvalue(), durable=False)
 
 
 def bake_preview_core_material(
@@ -997,6 +1140,10 @@ def bake_preview_core_material(
     *,
     cache_dir: Path | None = None,
     max_size: int = DEFAULT_LAYER_BAKE_MAX_SIZE,
+    _predecoded_color: Mapping[Path, Path] | None = None,
+    _predecoded_normal: Mapping[Path, Path] | None = None,
+    _decoded_cache: dict[tuple[Path, bool], Any] | None = None,
+    _decoded_cache_lock: threading.Lock | None = None,
 ) -> dict[str, Any]:
     """Composite layered Preview Core materials to cached base-color, ORM & normal PNGs."""
 
@@ -1322,7 +1469,7 @@ def bake_preview_core_material(
         else "hair_skin"
     )
     sig_payload: dict[str, Any] = {
-        "v": 3,
+        "v": 4,
         "mode": mode_tag,
         "resp_kind": resp_kind,
         "max_size": int(max_size),
@@ -1452,20 +1599,26 @@ def bake_preview_core_material(
             needed_normal_dds.append(gspec["normal"])
 
     dds_png_cache = target_cache / "_dds_png"
-    predecoded_color = _predecode_dds_batch(needed_color_dds, dds_png_cache, is_normal=False)
-    predecoded_normal = (
-        _predecode_dds_batch(needed_normal_dds, dds_png_cache, is_normal=True)
-        if needed_normal_dds
-        else {}
-    )
+    predecoded_color = dict(_predecoded_color or {})
+    missing_color_dds = [p for p in needed_color_dds if p.expanduser().resolve() not in predecoded_color]
+    if missing_color_dds:
+        predecoded_color.update(_predecode_dds_batch(missing_color_dds, dds_png_cache, is_normal=False))
+    predecoded_normal = dict(_predecoded_normal or {})
+    missing_normal_dds = [p for p in needed_normal_dds if p.expanduser().resolve() not in predecoded_normal]
+    if missing_normal_dds:
+        predecoded_normal.update(_predecode_dds_batch(missing_normal_dds, dds_png_cache, is_normal=True))
 
-    decoded_cache: dict[tuple[Path, bool], Any] = {}
+    decoded_cache: dict[tuple[Path, bool], Any] = _decoded_cache if _decoded_cache is not None else {}
 
     def _color_arr(p: Path):
-        return _decode_rgba_cached(p, decoded_cache, predecoded_color, is_normal=False)
+        return _decode_rgba_cached(
+            p, decoded_cache, predecoded_color, is_normal=False, cache_lock=_decoded_cache_lock
+        )
 
     def _normal_arr(p: Path):
-        return _decode_rgba_cached(p, decoded_cache, predecoded_normal, is_normal=True)
+        return _decode_rgba_cached(
+            p, decoded_cache, predecoded_normal, is_normal=True, cache_lock=_decoded_cache_lock
+        )
 
     # Determine full natural resolution across all 1:1 UV0 canvases and active tiled layers.
     primary_dims: list[tuple[int, int]] = []
@@ -1979,15 +2132,18 @@ def bake_preview_core_material(
     elif needs_hair_bake and hair_dye is not None:
         albedo_lin = _apply_layer_tint_np(np, base_lin, hair_dye)
 
+    save_jobs: list[tuple[Any, Path]] = []
     if needs_base_bake:
         srgb = np.clip(_linear_to_srgb_np(np, albedo_lin) * 255.0, 0.0, 255.0).round().astype(np.uint8)
-        alpha_u8 = (
-            np.clip(base_canvas_rgba[..., 3] * 255.0, 0.0, 255.0).round().astype(np.uint8)
-            if base_canvas_rgba is not None
-            else np.full((out_h, out_w), 255, dtype=np.uint8)
-        )
-        rgba_u8 = np.dstack((srgb, alpha_u8))
-        _save_png_atomic(Image.fromarray(rgba_u8, "RGBA"), out_base)
+        if base_canvas_rgba is None:
+            save_jobs.append((Image.fromarray(srgb, "RGB"), out_base))
+        else:
+            alpha_u8 = np.clip(base_canvas_rgba[..., 3] * 255.0, 0.0, 255.0).round().astype(np.uint8)
+            if int(alpha_u8.min()) == 255:
+                save_jobs.append((Image.fromarray(srgb, "RGB"), out_base))
+            else:
+                rgba_u8 = np.dstack((srgb, alpha_u8))
+                save_jobs.append((Image.fromarray(rgba_u8, "RGBA"), out_base))
         result["base_path"] = str(out_base)
 
     if needs_orm_bake and resp_gb is not None:
@@ -1998,23 +2154,287 @@ def bake_preview_core_material(
             metal = np.zeros_like(metal)
         elif resp_kind == "hair":
             metal = np.zeros_like(metal)
-        orm_u8 = np.empty((out_h, out_w, 4), dtype=np.uint8)
+        orm_u8 = np.empty((out_h, out_w, 3), dtype=np.uint8)
         orm_u8[..., 0] = np.clip(resp_r * 255.0, 0.0, 255.0).round().astype(np.uint8)
         orm_u8[..., 1] = np.clip(rough * 255.0, 0.0, 255.0).round().astype(np.uint8)
         orm_u8[..., 2] = np.clip(metal * 255.0, 0.0, 255.0).round().astype(np.uint8)
-        orm_u8[..., 3] = 255
-        _save_png_atomic(Image.fromarray(orm_u8, "RGBA"), out_orm)
+        save_jobs.append((Image.fromarray(orm_u8, "RGB"), out_orm))
         result["metallic_roughness_path"] = str(out_orm)
 
     if needs_normal_bake and out_normal_ts is not None:
         n_clamped = np.clip(out_normal_ts, -1.0, 1.0) * 0.5 + 0.5
-        norm_u8 = np.empty((out_h, out_w, 4), dtype=np.uint8)
-        norm_u8[..., :3] = np.clip(n_clamped * 255.0, 0.0, 255.0).round().astype(np.uint8)
-        norm_u8[..., 3] = 255
-        _save_png_atomic(Image.fromarray(norm_u8, "RGBA"), out_normal)
+        norm_u8 = np.clip(n_clamped * 255.0, 0.0, 255.0).round().astype(np.uint8)
+        save_jobs.append((Image.fromarray(norm_u8, "RGB"), out_normal))
         result["normal_path"] = str(out_normal)
+
+    if len(save_jobs) > 1:
+        with ThreadPoolExecutor(max_workers=len(save_jobs)) as pool:
+            futures = [pool.submit(_save_png_atomic, img, dest) for img, dest in save_jobs]
+            for fut in futures:
+                fut.result()
+    elif save_jobs:
+        _save_png_atomic(save_jobs[0][0], save_jobs[0][1])
 
     return result
 
 
-__all__ = ["DEFAULT_LAYER_BAKE_MAX_SIZE", "bake_preview_core_material"]
+def _canonical_source_key(source: Mapping[str, Any]) -> str:
+    """Stable hash key for deduplicating identical `preview_core_material_source` dicts."""
+    payload = {
+        "package": str(source.get("package") or "").strip(),
+        "cull_back_faces": source.get("cull_back_faces"),
+        "batch": source.get("batch"),
+        "conservation": source.get("conservation"),
+    }
+    encoded = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _source_package_dir(source: Mapping[str, Any]) -> Path | None:
+    pkg_text = str(source.get("package") or "").strip()
+    if not pkg_text:
+        return None
+    pkg_path = Path(pkg_text)
+    return pkg_path.parent if (pkg_path.is_file() or pkg_path.suffix.lower() == ".json") else pkg_path
+
+
+def _source_cache_dir(source: Mapping[str, Any], cache_dir: Path | None) -> Path:
+    if cache_dir is not None:
+        return cache_dir
+    package_dir = _source_package_dir(source)
+    if package_dir is not None and package_dir.is_dir():
+        return package_dir / "baked_layers"
+    return Path(tempfile.gettempdir()) / "cdmw_baked_layers"
+
+
+def _estimate_layered_source_dims(source: Mapping[str, Any]) -> tuple[int, int] | None:
+    """Estimate natural (width, height) of a layered bake using file headers only."""
+    if not isinstance(source, Mapping):
+        return None
+    batch = source.get("batch")
+    if not isinstance(batch, Mapping):
+        return None
+    raw_layers_seq = batch.get("material_layers")
+    if not isinstance(raw_layers_seq, Sequence) or isinstance(raw_layers_seq, (str, bytes)) or not raw_layers_seq:
+        return None
+    package_dir = _source_package_dir(source)
+    raw_layers = [layer for layer in raw_layers_seq if isinstance(layer, Mapping)]
+    primary_dims: list[tuple[int, int]] = []
+    for slot in ("base", "normal", "material", "height"):
+        dims = _image_dimensions(_dds_slot_path(batch, slot, package_dir))
+        if dims is not None:
+            primary_dims.append(dims)
+    for layer in raw_layers:
+        role = str(layer.get("layer_role") or "").strip().casefold()
+        for attr in ("diffuse", "normal", "material", "height", "mask", "detail_mask"):
+            if role in {"detail", "grime"} and attr in {"diffuse", "normal", "material", "height"}:
+                continue
+            dims = _image_dimensions(_layer_resource_path(layer, attr, package_dir))
+            if dims is not None:
+                primary_dims.append(dims)
+    out_w = max((w for w, _h in primary_dims), default=256)
+    out_h = max((h for _w, h in primary_dims), default=256)
+
+    conservation = source.get("conservation")
+    param_idx, _hair_idx = _parameter_index(conservation if isinstance(conservation, Mapping) else None)
+    for layer in raw_layers:
+        role = str(layer.get("layer_role") or "").strip().casefold()
+        ch = str(layer.get("mask_channel") or "r").strip().casefold()
+        if ch not in _CHANNEL_INDEX:
+            ch = "r"
+        params = param_idx.get(_layer_param_key(layer), ())
+        if role == "detail":
+            uv = _uv_transform_for_layer(layer, params, ch, is_grime=False)
+        elif role == "overlay":
+            uv = list(pac_blend_layer_uv_transform(params) if params else IDENTITY_UV_TRANSFORM)
+        else:
+            continue
+        a0, a1, a2, a3 = (float(uv[i]) for i in range(4))
+        for attr in ("diffuse", "normal", "material"):
+            dims = _image_dimensions(_layer_resource_path(layer, attr, package_dir))
+            if dims is None:
+                continue
+            sw, sh = dims
+            out_w = max(out_w, max(1, int(math.ceil(math.hypot(a0 * sw, a1 * sh)))))
+            out_h = max(out_h, max(1, int(math.ceil(math.hypot(a2 * sw, a3 * sh)))))
+    return (out_w, out_h)
+
+
+def resolve_glb_layer_bake_max_size(
+    submeshes: Sequence[Any],
+    *,
+    max_size: int = DEFAULT_LAYER_BAKE_MAX_SIZE,
+    pixel_budget: int = DEFAULT_GLB_LAYER_BAKE_PIXEL_BUDGET,
+) -> int:
+    """Choose the largest ladder resolution whose combined baked pixels fit under the GLB budget."""
+    cap_top = max(1, int(max_size))
+    if pixel_budget <= 0:
+        return cap_top
+    unique_sources: dict[str, Mapping[str, Any]] = {}
+    for submesh in tuple(submeshes or ()):
+        if getattr(submesh, "interchange_material", None):
+            continue
+        overrides = getattr(submesh, "preview_native_material_overrides", None)
+        if not isinstance(overrides, Mapping):
+            continue
+        source = overrides.get("preview_core_material_source")
+        if not isinstance(source, Mapping):
+            continue
+        batch = source.get("batch")
+        if not isinstance(batch, Mapping) or not batch.get("material_layers"):
+            continue
+        key = _canonical_source_key(source)
+        unique_sources.setdefault(key, source)
+    if len(unique_sources) <= 1:
+        return cap_top
+    dims_list = [d for src in unique_sources.values() if (d := _estimate_layered_source_dims(src)) is not None]
+    if len(dims_list) <= 1:
+        return cap_top
+    ladder = [cap_top] + [step for step in _GLB_BAKE_RES_LADDER if step < cap_top]
+    for cand in ladder:
+        total_pixels = sum(min(w, cand) * min(h, cand) for w, h in dims_list)
+        if total_pixels <= pixel_budget:
+            return cand
+    return ladder[-1]
+
+
+def _collect_source_dds_paths(source: Mapping[str, Any]) -> tuple[list[Path], list[Path]]:
+    """Collect candidate color/normal `.dds` input paths for batch DirectXTex pre-decoding."""
+    color_paths: list[Path] = []
+    normal_paths: list[Path] = []
+    batch = source.get("batch")
+    if not isinstance(batch, Mapping):
+        return color_paths, normal_paths
+    package_dir = _source_package_dir(source)
+    for slot in ("base", "material", "height"):
+        p = _dds_slot_path(batch, slot, package_dir)
+        if p is not None and p.suffix.lower() == ".dds":
+            color_paths.append(p)
+    p_norm = _dds_slot_path(batch, "normal", package_dir)
+    if p_norm is not None and p_norm.suffix.lower() == ".dds":
+        normal_paths.append(p_norm)
+    raw_layers = batch.get("material_layers")
+    if isinstance(raw_layers, Sequence) and not isinstance(raw_layers, (str, bytes)):
+        for layer in raw_layers:
+            if not isinstance(layer, Mapping):
+                continue
+            for attr in ("diffuse", "material", "height", "mask", "detail_mask"):
+                p = _layer_resource_path(layer, attr, package_dir)
+                if p is not None and p.suffix.lower() == ".dds":
+                    color_paths.append(p)
+            pn = _layer_resource_path(layer, "normal", package_dir)
+            if pn is not None and pn.suffix.lower() == ".dds":
+                normal_paths.append(pn)
+    conservation = source.get("conservation")
+    if isinstance(conservation, Mapping):
+        params = conservation.get("parameters")
+        if isinstance(params, Sequence) and not isinstance(params, (str, bytes)):
+            for parameter in params:
+                if not isinstance(parameter, Mapping):
+                    continue
+                pname = str(parameter.get("parameter_name", "") or "").casefold()
+                for field in ("resolved_source_path", "value"):
+                    p = _resolve_pkg_path(parameter.get(field), package_dir)
+                    if p is not None and p.suffix.lower() == ".dds":
+                        if "normal" in pname:
+                            normal_paths.append(p)
+                        else:
+                            color_paths.append(p)
+                        break
+    return color_paths, normal_paths
+
+
+def prebake_preview_core_materials(
+    submeshes: Sequence[Any],
+    *,
+    cache_dir: Path | None = None,
+    max_size: int = DEFAULT_LAYER_BAKE_MAX_SIZE,
+) -> dict[int, dict[str, Any]]:
+    """Batch-decode DDS inputs and bake unique layered materials across submeshes in parallel."""
+    submesh_list = list(submeshes or ())
+    unique_sources: dict[str, Mapping[str, Any]] = {}
+    submesh_keys: dict[int, str] = {}
+    for idx, submesh in enumerate(submesh_list):
+        if getattr(submesh, "interchange_material", None):
+            continue
+        overrides = getattr(submesh, "preview_native_material_overrides", None)
+        if not isinstance(overrides, Mapping):
+            continue
+        source = overrides.get("preview_core_material_source")
+        if not isinstance(source, Mapping):
+            continue
+        batch = source.get("batch")
+        if not isinstance(batch, Mapping) or not batch.get("material_layers"):
+            continue
+        key = _canonical_source_key(source)
+        unique_sources.setdefault(key, source)
+        submesh_keys[idx] = key
+
+    if not unique_sources:
+        return {}
+
+    color_by_cache: dict[Path, list[Path]] = {}
+    normal_by_cache: dict[Path, list[Path]] = {}
+    source_cache_dirs: dict[str, Path] = {}
+    for key, source in unique_sources.items():
+        dds_cache = _source_cache_dir(source, cache_dir) / "_dds_png"
+        source_cache_dirs[key] = dds_cache
+        c_paths, n_paths = _collect_source_dds_paths(source)
+        if c_paths:
+            color_by_cache.setdefault(dds_cache, []).extend(c_paths)
+        if n_paths:
+            normal_by_cache.setdefault(dds_cache, []).extend(n_paths)
+
+    predecoded_color_by_cache: dict[Path, dict[Path, Path]] = {
+        dds_cache: _predecode_dds_batch(paths, dds_cache, is_normal=False)
+        for dds_cache, paths in color_by_cache.items()
+    }
+    predecoded_normal_by_cache: dict[Path, dict[Path, Path]] = {
+        dds_cache: _predecode_dds_batch(paths, dds_cache, is_normal=True)
+        for dds_cache, paths in normal_by_cache.items()
+    }
+
+    decoded_cache: dict[tuple[Path, bool], Any] = {}
+    decoded_cache_lock = threading.Lock()
+
+    def _run_one(key: str, source: Mapping[str, Any]) -> dict[str, Any]:
+        dds_cache = source_cache_dirs[key]
+        pre_c = predecoded_color_by_cache.get(dds_cache)
+        pre_n = predecoded_normal_by_cache.get(dds_cache)
+        try:
+            return bake_preview_core_material(
+                source,
+                cache_dir=cache_dir,
+                max_size=max_size,
+                _predecoded_color=pre_c,
+                _predecoded_normal=pre_n,
+                _decoded_cache=decoded_cache,
+                _decoded_cache_lock=decoded_cache_lock,
+            )
+        except TypeError:
+            return bake_preview_core_material(source)
+
+    baked_by_key: dict[str, dict[str, Any]] = {}
+    items = list(unique_sources.items())
+    if len(items) == 1:
+        k, src = items[0]
+        baked_by_key[k] = _run_one(k, src)
+    else:
+        cpu_count = os.cpu_count() or 2
+        worker_cap = 2 if int(max_size) > 2048 else 4
+        max_workers = max(1, min(worker_cap, cpu_count, len(items)))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = {key: pool.submit(_run_one, key, src) for key, src in items}
+            for key, fut in futures.items():
+                baked_by_key[key] = fut.result()
+
+    return {idx: dict(baked_by_key[key]) for idx, key in submesh_keys.items() if key in baked_by_key}
+
+
+__all__ = [
+    "DEFAULT_GLB_LAYER_BAKE_PIXEL_BUDGET",
+    "DEFAULT_LAYER_BAKE_MAX_SIZE",
+    "bake_preview_core_material",
+    "prebake_preview_core_materials",
+    "resolve_glb_layer_bake_max_size",
+]

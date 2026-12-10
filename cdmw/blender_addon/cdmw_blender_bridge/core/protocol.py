@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Mapping
 
 PROTOCOL_VERSION = 1
-ADDON_VERSION = "3.1.0"
+ADDON_VERSION = "3.1.1"
 #: Largest control message either side accepts, in bytes.
 MAX_MESSAGE_BYTES = 256 * 1024
 #: Largest payload file (GLB, PNG, package.json) either side reads, in bytes.

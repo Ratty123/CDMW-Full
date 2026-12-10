@@ -795,15 +795,10 @@ def resolve_session_layered_materials(
 ) -> None:
     """Resolve missing layered archive textures (when requested) and attach provenance."""
 
-    from cdmw.modding.mesh_interchange_materials import interchange_material
+    from cdmw.modding.mesh_interchange_materials import submesh_has_disk_texture
 
     def _has_disk_texture(submesh) -> bool:
-        textures = interchange_material(submesh).get("textures", {})
-        for info in textures.values():
-            raw = str((info or {}).get("path", "") or "").strip()
-            if raw and Path(raw).is_file():
-                return True
-        return False
+        return submesh_has_disk_texture(submesh)
 
     context = getattr(session, "archive_refit_context", None) if session is not None else None
     if include_textures and archive_source is not None:
