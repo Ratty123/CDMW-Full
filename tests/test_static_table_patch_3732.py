@@ -164,7 +164,7 @@ def test_every_table_generation_still_reads_its_own_minimal_row(kind):
         assert label in generations_reading(kind, raw), (kind, label)
         if kind not in DECODED_TABLES:
             continue
-        if label == "3840":
+        if label in cs.INDEXED_GENERATIONS:
             header = encode_staticinfo_3840_header(2, [((7).to_bytes(key_width, "little"), f"{kind}_7", 0, len(raw))])
             body = raw
         else:
@@ -289,3 +289,34 @@ def test_a_curated_value_of_a_repaired_table_edits_in_place():
     span = result.records[0].field("_isResetOnRevive")
     changed = [i for i, (a, b) in enumerate(zip(body, edit.body)) if a != b]
     assert changed == [span.start] and decode_static_table("statusinfo", header, edit.body).refused == ()
+
+
+def test_3999_schema_deltas_and_condition_shift():
+    from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
+
+    for kind, absent_field in (("gimmickgroupinfo", "_isHousingGimmick"), ("gimmickinfo", "_isHousingGimmick")):
+        raw = row(kind, 9, "3999")
+        layout = cs.read_compact_layout(raw, kind, key_layout="indexed")
+        assert absent_field not in layout.fields
+
+    for kind, expected_member in (
+        ("detectreactioninfo", ("DetectReactionInfo", "_stealthReactionType")),
+        ("housingobjectinfo", ("HousingObjectInfo", "_dyeingColorPalleteInfo")),
+        ("characterinfo", ("CharacterInfo", "_transformCondition")),
+    ):
+        raw = row(kind, 9, "3999")
+        layout = cs.read_compact_layout(raw, kind, key_layout="indexed")
+        if expected_member[1] in layout.fields:
+            assert expected_member[1] in layout.fields
+        else:
+            assert expected_member in {(m.owner, m.name) for m in layout.members}
+
+    # ConditionData type 505 (0-byte leaf in 1.0.0.3999) + new type 91 refusal.
+    leaf_505 = b"\1\3" + (505).to_bytes(2, "little") + b"\0\0\0\0"
+    cond_raw = row("conditioninfo", 11, "3999", top={"_gameCondition": leaf_505})
+    assert cs.read_compact_layout(cond_raw, "conditioninfo", key_layout="indexed").kind == "conditioninfo"
+    shifted_91 = b"\1\3" + (91).to_bytes(2, "little") + b"\0\0\0\0"
+    bad_raw = row("conditioninfo", 12, "3999", top={"_gameCondition": shifted_91})
+    root_3999, over_3999 = cs._table_3999_spec("conditioninfo")
+    with pytest.raises(RecordError, match="not been qualified"):
+        cs._read_compact_layout(bad_raw, "conditioninfo", root_3999, overrides=over_3999)

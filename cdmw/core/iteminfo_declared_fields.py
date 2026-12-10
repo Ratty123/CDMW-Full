@@ -1,6 +1,6 @@
 """Closed named root fields shared by stock-item authoring and composition."""
 from cdmw.core.item_layout import read_item_layout, replace_layout_fields
-from cdmw.core.iteminfo_behavior import read_value, write_value, default_value, has_page_rotation
+from cdmw.core.iteminfo_behavior import read_value, write_value, default_value, has_page_conditions, has_page_rotation
 from cdmw.core.compact_static import field_payload, field_bytes
 from cdmw.core.iteminfo_definition import read_definition_fields, set_definition_fields
 from cdmw.core.new_item_record import Cursor, RecordError
@@ -90,7 +90,8 @@ def read_field(raw, selector, *, key_layout=None):
     if data is None:
         return default_value(shape)
     cursor = Cursor(data)
-    value = read_value(cursor, shape, generation=layout.generation, owner=selector[1], page_rotation=has_page_rotation(layout)); cursor.finish()
+    value = read_value(cursor, shape, generation=layout.generation, owner=selector[1],
+                       page_rotation=has_page_rotation(layout), page_conditions=has_page_conditions(layout)); cursor.finish()
     return value
 
 
@@ -105,7 +106,8 @@ def write_field(raw, selector, value, *, key_layout=None):
             write_value(('record', ENCHANT[1][:-1]), {key: part for key, part in level.items() if key != 'effect'}, generation='compact')
             + passive.get(level['level'], bytes(4)) + struct.pack('<I', level['effect']) for level in value)
         return replace_layout_fields(layout, {field: field_bytes(layout, field, data)}).raw
-    data = write_value(shape, value, generation=layout.generation, owner=selector[1], page_rotation=has_page_rotation(layout))
+    data = write_value(shape, value, generation=layout.generation, owner=selector[1],
+                       page_rotation=has_page_rotation(layout), page_conditions=has_page_conditions(layout))
     if not (isinstance(shape, tuple) and shape[0] == 'optional'):
         data = field_bytes(layout, field, data)
     return replace_layout_fields(layout, {field: data}).raw

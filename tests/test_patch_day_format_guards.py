@@ -152,6 +152,8 @@ def test_paver_reads_a_version_label(root, relative):
     label = decode_paver_build(raw)
     print(relative, len(raw), label)
     assert re.fullmatch(r"\d+\.\d{2}\.\d{2}", label), (relative, len(raw), label, raw.hex())
+    if relative == "meta/0.paver":
+        assert label != "0.00.00", (relative, raw.hex())
 
 
 @pytest.mark.parametrize("relative", ["meta/0.papgt", "dlc/dlc_01/meta/0.papgt"])
@@ -757,3 +759,6 @@ def test_game_identity_and_build_metadata_read_live_install(root, game):
     meta = _detect_archive_game_metadata(sample_entry)
     assert meta.get("game_build") == identity["build"], (meta, identity)
     assert str(meta.get("papgt_crc") or "").startswith("0x"), meta
+    dlc_entry = game.by_path["gamedata/binarystaticinfo__/bin/iteminfo.dlc_01.staticinfobody"]
+    dlc_meta = _detect_archive_game_metadata(dlc_entry)
+    assert dlc_meta.get("game_build") == identity["build"], (dlc_meta, identity)

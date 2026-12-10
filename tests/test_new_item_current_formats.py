@@ -65,3 +65,23 @@ def test_wrong_layout_and_cross_generation_stock_are_refused():
         insert_stock_entry(row, CLONE, template=parse_store_row(_sample()).entries[0])
     with pytest.raises(StoreInfoError, match="unsupported"):
         parse_store_row(_row(()), layout="unknown")
+
+
+def test_item_use_reward_3999_inline_condition_round_trips():
+    import struct
+    from cdmw.core.item_use_reward import encode_item_use_reward, parse_item_use_reward
+
+    inline_cond = b"\1\1\3" + (505).to_bytes(2, "little") + b"\0\0\0\0\x11\x22\x33\x44\x55"
+    raw = (
+        struct.pack("<II", 1002311, 77)
+        + b"\0"
+        + bytes([2]) + bytes(18)
+        + struct.pack("<I", 1) + inline_cond
+        + b"\1" + struct.pack("<I", 99100)
+        + b"\0\x0e" + bytes(5)
+    )
+    row = parse_item_use_reward(raw, name="TestReward", key_layout="indexed")
+    assert row.generation == "indexed"
+    assert row.conditions == (inline_cond,)
+    assert row.reward_key == 99100
+    assert encode_item_use_reward(row) == raw

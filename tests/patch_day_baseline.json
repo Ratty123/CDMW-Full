@@ -1,40 +1,40 @@
 {
   "note": "Patch-day baseline for tools/patch_day_check.py: the build it was taken on, its metadata, inventory and table names, and every real_game failure and skip already understood, each with its entry in the local register docs/patch-regressions.md. Refresh with --write-baseline only after the register is updated.",
-  "exe": "1.0.0.3850",
-  "steam_build": "27031466",
-  "recorded": "2026-12-04",
+  "exe": "1.0.0.3999",
+  "steam_build": "27279318",
+  "recorded": "2026-12-10",
   "meta": {
     "meta/0.paver": {
       "size": 28,
-      "sha256": "986d2c77fd93781bb89e3d496cd490a776609969b51e3e24d90526dec084257e"
+      "sha256": "05db76b782fc2dff6a5a7263ad0312b5dbf2d3f549af563afd9492fae2f9f096"
     },
     "meta/0.papgt": {
       "size": 735,
-      "sha256": "11d005e956fde011810abc2e6b8b07833e8177b913f749a3d08cefcfa8c3eb73"
+      "sha256": "186b1e85e97b189558c1eb2c00cab7ca99a3d0eb1d90638e025ceb4c91277cc7"
     },
     "meta/0.pathc": {
-      "size": 7584109,
-      "sha256": "622f0c3b6ebd7c58c18c07794223e1c1c4bcf6f310b9b37209d3fa4960ccd387"
+      "size": 7586565,
+      "sha256": "4aab32b568d6950a826114ede467986e1db0010d9e69e716f42402ebb5e5e76d"
     },
     "meta/0.papk": {
       "size": 32,
-      "sha256": "41fd6284b57b25b8bb785463395f006409afb2c6401145522bf385e70bad0a10"
+      "sha256": "446bebf2bc313728b4a7f4c7c707fa0556e674d9f22b732bfde2691b06e1994d"
     },
     "dlc/dlc_01/meta/0.paver": {
       "size": 28,
-      "sha256": "ba1ba4d347048f773c79621816ecdcf584bfe4ceb2c076b831e0bf1112a1f005"
+      "sha256": "ab097cda6cc810c43ba426809482f8595942da8f6c545a3fa5ee26642a615f05"
     },
     "dlc/dlc_01/meta/0.papgt": {
       "size": 735,
-      "sha256": "7553c58b08f4fd70c89300c7d750d9fbc8d02ed1aeb99226948141e88dde9e04"
+      "sha256": "cf9f49a029cd5b5eb16b578ab5400b80827d78726cdb97598110a61222505949"
     },
     "dlc/dlc_01/meta/0.pathc": {
-      "size": 1884839,
-      "sha256": "585312789ec124de71f620ffcc06ef2b5088b635b6c1217d82fe3a12fadb946a"
+      "size": 1885223,
+      "sha256": "7628130a91f49234be759ca6f6126d3a1167c0480344c6273e8ebb8b04d34e0d"
     },
     "dlc/dlc_01/meta/0.paeid": {
       "size": 75,
-      "sha256": "03e724b6608a8ca1dca37431ed9103ab7c5c65dc086fb3cdc856810798b701d5"
+      "sha256": "b06067cf787b34ae27a7d2de32793c319719a0e649d32404d8ed82f12971b16e"
     }
   },
   "static_tables": [
@@ -100,6 +100,8 @@
     "dropsetinfo.dlc_01",
     "dyecolorgroupinfo",
     "dyecolorgroupinfo.dlc_01",
+    "dyeingcolorpalleteinfo",
+    "dyeingcolorpalleteinfo.dlc_01",
     "effectinfo",
     "effectinfo.dlc_01",
     "elementalmaterialinfo",
@@ -317,39 +319,39 @@
   "known_failures": {},
   "expected_skips": {},
   "inventory": {
-    ".wem": 488137,
-    ".dds": 389838,
-    ".paa": 387875,
-    ".paa_metabin": 196635,
-    ".pami": 84431,
-    ".hkx": 68304,
-    ".pam": 66599,
-    ".padxil": 63753,
-    ".prefab": 53116,
-    ".meshinfo": 38111,
-    ".palevel": 35731,
-    ".pamlod": 35660,
-    ".levelinfo": 27342,
+    ".wem": 488108,
+    ".dds": 389944,
+    ".paa": 388287,
+    ".paa_metabin": 196839,
+    ".pami": 84444,
+    ".hkx": 68315,
+    ".pam": 66602,
+    ".padxil": 64407,
+    ".prefab": 53166,
+    ".meshinfo": 38115,
+    ".pamlod": 35665,
+    ".palevel": 35638,
+    ".levelinfo": 27353,
     ".pampg": 24643,
-    ".binarygimmick": 15749,
-    ".pac_xml": 13377,
-    ".pac": 13375,
-    ".roadsector": 11691,
-    ".xml": 8238,
-    ".pae": 6593,
+    ".binarygimmick": 15770,
+    ".pac_xml": 13385,
+    ".pac": 13383,
+    ".roadsector": 11704,
+    ".xml": 8239,
+    ".pae": 6616,
     ".app_xml": 5691,
     ".paseq": 4826,
     ".paschedule": 4408,
     ".pastage": 3878,
     ".paschedulepath": 3812,
     ".paseqc": 3457,
-    ".bnk": 3452,
-    ".prefabdata_xml": 2723,
-    ".road": 1828,
+    ".bnk": 3455,
+    ".prefabdata_xml": 2727,
+    ".road": 1829,
     ".motionblending": 1706,
     ".paccd": 1641,
-    ".imp": 1622,
-    ".pat": 1507,
+    ".imp": 1629,
+    ".pat": 1514,
     ".paccd_xml": 1432,
     ".mp4": 785,
     ".parg": 783,
@@ -358,18 +360,18 @@
     ".seqmt": 618,
     ".paac": 561,
     ".paem": 560,
-    ".pabc": 523,
+    ".pabc": 527,
     ".uianiminit": 493,
-    ".material": 444,
+    ".material": 443,
     ".save": 401,
-    ".uibinary": 356,
+    ".uibinary": 374,
     ".pcg": 320,
-    ".staticinfoheader": 275,
+    ".staticinfoheader": 277,
     ".pab": 268,
     ".pars": 254,
     ".paatt": 229,
-    ".staticinfobody": 211,
-    ".html": 167,
+    ".staticinfobody": 212,
+    ".html": 168,
     ".spline": 112,
     ".pabv": 101,
     ".css": 94,
@@ -379,8 +381,8 @@
     ".ies": 59,
     ".impostor": 45,
     ".pasg": 42,
+    ".thtml": 40,
     ".pamt": 34,
-    ".thtml": 27,
     ".mi": 24,
     ".pashv": 24,
     ".papr": 22,

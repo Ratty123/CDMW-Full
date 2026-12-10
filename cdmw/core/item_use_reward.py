@@ -20,6 +20,22 @@ class ItemUseReward:
     static_info_index: int = 0
 
 
+def _read_item_use_tail(reader, count, *, inline_conditions):
+    if inline_conditions:
+        from cdmw.core.compact_static import consume_optional_condition
+        conditions = tuple(consume_optional_condition(reader) + reader.take(5) for _ in range(count))
+    else:
+        conditions = tuple(reader.take(9) for _ in range(count))
+    if reader.take(1) != b"\1":
+        raise RecordError("Inline item-use rewards are not decoded")
+    reward = reader.unpack("I")
+    tail = reader.take(7)
+    if tail[:2] != b"\0\x0e" or tail[-1] not in (0, 1):
+        raise RecordError("Unsupported item-use reward metadata")
+    reader.finish()
+    return conditions, reward, tail
+
+
 def parse_item_use_reward(raw, *, name="", key_layout=None):
     from cdmw.core.new_item_record import named_prefix
     key, resolved_name, blocked, generation, reader = named_prefix(raw, name=name, key_layout=key_layout)
@@ -29,14 +45,22 @@ def parse_item_use_reward(raw, *, name="", key_layout=None):
     header = reader.take(19)
     if header[0] != 2:
         raise RecordError("This item-use variant does not grant a reward set")
-    conditions = tuple(reader.take(9) for _ in range(reader.count()))
-    if reader.take(1) != b"\1":
-        raise RecordError("Inline item-use rewards are not decoded")
-    reward = reader.unpack("I")
-    tail = reader.take(7)
-    if tail[:2] != b"\0\x0e" or tail[-1] not in (0, 1):
-        raise RecordError("Unsupported item-use reward metadata")
-    reader.finish()
+    count = reader.count()
+    if generation == 'indexed' and count > 0:
+        start = reader.pos
+        try:
+            probe = Cursor(raw)
+            probe.pos = start
+            conditions, reward, tail = _read_item_use_tail(probe, count, inline_conditions=True)
+        except RecordError as exc_inline:
+            try:
+                probe = Cursor(raw)
+                probe.pos = start
+                conditions, reward, tail = _read_item_use_tail(probe, count, inline_conditions=False)
+            except RecordError:
+                raise exc_inline
+    else:
+        conditions, reward, tail = _read_item_use_tail(reader, count, inline_conditions=False)
     return ItemUseReward(key, resolved_name, header, conditions, reward, tail, generation, static_info_index)
 
 

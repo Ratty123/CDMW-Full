@@ -143,6 +143,10 @@ def _detect_archive_game_metadata(entry: ArchiveEntry) -> Dict[str, object]:
     root = _package_root_from_entry(entry)
     paver_path = root / "meta" / "0.paver"
     paver_text = _read_printable_build_text(paver_path)
+    if (not paver_text or paver_text == "0.00.00") and root.parent.name.lower() == "dlc":
+        fallback_text = _read_printable_build_text(root.parent.parent / "meta" / "0.paver")
+        if fallback_text and fallback_text != "0.00.00":
+            paver_text = fallback_text
     if paver_text:
         metadata["game_build"] = paver_text
     try:

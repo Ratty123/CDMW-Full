@@ -15,6 +15,7 @@ import pytest
 from cdmw.core.action_chart_binary import (
     ANIMATION_ARRAYS,
     ANIMATION_ARRAYS_2_04,
+    ANIMATION_ARRAYS_2_06,
     LAYOUT_CHART,
     LAYOUT_COMMON_ACTION_INFO,
     LAYOUT_COMMON_ACTION_INFO_SERIALIZED,
@@ -164,7 +165,7 @@ def test_chart_decodes_to_the_last_byte_with_named_sections():
 
 
 
-@pytest.mark.parametrize("layout, name, width", [(ANIMATION_ARRAYS, "2.05", 0xA0),
+@pytest.mark.parametrize("layout, name, width", [(ANIMATION_ARRAYS_2_06, "2.05", 0xA0),
                                                  (ANIMATION_ARRAYS_2_04, "2.04", 0x94)])
 def test_charts_of_both_game_layouts_decode(layout, name, width):
     """Game 2.05 widened aiMoveSpeedInfo records; charts in mods made for 2.04 still read."""
@@ -454,18 +455,25 @@ def test_branch_target_hash_edits_update_u32_targets_and_graph():
     assert any(lead.branch == 1 and lead.second and lead.target_node == 1 for lead in graph.leads(0))
 
 
-def test_chart_206_without_share_value_decodes_and_round_trips():
-    data = chart_bytes(has_share_value=False)
+@pytest.mark.parametrize("layout, expected, width", [
+    (ANIMATION_ARRAYS, "2.07", 0xA4),
+    (ANIMATION_ARRAYS_2_06, "2.06", 0xA0),
+])
+def test_chart_206_without_share_value_decodes_and_round_trips(layout, expected, width):
+    data = chart_bytes(ai_move=2, layout=layout, has_share_value=False)
     chart = decode_action_chart(data, virtual_path="actionchart/bin__/upperaction/sword_upper.paac")
-    assert chart.array_layout == "2.06"
+    assert chart.array_layout == expected
+    assert chart.animations[0].array("aiMoveSpeedInfoArray").width == width
     assert sum(span.size for span in chart.spans) == len(data)
     new_clip = "1_pc/1_phm/cd_phm_longsword_3840.paa"
     patched, _ = retarget_animation(data, CLIPS[0], new_clip)
-    assert decode_action_chart(patched).array_layout == "2.06"
+    assert decode_action_chart(patched).array_layout == expected
     assert retarget_animation(patched, new_clip, CLIPS[0])[0] == data
 
 
 @pytest.mark.parametrize("kind_sizes, expected_kinds", [
+    ([(MODEL_ATTACHMENT_SOCKET_KIND, 32), (7, 316), (11, 272), (25, 252), (39, 264), (113, 596), (186, 16)],
+     [MODEL_ATTACHMENT_SOCKET_KIND, 7, 11, 25, 39, 113, 186]),
     ([(MODEL_ATTACHMENT_SOCKET_KIND, 32), (5, 52), (58, 60), (102, 28), (131, 220), (161, 68), (178, 16)],
      [MODEL_ATTACHMENT_SOCKET_KIND, 5, 58, 102, 131, 161, 178]),
     ([(MODEL_ATTACHMENT_SOCKET_KIND, 32), (5, 44), (58, 64), (102, 28), (131, 216), (161, 56)],

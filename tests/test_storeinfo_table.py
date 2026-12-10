@@ -275,10 +275,12 @@ class VanillaStoreTests(unittest.TestCase):
         # the edits the New Item Studio needs, on the shipped rows
         swapped = swap_stock_item(black_market, ZIANE, CLONE)
         self.assertEqual(len(swapped.raw), len(black_market.raw))
-        grown = insert_stock_entry(by_name["Store_Camp_Equipment"], CLONE)
+        camp = by_name["Store_Camp_Equipment"]
+        self.assertGreaterEqual(len(camp.entries), 112)
+        grown = insert_stock_entry(camp, CLONE)
         payload, header = apply_store_row(found["pabgb"], found["pabgh"], grown)
         again = store_index(parse_store_table(payload, header, layout=layout))
-        self.assertEqual(again["Store_Camp_Equipment"].entries_for(CLONE)[0].stock_index, 112)
+        self.assertEqual(again["Store_Camp_Equipment"].entries_for(CLONE)[0].stock_index, len(camp.entries))
         self.assertEqual(again["Store_Pai_BlackMarket"].raw, black_market.raw)
 
 

@@ -267,7 +267,7 @@ def _generations(kind):
         return (
             (compact_static._DROPSET_BASE, {}),
             (compact_static._DROPSET_3663, {}),
-            *((program, overrides) for label, program, overrides in compact_static.table_generations("dropsetinfo") if label == "3840"),
+            *((program, overrides) for label, program, overrides in compact_static.table_generations("dropsetinfo") if label in compact_static.INDEXED_GENERATIONS),
         )
     return tuple((program, overrides) for _label, program, overrides in compact_static.table_generations(kind))
 

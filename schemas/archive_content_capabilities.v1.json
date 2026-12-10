@@ -109,9 +109,9 @@
       }
     },
     "coverage_by_file_count": {
-      "files": 1681385,
+      "files": 1682749,
       "decode_percent": 68.1,
-      "write_percent": 55.4
+      "write_percent": 55.3
     },
     "unlisted_in_manifest": [],
     "by_origin": {
@@ -499,7 +499,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "low",
-      "archive_files": 15749,
+      "archive_files": 15770,
       "evidence": "structured metadata scrape: names and references",
       "remaining": "record layout not parsed"
     },
@@ -638,7 +638,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 3452,
+      "archive_files": 3455,
       "evidence": "cdmw/core/archive_wwise_hirc.py decodes every HIRC object type of version-150 banks; all 260,852 objects in the 3,450 shipped banks decode to the byte (2026-11-02). cdmw/core/archive_wwise_bank_edit.py, archive_wwise_bank_variations.py and archive_wwise_bank_plan.py replace embedded or loose media (stream prefixes cut to the same playing time), edit measured fixed-size values, add or remove stored properties, and add or remove sounds in random containers; round trips over the shipped banks reproduce them byte for byte. Embedded sounds decode through bundled vgmstream as subsongs. In game 2026-11-02 (build 1.0.0.3479, via DMM): added bus volumes, an in-place filter edit, embedded and loose sound swaps (in memory and streamed), PCM, added Sound properties and added container sounds all played as intended",
       "remaining": "Plugin parameter blocks, music decision trees and curves are sized but not interpreted. One streamed media id whose prefix is off a packet and the 30 external-source placeholders are refused. New events are not offered. Removing objects is not yet confirmed in game"
     },
@@ -804,7 +804,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 389838,
+      "archive_files": 389944,
       "evidence": "native/cd_texture_dx/ (DirectXTex); decode and encode both round-trip",
       "remaining": ""
     },
@@ -1017,7 +1017,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "high",
-      "archive_files": 68304,
+      "archive_files": 68315,
       "evidence": "cdmw/core/archive_hkx*.py: records, layouts, collision, ragdolls, relationship graph, Havok XML export/import, per-category fixed-size patch gate; the tagfile codec rebuilds 69,299 of 69,301 shipped files byte for byte from their item graph and relocates every reference, so strings can change length; ragdoll joint limits and friction are located by constraint atom type and edited in the HKX Physics Editor",
       "remaining": "new or resized hulls, compound children, ragdoll bodies and mesh shapes stay blocked: face angles, mass properties and AABB trees are not reproduced yet; no HKX file holds cloth; 2 files with unlisted reference fields are refused"
     },
@@ -1065,7 +1065,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 167,
+      "archive_files": 168,
       "evidence": "the game's UI layer is HTML: 160 documents under ui/, editable as text today",
       "remaining": ""
     },
@@ -1112,7 +1112,7 @@
       "decode": "partial",
       "write": "none",
       "priority": "low",
-      "archive_files": 1622,
+      "archive_files": 1629,
       "evidence": "72-byte IMP version 1 records beside 1024 x 1024 colour (DXT1) and depth (BC4) atlases; the two integers that are 1024 and 8 in every file match the atlas size and its 8 x 8 grid of views. Archive Browser shows the colour atlas and links both (2026-10-31, game 1.0.0.3446).",
       "remaining": "The ten floats and the third integer are not identified; there is no writer."
     },
@@ -1255,7 +1255,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "high",
-      "archive_files": 27342,
+      "archive_files": 27353,
       "evidence": "world metadata scrape: names and references",
       "remaining": "placement records not parsed - level layout cannot be edited"
     },
@@ -1395,7 +1395,7 @@
       "decode": "full",
       "write": "full",
       "priority": "low",
-      "archive_files": 444,
+      "archive_files": 443,
       "evidence": "plain-text material document; the material_text analyzer reads it and every value is visible in the text, so nothing is hidden behind a binary layout",
       "remaining": "no schema model, so edits are unchecked text edits"
     },
@@ -1465,7 +1465,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "medium",
-      "archive_files": 38111,
+      "archive_files": 38115,
       "evidence": "cdmw/core/crimson_formats.py:decode_meshinfo recovers references and declared field names; the .NET analyzer adds candidate integers and vectors and marks them heuristic",
       "remaining": "count/offset tables are unproven, which is why mesh replacement treats .meshinfo as read-only - physics bounds and socket context cannot be edited"
     },
@@ -1793,7 +1793,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 387875,
+      "archive_files": 388287,
       "evidence": "tools/paa_motion/format.py and docs/features/paa-motion-format.md decode the container, flags, track table and quantised codec; tools/paa_motion/encode.py writes them back. 12,000 clips sampled from the archives across 45 distinct flag words plus all 188 in the extracted tree rebuild byte for byte",
       "remaining": "the u32 at the head of a packed clip's prelude, the bounds frames and the two bytes before each float translation key are carried verbatim rather than modelled, so they can be preserved but not authored from nothing"
     },
@@ -1817,7 +1817,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "medium",
-      "archive_files": 196635,
+      "archive_files": 196839,
       "evidence": "companion metadata scrape",
       "remaining": "record layout not parsed"
     },
@@ -1956,7 +1956,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "low",
-      "archive_files": 523,
+      "archive_files": 527,
       "evidence": "descriptor-table scrape: row counts and referenced paths",
       "remaining": "field semantics unknown"
     },
@@ -2054,7 +2054,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 13375,
+      "archive_files": 13383,
       "evidence": "cdmw/modding/mesh_parser.py + mesh_pac_builder.py: parse, render, edit and byte-level rebuild. pac_palette_extension.py adds a source/PAB-bound existing-bone extension for decoded 3/9 layouts; owned fixtures and complete Rosa primary output independently verify appended slots at every LOD. Static executable 1.0.0.2976 analysis confirms counted palette reading, count-sized CPU remapping and 1024 entry/index limits. Sixty authorized Rust D3D12 captures compare exact four/six-weight LOD0 outputs with the original nine-weight reference under seven controlled poses and three decoded PHW motion samples; localized reduction loss still needs artist review.",
       "remaining": "Exact geometry/topology authoring is governed by cdmw/domain/mesh/authoring_capability.py and the final writer: LOD0 only for the proven path, with operation-specific blocked and unproven cases. Free Edit publishes a new non-exact OBJ package and does not grant unrestricted PAC writeback. Palette extension remains an internal file experiment pending final resource stride, matrix/upload/draw/shader and special-physics consumer qualification plus game acceptance."
     },
@@ -2079,7 +2079,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 13377,
+      "archive_files": 13385,
       "evidence": "cdmw/core/material_sidecar_editor.py + cdmw/domain/pac_xml_editor.py: structured parse, typed parameter editing, and re-encode; cdmw/core/pac_xml_standard_material.py: material wrappers rewritten to SkinnedMeshStandard / SkinnedMeshEmissive for an imported model",
       "remaining": ""
     },
@@ -2173,7 +2173,7 @@
       "decode": "partial",
       "write": "none",
       "priority": "medium",
-      "archive_files": 63753,
+      "archive_files": 64407,
       "evidence": "PASC version 8 wrapper around a DXBC container with DXIL (shader model 6.6). Archive Browser reads stage, entry point, signatures, resource bindings and feature flags from its PSV0, ISG1/OSG1, SFI0 and RDAT chunks (2026-10-31, game 1.0.0.3446).",
       "remaining": "the bytecode itself is not disassembled here; that needs dxc/dxil-dis, and there is no route to recompile an edited shader back into the cache"
     },
@@ -2197,7 +2197,7 @@
       "decode": "full",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 6593,
+      "archive_files": 6616,
       "evidence": "cdmw/core/effect_binary.py walks the PARC-wrapped EffectData reflection graph, embedded emitter overrides, timelines, curves and materials to the byte on all 6,855 shipped .pae/.paem; every inline value carries its offset and writes back in place. cdmw/services/effect_preview_model.py supplies an approximate particle preview model; it does not prove engine-equivalent rendering",
       "remaining": "strings and collections are read, not resized; the particle preview does not reproduce the game's GPU vector fields, post effects or final in-game appearance"
     },
@@ -2292,7 +2292,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "high",
-      "archive_files": 35731,
+      "archive_files": 35638,
       "evidence": "world metadata scrape: names and references",
       "remaining": "placement records not parsed - level layout cannot be edited"
     },
@@ -2342,7 +2342,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 66599,
+      "archive_files": 66602,
       "evidence": "cdmw/modding/mesh_parser.py + mesh_pam_builder.py: parse, render, edit and byte-level rebuild",
       "remaining": "Exact geometry/topology authoring is governed by cdmw/domain/mesh/authoring_capability.py and the final writer: LOD0 only for the proven path, with operation-specific blocked and unproven cases. Free Edit publishes a new non-exact OBJ package and does not grant unrestricted PAM writeback."
     },
@@ -2416,7 +2416,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 84431,
+      "archive_files": 84444,
       "evidence": "cdmw/core/material_sidecar_editor.py + cdmw/domain/pac_xml_editor.py: structured parse, typed parameter editing, and re-encode",
       "remaining": ""
     },
@@ -2442,7 +2442,7 @@
       "decode": "full",
       "write": "full",
       "priority": "low",
-      "archive_files": 35660,
+      "archive_files": 35665,
       "evidence": "cdmw/modding/mesh_pamlod_builder.py: parse, render, edit and rebuild",
       "remaining": "Topology-changing exact rebuild is LOD0-only; LOD1+ can be read but is not proven for authoring and lower LODs are copied unchanged. Additional operation gates come from cdmw/domain/mesh/authoring_capability.py. Free Edit output is a separate non-exact OBJ package."
     },
@@ -2960,7 +2960,7 @@
       "decode": "partial",
       "write": "none",
       "priority": "high",
-      "archive_files": 1507,
+      "archive_files": 1514,
       "evidence": "cdmw/core/pat_decoder.py + the native preview core: LOD0 bounds, quantised vertices/normals/UVs, 16-bit indices, draw ranges and material candidates; OBJ export",
       "remaining": "no builder, and LOD1+ plus unrecognised vertex layouts stay explicitly undecoded - static world geometry is view-only"
     },
@@ -3126,7 +3126,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "high",
-      "archive_files": 53116,
+      "archive_files": 53166,
       "evidence": "cdmw/core/prefab_binary.py: self-describing type table plus pointer-addressed heap walk; headers cover 12,000/12,000 sampled archive prefabs; the heap walk completes on 59.6% of a seeded random sample of 4,000 of the 47,343 archive prefabs, and 95.3% of the objects it does recover have a component type stated by the file rather than inferred. The earlier ~93% figure was measured with scripts/prefab_walk_failure_census.py --limit, which took a lexicographic prefix rather than a sample, so it described the alphabetical head of one extracted corpus and not the archives; --limit now samples. cdmw/core/prefab_binary_edit.py rewrites resource paths including length changes, round-tripped over 1,500 real prefabs 2026-08-17: the element header is `u16 width, mask (width bytes), u8 typeIndex, u16 0`, so a three-byte mask carries member bits 16..23 (14 more of the 15,557 character prefabs walk, none lost); cdmw/core/prefab_component_graft.py grafts a component element from a donor prefab into a target (types appended, type indices remapped, pointers relocated), proven on the thrown lightning spear's EffectComponent onto sword prefabs (real_game gate); a grafted effect is unproven in game.",
       "remaining": "38% of archive prefabs do not walk to completion (62.0% of a seeded 1,500-file sample, up from 58.5% once the blob's close was understood as unread pointee length fields rather than a trailer grammar). The collection-header width rule behind much of that is not determined by member metadata. Telemetry over 7,121 collection sites in 2,500 random prefabs: every collection member carries flags=7, 4 of the 12 distinct (member name, flags) tuples require both the narrow and the wide header form, and 6,183 of 7,121 sites are ambiguous because both widths yield a plausible count -- so the shipped plausibility heuristic chooses arbitrarily at 87% of sites and is unsound even where a walk completes. Two hypotheses are dead: width from the element type in the type table (circular, kind 7 declares the generic ReflectObjectPtr) and width from member metadata (refuted by the telemetry). The discriminator is upstream in component selection, and it is not the mask arithmetic. At every one of 247 sampled component-selection failures the file states no type index (type_index out of range, 100%), so the walk is guessing by declaration order. The masks themselves look explicable: strip the top set bit and all of them fit the members available -- 0x0110 needs 5 against 5, 0x091a needs 9 against 11, 0x0100 needs 0 against 8. That top-bit-as-sentinel reading was implemented and measured, and it is rejected: completion moved 59.6% to 59.8% (+8 of 4,000), the mask errors were merely replaced by fresh ones and by blob-string-length desyncs further on. It fits the arithmetic without being the rule. The external source needed for marker-1 component identity looks like it is already in the archives: .prefabdata_xml, 2,613 files, is an XML serialisation of the same reflection data and 399 of 400 sampled pair with a .prefab binary of the same stem. Each names its root type and its members directly -- for example HeadPrefabData with SkeletonVariationName, FacialAnimationIntensityMask, FacialAnimationMask, MorphTargetSet, SkeletonMorphMask and EmotionAnimationSet. That is the same pairing trick that confirmed .paprojdesc against its XML. That pairing was built and measured, and it does not help: of 2,609 stems that pair, 2,607 (99.9%) already walk to completion, and only 2 fail. The XML-paired set is almost exactly the easy subset -- small character prefabs with simple roots such as HeadPrefabData and NudePrefabData -- so the 40% of the corpus that fails has essentially no XML counterpart and the oracle gives no leverage on marker-1 component identity. Ruled out rather than assumed. A better lead came out of the executable: the reflection system behind this container appears to be Havok's, not a Pearl Abyss one. CrimsonDesert.exe carries hkReflect RTTI throughout -- MutableTypeReg, BuiltinTypeReg, AttributeArrayWithOwnership, Version::PatchRegistry, Version::PatchSet, ClonerCallback -- with a Pearl Abyss layer above it (AutoReflectBase@pa, ReflectObjectIterator@pa, IReflectObjectResourceBase@pa, CustomAttributeReflectObject@pa, EnumReflectPropertyBase@pa). ReflectObject appears 737 times and SceneObject 504. If component identity is resolved through a Havok type registry rather than through declaration order, then marker-1 identity may be recoverable from that registry, and hkReflect is documented middleware rather than a format that has to be derived from the bytes. The version is Havok_2024, which appears 107 times in the executable, and the hope that this makes it documented middleware is wrong. The classic Havok reflection registry names are absent: hkTypeInfoRegistry, hkBuiltinTypeRegistry and hkDynamicClassNameRegistry all occur zero times, while hkReflect occurs 191 times and hkSerialize 54. So this is the newer hkReflect system rather than the hkClass one that public Havok documentation and the community .hkx tooling both target, and it postdates the withdrawal of Havok's public SDK docs. Practically that means component resolution has to be reverse engineered from this binary like anything else, and existing Havok knowledge is aimed at the wrong system. Reading the resolution out of the runtime is now ruled out too, for a reason that reframes the format: most of the component types in shipped prefabs do not exist in the runtime. Of 488 distinct component type names sampled from 600 archive prefabs, only 75 (15%) appear as strings in CrimsonDesert.exe, and the absent ones include HDAComponent, HoudiniOutput, HoudiniParameterBool, HoudiniParameterInt, HoudiniParameterResourcePath and HoudiniSubnetInputSpline -- Houdini digital-asset authoring types the game never instantiates. The 75 that are present are scattered rather than tabled: only 8 of 74 consecutive names sit within 80 bytes of each other, so there is no contiguous registry to read. So .prefab carries authoring-time reflection data much of which has no runtime counterpart, which is the same pattern as .papr being a 3ds Max rig export, and marker-1 component identity cannot be recovered from a runtime type registry that does not contain the types. Exhaustive backtracking over candidate components, using 'the blob closes exactly' as the oracle rather than any external source, was also tried and does not work: over 600 prefabs it closed 5 of 228 failures, +0.8%, with 4 of the 5 at a single choice point. So the failures are not mis-picked candidates among plausible ones -- either no assignment closes the blob or the walk dies before reaching a choice point. Seven hypotheses have now been retired with measurements. Separately, the worry that local collection ambiguity makes a completed walk untrustworthy was tested and does not hold: over 1,500 prefabs the shipped narrow-first reader completes 916 files, 913 of which contain at least one locally ambiguous site, yet forcing the wide reading at those sites leaves only 11 completing. A wrong width desynchronises everything after it and the blob then fails to close, so completion is globally determined even where individual sites are not, and it is strong evidence of a correct parse. Array resizing is implemented and on: duplicate or remove a whole collection element, from the Prefab Inspector's row menu. It still has no oracle -- over 3,000 sampled prefabs only 6 pairs share a type signature and differ by one object, and those are unrelated assets rather than the same asset with a child added (cd_gimmick_steam_engine_train_rail_0001 against cd_tower_wooden_set13_06), so nothing equivalent to the 10,066 same-asset path pairs that validated the path rewriter exists. It is validated the other way instead, exactly as this entry previously said it would have to be: duplicate an element, remove the duplicate, demand the original bytes back -- 796 of 796 byte-exact over a 1,500-file sample. Every result is read back before it is returned and refused unless the walk completes, the collection carries the new count, the file is the size the splice implies, every pointer still satisfies value == offset + 4, and the copy reads back the size of its source. The hazard that had to be ruled out was the 8-byte owner preceding each pointer record: measured over 1,500 prefabs it is either NULL_OWNER or a small ordinal, and none of the 706 non-null owners fell inside the data blob, so a splice does not relocate them. The 11 files that complete both ways are genuinely undetermined and are the only known population where a complete walk may still be wrong Value editing is scoped rather than blocked on this: offset-keyed fixed-size writes with a source digest and expected-old bytes, on objects whose component type the file stated"
     },
@@ -3176,7 +3176,7 @@
       "decode": "full",
       "write": "full",
       "priority": "low",
-      "archive_files": 2723,
+      "archive_files": 2727,
       "evidence": "XML dialect; readable and shippable as text",
       "remaining": "outside the structured sidecar editor, so edits are unchecked text edits"
     },
@@ -3221,7 +3221,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "low",
-      "archive_files": 1828,
+      "archive_files": 1829,
       "evidence": "world metadata scrape",
       "remaining": "spline data not parsed"
     },
@@ -3268,7 +3268,7 @@
       "decode": "surface",
       "write": "none",
       "priority": "low",
-      "archive_files": 11691,
+      "archive_files": 11704,
       "evidence": "world metadata scrape",
       "remaining": "spline data not parsed"
     },
@@ -3408,7 +3408,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 211,
+      "archive_files": 212,
       "evidence": "Row data for the staticinfo tables; the header gives row boundaries and names for all 212 pairs. A closed schema taken from the game's table serializers decodes 139 of the 141 tables, including items, shops, skills, characters, quests, stages, gimmicks, conditions, knowledge and effects; StringInfo has its own reader. On the 1.0.0.3732 base and DLC data, 309,966 of the 309,979 rows in those tables decode exactly and the others are refused, none misread. Archive Browser previews show their fields. Whitelisted fixed-width fields and nested members, such as bag sizes, drop chances and level experience, can be changed in place and written as a DMM mod from Archive Browser, Create New Item or Game Tables.",
       "remaining": "BitmapPosition keeps only row names and boundaries. Thirteen rows use readers in virtualized game code and stay refused. Character stats and quest rewards are not editable, rows only the DLC has cannot be changed through DMM, and the units and in-game effect of every editable field are unverified."
     },
@@ -3454,7 +3454,7 @@
       "decode": "full",
       "write": "constrained",
       "priority": "low",
-      "archive_files": 275,
+      "archive_files": 277,
       "evidence": "Row directory of the gamedata/binarystaticinfo__ tables that replace .pabgh in game 1.0.0.3446: a 1/2/4-byte count, then count x {1/2/4/8/12-byte key, uint32 body offset}. parse_pabgh_table resolves all 212 non-empty base and dlc_01 pairs against their bodies, every row in the name-before-key layout; the other 67 headers are 1/2/4-byte zero counts marking empty tables. Archive Browser lists the rows.",
       "remaining": "Create New Item rewrites only the tables its compact schema owns; archive overlay writes stay disabled for compact indexes."
     },
@@ -3572,7 +3572,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 27,
+      "archive_files": 40,
       "evidence": "templated UI markup: 27 documents under ui/, editable as text today",
       "remaining": ""
     },
@@ -3738,7 +3738,7 @@
       "decode": "full",
       "write": "constrained",
       "priority": "low",
-      "archive_files": 356,
+      "archive_files": 374,
       "evidence": "cdmw/core/uibinary_codec.py decodes the engine's compiled form of an .html/.thtml layout (element tree, classes, attributes, text, component definitions, compiled event actions with their $...$ templates and expression token trees) from one grammar that both reads and writes. All 356 shipped ui/bin__/*.uibinary files decode and re-encode byte for byte (2026-11-24). Nodes, actions, literal and token kinds, truncation, trailing bytes, invalid UTF-8 and nesting past 200 levels are refused, never guessed. Override records come in two dialects (an extra byte after the type in 342 files, none in 14 _game files, 13 of them compiled from templates); nothing in a file names the dialect, so the decoder keeps the one that parsed. Archive layer: encrypted with the filename-derived ChaCha20 key and LZ4-compressed, expanding to the declared sizes",
       "remaining": "Writing is limited to an element's class list, a plain attribute, its id or a plain text entry, and every edit must read back from the written file; $...$ expressions, events, actions, LocalString keys and override records are refused. Several field names (node tail bytes, the component flag, an expression's trailing u32) are working labels and unexplained. Each layout ships as a _game and a _component_game copy and templates are copied into the layouts that use them; which copy, and whether a .uibinary or its .html wins when both exist, is unknown in game. The HUD Canvas is an approximate offline preview, not the game's layout"
     },
@@ -3855,7 +3855,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 488137,
+      "archive_files": 488108,
       "evidence": "cdmw/core/archive_audio.py decodes to .wav; a replacement is written as a loose mod with every bank that plays the media id updated. A user-made Wwise Vorbis/ADPCM/PCM .wem is used as is; other audio becomes PCM with the original's channels, rate and speaker layout and the banks are switched to PCM. All 488,038 shipped .wem are Wwise Vorbis (2026-11-02 header sweep)",
       "remaining": "No redistributable Wwise Vorbis encoder exists (2026-11-02 finding); Vorbis needs the user's own Wwise authoring install. Loose .wem replacement, in memory and streamed, and PCM under banks switched from Vorbis play in game (2026-11-02). Named voice lines take only a .wem in their original codec, and PCM is several times larger"
     },
@@ -3925,7 +3925,7 @@
       "decode": "full",
       "write": "full",
       "priority": "none",
-      "archive_files": 8238,
+      "archive_files": 8239,
       "evidence": "plain text; readable and shippable as a loose mod file",
       "remaining": ""
     },

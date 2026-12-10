@@ -1,7 +1,7 @@
 """UI & HUD Studio over the installed game's UI files (read-only, `real_game`).
 
-Pinned to the 1.0.0.3840 build read on 2026-11-26: 94 stylesheets, 356 compiled layouts
-(`.uibinary`), 244 sprite atlas definitions holding 25,565 live sprites (26,571 tags,
+Pinned to the 1.0.0.3999 build read on 2026-12-10: 94 stylesheets, 374 compiled layouts
+(`.uibinary`), 244 sprite atlas definitions holding 25,565+ live sprites (26,571+ tags,
 1,006 of them commented out), 19 interface fonts and 3 animated cursors. A
 game patch that changes those counts fails here first; raise them only after
 reading what changed. Nothing is written and the game is not launched.
@@ -184,7 +184,7 @@ def test_every_shipped_layout_decodes_and_re_encodes_byte_for_byte(index):
     from cdmw.core.uibinary_codec import _DIALECTS, decode_uibinary, encode_uibinary, iter_nodes
 
     paths = index.uibinary_paths
-    assert len(paths) == 356
+    assert len(paths) == 374
     dialects = {dialect: 0 for dialect in _DIALECTS}
     nodes = 0
     for path in paths:
@@ -197,7 +197,7 @@ def test_every_shipped_layout_decodes_and_re_encodes_byte_for_byte(index):
             # Every shipped class list is in plain code-point order; layout edits write the same.
             assert node["classes"] == sorted(node["classes"]), path
     print(dialects, nodes)
-    assert dialects == {"N": 17, "O": 14, "N3840": 325, "O3840": 0} and nodes > 100_000
+    assert dialects == {"N": 17, "O": 14, "N3840": 343, "O3840": 0} and nodes > 100_000
 
 
 def test_one_layout_edit_changes_only_that_element(index):

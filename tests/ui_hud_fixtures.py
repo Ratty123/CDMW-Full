@@ -157,7 +157,7 @@ def ui_node(*, dialect: str = "N", **fields) -> dict:
             "texts": None, "override": None, "reserved": 0, "id": "", "localstring": "", "component": "",
             "name": "", "script": "", "property_condition": [] if is_3840 else "", "kind": 1, "tail1": 0, "tail2": 6}
     if is_3840:
-        node["reserved2"] = 0
+        node["scripts"] = None
     node.update(fields)
     return node
 

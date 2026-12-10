@@ -203,7 +203,7 @@ class ItemBehaviorEditor(ItemDefinitionEditor):
         if self._row is None:
             return False
         try:
-            return has_page_rotation(read_item_layout(self._row.raw))
+            return has_page_rotation(read_item_layout(self._row.raw, key_layout=getattr(self._row, 'key_layout', None)))
         except (ValueError, AttributeError, TypeError):
             return False
 

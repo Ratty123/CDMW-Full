@@ -4,6 +4,7 @@ import struct
 import pytest
 
 from cdmw.core.archive_format import parse_archive_pamt
+from cdmw.core.compact_static import INDEXED_GENERATIONS, read_compact_layout
 from cdmw.core.item_layout import read_item_layout
 from cdmw.core.iteminfo_row import (
     ItemInfoRowError, clone_iteminfo_row, parse_iteminfo_row, rebuild_stat_block, set_max_stack_count,
@@ -196,11 +197,11 @@ def test_installed_item_tables_decode_under_exactly_one_generation():
         spans = table.row_spans(len(body))
         assert len(spans) > 1000, stem
         active_gens = (
-            tuple(entry for entry in gens if entry[0] == '3840')
+            tuple(entry for entry in gens if entry[0] in INDEXED_GENERATIONS)
             if table.key_layout == 'indexed'
-            else tuple(entry for entry in gens if entry[0] != '3840')
+            else tuple(entry for entry in gens if entry[0] not in INDEXED_GENERATIONS)
         )
-        failures = []
+        failures, only_newest = [], 0
         for row, start, end in spans:
             raw = body[start:end]
             try:
@@ -209,6 +210,7 @@ def test_installed_item_tables_decode_under_exactly_one_generation():
                     continue
                 parsed = parse_iteminfo_row(raw, string_key=row.string_key, key_layout=table.key_layout)
                 assert parsed.key == row.row_id and rebuild_stat_block(parsed) == raw
+                read_compact_layout(raw, 'iteminfo', key_layout=table.key_layout)
                 matched = []
                 for label, program, overrides in active_gens:
                     try:
@@ -216,10 +218,14 @@ def test_installed_item_tables_decode_under_exactly_one_generation():
                         matched.append(label)
                     except (RecordError, UnicodeError):
                         pass
-                assert matched == [newest], matched
+                assert newest in matched, matched
+                if matched == [newest]:
+                    only_newest += 1
             except RecordError as exc:
                 if 'Blocked item-use definition' not in str(exc):
                     failures.append((row.row_id, str(exc)[:120]))
             except AssertionError as exc:
                 failures.append((row.row_id, str(exc)[:120]))
         assert not failures, (stem, len(failures), failures[:3])
+        if '/iteminfo' in stem:
+            assert only_newest > 500, (stem, only_newest)

@@ -378,6 +378,8 @@ executable-label evidence; no changed table has been loaded by the game.
 
 **26 November 2026 game 2.06 (`1.0.0.3840`, Steam build `26949954`) updates:** `.staticinfoheader` switched from inline-string-key directories to `indexed_3840` entries (`(key, index, offset, size, string_key)`) while `.staticinfobody` rows replace inline `_stringKey` with a 4-byte `_staticInfoIndex` right after `_key` across static tables (`ItemInfo`, `DyeColorData`, `StoreInfo`, ship-part tables, and `decode_static_table`). `FrameEventAttrGroupInfo` (`frameeventattrgroupinfo` / `.dlc_01`) is retired, `FailMessageInfo` leaves `1` virtualized condition row undecoded, `.paloc` files consolidated from `1,155` to `690` across `14` shipped languages (`rus` directory removed), and `.pamu` (`MaterialPermutationUsage` XML under `shadercache__/`) became the `100`th shipped extension (`155` total in the capability manifest). Evidence scope: read-only corpus inspection and offline reader/writer tests only; no edited `1.0.0.3840` asset has been tested in the running game.
 
+**10 December 2026 game 2.07 (`1.0.0.3999`, Steam build `27279318`) updates:** `ConditionData` inserts type `91` (shifting `91..503` to `92..504`) and adds leaf type `505`, while 18 decoded static tables update schemas (`PageData` adds `_leftPageSubOpacityCondition` and `_rightPageSubOpacityCondition` before `_uiTextureRotationType`, `ItemUseInfo` `READERS[1147]` switches to variable-length inline condition entries, and `ConditionInfo`/`FailMessageInfo`/`InteractionInfo` account for `25` closed virtualized-condition refusals out of `479,304` shipped rows across `140` decoded tables). Two new unmodelled tables ship (`dyeingcolorpalleteinfo` and `dyeingcolorpalleteinfo.dlc_01`), and `dlc/dlc_01/meta/0.paver` (`28` bytes) ships an all-zero build tuple (`0.00.00`), requiring fallback to base `meta/0.paver` (`2.07.00`) when tagging DLC archive metadata. Evidence scope: read-only corpus inspection and offline codec/round-trip checks only; no edited `1.0.0.3999` asset has been tested in game.
+
 Numbered archive groups pair a `.pamt` index with numbered `.paz` payloads.
 The index records paths, payload locations, stored/original sizes and flags.
 `meta/0.papgt` describes mounted archive groups and their ordering. Correct
@@ -2172,7 +2174,12 @@ runtime dump, archives read-only):
   `ActionSpeedRate`. On `1.0.0.3840` (`2.06`), charts omit the empty `ShareValue`
   block, resize six frame event kinds (`5`->52, `58`->60, `102`->28, `131`->220,
   `161`->68, `178`->16 bytes), use `Rotate +56` as flags on 60-byte events, and carry
-  varying values at `Projectile +248` and `+280` (kept opaque). How branches are owned
+  varying values at `Projectile +248` and `+280` (kept opaque). On `1.0.0.3999` (`2.07`),
+  `aiMoveSpeedInfoArray` widens from `0xA0` to `0xA4` bytes, five frame-event kinds grow
+  by 8 bytes (`7`->316, `11`->272, `25`->252, `39`->264, `113`->596 bytes),
+  `r0014_boat_lower.paac` adds kind `186` (`16` bytes), and `Projectile` combat fields
+  from `+220` shift by `+8` bytes across all `561` shipped `.paac` files (dispatched by
+  event size to preserve `308`-byte `2.06` charts). How branches are owned
   and where they lead is decoded (see the branch graph below).
 - **Branch graph (2026-11-25, game 2.05 + dlc_01; exe read-only, the
   326,610,840-byte `CrimsonDesert.exe` dated 2026-11-19, VAs below).** The loader
@@ -2714,7 +2721,7 @@ read/write limits.
 | MultiChangeInfo | Supported enhancement transitions and known item-reference locations | Other payload fields retain their opaque/source-preserving treatment. |
 | Recipe and reward families | Current bounded recipe, item-reward and ItemUse reward codecs and their verified connections | Unknown connections, missing ingredients/tools/rewards and unmodelled consumers block a complete item plan. |
 | PAPPT and icon registries | Supported part/prefab bindings and icon registrations | Registry structure, stem/hash identity, referenced assets and source conflicts must all agree. |
-| 130 further game tables | Closed field layouts for skills, characters, NPCs, inventories, knowledge, missions, quests, stages, gimmicks, conditions, interactions, effects, regions, factions, mercenaries, vehicles, bounties, AI and UI tables; constrained in-place edits of whitelisted fixed-width fields, and of any other fixed-width scalar the layout proves when the experimental option is on (Set only; keys, counts, indexes, types, variant tags and presence flags stay locked) | 13 rows use virtualized condition readers and are refused; BitmapPosition is boundaries only; no edited table has been loaded by the game. |
+| 130 further game tables | Closed field layouts for skills, characters, NPCs, inventories, knowledge, missions, quests, stages, gimmicks, conditions, interactions, effects, regions, factions, mercenaries, vehicles, bounties, AI and UI tables; constrained in-place edits of whitelisted fixed-width fields, and of any other fixed-width scalar the layout proves when the experimental option is on (Set only; keys, counts, indexes, types, variant tags and presence flags stay locked) | `479,304` shipped rows across `140` tables decoded on `1.0.0.3999` (`25` rows use virtualized condition readers and are refused); `dyeingcolorpalleteinfo` / `.dlc_01` unmodelled; BitmapPosition is boundaries only; no edited table has been loaded by the game. |
 
 Targeted decoder correction, 2026-10-23, against `9d542c85` plus the scoped
 ItemInfo patch: stack counts use the full eight-byte field; the earlier u8 item
@@ -3806,6 +3813,9 @@ flag, an expression's trailing `u32`) are working labels. On `1.0.0.3840` (`2.06
 stylesheets consolidated from `178` to `94` files (`#QuestHudWrap` moved into
 `ui/xml/gamemain/template/cdcommon.css`), and the `356` `.uibinary` files decode and
 round-trip byte for byte under `N3840` (`325` files), `N` (`17`), and `O3840` (`14`).
+On `1.0.0.3999` (`2.07`, 10 December 2026), `N3840` nodes replace `reserved2 == 0` with an
+optional component-script list (`scripts`, exercised in 13 files), and all `374` shipped
+`.uibinary` layouts round-trip (`N3840`: `343`, `N`: `17`, `O`: `14`, `O3840`: `0`).
 
 Evidence scope: offline file format. Whether the game loads a loose stylesheet, which of
 a layout's `_game` and `_component_game` copies (templates are copied into the layouts
@@ -5024,6 +5034,10 @@ This is a research register, not a promised delivery schedule.
 | Insert, delete or duplicate a branch because the byte ranges tile | Node and set ranges tile every shipped chart, but a branch's target and a shared set resolve by hash among the charts the game loads together, so one chart cannot show the edit safe. |
 | Edit a shared frame event in place for one move | 816,918 instances share 71,553 events; the edit would change every user. Copy the event for the move first, or choose Apply to all on purpose. |
 | Keep an event size table across a game update | The dlc_01 update grew GuideTargetIK from 24 to 28 bytes, and with the old size 149 of 558 charts stopped walking; re-run the all-chart walk after a patch. |
+| Treat a zero-valued `.uibinary` reserved byte as a fixed scalar flag | Game `1.0.0.3999` (`2.07.00`) populated `N3840` `node.scripts` as `_Opt(_List(_COMP_SCRIPT_3840))` across 13 of 374 shipped layouts where pre-patch files held only `0x00`. |
+| Inline every `call(21)` condition uniformly or skip `READERS[1107]`'s inner presence byte | On `1.0.0.3999`, `FactionManagementSpawnData` kept `_orderStartCondition` as `call(21)` while inlining `_condition`, and every present `optional(1107)` carries two `0x01` flags (`optional` + inner `presence`) before `READERS[1166]`. |
+| Trust `dlc/*/meta/0.paver` alone for DLC archive build metadata | `dlc/dlc_01/meta/0.paver` ships a 28-byte `0.00.00` build tuple on `1.0.0.3999` while base `meta/0.paver` carries `2.07.00`; metadata readers must fall back to base `meta/0.paver`. |
+| Derive legacy action-chart event-size tables from the newest table or ignore event size on shifted `Projectile` fields | `2.07` grew 5 event kinds by 8 B and shifted `Projectile` value fields from `+220`, requiring size-based dispatch (`308` B vs `316` B) and chaining `_FRAME_EVENT_SIZES_3732` from `_FRAME_EVENT_SIZES_3840` to keep `2.06` charts intact. |
 
 ## 16. Reproducing and extending the research
 

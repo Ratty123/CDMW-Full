@@ -170,6 +170,31 @@ def test_paver_version_is_shared_by_mod_and_archive_metadata(tmp_path, payload, 
         assert metadata["game_build"].startswith("0.papgt ")
 
 
+def test_dlc_zero_paver_falls_back_to_base_game_build(tmp_path):
+    from cdmw.core.archive_patching import ArchiveEntry, _detect_archive_game_metadata
+
+    root = tmp_path / "game"
+    (root / "meta").mkdir(parents=True)
+    (root / "meta/0.paver").write_bytes(b"2.07.00")
+    dlc = root / "dlc" / "dlc_01"
+    (dlc / "meta").mkdir(parents=True)
+    (dlc / "meta/0.paver").write_bytes(bytes(28))
+    pamt = dlc / "0000" / "0.pamt"
+    pamt.parent.mkdir(parents=True)
+    pamt.write_bytes(b"")
+    dlc_entry = ArchiveEntry(
+        path="gamedata/binarystaticinfo__/bin/iteminfo.dlc_01.staticinfobody",
+        pamt_path=pamt,
+        paz_file=pamt.with_name("0.paz"),
+        offset=0,
+        comp_size=0,
+        orig_size=0,
+        flags=0,
+        paz_index=0,
+    )
+    assert _detect_archive_game_metadata(dlc_entry)["game_build"] == "2.07.00"
+
+
 def test_corrected_build_label_does_not_override_hash_evidence():
     old = {"build": "[^", "paver_sha256": "same", "executable_sha256": "exe"}
     current = dict(old, build="2.03.01")

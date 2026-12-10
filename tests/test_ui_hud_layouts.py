@@ -264,3 +264,15 @@ def test_inline_style_plus_dom_companion_and_html_sync(tmp_path):
         assert "left: 48px;" in decoded.data["inline_style"]
         assert node_at(decoded.data, LABEL)["texts"][0] == "Updated"
     assert b"left: 48px;" in build.files[html_path]
+
+
+def test_n3840_node_scripts_round_trip():
+    tree = layout_tree("N3840")
+    tree["root"]["scripts"] = [{
+        "name": "UIGamePlayControlCommonDefault",
+        "attributes": [("Key", "Value")],
+        "property_condition": [],
+    }]
+    raw = _encode(tree, "N3840")
+    assert decode_uibinary(raw).data["root"]["scripts"] == tree["root"]["scripts"]
+    assert encode_uibinary(decode_uibinary(raw)) == raw

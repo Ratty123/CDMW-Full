@@ -10,10 +10,12 @@ from cdmw.core.archive_format import parse_archive_pamt
 from cdmw.core.iteminfo_behavior import read_behavior_fields, set_behavior_fields
 from cdmw.core.item_layout import read_item_layout
 from cdmw.core.new_item_record import RecordError
-from cdmw.domain.new_item.item_behavior import ItemBehaviorSettings, decode_behavior_settings
+from cdmw.domain.new_item.item_behavior import (
+    ItemBehaviorSettings, PAGE_LEFT_OPACITY_CONDITION, PAGE_RIGHT_OPACITY_CONDITION, decode_behavior_settings,
+)
 from cdmw.services.new_item_behavior import load_behavior_index
 from cdmw.services.new_item_service import NewItemService
-from tests.compact_item_fixtures import item
+from tests.compact_item_fixtures import item, text
 from tests.test_iteminfo_patch_3732 import ROTATION, _patched_files, old_row, patched, with_page
 from tests.test_iteminfo_patch_layout import patched as patched_3527
 from tests.test_new_item_service import _read, build_package
@@ -95,15 +97,62 @@ def test_installed_item_rows_read_every_behavior_field():
             stem, part = path.rsplit('.', 1)
             pairs.setdefault(stem, {}).setdefault(part, entry)
     read = lambda entry: bytes(read_archive_entry_data(entry)[0])  # noqa: E731
-    failures, pages = [], 0
+    failures, pages, checked_1000604 = [], 0, False
     for stem, pair in pairs.items():
         body, header = read(pair['staticinfobody']), read(pair['staticinfoheader'])
         table = parse_pabgh_table(header, payload=body)
         for row, start, end in table.row_spans(len(body)):
+            raw = body[start:end]
             try:
-                values = read_behavior_fields(body[start:end], key_layout=table.key_layout)
+                values = read_behavior_fields(raw, key_layout=table.key_layout)
                 pages += bool(values['fixed_pages'] or values['dynamic_pages'])
+                if row.row_id == 1000604 and values['fixed_pages']:
+                    assert set_behavior_fields(raw, {'fixed_pages': values['fixed_pages']}, key_layout=table.key_layout) == raw
+                    checked_1000604 = True
             except (RecordError, ValueError) as exc:
                 failures.append((stem, row.row_id, str(exc)))
     assert not failures, failures[:10]
-    assert pages > 1000
+    assert pages > 1000 and checked_1000604
+
+
+def _row_3999_with_page(*, left_cond=b'\0', right_cond=b'\0', rotation=ROTATION):
+    import struct
+    base = patched(old_row())
+    layout = read_item_layout(base)
+    key = layout.data('_key')
+    index = b'\x2a\0\0\0'
+    # Convert 3732 named row to 3999 indexed row: drop _stringKey, insert _staticInfoIndex, rebuild PageData.
+    raw = key + index + base[layout.fields['_isBlocked'].start:]
+    layout_idx = read_item_layout(raw, key_layout='indexed')
+    span = layout_idx.fields['_fixedPageDataList']
+    page_bytes = (
+        text('ui/left_page.dds')
+        + text('ui/right_page.dds')
+        + struct.pack('<II', 1990101, 1990102)
+        + left_cond
+        + right_cond
+        + bytes([rotation])
+    )
+    return raw[:span.start] + b'\1' + struct.pack('<I', 1) + page_bytes + raw[span.end:]
+
+
+def test_3999_page_opacity_conditions_round_trip():
+    cond_505 = b'\1\1\3' + (505).to_bytes(2, 'little') + b'\0\0\0\0'
+    raw = _row_3999_with_page(left_cond=cond_505, right_cond=b'\0', rotation=3)
+    values = read_behavior_fields(raw, key_layout='indexed')
+    expected = {
+        **PAGE,
+        PAGE_LEFT_OPACITY_CONDITION: 'hex:' + cond_505.hex(),
+        'texture_rotation': 3,
+    }
+    assert values['fixed_pages'] == [expected]
+    assert set_behavior_fields(raw, {'fixed_pages': values['fixed_pages']}, key_layout='indexed') == raw
+    old_raw = patched(old_row())
+    with pytest.raises(RecordError, match='no page opacity conditions'):
+        set_behavior_fields(old_raw, {'fixed_pages': [expected]})
+
+    # Validation accepts optional hex: opacity conditions and rejects malformed payloads.
+    decode_behavior_settings({'fields': {'dynamic_pages': [expected]}})
+    for bad in ({**PAGE, PAGE_LEFT_OPACITY_CONDITION: 'bad'}, {**PAGE, PAGE_RIGHT_OPACITY_CONDITION: 'hex:00'}):
+        with pytest.raises(ValueError):
+            decode_behavior_settings({'fields': {'fixed_pages': [bad]}})

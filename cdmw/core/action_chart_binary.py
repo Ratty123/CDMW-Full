@@ -83,13 +83,13 @@ MAX_STRING_BYTES = 254
 
 #: AnimationInfo arrays in stream order: member name and record width. The count of
 #: array k is the byte at header +0x72 + 4k, the read the loader makes.
-#: Game 2.05 (1.0.0.3663) widened `aiMoveSpeedInfoArray` from 0x94 to 0xA0 bytes: with it,
-#: all 560 shipped charts decode; with the old width 99 fail (every chart with such a record).
+#: Game 2.05 (1.0.0.3663) widened `aiMoveSpeedInfoArray` from 0x94 to 0xA0 bytes, and
+#: game 2.07 (1.0.0.3999) widened it again from 0xA0 to 0xA4 bytes.
 ANIMATION_ARRAYS = (
     ("frameTag", 12),
     ("animationSpeedInfoArray", 16),
     ("moveSpeedInfoArray", 0x68),
-    ("aiMoveSpeedInfoArray", 0xA0),
+    ("aiMoveSpeedInfoArray", 0xA4),
     ("verticalMoveSpeedInfoArray", 24),
     ("defenceInfoArray", 36),
     ("characterClimbTagInfoArray", 12),
@@ -98,14 +98,18 @@ ANIMATION_ARRAYS = (
     ("aiReviseTurnInfoArray", 12),
     ("justTimeFrameTagInfo", 16),
 )
+#: The same arrays as games 2.05 and 2.06 wrote them.
+ANIMATION_ARRAYS_2_06 = tuple(
+    (name, 0xA0 if name == "aiMoveSpeedInfoArray" else width) for name, width in ANIMATION_ARRAYS)
 #: The same arrays as games before 2.05 wrote them. Charts in mods made for those games
 #: still use it, so a chart that does not decode in the current layout is read in this one.
 ANIMATION_ARRAYS_2_04 = tuple(
     (name, 0x94 if name == "aiMoveSpeedInfoArray" else width) for name, width in ANIMATION_ARRAYS)
 #: Layouts tried in order; `(name, arrays, has_share_value)` ends up on `ActionChart.array_layout`.
 _ARRAY_LAYOUTS = (
-    ("2.06", ANIMATION_ARRAYS, False),
-    ("2.05", ANIMATION_ARRAYS, True),
+    ("2.07", ANIMATION_ARRAYS, False),
+    ("2.06", ANIMATION_ARRAYS_2_06, False),
+    ("2.05", ANIMATION_ARRAYS_2_06, True),
     ("2.04", ANIMATION_ARRAYS_2_04, True),
 )
 
@@ -163,32 +167,38 @@ MODEL_ATTACHMENT_SOCKET_KIND = FRAME_EVENT_KINDS.index("ModelAttachmentSocket")
 #: u16 kind, u16, u16, u16 flags, u16 (0xFFFF shipped), 2 bytes of padding.
 FRAME_EVENT_HEADER_SIZE = 12
 
-#: Bytes per event, header included, for every kind the shipped charts use. Each kind
-#: has one size, and these sizes walk every frame-event and key-guide buffer of the
-#: 558 charts to their last byte. A kind missing here has never been seen.
+#: Bytes per event, header included, for every kind the shipped 2.07 (1.0.0.3999) charts use.
+#: Each kind has one size, and these sizes walk every frame-event and key-guide buffer to
+#: their last byte. Kind 186 is new in 2.07 (`r0014_boat_lower.paac`, 16 bytes).
 FRAME_EVENT_SIZES = {
-    0: 16, 1: 16, 2: 16, 3: 16, 4: 108, 5: 52, 6: 16, 7: 308, 8: 16, 9: 44, 10: 84, 11: 264,
+    0: 16, 1: 16, 2: 16, 3: 16, 4: 108, 5: 52, 6: 16, 7: 316, 8: 16, 9: 44, 10: 84, 11: 272,
     12: 32, 13: 24, 14: 116, 15: 32, 17: 20, 18: 20, 19: 32, 20: 24, 21: 24, 22: 28, 23: 16,
-    24: 12, 25: 244, 26: 24, 27: 16, 29: 20, 30: 16, 31: 12, 32: 16, 33: 16, 35: 24, 36: 16,
-    37: 148, 38: 24, 39: 256, 40: 32, 41: 12, 42: 20, 43: 24, 44: 96, 45: 20, 46: 16, 47: 44,
+    24: 12, 25: 252, 26: 24, 27: 16, 29: 20, 30: 16, 31: 12, 32: 16, 33: 16, 35: 24, 36: 16,
+    37: 148, 38: 24, 39: 264, 40: 32, 41: 12, 42: 20, 43: 24, 44: 96, 45: 20, 46: 16, 47: 44,
     48: 56, 49: 20, 50: 28, 51: 48, 52: 12, 53: 56, 54: 24, 55: 56, 57: 360, 58: 60, 59: 368,
     61: 32, 62: 32, 63: 24, 64: 16, 65: 16, 66: 32, 67: 236, 68: 120, 69: 24, 70: 48, 71: 60,
     72: 40, 73: 16, 75: 60, 76: 76, 77: 20, 78: 28, 79: 40, 80: 32, 81: 20, 82: 72, 83: 16,
     84: 24, 85: 16, 87: 20, 89: 60, 91: 24, 92: 16, 93: 24, 94: 24, 95: 20, 96: 36, 97: 28,
-    98: 28, 99: 68, 100: 20, 102: 28, 103: 52, 104: 36, 111: 16, 112: 20, 113: 588, 114: 340,
+    98: 28, 99: 68, 100: 20, 102: 28, 103: 52, 104: 36, 111: 16, 112: 20, 113: 596, 114: 340,
     115: 48, 116: 12, 117: 20, 118: 28, 121: 28, 122: 16, 123: 16, 124: 36, 125: 32, 126: 52,
     127: 24, 128: 44, 129: 36, 130: 24, 131: 220, 132: 36, 133: 40, 134: 16, 136: 44, 137: 32,
     138: 12, 139: 52, 140: 12, 141: 24, 144: 40, 145: 40, 146: 24, 147: 44, 148: 60, 149: 20,
     150: 28, 152: 68, 153: 12, 156: 188, 157: 20, 158: 12, 160: 16, 161: 68, 162: 84, 163: 76,
     164: 16, 165: 24, 166: 52, 167: 16, 168: 16, 170: 16, 171: 20, 173: 16, 174: 12, 176: 40,
-    178: 16, 179: 24, 182: 20,
+    178: 16, 179: 24, 182: 20, 186: 16,
+}
+_FRAME_EVENT_SIZES_3840 = {
+    **{kind: size for kind, size in FRAME_EVENT_SIZES.items() if kind != 186},
+    7: 308, 11: 264, 25: 244, 39: 256, 113: 588,
 }
 _FRAME_EVENT_SIZES_3732 = {
-    **{kind: size for kind, size in FRAME_EVENT_SIZES.items() if kind != 178},
+    **{kind: size for kind, size in _FRAME_EVENT_SIZES_3840.items() if kind != 178},
     5: 44, 58: 64, 131: 216, 161: 56,
 }
 _FRAME_EVENT_SIZES_LEGACY = {**_FRAME_EVENT_SIZES_3732, 102: 24}
-_FRAME_EVENT_SIZE_TABLES = (FRAME_EVENT_SIZES, _FRAME_EVENT_SIZES_3732, _FRAME_EVENT_SIZES_LEGACY)
+_FRAME_EVENT_SIZE_TABLES = (
+    FRAME_EVENT_SIZES, _FRAME_EVENT_SIZES_3840, _FRAME_EVENT_SIZES_3732, _FRAME_EVENT_SIZES_LEGACY,
+)
 
 #: u16 string-table indices inside event payloads: kind -> ((role, byte offset, table), ...).
 #: Each field indexes its table (or holds 0xFFFF) in every shipped event of its kind and
@@ -235,15 +245,23 @@ def _typed(*offsets: tuple[int, str]) -> tuple[tuple[str, int, str], ...]:
     return tuple((f"{'float' if code == 'f' else 'int'} +{offset}", offset, code) for offset, code in offsets)
 
 
+_PROJECTILE_KIND = FRAME_EVENT_KINDS.index("Projectile")
+_PROJECTILE_COMMON_VALUE_FIELDS = _typed(
+    (24, "f"), (32, "I"), (48, "I"), (56, "f"), (60, "f"), (64, "f"), (68, "f"), (72, "f"), (76, "f"),
+    (80, "f"), (84, "f"), (88, "f"), (92, "f"), (96, "f"), (100, "f"), (104, "f"), (108, "f"), (112, "f"),
+    (116, "f"), (120, "f"), (124, "f"), (128, "f"), (132, "f"), (136, "f"), (140, "f"), (144, "f"),
+    (156, "f"), (168, "f"), (176, "f"), (180, "f"), (184, "f"), (188, "f"), (192, "f"), (196, "f"),
+    (216, "f"),
+)
+_PROJECTILE_VALUE_FIELDS_3840 = _PROJECTILE_COMMON_VALUE_FIELDS + _typed(
+    (220, "f"), (224, "f"), (228, "f"), (232, "f"), (252, "I"), (300, "f"),
+)
+
 FRAME_EVENT_VALUE_FIELDS = {
     FRAME_EVENT_KINDS.index("Attack"): (("attack id", 12, "I"),),
-    FRAME_EVENT_KINDS.index("Projectile"): _typed(
-        (24, "f"), (32, "I"), (48, "I"), (56, "f"), (60, "f"), (64, "f"), (68, "f"), (72, "f"), (76, "f"),
-        (80, "f"), (84, "f"), (88, "f"), (92, "f"), (96, "f"), (100, "f"), (104, "f"), (108, "f"), (112, "f"),
-        (116, "f"), (120, "f"), (124, "f"), (128, "f"), (132, "f"), (136, "f"), (140, "f"), (144, "f"),
-        (156, "f"), (168, "f"), (176, "f"), (180, "f"), (184, "f"), (188, "f"), (192, "f"), (196, "f"),
-        (216, "f"), (220, "f"), (224, "f"), (228, "f"), (232, "f"), (252, "I"),
-        (300, "f")),  # +296 holds one odd constant (-0.000644) in every event: kept opaque; +248/+280 vary across 3840 projectiles
+    _PROJECTILE_KIND: _PROJECTILE_COMMON_VALUE_FIELDS + _typed(
+        (228, "f"), (232, "f"), (236, "f"), (240, "f"), (244, "f"), (260, "I"),
+        (308, "f")),  # 2.07 adds 8 bytes at +220 (+304 holds the shifted -0.000644 constant from +296)
     FRAME_EVENT_KINDS.index("SoundEvent"): tuple(
         (f"{role} key", offset, "I") for role, offset, _kind in FRAME_EVENT_SOUND_KEYS[FRAME_EVENT_KINDS.index("SoundEvent")]
     ) + _typed((96, "I"), (144, "I"), (172, "f"), (176, "f"), (192, "I"), (204, "f"), (212, "f")),
@@ -377,10 +395,17 @@ class FrameEvent:
     offset: int
     kind: int
     flags: int
+    size: int = 0
 
     @property
     def kind_name(self) -> str:
         return FRAME_EVENT_KINDS[self.kind] if 0 <= self.kind < len(FRAME_EVENT_KINDS) else f"kind {self.kind}"
+
+
+def _value_fields_for_event(kind: int, size: int = 0) -> tuple[tuple[str, int, str], ...]:
+    if kind == _PROJECTILE_KIND and size == 308:
+        return _PROJECTILE_VALUE_FIELDS_3840
+    return FRAME_EVENT_VALUE_FIELDS.get(kind, ())
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,8 +426,8 @@ class ActionChart:
     key_guide_events: tuple[FrameEventRef, ...] = ()
     child_events: tuple[FrameEventRef, ...] = ()
     counts: Mapping[str, int] = field(default_factory=dict)
-    #: Which game's AnimationInfo / ShareValue layout the chart was read with ("2.06", "2.05", or "2.04").
-    array_layout: str = "2.06"
+    #: Which game's AnimationInfo / ShareValue layout the chart was read with ("2.07", "2.06", "2.05", or "2.04").
+    array_layout: str = "2.07"
 
     @property
     def explained_bytes(self) -> int:
@@ -674,7 +699,13 @@ def frame_event_at(chart: ActionChart, data: bytes, ref: FrameEventRef) -> Frame
         raise ActionChartError("this chart has no frame event buffer")
     at = buffer.offset + ref.dword_offset * 4
     kind, _, _, flags = struct.unpack_from("<4H", data, at)
-    return FrameEvent(at, kind, flags)
+    size = 0
+    if kind == _PROJECTILE_KIND and buffer.size:
+        try:
+            size = _event_sizes_for_buffer(data, buffer)[0].get(kind, 0)
+        except ActionChartError:
+            size = 0
+    return FrameEvent(at, kind, flags, size)
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,7 +737,7 @@ def _walk_frame_events_with_sizes(data: bytes, buffer: ChartSpan, sizes: Mapping
         size = sizes.get(kind)
         if size is None:
             raise ActionChartError(f"frame event kind {kind} at buffer offset {at} has no known size")
-        events.append(FrameEvent(buffer.offset + at, kind, flags))
+        events.append(FrameEvent(buffer.offset + at, kind, flags, size))
         at += size
     if at != buffer.size:
         raise ActionChartError(f"frame events run {at - buffer.size} bytes past their buffer")
@@ -773,7 +804,7 @@ def event_values(data: bytes, event: FrameEvent) -> tuple[tuple[str, object], ..
     """The typed fields of a combat event (`FRAME_EVENT_VALUE_FIELDS`), as (name, value)."""
 
     found = []
-    for name, offset, code in FRAME_EVENT_VALUE_FIELDS.get(event.kind, ()):
+    for name, offset, code in _value_fields_for_event(event.kind, event.size):
         value, = struct.unpack_from("<" + code, data, event.offset + offset)
         found.append((name, value))
     return tuple(found)
@@ -1418,7 +1449,7 @@ def apply_event_edits(data: bytes, edits: Iterable[EventEdit], *, only_this_anim
             raise ActionChartError(f"animation {edit.animation} has no frame event {edit.event}")
         event = frame_event_at(chart, data, animation.events[edit.event])
         roles = {role: (offset, table) for role, offset, table in FRAME_EVENT_REFERENCES.get(event.kind, ())}
-        typed = {name: (offset, code) for name, offset, code in FRAME_EVENT_VALUE_FIELDS.get(event.kind, ())}
+        typed = {name: (offset, code) for name, offset, code in _value_fields_for_event(event.kind, event.size)}
         if edit.field in typed:
             check_event_layout(event)
             offset, code = typed[edit.field]

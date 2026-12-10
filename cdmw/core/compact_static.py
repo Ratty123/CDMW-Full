@@ -87,6 +87,15 @@ _CONDITION_SWITCH_3663 = (*_CONDITION_SWITCH[:-1], MappingProxyType({
     502: ("unsupported",),
     503: ("unsupported",),
 }))
+# Game 1.0.0.3999 inserts condition type 91 (shifting 91..503 -> 92..504) and adds leaf type 505.
+_NEW_CONDITION_TYPE_3999 = 91
+_CONDITION_SWITCH_3999 = (*_CONDITION_SWITCH[:-1], MappingProxyType({
+    **{tag: case for tag, case in _CONDITION_SWITCH_3663[-1].items() if tag < _NEW_CONDITION_TYPE_3999},
+    _NEW_CONDITION_TYPE_3999: ("unsupported",),
+    **{tag + 1: case for tag, case in _CONDITION_SWITCH_3663[-1].items() if tag >= _NEW_CONDITION_TYPE_3999},
+    505: ("seq", ("call", 1), ("call", 942)),
+}))
+INDEXED_GENERATIONS = frozenset({"3840", "3999"})
 
 
 def _reader_of(owner, name):
@@ -194,11 +203,24 @@ def _inline_cond_fields(op):
 
 
 _ITEMINFO_3840 = _to_3840_root(_ITEMINFO_3732)
+_PAGE_3999 = (
+    *_PAGE_BASE,
+    ("field", "PageData", "_leftPageSubOpacityCondition", ("optional", 1107)),
+    ("field", "PageData", "_rightPageSubOpacityCondition", ("optional", 1107)),
+    ("field", "PageData", "_uiTextureRotationType", ("raw", 1)),
+)
+_ITEMINFO_3999 = tuple(
+    ("field", "ItemInfo", op[2], ("presence", ("seq", ("array", 4, _PAGE_3999))))
+    if isinstance(op, tuple) and op[0] == "field" and op[2] in ("_fixedPageDataList", "_dynamicPageDataList")
+    else op
+    for op in _ITEMINFO_3840
+)
 ITEMINFO_GENERATIONS = (
     ("pre-3527", _ITEMINFO_BASE),
     ("3527", _ITEMINFO_3527),
     ("3732", _ITEMINFO_3732),
     ("3840", _ITEMINFO_3840),
+    ("3999", _ITEMINFO_3999),
 )
 
 _DROPINFO_3840 = _inline_cond_fields(READERS[842])
@@ -449,19 +471,141 @@ def _table_3840_spec(kind):
     return root, MappingProxyType(overrides)
 
 
+# 1.0.0.3999 transforms on top of 1.0.0.3840.
+_AIMOVE_3999 = _with_fields(
+    _renamed(
+        _renamed(READERS[30], "AIMoveSpeedData", "_accPreventDistanceAfterCurve_min", "_accPreventValueAfterCurve_min"),
+        "AIMoveSpeedData", "_accPreventDistanceAfterCurve_max", "_accPreventValueAfterCurve_max",
+    ),
+    "AIMoveSpeedData", "_rotateToTargetSyncWithIK",
+    ("_useAccPreventTime", ("raw", 1)),
+    ("_useAccPreventDistance", ("raw", 1)),
+)
+_EQUIP_INFO_DATA_3999 = _with_fields(
+    READERS[63], "EquipInfoData", "_equipSaveType", ("_changeableEquipSlot", ("raw", 1)),
+)
+_FACTION_UI_CARD_3999 = _with_fields(
+    READERS[108], "FactionUICardData", "_knowledgeInfo", ("_contentGroupImagePath", ("call", 360)),
+)
+_FRAME_EVENT_3999 = _with_fields(
+    _FRAME_EVENT_3840, "FrameEventAttribute", "_moveAccAuto", ("_moveDccAuto", ("raw", 4)),
+)
+_SPAWN_CHAR_3999 = _with_fields(
+    _with_fields(
+        _SPAWN_CHAR_3840, "AutoSpawnCharacterData", "_subCharacterCount",
+        ("_zoneSpawnPositionType", ("raw", 1)),
+        ("_roadGroupType", ("raw", 1)),
+    ),
+    "AutoSpawnCharacterData", "_spawnActionPointTagHash",
+    ("_useSpawnGroupType", ("raw", 1)),
+)
+_SPAWN_GROUP_3999 = _with_fields(
+    _without_field(READERS[312], "AutoSpawnGroupData", "_subZoneTagHash"),
+    "AutoSpawnGroupData", "_characterSpawnList",
+    ("_platformMemberSpawnList", ("array", 4, ("unsupported",))),
+)
+_NPC_ACT_255_3999 = _with_fields(
+    _without_field(_NPC_ACT_255_3840, "NPCActivityTask", "_nearbyActorConditionInfoList"),
+    "NPCActivityTask", "_completeConditionInfo",
+    ("_nearbyActorSelfConditionInfo", ("call", 21)),
+    ("_nearbyActorTargetConditionInfo", ("call", 21)),
+)
+_FM_95_3999 = ("seq", *(
+    ("field", "FactionManagementSpawnData", "_condition", ("optional", 1107))
+    if isinstance(op, tuple) and op[:3] == ("field", "FactionManagementSpawnData", "_condition")
+    else op
+    for op in READERS[95][1:]
+))
+
+
+def _table_3999_spec(kind):
+    root, base_over = _table_3840_spec(kind)
+    overrides = dict(base_over)
+    overrides[_CONDITION_TYPES] = _CONDITION_SWITCH_3999
+
+    if kind == "iteminfo":
+        root = _ITEMINFO_3999
+    elif kind == "itemuseinfo":
+        overrides[1147] = _inline_cond_fields(READERS[1147])
+    elif kind == "aimovespeedinfo":
+        overrides[30] = _AIMOVE_3999
+    elif kind == "characterinfo":
+        root = _with_fields(
+            _with_fields(root, "CharacterInfo", "_mercenaryHireMessage", ("_transformCondition", ("optional", 1107))),
+            "CharacterInfo", "_ownedMercenaryCharacterInfo", ("_transformCharacterInfo", ("call", 342)),
+        )
+    elif kind == "detectreactioninfo":
+        root = _with_fields(
+            root, "DetectReactionInfo", "_buffReactionType", ("_stealthReactionType", ("raw", 1)),
+        )
+    elif kind == "equipslotinfo":
+        overrides[63] = _EQUIP_INFO_DATA_3999
+    elif kind == "faction":
+        overrides[108] = _FACTION_UI_CARD_3999
+    elif kind == "factionmanagement":
+        root = _inline_cond_fields(root)
+        overrides[95] = _FM_95_3999
+        for rid in (97, 720, 818, 819):
+            overrides[rid] = _inline_cond_fields(READERS[rid])
+    elif kind == "factionspawndatainfo":
+        for rid in (121, 464, 705, 707):
+            overrides[rid] = _inline_cond_fields(READERS[rid])
+        overrides[310] = _SPAWN_CHAR_3999
+        overrides[312] = _SPAWN_GROUP_3999
+    elif kind in ("spawningpoolautospawninfo", "terrainregionautospawninfo"):
+        overrides[310] = _SPAWN_CHAR_3999
+        overrides[312] = _SPAWN_GROUP_3999
+    elif kind == "gimmickgroupinfo":
+        root = _without_field(root, "GimmickGroupInfo", "_isHousingGimmick")
+    elif kind == "gimmickinfo":
+        root = _without_field(root, "GimmickInfo", "_isHousingGimmick")
+    elif kind == "houseinfo":
+        root = _inline_cond_fields(root)
+    elif kind == "housingobjectinfo":
+        # HousingObjectInfo carries two _placementPaddingHalfMeter scalars; rename both to quarter-meter.
+        renamed = ("seq", *(
+            (op[0], "HousingObjectInfo", "_placementPaddingQuarterMeter", op[3])
+            if isinstance(op, tuple) and op[:3] == ("field", "HousingObjectInfo", "_placementPaddingHalfMeter")
+            else op
+            for op in root[1:]
+        ))
+        root = _with_fields(
+            _with_fields(renamed, "HousingObjectInfo", "_gimmickInfo", ("_dyeingColorPalleteInfo", ("raw", 2))),
+            "HousingObjectInfo", "_wallpaperResourcePath", ("_wallpaperPhysicsMaterialName", ("call", 11)),
+        )
+    elif kind == "interactioninfo":
+        root = _with_fields(
+            root, "InteractionInfo", "_interactionName",
+            ("_interactionNamePostFix", ("call", 5)),
+            ("_interactionNameWithOutPostFix", ("call", 5)),
+        )
+    elif kind == "npcactivityinfo":
+        overrides[255] = _NPC_ACT_255_3999
+    elif kind == "questinfo":
+        root = _with_fields(
+            root, "QuestInfo", "_stageImagePath", ("_contentGroupImagePath", ("call", 360)),
+        )
+    elif kind == "statusinfo":
+        overrides[_FRAME_EVENT] = _FRAME_EVENT_3999
+
+    return root, MappingProxyType(overrides)
+
+
 def _build_table_generations():
     gens = {}
     for kind in TABLE_READERS:
         if kind == "stockdata":
             stock_over = MappingProxyType({842: _DROPINFO_3840, 48: _COND_OPTION_3840})
+            stock_over_3999 = MappingProxyType({842: _DROPINFO_3840, 48: _COND_OPTION_3840, _CONDITION_TYPES: _CONDITION_SWITCH_3999})
             gens[kind] = (
                 ("stockdata", READERS[TABLE_READERS["stockdata"]], _NO_OVERRIDES),
                 ("3840", READERS[TABLE_READERS["stockdata"]], stock_over),
+                ("3999", READERS[TABLE_READERS["stockdata"]], stock_over_3999),
             )
             continue
         entries = []
         if kind == "iteminfo":
-            entries.extend((label, program, _NO_OVERRIDES) for label, program in ITEMINFO_GENERATIONS if label != "3840")
+            entries.extend((label, program, _NO_OVERRIDES) for label, program in ITEMINFO_GENERATIONS if label not in INDEXED_GENERATIONS)
         elif kind == "gimmickinfo":
             entries.extend((("pre-3663", _GIMMICKINFO_BASE, _NO_OVERRIDES), ("3663", _GIMMICKINFO_3663, _NO_OVERRIDES)))
         elif kind in _LAYOUTS_3732:
@@ -471,6 +615,8 @@ def _build_table_generations():
             entries.append((kind, READERS[TABLE_READERS[kind]], _NO_OVERRIDES))
         root_3840, over_3840 = _table_3840_spec(kind)
         entries.append(("3840", root_3840, over_3840))
+        root_3999, over_3999 = _table_3999_spec(kind)
+        entries.append(("3999", root_3999, over_3999))
         gens[kind] = tuple(entries)
     return MappingProxyType(gens)
 
@@ -487,9 +633,9 @@ def table_generations(kind):
 def read_compact_layout(raw, kind="iteminfo", *, key_layout=None):
     all_programs = TABLE_GENERATIONS.get(kind) or ((kind, None, _NO_OVERRIDES),)
     if key_layout == "indexed":
-        programs = tuple(entry for entry in all_programs if entry[0] == "3840")
+        programs = tuple(entry for entry in all_programs if entry[0] in INDEXED_GENERATIONS)
     elif key_layout in ("named", "prefix"):
-        programs = tuple(entry for entry in all_programs if entry[0] != "3840")
+        programs = tuple(entry for entry in all_programs if entry[0] not in INDEXED_GENERATIONS)
     else:
         programs = all_programs
     candidates, errors, failures = [], [], []
@@ -505,23 +651,24 @@ def read_compact_layout(raw, kind="iteminfo", *, key_layout=None):
 def _select_compact_layout(raw, kind, programs, candidates, errors, failures, *, key_layout=None):
     for label, program, overrides in programs:
         drop_seen = set()
-        widths = (2,) if label == "3840" else (2, 3)
+        widths = (2,) if label in INDEXED_GENERATIONS else (2, 3)
         for enchant_width in widths:
             # A row without DropInfoData has identical layouts. Do not walk it twice.
             if enchant_width == 3 and not drop_seen and kind != "dropsetinfo":
                 break
             condition_seen = set()
-            for conditions_3663 in (False, True):
+            cond_flags = (False,) if label == "3999" else (False, True)
+            for conditions_3663 in cond_flags:
                 if conditions_3663 and not condition_seen:
                     break
                 try:
                     selected = (_DROPSET_3663
-                                if kind == "dropsetinfo" and enchant_width == 3 and label != "3840"
+                                if kind == "dropsetinfo" and enchant_width == 3 and label not in INDEXED_GENERATIONS
                                 else program)
                     layout = _read_compact_layout(raw, kind, selected, enchant_width=enchant_width, drop_seen=drop_seen,
                                                   conditions_3663=conditions_3663, condition_seen=condition_seen,
                                                   overrides=overrides)
-                    effective_layout = "indexed" if label == "3840" else key_layout
+                    effective_layout = "indexed" if label in INDEXED_GENERATIONS else key_layout
                     if layout.key_layout != effective_layout:
                         layout = replace(layout, key_layout=effective_layout)
                     if layout not in candidates:
@@ -671,6 +818,75 @@ def field_payload(layout, field):
     if layout.generation == "compact" and _field_shape(layout.kind, field)[0] in ("optional", "presence"):
         return data[1:] if data[0] else None
     return data
+
+
+def consume_optional_condition(cursor):
+    """Consume a compact `optional(1107)` Condition from `cursor` and return its raw bytes (leading 0/1)."""
+    start = cursor.pos
+    present = cursor.unpack("B")
+    if present not in (0, 1):
+        raise RecordError("Invalid compact static presence flag.")
+    if not present:
+        return b"\x00"
+
+    body_start = cursor.pos
+    size_limit, step_limit = _RECORD_LIMITS["conditioninfo"]
+    last_error = None
+    for switch in (_CONDITION_SWITCH_3999, _CONDITION_SWITCH_3663, _CONDITION_SWITCH):
+        probe = Cursor(cursor.raw)
+        probe.pos = body_start
+        steps = 0
+
+        def walk(op, depth=0):
+            nonlocal steps
+            steps += 1
+            if depth > _DEPTH_LIMIT or steps > step_limit:
+                raise RecordError("Compact static record exceeds the layout limit.")
+            code = op[0]
+            if code == "unsupported":
+                raise RecordError("This compact static variant has not been qualified.")
+            if code == "raw":
+                probe.take(op[1])
+            elif code == "text":
+                probe.take(probe.count(limit=size_limit)).decode("utf-8")
+            elif code == "seq":
+                for child in op[1:]:
+                    walk(child, depth + 1)
+            elif code == "call":
+                walk(switch if op[1] == _CONDITION_TYPES else READERS[op[1]], depth + 1)
+            elif code in ("optional", "presence"):
+                sub = probe.unpack("B")
+                if sub not in (0, 1):
+                    raise RecordError("Invalid compact static presence flag.")
+                if sub:
+                    walk(READERS[op[1]] if code == "optional" else op[1], depth + 1)
+            elif code in ("array", "repeat"):
+                count = int.from_bytes(probe.take(op[1]), "little") if code == "array" else op[1]
+                if not 0 <= count <= 65536:
+                    raise RecordError("Compact static list exceeds the supported bound.")
+                for _ in range(count):
+                    walk(op[2], depth + 1)
+            elif code in ("variant", "tagged"):
+                tag = int.from_bytes(probe.take(op[1]), "little")
+                if tag not in op[-1]:
+                    raise RecordError("Unsupported compact static discriminant.")
+                if code == "tagged":
+                    walk(op[2], depth + 1)
+                walk(op[-1][tag], depth + 1)
+            elif code == "field":
+                walk(op[3], depth + 1)
+            else:
+                raise RecordError("Unknown compact static layout operation.")
+
+        try:
+            walk(READERS[1107])
+            cursor.pos = probe.pos
+            return bytes(cursor.raw[start:cursor.pos])
+        except (RecordError, UnicodeError) as exc:
+            last_error = exc
+        finally:
+            walk = None
+    raise last_error
 
 
 def field_bytes(layout, field, payload):

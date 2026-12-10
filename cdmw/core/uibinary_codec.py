@@ -437,6 +437,12 @@ _OVERRIDE = _Struct("override", [
 ])
 
 _NODE: _Struct
+_COMP_SCRIPT_3840 = _Struct("component_script", [
+    ("name", _STR),
+    ("attributes", _Opt(_List(_Pair()))),
+    ("property_condition", _PROP_COND_3840),
+])
+
 _NODE = _Struct("node", [
     ("classes", _List(_STR)),
     ("children", _Opt(_List(_Opt(_Lazy(lambda: _NODE))))),
@@ -446,7 +452,7 @@ _NODE = _Struct("node", [
     ("texts", _Opt(_List(_STR))),
     ("override", _Opt(_OVERRIDE)),
     ("reserved", _Enum(_U8C, {0}, "reserved node byte")),  # an opt<> slot never set in the corpus
-    ("reserved2", lambda v, d: _Enum(_U8C, {0}, "reserved2 node byte") if _is_3840(d) else None),
+    ("scripts", lambda v, d: _Opt(_List(_COMP_SCRIPT_3840)) if _is_3840(d) else None),
     ("id", _STR),
     ("localstring", _STR),
     ("component", _STR),
@@ -456,12 +462,6 @@ _NODE = _Struct("node", [
     ("kind", _Enum(_U8C, NODE_KINDS, "node kind")),
     ("tail1", _Enum(_U8C, _NODE_TAIL_B1, "node tail byte")),
     ("tail2", _Enum(_U8C, _NODE_TAIL_B2, "node tail byte")),
-])
-
-_COMP_SCRIPT_3840 = _Struct("component_script", [
-    ("name", _STR),
-    ("attributes", _Opt(_List(_Pair()))),
-    ("property_condition", _PROP_COND_3840),
 ])
 
 _COMPONENT = _Struct("component", [
