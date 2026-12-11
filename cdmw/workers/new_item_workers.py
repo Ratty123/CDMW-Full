@@ -46,6 +46,7 @@ def model_source_cleanup_task(source: object) -> Task:
 
 def list_archive_entries(
     package_root: Path, log: LogSink, stop_event: threading.Event, *, preview_warmup=None, progress=None,
+    ignored_folders: Iterable[str] = (), use_default_ignored_folders: bool = True,
 ) -> ArchiveCatalogue:
     """Every entry of every package table under `package_root`, read directly.
 
@@ -58,7 +59,16 @@ def list_archive_entries(
     from cdmw.core.archive_format import discover_pamt_files
 
     root = Path(package_root)
-    tables = discover_pamt_files(root)
+    frozen_ignored = tuple(ignored_folders)
+    tables = (
+        discover_pamt_files(root)
+        if not frozen_ignored and use_default_ignored_folders
+        else discover_pamt_files(
+            root,
+            ignored_folders=frozen_ignored,
+            use_default_ignored_folders=use_default_ignored_folders,
+        )
+    )
     if not tables:
         raise ValueError(f"No package tables (0.pamt) were found under {root}.")
     log(f"Listing the archives under {root} ({len(tables)} package tables)...")
@@ -97,6 +107,8 @@ def snapshot_task(
     preview_render_settings: object = None,
     resident_source=None,
     preload_gate=None,
+    ignored_folders: Iterable[str] = (),
+    use_default_ignored_folders: bool = True,
 ) -> Callable[[LogSink, threading.Event], NewItemSnapshot]:
     """Read every table a new item touches; seconds of work, once per archive scan.
 
@@ -107,6 +119,8 @@ def snapshot_task(
 
     frozen = entries if isinstance(entries, ArchiveCatalogue) else tuple(entries)
     warmup_settings = clamp_model_preview_render_settings(preview_render_settings)
+
+    frozen_ignored = tuple(ignored_folders)
 
     def run(log: LogSink, stop_event: threading.Event) -> NewItemSnapshot:
         from cdmw.workers.new_item_preview_warmup import NewItemPreviewWarmup
@@ -130,7 +144,14 @@ def snapshot_task(
             elif not listed or stale_listing:
                 if package_root is None:
                     raise ValueError("The archive list is empty and no package root was given.")
-                listed = list_archive_entries(Path(package_root), log, stop_event, preview_warmup=warmup)
+                listed = list_archive_entries(
+                    Path(package_root),
+                    log,
+                    stop_event,
+                    preview_warmup=warmup,
+                    ignored_folders=frozen_ignored,
+                    use_default_ignored_folders=use_default_ignored_folders,
+                )
             else:
                 warmup.offer(listed)
             return service.build_snapshot(
@@ -209,8 +230,15 @@ def plan_task(
         elif snapshot.source_files_changed():
             report("The game archives changed. Refreshing them before building the plan...")
             root = _snapshot_game_root(snapshot)
+            resident_catalogue = getattr(snapshot, "_resident_catalogue", None)
+            resident_source = getattr(resident_catalogue, "source", None)
+            extra_ignored = (
+                {"ignored_folders": resident_source.ignored_folders,
+                 "use_default_ignored_folders": resident_source.use_default_ignored_folders}
+                if resident_source is not None else {}
+            )
             refreshed = service.build_snapshot(
-                list_archive_entries(root, report, stop_event),
+                list_archive_entries(root, report, stop_event, **extra_ignored),
                 read_entry=read_entry or (snapshot.provenance.reader if snapshot.provenance else snapshot.read_entry), on_log=report, stop_event=stop_event,
             )
             base = refreshed

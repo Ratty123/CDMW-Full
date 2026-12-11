@@ -109,7 +109,7 @@
       }
     },
     "coverage_by_file_count": {
-      "files": 1682749,
+      "files": 1682736,
       "decode_percent": 68.1,
       "write_percent": 55.3
     },
@@ -638,7 +638,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 3455,
+      "archive_files": 3450,
       "evidence": "cdmw/core/archive_wwise_hirc.py decodes every HIRC object type of version-150 banks; all 260,852 objects in the 3,450 shipped banks decode to the byte (2026-11-02). cdmw/core/archive_wwise_bank_edit.py, archive_wwise_bank_variations.py and archive_wwise_bank_plan.py replace embedded or loose media (stream prefixes cut to the same playing time), edit measured fixed-size values, add or remove stored properties, and add or remove sounds in random containers; round trips over the shipped banks reproduce them byte for byte. Embedded sounds decode through bundled vgmstream as subsongs. In game 2026-11-02 (build 1.0.0.3479, via DMM): added bus volumes, an in-place filter edit, embedded and loose sound swaps (in memory and streamed), PCM, added Sound properties and added container sounds all played as intended",
       "remaining": "Plugin parameter blocks, music decision trees and curves are sized but not interpreted. One streamed media id whose prefix is off a packet and the 30 external-source placeholders are refused. New events are not offered. Removing objects is not yet confirmed in game"
     },
@@ -3855,7 +3855,7 @@
       "decode": "partial",
       "write": "constrained",
       "priority": "medium",
-      "archive_files": 488108,
+      "archive_files": 488100,
       "evidence": "cdmw/core/archive_audio.py decodes to .wav; a replacement is written as a loose mod with every bank that plays the media id updated. A user-made Wwise Vorbis/ADPCM/PCM .wem is used as is; other audio becomes PCM with the original's channels, rate and speaker layout and the banks are switched to PCM. All 488,038 shipped .wem are Wwise Vorbis (2026-11-02 header sweep)",
       "remaining": "No redistributable Wwise Vorbis encoder exists (2026-11-02 finding); Vorbis needs the user's own Wwise authoring install. Loose .wem replacement, in memory and streamed, and PCM under banks switched from Vorbis play in game (2026-11-02). Named voice lines take only a .wem in their original codec, and PCM is several times larger"
     },

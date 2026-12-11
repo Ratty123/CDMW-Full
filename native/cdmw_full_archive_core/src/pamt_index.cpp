@@ -490,7 +490,8 @@ std::vector<Entry> scan_package_root(const fs::path& package_root, const Progres
                 const auto name = lower_copy(item.path().lexically_relative(long_root).generic_u8string());
                 if (name == "cdmods" || name == "backups" || name == ".cdmw" || name == "crimsonforge_backups"
                     || name == "dmmsa" || name == "dmmgen" || name == "crimsonfastload.backup"
-                    || name == ".crimsonmodscache" || name == "bin64/.crimsonmodscache") {
+                    || name == ".crimsonmodscache" || name == "bin64" || name == "bsx" || name == "cdal"
+                    || name == "crimsonfastload" || name == "dmm") {
                     iterator.disable_recursion_pending();
                     continue;
                 }

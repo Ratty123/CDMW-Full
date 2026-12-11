@@ -237,15 +237,15 @@ def test_failure_popup_excludes_cache_and_reopens_with_saved_settings(workspace,
     assert archive.archive_remote_bridge.current_session == previous
     assert ".CrimsonModsCache" in panel.source_label.text()
     assert not panel.exclude_button.isHidden()
-    assert panel.excluded_folder == "bin64/.CrimsonModsCache"
+    assert panel.excluded_folder == "bin64"
     panel.exclude_button.click()
     assert _Awaiter._wait_until(lambda: not archive.archive_remote_query_pending
         and archive.archive_remote_bridge.current_session is not None, timeout_ms=15_000)
     assert archive.archive_backend_failure_dialog is None
-    assert read_ignored_archive_folders(workspace.settings) == ("extras/old", "bin64/.CrimsonModsCache")
+    assert read_ignored_archive_folders(workspace.settings) == ("extras/old", "bin64")
     assert before == {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     group = workspace.settings_tab.archive_ignored_folders_group
-    assert "bin64/.CrimsonModsCache" in [group.folder_list.item(i).text() for i in range(group.folder_list.count())]
+    assert "bin64" in [group.folder_list.item(i).text() for i in range(group.folder_list.count())]
 
 
 def test_cancelled_refresh_preserves_uncached_pages_from_the_real_worker(workspace, tmp_path):

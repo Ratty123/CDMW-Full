@@ -43,11 +43,14 @@ def test_background_failure_remains_until_success_and_is_clearable():
 
 
 @pytest.mark.parametrize("relative,expected", [
-    ("bin64/.CrimsonModsCache/main/hash/0009/0.pamt", "bin64/.CrimsonModsCache"),
-    ("BIN64/.cRIMSONmODSCache/main/0.pamt", "bin64/.CrimsonModsCache"),
+    ("bin64/.CrimsonModsCache/main/hash/0009/0.pamt", "bin64"),
+    ("BIN64/BSX/plugins/mount_probe_dumps/character/model/4_riding/r0002_00_fourfeet/r0002_00_horse/r0002_00_horse.pamt", "bin64"),
+    ("bin64/CDAL/packs/0.pamt", "bin64"),
+    ("BSX/plugins/foo.pamt", "BSX"),
+    ("cdal/packs/0.pamt", "CDAL"),
     ("backups/0009/0.pamt", "backups"),
     ("0009/0.pamt", None), ("dlc/dlc_01/0009/0.pamt", None),
-    ("bin64/.CrimsonModsCache2/0.pamt", None), ("unknown/mod/0.pamt", None),
+    ("bin642/0.pamt", None), ("unknown/mod/0.pamt", None),
     ("../bin64/.CrimsonModsCache/0.pamt", None),
     ("bin64/.CrimsonModsCache/../0009/0.pamt", None),
 ])
@@ -72,7 +75,7 @@ def test_failure_panel_offers_exclusion_only_for_confirmed_open_failures(tmp_pat
         panel.excludeFolderRequested.connect(requested.append)
         panel.exclude_button.click()
         panel.exclude_button.click()
-        assert requested == ["bin64/.CrimsonModsCache"]
+        assert requested == ["bin64"]
     elif operation == "open":
         assert "verify the installation" in panel.guidance_label.text()
     panel.deleteLater()
@@ -84,7 +87,7 @@ def test_equivalent_root_spelling_keeps_the_confirmed_exclusion(tmp_path):
     failure = ArchiveOperationFailure("invalid_archive", "Bad table", None, "report", "request",
         str(tmp_path / "bin64/.CrimsonModsCache/0.pamt"), str(tmp_path))
     panel.show_failure("Failed", failure, operation="open", package_root=tmp_path.as_posix() + "/")
-    assert panel.excluded_folder == "bin64/.CrimsonModsCache"
+    assert panel.excluded_folder == "bin64"
     panel.show_failure("Failed", failure, operation="open", package_root=str(tmp_path / "other"))
     assert panel.exclude_button.isHidden()
     panel.deleteLater()
@@ -96,7 +99,7 @@ def test_failed_settings_save_does_not_keep_an_unsaved_exclusion(tmp_path):
     settings_path.mkdir()
     settings = create_settings(settings_file_path=settings_path)
     with pytest.raises(OSError, match="Settings could not be saved"):
-        add_ignored_archive_folder(settings, "bin64/.CrimsonModsCache")
+        add_ignored_archive_folder(settings, "bin64")
     assert settings.value(ARCHIVE_IGNORED_FOLDERS_OVERRIDE_SETTING, None) is None
 
 

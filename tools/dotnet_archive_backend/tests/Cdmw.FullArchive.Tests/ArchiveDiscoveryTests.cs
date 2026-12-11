@@ -52,7 +52,7 @@ internal static class ArchiveDiscoveryTests
         try
         {
             string[] defaults = ["cdmods", "backups", ".cdmw", "crimsonforge_backups", "dmmsa", "dmmgen", "CrimsonFastLoad.backup",
-                ".CrimsonModsCache", "bin64/.CrimsonModsCache"];
+                ".CrimsonModsCache", "bin64", "BSX", "CDAL", "CrimsonFastLoad", "dmm"];
             foreach (var folder in defaults)
             {
                 var directory = Path.Combine(fixture.Root, folder.ToUpperInvariant());
@@ -192,12 +192,19 @@ internal static class ArchiveDiscoveryTests
             await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(backupPamt)!, "0.pathc"), "backup metadata").ConfigureAwait(false);
             Require(!File.Exists(Path.ChangeExtension(backupPamt, ".paz")), "backup fixture must have no PAZ payload");
 
-            foreach (var folder in new[] { ".CrimsonModsCache", "BIN64/.crimsonmodscache" })
+            foreach (var folder in new[] { ".CrimsonModsCache", "BIN64/.crimsonmodscache", "BSX", "CDAL", "CrimsonFastLoad", "dmm" })
             {
                 var cachedPamt = Path.Combine(fixture.Root, folder, "main", "hash", "0009", "0.pamt");
                 Directory.CreateDirectory(Path.GetDirectoryName(cachedPamt)!);
                 await File.WriteAllBytesAsync(cachedPamt, [0]).ConfigureAwait(false);
             }
+            var bsxDumpPamt = Path.Combine(fixture.Root, "BIN64", "BSX", "plugins", "mount_probe_dumps",
+                "character", "model", "4_riding", "r0002_00_fourfeet", "r0002_00_horse", "r0002_00_horse.pamt");
+            Directory.CreateDirectory(Path.GetDirectoryName(bsxDumpPamt)!);
+            await File.WriteAllBytesAsync(bsxDumpPamt, [0]).ConfigureAwait(false);
+            var cdalPamt = Path.Combine(fixture.Root, "bin64", "CDAL", "packs", "0.pamt");
+            Directory.CreateDirectory(Path.GetDirectoryName(cdalPamt)!);
+            await File.WriteAllBytesAsync(cdalPamt, [0]).ConfigureAwait(false);
 
             var native = new NativeArchiveCore();
             var cache = new ArchiveCacheStore(cacheRoot);
@@ -247,7 +254,7 @@ internal static class ArchiveDiscoveryTests
 
     public static async Task ExistingBackupCacheAsync()
     {
-        foreach (var directoryName in new[] { "backups", ".cdmw", "crimsonforge_backups", ".CrimsonModsCache", "bin64/.CrimsonModsCache" })
+        foreach (var directoryName in new[] { "backups", ".cdmw", "crimsonforge_backups", ".CrimsonModsCache", "bin64", "BSX", "CDAL" })
         {
             await ExistingIgnoredCacheAsync(directoryName).ConfigureAwait(false);
         }

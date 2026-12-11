@@ -170,13 +170,19 @@ def test_corpus_package_signature_ignores_unmounted_fastload_folders(tmp_path: P
         serialize_papgt([PapgtDirectory(name="0000", flags=PAPGT_DEFAULT_FLAGS, pamt_checksum=0)])
     )
 
-    unmounted = tmp_path / "bin64" / "CrimsonFastLoad" / "0041"
-    unmounted.mkdir(parents=True)
-    (unmounted / "0.pamt").write_bytes(b"unmounted-v1")
-    (unmounted / "0.paz").write_bytes(b"unmounted-paz-v1")
+    unmounted_bin64 = tmp_path / "bin64" / "CrimsonFastLoad" / "0041"
+    unmounted_bin64.mkdir(parents=True)
+    (unmounted_bin64 / "0.pamt").write_bytes(b"unmounted-v1")
+    (unmounted_bin64 / "0.paz").write_bytes(b"unmounted-paz-v1")
+
+    unmounted_other = tmp_path / "0041"
+    unmounted_other.mkdir(parents=True)
+    (unmounted_other / "0.pamt").write_bytes(b"other-v1")
+    (unmounted_other / "0.paz").write_bytes(b"other-paz-v1")
 
     sig_before = corpus.package_signature(tmp_path)
-    (unmounted / "0.pamt").write_bytes(b"unmounted-v2-changed-size")
+    (unmounted_bin64 / "0.pamt").write_bytes(b"unmounted-v2-changed-size")
+    (unmounted_other / "0.pamt").write_bytes(b"other-v2-changed-size")
     sig_after_unmounted = corpus.package_signature(tmp_path)
     assert sig_after_unmounted == sig_before
 
@@ -186,7 +192,9 @@ def test_corpus_package_signature_ignores_unmounted_fastload_folders(tmp_path: P
 
     (tmp_path / "meta" / "0.papgt").unlink()
     fallback_sig = corpus.package_signature(tmp_path)
-    assert any("0041" in item[0] and item[0].endswith("0.pamt") for item in fallback_sig)
+    normalized = [item[0].replace("\\", "/").lower() for item in fallback_sig]
+    assert any(path.endswith("/0041/0.pamt") and "/bin64/" not in path for path in normalized)
+    assert not any("/bin64/" in path for path in normalized)
 
 
 def test_placement_studio_tab_waits_for_archive_and_defers_hidden_install(monkeypatch, tmp_path: Path) -> None:

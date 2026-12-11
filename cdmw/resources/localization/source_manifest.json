@@ -1436,12 +1436,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1396,
+          "line": 1403,
           "sink": "set_part_editor_state"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1414,
+          "line": 1421,
           "sink": "set_part_editor_state"
         }
       ]
@@ -5971,7 +5971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -13916,7 +13916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 530,
+          "line": 534,
           "sink": "on_error"
         }
       ]
@@ -14911,7 +14911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 482,
+          "line": 486,
           "sink": "emit"
         }
       ]
@@ -14921,7 +14921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 239,
+          "line": 243,
           "sink": "emit"
         }
       ]
@@ -15076,7 +15076,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1266,
+          "line": 1273,
           "sink": "set_part_editor_state"
         },
         {
@@ -15121,7 +15121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1315,
+          "line": 1322,
           "sink": "failed"
         }
       ]
@@ -15786,7 +15786,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 865,
+          "line": 872,
           "sink": "addButton"
         },
         {
@@ -16321,7 +16321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 863,
+          "line": 870,
           "sink": "setWindowTitle"
         }
       ]
@@ -18671,7 +18671,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 83,
+          "line": 93,
           "sink": "progress"
         }
       ]
@@ -19181,7 +19181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 461,
+          "line": 468,
           "sink": "_append_log"
         }
       ]
@@ -22366,7 +22366,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 586,
+          "line": 593,
           "sink": "QPushButton"
         },
         {
@@ -28436,12 +28436,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 341,
+          "line": 345,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 357,
+          "line": 361,
           "sink": "emit"
         },
         {
@@ -32251,7 +32251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 603,
+          "line": 607,
           "sink": "emit"
         },
         {
@@ -32481,7 +32481,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 79,
+          "line": 89,
           "sink": "ValueError"
         }
       ]
@@ -35671,7 +35671,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 193,
+          "line": 214,
           "sink": "report"
         }
       ]
@@ -36721,7 +36721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1355,
+          "line": 1362,
           "sink": "set_part_editor_state"
         }
       ]
@@ -36886,7 +36886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 378,
+          "line": 382,
           "sink": "emit"
         }
       ]
@@ -39151,7 +39151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 272,
+          "line": 276,
           "sink": "emit"
         }
       ]
@@ -46866,7 +46866,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 588,
+          "line": 595,
           "sink": "QPushButton"
         },
         {
@@ -47041,7 +47041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1180,
+          "line": 1187,
           "sink": "_append_log"
         }
       ]
@@ -47051,7 +47051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1177,
+          "line": 1184,
           "sink": "_append_log"
         }
       ]
@@ -47356,7 +47356,7 @@
         },
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 961,
+          "line": 968,
           "sink": "setToolTip"
         }
       ]
@@ -50096,7 +50096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1121,
+          "line": 1128,
           "sink": "_append_log"
         }
       ]
@@ -56941,7 +56941,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 866,
+          "line": 873,
           "sink": "addButton"
         },
         {
@@ -57331,7 +57331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -57341,12 +57341,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 988,
+          "line": 995,
           "sink": "note"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -79302,7 +79302,7 @@
       "manual": true
     },
     {
-      "key": "Game-folder scans ignore .CrimsonModsCache and bin64/.CrimsonModsCache by default. Saved custom exclusion lists stay unchanged. To exclude the cache manually, add bin64/.CrimsonModsCache in Settings > Paths > Ignored folders, then reload or refresh the archives. No files are deleted.",
+      "key": "Game-folder scans ignore bin64 (including BSX, CDAL, dmm, CrimsonFastLoad, and .CrimsonModsCache) as well as top-level BSX, CDAL, CrimsonFastLoad, dmm, and .CrimsonModsCache by default. Saved custom exclusion lists stay unchanged. To exclude a mod loader or dump folder manually, add bin64 or that folder in Settings > Paths > Ignored folders, then reload or refresh the archives. No files are deleted.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -88046,7 +88046,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1263,
+          "line": 1270,
           "sink": "set_part_editor_state"
         }
       ]
@@ -90976,7 +90976,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 198,
+          "line": 219,
           "sink": "ValueError"
         }
       ]
@@ -100506,7 +100506,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 81,
+          "line": 91,
           "sink": "log"
         }
       ]
@@ -100516,7 +100516,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 64,
+          "line": 74,
           "sink": "log"
         }
       ]
@@ -108191,7 +108191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1299,
+          "line": 1306,
           "sink": "set_part_editor_state"
         }
       ]
@@ -108491,12 +108491,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1287,
+          "line": 1294,
           "sink": "set_part_editor_state"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1307,
+          "line": 1314,
           "sink": "set_part_editor_state"
         }
       ]
@@ -108786,17 +108786,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1248,
+          "line": 1255,
           "sink": "set_part_editor_state"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1290,
+          "line": 1297,
           "sink": "set_part_editor_state"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1311,
+          "line": 1318,
           "sink": "set_part_editor_state"
         }
       ]
@@ -108806,7 +108806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1461,
+          "line": 1468,
           "sink": "set_part_editor_state"
         }
       ]
@@ -108876,7 +108876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1449,
+          "line": 1456,
           "sink": "set_part_editor_state"
         }
       ]
@@ -113811,7 +113811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -113821,7 +113821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 951,
+          "line": 958,
           "sink": "note"
         }
       ]
@@ -113841,7 +113841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 949,
+          "line": 956,
           "sink": "note"
         }
       ]
@@ -113851,7 +113851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 947,
+          "line": 954,
           "sink": "note"
         }
       ]
@@ -113861,7 +113861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -113871,7 +113871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -117211,7 +117211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 940,
+          "line": 947,
           "sink": "note"
         }
       ]
@@ -117221,7 +117221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -117231,7 +117231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 938,
+          "line": 945,
           "sink": "note"
         }
       ]
@@ -117241,7 +117241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 938,
+          "line": 945,
           "sink": "note"
         }
       ]
@@ -118331,7 +118331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 502,
+          "line": 509,
           "sink": "_append_log"
         }
       ]
@@ -118586,7 +118586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 338,
+          "line": 342,
           "sink": "emit"
         }
       ]
@@ -118796,12 +118796,12 @@
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 68,
+          "line": 78,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 116,
+          "line": 130,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -120511,7 +120511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 771,
+          "line": 778,
           "sink": "ValueError"
         }
       ]
@@ -121226,12 +121226,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 326,
+          "line": 330,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 268,
+          "line": 296,
           "sink": "ValueError"
         }
       ]
@@ -122376,7 +122376,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 63,
+          "line": 73,
           "sink": "ValueError"
         }
       ]
@@ -130786,12 +130786,12 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1347,
+          "line": 1354,
           "sink": "set_part_editor_state"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1351,
+          "line": 1358,
           "sink": "set_part_editor_state"
         }
       ]
@@ -131141,7 +131141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 857,
+          "line": 864,
           "sink": "_append_log"
         }
       ]
@@ -131606,7 +131606,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 119,
+          "line": 133,
           "sink": "log"
         }
       ]
@@ -131866,7 +131866,7 @@
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 619,
+          "line": 623,
           "sink": "emit"
         },
         {
@@ -133656,7 +133656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -133666,7 +133666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -138636,7 +138636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 960,
+          "line": 967,
           "sink": "note"
         }
       ]
@@ -138646,7 +138646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 960,
+          "line": 967,
           "sink": "note"
         }
       ]
@@ -140481,7 +140481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 994,
+          "line": 1001,
           "sink": "note"
         }
       ]
@@ -140491,7 +140491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 992,
+          "line": 999,
           "sink": "note"
         }
       ]
@@ -142891,7 +142891,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1304,
+          "line": 1311,
           "sink": "set_part_editor_state"
         }
       ]
@@ -143681,7 +143681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 898,
+          "line": 905,
           "sink": "pump_startup_splash"
         }
       ]
@@ -143761,7 +143761,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1374,
+          "line": 1381,
           "sink": "set_part_editor_state"
         }
       ]
@@ -143771,7 +143771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 479,
+          "line": 486,
           "sink": "_append_log"
         }
       ]
@@ -150826,22 +150826,22 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 244,
+          "line": 248,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 418,
+          "line": 422,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 446,
+          "line": 450,
           "sink": "on_error"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 489,
+          "line": 493,
           "sink": "on_error"
         },
         {
@@ -151471,7 +151471,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 70,
+          "line": 80,
           "sink": "progress"
         }
       ]
@@ -152106,7 +152106,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 223,
+          "line": 251,
           "sink": "report"
         }
       ]
@@ -156521,7 +156521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 920,
+          "line": 927,
           "sink": "pump_startup_splash"
         }
       ]
@@ -179016,7 +179016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1231,
+          "line": 1238,
           "sink": "emit"
         }
       ]
@@ -181181,7 +181181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 990,
+          "line": 997,
           "sink": "note"
         }
       ]
@@ -181191,7 +181191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 986,
+          "line": 993,
           "sink": "note"
         }
       ]
@@ -185326,7 +185326,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 122,
+          "line": 136,
           "sink": "log"
         }
       ]
@@ -188651,7 +188651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1331,
+          "line": 1338,
           "sink": "set_part_editor_state"
         }
       ]
@@ -190451,7 +190451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 867,
+          "line": 874,
           "sink": "addButton"
         }
       ]
@@ -190516,7 +190516,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 854,
+          "line": 861,
           "sink": "setText"
         }
       ]
@@ -190536,7 +190536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1079,
+          "line": 1086,
           "sink": "setAccessibleText"
         }
       ]
@@ -190651,12 +190651,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 485,
+          "line": 489,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 522,
+          "line": 526,
           "sink": "emit"
         }
       ]
@@ -194276,7 +194276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 935,
+          "line": 942,
           "sink": "note"
         }
       ]
@@ -194301,12 +194301,12 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 935,
+          "line": 942,
           "sink": "note"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]
@@ -196801,7 +196801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 864,
+          "line": 871,
           "sink": "setText"
         }
       ]
@@ -197551,7 +197551,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 132,
+          "line": 146,
           "sink": "ValueError"
         }
       ]
@@ -197561,7 +197561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 95,
+          "line": 97,
           "sink": "failed"
         }
       ]
@@ -197926,12 +197926,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 467,
+          "line": 474,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 473,
+          "line": 480,
           "sink": "setText"
         }
       ]
@@ -199956,7 +199956,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 210,
+          "line": 231,
           "sink": "report"
         }
       ]
@@ -200416,12 +200416,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 277,
+          "line": 281,
           "sink": "emit"
         },
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 255,
+          "line": 283,
           "sink": "ValueError"
         }
       ]
@@ -201181,7 +201181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 326,
+          "line": 330,
           "sink": "emit"
         }
       ]
@@ -202046,7 +202046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 316,
+          "line": 320,
           "sink": "emit"
         }
       ]
@@ -203971,7 +203971,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 136,
+          "line": 140,
           "sink": "failed"
         }
       ]
@@ -210931,7 +210931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 472,
+          "line": 479,
           "sink": "setText"
         },
         {
@@ -217871,7 +217871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1414,
+          "line": 1421,
           "sink": "set_part_editor_state"
         }
       ]
@@ -217881,7 +217881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1414,
+          "line": 1421,
           "sink": "set_part_editor_state"
         }
       ]
@@ -219736,7 +219736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 965,
+          "line": 972,
           "sink": "note"
         }
       ]
@@ -219746,7 +219746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 965,
+          "line": 972,
           "sink": "note"
         }
       ]
@@ -220186,7 +220186,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1363,
+          "line": 1370,
           "sink": "set_part_editor_state"
         },
         {
@@ -224231,7 +224231,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 565,
+          "line": 572,
           "sink": "QGroupBox"
         }
       ]
@@ -225771,7 +225771,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 285,
+          "line": 313,
           "sink": "log"
         }
       ]
@@ -226366,7 +226366,7 @@
       "origins": [
         {
           "path": "cdmw/workers/new_item_workers.py",
-          "line": 291,
+          "line": 319,
           "sink": "log"
         }
       ]
@@ -228591,7 +228591,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 571,
+          "line": 578,
           "sink": "tinted"
         }
       ]
@@ -234206,7 +234206,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1318,
+          "line": 1325,
           "sink": "open_mesh_session"
         },
         {
@@ -235131,22 +235131,22 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 351,
+          "line": 355,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 371,
+          "line": 375,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 409,
+          "line": 413,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 434,
+          "line": 438,
           "sink": "_run"
         },
         {
@@ -244256,12 +244256,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 453,
+          "line": 457,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 505,
+          "line": 509,
           "sink": "_run"
         }
       ]
@@ -244941,7 +244941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 328,
+          "line": 332,
           "sink": "_run"
         },
         {
@@ -247281,7 +247281,7 @@
         },
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1011,
+          "line": 1018,
           "sink": "_register_detachable_tool"
         }
       ]
@@ -249091,7 +249091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1018,
+          "line": 1025,
           "sink": "_register_detachable_tool"
         },
         {
@@ -249891,7 +249891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/controller_task_mixin.py",
-          "line": 140,
+          "line": 144,
           "sink": "_run"
         }
       ]
@@ -251391,7 +251391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/tool_tabs.py",
-          "line": 1006,
+          "line": 1013,
           "sink": "_register_detachable_tool"
         }
       ]
@@ -257971,12 +257971,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1152,
+          "line": 1159,
           "sink": "_append_log"
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1163,
+          "line": 1170,
           "sink": "_append_log"
         }
       ]
@@ -261056,7 +261056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 572,
+          "line": 579,
           "sink": "setToolTip"
         }
       ]
@@ -261261,7 +261261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 943,
+          "line": 950,
           "sink": "note"
         }
       ]
@@ -265256,7 +265256,7 @@
         },
         {
           "path": "cdmw/ui/new_item/tab.py",
-          "line": 1078,
+          "line": 1085,
           "sink": "setToolTip"
         }
       ]

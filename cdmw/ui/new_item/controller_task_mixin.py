@@ -82,6 +82,8 @@ class NewItemTaskControllerMixin:
         preview_render_settings: object = None,
         resident_source=None,
         preload_gate=None,
+        ignored_folders: Iterable[str] = (),
+        use_default_ignored_folders: bool = True,
     ) -> bool:
         """Read the tables from `entries`, or, with none, list the archives under
         `package_root` first (the shell's catalogue backend leaves the legacy list empty)."""
@@ -106,6 +108,8 @@ class NewItemTaskControllerMixin:
             preview_render_settings=preview_render_settings,
             resident_source=resident_source,
             preload_gate=preload_gate,
+            ignored_folders=ignored_folders,
+            use_default_ignored_folders=use_default_ignored_folders,
         )
 
         def done(result: object) -> None:

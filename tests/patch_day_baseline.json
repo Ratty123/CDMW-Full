@@ -1,32 +1,32 @@
 {
   "note": "Patch-day baseline for tools/patch_day_check.py: the build it was taken on, its metadata, inventory and table names, and every real_game failure and skip already understood, each with its entry in the local register docs/patch-regressions.md. Refresh with --write-baseline only after the register is updated.",
-  "exe": "1.0.0.3999",
-  "steam_build": "27279318",
-  "recorded": "2026-12-10",
+  "exe": "1.0.0.4014",
+  "steam_build": "27311695",
+  "recorded": "2026-12-11",
   "meta": {
     "meta/0.paver": {
       "size": 28,
-      "sha256": "05db76b782fc2dff6a5a7263ad0312b5dbf2d3f549af563afd9492fae2f9f096"
+      "sha256": "96eee98458fc6397c28b54ff74fba039975970772ba9de778ec510d0b13fb914"
     },
     "meta/0.papgt": {
       "size": 735,
-      "sha256": "186b1e85e97b189558c1eb2c00cab7ca99a3d0eb1d90638e025ceb4c91277cc7"
+      "sha256": "a6fe74bb02416a6107791ebfc67fa0d3c6aab177d9ab35ed85790409ccb84cee"
     },
     "meta/0.pathc": {
       "size": 7586565,
-      "sha256": "4aab32b568d6950a826114ede467986e1db0010d9e69e716f42402ebb5e5e76d"
+      "sha256": "75582fdcc0da1245e02e82142add674969a755550800e1828191298b277187ff"
     },
     "meta/0.papk": {
       "size": 32,
-      "sha256": "446bebf2bc313728b4a7f4c7c707fa0556e674d9f22b732bfde2691b06e1994d"
+      "sha256": "0620639ccd2364a22e198b68fb16fb315b387297dfeb4f492996ebc514e988be"
     },
     "dlc/dlc_01/meta/0.paver": {
       "size": 28,
-      "sha256": "ab097cda6cc810c43ba426809482f8595942da8f6c545a3fa5ee26642a615f05"
+      "sha256": "ff01165aba7061fe316a41123b728f0b46d03e214ce45920541e805fec0d6c72"
     },
     "dlc/dlc_01/meta/0.papgt": {
       "size": 735,
-      "sha256": "cf9f49a029cd5b5eb16b578ab5400b80827d78726cdb97598110a61222505949"
+      "sha256": "58afecefe1f3f5402e83a3a8a313f80d5684d835c15523f26c08b0643ce5ed55"
     },
     "dlc/dlc_01/meta/0.pathc": {
       "size": 1885223,
@@ -34,7 +34,7 @@
     },
     "dlc/dlc_01/meta/0.paeid": {
       "size": 75,
-      "sha256": "b06067cf787b34ae27a7d2de32793c319719a0e649d32404d8ed82f12971b16e"
+      "sha256": "8b80ca3154751d762859d236325223d241730790e2440e432831ca44f7d0a773"
     }
   },
   "static_tables": [
@@ -319,7 +319,7 @@
   "known_failures": {},
   "expected_skips": {},
   "inventory": {
-    ".wem": 488108,
+    ".wem": 488100,
     ".dds": 389944,
     ".paa": 388287,
     ".paa_metabin": 196839,
@@ -345,7 +345,7 @@
     ".pastage": 3878,
     ".paschedulepath": 3812,
     ".paseqc": 3457,
-    ".bnk": 3455,
+    ".bnk": 3450,
     ".prefabdata_xml": 2727,
     ".road": 1829,
     ".motionblending": 1706,

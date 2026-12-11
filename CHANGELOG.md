@@ -11,6 +11,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Blender Bridge (v3.1.2): browse-list multi-select and Batch Import**: Added checkboxes to rows in **Browse Archives...** and **Quick Archive Search** (alongside **Select Shown**, **Clear**, and **Batch Import (N)** / **Cancel** progress) so users can queue multiple meshes, characters, and animations across searches, categories, Favorites, and Recents and import them in sequence while preserving **Attach to Selected Rig** targets. Users with an older installed add-on should click **Install / Update Bridge** after updating CDMW.
 
+### Fixed
+
+- **Archive discovery & Create New Item: ignore `bin64`, `BSX`, `CDAL`, `CrimsonFastLoad`, and `dmm` by default**: Default archive scans and Create New Item's fallback archive listing now skip `bin64` (including `BSX`, `CDAL`, `dmm`, `CrimsonFastLoad`, `.CrimsonModsCache`, and plugin dumps such as `mount_probe_dumps`) as well as top-level `BSX`, `CDAL`, `CrimsonFastLoad`, and `dmm`, and Create New Item's fallback scan respects saved **Settings > Paths > Ignored folders**. Existing custom exclusion lists remain authoritative and can add `bin64` manually or use **Exclude folder and refresh**.
+
 ## [0.12.0-alpha.11] - 2026-12-10
 
 ### Highlights

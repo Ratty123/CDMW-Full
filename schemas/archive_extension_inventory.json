@@ -1,8 +1,8 @@
 {
   "note": "Extension counts read from the shipped Crimson Desert archives, base game and DLC. Counts only, no game content. Regenerate with tools/report_format_decode_progress.py --inventory <game root>.",
-  "entries_total": 2082185,
+  "entries_total": 2082172,
   "extensions": {
-    ".wem": 488108,
+    ".wem": 488100,
     ".dds": 389944,
     ".paa": 388287,
     ".paa_metabin": 196839,
@@ -28,7 +28,7 @@
     ".pastage": 3878,
     ".paschedulepath": 3812,
     ".paseqc": 3457,
-    ".bnk": 3455,
+    ".bnk": 3450,
     ".prefabdata_xml": 2727,
     ".road": 1829,
     ".motionblending": 1706,

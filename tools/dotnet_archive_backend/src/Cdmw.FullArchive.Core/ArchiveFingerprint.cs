@@ -173,7 +173,11 @@ public static class ArchiveFingerprint
             || relativePath.Equals("CrimsonFastLoad.backup", StringComparison.OrdinalIgnoreCase)
             || relativePath.Equals(".cdmw", StringComparison.OrdinalIgnoreCase)
             || relativePath.Equals(".CrimsonModsCache", StringComparison.OrdinalIgnoreCase)
-            || relativePath.Equals("bin64/.CrimsonModsCache", StringComparison.OrdinalIgnoreCase);
+            || relativePath.Equals("bin64", StringComparison.OrdinalIgnoreCase)
+            || relativePath.Equals("BSX", StringComparison.OrdinalIgnoreCase)
+            || relativePath.Equals("CDAL", StringComparison.OrdinalIgnoreCase)
+            || relativePath.Equals("CrimsonFastLoad", StringComparison.OrdinalIgnoreCase)
+            || relativePath.Equals("dmm", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string RelativeIdentity(string root, string file) =>

@@ -8,7 +8,7 @@ import struct
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 try:
     import lz4.block as lz4_block
@@ -56,10 +56,16 @@ def reconstruct_partial_dds(*args, **kwargs):
     return owner(*args, **kwargs)
 
 
-def discover_pamt_files(package_root: Path) -> List[Path]:
+def discover_pamt_files(
+    package_root: Path, *, ignored_folders: Iterable[str] = (), use_default_ignored_folders: bool = True,
+) -> List[Path]:
     from cdmw.core.archive_scan_cache import discover_pamt_files as owner
 
-    return owner(package_root)
+    return owner(
+        package_root,
+        ignored_folders=ignored_folders,
+        use_default_ignored_folders=use_default_ignored_folders,
+    )
 
 
 _ARCHIVE_STRUCTURED_BINARY_PREVIEW_EXTENSIONS: Tuple[str, ...] = (

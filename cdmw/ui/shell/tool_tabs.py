@@ -767,6 +767,7 @@ class ShellToolTabsMixin:
         """Capture the catalogue on the UI thread; read data on the owned worker."""
         from pathlib import Path
         from cdmw.core.archive_resident_index import ResidentArchiveSource
+        from cdmw.services.settings_service import read_ignored_archive_folders
 
         entries = tuple(self.archive.archive_entries or ())
         root_text = str(self.archive.archive_package_root_edit.text() or "").strip()
@@ -779,6 +780,11 @@ class ShellToolTabsMixin:
             # Starting now would independently parse every PAMT while Browse
             # Archives finishes loading, holding the GIL during decompression.
             return False
+        settings = getattr(self, "settings", None)
+        extra_ignored = (
+            {"ignored_folders": read_ignored_archive_folders(settings), "use_default_ignored_folders": False}
+            if settings is not None else {}
+        )
         return controller.start_snapshot(
             entries,
             package_root=package_root,
@@ -787,6 +793,7 @@ class ShellToolTabsMixin:
             entries_by_extension=self.archive.archive_entries_by_extension,
             resident_source=resident_source,
             preload_gate=self._new_item_preload_gate,
+            **extra_ignored,
         )
 
     def open_new_item_studio(

@@ -438,9 +438,15 @@ class NewItemStudioTab(QWidget):
         entries_by_basename = getattr(self._window, "archive_entries_by_basename", None)
         entries_by_extension = getattr(self._window, "archive_entries_by_extension", None)
         from cdmw.core.archive_resident_index import ResidentArchiveSource
+        from cdmw.services.settings_service import read_ignored_archive_folders
         catalogue_service = getattr(getattr(self._window, "archive", None), "archive_catalogue_service", None)
         resident_source = (ResidentArchiveSource.capture(catalogue_service, package_root)
                            if package_root is not None else None)
+        settings = getattr(getattr(self._window, "shell", None), "settings", None) or getattr(self._window, "settings", None)
+        extra_ignored = (
+            {"ignored_folders": read_ignored_archive_folders(settings), "use_default_ignored_folders": False}
+            if settings is not None else {}
+        )
         if not self.controller.start_snapshot(
             entries,
             package_root=package_root,
@@ -452,6 +458,7 @@ class NewItemStudioTab(QWidget):
             ),
             preview_render_settings=self._preview_render_settings,
             resident_source=resident_source,
+            **extra_ignored,
         ):
             if not self._panels_built:
                 self._read_button.setEnabled(True)
