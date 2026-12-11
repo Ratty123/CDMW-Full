@@ -17906,6 +17906,7 @@
     "Tick at least one change to save": "请至少勾选一项要保存的更改",
     "Tick at least one chart.": "请至少勾选一个行动图。",
     "Tick at least one part in the Scene panel to open it in Mesh Editor.": "请在场景面板中至少勾选一个部件，才能在网格编辑器中打开。",
+    "Tick checkboxes in Browse Archives... or Quick Archive Search to queue multiple assets across searches and categories, use Select Shown or Clear, and click Batch Import (or OK) to import them in sequence; Cancel stops the remaining queue.": "在浏览存档...或快速存档搜索中勾选复选框，可跨搜索和类别将多个资源加入队列，使用选择已显示项或清除，然后点击批量导入（或确定）按顺序导入；点击取消可停止剩余队列。",
     "Tick every shop that should sell the new item, then choose Add selected shops.": "勾选所有应出售新物品的商店，然后选择“添加所选商店”。",
     "Tick or name a layer to add or remove, such as Nude or Upperbody.": "勾选或输入要添加/移除的图层，如 Nude 或 Upperbody。",
     "Tick the box above to save with unresolved warnings.": "勾选上面的框以保存未解决的警告。",

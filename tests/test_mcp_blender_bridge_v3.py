@@ -76,7 +76,7 @@ def test_hub_status_and_pulled_assets_live_and_persisted_fallback(monkeypatch, t
     hub_tool = _tool("blender_bridge.hub_status")
     res = hub_tool.handler(ToolCall(hub_tool, {}, _ctx(app_folder=tmp_path), None))
     assert res["available"] is False
-    assert res["addon_version"] == "3.1.1"
+    assert res["addon_version"] == "3.1.2"
 
     bridge_dir = tmp_path / "blender_bridge"
     bridge_dir.mkdir(parents=True)

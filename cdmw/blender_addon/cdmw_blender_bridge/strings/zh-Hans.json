@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "网格编辑 / 替换",
   "Needs Quick Fix before Export": "导出前需要快速修复",
   "No LOD": "无 LOD",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "已在烘焙预览纹理上覆盖绘制 (重新导入会将分层染色着色器压平)。"
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "已在烘焙预览纹理上覆盖绘制 (重新导入会将分层染色着色器压平)。",
+  "Select Shown": "选择已显示项",
+  "Clear": "清除",
+  "Batch Import": "批量导入",
+  "Batch Import ({count})": "批量导入 ({count})",
+  "Select one or more assets first.": "请先选择一个或多个资源。",
+  "Requesting {count} assets from CDMW.": "正在向 CDMW 请求 {count} 个资源。",
+  "Importing {done}/{total}...": "正在导入 {done}/{total}...",
+  "Cancel": "取消",
+  "Cancelled {count} remaining imports.": "已取消剩余 {count} 个导入。",
+  "No queued imports left to cancel.": "没有可取消的排队导入。",
+  "CDMW Folder": "CDMW 文件夹"
 }

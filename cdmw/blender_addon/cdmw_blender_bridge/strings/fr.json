@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "Edition / Remplacement de maillage",
   "Needs Quick Fix before Export": "Correction rapide requise avant l'export",
   "No LOD": "Sans LOD",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Une texture d'apercu cuite a ete repeinte (aplatit le shader de teinture en couches si reimportee)."
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Une texture d'apercu cuite a ete repeinte (aplatit le shader de teinture en couches si reimportee).",
+  "Select Shown": "Tout sélectionner",
+  "Clear": "Effacer",
+  "Batch Import": "Importation par lot",
+  "Batch Import ({count})": "Importation par lot ({count})",
+  "Select one or more assets first.": "Sélectionnez d'abord un ou plusieurs éléments.",
+  "Requesting {count} assets from CDMW.": "Demande de {count} ressources à CDMW.",
+  "Importing {done}/{total}...": "Importation {done}/{total}...",
+  "Cancel": "Annuler",
+  "Cancelled {count} remaining imports.": "{count} importations restantes annulées.",
+  "No queued imports left to cancel.": "Aucune importation en attente à annuler.",
+  "CDMW Folder": "Dossier CDMW"
 }

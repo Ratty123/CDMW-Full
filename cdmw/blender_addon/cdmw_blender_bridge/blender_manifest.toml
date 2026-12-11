@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "cdmw_blender_bridge"
-version = "3.1.1"
+version = "3.1.2"
 name = "CDMW Bridge (Experimental)"
 tagline = "Crimson Desert Blender Studio backed by CDMW (Experimental)"
 maintainer = "Crimson Desert Mod Workbench"

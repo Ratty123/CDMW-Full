@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 import bpy
 
@@ -147,6 +147,30 @@ def unregister_search_callback(callback) -> None:
         _search_callbacks.remove(callback)
 
 
+def _find_object_by_name(name: str):
+    if not name:
+        return None
+    objs = getattr(getattr(bpy, "data", None), "objects", None)
+    if objs is None:
+        return None
+    if hasattr(objs, "get"):
+        return objs.get(name)
+    return next((obj for obj in objs if getattr(obj, "name", None) == name), None)
+
+
+def _active_armature_name() -> str:
+    vl = getattr(getattr(bpy, "context", None), "view_layer", None)
+    active = getattr(getattr(vl, "objects", None), "active", None)
+    if active is not None and getattr(active, "type", "") == "ARMATURE":
+        try:
+            if active.get("cdmw_reference"):
+                return ""
+        except Exception:  # noqa: BLE001
+            pass
+        return str(getattr(active, "name", "") or "")
+    return ""
+
+
 def _tag_redraw() -> None:
     if _shutting_down:
         return
@@ -222,6 +246,13 @@ class BridgeSession:
         self.search_pending = False
         self.search_error = ""
         self.pull_pending = False
+        self._pull_queue: list[dict[str, Any]] = []
+        self._active_pull: dict[str, Any] | None = None
+        self.batch_total: int = 0
+        self.batch_done: int = 0
+        self.batch_failed: int = 0
+        self.batch_errors: list[str] = []
+        self.batch_target_armature: str = ""
         self.pulled_assets: dict[str, dict[str, Any]] = {}
         self.active_animation: dict[str, Any] = {}
         self.game_root = ""
@@ -264,6 +295,14 @@ class BridgeSession:
                 "baseline": dict(self.baseline) if self.baseline else {},
                 "active_animation": dict(self.active_animation) if self.active_animation else {},
             })
+        self._pull_queue.clear()
+        self._active_pull = None
+        self.pull_pending = False
+        self.batch_total = 0
+        self.batch_done = 0
+        self.batch_failed = 0
+        self.batch_errors.clear()
+        self.batch_target_armature = ""
         try:
             self.mailbox.send("goodbye", {"reason": reason})
         finally:
@@ -287,6 +326,13 @@ class BridgeSession:
         self._last_dirty = None
         self.export_pending = False
         self.pull_pending = False
+        self._pull_queue.clear()
+        self._active_pull = None
+        self.batch_total = 0
+        self.batch_done = 0
+        self.batch_failed = 0
+        self.batch_errors.clear()
+        self.batch_target_armature = ""
         self._checked_dead_edit_keys.clear()
         try:
             from . import ui as _ui
@@ -545,6 +591,10 @@ class BridgeSession:
         except protocol.ProtocolError as exc:
             self.state = "faulted"
             self.last_error = f"{exc.code}: {exc}"
+            self._pull_queue.clear()
+            self._active_pull = None
+            self.pull_pending = False
+            self.batch_target_armature = ""
         self._heartbeat()
         self._report_status()
         adopted = (
@@ -561,8 +611,26 @@ class BridgeSession:
         kind = message["type"]
         body = message["body"]
         if kind == "package_ready":
-            self.pull_pending = False
-            self._load_package(body)
+            has_batch = (
+                getattr(self, "_active_pull", None) is not None
+                or bool(getattr(self, "_pull_queue", None))
+            )
+            if has_batch:
+                self.pull_pending = False
+                load_error = ""
+                try:
+                    self._load_package(body)
+                except protocol.ProtocolError:
+                    self._pull_queue.clear()
+                    self._active_pull = None
+                    self.batch_target_armature = ""
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    load_error = str(exc)
+                self._on_pull_completed(error=load_error or str(body.get("error") or ""))
+            else:
+                self.pull_pending = False
+                self._load_package(body)
         elif kind == "hub_status":
             global _daemon_starting, _pending_gui_send
             self.link_kind = "hub"
@@ -681,6 +749,25 @@ class BridgeSession:
                 generation = int(package["generation"])
                 glb_file = protocol.resolve_payload(self.root, ref)
                 if package.get("kind") == "pulled_animation":
+                    target_arm_name = str(getattr(self, "batch_target_armature", "") or "")
+                    if target_arm_name:
+                        vl = getattr(getattr(bpy, "context", None), "view_layer", None)
+                        vl_objs = getattr(vl, "objects", None)
+                        cur_active = getattr(vl_objs, "active", None)
+                        is_arm = cur_active is not None and getattr(cur_active, "type", "") == "ARMATURE"
+                        is_ref = False
+                        if is_arm:
+                            try:
+                                is_ref = bool(cur_active.get("cdmw_reference"))
+                            except Exception:  # noqa: BLE001
+                                is_ref = False
+                        if not is_arm or is_ref:
+                            arm_obj = _find_object_by_name(target_arm_name)
+                            if arm_obj is not None and getattr(arm_obj, "type", "") == "ARMATURE" and vl_objs is not None:
+                                try:
+                                    vl_objs.active = arm_obj
+                                except Exception:  # noqa: BLE001
+                                    pass
                     loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
                     self.active_animation = {
                         "asset_id": str(asset_meta["asset_id"]),
@@ -719,6 +806,12 @@ class BridgeSession:
                 and getattr(prior_active, "type", "") == "ARMATURE"
                 else None
             )
+            if attach_armature is None and package.get("attach_selected_rig"):
+                target_arm_name = str(getattr(self, "batch_target_armature", "") or "")
+                if target_arm_name:
+                    cand_arm = _find_object_by_name(target_arm_name)
+                    if cand_arm is not None and getattr(cand_arm, "type", "") == "ARMATURE":
+                        attach_armature = cand_arm
             loaded = []
             all_imported = []
             image_hashes: dict[int, str] = {}
@@ -781,6 +874,12 @@ class BridgeSession:
                     }
             if attach_armature is not None and all_imported:
                 blender_io.attach_meshes_to_armature(all_imported, attach_armature)
+                vl_objs = getattr(getattr(getattr(bpy, "context", None), "view_layer", None), "objects", None)
+                if vl_objs is not None:
+                    try:
+                        vl_objs.active = attach_armature
+                    except Exception:  # noqa: BLE001
+                        pass
             elif package.get("fuse_armature") and char_stem and all_imported:
                 blender_io.fuse_character_armatures(all_imported, char_stem, rig_display=rig_display)
             if send_opts.get("material_preview"):
@@ -1037,13 +1136,134 @@ class BridgeSession:
         self.mailbox.send("preview_request", body)
         return req_id
 
-    def pull_asset(self, kind: str, path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    def pull_asset(
+        self,
+        kind: str,
+        path: str,
+        *,
+        options: Mapping[str, Any] | None = None,
+        _from_queue: bool = False,
+    ) -> dict[str, Any]:
+        if not _from_queue and not getattr(self, "_pull_queue", None):
+            self._active_pull = None
+            self.batch_total = 0
+            self.batch_done = 0
+            self.batch_failed = 0
+            self.batch_errors = []
+            self.batch_target_armature = ""
         self.pull_pending = True
         self.last_error = ""
         body: dict[str, Any] = {"kind": str(kind), "path": str(path)}
         if options:
             body["options"] = dict(options)
         return self.mailbox.send("asset_pull_request", body)
+
+    def pull_batch(
+        self,
+        items: Iterable[Mapping[str, Any]],
+        *,
+        options: Mapping[str, Any] | None = None,
+        target_armature_name: str = "",
+    ) -> int:
+        """Queue one or more archive assets to pull serially over the Hub link."""
+
+        existing_keys: set[tuple[str, str]] = {
+            (str(entry.get("kind") or "mesh"), str(entry.get("path") or ""))
+            for entry in getattr(self, "_pull_queue", ())
+        }
+        active = getattr(self, "_active_pull", None)
+        if active is not None:
+            existing_keys.add((str(active.get("kind") or "mesh"), str(active.get("path") or "")))
+        base_opts = dict(options or {})
+        clean: list[dict[str, Any]] = []
+        for raw in items:
+            if not isinstance(raw, Mapping):
+                continue
+            path = str(raw.get("path") or "").strip()
+            if not path:
+                continue
+            kind = str(raw.get("kind") or "mesh").strip() or "mesh"
+            key = (kind, path)
+            if key in existing_keys:
+                continue
+            existing_keys.add(key)
+            item_opts = dict(raw.get("options") or base_opts)
+            label = str(raw.get("label") or raw.get("display_name") or raw.get("name") or path.rsplit("/", 1)[-1])
+            clean.append({"kind": kind, "path": path, "options": item_opts, "label": label})
+        if not clean:
+            return 0
+        if not self.pull_pending and not getattr(self, "_pull_queue", None):
+            self.batch_total = len(clean)
+            self.batch_done = 0
+            self.batch_failed = 0
+            self.batch_errors = []
+            self.last_error = ""
+            self.batch_target_armature = str(target_armature_name or _active_armature_name())
+        else:
+            if getattr(self, "batch_total", 0) == 0 and self.pull_pending:
+                self.batch_total = 1 + len(clean)
+            else:
+                self.batch_total = int(getattr(self, "batch_total", 0)) + len(clean)
+            if not getattr(self, "batch_target_armature", ""):
+                self.batch_target_armature = str(target_armature_name or _active_armature_name())
+        self._pull_queue.extend(clean)
+        if not self.pull_pending:
+            self._start_next_queued_pull()
+        return len(clean)
+
+    def _start_next_queued_pull(self) -> bool:
+        if self.closed or not getattr(self, "_pull_queue", None):
+            self._active_pull = None
+            self.batch_target_armature = ""
+            return False
+        entry = self._pull_queue.pop(0)
+        self._active_pull = entry
+        self.pull_asset(entry["kind"], entry["path"], options=entry.get("options"), _from_queue=True)
+        return True
+
+    def cancel_batch_pull(self) -> int:
+        """Drop unstarted queued pulls without disturbing any in-flight mailbox request."""
+
+        queue = getattr(self, "_pull_queue", None)
+        dropped = len(queue) if queue is not None else 0
+        if queue is not None:
+            queue.clear()
+        self.batch_total = int(getattr(self, "batch_done", 0)) + (1 if self.pull_pending else 0)
+        self.batch_target_armature = ""
+        return dropped
+
+    def batch_status(self) -> dict[str, Any]:
+        queue = getattr(self, "_pull_queue", None) or ()
+        active = getattr(self, "_active_pull", None) or {}
+        return {
+            "active": bool(self.pull_pending or queue),
+            "total": int(getattr(self, "batch_total", 0)),
+            "done": int(getattr(self, "batch_done", 0)),
+            "failed": int(getattr(self, "batch_failed", 0)),
+            "remaining": len(queue) + (1 if self.pull_pending else 0),
+            "current_label": str(active.get("label") or ""),
+            "errors": list(getattr(self, "batch_errors", ())[-5:]),
+        }
+
+    def _on_pull_completed(self, *, error: str = "") -> None:
+        active = getattr(self, "_active_pull", None)
+        if active is not None or int(getattr(self, "batch_total", 0)) > 0:
+            self.batch_done = int(getattr(self, "batch_done", 0)) + 1
+            if error:
+                self.batch_failed = int(getattr(self, "batch_failed", 0)) + 1
+                label = str((active or {}).get("label") or (active or {}).get("path") or "")
+                err_text = f"{label}: {error}" if label else str(error)
+                if not isinstance(getattr(self, "batch_errors", None), list):
+                    self.batch_errors = []
+                self.batch_errors.append(err_text)
+            self._active_pull = None
+        if getattr(self, "_pull_queue", None):
+            self._start_next_queued_pull()
+            return
+        self.pull_pending = False
+        self.batch_target_armature = ""
+        if int(getattr(self, "batch_failed", 0)) > 0 and getattr(self, "batch_errors", None):
+            self.last_error = f"{self.batch_failed}/{self.batch_total} failed: {self.batch_errors[-1]}"
 
     def request_local_import(self, file_path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
         self.pull_pending = True
@@ -1870,7 +2090,13 @@ def pump_all() -> float | None:
         try:
             if session.pump():
                 busy = True
-            if session.state == "waiting_package" or session.search_pending or session.pull_pending or session.export_pending:
+            if (
+                session.state == "waiting_package"
+                or session.search_pending
+                or session.pull_pending
+                or bool(getattr(session, "_pull_queue", None))
+                or session.export_pending
+            ):
                 busy = True
         except Exception as exc:  # noqa: BLE001 - a broken link must not kill Blender's timers
             session.state = "faulted"

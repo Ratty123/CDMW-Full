@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "메시 편집 / 교체",
   "Needs Quick Fix before Export": "내보내기 전에 빠른 수정이 필요합니다",
   "No LOD": "LOD 없음",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "베이크된 미리보기 텍스처 위에 덧칠되었습니다 (다시 가져오면 다층 염색 셰이더가 평면화됩니다)."
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "베이크된 미리보기 텍스처 위에 덧칠되었습니다 (다시 가져오면 다층 염색 셰이더가 평면화됩니다).",
+  "Select Shown": "표시 항목 선택",
+  "Clear": "지우기",
+  "Batch Import": "일괄 가져오기",
+  "Batch Import ({count})": "일괄 가져오기 ({count})",
+  "Select one or more assets first.": "먼저 하나 이상의 에셋을 선택하세요.",
+  "Requesting {count} assets from CDMW.": "CDMW에 에셋 {count}개를 요청하는 중입니다.",
+  "Importing {done}/{total}...": "{done}/{total} 가져오는 중...",
+  "Cancel": "취소",
+  "Cancelled {count} remaining imports.": "남은 가져오기 {count}개를 취소했습니다.",
+  "No queued imports left to cancel.": "취소할 대기 중인 가져오기가 없습니다.",
+  "CDMW Folder": "CDMW 폴더"
 }

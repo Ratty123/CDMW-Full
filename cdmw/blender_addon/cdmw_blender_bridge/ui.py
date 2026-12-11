@@ -25,6 +25,7 @@ _workspace: Path | None = None
 _last_checks: dict[str, dict] = {}
 _import_popup_width: int = 0
 _suppress_search_updates: bool = False
+_suppress_selection_updates: bool = False
 _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
 _SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str]] = [
@@ -73,14 +74,63 @@ def _home_payload() -> dict:
         return {}
 
 
+def _abspath(raw: object) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    bp = getattr(bpy, "path", None)
+    if bp is not None and hasattr(bp, "abspath"):
+        return str(bp.abspath(text))
+    return text
+
+
+def _resolve_cdmw_folder_bridge_root(raw: object) -> Path | None:
+    text = _abspath(raw)
+    if not text:
+        return None
+    base = Path(text)
+    if base.is_file():
+        base = base.parent
+    if (base / "links.json").is_file() or base.name.lower() == "blender_bridge":
+        return base if base.is_dir() else None
+    if (base / "blender_bridge").is_dir():
+        return base / "blender_bridge"
+    if (base / "workspace" / "blender_bridge").is_dir():
+        return base / "workspace" / "blender_bridge"
+    return None
+
+
+def _resolve_cdmw_folder_exe(raw: object) -> tuple[list[str], str] | None:
+    text = _abspath(raw)
+    if not text:
+        return None
+    base = Path(text)
+    if base.is_file() and base.suffix.lower() == ".exe":
+        return ([str(base)], str(base.parent))
+    candidates: list[Path] = []
+    for parent in (base, base.parent, base.parent.parent):
+        if parent not in candidates:
+            candidates.append(parent)
+    for folder in candidates:
+        for exe_name in ("CDMW.exe", "CrimsonDesertModWorkbench.exe"):
+            exe = folder / exe_name
+            if exe.is_file():
+                return ([str(exe)], str(exe.parent))
+    return None
+
+
 def bridge_root() -> Path | None:
     if _workspace is not None:
         return _workspace
     raw = _home_payload().get("bridge_root")
-    if not raw:
-        return None
-    root = Path(raw)
-    return root if root.is_dir() else None
+    if raw:
+        root = Path(raw)
+        if root.is_dir():
+            return root
+    prefs = addon_preferences()
+    if prefs is not None:
+        return _resolve_cdmw_folder_bridge_root(getattr(prefs, "cdmw_folder", ""))
+    return None
 
 
 def _launch_pair(cmd_key: str, cwd_key: str) -> tuple[list[str], str] | None:
@@ -93,11 +143,25 @@ def _launch_pair(cmd_key: str, cwd_key: str) -> tuple[list[str], str] | None:
 
 
 def cdmw_launch_config() -> tuple[list[str], str] | None:
-    return _launch_pair("cdmw_command", "cdmw_cwd")
+    pair = _launch_pair("cdmw_command", "cdmw_cwd")
+    if pair is not None:
+        return pair
+    prefs = addon_preferences()
+    if prefs is not None:
+        return _resolve_cdmw_folder_exe(getattr(prefs, "cdmw_folder", ""))
+    return None
 
 
 def daemon_launch_config() -> tuple[list[str], str] | None:
-    return _launch_pair("daemon_command", "daemon_cwd")
+    pair = _launch_pair("daemon_command", "daemon_cwd")
+    if pair is not None:
+        return pair
+    prefs = addon_preferences()
+    if prefs is not None:
+        exe_pair = _resolve_cdmw_folder_exe(getattr(prefs, "cdmw_folder", ""))
+        if exe_pair is not None:
+            return ([*exe_pair[0], "--bridge-daemon"], exe_pair[1])
+    return None
 
 
 def addon_preferences():
@@ -260,38 +324,184 @@ def _request_selected_preview(state, *, force: bool = False) -> None:
         )
 
 
+def _batch_paths(state) -> set[str]:
+    if state is None:
+        return set()
+    return {
+        str(getattr(entry, "path", "") or "")
+        for entry in getattr(state, "batch_queue", ())
+        if str(getattr(entry, "path", "") or "").strip()
+    }
+
+
+def _add_to_batch_queue(state, *, path: str, name: str, display_name: str, kind: str) -> bool:
+    clean_path = str(path or "").strip()
+    if state is None or not clean_path:
+        return False
+    if clean_path in _batch_paths(state):
+        return False
+    entry = state.batch_queue.add()
+    entry.path = clean_path
+    entry.name = str(name or clean_path.rsplit("/", 1)[-1])
+    entry.display_name = str(display_name or entry.name)
+    entry.kind = str(kind or "mesh")
+    return True
+
+
+def _remove_from_batch_queue(state, path: str) -> bool:
+    clean_path = str(path or "").strip()
+    if state is None or not clean_path:
+        return False
+    queue = state.batch_queue
+    removed = False
+    for idx in range(len(queue) - 1, -1, -1):
+        if str(getattr(queue[idx], "path", "") or "") == clean_path:
+            queue.remove(idx)
+            removed = True
+    return removed
+
+
+def _clear_batch_queue(state) -> None:
+    global _suppress_selection_updates
+    if state is None:
+        return
+    state.batch_queue.clear()
+    _suppress_selection_updates = True
+    try:
+        for item in getattr(state, "search_results", ()):
+            if getattr(item, "selected", False):
+                item.selected = False
+    finally:
+        _suppress_selection_updates = False
+
+
+def _sync_search_selection_flags(state) -> None:
+    global _suppress_selection_updates
+    if state is None:
+        return
+    queued = _batch_paths(state)
+    _suppress_selection_updates = True
+    try:
+        for item in getattr(state, "search_results", ()):
+            want = str(getattr(item, "path", "") or "") in queued
+            if bool(getattr(item, "selected", False)) != want:
+                item.selected = want
+    finally:
+        _suppress_selection_updates = False
+
+
+def _on_search_item_selected_changed(self, context) -> None:
+    if _suppress_selection_updates:
+        return
+    ctx = context if context is not None else getattr(bpy, "context", None)
+    scene = getattr(ctx, "scene", None) if ctx is not None else None
+    state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
+    if state is None:
+        return
+    path = str(getattr(self, "path", "") or "").strip()
+    if not path:
+        return
+    if getattr(self, "selected", False):
+        _add_to_batch_queue(
+            state,
+            path=path,
+            name=str(getattr(self, "name", "") or ""),
+            display_name=str(getattr(self, "display_name", "") or ""),
+            kind=_row_to_kind(self),
+        )
+    else:
+        _remove_from_batch_queue(state, path)
+
+
+def _start_batch_import(operator, hub, state) -> bool:
+    if hub is None:
+        operator.report({"ERROR"}, tr("Connect to CDMW first."))
+        return False
+    if state is None or len(state.batch_queue) == 0:
+        operator.report({"WARNING"}, tr("Select one or more assets first."))
+        return False
+    items = [
+        {
+            "kind": str(getattr(item, "kind", "mesh") or "mesh"),
+            "path": str(getattr(item, "path", "") or ""),
+            "label": str(getattr(item, "display_name", "") or getattr(item, "name", "") or getattr(item, "path", "")),
+        }
+        for item in state.batch_queue
+        if str(getattr(item, "path", "") or "").strip()
+    ]
+    if not items:
+        operator.report({"WARNING"}, tr("Select one or more assets first."))
+        return False
+    queued = hub.pull_batch(items, options=_pull_options(state))
+    _clear_batch_queue(state)
+    if queued == 1:
+        operator.report({"INFO"}, tr("Requesting asset from CDMW."))
+    elif queued > 1:
+        operator.report({"INFO"}, tr("Requesting {count} assets from CDMW.", count=queued))
+    return queued > 0
+
+
+def _draw_batch_progress(layout, hub) -> None:
+    if hub is None or not hasattr(hub, "batch_status"):
+        return
+    bstat = hub.batch_status()
+    if not (bstat.get("active") and int(bstat.get("total", 0)) > 1):
+        return
+    row = layout.row(align=True)
+    total = int(bstat["total"])
+    done = min(int(bstat.get("done", 0)) + 1, total)
+    row.label(text=tr("Importing {done}/{total}...", done=done, total=total), icon="TIME")
+    if int(bstat.get("remaining", 0)) > 1:
+        row.operator("cdmw.bridge_cancel_batch", text=tr("Cancel"), icon="CANCEL")
+
+
 def _populate_list_from_bookmarks(state, source: str) -> None:
+    global _suppress_selection_updates
     bookmarks = session.load_bookmarks(bridge_root())
     rows = bookmarks.get("favorites" if source == "FAVORITES" else "recents", ())
-    state.search_results.clear()
-    for row in rows:
-        item = state.search_results.add()
-        path = str(row.get("path", "") or "")
-        kind = str(row.get("kind", "mesh") or "mesh")
-        item.path = path
-        item.name = str(row.get("name", "") or path.rsplit("/", 1)[-1])
-        item.display_name = item.name
-        item.ext = ".app_xml" if kind == "character" else (".paa" if kind == "animation" else Path(path).suffix.lower())
-        item.category = kind.title()
+    queued_paths = _batch_paths(state)
+    _suppress_selection_updates = True
+    try:
+        state.search_results.clear()
+        for row in rows:
+            item = state.search_results.add()
+            path = str(row.get("path", "") or "")
+            kind = str(row.get("kind", "mesh") or "mesh")
+            item.path = path
+            item.name = str(row.get("name", "") or path.rsplit("/", 1)[-1])
+            item.display_name = item.name
+            item.ext = ".app_xml" if kind == "character" else (".paa" if kind == "animation" else Path(path).suffix.lower())
+            item.category = kind.title()
+            item.selected = path in queued_paths
+    finally:
+        _suppress_selection_updates = False
     state.search_index = 0
     _request_selected_preview(state)
 
 
 def _sync_search_results(current: session.BridgeSession) -> None:
+    global _suppress_selection_updates
     if current.link_kind != "hub" and _hub() is not None:
         return
     scene = getattr(bpy.context, "scene", None)
     state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
     if state is None or state.browse_source != "ARCHIVE":
         return
-    state.search_results.clear()
-    for row in current.search_results:
-        item = state.search_results.add()
-        item.path = str(row.get("path", "") or "")
-        item.name = str(row.get("name", "") or "")
-        item.display_name = str(row.get("display_name", "") or "")
-        item.ext = str(row.get("ext", "") or "")
-        item.category = str(row.get("category", "") or "")
+    queued_paths = _batch_paths(state)
+    _suppress_selection_updates = True
+    try:
+        state.search_results.clear()
+        for row in current.search_results:
+            item = state.search_results.add()
+            path = str(row.get("path", "") or "")
+            item.path = path
+            item.name = str(row.get("name", "") or "")
+            item.display_name = str(row.get("display_name", "") or "")
+            item.ext = str(row.get("ext", "") or "")
+            item.category = str(row.get("category", "") or "")
+            item.selected = path in queued_paths
+    finally:
+        _suppress_selection_updates = False
     if state.search_index >= len(state.search_results):
         state.search_index = max(0, len(state.search_results) - 1)
     _request_selected_preview(state)
@@ -354,6 +564,12 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
         description="Start CDMW silently in the background when CDMW GUI is closed",
         default=True,
     )
+    cdmw_folder: StringProperty(
+        name="CDMW Folder",
+        description="Folder containing CDMW.exe or workspace/blender_bridge (for manual .zip installs)",
+        subtype="DIR_PATH",
+        default="",
+    )
     game_folder: StringProperty(
         name="Game / Package Folder",
         description="Crimson Desert installation or package root containing archives",
@@ -378,6 +594,7 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
     def draw(self, context):
         layout = self.layout
         layout.prop(self, "auto_start_engine")
+        layout.prop(self, "cdmw_folder")
         layout.prop(self, "game_folder")
         layout.prop(self, "dmm_mods_folder")
         row = layout.row(align=True)
@@ -386,12 +603,25 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
         layout.operator("cdmw.bridge_apply_preferences", text=tr("Apply Engine Settings"), icon="FILE_REFRESH")
 
 
+class CDMWBridgeBatchItem(bpy.types.PropertyGroup):
+    path: StringProperty()
+    name: StringProperty()
+    display_name: StringProperty()
+    kind: StringProperty(default="mesh")
+
+
 class CDMWBridgeSearchItem(bpy.types.PropertyGroup):
     path: StringProperty()
     name: StringProperty()
     display_name: StringProperty()
     ext: StringProperty()
     category: StringProperty()
+    selected: BoolProperty(
+        name="Select",
+        description="Include this asset in the batch import selection",
+        default=False,
+        update=_on_search_item_selected_changed,
+    )
 
 
 def _result_icon(item) -> str:
@@ -478,6 +708,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     show_quick_search: BoolProperty(name="Quick Archive Search", default=False)
     search_results: CollectionProperty(type=CDMWBridgeSearchItem)
     search_index: IntProperty(default=0, update=_on_search_index_changed)
+    batch_queue: CollectionProperty(type=CDMWBridgeBatchItem)
     send_target: EnumProperty(
         name="Send Target",
         description="Which pulled scene asset to inspect or export",
@@ -496,6 +727,7 @@ class CDMW_UL_search_results(bpy.types.UIList):
         item_icon = _result_icon(item)
         if self.layout_type in {"DEFAULT", "COMPACT"}:
             row = layout.row(align=True)
+            row.prop(item, "selected", text="")
             label = item.display_name or item.name or item.path
             row.label(text=label, icon=item_icon)
             sub = row.row(align=True)
@@ -504,6 +736,7 @@ class CDMW_UL_search_results(bpy.types.UIList):
             sub.label(text=badge)
         elif self.layout_type == "GRID":
             layout.alignment = "CENTER"
+            layout.prop(item, "selected", text="")
             layout.label(text=item.name, icon=item_icon)
 
 
@@ -548,19 +781,11 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
             self.report({"ERROR"}, err)
             return {"CANCELLED"}
         session.set_user_disconnected(False)
+        session._last_auto_connect = 0.0
+        session._auto_connect_hub()
         ensure_timer()
         self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
         return {"FINISHED"}
-
-
-def _abspath(raw: object) -> str:
-    text = str(raw or "").strip()
-    if not text:
-        return ""
-    bp = getattr(bpy, "path", None)
-    if bp is not None and hasattr(bp, "abspath"):
-        return str(bp.abspath(text))
-    return text
 
 
 class CDMW_OT_apply_preferences(bpy.types.Operator):
@@ -585,6 +810,8 @@ class CDMW_OT_apply_preferences(bpy.types.Operator):
             self.report({"INFO"}, tr("Updated CDMW engine settings."))
             return {"FINISHED"}
         session.set_user_disconnected(False)
+        session._last_auto_connect = 0.0
+        session._auto_connect_hub()
         ensure_timer()
         self.report({"INFO"}, tr("Saved settings. Starting CDMW engine..."))
         return {"FINISHED"}
@@ -708,6 +935,80 @@ class CDMW_OT_import_asset(bpy.types.Operator):
             return {"CANCELLED"}
         hub.pull_asset(kind or "mesh", target_path, options=_pull_options(state))
         self.report({"INFO"}, tr("Requesting asset from CDMW."))
+        return {"FINISHED"}
+
+
+class CDMW_OT_batch_select(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_batch_select"
+    bl_label = "Batch Selection"
+    bl_description = "Select shown items or clear the batch import queue"
+    action: EnumProperty(
+        items=[
+            ("ALL", "Select Shown", "Select all currently listed items"),
+            ("NONE", "Unselect Shown", "Unselect all currently listed items"),
+            ("CLEAR", "Clear Selection", "Clear all selected items"),
+        ],
+        default="CLEAR",
+    )
+
+    def execute(self, context):
+        global _suppress_selection_updates
+        state = getattr(context.scene, "cdmw_bridge", None)
+        if state is None:
+            return {"CANCELLED"}
+        if self.action == "CLEAR":
+            _clear_batch_queue(state)
+            return {"FINISHED"}
+        _suppress_selection_updates = True
+        try:
+            for item in state.search_results:
+                path = str(getattr(item, "path", "") or "").strip()
+                if not path:
+                    continue
+                if self.action == "ALL":
+                    _add_to_batch_queue(
+                        state,
+                        path=path,
+                        name=str(getattr(item, "name", "") or ""),
+                        display_name=str(getattr(item, "display_name", "") or ""),
+                        kind=_row_to_kind(item),
+                    )
+                    item.selected = True
+                elif self.action == "NONE":
+                    _remove_from_batch_queue(state, path)
+                    item.selected = False
+        finally:
+            _suppress_selection_updates = False
+        return {"FINISHED"}
+
+
+class CDMW_OT_import_batch(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_import_batch"
+    bl_label = "Batch Import"
+    bl_description = "Import all checked assets from the browse list in sequence"
+
+    def execute(self, context):
+        hub = _hub()
+        state = getattr(context.scene, "cdmw_bridge", None)
+        if not _start_batch_import(self, hub, state):
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class CDMW_OT_cancel_batch(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_cancel_batch"
+    bl_label = "Cancel Batch"
+    bl_description = "Cancel remaining queued imports (lets the current item finish)"
+
+    def execute(self, context):
+        hub = _hub()
+        if hub is None or not hasattr(hub, "cancel_batch_pull"):
+            return {"CANCELLED"}
+        dropped = int(hub.cancel_batch_pull() or 0)
+        if dropped > 0:
+            self.report({"INFO"}, tr("Cancelled {count} remaining imports.", count=dropped))
+        else:
+            self.report({"INFO"}, tr("No queued imports left to cancel."))
         return {"FINISHED"}
 
 
@@ -911,6 +1212,22 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             info_row.label(text=item.path, icon="FILE")
             info_row.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
 
+        batch_count = len(state.batch_queue)
+        batch_row = layout.row(align=True)
+        sel_sub = batch_row.row(align=True)
+        sel_sub.enabled = len(state.search_results) > 0
+        sel_op = sel_sub.operator("cdmw.bridge_batch_select", text=tr("Select Shown"), icon="CHECKBOX_HLT")
+        sel_op.action = "ALL"
+        clr_sub = batch_row.row(align=True)
+        clr_sub.enabled = batch_count > 0
+        clr_op = clr_sub.operator("cdmw.bridge_batch_select", text=tr("Clear"), icon="X")
+        clr_op.action = "CLEAR"
+        imp_sub = batch_row.row(align=True)
+        imp_sub.enabled = batch_count > 0
+        imp_label = tr("Batch Import ({count})", count=batch_count) if batch_count > 0 else tr("Batch Import")
+        imp_sub.operator("cdmw.bridge_import_batch", text=imp_label, icon="IMPORT")
+        _draw_batch_progress(layout, hub)
+
         opts_box = layout.box()
         opts = opts_box.row(align=True)
         opts.prop(state, "load_textures")
@@ -933,6 +1250,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is None or state is None:
             return {"CANCELLED"}
+        if len(state.batch_queue) > 0:
+            return {"FINISHED"} if _start_batch_import(self, hub, state) else {"CANCELLED"}
         if 0 <= state.search_index < len(state.search_results):
             item = state.search_results[state.search_index]
             if item.path:
@@ -1457,6 +1776,7 @@ class CDMW_PT_settings_popover(bpy.types.Panel):
         current = _current()
         if prefs is not None:
             layout.label(text=tr("Folders"))
+            layout.prop(prefs, "cdmw_folder", text=tr("CDMW Folder"))
             layout.prop(prefs, "game_folder", text=tr("Game"))
             layout.prop(prefs, "dmm_mods_folder", text=tr("DMM Mods"))
             layout.prop(prefs, "auto_start_engine")
@@ -1538,6 +1858,7 @@ class CDMW_PT_import(bpy.types.Panel):
         top.scale_y = 1.2
         top.operator("cdmw.bridge_import_popup", text=tr("Browse Archives..."), icon="VIEWZOOM")
         top.operator("cdmw.bridge_import_local", text=tr("Local File..."), icon="FILE_FOLDER")
+        _draw_batch_progress(layout, hub)
 
         if hub is not None:
             targets = [t for t in _link_targets(hub.link_id) if t != "open_asset"]
@@ -1568,9 +1889,26 @@ class CDMW_PT_import(bpy.types.Panel):
                 qrow.prop(state, "search_query", text="", icon="VIEWZOOM")
                 qrow.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
             layout.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=5)
+            batch_count = len(state.batch_queue)
+            if len(state.search_results) > 0 or batch_count > 0:
+                brow = layout.row(align=True)
+                sel_col = brow.row(align=True)
+                sel_col.enabled = len(state.search_results) > 0
+                sel_col.operator("cdmw.bridge_batch_select", text=tr("Select Shown"), icon="CHECKBOX_HLT").action = "ALL"
+                clr_col = brow.row(align=True)
+                clr_col.enabled = batch_count > 0
+                clr_col.operator("cdmw.bridge_batch_select", text=tr("Clear"), icon="X").action = "CLEAR"
             arow = layout.row(align=True)
-            arow.enabled = not hub.pull_pending and len(state.search_results) > 0
-            arow.operator("cdmw.bridge_import_asset", text=tr("Import Selected"), icon="IMPORT")
+            if batch_count > 0:
+                arow.operator(
+                    "cdmw.bridge_import_batch",
+                    text=tr("Batch Import ({count})", count=batch_count),
+                    icon="IMPORT",
+                )
+            else:
+                imp_col = arow.row(align=True)
+                imp_col.enabled = not hub.pull_pending and len(state.search_results) > 0
+                imp_col.operator("cdmw.bridge_import_asset", text=tr("Import Selected"), icon="IMPORT")
             arow.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
             arow.prop(state, "show_preview", text="", icon="SHADING_RENDERED", toggle=True)
             if getattr(state, "show_preview", True):
@@ -1760,6 +2098,7 @@ def _menu_func_export(self, context):
 
 CLASSES = (
     CDMWBridgePreferences,
+    CDMWBridgeBatchItem,
     CDMWBridgeSearchItem,
     CDMWBridgeSceneState,
     CDMW_UL_search_results,
@@ -1771,6 +2110,9 @@ CLASSES = (
     CDMW_OT_set_category,
     CDMW_OT_toggle_favorite,
     CDMW_OT_import_asset,
+    CDMW_OT_batch_select,
+    CDMW_OT_import_batch,
+    CDMW_OT_cancel_batch,
     CDMW_OT_import_local,
     CDMW_OT_import_popup,
     CDMW_OT_refresh_preview,

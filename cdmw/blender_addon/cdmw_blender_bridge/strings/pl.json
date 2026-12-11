@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "Edycja / Zastapienie siatki",
   "Needs Quick Fix before Export": "Wymagana szybka poprawka przed eksportem",
   "No LOD": "Bez LOD",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Zamalowano wypaloną teksturę podglądu (spłaszcza warstwowy shader barwienia po ponownym imporcie)."
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Zamalowano wypaloną teksturę podglądu (spłaszcza warstwowy shader barwienia po ponownym imporcie).",
+  "Select Shown": "Zaznacz widoczne",
+  "Clear": "Wyczyść",
+  "Batch Import": "Import zbiorczy",
+  "Batch Import ({count})": "Import zbiorczy ({count})",
+  "Select one or more assets first.": "Najpierw wybierz co najmniej jeden zasób.",
+  "Requesting {count} assets from CDMW.": "Wysyłanie żądania {count} zasobów do CDMW.",
+  "Importing {done}/{total}...": "Importowanie {done}/{total}...",
+  "Cancel": "Anuluj",
+  "Cancelled {count} remaining imports.": "Anulowano {count} pozostałych importów.",
+  "No queued imports left to cancel.": "Brak oczekujących importów do anulowania.",
+  "CDMW Folder": "Folder CDMW"
 }

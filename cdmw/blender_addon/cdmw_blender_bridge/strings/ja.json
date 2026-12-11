@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "メッシュ編集 / 置換",
   "Needs Quick Fix before Export": "エクスポート前にクイック修正が必要です",
   "No LOD": "LODなし",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "ベイク済みプレビューテクスチャが上書きペイントされました (再インポートすると多層染色シェーダーが平坦化されます)。"
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "ベイク済みプレビューテクスチャが上書きペイントされました (再インポートすると多層染色シェーダーが平坦化されます)。",
+  "Select Shown": "表示中を選択",
+  "Clear": "クリア",
+  "Batch Import": "一括インポート",
+  "Batch Import ({count})": "一括インポート ({count})",
+  "Select one or more assets first.": "先に1つ以上のアセットを選択してください。",
+  "Requesting {count} assets from CDMW.": "CDMW に {count} 件のアセットを要求しています。",
+  "Importing {done}/{total}...": "{done}/{total} をインポート中...",
+  "Cancel": "キャンセル",
+  "Cancelled {count} remaining imports.": "残りのインポート {count} 件をキャンセルしました。",
+  "No queued imports left to cancel.": "キャンセルできる待機中のインポートはありません。",
+  "CDMW Folder": "CDMW フォルダー"
 }

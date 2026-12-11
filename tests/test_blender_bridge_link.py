@@ -757,7 +757,7 @@ def test_headless_bridge_daemon_and_version_tracking(tmp_path):
     from tests.test_blender_bridge_bodies import _archive, _body_pac
     from types import SimpleNamespace
 
-    assert launcher.addon_version() == "3.1.1"
+    assert launcher.addon_version() == "3.1.2"
     assert "--bridge-daemon" in launcher.daemon_launch_info()["command"]
 
     work_dir = tmp_path / "install"

@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "Ag Duzenleme / Degistirme",
   "Needs Quick Fix before Export": "Disa aktarmadan once hizli duzeltme gerekli",
   "No LOD": "LOD Yok",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Pisirilmis onizleme dokusunun uzerine boyandi (yeniden ice aktarilirsa katmanli boya golgelendiricisini duzlestirir)."
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Pisirilmis onizleme dokusunun uzerine boyandi (yeniden ice aktarilirsa katmanli boya golgelendiricisini duzlestirir).",
+  "Select Shown": "Görünenleri seç",
+  "Clear": "Temizle",
+  "Batch Import": "Toplu içe aktar",
+  "Batch Import ({count})": "Toplu içe aktar ({count})",
+  "Select one or more assets first.": "Önce bir veya daha fazla varlık seçin.",
+  "Requesting {count} assets from CDMW.": "CDMW üzerinden {count} varlık isteniyor.",
+  "Importing {done}/{total}...": "{done}/{total} içe aktarılıyor...",
+  "Cancel": "İptal",
+  "Cancelled {count} remaining imports.": "Kalan {count} içe aktarma iptal edildi.",
+  "No queued imports left to cancel.": "İptal edilecek bekleyen içe aktarma yok.",
+  "CDMW Folder": "CDMW Klasörü"
 }

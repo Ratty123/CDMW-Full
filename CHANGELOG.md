@@ -5,6 +5,12 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Added
+
+- **Blender Bridge (v3.1.2): browse-list multi-select and Batch Import**: Added checkboxes to rows in **Browse Archives...** and **Quick Archive Search** (alongside **Select Shown**, **Clear**, and **Batch Import (N)** / **Cancel** progress) so users can queue multiple meshes, characters, and animations across searches, categories, Favorites, and Recents and import them in sequence while preserving **Attach to Selected Rig** targets. Users with an older installed add-on should click **Install / Update Bridge** after updating CDMW.
+
 ## [0.12.0-alpha.11] - 2026-12-10
 
 ### Highlights

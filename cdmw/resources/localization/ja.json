@@ -17906,6 +17906,7 @@
     "Tick at least one change to save": "保存する変更を1つ以上チェックしてください",
     "Tick at least one chart.": "チャートを 1 つ以上チェックしてください。",
     "Tick at least one part in the Scene panel to open it in Mesh Editor.": "メッシュ エディタで開くには、シーン パネルでパーツを 1 つ以上チェックしてください。",
+    "Tick checkboxes in Browse Archives... or Quick Archive Search to queue multiple assets across searches and categories, use Select Shown or Clear, and click Batch Import (or OK) to import them in sequence; Cancel stops the remaining queue.": "アーカイブを参照... またはクイックアーカイブ検索でチェックボックスをオンにして検索やカテゴリをまたいで複数のアセットをキューに追加し、表示中を選択 や クリア を使って 一括インポート（または OK）をクリックすると順番にインポートされます。キャンセル で残りのキューを停止します。",
     "Tick every shop that should sell the new item, then choose Add selected shops.": "新しいアイテムを販売するすべてのショップにチェックを入れ、「選択したショップを追加」を選択してください。",
     "Tick or name a layer to add or remove, such as Nude or Upperbody.": "Nude や Upperbody などのレイヤー名を選択または入力してください。",
     "Tick the box above to save with unresolved warnings.": "未解決の警告とともに保存するには、上のボックスにチェックを入れます。",

@@ -438,7 +438,7 @@ def test_version_warning_and_item_set_replacement_flow(tmp_path):
     from cdmw.services.blender_bridge.link import CdmwLink
     from tests.blender_bridge_helpers import FakeBlender
 
-    assert ADDON_VERSION == "3.1.1"
+    assert ADDON_VERSION == "3.1.2"
     ws = tmp_path / "ws"
     ctrl = BlenderBridgeController(ws)
     link = CdmwLink(ws, "a", alive=lambda _pid: True)

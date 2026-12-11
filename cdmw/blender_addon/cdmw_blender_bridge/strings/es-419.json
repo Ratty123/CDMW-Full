@@ -132,5 +132,16 @@
   "Mesh Edit / Replacement": "Edicion / Reemplazo de malla",
   "Needs Quick Fix before Export": "Requiere correccion rapida antes de exportar",
   "No LOD": "Sin LOD",
-  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Se pinto sobre una textura de vista previa horneada (aplana el shader de tinte por capas al reimportar)."
+  "Painted over a baked preview texture (flattens layered dye shader if re-imported).": "Se pinto sobre una textura de vista previa horneada (aplana el shader de tinte por capas al reimportar).",
+  "Select Shown": "Seleccionar visibles",
+  "Clear": "Borrar",
+  "Batch Import": "Importación por lotes",
+  "Batch Import ({count})": "Importación por lotes ({count})",
+  "Select one or more assets first.": "Selecciona uno o más recursos primero.",
+  "Requesting {count} assets from CDMW.": "Solicitando {count} recursos a CDMW.",
+  "Importing {done}/{total}...": "Importando {done}/{total}...",
+  "Cancel": "Cancelar",
+  "Cancelled {count} remaining imports.": "Se cancelaron {count} importaciones pendientes.",
+  "No queued imports left to cancel.": "No quedan importaciones en cola para cancelar.",
+  "CDMW Folder": "Carpeta de CDMW"
 }
