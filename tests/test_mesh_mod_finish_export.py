@@ -268,6 +268,7 @@ def test_failed_or_cancelled_zip_never_publishes_partial_output_or_opens_folder(
 ):
     import cdmw.core.mod_export_history as history
     import cdmw.core.mod_package as package
+    from cdmw.core.filesystem import logical_path
 
     tab, _service, _session, entry, _source = accepted_cloth_edit
     root = tmp_path / "exports" / "Cloak v1.2-dmm"
@@ -299,14 +300,14 @@ def test_failed_or_cancelled_zip_never_publishes_partial_output_or_opens_folder(
         return result
 
     def interrupted_publish(staged, target):
-        if Path(target) == zip_path and failure == "publish":
+        if logical_path(target) == zip_path and failure == "publish":
             reached.append(failure)
             raise OSError("ZIP publication failed")
-        if Path(target) == zip_path and failure == "raced_zip":
+        if logical_path(target) == zip_path and failure == "raced_zip":
             reached.append(failure)
             zip_path.write_bytes(b"another export")
         result = rename(staged, target)
-        if Path(target) == root and failure == "claimed_zip":
+        if logical_path(target) == root and failure == "claimed_zip":
             reached.append(failure)
             zip_path.write_bytes(b"another export")
         return result

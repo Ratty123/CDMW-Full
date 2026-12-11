@@ -16392,6 +16392,16 @@
       ]
     },
     {
+      "key": "Apply shape edits to all LODs (experimental)",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/mod_export_dialog.py",
+          "line": 190,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Apply stack cap:",
       "origins": [
         {
@@ -86892,6 +86902,16 @@
       ]
     },
     {
+      "key": "If a PAC reshape disappears as the camera moves away, tick Apply shape edits to all LODs (experimental) in Build Mod or choose the all-LODs file type in Export PAC As. This option keeps the reduced meshes and their bindings. It requires the original edit with unchanged topology. Check seams and shading in game.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
       "key": "If a model's referenced textures are unavailable, Preview shows its geometry with a Textures unavailable warning. Texture defaults from another material are not reused.",
       "origins": [
         {
@@ -97053,6 +97073,16 @@
           "path": "cdmw/ui/new_item/panels_model.py",
           "line": 909,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Keep the edited shape as the camera moves away. CDMW moves vertices on the original reduced meshes and keeps their skin weights and physics. Check seams and shading in game.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/mod_export_dialog.py",
+          "line": 192,
+          "sink": "tr"
         }
       ]
     },
@@ -134562,22 +134592,12 @@
       ]
     },
     {
-      "key": "PAC files",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/tab_reports.py",
-          "line": 313,
-          "sink": "getSaveFileName:filter-label"
-        }
-      ]
-    },
-    {
       "key": "PAC files (*.pac)",
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_reports.py",
-          "line": 313,
-          "sink": "getSaveFileName"
+          "line": 317,
+          "sink": "tr"
         }
       ]
     },
@@ -134598,6 +134618,26 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
           "line": 7654,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "PAC shape transfer needs a mesh in Build Mod.",
+      "origins": [
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 519,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "PAC with shape edits at all LODs - experimental (*.pac)",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/tab_reports.py",
+          "line": 316,
+          "sink": "tr"
         }
       ]
     },
@@ -180738,6 +180778,21 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs",
           "line": 1623,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Shape transfer requires a validated multi-LOD PAC with unchanged topology.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_lod_output.py",
+          "line": 42,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 574,
+          "sink": "ValueError"
         }
       ]
     },

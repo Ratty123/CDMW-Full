@@ -26,7 +26,7 @@ see the smaller, read-only [CDMW Lite](https://github.com/Ratty123/CDMW-Lite).
 - **[Icon Creator](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-item-icons)** — Prepare item icons and build compatible replacement packages.
 
 **Authoring**
-- **[Mesh Editor](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mesh-editor)** — Edit meshes, materials, textures, UVs, cloth/physics, hair, and body refits (`OBJ`/`FBX`/`GLB` export; `OBJ`/`FBX`/`DAE`/`glTF`/`GLB` import).
+- **[Mesh Editor](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mesh-editor)** — Edit meshes, materials, textures, UVs, cloth/physics, hair, and body refits. Optionally [apply a PAC reshape at every viewing distance](cdmw/ui/mesh_editor/README.md#apply-shape-edits-to-all-lods) (experimental). Export OBJ, FBX or GLB and import OBJ, FBX, DAE, glTF or GLB.
 - **[Placement & Animations](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-placement-and-animations)** — Move weapon carry sockets, swap or edit animations, and adjust hand-off timing.
 - **[Speed & Prefabs](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-speed-and-prefabs)** *(experimental)* — Tune character action-chart speeds, prefab values, and movement tables as DMM mods.
 - **[Textures](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-textures)** — Edit layered textures, replace files in bulk, recolour, upscale, and export DDS.

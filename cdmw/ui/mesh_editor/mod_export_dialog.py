@@ -38,6 +38,7 @@ class MeshModExportDialog(QDialog):
         output_choice: str,
         manager_profile: str,
         body_files: tuple[str, ...] = (),
+        offer_pac_shape_transfer: bool = False,
         texture_plan: tuple[str, ...] = (),
         texture_plan_with_body: tuple[str, ...] | None = None,
         hair_mode: bool = False,
@@ -186,6 +187,13 @@ class MeshModExportDialog(QDialog):
         self.include_body_hint.setVisible(bool(body_files) and not self._hair_mode)
         self._show_texture_plan(False)
         self.include_body.toggled.connect(self._show_texture_plan)
+        self.transfer_pac_shape = QCheckBox(self.tr("Apply shape edits to all LODs (experimental)"), self)
+        self.transfer_pac_shape.setObjectName("mesh_mod_transfer_pac_shape")
+        self.transfer_pac_shape.setToolTip(self.tr(
+            "Keep the edited shape as the camera moves away. CDMW moves vertices on the original reduced "
+            "meshes and keeps their skin weights and physics. Check seams and shading in game."))
+        self.transfer_pac_shape.setVisible(offer_pac_shape_transfer and not self._hair_mode)
+        layout.addWidget(self.transfer_pac_shape)
         # Off by default: changing shrink rules also ships the shared descriptor.
         self.keep_layers = QCheckBox("Keep layers underneath (experimental)", self)
         self.keep_layers.setObjectName("mesh_mod_keep_layers")

@@ -4169,6 +4169,35 @@ successful publication. Both options are independent and off by default. Existin
 folders and ZIPs are never overwritten; folder names containing dots keep their full
 name in the sibling ZIP.
 
+#### Apply shape edits to all LODs
+
+When a reshaped character changes back as the camera moves away, the game may
+be displaying a reduced mesh. For an original multi-LOD PAC, reshape the
+vertices without changing topology and choose **Finish Edit Mesh**. Then use
+either of these per-export options.
+
+- In **Build Mod**, tick **Apply shape edits to all LODs (experimental)**.
+  Both DMM Loose Mod and DMM Archive Group support the option.
+- In **Export PAC As…**, choose **PAC with shape edits at all LODs - experimental**
+  in the file type list.
+
+The default keeps reduced meshes at their original positions. The option uses the
+original source in the current editing pass as its reference. Reopen the original
+edit or draft to export it again. A new session opened on the finished PAC alone
+has no record of how the original vertices moved.
+
+This works on a single PAC with readable 40-byte records at every level.
+Full replacements, added or removed geometry, island exclusions, guide creation,
+hair sessions and combined refits are outside its scope. The writer matches
+positions within each part. Where there is no exact match, it applies a verified
+whole-part transform or interpolates movement from the original surface. Conflicting
+seam movements, distant matches and incompatible layouts stop export.
+Only positions and shared bounds change. The reduced meshes keep their own
+triangles, normals, UVs, skin weights and physics records. Test seams, shading and
+animation in game, especially around folds and closely spaced surfaces.
+
+#### Keep layers underneath
+
 **Keep layers underneath (experimental)** stops an edited garment cutting the
 layers you tick where it used to cover them, for example `Lowerbody` to show
 pants under a shortened coat, or `Nude` for the skin a trimmed garment now leaves

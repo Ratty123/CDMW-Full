@@ -855,6 +855,21 @@ Other constrained operations can preserve or deliberately update validated
 records across multiple LODs. The final writer remains authoritative for each
 operation.
 
+The optional [PAC shape transfer](../cdmw/modding/pac_lod_shape.py) moves
+original lower-level vertices using coincident LOD0 positions, a whole-part
+affine fit within packing precision or closest-face displacement interpolation.
+On the adult Great Dane, all 1,965 LOD1 body vertices matched source positions.
+Only 73 of 827 LOD2 body vertices and none of the 167 LOD3 body vertices matched.
+A local reshape and a supplied dog mod both retained the four original triangle
+counts, skin weights and guide data after transfer and reparse. Interpolation
+is approximate. In-game deformation and shading remain unverified.
+
+In 37 dog PACs with guides under the base package 0009 dog directory, bit 15
+was set and the first guide index stream listed every point in order. The
+ordered guide groups reproduced that stream. These are spline chains, including
+streams whose lengths happen to divide by three. The reader retains these
+indices separately and checks ordinary triangle streams as before.
+
 PAC island exclusion can follow exact retained UV and skin records through
 simplification, including movement within the matching preceding-LOD vertex's
 incident neighbourhood. Each vertex must agree on inclusion, and the matching

@@ -5,6 +5,14 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Added
+- **Mesh Editor** can apply a PAC reshape to all stored levels of detail (LODs) when building a mod or exporting a PAC. This experimental option keeps the reduced meshes, skin weights and physics bindings. It is off by default.
+
+### Fixed
+- **Mesh Editor** recognizes ordered spline guides on dogs including the Great Dane. This fixes a cloth transfer error and prevents chains with a multiple of three points from appearing as triangles.
+
 ## [0.12.0-alpha.12] - 2026-12-11
 
 ### Highlights

@@ -136,7 +136,7 @@ def test_worker_refusals_and_interruption_preserve_existing_file(finished_pac, t
         replace = atomic.os.replace
 
         def fail_publish(src, dst):
-            if Path(dst) == output and ".rebuild-" in Path(src).parent.name:
+            if atomic.logical_path(dst) == output and ".rebuild-" in Path(src).parent.name:
                 raise OSError("destination locked")
             return replace(src, dst)
 

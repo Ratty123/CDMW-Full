@@ -311,6 +311,7 @@ class MeshRebuildReportWorker(QObject):
         expected_mesh_revision: int | None = None,
         texture_updates_waiter: Callable[[float], bool] | None = None,
         pac_only: bool = False,
+        transfer_pac_shape: bool = False,
     ) -> None:
         super().__init__()
         self.request_id = int(request_id)
@@ -323,6 +324,7 @@ class MeshRebuildReportWorker(QObject):
         self.expected_mesh_revision = expected_mesh_revision
         self.texture_updates_waiter = texture_updates_waiter
         self.pac_only = bool(pac_only)
+        self.transfer_pac_shape = bool(transfer_pac_shape)
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -362,7 +364,7 @@ class MeshRebuildReportWorker(QObject):
             self.finished.emit()
 
     def _run_legacy_service(self) -> object:
-        if self.pac_only:
+        if self.pac_only or self.transfer_pac_shape:
             raise RuntimeError("PAC export requires a validated mesh snapshot.")
         kwargs = {
             "developer_override": True,
@@ -383,6 +385,7 @@ class MeshRebuildReportWorker(QObject):
             output_path=str(self.output_path or ""),
             developer_override=self.developer_override,
             developer_override_reason=self.developer_override_reason,
+            **({"transfer_pac_shape": True, "stop_event": self.stop_event} if self.transfer_pac_shape else {}),
         )
         if self.output_path is None:
             return report
@@ -418,6 +421,8 @@ class MeshRebuildReportWorker(QObject):
                 artifacts=artifacts,
                 output_reparse=output_reparse,
             )
+            if self.transfer_pac_shape:
+                export_report = {**export_report, "pac_shape_transfer_lods": report.export_snapshot["pac_shape_transfer_lods"]}
             report = replace(report, output_path=str(target), export_snapshot=export_report)
             if not self.pac_only:
                 staged_report = staging_dir / f"{target.name}.export.json"
@@ -474,6 +479,7 @@ class MeshDirectOutputWorker(QObject):
         saved_work_root: Path | str | None = None,
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
+        transfer_pac_shape: bool = False,
         jiggle_transfer: object | None = None,
         body_hiding: object | None = None,
         texture_outputs: tuple = (),
@@ -508,6 +514,9 @@ class MeshDirectOutputWorker(QObject):
         self.inherited_archive_outputs = inherited_archive_outputs
         self.include_refit_body = bool(include_refit_body)
         self.keep_layers = tuple(str(name) for name in keep_layers)
+        self.transfer_pac_shape = bool(transfer_pac_shape)
+        if self.transfer_pac_shape and (textures_only or self.kind not in {"loose_mod", "overlay_package"}):
+            raise ValueError("PAC shape transfer needs a mesh in Build Mod.")
         # Morph & Refit experimental output steps (immutable settings captured on the UI thread).
         self.jiggle_transfer = jiggle_transfer
         self.body_hiding = body_hiding
@@ -559,6 +568,10 @@ class MeshDirectOutputWorker(QObject):
                 stop_event=self.stop_event,
                 expected_mesh_revision=self.expected_mesh_revision,
             )
+            if self.transfer_pac_shape:
+                from cdmw.services.mesh_lod_output import can_transfer_pac_shape
+                if not can_transfer_pac_shape(snapshot):
+                    raise ValueError("Shape transfer requires a validated multi-LOD PAC with unchanged topology.")
             if self.kind == "archive_result":
                 from cdmw.services.mesh_archive_results import prepare_mesh_archive_result
                 if self.output_path is None:
@@ -797,7 +810,9 @@ class MeshDirectOutputWorker(QObject):
                 if body[index] and index:
                     continue
                 # The target's rebuild report describes the output, written or not.
-                rebuilt, component_report = self.service.rebuild_result_from_snapshot(component)
+                rebuilt, component_report = self.service.rebuild_result_from_snapshot(
+                    component, **({"transfer_pac_shape": True, "stop_event": self.stop_event}
+                                  if self.transfer_pac_shape else {}))
                 if not index:
                     report = component_report
                 if body[index]:

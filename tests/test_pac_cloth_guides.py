@@ -76,6 +76,40 @@ def pack_pac(metadata):
     return bytes(header) + bytes(metadata) + geometry * 4
 
 
+def _spline_fixture(count, *, mode=True, indices=None, groups=None):
+    source, offsets = guide_fixture(count=count)
+    metadata = bytearray(source[80:offsets["triangle_count"]])
+    if mode:
+        metadata[1] |= 0x80
+    order = tuple(range(count)) if indices is None else indices
+    metadata += struct.pack(f"<{1+len(order)}H", len(order), *order)
+    metadata += source[offsets["alpha_bits"]:offsets["groups_a"]]
+    chains = (tuple(range(count)),) if groups is None else groups
+    metadata += struct.pack("<H", len(chains))
+    for chain in chains:
+        metadata += struct.pack(f"<{1+len(chain)}H", len(chain), *chain)
+    metadata += source[offsets["records_10"]:offsets["bbox"] + 24]
+    return pack_pac(metadata)
+
+
+@pytest.mark.parametrize("count", (12, 16))
+def test_spline_index_per_guide_is_never_a_sequence_of_triangles(count):
+    guides = decode_pac_cloth_guides(_spline_fixture(count, groups=(tuple(range(6)), tuple(range(6, count)))))
+    assert guides.triangles == ()
+    assert guides.spline_indices == tuple(range(count))
+    assert guides.bbox_extent == (4., 8., 12.)
+    assert next(r.count for r in guides.ranges if r.name == "spline_indices") == count
+
+
+@pytest.mark.parametrize("change", [
+    {"mode": False}, {"indices": (0, 1, 2, 4)}, {"indices": (0, 2, 1, 3)},
+    {"groups": ((0, 1), (2, 2))}, {"groups": ((0, 1),)},
+])
+def test_malformed_spline_or_partial_triangle_is_rejected(change):
+    with pytest.raises(ValueError, match="invalid indices"):
+        decode_pac_cloth_guides(_spline_fixture(4, **change))
+
+
 @pytest.mark.parametrize('count,admitted', [(0, False), (1, True), (1024, True), (1025, False), (65535, False)])
 @pytest.mark.parametrize('spline', [False, True])
 def test_guide_profile_admission_uses_loader_count_limit_and_independent_mode_bit(count, admitted, spline):

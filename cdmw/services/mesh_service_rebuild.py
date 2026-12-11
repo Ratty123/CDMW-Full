@@ -782,9 +782,15 @@ class MeshRebuildServiceMixin:
         output_path: str = "",
         developer_override: bool = False,
         developer_override_reason: str = "",
+        transfer_pac_shape: bool = False,
+        stop_event=None,
     ):
+        if transfer_pac_shape:
+            from cdmw.services.mesh_lod_output import with_pac_lod_shape
         if snapshot.replacement_state is not None:
             result = self._replacement_output_for_snapshot(snapshot)
+            if transfer_pac_shape:
+                return with_pac_lod_shape(snapshot, result, result.report, stop_event=stop_event)
             return result, result.report
         if snapshot.archive_refit_context is not None:
             raise RuntimeError("Use Build Mod to save all body and armor archive assets together")
@@ -836,6 +842,8 @@ class MeshRebuildServiceMixin:
             output_path=str(output_path or result.report.output_path or ""),
             export_snapshot=self.export_snapshot_report(snapshot),
         )
+        if transfer_pac_shape:
+            return with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
         return result, report
 
     def _rebuild_result(self, session_id: str, **kwargs: object):

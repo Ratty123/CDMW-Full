@@ -49,6 +49,7 @@ class PacClothGuides:
     edge_indices: tuple[int, ...] = ()
     cpu_unskinned_vertices: tuple[tuple[float, float, float], ...] = ()
     metadata_flags: int = 0
+    spline_indices: tuple[int, ...] = ()
 
 
 def inspect_guide_profile_admission(metadata_flags: int, guide_count: int) -> dict:
@@ -144,11 +145,25 @@ def decode_pac_cloth_guides(data: bytes) -> PacClothGuides | None:
     records = take("vertices", count, 16)
     channel_a = bytes(take("channel_a", count, 1))
     channel_b = bytes(take("channel_b", count, 1))
+    # Spline resources such as the Great Dane store one index per guide
+    # here. Even a chain of 12 points is not four independent triangles.
+    # Require the mode bit, a complete ordered stream and matching chains.
+    index_start = len(ranges)
     indices = tuple(v[0] for v in struct.iter_unpack("<H", array("triangle_indices", 2)))
-    if len(indices) % 3 or any(index >= count for index in indices):
+    spline_candidate = bool(flags & 0x8000 and count and indices == tuple(range(count)))
+    if (len(indices) % 3 and not spline_candidate) or any(index >= count for index in indices):
         raise ValueError("PAC guide triangles contain invalid indices.")
     alpha_words = tuple(v[0] for v in struct.iter_unpack("<I", take("alpha_bits", (count + 31) // 32, 4)))
     groups_a, group_a_tags = groups("groups_a", tagged=layout == 7)
+    spline_indices = ()
+    if (spline_candidate and all(len(group) >= 2 for group in groups_a)
+            and tuple(i for group in groups_a for i in group) == indices):
+        spline_indices, indices = indices, ()
+        for i in range(index_start, index_start + 2):
+            row = ranges[i]
+            ranges[i] = PacGuideRange(row.name.replace("triangle", "spline"), row.offset, row.count, row.stride)
+    elif len(indices) % 3:
+        raise ValueError("PAC guide triangles contain invalid indices.")
     # Preserve complete records, including unknown high bytes. Structural matches
     # can be inspected separately without assuming solver or editable-pin meaning.
     constraint_records = tuple(struct.iter_unpack("<5H", array("records_10", 10)))
@@ -176,7 +191,7 @@ def decode_pac_cloth_guides(data: bytes) -> PacClothGuides | None:
         channel_a, channel_b, alpha_words, tuple(ranges),
         groups_a, group_a_tags, constraint_records, constraint_indices,
         vertex_constraint_spans, groups_b, edge_indices, tuple(cpu_vertices),
-        metadata_flags=flags,
+        metadata_flags=flags, spline_indices=spline_indices,
     )
 
 

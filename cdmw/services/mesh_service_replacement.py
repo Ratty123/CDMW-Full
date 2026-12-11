@@ -11,7 +11,7 @@ from cdmw.services.mesh_morph_file_data import ProfileFileData
 
 from cdmw.domain.mesh import MeshObjectTransformState
 from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy, output_policy_state
-from cdmw.domain.mesh.replacement import MeshReplacementState
+from cdmw.domain.mesh.replacement import MeshReplacementState, PART_ID_ATTRIBUTE
 from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
 from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.modding.mesh_parser import ParsedMesh
@@ -254,12 +254,19 @@ class MeshWorkingReplacementServiceMixin:
             output_state = replacement_state if replacement_state is not None or replace_output_state else session.replacement_state
             if output_state is not None and refit_context is not None:
                 raise ValueError("Replacement cannot be combined with active Morph & Refit bindings.")
-            has_mesh_rep = output_state is not None and output_state.has_mesh_replacement()
+            # A complete editor candidate already carries its part identities and
+            # channels. Replaying positional operations on the open-time mesh
+            # loses those identities at Finish and misroutes reordered parts.
+            # Unbound package returns still need split recovery and channel merge.
+            keep_bound_mesh = output_state is not None and (
+                output_state.has_mesh_replacement()
+                or (bool(mesh.submeshes) and all(getattr(part, PART_ID_ATTRIBUTE, None) for part in mesh.submeshes))
+            )
             rebuild_base = session.base_mesh
             base_levels = getattr(session.base_mesh, "lod_levels", None) or ()
             if (
                 refit_context is None
-                and not has_mesh_rep
+                and not keep_bound_mesh
                 and (not base_levels or not session.lod_index or 0 < session.lod_index < len(base_levels))
             ):
                 active_lod = int(session.lod_index or 0)
@@ -285,18 +292,18 @@ class MeshWorkingReplacementServiceMixin:
                 rebuild_base,
                 mesh,
                 active_lod_index=session.lod_index,
-            ) if refit_context is None and not has_mesh_rep else _service_call(
+            ) if refit_context is None and not keep_bound_mesh else _service_call(
                 "_clone_mesh_for_service_native_snapshot", mesh,
                 "session.archive_refit_replacement", "Archive Refit snapshot failed",
             )
-            if output_state is not None and not has_mesh_rep and previous_working_mesh is not None:
+            if output_state is not None and not keep_bound_mesh and previous_working_mesh is not None:
                 prev_subs = getattr(previous_working_mesh, "submeshes", None) or ()
                 curr_subs = getattr(working_mesh, "submeshes", None) or ()
                 if len(prev_subs) == len(curr_subs):
                     for prev_sub, curr_sub in zip(prev_subs, curr_subs):
-                        part_id = getattr(prev_sub, "_cdmw_replacement_part_id", None)
-                        if part_id is not None and getattr(curr_sub, "_cdmw_replacement_part_id", None) is None:
-                            curr_sub._cdmw_replacement_part_id = part_id
+                        part_id = getattr(prev_sub, PART_ID_ATTRIBUTE, None)
+                        if part_id is not None and getattr(curr_sub, PART_ID_ATTRIBUTE, None) is None:
+                            setattr(curr_sub, PART_ID_ATTRIBUTE, part_id)
             if session.original_data:
                 setattr(working_mesh, "_cdmw_original_data", session.original_data)
             if not str(working_mesh.format or "").strip():

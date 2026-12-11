@@ -8,6 +8,7 @@ from unittest import mock
 
 from cdmw.core import atomic_file
 from cdmw.core.atomic_file import atomic_binary_writer, atomic_publish_directory, atomic_publish_files
+from cdmw.core.filesystem import logical_path
 from cdmw.domain.mesh import MeshEditSelection
 from cdmw.modding import mesh_native_core_temp_paths
 from cdmw.modding import mesh_native_outputs
@@ -64,7 +65,7 @@ class TransactionalMeshOutputTests(unittest.TestCase):
             real_replace = atomic_file.os.replace
 
             def fail_second_publish(source: object, destination: object) -> None:
-                if Path(source) == staged_two and Path(destination) == target_two:
+                if logical_path(source) == staged_two and logical_path(destination) == target_two:
                     raise OSError("injected publication failure")
                 real_replace(source, destination)
 
@@ -88,7 +89,7 @@ class TransactionalMeshOutputTests(unittest.TestCase):
             real_replace = atomic_file.os.replace
 
             def fail_publish(source: object, destination: object) -> None:
-                if Path(source) == staged and Path(destination) == target:
+                if logical_path(source) == staged and logical_path(destination) == target:
                     raise OSError("injected directory publication failure")
                 real_replace(source, destination)
 
@@ -142,7 +143,7 @@ class TransactionalMeshOutputTests(unittest.TestCase):
             real_replace = atomic_file.os.replace
 
             def fail_target_replace(source: object, destination: object) -> None:
-                if Path(destination) == target:
+                if logical_path(destination) == target:
                     raise OSError("replace denied")
                 real_replace(source, destination)
 

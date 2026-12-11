@@ -207,6 +207,7 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         developer_override: bool = False,
         developer_override_reason: str = "",
         pac_only: bool = False,
+        transfer_pac_shape: bool = False,
     ) -> None:
         controller = self.standalone_controller
         if controller is None or not controller.active_session_id:
@@ -236,9 +237,10 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
             output_path=output_path_text,
             developer_override=bool(developer_override and output_path_text),
             developer_override_reason=developer_override_reason,
-            expected_mesh_revision=revision if pac_only else None,
+            expected_mesh_revision=revision if pac_only or transfer_pac_shape else None,
             texture_updates_waiter=self._wait_for_dotnet_export_updates,
             pac_only=pac_only,
+            **({"transfer_pac_shape": True} if transfer_pac_shape else {}),
         )
         thread = QThread(self)
         progress = QProgressDialog(f"Running {action_text}...", "Cancel", 0, 100, self)
@@ -310,8 +312,11 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         revision = self.standalone_export_validation_revision
         default_name = f"{Path(session.working_mesh.path).stem or 'mesh'}_rebuilt.pac"
         default_path = str(self.settings.value("mesh_editor/last_pac_export_path", "") or default_name)
+        from cdmw.services.mesh_lod_output import can_transfer_pac_shape
+        lod_filter = self.tr("PAC with shape edits at all LODs - experimental (*.pac)") if can_transfer_pac_shape(session) else ""
+        filters = self.tr("PAC files (*.pac)") + (";;" + lod_filter if lod_filter else "")
         target, _selected_filter = _tab.QFileDialog.getSaveFileName(
-            self, "Export PAC As…", default_path, "PAC files (*.pac)",
+            self, "Export PAC As…", default_path, filters,
         )
         if not target:
             return
@@ -345,6 +350,7 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
                 pass
         self._start_standalone_rebuild_report_requested(
             output_path=path, action_text="PAC export", pac_only=True,
+            **({"transfer_pac_shape": True} if lod_filter and _selected_filter == lod_filter else {}),
         )
 
     def _start_standalone_rebuild_asset_requested(self) -> None:

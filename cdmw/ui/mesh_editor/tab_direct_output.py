@@ -223,7 +223,8 @@ class MeshEditorDirectOutputMixin:
             return
         session_id = controller.active_session_id
         revision = self.standalone_export_validation_revision
-        hair = controller.mesh_service._session(controller.active_session_id).hair_state
+        session = controller.mesh_service._session(controller.active_session_id)
+        hair = session.hair_state
         if hair is not None:
             hair_texture_plan = self._live_texture_plan() if hasattr(self, "_live_texture_plan") else None
             if self._edited_textures_blocked(hair_texture_plan):
@@ -339,6 +340,8 @@ class MeshEditorDirectOutputMixin:
         )
         stem = Path(str(named.basename or "mesh")).stem or "mesh"
         from cdmw.services.archive_extraction_service import find_available_output_path
+        from cdmw.services.mesh_lod_output import can_transfer_pac_shape
+        offer_lods = not textures_only and can_transfer_pac_shape(session)
         # Read through the module so a replaced MeshModExportDialog (AI tools and
         # automation answer the dialog that way) is the one shown.
         MeshModExportDialog = _mod_export_dialog_class()
@@ -350,6 +353,7 @@ class MeshEditorDirectOutputMixin:
             output_choice=str(self.settings.value("mesh_editor/last_mod_output_choice", "") or ""),
             manager_profile=str(self.settings.value("mesh_editor/last_mod_manager_profile", "dmm") or "dmm"),
             body_files=tuple(item.basename for item in bodies),
+            **({"offer_pac_shape_transfer": True} if offer_lods else {}),
             texture_plan=combined_plan_lines,
             texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
             **({"refit_panels": refit_panels} if (refit_panels := self._refit_output_panels(controller, session_id, entry, bodies)) else {}),
@@ -379,6 +383,8 @@ class MeshEditorDirectOutputMixin:
             open_folder = dialog.open_folder.isChecked()
             include_body = dialog.include_body.isChecked()
             keep_layers = dialog.kept_layers()
+            shape_box = getattr(dialog, "transfer_pac_shape", None)
+            transfer_pac_shape = bool(offer_lods and shape_box is not None and shape_box.isChecked())
             if getattr(dialog, "jiggle_panel", None) is not None:
                 jiggle_transfer = dialog.jiggle_transfer_settings()
                 jiggle_history = dialog.jiggle_history()
@@ -450,6 +456,7 @@ class MeshEditorDirectOutputMixin:
             saved_work_root=self.mesh_editor_draft_root,
             include_refit_body=include_body,
             keep_layers=keep_layers,
+            **({"transfer_pac_shape": True} if transfer_pac_shape and not textures_only else {}),
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
             baked_pbr_plan=baked_plan,
             textures_only=textures_only,
@@ -644,6 +651,7 @@ class MeshEditorDirectOutputMixin:
         saved_work_root: Path | None = None,
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
+        transfer_pac_shape: bool = False,
         texture_outputs: tuple = (),
         baked_pbr_plan: object | None = None,
         textures_only: bool = False,
@@ -676,6 +684,8 @@ class MeshEditorDirectOutputMixin:
             extra["jiggle_transfer"] = jiggle_transfer
         if body_hiding is not None:
             extra["body_hiding"] = body_hiding
+        if transfer_pac_shape:
+            extra["transfer_pac_shape"] = True
         has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
         if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder
