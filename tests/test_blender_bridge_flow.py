@@ -72,19 +72,27 @@ def test_preparation_adds_blender_and_workspace_and_hands_off_a_replacement(tmp_
 
     staged = SimpleNamespace(token="tok", route="replacement", seq=3,
                              assets=(SimpleNamespace(glb=tmp_path / "asset0.glb"),))
-    controller.staged, controller.review = staged, {"parts": []}
-    controller.link = SimpleNamespace(package={"parts": [{"has_cloth_binding": True}]})
+    controller.staged, controller.review = staged, {"parts": [], "mesh_revision": 5}
+    controller.link = SimpleNamespace(package={"parts": [{"has_cloth_binding": True}]}, return_waiting={"seq": 3})
+    tab.standalone_rust_authoring_session.shadow_session_id = "current"
+    tab.standalone_rust_authoring_session.shadow_service = SimpleNamespace(
+        session_view=lambda sid: SimpleNamespace(revision=5), _session=lambda sid: SimpleNamespace(),
+    )
     monkeypatch.setattr(replacement_flow, "source_path_override", None)
     event = flow.prepare_blender_bridge_event(tab, tab.standalone_rust_authoring_session,
                                               {"command": "replacement_choose",
                                                "arguments": {"scope": "entire", "blender_bridge_token": "tok"}})
-    assert event["arguments"] == {"scope": "entire"}
-    assert replacement_flow.source_path_override == str(tmp_path / "asset0.glb")
-    assert controller.handoff_seq == 3 and controller.pending_cloth_drop
+    assert event["arguments"] == {"scope": "entire", "_bridge_seq": 3}
+    assert replacement_flow.source_path_override is None
+    assert controller.handoff_path == str(tmp_path / "asset0.glb")
+    assert controller.handoff_seq == 3 and not controller.pending_cloth_drop
     with pytest.raises(Exception, match="out of date"):
         flow.prepare_blender_bridge_event(tab, tab.standalone_rust_authoring_session,
                                           {"command": "replacement_choose",
                                            "arguments": {"blender_bridge_token": "tok"}})
+    controller.replacement_choice_failed(3)
+    assert controller.handoff_seq is None and not controller.handoff_path
+    assert controller.link.return_waiting == {"seq": 3}
 
 
 def test_state_is_pushed_after_every_bridge_command_only_to_a_capable_helper(tmp_path, app):

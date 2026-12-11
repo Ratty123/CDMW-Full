@@ -118,6 +118,29 @@ def test_factors_from_data_checks_kinds_and_ranges():
         SpeedFactors.from_data({"set": 7})
 
 
+@pytest.mark.parametrize("data", [
+    {"set": True}, {"moves": {ATTACK: None}}, {"kinds": {"attack": True}},
+    {"named": {"texts": ["finish"], "factor": True}}, {"named": {"texts": [123]}},
+    {"kinds": [1]}, {"moves": 42}, {"set": 10 ** 400},
+])
+def test_invalid_saved_factors_raise_a_speed_tuning_error(data):
+    with pytest.raises(SpeedTuningError):
+        SpeedFactors.from_data(data)
+
+
+@pytest.mark.parametrize("charts", [["bad entry"], {PATH: {"set": True}}])
+def test_bad_speed_metadata_recovers_the_actual_changes_from_the_chart(stored, tmp_path, accelerator, charts):
+    index = _index(tmp_path, [stored(PATH, chart_bytes())])
+    result = export_speed_mod(index, _read, PATH, SpeedFactors(kinds={"attack": 2.0}),
+                              parent=tmp_path / "mods", title="Fast")
+    manifest_path = result.folder / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["speed_tuning"]["charts"] = charts
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    reopened = read_speed_set(index, _read, PATH, mod_folder=result.folder)
+    assert reopened.moves[0].factor == 2.0
+
+
 def test_a_move_held_at_one_under_a_kind_factor_is_kept_in_the_saved_factors():
     held = SpeedFactors(1.0, {"attack": 2.0}, {"a.paa": 1.0, "b.paa": 1.5})
     assert held.to_data() == {"set": 1.0, "kinds": {"attack": 2.0}, "moves": {"a.paa": 1.0, "b.paa": 1.5}}

@@ -55,7 +55,7 @@ def extended_game(monkeypatch):
         name = base + 'itemuseinfo.'
         body, header = result[name + 'staticinfobody'], result[name + 'staticinfoheader']
         rows = [(entry.row_id, body[start:end]) for entry, start, end in parse_pabgh_table(header, payload=body).row_spans(len(body))]
-        payload = b'' if control['use_kind'] == 9 else struct.pack('<HH', 1, 2)
+        payload = control.get('use_payload', b'' if control['use_kind'] == 9 else struct.pack('<HH', 1, 2))
         rows.append((1000031, use_action(kind=control['use_kind'], payload=payload)))
         result[name + 'staticinfobody'], result[name + 'staticinfoheader'] = _table4(rows)
         return result

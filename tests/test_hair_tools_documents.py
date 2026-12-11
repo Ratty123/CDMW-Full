@@ -121,7 +121,7 @@ def rig(tmp_path, monkeypatch):
             self.selected_dependencies = None
             self.prepared_result = _prepared(self.selected_entry)
             self.context = SimpleNamespace(character="Kliff")
-            self.mode, self.preset = QComboBox(), QComboBox()
+            self.mode = QComboBox()
             self.mode.addItem("Create", chosen["mode"])
 
     monkeypatch.setattr(hair_setup_dialog, "HairSetupDialog", Setup)

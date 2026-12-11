@@ -557,6 +557,7 @@ class MeshWorkingReplacementServiceMixin:
             history_snapshot = _service_call("_snapshot", session, prefer_native=True)
             history_snapshot.history_action = str(options.history_action or "replace_working_mesh")
             history_snapshot.history_label = str(options.history_label or "Replace Working Mesh")
+            history_snapshot.blender_texture_batch = prepared.blender_texture_batch
             history_snapshot.requires_edit_operations = session.requires_edit_operations
             history_snapshot.archive_refit_context = session.archive_refit_context
             history_snapshot.restore_archive_refit_context = True
@@ -804,7 +805,7 @@ class MeshWorkingReplacementServiceMixin:
                 morph_profile_after_root_existed=morph_profile_after_root_existed,
                 morph_profile_after_files=morph_profile_after_files,
                 morph_profile_expected_fingerprint=morph_profile_expected_fingerprint,
-                require_reversible_history=require_reversible_history,
+                require_reversible_history=require_reversible_history or bool(prepared.blender_texture_batch),
             )
             history_snapshot = self._capture_replacement_history(session, prepared, options)
             old_undo = list(session.undo_stack)
@@ -843,7 +844,7 @@ class MeshWorkingReplacementServiceMixin:
                         break
                     trim_stack = next_undo if next_undo else next_redo
                     removed_after_commit.append(trim_stack.pop(0))
-                if require_reversible_history and not any(
+                if options.require_reversible_history and not any(
                     snapshot is history_snapshot for snapshot in next_undo
                 ):
                     raise RuntimeError(
@@ -860,6 +861,8 @@ class MeshWorkingReplacementServiceMixin:
                 raise
             checkpoint = _ReplacementCheckpoint(old_undo, old_redo, old_geometry_layers, old_active_geometry_layer_id, old_geometry_layer_copy_counter, old_geometry_layer_revision, old_output_policy, old_output_destination, old_output_destination_ready, old_morph_session_revision)
             committed_view = self._publish_replacement_with_rollback(session, prepared, history_snapshot, next_undo, next_redo, options, checkpoint)
+            if prepared.blender_texture_batch:
+                session.pending_bridge_textures = ("apply", prepared.blender_texture_batch)
             disposed: set[int] = set()
             for snapshot in removed_after_commit:
                 if id(snapshot) in disposed:

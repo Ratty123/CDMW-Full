@@ -74,6 +74,37 @@ def test_fit_to_body_without_a_findable_authored_body_fits_the_driver_and_says_w
     assert editor.state_payload()["refit_reference_reason"] == "the game archive index is not available"
 
 
+def test_failed_reference_lookup_replaces_a_previous_authored_fit_in_one_undo_step(editor):
+    service, sid = editor.shadow_service, editor.shadow_session_id
+    assert service.fit_refit_to_reference_body(sid, _reference(editor))[0].ok
+    fitted = _garment(editor)
+    history = service.history_usage(sid)["undo_count"]
+    missing = lookup.RefitReferenceArchive(reason="index unavailable")
+    result, state = service.fit_refit_to_body(sid, reference_archive=missing)
+    assert state.refit.reference_body is None
+    assert any("used only the current body: index unavailable" in note for note in result.diagnostics)
+    assert editor.state_payload()["refit_reference_reason"] == "index unavailable"
+    assert service.history_usage(sid)["undo_count"] == history + 1
+    assert service.undo(sid).ok
+    assert service.morph_state(sid).refit.reference_body.label == LABEL
+    assert _garment(editor) == pytest.approx(fitted)
+    assert service.redo(sid).ok
+    assert service.morph_state(sid).refit.reference_body is None
+
+
+def test_failed_fit_does_not_replace_a_previous_lookup_reason(editor, monkeypatch):
+    service, sid = editor.shadow_service, editor.shadow_session_id
+    service._session(sid).refit_reference_reason = "previous result"
+
+    def reject(*args, **kwargs):
+        raise RuntimeError("refused fit")
+
+    monkeypatch.setattr(service, "_run_morph_command_locked", reject)
+    with pytest.raises(RuntimeError, match="refused fit"):
+        service.fit_refit_to_body(sid, reference_archive=lookup.RefitReferenceArchive(reason="new reason"))
+    assert service._session(sid).refit_reference_reason == "previous result"
+
+
 def test_fit_to_body_reads_the_archive_files_the_host_prepared(editor, monkeypatch):
     seen = []
     reference = _reference(editor)

@@ -59,7 +59,6 @@ pub(crate) fn fixture() -> (HairState, MeshDocument) {
         locks: vec![],
         next_lock_id: 1,
         style_name: "Test style".into(),
-        startup_preset: "bob".into(),
         version: cdmw_mesh::hair::HAIR_VERSION,
         revision: 1,
         scalp: hair::Scalp {
@@ -86,6 +85,8 @@ pub(crate) fn fixture() -> (HairState, MeshDocument) {
             width: 0.012,
             cards_per_guide: 6,
             uv_rect: [0.0, 0.0, 1.0, 1.0],
+            tip_at_v_min: false,
+            starter_strips: vec![],
         }],
         guides: vec![],
         bindings: vec![],
@@ -128,33 +129,56 @@ pub(crate) fn fixture() -> (HairState, MeshDocument) {
     (state, document)
 }
 
-#[test]
-fn hair_presets_create_distinct_geometry_and_keep_references_outside_output() {
-    let (state, doc) = fixture();
-    let mut shapes = vec![];
-    for preset in [Preset::Cropped, Preset::Bob, Preset::Long, Preset::Ponytail] {
-        let result = prepare(
-            state.clone(),
-            doc.clone(),
-            "preset".into(),
-            Preparation::Fill(0, preset, 0.3),
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-        assert_eq!(result.state.guides.len(), 256);
-        // 256 guides x 16 points x 6 cards fit one PAC part at one card
-        // section per segment, leaving room for drawn locks.
-        assert_eq!(result.document.lods[0].submeshes[0].positions.len(), 49_152);
-        assert!(result.document.lods[0].submeshes[0].positions.len() < hair::MAX_PART_VERTICES);
-        let scene = build_scene(&result.document, &result.state, true, None, 1);
-        assert_eq!(
-            scene.frame.positions.len(),
-            49_152 + state.scalp.positions.len()
-        );
-        assert_eq!(result.document.lods[0].submeshes.len(), 1);
-        assert!(!shapes.contains(&result.document.lods[0].submeshes[0].positions));
-        shapes.push(result.document.lods[0].submeshes[0].positions.clone());
+fn add_test_guide(state: &mut HairState, triangle: u32) {
+    let root = Attachment {
+        triangle,
+        barycentric: [1.0 / 3.0; 3],
+    };
+    let p = state.scalp.point(&root).unwrap();
+    let points = (0..16)
+        .map(|i| {
+            let t = i as f32 / 15.0;
+            (p + Vec3::new(0.03 * t * t, 0.12 * t, 0.16 * t * t)).to_array()
+        })
+        .collect();
+    state.guides.push(hair::Guide {
+        root,
+        group: 0,
+        points,
+        pinned: vec![],
+    });
+    state.revision += 1;
+}
+
+// A dense grid of curves exercises the PAC vertex budget without using game assets.
+fn drawn_fixture() -> (HairState, MeshDocument) {
+    let (mut state, doc) = fixture();
+    for i in 0..256 {
+        add_test_guide(&mut state, i * 2);
     }
+    (state, doc)
+}
+
+#[test]
+fn hair_drawn_guides_keep_references_outside_output() {
+    let (state, doc) = drawn_fixture();
+    let result = prepare(
+        state.clone(),
+        doc,
+        "Draw".into(),
+        Preparation::Generate,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(result.state.guides, state.guides);
+    // 256 guides x 16 points x 6 cards fit one PAC material part.
+    assert_eq!(result.document.lods[0].submeshes[0].positions.len(), 49_152);
+    let scene = build_scene(&result.document, &result.state, true, None, 1);
+    assert_eq!(
+        scene.frame.positions.len(),
+        49_152 + state.scalp.positions.len()
+    );
+    assert_eq!(result.document.lods[0].submeshes.len(), 1);
 }
 
 #[cfg(windows)]
@@ -223,7 +247,7 @@ fn hair_bust_toggle_renders_empty_and_populated_scenes() {
                 "replacement": {"comparison": "edit"},
             });
             app.hydrate_hair(Some(state.clone()));
-            app.hair.pending_preset = false;
+            app.hair.pending_setup = false;
             app.renderer = Some(renderer);
             let mut baseline = None;
             for show_reference in [true, false, true, false] {
@@ -365,18 +389,7 @@ fn hair_bust_toggle_renders_empty_and_populated_scenes() {
 fn hair_existing_bind_groom_retains_uv_and_conversion_preserves_current_geometry() {
     let (mut state, doc) = fixture();
     state.groups[0].mode = GroupMode::Existing;
-    hair::plant_guide(
-        &mut state,
-        Attachment {
-            triangle: 200,
-            barycentric: [1.0 / 3.0; 3],
-        },
-        0,
-        Preset::Long,
-        0.3,
-        16,
-    )
-    .unwrap();
+    add_test_guide(&mut state, 200);
     let before = doc.clone();
     let mut bound = prepare(
         state,
@@ -434,25 +447,14 @@ fn hair_cancelled_generation_and_rebind_leave_input_unchanged() {
         prepare(
             state.clone(),
             doc,
-            "fill".into(),
-            Preparation::Fill(0, Preset::Bob, 0.3),
+            "Draw".into(),
+            Preparation::Generate,
             &AtomicBool::new(true)
         )
         .is_err()
     );
     let mut state = state;
-    hair::plant_guide(
-        &mut state,
-        Attachment {
-            triangle: 200,
-            barycentric: [1.0 / 3.0; 3],
-        },
-        0,
-        Preset::Bob,
-        0.3,
-        16,
-    )
-    .unwrap();
+    add_test_guide(&mut state, 200);
     let before = state.clone();
     assert!(
         state
@@ -464,15 +466,11 @@ fn hair_cancelled_generation_and_rebind_leave_input_unchanged() {
 
 #[test]
 fn hair_finish_waits_for_generation_and_cancel_restores_last_scene() {
-    let (state, document) = fixture();
+    let (state, document) = drawn_fixture();
     let mut app = LabApplication::new(None, None);
     app.document = Some(Arc::new(document));
     app.hair.state = Some(state.clone());
-    app.queue_hair(
-        state.clone(),
-        "Preset",
-        Preparation::Fill(0, Preset::Bob, 0.3),
-    );
+    app.queue_hair(state.clone(), "Draw", Preparation::Generate);
     assert!(app.hair.preparing());
     app.submit_cdmw_finish();
     assert!(app.status.contains("hair generation"));
@@ -560,27 +558,22 @@ fn hair_production_render_and_benchmark() {
         !textures.is_empty() && !factors.is_empty(),
         "materials must come from the real loader"
     );
-    let generated = source.groups.iter().all(|g| g.mode == GroupMode::Generated);
-    let span = (hair_bounds(&source).1 - hair_bounds(&source).0).max_element();
+    let generated = source.groups.iter().any(|g| g.mode == GroupMode::Generated);
     let mut app = LabApplication::new(None, None);
     app.cdmw_state = input["host"].clone();
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
     app.viewport_rect = Some(rect);
     let mut preparation_ms = vec![];
-    let reference_only =
-        std::env::var("CDMW_HAIR_PROBE_OPERATION").ok().as_deref() == Some("mannequin");
-    for (name, preset, length) in if reference_only {
-        vec![("mannequin", Preset::Bob, 0.7)]
-    } else if generated {
-        vec![
-            ("bob", Preset::Bob, 0.7),
-            ("cropped", Preset::Cropped, 0.18),
-            ("long", Preset::Long, 1.4),
-            ("ponytail", Preset::Ponytail, 1.6),
-        ]
-    } else {
-        vec![("existing", Preset::Bob, 0.7)]
-    } {
+    let reference_only = (generated && source.guides.is_empty())
+        || std::env::var("CDMW_HAIR_PROBE_OPERATION").ok().as_deref() == Some("mannequin");
+    {
+        let name = if reference_only {
+            "mannequin"
+        } else if generated {
+            "drawn"
+        } else {
+            "existing"
+        };
         let started = Instant::now();
         let prepared = prepare(
             source.clone(),
@@ -589,7 +582,7 @@ fn hair_production_render_and_benchmark() {
             if reference_only {
                 Preparation::Empty
             } else if generated {
-                Preparation::Fill(source.groups[0].id, preset, span * length)
+                Preparation::Generate
             } else {
                 Preparation::Analyze
             },
@@ -599,7 +592,7 @@ fn hair_production_render_and_benchmark() {
         preparation_ms.push(started.elapsed().as_secs_f64() * 1000.0);
         app.document = Some(Arc::new(prepared.document));
         app.hydrate_hair(Some(prepared.state));
-        app.hair.pending_preset = false;
+        app.hair.pending_setup = false;
         app.render_hair();
         let frame = &app.hair.scene.as_ref().unwrap().frame;
         for (view, yaw) in [("front", 180.0), ("side", 90.0), ("rear", 0.0)] {
@@ -698,21 +691,6 @@ fn hair_production_render_and_benchmark() {
         if let Err(reason) = app.hair_motion_reason() {
             assert!(reason.contains("too wide for stable motion"), "{reason}");
         }
-    }
-    // Benchmark Bob in the requested 256 x 16 / roughly 50k-vertex workload.
-    if generated {
-        let prepared = prepare(
-            source.clone(),
-            document.clone(),
-            "Bob".into(),
-            Preparation::Fill(source.groups[0].id, Preset::Bob, span * 0.7),
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-        app.document = Some(Arc::new(prepared.document));
-        app.hydrate_hair(Some(prepared.state));
-        app.hair.pending_preset = false;
-        app.render_hair();
     }
     if topology_probe {
         let (point, id) = visible_lock(&app, rect);
@@ -1098,12 +1076,12 @@ fn hair_production_contact_regression() {
 }
 
 pub(crate) fn ready_hair_app() -> (LabApplication, egui::Rect) {
-    let (state, document) = fixture();
+    let (state, document) = drawn_fixture();
     let result = prepare(
         state,
         document,
-        "Bob".into(),
-        Preparation::Fill(0, Preset::Bob, 0.3),
+        "Draw".into(),
+        Preparation::Generate,
         &AtomicBool::new(false),
     )
     .unwrap();
@@ -1111,7 +1089,7 @@ pub(crate) fn ready_hair_app() -> (LabApplication, egui::Rect) {
     app.document = Some(Arc::new(result.document.clone()));
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(result.state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
     app.viewport_rect = Some(rect);
     app.camera.frame_positions_in_viewport(
@@ -1343,7 +1321,7 @@ fn hair_local_erase_retains_connected_shell_and_hidden_faces_and_can_cancel() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
         app.viewport_rect = Some(rect);
         app.hydrate_hair(Some(state));
-        app.hair.pending_preset = false;
+        app.hair.pending_setup = false;
         app.hair.show_reference = false;
         app.camera
             .set_standard_view(crate::camera::StandardView::Front);
@@ -1573,11 +1551,9 @@ fn hair_production_workflow_matrix() {
     .unwrap();
     let mailbox = PathBuf::from(std::env::var("CDMW_HAIR_PROBE_MAILBOX").unwrap());
     let state: HairState = serde_json::from_value(input["hair"].clone()).unwrap();
-    let generated = state.groups.iter().all(|g| g.mode == GroupMode::Generated);
-    let empty_start = generated;
+    let generated = state.groups.iter().any(|g| g.mode == GroupMode::Generated);
     let long_draw = std::env::var_os("CDMW_HAIR_PROBE_LONG_DRAW").is_some();
     let shape_draw = std::env::var_os("CDMW_HAIR_PROBE_SHAPES").is_some();
-    assert!(!empty_start || generated);
     let mut app = LabApplication::new(None, None);
     app.cdmw_state = input["host"].clone();
     app.install_cdmw_document(serde_json::from_value(input["document"].clone()).unwrap())
@@ -1585,7 +1561,7 @@ fn hair_production_workflow_matrix() {
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0));
     app.viewport_rect = Some(rect);
     app.hydrate_hair(Some(state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     app.cdmw_bridge = Some(crate::cdmw_session::CdmwBridge::for_hair_probe(
         PathBuf::from(input["session_root"].as_str().unwrap()),
         input["session_id"].as_str().unwrap(),
@@ -1595,17 +1571,35 @@ fn hair_production_workflow_matrix() {
     app.render_hair();
     let mut results = vec![];
     if generated {
-        app.hair.requested_preset = Some("empty".into());
+        app.hair.start_empty_requested = true;
         app.poll_hair();
     } else {
         app.run_hair_action(HairAction::Prepare);
     }
     await_hair_host(&mut app);
-    if empty_start {
-        assert!(app.hair.state.as_ref().unwrap().guides.is_empty());
-        assert_eq!(app.hair.scene.as_ref().unwrap().reference_start, 0);
+    if generated {
+        let state = app.hair.state.as_ref().unwrap();
+        assert!(state.guides.is_empty());
+        assert_eq!(app.hair.tool, Some(HairTool::Guide));
+        for group in state
+            .groups
+            .iter()
+            .filter(|g| g.mode == GroupMode::Generated)
+        {
+            assert!(
+                app.hair
+                    .preview
+                    .as_ref()
+                    .or(app.document.as_deref())
+                    .unwrap()
+                    .lods[0]
+                    .submeshes[group.part as usize]
+                    .positions
+                    .is_empty()
+            );
+        }
     }
-    results.push(json!({"tool":"setup","revision":app.hair.state.as_ref().unwrap().revision,"blank_start":empty_start}));
+    results.push(json!({"tool":"setup","revision":app.hair.state.as_ref().unwrap().revision,"blank_start":generated}));
     capture_hair_workflow_step(&app, &input, &mailbox, "setup");
     if generated {
         for stroke in 0..if shape_draw { 4 } else { 2 } {
@@ -1813,7 +1807,7 @@ fn hair_production_workflow_matrix() {
         results.push(json!({"tool":"root/group and rigid attachment","acknowledged":true,"motion_blocker":motion_blocker}));
     }
     capture_hair_workflow_step(&app, &input, &mailbox, "prepared");
-    app.camera.set_standard_view(if empty_start && !long_draw {
+    app.camera.set_standard_view(if generated && !long_draw {
         // Short crown strokes are visible from their drawing view; the
         // head can correctly occlude them from the front.
         crate::camera::StandardView::Top
@@ -1899,7 +1893,7 @@ fn hair_production_workflow_matrix() {
             app.submit_cdmw_command("redo", json!({}), "Redo");
             await_hair_host(&mut app);
             assert_eq!(app.hair.state.as_ref().unwrap().guides, after.guides);
-            if empty_start && (!shape_draw || tool == HairTool::Move) {
+            if generated && (!shape_draw || tool == HairTool::Move) {
                 results.push(json!({"tool":format!("{tool:?} Undo/Redo"),"acknowledged":true}));
                 std::fs::write(
                     mailbox.join("tools.json"),
@@ -2198,7 +2192,7 @@ fn hair_original_sections_are_preserved_without_missing_root_warnings() {
     app.document = Some(Arc::new(document.clone()));
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(prepared.state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     app.hair.show_reference = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 1500.0));
     app.viewport_rect = Some(rect);
@@ -2400,15 +2394,9 @@ fn hair_facial_references_follow_the_head_below_the_neck_blend() {
 }
 
 #[test]
-fn hair_retired_presets_and_empty_clicks_do_not_change_existing_hair() {
+fn hair_empty_clicks_do_not_change_existing_hair() {
     let (mut app, rect) = ready_hair_app();
     let before = app.hair.state.clone().unwrap();
-    for name in ["cropped", "bob", "long", "ponytail"] {
-        app.hair.requested_preset = Some(name.into());
-        app.poll_hair();
-        assert_eq!(app.hair.state.as_ref(), Some(&before));
-        assert!(!app.hair.preparing());
-    }
     assert_eq!(app.hair.state.as_ref().unwrap().guides.len(), 256);
     assert_eq!(app.hair.state.as_ref().unwrap().locks.len(), 256);
     let revision = app.hair.state.as_ref().unwrap().revision;
@@ -2429,7 +2417,7 @@ fn hair_retired_presets_and_empty_clicks_do_not_change_existing_hair() {
     );
     assert_eq!(app.hair.state.as_ref().unwrap().revision, revision);
     assert!(!app.hair.preparing());
-    assert_eq!(before.guides.len(), 256);
+    assert_eq!(app.hair.state.as_ref(), Some(&before));
 }
 
 #[test]
@@ -2458,7 +2446,7 @@ fn hair_draw_is_visible_during_stroke_and_symmetry_cut_erase_remove_geometry() {
     app.hair.tool = Some(HairTool::Guide);
     app.hair.symmetry = true;
     // This fixture is a horizontal plane; frame its surface directly instead
-    // of inheriting a nearly edge-on view of the preceding generated preset.
+    // of inheriting a nearly edge-on view of the preceding hairstyle.
     app.camera
         .set_standard_view(crate::camera::StandardView::Top);
     app.camera.frame_positions_in_viewport(
@@ -2584,7 +2572,7 @@ fn hair_draw_follows_curved_scalp_and_ctrl_lifts_away_without_entering_it() {
         app.document = Some(Arc::new(doc));
         app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
         app.hydrate_hair(Some(state.clone()));
-        app.hair.pending_preset = false;
+        app.hair.pending_setup = false;
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
         app.viewport_rect = Some(rect);
         app.camera
@@ -3060,7 +3048,7 @@ fn hair_physics_brush_paints_partial_rows_and_keeps_fixed_cards_still() {
 #[test]
 fn hair_new_styles_start_empty_and_collision_body_is_not_a_visible_reference() {
     let (mut state, document) = fixture();
-    state.startup_preset = "long".into(); // Legacy callers cannot silently repopulate it.
+    state.revision = 0;
     let mut body = state.scalp.clone();
     body.identity = "collision:body:test".into();
     for p in &mut body.positions {
@@ -3074,6 +3062,7 @@ fn hair_new_styles_start_empty_and_collision_body_is_not_a_visible_reference() {
     app.poll_hair();
     await_hair(&mut app);
     assert!(app.hair.state.as_ref().unwrap().guides.is_empty());
+    assert_eq!(app.hair.tool, Some(HairTool::Guide));
     assert_eq!(
         app.hair.scene.as_ref().unwrap().frame.positions,
         state.scalp.positions
@@ -3100,7 +3089,7 @@ fn hair_groom_brush_reaches_drawn_locks_inside_its_radius() {
             app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},
                 "replacement":{"comparison":"edit"}});
             app.hydrate_hair(Some(state));
-            app.hair.pending_preset = false;
+            app.hair.pending_setup = false;
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0));
             app.viewport_rect = Some(rect);
             app.camera
@@ -3209,7 +3198,7 @@ fn hair_groom_brush_reaches_drawn_locks_inside_its_radius() {
             let document = app.hair.preview.clone().unwrap();
             app.document = Some(Arc::new(document));
             app.hydrate_hair(Some(covered.clone()));
-            app.hair.pending_preset = false;
+            app.hair.pending_setup = false;
             app.render_hair();
             app.hair.tool = Some(tool);
             app.dispatch_hair_pointer(
@@ -3251,7 +3240,7 @@ fn drawn_brush_app() -> (LabApplication, egui::Rect, Vec2) {
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},
         "replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0));
     app.viewport_rect = Some(rect);
     app.camera
@@ -3634,7 +3623,7 @@ fn hair_area_brush_cut_and_erase_do_not_reach_through_reference() {
         state.references.push(cover);
         app.document = app.hair.preview.clone().map(Arc::new);
         app.hydrate_hair(Some(state.clone()));
-        app.hair.pending_preset = false;
+        app.hair.pending_setup = false;
         app.render_hair();
         app.hair.tool = Some(tool);
         app.dispatch_hair_pointer(
@@ -3805,7 +3794,7 @@ fn rapid_draw_app() -> (LabApplication, egui::Rect) {
     app.document = Some(Arc::new(empty.document));
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(empty.state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     app.hair.tool = Some(HairTool::Guide);
     app.hair.draw_shape = DrawShape::Circle;
     app.hair.draw_follow_scalp = false;
@@ -5182,7 +5171,7 @@ fn hair_hybrid_draw_on_existing_preserves_donor_and_simulates() {
     app.document = Some(Arc::new(document));
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
     app.hydrate_hair(Some(state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0));
     app.viewport_rect = Some(rect);
     app.camera
@@ -5272,7 +5261,7 @@ fn hair_hybrid_draw_on_existing_preserves_donor_and_simulates() {
 }
 
 #[test]
-fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap() {
+fn hair_drawing_a_lock_keeps_the_donor_scalp_cap() {
     let (mut state, mut document) = fixture();
     let mut scalp_cap = document.lods[0].submeshes[0].clone();
     scalp_cap.name = "phm_00_Hair_Base_01".into();
@@ -5290,6 +5279,8 @@ fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap()
         width: 0.02,
         cards_per_guide: 6,
         uv_rect: [0.0, 0.0, 1.0, 1.0],
+        tip_at_v_min: false,
+        starter_strips: vec![],
     });
     state.locks.push(locks::HairLock {
         id: 1,
@@ -5309,10 +5300,15 @@ fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap()
     let mut app = LabApplication::new(None, None);
     app.document = Some(Arc::new(document));
     app.cdmw_state = json!({"hair":{"available":true,"materials_ready":true},"replacement":{"comparison":"edit"}});
+    state.revision = 0;
     app.hydrate_hair(Some(state));
-    app.hair.pending_preset = false;
-    app.hair.preset_length = 0.24;
-    app.run_hair_action(HairAction::Fill(Preset::Bob));
+    app.poll_hair();
+    await_hair(&mut app);
+    assert_eq!(app.hair.tool, Some(HairTool::Guide));
+    assert!(app.hair.state.as_ref().unwrap().guides.is_empty());
+    let mut drawn = app.hair.state.clone().unwrap();
+    add_test_guide(&mut drawn, 200);
+    app.queue_hair(drawn, "Draw", Preparation::Draw);
     await_hair(&mut app);
 
     let after = app.hair.state.as_ref().unwrap();
@@ -5329,9 +5325,29 @@ fn hair_setup_starter_shape_fill_populates_generated_group_and_keeps_scalp_cap()
             .iter()
             .any(|l| l.part == 1 && l.kind == LockKind::Rigid && l.vertices == vec![0, 1, 2])
     );
-    let doc = app.document.as_ref().unwrap();
+    let doc = app.hair.preview.as_ref().unwrap();
     assert!(!doc.lods[0].submeshes[0].positions.is_empty());
     assert_eq!(doc.lods[0].submeshes[1].positions.len(), 3);
+
+    // Reusing the same target must clear only the hand-drawn cards.
+    let saved = after.clone();
+    let saved_mesh = doc.clone();
+    app.hair.start_empty_requested = true;
+    app.poll_hair();
+    await_hair(&mut app);
+    let cleared = app.hair.state.as_ref().unwrap();
+    assert!(cleared.guides.is_empty());
+    assert_eq!(cleared.locks.len(), 1);
+    assert_eq!(cleared.locks[0].kind, LockKind::Rigid);
+    let parts = &app.hair.preview.as_ref().unwrap().lods[0].submeshes;
+    assert!(parts[0].positions.is_empty());
+    assert_eq!(parts[1].positions.len(), 3);
+    assert_eq!(app.hair.scene.as_ref().unwrap().reference_start, 3);
+    app.document = Some(Arc::new(saved_mesh));
+    app.hydrate_hair(Some(saved.clone()));
+    app.poll_hair();
+    assert_eq!(app.hair.state.as_ref(), Some(&saved));
+    assert!(!app.hair.preparing());
 }
 
 #[test]

@@ -157,9 +157,9 @@ def verify_mesh_editor_startup_smoke_target(window: object, app: QApplication) -
         "MeshEditorExportEditablePackageButton",
         "MeshEditorImportEditedPackageButton",
         "MeshEditorRunValidationReportButton",
-        "MeshEditorRebuildPatchedAssetButton",
-        "MeshEditorPreviewRebuiltAssetButton",
-        "MeshEditorPackageRebuiltAssetButton",
+        "MeshEditorRunRebuildReportButton",
+        "MeshEditorExportMeshFileButton",
+        "MeshEditorBuildModButton",
         "MeshEditorDotNetExperimentButton",
     )
     missing = [name for name in required_objects if workspace.findChild(QWidget, name) is None]

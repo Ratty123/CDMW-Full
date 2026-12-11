@@ -62,11 +62,14 @@ def _set_vertex_weights(obj, index: int, rows: Iterable[tuple[str, float]], grou
 
 
 def limit_weights(obj, package) -> int:
+    from .rig_tools import vertex_limits
+
     row = _row(obj, package)
-    limit = checks.max_influences_for(row) if row else checks.ORDINARY_MAX_INFLUENCES
+    limits = vertex_limits(obj, row, checks.ORDINARY_MAX_INFLUENCES)
     groups = _deform_groups(obj)
     changed = 0
     for vertex in obj.data.vertices:
+        limit = limits[vertex.index]
         current = _vertex_weights(obj, vertex, groups)
         if len([w for _n, w in current if w > checks.WEIGHT_EPSILON]) <= limit:
             continue

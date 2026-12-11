@@ -111,6 +111,7 @@ def _history_snapshot_retained_bytes(snapshot: _MeshHistorySnapshot) -> int:
             snapshot.morph_session_state,
             snapshot.material_generation,
             snapshot.committed_texture_resources,
+            snapshot.blender_texture_batch,
             snapshot.object_transform,
             snapshot.archive_refit_context,
             snapshot.replacement_state,
@@ -386,6 +387,7 @@ class MeshHistoryServiceMixin:
         else:
             outcome = self._restore_snapshot_with_morph_locked(session, snapshot)
         session.undo_stack.pop()
+        outcome.snapshot.blender_texture_batch = snapshot.blender_texture_batch
         if snapshot.morph_profile_root is not None and snapshot.morph_session_state is None:
             self._morph_sessions.pop(session.session_id, None)
         outcome.snapshot.journal_depth = journal_depth_before
@@ -396,6 +398,8 @@ class MeshHistoryServiceMixin:
             metrics=outcome.metrics,
         )
         session.history_journal_depth = journal_depth_after
+        if snapshot.blender_texture_batch:
+            session.pending_bridge_textures = ("undo", snapshot.blender_texture_batch)
         history_snapshot_cleanup_ok = _dispose_history_snapshot_without_state_failure(
             snapshot
         )
@@ -557,6 +561,7 @@ class MeshHistoryServiceMixin:
         else:
             outcome = self._restore_snapshot_with_morph_locked(session, snapshot)
         session.redo_stack.pop()
+        outcome.snapshot.blender_texture_batch = snapshot.blender_texture_batch
         if snapshot.morph_profile_root is not None and snapshot.morph_session_state is None:
             self._morph_sessions.pop(session.session_id, None)
         outcome.snapshot.journal_depth = journal_depth_before
@@ -567,6 +572,8 @@ class MeshHistoryServiceMixin:
             metrics=outcome.metrics,
         )
         session.history_journal_depth = journal_depth_after
+        if snapshot.blender_texture_batch:
+            session.pending_bridge_textures = ("redo", snapshot.blender_texture_batch)
         history_snapshot_cleanup_ok = _dispose_history_snapshot_without_state_failure(
             snapshot
         )

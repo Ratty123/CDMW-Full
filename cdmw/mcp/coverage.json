@@ -1447,14 +1447,14 @@
     {
       "id": "hair.setup",
       "area": "Hair Tools",
-      "what": "Start Hair Tools: character, Create or Edit, donor hairstyle, donor material, scalp cap",
+      "what": "Start Hair Tools with a blank scalp for drawing or edit a donor hairstyle. Choose the character, donor material and scalp cap.",
       "class": "edit",
       "tool": "mesh.hair_setup"
     },
     {
       "id": "hair.panel",
       "area": "Hair Tools",
-      "what": "The panel's edits: prepare sections, starter shapes, lock width and density, strand card, rigid sections, rebind, convert, name, change references, import a custom mesh",
+      "what": "Prepare existing sections, start empty, set lock width and density, choose strand card UVs, mark rigid sections, rebind, convert, name, change references or import a custom mesh",
       "class": "edit",
       "tool": "mesh.hair"
     },

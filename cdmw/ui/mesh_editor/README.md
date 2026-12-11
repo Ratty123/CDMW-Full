@@ -1,8 +1,8 @@
 # Mesh Editor
 
 Archive overlay installation and restoration in-place remain disabled following
-the October 2026 DLC update. Build Mod offers DMM loose packages for ordinary
-meshes (saved DMM archive-group choices return to loose output), plus DMM
+the October 2026 DLC update. Build Mod offers DMM Loose Mesh and DMM Archive
+Group folders for ordinary meshes. DMM handles mounting. Hair Tools offers DMM
 additive, full-table, and loose replacement packages for Hair Tools
 hairstyles, with optional direct Send to DMM. Viewport selection, physics and
 other visual overlays are unaffected.
@@ -101,19 +101,29 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
   detached, or sends the mesh in place to the Blender already linked. Both use the
   Blender saved on Create New Item's Model step (**Choose blender.exe...**); the
   panel has no chooser of its own.
+- **Send options** offers **Full**, **Mesh + textures** and **Mesh only**.
+  Mesh only sends geometry and UVs. Both mesh presets leave the rig in CDMW.
+  In Blender, check **Send Target** before sending a return. If its link closed,
+  choose another target. **Check** in **Export & Mod** locates problems on the
+  selected asset when the original vertex IDs are available.
 - The panel shows the link (Not linked, Exporting for Blender, Starting Blender,
   Waiting for Blender, Connected, Blender did not answer, Blender closed, Link
   closed, Link stopped: protocol error) and the sync state (In sync, Edited in
   Blender, Return waiting, CDMW changed, Both changed).
 - **Review Blender's return** shows per-Part counts (moved, normals, UV0, weights)
-  and warnings. **Apply** commits the same-topology edit as one Undo step;
+  and warnings. **Apply** commits geometry and returned textures as one Undo step.
   **Discard** drops it. When both sides changed, **Apply Blender's version** or
-  **Update Blender instead**. A topology change goes to **Continue in Import
-  Replacement**, which drops the old cloth binding of the replaced Parts.
+  **Update Blender instead**. For topology changes, **Apply** maps matching
+  parts to their original materials. **Continue in Import Replacement** lets
+  you map parts manually. Both paths transfer compatible PAC cloth bindings
+  and stop if CDMW cannot verify the result at every stored LOD.
+  If you edit the mesh or Blender sends another return before Apply or Import
+  Replacement, review the waiting return again. Free Edit keeps hidden parts
+  in the document when you bring the visible parts back.
 - **Fast Apply (clean edits)** is off by default. It applies a clean same-topology
   return without Review and opens Review for a conflict, a topology change, an
   active Fit, a heavy cloth move (more than 5 percent of the Part's size), a
-  replacement that drops cloth, returned textures or an Archive Refit.
+  cloth transfer, returned textures or an Archive Refit.
 - Rig & Weights' **Paint Weights in Blender...** is the same route with a start hint:
   Blender opens in Weight Paint on the active bone's vertex group. Its package is the
   bind pose, whatever pose the Rig page shows.
@@ -121,11 +131,11 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
   applied. An Archive Refit that is not a worn set keeps a stop: Edit in Blender is
   disabled with "Finish this refit first, then edit the result in Blender."
 - Textures travel as role PNGs (albedo, normal, roughness_metallic, emissive,
-  alpha_cutout). Returned textures land in the Docked Textures panel with their own
-  Undo, and only onto the single open matching Texture Editor target. A glTF
-  metallic-roughness map is not pasted over the game's material map. A finished
-  Texture Editor edit on a linked asset is pushed to Blender (albedo, normal,
-  emissive).
+  alpha_cutout). Apply finds the original DDS by part, role and source hash
+  even with the Texture Editor closed. Resolve missing or ambiguous maps
+  before retrying. Undo restores any earlier unsaved paint with the mesh.
+  Supported ORM/ARM, RMA and MRA layouts preserve occlusion and alpha when
+  converting glTF metallic-roughness. Linked edits push back to Blender.
 - Blender-first: with no mesh open, the Blender panel's **Pull Target Rig &
   Reference Body from CDMW** brings the Kliff, Damiane or Oongka rig and body, an
   installed DMM body or the open asset into Blender; **Send to Create New Item**
@@ -733,14 +743,15 @@ navigation is hidden.
 
 ## Hair creation
 
-Use **Hair Tools (Experimental)** above the viewport. Hairstyles have not been tested in
-game and may not work correctly. One setup dialog contains Character (Kliff, Damiane or
-Oongka) and Create/Edit. **Create starts with an empty scalp**; the first verified
-compatible base supplies skinning and materials only. Create does not load a thumbnail
-gallery. Edit shows registered hairstyles with thumbnails and preselects the active
-compatible hairstyle. **Start** stays disabled until the catalogue and donor checks are
-ready. Browsing choices does not replace the scene. Finder Create/Edit Hair uses this
-same dialog.
+Open **Hair Tools (Experimental)** above the viewport and choose Kliff, Damiane
+or Oongka. **Edit hairstyle** opens the gallery by default and preselects the
+active compatible hairstyle. **Create hairstyle** opens a blank scalp with
+**Draw hair** selected. Drag from the scalp to shape a lock. To use your own
+mesh, open **Setup** and choose **Import custom hair mesh…**.
+
+**Start** stays disabled until the catalogue and donor checks finish. You can
+browse choices without replacing the scene. The Finder uses the same dialog.
+Check the result in game before publishing a new hairstyle.
 
 Setup, loading, and catalogue errors use a compact form with one action row; Edit
 expands for the hairstyle gallery once the catalogue is available. Mounted barber
@@ -796,10 +807,9 @@ mode, the compact setup dialog keeps **Keep donor scalp cap** enabled by default
 (preserving `*_Hair_Base_*` / scalp submeshes as rigid existing locks while
 clearing donor card sections) and offers **Choose donor material & textures...**
 to expand the gallery and pick which donor hairstyle supplies the material and
-strand atlas. An active generated hairstyle can start empty as one undoable edit
-without reopening its archive target, or fill a **Cropped**, **Bob**, **Long** or
-**Ponytail** starter shape with **Starter length** under **Setup**. Repeated
-Create requests bypass isolation when donor-material and scalp-cap choices match
+strand atlas. Use **Draw hair** to add locks by hand. **Start empty**
+clears the current Create session in one undoable edit without reopening the archive.
+Repeated Create requests bypass isolation when donor-material and scalp-cap choices match
 the open session. Under **Setup**, **Import custom hair mesh…** converts the
 hair session into an Import Replacement flow for GLB/FBX/OBJ meshes (cancelling
 or failing import leaves the active hair authoring state untouched).
@@ -808,7 +818,7 @@ or failing import leaves the active hair authoring state untouched).
 
 Select a visible lock and use **Move** to drag it. Ctrl-click toggles selection; drag
 empty space for a marquee. **Move reach** sets how much of the lock follows the grabbed
-point, with a smooth falloff and fixed roots. **Draw** offers **Freehand**,
+point, with a smooth falloff and fixed roots. **Draw hair** offers **Freehand**,
 **Straight**, **Arc** and **Circle**. Drag the endpoints of a line or arc, or the
 diameter of a circle. **Bend** adjusts an arc's direction and depth; **Stroke
 smoothing** reduces freehand jitter without trailing behind the pointer. It uses the
@@ -885,12 +895,12 @@ scalp. This explicitly combines selected sections sharing a material. Changed se
 without valid guides remain blocked. Mark rigid scalp pieces as rigid.
 
 Preparation controls remain available after every section has been assigned, so roots
-and rigid attachments can be corrected without resetting the hairstyle. **Draw**
-works in both Create and Edit hairstyles (Hybrid Mode appends generated locks
+and rigid attachments can be corrected without resetting the hairstyle. **Draw hair**
+works in both Create and Edit hairstyles (drawing appends new locks
 with `-1` vertex provenance and transferred weights while preserving exact donor
 weights, offsets, triangles and UVs on surviving original vertices). Multi-section
 donors expose **Target section**, and **Strand card** (filtering out negative-U
-atlas outliers) selects which donor card strip new strokes or selected generated
+atlas outliers) selects which donor card strip new strokes or selected drawn
 locks use. Existing locks support grooming, cutting and deletion once bound.
 
 ### Setup and references
@@ -935,11 +945,10 @@ running; completed edits remain ordered and bounded.
 ### Texture editing
 
 **Appearance > Background color** changes the viewport backdrop. **Hair color > Apply
-hair color** recolors every original base-color DDS together as one undoable edit
-and updates the active preview textures and mod payload together. It starts
-from the captured originals each time, so repeated color changes retain strand
-detail and can recover from black. This replaces in-session edits to those color maps;
-Undo restores them. Recoloring retains the DDS headers, compression, dimensions and
+hair color** recolors all base-color maps in one undoable edit. Each tint starts
+from the latest imported map for that slot or the original DDS when no import
+exists. Repeated changes preserve strand shading and can recover from black.
+The preview and mod payload update together. Recoloring retains the DDS headers, compression, dimensions and
 authored mip levels. BC2/BC3 transparency blocks stay byte-for-byte identical; other
 supported formats pass the original alpha through DDS encoding. Flow, normal and
 surface-response maps are retained.
@@ -961,6 +970,12 @@ mesh** is an explicit undoable action under Advanced. Once the host accepts the
 conversion, Undo and Finish are available without waiting for another edit.
 
 ### 3D PBR Paint layers (experimental)
+
+Choose resolution before starting a new stack. Restored layers keep their
+original resolution. With the brush active, **Undo Paint** and **Redo Paint**
+follow the paint stack. Finish or cancel a 3D or UV stroke before changing
+history. Changing part or paint mode closes the previous stack, including
+when the new destination cannot be opened.
 
 The helper paints a part's non-destructive layer stack (`cdmw_texel`, `cdmw_paint`)
 and keeps it in its session folder, which `mesh_rust_authoring._validate_owned_session_tree`
@@ -1063,8 +1078,11 @@ consecutive Draw strokes, Undo/Redo and reopening.
 Generated vertices needing five or six bone weights use ordinary skin records;
 compatible cloth bindings remain intact. The 40-byte PAC layout guard remains in force.
 Drafts can be reopened and saved repeatedly without losing part identities (including
-newly started drafts from `prepare_hair_editor_session`). A multi-LOD donor is blocked
-until its writer is verified. Installed archives stay read-only. In-game barber
+newly started drafts from `prepare_hair_editor_session`). Barber packaging compares
+the donor and rebuilt part and material layout at every stored LOD. Newly drawn
+and imported strands stay static. Conversion retains donor cloth and painted pins
+while the vertex mapping is intact. Further topology changes can make a mixed
+section static. Installed archives stay read-only. In-game barber
 selection, additive/loose loading, custom icons, save/load, headgear and motion
 remain unverified and not tested in game.
 
@@ -1477,7 +1495,7 @@ authored LOD0 weights are patched at their final output offsets. Weight commands
 a fifth skeletal influence on cloth vertices and removal of a vertex's last bone before
 changing the mesh or Undo/Redo history.
 
-Position, UV and normal edits on original parts with unchanged vertex counts and faces
+By default, position, UV and normal edits on original parts with unchanged vertex counts and faces
 patch their LOD0 channels while retaining lower LOD topology and packed fields,
 including when another part is replaced, parts are reordered or Mod inclusion changes.
 Moves within the original bounds preserve lower LOD records exactly. Moves outside those
@@ -2659,6 +2677,13 @@ the game deforms the item. Weight quality, rigid-piece choices and cloth behavio
 for you to test.
 
 ### Morph & Refit workflow
+
+Finish or cancel a slider capture before saving a draft. Presets need the same
+slider set and compatible ranges. If a slider has been added, save a new preset
+for that profile. Renaming a slider to an existing name is blocked. When the
+authored body cannot be loaded, Fit reports the fallback to the current body
+and clears the previous reference and its weight transfer in one Undo step.
+In Build Mod, Restore clears an unfinished jiggle part selection.
 
 **Morph & Refit** uses a collapsible arrow header in the expanded Tools panel,
 matching the other tool groups. Click its header to open or close the settings;
@@ -4147,8 +4172,9 @@ prevents retained source bindings from hiding authored material changes.
 invalidates that report; **Run validation** checks the new revision. **Export Mesh
 File** publishes a separate rebuilt asset and report. **Build Mod** opens one form for
 the mod manager, mod name, output folder, version, author and description. It publishes
-**DMM** loose mesh packages, or a **DMM Archive Group** in `0036/` while archive overlays
-are enabled. Other mod managers are not offered after the October 2026 DLC update.
+**DMM** loose mesh packages or a **DMM Archive Group** in `0036/`. Both produce
+folders for DMM. Saved archive-group choices reopen with that output selected.
+Retired manager choices default to DMM Loose Mesh.
 
 DMM owns the mount list, so that package omits `meta/0.papgt`. Packages contain the
 replacement payloads and manager descriptors/markers only. The generated README and CDMW

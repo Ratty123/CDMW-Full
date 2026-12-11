@@ -65,6 +65,21 @@ for v in target.data.vertices:
 
 cleaned = rig_tools.clean_and_limit_weights([target], max_influences=4, armature=arm)
 
+# Mixed binding rows follow original IDs even after the imported mesh is reordered.
+target["cdmw_asset_id"] = "asset"
+target["cdmw_part_index"] = 0
+keys = target.data.attributes.new("_CDMW_VERTEX_ID", "FLOAT", "POINT")
+for i, row in enumerate(keys.data):
+    row.value = 7 - i
+target.vertex_groups.clear()
+for i in range(6):
+    target.vertex_groups.new(name="Joint" + str(i)).add(list(range(8)), 1/6, "REPLACE")
+pkg = {{"parts": [{{"asset_id": "asset", "part_index": 0, "max_influences": 4, "vertex_count": 8,
+                   "vertex_influence_limits": "44446666"}}]}}
+assert rig_tools.influence_caps([target], pkg) == [4, 6]
+rig_tools.clean_and_limit_weights([target], package=pkg)
+assert [len(v.groups) for v in target.data.vertices] == [6] * 4 + [4] * 4
+
 # 3) Translated plain_explanation & rig_tools ValueError under German catalog inside Blender
 i18n._language = lambda: "de_DE"
 i18n._catalog = None

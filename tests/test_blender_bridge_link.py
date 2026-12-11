@@ -489,15 +489,18 @@ def test_hub_answers_search_pull_and_stages_pulled_mesh_return(tmp_path):
         assert peer.package["kind"] == "pulled_mesh" and peer.package["append"] is True
         asset_id = peer.package["assets"][0]["asset_id"]
 
-        # Return an edited GLB over route="edit" and verify Hub stages it for Mesh Editor handoff.
-        peer.send_glb(rewrite_glb_json(peer.original_glb(asset_id), lambda _d: None),
-                      route="edit", asset_id=asset_id, generation=peer.generation)
+        # A refusal and a valid edit can arrive in one poll. Each gets its own reply.
+        glb = rewrite_glb_json(peer.original_glb(asset_id), lambda _d: None)
+        unknown = peer.send_glb(glb, route="edit", asset_id="unrelated", generation=peer.generation)
+        valid = peer.send_glb(glb, route="edit", asset_id=asset_id, generation=peer.generation)
         events = hub.poll()
-        assert [e["kind"] for e in events] == ["hub_mesh_return_ready"]
-        assert events[0]["source_path"] == target_path
-        hub.complete_mesh_return(events[0]["seq"], outcome="applied", reasons=["Done"])
+        assert [e["kind"] for e in events] == ["refused", "hub_mesh_return_ready"]
+        assert events[1]["source_path"] == target_path and events[1]["seq"] == valid["seq"]
+        hub.complete_mesh_return(events[1]["seq"], outcome="applied", reasons=["Done"])
         peer.receive()
-        assert peer.results()[-1]["outcome"] == "applied"
+        assert [(result["return_seq"], result["outcome"]) for result in peer.results()] == [
+            (unknown["seq"], "refused"), (valid["seq"], "applied"),
+        ]
     finally:
         hub.close()
 

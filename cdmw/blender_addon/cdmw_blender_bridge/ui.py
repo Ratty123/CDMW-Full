@@ -28,9 +28,8 @@ _suppress_search_updates: bool = False
 _suppress_selection_updates: bool = False
 _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
-_SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str]] = [
-    ("__auto__", "Auto (selection)", "Send the selected or edited CDMW asset")
-]
+_SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str, int]] = []
+_SEND_TARGET_NUMBERS: dict[str, int] = {"__auto__": 0}
 
 _STARTER_TARGETS = {
     "Kliff 1_phm": "Kliff",
@@ -212,8 +211,7 @@ def _edit() -> session.BridgeSession | None:
 def _resolve_session(link_id: str = "", route: str = "") -> session.BridgeSession | None:
     if link_id:
         found = session.get_session(link_id)
-        if found is not None:
-            return found
+        return found if found is not None and not found.closed else None
     hub = _hub()
     edit = _edit()
     if route == "new_item":
@@ -233,18 +231,7 @@ def _active_target_session(
 ) -> session.BridgeSession | None:
     """Resolve the session owning the currently active/selected scene object."""
 
-    candidates: list[Any] = []
-    if context is not None:
-        active = getattr(context, "active_object", None)
-        if active is None:
-            vl = getattr(context, "view_layer", None)
-            active = getattr(getattr(vl, "objects", None), "active", None)
-        if active is not None:
-            candidates.append(active)
-        for sel in getattr(context, "selected_objects", ()) or ():
-            if sel is not None and sel not in candidates:
-                candidates.append(sel)
-    for obj in candidates:
+    for obj in session.selection_targets(context):
         try:
             lid = str(obj.get("cdmw_link_id") or "")
         except Exception:  # noqa: BLE001
@@ -271,6 +258,53 @@ def _category_to_kind(category: str) -> str:
     if category == "animations":
         return "animation"
     return "mesh"
+
+
+def _export_session(context, link_id):
+    """Menu commands follow the active object. A panel or open dialog stays on its original link."""
+    return _resolve_session(link_id) if link_id else _active_target_session(context, _edit(), _hub())
+
+
+def _panel_target(current, ctx):
+    if current.link_kind == "hub" and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
+        return ctx["asset_id"]
+    return "__auto__"
+
+
+def _remember_checks(current, target, summary):
+    _last_checks[current.link_id] = {
+        "target": target, "generation": current.generation, "findings": summary.get("findings", ()),
+    }
+
+
+def _checked_issues(current, target):
+    record = _last_checks.get(current.link_id)
+    if not record or record["target"] != target or record["generation"] != current.generation:
+        return []
+    return [f for f in record["findings"] if f.get("severity") != checks.INFO]
+
+
+def _export_target(operator, context):
+    if operator.target_asset_id not in ("", "__auto__"):
+        return operator.target_asset_id
+    state = getattr(context.scene, "cdmw_bridge", None)
+    return state.send_target if state is not None else "__auto__"
+
+
+def _pin_export(operator, context, current):
+    """Keep the named asset and session stable while Blender's file dialog is open."""
+    ctx = current.detect_export_context(_export_target(operator, context))
+    if ctx["kind"] == "none":
+        operator.report({"WARNING"}, tr("Import or select a mesh to export."))
+        return None
+    operator.link_id = current.link_id
+    if ctx["kind"] in {"mesh_edit", "mesh_replacement", "animation"}:
+        operator.target_asset_id = ctx["asset_id"]
+    return ctx
+
+
+def _archive_pending(state, hub):
+    return getattr(state, "browse_source", "") == "ARCHIVE" and bool(getattr(hub, "search_pending", False))
 
 
 def _row_to_kind(item) -> str:
@@ -310,7 +344,7 @@ def _request_selected_preview(state, *, force: bool = False) -> None:
     hub = _hub()
     if hub is None or hub.state != "connected":
         return
-    if not (0 <= state.search_index < len(state.search_results)):
+    if _archive_pending(state, hub) or not (0 <= state.search_index < len(state.search_results)):
         previews.request_for(hub, "mesh", "", angle=str(getattr(state, "preview_angle", "front") or "front"))
         return
     item = state.search_results[state.search_index]
@@ -433,7 +467,8 @@ def _start_batch_import(operator, hub, state) -> bool:
         operator.report({"WARNING"}, tr("Select one or more assets first."))
         return False
     queued = hub.pull_batch(items, options=_pull_options(state))
-    _clear_batch_queue(state)
+    if queued:
+        _clear_batch_queue(state)
     if queued == 1:
         operator.report({"INFO"}, tr("Requesting asset from CDMW."))
     elif queued > 1:
@@ -481,12 +516,15 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
 
 def _sync_search_results(current: session.BridgeSession) -> None:
     global _suppress_selection_updates
-    if current.link_kind != "hub" and _hub() is not None:
+    hub = _hub()
+    if (hub is not None and current is not hub) or getattr(current, "search_pending", False):
         return
     scene = getattr(bpy.context, "scene", None)
     state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
     if state is None or state.browse_source != "ARCHIVE":
         return
+    selected_path = (state.search_results[state.search_index].path
+                     if 0 <= state.search_index < len(state.search_results) else "")
     queued_paths = _batch_paths(state)
     _suppress_selection_updates = True
     try:
@@ -502,19 +540,27 @@ def _sync_search_results(current: session.BridgeSession) -> None:
             item.selected = path in queued_paths
     finally:
         _suppress_selection_updates = False
-    if state.search_index >= len(state.search_results):
-        state.search_index = max(0, len(state.search_results) - 1)
+    state.search_index = next((i for i, row in enumerate(state.search_results) if row.path == selected_path), 0)
     _request_selected_preview(state)
 
 
-def _send_target_items(_self, _context) -> list[tuple[str, str, str]]:
+def _send_target_items(state, _context) -> list[tuple[str, str, str, int]]:
     hub = _hub() or _current()
     if hub is not None and hub.pulled_assets:
-        _SEND_TARGET_ITEMS_CACHE[:] = hub.send_target_choices()
+        choices = hub.send_target_choices()
     else:
-        _SEND_TARGET_ITEMS_CACHE[:] = [
+        choices = [
             ("__auto__", tr("Auto (selection)"), tr("Send the selected or edited CDMW asset"))
         ]
+    # Blender stores the number, not the identifier. A row index would
+    # silently switch the target after a different mesh was deleted.
+    _SEND_TARGET_ITEMS_CACHE[:] = [
+        (aid, label, description, _SEND_TARGET_NUMBERS.setdefault(aid, len(_SEND_TARGET_NUMBERS)))
+        for aid, label, description in choices
+    ]
+    saved = state.get("send_target", 0) if state is not None else 0
+    if saved and all(row[3] != saved for row in _SEND_TARGET_ITEMS_CACHE):
+        _SEND_TARGET_ITEMS_CACHE.append(("__missing__", tr("Import or select a mesh to export."), "", saved))
     return _SEND_TARGET_ITEMS_CACHE
 
 
@@ -712,6 +758,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     send_target: EnumProperty(
         name="Send Target",
         description="Which pulled scene asset to inspect or export",
+        options={"SKIP_SAVE"},
         items=_send_target_items,
     )
     include_textures: BoolProperty(name="Include modified textures", default=False)
@@ -901,7 +948,7 @@ class CDMW_OT_toggle_favorite(bpy.types.Operator):
 
     def execute(self, context):
         state = getattr(context.scene, "cdmw_bridge", None)
-        if state is None or not (0 <= state.search_index < len(state.search_results)):
+        if state is None or _archive_pending(state, _hub()) or not (0 <= state.search_index < len(state.search_results)):
             return {"CANCELLED"}
         item = state.search_results[state.search_index]
         added = session.toggle_favorite(bridge_root(), item.path, item.display_name or item.name, _row_to_kind(item))
@@ -924,6 +971,9 @@ class CDMW_OT_import_asset(bpy.types.Operator):
             self.report({"ERROR"}, tr("Connect to CDMW first."))
             return {"CANCELLED"}
         state = getattr(context.scene, "cdmw_bridge", None)
+        if _archive_pending(state, hub):
+            self.report({"INFO"}, tr("Waiting for CDMW engine..."))
+            return {"CANCELLED"}
         target_path = self.path
         kind = self.kind
         if not target_path and state is not None and 0 <= state.search_index < len(state.search_results):
@@ -959,6 +1009,8 @@ class CDMW_OT_batch_select(bpy.types.Operator):
         if self.action == "CLEAR":
             _clear_batch_queue(state)
             return {"FINISHED"}
+        if _archive_pending(state, _hub()):
+            return {"CANCELLED"}
         _suppress_selection_updates = True
         try:
             for item in state.search_results:
@@ -1186,6 +1238,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             search_row.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
             if hub.search_error:
                 layout.label(text=hub.search_error, icon="ERROR")
+            if _archive_pending(state, hub):
+                layout.label(text=tr("Waiting for CDMW engine..."), icon="TIME")
+                return
 
         show_preview = bool(getattr(state, "show_preview", True))
         _width, split_factor, list_rows, icon_scale = _import_popup_metrics(
@@ -1250,6 +1305,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is None or state is None:
             return {"CANCELLED"}
+        if _archive_pending(state, hub):
+            self.report({"INFO"}, tr("Waiting for CDMW engine..."))
+            return {"CANCELLED"}
         if len(state.batch_queue) > 0:
             return {"FINISHED"} if _start_batch_import(self, hub, state) else {"CANCELLED"}
         if 0 <= state.search_index < len(state.search_results):
@@ -1294,10 +1352,8 @@ class CDMW_OT_auto_bind(bpy.types.Operator):
         donor = rig_tools.find_donor_mesh(context, targets)
         current = _resolve_session()
         pkg = current.package if current is not None else {}
-        cap = rig_tools.max_influences_for_object(targets[0], pkg)
-        pal = rig_tools.palette_for_object(targets[0], pkg)
         try:
-            res = rig_tools.auto_bind_to_rig(targets, armature, donor=donor, max_influences=cap, palette=pal)
+            res = rig_tools.auto_bind_to_rig(targets, armature, donor=donor, package=pkg)
         except ValueError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -1320,10 +1376,8 @@ class CDMW_OT_transfer_weights(bpy.types.Operator):
         armature = rig_tools.find_target_armature(context, targets)
         current = _resolve_session()
         pkg = current.package if current is not None else {}
-        cap = rig_tools.max_influences_for_object(targets[0], pkg)
-        pal = rig_tools.palette_for_object(targets[0], pkg)
         try:
-            res = rig_tools.transfer_weights(targets, donor, max_influences=cap, palette=pal, armature=armature)
+            res = rig_tools.transfer_weights(targets, donor, package=pkg, armature=armature)
         except ValueError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -1349,9 +1403,8 @@ class CDMW_OT_clean_weights(bpy.types.Operator):
         armature = rig_tools.find_target_armature(context, targets)
         current = _resolve_session()
         pkg = current.package if current is not None else {}
-        pal = rig_tools.palette_for_object(targets[0], pkg)
-        cap = min(int(self.max_influences), rig_tools.max_influences_for_object(targets[0], pkg)) if pal else int(self.max_influences)
-        res = rig_tools.clean_and_limit_weights(targets, max_influences=cap, palette=pal, armature=armature)
+        res = rig_tools.clean_and_limit_weights(targets, max_influences=int(self.max_influences),
+                                                package=pkg, armature=armature)
         self.report({"INFO"}, tr("Cleaned {count} vertices.", count=res["vertices_cleaned"]))
         return {"FINISHED"}
 
@@ -1420,14 +1473,21 @@ class CDMW_OT_check(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def execute(self, context):
-        current = _resolve_session(self.link_id, self.route)
+        current = _export_session(context, self.link_id)
         if current is None:
             return {"CANCELLED"}
         route = self.route
+        ctx = current.detect_export_context(self.target_asset_id)
         if route == "auto":
-            ctx = current.detect_export_context(self.target_asset_id)
             route = str(ctx["route"])
-        _last_checks[current.link_id] = current.check(route, asset_id=self.target_asset_id)
+        target = _panel_target(current, ctx) if self.target_asset_id == "__auto__" else self.target_asset_id
+        summary = current.check(route, asset_id=target)
+        _remember_checks(current, target, summary)
+        issues = _checked_issues(current, target)
+        if issues:
+            self.report({"WARNING"}, checks.plain_explanation(issues[0], translate=tr))
+        else:
+            self.report({"INFO"}, tr(ctx["mode_label"]))
         return {"FINISHED"}
 
 
@@ -1441,11 +1501,7 @@ class CDMW_OT_send(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def execute(self, context):
-        current = (
-            session.get_session(self.link_id)
-            if self.link_id
-            else _active_target_session(context, _edit(), _hub())
-        ) or _resolve_session(self.link_id, self.route)
+        current = _export_session(context, self.link_id)
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
@@ -1458,9 +1514,9 @@ class CDMW_OT_send(bpy.types.Operator):
                 if route not in {"new_item", "animation"}
                 else (self.target_asset_id if self.target_asset_id and self.target_asset_id != "__auto__" else None)
             )
-            summary = current.check(route, asset_id=target_id)
+            summary = current.check(route, asset_id=target_id or self.target_asset_id)
             if summary["blocked"]:
-                _last_checks[current.link_id] = summary
+                _remember_checks(current, self.target_asset_id, summary)
                 self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
                 return {"CANCELLED"}
             ok, err = _spawn_cdmw_gui()
@@ -1479,7 +1535,7 @@ class CDMW_OT_send(bpy.types.Operator):
         try:
             message = current.send_return(route, include_textures=self.include_textures, asset_id=self.target_asset_id)
         except session.SendRefused as exc:
-            _last_checks[current.link_id] = exc.summary
+            _remember_checks(current, self.target_asset_id, exc.summary)
             self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
             return {"CANCELLED"}
         _last_checks.pop(current.link_id, None)
@@ -1503,26 +1559,23 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        current = (
-            _resolve_session(self.link_id)
-            or _active_target_session(context, _edit(), _hub())
-            or _hub()
-            or _current()
-        )
+        current = _export_session(context, self.link_id)
+        if current is None:
+            self.report({"ERROR"}, tr("Not connected to CDMW."))
+            return {"CANCELLED"}
         if current is not None and current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
-        hub = _hub()
         prefs = addon_preferences()
-        state = getattr(context.scene, "cdmw_bridge", None)
         if not self.output_dir:
             pref_dmm = str(getattr(prefs, "dmm_mods_folder", "") or "") if prefs is not None else ""
-            hub_dmm = str(getattr(hub, "dmm_mods_root", "") or "") if hub is not None else ""
+            hub_dmm = str(getattr(current, "dmm_mods_root", "") or "")
             self.output_dir = pref_dmm or hub_dmm or ""
-        if current is not None:
-            ctx = current.detect_export_context(state.send_target if state is not None else self.target_asset_id)
-            if ctx.get("label"):
-                self.mod_title = f"{ctx['label']}_Mod"
+        ctx = _pin_export(self, context, current)
+        if not ctx:
+            return {"CANCELLED"}
+        if ctx.get("label"):
+            self.mod_title = f"{ctx['label']}_Mod"
         return context.window_manager.invoke_props_dialog(self, width=480)
 
     def draw(self, context):
@@ -1531,25 +1584,19 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         layout.prop(self, "output_dir")
 
     def execute(self, context):
-        current = (
-            _resolve_session(self.link_id)
-            or _active_target_session(context, _edit(), _hub())
-            or _hub()
-            or _current()
-        )
+        current = _export_session(context, self.link_id)
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
-        state = getattr(context.scene, "cdmw_bridge", None)
-        aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
+        aid = _export_target(self, context)
         out_dir = _abspath(self.output_dir)
         try:
             current.export_direct("dmm_mod", output_path=out_dir, mod_title=self.mod_title, target_asset_id=aid)
         except session.SendRefused as exc:
-            _last_checks[current.link_id] = exc.summary
+            _remember_checks(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Building DMM mod..."))
@@ -1566,45 +1613,37 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
     link_id: StringProperty(default="")
 
     def invoke(self, context, event):
-        current = (
-            _resolve_session(self.link_id)
-            or _active_target_session(context, _edit(), _hub())
-            or _hub()
-            or _current()
-        )
+        current = _export_session(context, self.link_id)
+        if current is None:
+            self.report({"ERROR"}, tr("Not connected to CDMW."))
+            return {"CANCELLED"}
         if current is not None and current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
-        state = getattr(context.scene, "cdmw_bridge", None)
-        if current is not None:
-            ctx = current.detect_export_context(state.send_target if state is not None else self.target_asset_id)
-            src = str(ctx.get("source_path") or "")
-            if src:
-                ext = Path(src).suffix.lower() or ".pac"
-                self.filename_ext = ext
-                self.filepath = f"{ctx.get('label') or 'export'}{ext}"
+        ctx = _pin_export(self, context, current)
+        if not ctx:
+            return {"CANCELLED"}
+        src = str(ctx.get("source_path") or "")
+        if src:
+            ext = Path(src).suffix.lower() or ".pac"
+            self.filename_ext = ext
+            self.filepath = f"{ctx.get('label') or 'export'}{ext}"
         return super().invoke(context, event)
 
     def execute(self, context):
-        current = (
-            _resolve_session(self.link_id)
-            or _active_target_session(context, _edit(), _hub())
-            or _hub()
-            or _current()
-        )
+        current = _export_session(context, self.link_id)
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current.link_kind != "hub":
             self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
             return {"CANCELLED"}
-        state = getattr(context.scene, "cdmw_bridge", None)
-        aid = self.target_asset_id if self.target_asset_id != "__auto__" else (state.send_target if state else "__auto__")
+        aid = _export_target(self, context)
         out_path = _abspath(self.filepath)
         try:
             current.export_direct("game_file", output_path=out_path, target_asset_id=aid)
         except session.SendRefused as exc:
-            _last_checks[current.link_id] = exc.summary
+            _remember_checks(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Exporting game file..."))
@@ -1633,6 +1672,7 @@ class CDMW_OT_autofix(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     fixer: EnumProperty(items=[(name, name.replace("_", " ").title(), "") for name in autofix.FIXERS])
     link_id: StringProperty(default="")
+    target_asset_id: StringProperty(default="__auto__")
 
     def invoke(self, context, event):
         if self.fixer in autofix.CONFIRM_FIXERS:
@@ -1643,9 +1683,10 @@ class CDMW_OT_autofix(bpy.types.Operator):
         current = _resolve_session(self.link_id)
         if current is None:
             return {"CANCELLED"}
-        state = getattr(getattr(context, "scene", None), "cdmw_bridge", None)
-        selected_target = state.send_target if (state is not None and current.link_kind == "hub") else "__auto__"
+        selected_target = _export_target(self, context) if current.link_kind == "hub" else "__auto__"
         ctx = current.detect_export_context(selected_target, inspect_mesh=False)
+        if ctx["kind"] in {"none", "animation"}:
+            return {"CANCELLED"}
         parts = blender_io.tagged_parts(current.link_id)
         aid = str(ctx.get("asset_id") or "")
         if current.link_kind == "hub" and aid and ctx.get("kind") != "new_item":
@@ -1671,7 +1712,7 @@ class CDMW_OT_autofix(bpy.types.Operator):
         result = autofix.run_fixer(self.fixer, targets, pkg, confirmed=True)
         ctx = current.detect_export_context(selected_target)
         recheck_id = (ctx.get("asset_id") or None) if current.link_kind == "hub" else None
-        _last_checks[current.link_id] = current.check(ctx["route"], asset_id=recheck_id)
+        _remember_checks(current, _panel_target(current, ctx), current.check(ctx["route"], asset_id=recheck_id))
         self.report({"INFO"}, tr("Auto-Fix changed {count} items.", count=result["total"]))
         return {"FINISHED"}
 
@@ -1683,17 +1724,41 @@ class CDMW_OT_select(bpy.types.Operator):
     part: StringProperty()
     elements: StringProperty()
     use_vertex_ids: BoolProperty(default=False)
+    link_id: StringProperty(default="")
+    target_asset_id: StringProperty(default="__auto__")
 
     def execute(self, context):
         import math
 
-        obj = next((o for o in blender_io.tagged_parts() if o.name == self.part or o.get("cdmw_node_name") == self.part),
-                   None)
-        if obj is None:
-            cand = bpy.data.objects.get(self.part)
-            if cand is not None and getattr(cand, "type", "") == "MESH":
-                obj = cand
-        if obj is None:
+        if self.link_id and not _resolve_session(self.link_id):
+            return {"CANCELLED"}
+        parts = blender_io.tagged_parts(self.link_id or None)
+        if self.target_asset_id not in ("", "__auto__"):
+            parts = [o for o in parts if o.get("cdmw_asset_id") == self.target_asset_id]
+            if not parts:
+                return {"CANCELLED"}
+        elif not parts:
+            parts = blender_io.user_models(self.link_id)
+        candidates = [o for o in parts if o.name == self.part or o.get("cdmw_node_name") == self.part]
+        if not candidates and parts and self.link_id:
+            candidates = [o for o in blender_io.associated_extra_objects(parts, self.link_id) if o.name == self.part]
+        if len(candidates) != 1:
+            return {"CANCELLED"}
+        obj = candidates[0]
+        if not any(other == obj for other in context.view_layer.objects):
+            return {"CANCELLED"}
+        if context.mode == "EDIT_MESH":
+            obj.update_from_editmode()
+        wanted = {int(v) for v in self.elements.split(",") if v.strip().isdigit()}
+        if self.use_vertex_ids:
+            id_attr = obj.data.attributes.get("_CDMW_VERTEX_ID")
+            if id_attr is None or len(id_attr.data) != len(obj.data.vertices):
+                return {"CANCELLED"}
+            wanted = {
+                i for i, item in enumerate(id_attr.data)
+                if math.isfinite(item.value) and int(round(item.value)) in wanted
+            }
+        if not wanted or max(wanted) >= len(obj.data.vertices):
             return {"CANCELLED"}
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
@@ -1701,17 +1766,6 @@ class CDMW_OT_select(bpy.types.Operator):
             other.select_set(False)
         obj.select_set(True)
         context.view_layer.objects.active = obj
-        wanted = {int(v) for v in self.elements.split(",") if v.strip().isdigit()}
-        if self.use_vertex_ids:
-            id_attr = obj.data.attributes.get("_CDMW_VERTEX_ID")
-            if id_attr is not None and len(id_attr.data) == len(obj.data.vertices):
-                id_wanted = {
-                    i
-                    for i, item in enumerate(id_attr.data)
-                    if math.isfinite(item.value) and int(round(item.value)) in wanted
-                }
-                if id_wanted:
-                    wanted = id_wanted
         for vertex in obj.data.vertices:
             vertex.select = vertex.index in wanted
         bpy.ops.object.mode_set(mode="EDIT")
@@ -1836,7 +1890,7 @@ class CDMW_PT_bridge(bpy.types.Panel):
                 top_send = send_row.operator("cdmw.bridge_send", text=tr("Edit in CDMW"), icon="SCREEN_BACK")
                 top_send.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
                 top_send.link_id = target.link_id
-                top_send.target_asset_id = selected_target
+                top_send.target_asset_id = _panel_target(target, ctx)
                 top_send.include_textures = bool(state.include_textures) if state is not None else False
 
 
@@ -1888,6 +1942,11 @@ class CDMW_PT_import(bpy.types.Panel):
                 qrow = layout.row(align=True)
                 qrow.prop(state, "search_query", text="", icon="VIEWZOOM")
                 qrow.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
+                if getattr(hub, "search_error", ""):
+                    layout.label(text=hub.search_error, icon="ERROR")
+                if _archive_pending(state, hub):
+                    layout.label(text=tr("Waiting for CDMW engine..."), icon="TIME")
+                    return
             layout.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=5)
             batch_count = len(state.batch_queue)
             if len(state.search_results) > 0 or batch_count > 0:
@@ -1940,7 +1999,8 @@ class CDMW_PT_rig(bpy.types.Panel):
         current = _resolve_session()
         targets = rig_tools.selected_meshes(context)
         pkg = current.package if current is not None else {}
-        cap = rig_tools.max_influences_for_object(targets[0], pkg) if targets else 6
+        caps = rig_tools.influence_caps(targets, pkg)
+        cap = "/".join(map(str, caps))
         arm = rig_tools.find_target_armature(context, targets)
         info = layout.box()
         rig_label = arm.name if arm is not None else tr("None in scene")
@@ -1963,7 +2023,7 @@ class CDMW_PT_rig(bpy.types.Panel):
         col.operator("cdmw.bridge_auto_bind", text=tr("Auto-Bind to Rig"), icon="CON_ARMATURE")
         col.operator("cdmw.bridge_transfer_weights", text=tr("Transfer Weights from Body"), icon="MOD_DATA_TRANSFER")
         clean_op = col.operator("cdmw.bridge_clean_weights", text=tr("Clean & Limit ({count} Bones)", count=cap), icon="GROUP_VERTEX")
-        clean_op.max_influences = cap
+        clean_op.max_influences = max(caps)
         mrow = col.row(align=True)
         mrow.operator("cdmw.bridge_mirror_weights", text=tr("Mirror L -> R"), icon="MOD_MIRROR").direction = "L_TO_R"
         mrow.operator("cdmw.bridge_mirror_weights", text=tr("Mirror R -> L"), icon="MOD_MIRROR").direction = "R_TO_L"
@@ -2000,19 +2060,23 @@ class CDMW_PT_export(bpy.types.Panel):
             return
 
         selected_target = state.send_target if (state is not None and target_session.link_kind == "hub") else "__auto__"
-        if state is not None and hub is not None and target_session is hub and len(hub.pulled_assets) > 1:
+        if state is not None and hub is not None and target_session is hub and (
+            len(hub.pulled_assets) > 1 or selected_target != "__auto__"
+        ):
             layout.prop(state, "send_target")
 
         ctx = target_session.detect_export_context(selected_target, inspect_mesh=False)
+        selected_target = _panel_target(target_session, ctx)
         card = layout.box()
         if ctx["kind"] == "none":
             card.label(text=tr("Import or select a mesh to export."), icon="INFO")
             return
 
         card.label(text=f"{ctx['label']}", icon="ACTION" if ctx["kind"] == "animation" else "MESH_DATA")
+        issues = list(ctx.get("issues") or ()) or _checked_issues(target_session, selected_target)
         card.label(
             text=tr(ctx["mode_label"]),
-            icon="CHECKMARK" if ctx["ready"] else "ERROR",
+            icon="ERROR" if issues or not ctx["ready"] else "INFO",
         )
         if ctx.get("is_kitbash"):
             if ctx.get("extra_count"):
@@ -2029,24 +2093,26 @@ class CDMW_PT_export(bpy.types.Panel):
                 icon="ERROR",
             )
 
-        issues = list(ctx.get("issues") or ())
-        if not issues:
-            cached = _last_checks.get(target_session.link_id) or {}
-            issues = [f for f in cached.get("findings", ()) if f.get("severity") != checks.INFO]
         for found in issues[:6]:
             line = card.row(align=True)
             line.label(text=checks.plain_explanation(found, translate=tr), icon="ERROR")
             if found.get("elements"):
                 sel = line.operator("cdmw.bridge_select", text="", icon="RESTRICT_SELECT_OFF")
                 sel.part, sel.elements = found["part"], ",".join(map(str, found["elements"]))
+                sel.link_id = target_session.link_id
+                sel.target_asset_id = selected_target
                 sel.use_vertex_ids = str(found.get("code") or "") in {"HARD_EDGE", "UV_SEAM_ADDED"}
             if found.get("fixer"):
                 fix = line.operator("cdmw.bridge_autofix", text=tr("Fix"))
                 fix.fixer = found["fixer"]
                 fix.link_id = target_session.link_id
+                fix.target_asset_id = selected_target
 
         actions = layout.column(align=True)
         actions.scale_y = 1.15
+        check_op = actions.operator("cdmw.bridge_check", icon="VIEWZOOM")
+        check_op.link_id = target_session.link_id
+        check_op.target_asset_id = selected_target
         if ctx["kind"] != "new_item" and target_session.link_kind == "hub":
             dmm_op = actions.operator("cdmw.bridge_export_dmm_mod", text=tr("Build DMM Mod..."), icon="PACKAGE")
             dmm_op.link_id = target_session.link_id
@@ -2068,11 +2134,9 @@ class CDMW_PT_export(bpy.types.Panel):
         if hub is not None and hub.live_link_available:
             actions.operator("cdmw.bridge_live_preview", text=tr("Preview in Game"), icon="PLAY")
 
-        res = (
-            getattr(target_session, "last_export_result", None)
-            or (hub.last_export_result if (hub is not None and target_session is hub) else {})
-            or target_session.last_result
-        )
+        res = target_session.last_result
+        if getattr(target_session, "export_asset_id", "") == ctx.get("asset_id"):
+            res = target_session.last_export_result or res
         if res and (res.get("message") or res.get("warnings") or res.get("reasons")):
             rbox = layout.box()
             if res.get("message"):

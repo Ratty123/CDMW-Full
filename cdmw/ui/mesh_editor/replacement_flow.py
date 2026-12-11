@@ -30,7 +30,12 @@ def prepare_replacement_event(tab, session, event):
     command = str(event.get("command") or "")
     is_choose_command = command in {"replacement_choose", "hair_import_custom"}
     chosen_override = None
-    if is_choose_command:
+    if command == "replacement_choose" and "_bridge_seq" in args:
+        bridge = session.blender_bridge
+        if bridge is None or bridge.handoff_seq != args["_bridge_seq"] or not bridge.handoff_path:
+            raise ValueError("This replacement review is out of date. Review Blender's return again.")
+        chosen_override = bridge.handoff_path
+    elif is_choose_command:
         chosen_override, source_path_override = source_path_override, None
     state = session.shadow_service._session(session.shadow_session_id).replacement_state
     owner = tab.window()
@@ -77,6 +82,9 @@ def prepare_replacement_event(tab, session, event):
         return {**event, "arguments": args}
     if command == "replacement_apply":
         args["_archive_source"] = _resident_archive_source(owner)
+        if getattr(getattr(session, "blender_bridge", None), "handoff_textures", None):
+            from .blender_bridge_flow import _texture_context
+            args["_texture_context"] = _texture_context(tab)
         return {**event, "arguments": args}
     if command in {"replacement_islands", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours", "replacement_guides", "replacement_cloth", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle"} and state is not None:
         # Drafts retain the original target and exact profile dependencies. They

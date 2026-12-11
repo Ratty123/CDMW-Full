@@ -48,7 +48,10 @@ def test_build_mod_reconciles_removed_saved_choice(tmp_path, choice, profile):
         output_choice=choice, manager_profile=profile,
     )
     try:
-        assert [dialog.manager.itemData(i)[0] for i in range(dialog.manager.count())] == ["dmm_loose"]
+        # Both packages target DMM. A retired choice must select loose output
+        # without hiding the separate DMM archive-group folder.
+        assert [dialog.manager.itemData(i)[0] for i in range(dialog.manager.count())] == ["dmm_loose", "dmm_archive"]
+        assert dialog.manager.currentData()[0] == "dmm_loose"
         assert dialog.manager.currentData()[2] == "dmm"
         assert dialog.build_button.isEnabled()
         assert dialog.output_path() == tmp_path / "Test-dmm"

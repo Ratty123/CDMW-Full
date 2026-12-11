@@ -41,11 +41,6 @@ impl HairLock {
 }
 
 pub fn validate(state: &HairState) -> Result<()> {
-    require(
-        ["", "cropped", "bob", "long", "ponytail", "empty"]
-            .contains(&state.startup_preset.as_str()),
-        "unknown hair preset",
-    )?;
     require(state.locks.len() <= 16_384, "too many hair locks")?;
     require(
         !state.style_name.trim().is_empty() && state.style_name.len() <= 160,

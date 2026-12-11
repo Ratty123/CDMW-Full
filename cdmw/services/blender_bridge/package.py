@@ -21,6 +21,8 @@ from typing import Any, Mapping, Sequence
 from cdmw.blender_addon.cdmw_blender_bridge.core import checks, glb_verify
 from cdmw.blender_addon.cdmw_blender_bridge.core.mailbox import atomic_write_bytes, atomic_write_json
 
+from .materials import repack_material_images, source_material_layout
+
 PACKAGE_SCHEMA = "cdmw_blender_bridge_package_v1"
 
 
@@ -109,7 +111,6 @@ def prepare_asset_glb(
         extras.update({"cdmw_asset_id": asset_id, "cdmw_part_index": index})
         node["extras"] = extras
 
-    tagged = _pack_glb_chunks(document, binary)
     tables = glb_verify.part_tables_from_parsed(document, binary)
     document_materials = document.get("materials") or []
     parts = []
@@ -119,6 +120,12 @@ def prepare_asset_glb(
         facts = dict(part_facts[index]) if index < len(part_facts) else {}
         weights_omitted = bool(facts.get("weights_omitted", False))
         is_skinned = False if weights_omitted else ("skin" in node or bool(facts.get("skinned")))
+        if (is_skinned and facts.get("pac_bind_positions") and "skin" in node
+                and not any(key in node for key in ("matrix", "translation", "scale", "rotation"))
+                and len(mesh.get("primitives", ())) == 1 and not mesh["primitives"][0].get("targets")):
+            # Blender skins positions into its reconstructed bind pose on import.
+            # Only these PAC meshes already have coordinates in rest space.
+            mesh["extras"]["cdmw_pac_bind_positions"] = True
         palette: list[str] = []
         if is_skinned and facts.get("palette"):
             palette = [str(n) for n in facts["palette"]]
@@ -157,6 +164,10 @@ def prepare_asset_glb(
         }
         if facts.get("piece_source_path"):
             row["piece_source_path"] = str(facts["piece_source_path"])
+            if "piece_part_index" in facts:
+                row["piece_part_index"] = int(facts["piece_part_index"])
+        if facts.get("material_layout"):
+            row["material_layout"] = facts["material_layout"]
         if mat_prov_primary is not None:
             row["material_provenance"] = mat_prov_primary
         if mat_prov_by_name:
@@ -164,11 +175,14 @@ def prepare_asset_glb(
         if facts.get("piece_display_name"):
             row["piece_display_name"] = str(facts["piece_display_name"])
         row["max_influences"] = int(facts.get("max_influences") or checks.max_influences_for(row))
+        if is_skinned and facts.get("vertex_influence_limits"):
+            row["vertex_influence_limits"] = facts["vertex_influence_limits"]
         parts.append(row)
+    binary = repack_material_images(document, binary, parts)
     return PreparedAsset(
         asset_id=asset_id,
         stem=stem,
-        glb_bytes=tagged,
+        glb_bytes=_pack_glb_chunks(document, binary),
         parts=parts,
         renamed=renamed,
         display_name=str(display_name or "").strip(),
@@ -257,15 +271,15 @@ def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, 
     for part in getattr(mesh, "submeshes", ()) or ():
         cloth = False
         limit = None
+        capacities = []
         stride = int(getattr(part, "source_vertex_stride", 0) or 0)
         offsets = tuple(getattr(part, "source_vertex_offsets", ()) or ())
         if original_data and stride == 40 and offsets:
-            capacities = set()
             for offset in offsets:
                 offset = int(offset)
                 if offset < 0 or offset + 40 > len(original_data):
                     continue
-                capacities.add(pac_skin_row_capacity(original_data, offset))
+                capacities.append(pac_skin_row_capacity(original_data, offset))
                 try:
                     binding = decode_pac_cloth_binding(original_data, offset)
                 except ValueError:
@@ -279,6 +293,16 @@ def pac_part_facts(mesh: object, original_data: bytes | None) -> list[dict[str, 
             "max_influences": checks.CLOTH_RETAINED_MAX_INFLUENCES if cloth else limit,
             "normal_space": normal_space_for_submesh(part),
         }
+        # A PAC can mix cloth and ordinary vertices within one Part. The GLB
+        # writes _CDMW_VERTEX_ID in this order. The scalar stays conservative
+        # for older peers or when there is no complete source correspondence.
+        if capacities and len(capacities) == len(offsets) == len(getattr(part, "vertices", ()) or ()):
+            part_row["pac_bind_positions"] = True
+            if len(set(capacities)) > 1:
+                part_row["vertex_influence_limits"] = "".join(map(str, capacities))
+        layout = source_material_layout(part)
+        if layout:
+            part_row["material_layout"] = layout
         part_bones = tuple(getattr(part, "bone_indices", ()) or ())
         if resolved_palette and (part_bones or bool(getattr(part, "skin_weights", None))):
             part_row["palette"] = list(resolved_palette)

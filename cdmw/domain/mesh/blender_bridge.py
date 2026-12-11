@@ -102,7 +102,7 @@ def sync_state(*, blender_dirty: bool, cdmw_changed: bool, return_waiting: bool)
 
 
 #: Review warnings that always stop Fast Apply.
-FAST_APPLY_PAUSES = frozenset({"BOTH_CHANGED", "TOPOLOGY", "FIT_BAKE", "CLOTH_DISPLACED", "PAC_SKIN_GATE_DISABLED",
+FAST_APPLY_PAUSES = frozenset({"BOTH_CHANGED", "TOPOLOGY", "FIT_BAKE", "CLOTH_DISPLACED", "CLOTH_TRANSFER",
                                "TEXTURE_OVERWRITE", "BAKED_PREVIEW_TEXTURE", "ARCHIVE_REFIT"})
 
 

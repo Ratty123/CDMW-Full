@@ -1008,7 +1008,9 @@ class _MeshServiceSessionLayerCore(
         session = self._session(session_id)
         with session.export_lock:
             _ensure_session_roundtrip_report(session)
-        return super().capture_export_snapshot(
+        # slots=True creates a new class. Python 3.13 can retain the original
+        # class in the implicit super() closure, breaking Blender and Build Mod.
+        return super(_MeshServiceSessionLayerCore, self).capture_export_snapshot(
             session_id,
             stop_event=stop_event,
             expected_mesh_revision=expected_mesh_revision,

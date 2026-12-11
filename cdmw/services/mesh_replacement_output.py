@@ -380,6 +380,14 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             if edited_skin_targets:
                 data = _patch_exact_pac_skin_weights(written, weighted, data, data,
                                                     frozenset(edited_skin_targets))
+    transfers = {
+        part.target_index: (part.import_positions, snapshot.mesh.submeshes[indices[part.part_id]].faces)
+        for part in state.parts if part.included and part.transfer_cloth
+    }
+    if transfers:
+        from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings
+        data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,
+                                           appearance=state.neutral_appearance)
     guide_rules = {part.target_index: part.cloth_guides for part in state.parts
                    if part.included and part.cloth_guides is not None}
     guide_report = None

@@ -11,7 +11,7 @@ from typing import Any, Iterable, Mapping
 import bpy
 from mathutils import Vector, kdtree
 
-from .core import checks
+from .core import checks, glb_verify
 from .i18n import tr
 
 
@@ -65,26 +65,48 @@ def find_donor_mesh(context, targets: Iterable):
     return tagged_meshes[0] if tagged_meshes else None
 
 
-def palette_for_object(obj, package: Mapping[str, Any] | None) -> list[str] | None:
+def _part_for_object(obj, package: Mapping[str, Any] | None) -> Mapping[str, Any]:
     if not isinstance(package, Mapping) or "cdmw_part_index" not in obj.keys():
-        return None
+        return {}
     aid = str(obj.get("cdmw_asset_id", "") or "")
     pidx = int(obj.get("cdmw_part_index", -1))
     for row in package.get("parts", ()) or ():
         if str(row.get("asset_id", "")) == aid and int(row.get("part_index", -1)) == pidx:
-            pal = list(row.get("palette") or ())
-            return pal if pal else None
-    return None
+            return row
+    return {}
+
+
+def palette_for_object(obj, package: Mapping[str, Any] | None) -> list[str] | None:
+    return list(_part_for_object(obj, package).get("palette") or ()) or None
+
+
+def influence_caps(objects: Iterable, package: Mapping[str, Any] | None) -> list[int]:
+    caps = set()
+    for obj in objects:
+        limits = checks.influence_limits_for(_part_for_object(obj, package))
+        if isinstance(limits, int):
+            caps.add(limits)
+        else:
+            caps.update((checks.CLOTH_RETAINED_MAX_INFLUENCES, checks.ORDINARY_MAX_INFLUENCES))
+    return sorted(caps) or [checks.ORDINARY_MAX_INFLUENCES]
 
 
 def max_influences_for_object(obj, package: Mapping[str, Any] | None) -> int:
-    if isinstance(package, Mapping) and "cdmw_part_index" in obj.keys():
-        aid = str(obj.get("cdmw_asset_id", "") or "")
-        pidx = int(obj.get("cdmw_part_index", -1))
-        for row in package.get("parts", ()) or ():
-            if str(row.get("asset_id", "")) == aid and int(row.get("part_index", -1)) == pidx:
-                return checks.max_influences_for(row)
-    return checks.ORDINARY_MAX_INFLUENCES
+    return max(influence_caps([obj], package))
+
+
+def vertex_limits(obj, part: Mapping[str, Any], maximum: int) -> list[int]:
+    """Return one cap per Blender vertex. Split vertices share their source cap."""
+    data = obj.data
+    if not part:
+        return [maximum] * len(data.vertices)
+    limits = checks.influence_limits_for(part)
+    if isinstance(limits, str):
+        ids = data.attributes.get(glb_verify.VERTEX_ID_ATTRIBUTE)
+        if (ids is not None and ids.domain == "POINT" and ids.data_type in {"FLOAT", "INT"}
+                and len(ids.data) == len(data.vertices)):
+            return [min(maximum, checks.vertex_limit(limits, row.value)) for row in ids.data]
+    return [min(maximum, checks.max_influences_for(part))] * len(data.vertices)
 
 
 def _bone_parents(armature) -> dict[str, str | None]:
@@ -106,19 +128,21 @@ def clean_and_limit_weights(
     palette: list[str] | None = None,
     armature=None,
     threshold: float = 1e-4,
+    package: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     """Clamp per-vertex weights to `max_influences`, normalize, and optionally remap onto `palette`."""
 
     cleaned_verts = 0
     removed_groups = 0
     parent_map = _bone_parents(armature)
-    pal_list = list(palette) if palette else None
-
     for obj in meshes:
         if getattr(obj, "type", "") != "MESH" or obj.data is None:
             continue
         arm = armature or (obj.find_armature() if hasattr(obj, "find_armature") else None)
         obj_parents = _bone_parents(arm) if arm is not None else parent_map
+        part = _part_for_object(obj, package)
+        pal_list = list(palette or part.get("palette") or ()) or None
+        limits = vertex_limits(obj, part, int(max_influences))
 
         idx_to_name = {vg.index: vg.name for vg in obj.vertex_groups}
         remap: dict[str, str | None] = {}
@@ -149,7 +173,7 @@ def clean_and_limit_weights(
             if not had_entries and not merged:
                 continue
             prev_groups = [elem.group for elem in vert.groups]
-            limited = checks.limit_and_normalize(sorted(merged.items()), int(max_influences))
+            limited = checks.limit_and_normalize(sorted(merged.items()), limits[vert.index])
             keep_names = {gname for gname, _weight in limited}
             for gid in prev_groups:
                 gname = idx_to_name.get(gid)
@@ -181,6 +205,7 @@ def transfer_weights(
     max_influences: int = 6,
     palette: list[str] | None = None,
     armature=None,
+    package: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     """Transfer bone weights from `donor` onto each target mesh via DATA_TRANSFER, then limit & normalize."""
 
@@ -210,6 +235,7 @@ def transfer_weights(
 
     return clean_and_limit_weights(
         target_list,
+        package=package,
         max_influences=max_influences,
         palette=palette,
         armature=armature,
@@ -223,6 +249,7 @@ def auto_bind_to_rig(
     donor=None,
     max_influences: int = 6,
     palette: list[str] | None = None,
+    package: Mapping[str, Any] | None = None,
 ) -> dict[str, int]:
     """Parent target meshes cleanly to `armature`, attach Armature modifier, and transfer/clean weights."""
 
@@ -247,6 +274,7 @@ def auto_bind_to_rig(
         return transfer_weights(
             target_list,
             donor,
+            package=package,
             max_influences=max_influences,
             palette=palette,
             armature=armature,
@@ -263,6 +291,7 @@ def auto_bind_to_rig(
             pass
     return clean_and_limit_weights(
         target_list,
+        package=package,
         max_influences=max_influences,
         palette=palette,
         armature=armature,
@@ -373,6 +402,8 @@ __all__ = [
     "find_donor_mesh",
     "find_target_armature",
     "max_influences_for_object",
+    "influence_caps",
+    "vertex_limits",
     "mirror_weights",
     "palette_for_object",
     "selected_meshes",

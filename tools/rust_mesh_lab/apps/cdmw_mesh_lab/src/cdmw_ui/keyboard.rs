@@ -88,7 +88,7 @@ fn shortcut_label(action: ShortcutAction) -> &'static str {
         A::Undo => "Undo",
         A::Redo => "Redo",
         A::DeleteSelection => "Delete selection",
-        A::HairDraw => "Draw",
+        A::HairDraw => "Draw hair",
         A::HairErase => "Erase",
         A::HairCut => "Cut",
         A::HairLengthen => "Lengthen",
@@ -424,13 +424,18 @@ impl LabApplication {
             return Some(crate::localization::tr(reason));
         }
         if self.cdmw_show_busy_controls() {
-            return Some("Wait for the current shadow operation".to_owned());
+            return Some("Wait for the edit to finish.".to_owned());
         }
-        let requires_authoring =
-            !matches!(page, CdmwRailPage::Select | CdmwRailPage::VertexParameters);
+        // The rig tree and vertex inspector are useful on read-only meshes.
+        // Their editing controls separately check the host's capabilities.
+        let requires_authoring = !matches!(
+            page,
+            CdmwRailPage::Select | CdmwRailPage::VertexParameters | CdmwRailPage::RigWeights
+        );
         if requires_authoring && !state_bool(&self.cdmw_state, "authoring_enabled") {
             return Some(
                 state_str(&self.cdmw_state, "output_policy_reason")
+                    .filter(|reason| !reason.trim().is_empty())
                     .unwrap_or("Authoring is unavailable under the current output policy")
                     .to_owned(),
             );
@@ -463,7 +468,7 @@ impl LabApplication {
             return;
         }
         if !(self.hair_input_ready() || self.hair_draw_input_ready()) {
-            self.status = "Wait for the current shadow operation".to_owned();
+            self.status = "Wait for the edit to finish.".to_owned();
         } else if tool == HairTool::Guide && state.groups.is_empty() {
             self.status = "No hair material section is available for drawing.".to_owned();
         } else {
@@ -480,7 +485,7 @@ impl LabApplication {
     ) {
         use ShortcutAction as A;
         let busy = self.cdmw_show_busy_controls();
-        let busy_reason = "Wait for the current shadow operation";
+        let busy_reason = "Wait for the edit to finish.";
         if let Some(page) = rail_page(action) {
             match self.rail_page_refusal(page) {
                 Some(reason) => self.status = reason,
@@ -603,21 +608,17 @@ impl LabApplication {
             A::YawPlus15 => actions.push(UiAction::OrbitYaw(15.0)),
             A::Undo | A::Redo => {
                 let undo = action == A::Undo;
-                let paint_active = self.cdmw_pbr_paint.is_painting_active();
-                let paint_available = paint_active
-                    && self.cdmw_pbr_paint.session.as_ref().is_some_and(|session| {
-                        if undo {
-                            session.history().can_undo()
-                        } else {
-                            session.history().can_redo()
-                        }
-                    });
+                let paint = self.cdmw_pbr_paint.active_history_counts();
                 let available = state_u64(
                     &self.cdmw_state,
                     if undo { "undo_count" } else { "redo_count" },
                 ) > 0;
-                if paint_active {
-                    if !paint_available {
+                if self.cdmw_pbr_paint.gesture_active() {
+                    self.status = "Wait for the active Mesh Editor stroke to finish.".to_owned();
+                } else if busy {
+                    self.status = busy_reason.to_owned();
+                } else if let Some((undos, redos)) = paint {
+                    if (if undo { undos } else { redos }) == 0 {
                         self.status = if undo {
                             "No paint step to undo"
                         } else {
@@ -627,8 +628,6 @@ impl LabApplication {
                     } else {
                         actions.push(if undo { UiAction::Undo } else { UiAction::Redo });
                     }
-                } else if busy {
-                    self.status = busy_reason.to_owned();
                 } else if !state_bool(&self.cdmw_state, "authoring_enabled") || !available {
                     self.status = if undo {
                         "No Mesh Editor action to undo"

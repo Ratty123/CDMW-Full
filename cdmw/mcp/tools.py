@@ -250,7 +250,7 @@ class ToolTable:
     def command_tools(self) -> list[Tool]:
         """One tool per registered command (call on the UI thread: the registry is a QObject)."""
 
-        from cdmw.mcp.classification import USER_ONLY_COMMANDS
+        from cdmw.mcp.classification import RETIRED_HAIR_COMMANDS, USER_ONLY_COMMANDS
 
         registry = self._registry()
         if registry is None:
@@ -258,7 +258,7 @@ class ToolTable:
         tools = []
         wires = {tool.wire for tool in self._typed.values()}
         for command in registry.commands():
-            if command.id in USER_ONLY_COMMANDS:
+            if command.id in USER_ONLY_COMMANDS or command.id in RETIRED_HAIR_COMMANDS:
                 continue
             tool = command_tool(command)
             if tool.wire in wires:

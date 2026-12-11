@@ -178,22 +178,29 @@ class SpeedFactors:
     def from_data(cls, value: object) -> "SpeedFactors":
         if not isinstance(value, Mapping):
             raise SpeedTuningError("Speed factors must be an object with set, kinds and moves.")
-        kinds = dict(value.get("kinds") or {})
-        moves = dict(value.get("moves") or {})
+        kinds = value.get("kinds", {})
+        moves = value.get("moves", {})
+        if not isinstance(kinds, Mapping) or not isinstance(moves, Mapping):
+            raise SpeedTuningError("Move kinds and individual moves must be objects with numeric factors.")
+        if not all(isinstance(key, str) for key in (*kinds, *moves)):
+            raise SpeedTuningError("Move kinds and clip names must be text.")
         unknown = sorted(set(kinds) - set(KIND_LABELS))
         if unknown:
             raise SpeedTuningError(f"Unknown move kind(s): {', '.join(unknown)}. Kinds are {', '.join(KIND_LABELS)}.")
-        named = value.get("named") or {}
+        named = value.get("named", {})
         if not isinstance(named, Mapping):
             raise SpeedTuningError("Moves named must be an object with texts and factor.")
-        texts = named.get("texts") or ()
-        if isinstance(texts, str) or not isinstance(texts, (list, tuple)):
+        texts = named.get("texts", ())
+        if not isinstance(texts, (list, tuple)) or not all(isinstance(text, str) for text in texts):
             raise SpeedTuningError("Moves named texts must be a list of texts.")
-        factors = cls(float(value.get("set", 1.0)), {str(k): float(v) for k, v in kinds.items()},
-                      {str(k): float(v) for k, v in moves.items()},
-                      named_texts(texts), float(named.get("factor", 1.0)))
-        check_factors(factors)
-        return factors
+        names = named_texts(texts)
+        check_named(names)
+        return cls(
+            check_factor(value.get("set", 1.0), "The set factor"),
+            {k: check_factor(v, f"The {KIND_LABELS[k].lower()} factor") for k, v in kinds.items()},
+            {k: check_factor(v, f"The factor for {k}") for k, v in moves.items()},
+            names, check_factor(named.get("factor", 1.0), "The Moves named factor"),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,10 +336,11 @@ def check_named(texts: Sequence[str]) -> None:
 
 
 def check_factor(value: object, what: str = "Speed factors") -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or (isinstance(value, float) and not math.isfinite(value))):
         raise SpeedTuningError(f"{what} must be numbers between {MIN_FACTOR:g} and {MAX_FACTOR:g}.")
-    if not MIN_FACTOR - 1e-9 <= float(value) <= MAX_FACTOR + 1e-9:
-        raise SpeedTuningError(f"{what} must be between {MIN_FACTOR:g} and {MAX_FACTOR:g}; got {float(value):g}.")
+    if not MIN_FACTOR - 1e-9 <= value <= MAX_FACTOR + 1e-9:
+        raise SpeedTuningError(f"{what} must be between {MIN_FACTOR:g} and {MAX_FACTOR:g}, got {value}.")
     return float(value)
 
 
@@ -476,12 +484,7 @@ def _mod_factors(folder: Path, path: str, shipped: bytes) -> Optional[SpeedFacto
 
     if not folder.is_dir() or not is_readable_chart_mod(folder):
         return None
-    try:
-        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        manifest = {}
-    saved = (manifest.get(MANIFEST_KEY) or {}) if isinstance(manifest, dict) else {}
-    for chart_path, value in (saved.get("charts") or {}).items() if isinstance(saved, dict) else ():
+    for chart_path, value in _saved_factors(folder).items():
         if chart_path.lower() == path.lower():
             # A chart saved only as linked to another set has no factors of its own here; what it
             # holds is read from its values below, so it does not show 1x and lose them on export.

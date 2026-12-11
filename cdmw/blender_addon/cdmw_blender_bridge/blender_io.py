@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from array import array
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -78,6 +79,26 @@ def _move_to(objects: Iterable, collection) -> None:
         collection.objects.link(obj)
 
 
+def _restore_pac_bind_positions(mesh, positions) -> None:
+    """Undo glTF import's bind-pose reskinning, before the first user edit."""
+    attribute = mesh.attributes.get(ID_ATTRIBUTE)
+    if (attribute is None or attribute.domain != "POINT" or attribute.data_type not in {"FLOAT", "INT"}
+            or len(attribute.data) != len(mesh.vertices) or mesh.shape_keys):
+        raise RuntimeError(f"Cannot restore PAC rest positions for {mesh.name}.")
+    # Blender may reorder vertices. Use its glTF Y-up to Z-up conversion and
+    # scene unit scale, looking up each original position by the stable ID.
+    scale = 1.0 / bpy.context.scene.unit_settings.scale_length
+    coords = array("f")
+    for row in attribute.data:
+        index = int(row.value)
+        if index != row.value or not 0 <= index < len(positions):
+            raise RuntimeError(f"Cannot restore PAC rest positions for {mesh.name}.")
+        x, y, z = positions[index]
+        coords.extend((x * scale, -z * scale, y * scale))
+    mesh.vertices.foreach_set("co", coords)
+    del mesh["cdmw_pac_bind_positions"]
+
+
 def import_glb(path: Path | str) -> list:
     """Import with the pinned options, then shade smooth keeping custom normals (`P2`)."""
 
@@ -88,9 +109,14 @@ def import_glb(path: Path | str) -> list:
     if "FINISHED" not in result:
         raise RuntimeError(f"Blender's glTF importer refused {Path(path).name}.")
     created = [obj for obj in bpy.data.objects if obj not in before]
+    positions = None
     for obj in created:
         if obj.type == "MESH":
             mesh = obj.data
+            if mesh.get("cdmw_pac_bind_positions"):
+                if positions is None:
+                    positions = glb_verify.pac_bind_positions(Path(path).read_bytes())
+                _restore_pac_bind_positions(mesh, positions[int(mesh["cdmw_part_index"])])
             mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
             mesh.update()
     # `import_scene_as_collection` makes a collection per file; the bridge files objects itself.

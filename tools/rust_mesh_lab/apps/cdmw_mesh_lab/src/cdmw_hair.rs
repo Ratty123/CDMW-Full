@@ -1,4 +1,4 @@
-//! Hair controls and background generation in the existing authoring viewport.
+//! Hair controls and background mesh preparation in the existing authoring viewport.
 use super::*;
 use cdmw_mesh::hair::locks::{self, LockKind};
 use cdmw_mesh::hair::{self, Attachment, Groom, GroupMode, HairState, MotionSettings, Simulation};
@@ -9,8 +9,6 @@ use std::thread;
 
 const MAX_PENDING_HAIR_EDITS: usize = 32;
 const MAX_PENDING_HAIR_BYTES: usize = 256 * 1024 * 1024;
-
-use cdmw_mesh::hair::Preset;
 
 #[cfg(test)]
 use cdmw_mesh::hair::HairGroup;
@@ -65,7 +63,6 @@ enum Preparation {
     #[cfg_attr(not(test), expect(dead_code))]
     Bind(u32),
     Rebind,
-    Fill(u32, Preset, f32),
 }
 type ErasedHairFaces = BTreeMap<u32, BTreeSet<[u32; 3]>>;
 struct HairScene {
@@ -117,8 +114,8 @@ pub(super) struct HairEditor {
     drawing: Vec<u64>,
     drawn_previews: HashMap<u64, Vec<hair::HairGeometry>>,
     pub style_name: String,
-    pub pending_preset: bool,
-    pub requested_preset: Option<String>,
+    pub pending_setup: bool,
+    pub start_empty_requested: bool,
     pub pending_finish: bool,
     pending_history: VecDeque<bool>,
     cuts: BTreeMap<u64, (u32, f32)>,
@@ -158,7 +155,6 @@ pub(super) struct HairEditor {
     draw_smoothing: f32,
     arc_bend: f32,
     move_reach: f32,
-    pub preset_length: f32,
     move_anchor: Option<(f32, Vec3)>,
     pub feedback: String,
     draw_revision: u64,
@@ -186,8 +182,8 @@ impl Default for HairEditor {
             drawing: vec![],
             drawn_previews: HashMap::new(),
             style_name: "My hairstyle".into(),
-            pending_preset: false,
-            requested_preset: None,
+            pending_setup: false,
+            start_empty_requested: false,
             pending_finish: false,
             cuts: BTreeMap::new(),
             erased_faces: BTreeMap::new(),
@@ -227,7 +223,6 @@ impl Default for HairEditor {
             draw_smoothing: 0.6,
             arc_bend: 0.5,
             move_reach: 0.5,
-            preset_length: 0.28,
             move_anchor: None,
             feedback: String::new(),
             draw_revision: 0,
@@ -240,7 +235,6 @@ impl Default for HairEditor {
 pub(super) enum HairAction {
     Prepare,
     Empty,
-    Fill(Preset),
     LockUv(Option<[f32; 4]>),
     Rigid,
     Rebind,
@@ -409,7 +403,7 @@ impl LabApplication {
                 }
                 self.hair.tool = Some(HairTool::Select);
                 self.view_mode = ViewMode::TexturedSolid;
-                self.hair.pending_preset = hair.revision == 0
+                self.hair.pending_setup = hair.revision == 0
                     && hair.guides.is_empty()
                     && (hair.locks.is_empty()
                         || hair.groups.iter().any(|g| g.mode == GroupMode::Generated));
@@ -607,12 +601,9 @@ impl LabApplication {
         if self.hair_input_ready()
             && !self.hair.preparing()
             && !self.cdmw_busy()
-            && let Some(preset) = self.hair.requested_preset.take()
+            && std::mem::take(&mut self.hair.start_empty_requested)
         {
-            if preset != "empty" {
-                self.hair.feedback =
-                    "Hairstyle presets are no longer available. Use Draw to create hair.".into();
-            } else if self.hair.state.as_ref().is_some_and(|s| {
+            if self.hair.state.as_ref().is_some_and(|s| {
                 !s.converted && s.groups.iter().any(|g| g.mode == GroupMode::Generated)
             }) {
                 self.run_hair_action(HairAction::Empty);
@@ -625,8 +616,8 @@ impl LabApplication {
                 self.submit_cdmw_command("hair_begin", json!({"mode": mode}), "Loading character");
                 return;
             }
-            if self.hair.pending_preset && self.hair.state.is_some() {
-                self.hair.pending_preset = false;
+            if self.hair.pending_setup && self.hair.state.is_some() {
+                self.hair.pending_setup = false;
                 let has_generated = self
                     .hair
                     .state
@@ -854,41 +845,27 @@ impl LabApplication {
                 }
                 HairAction::Rebind => operation = Preparation::Rebind,
                 HairAction::Prepare => operation = Preparation::Analyze,
-                HairAction::Empty => operation = Preparation::Empty,
-                HairAction::Fill(preset) => {
-                    let group = state
-                        .groups
-                        .iter()
-                        .find(|g| g.id == self.hair.group && g.mode == GroupMode::Generated)
-                        .or_else(|| state.groups.iter().find(|g| g.mode == GroupMode::Generated))
-                        .ok_or("Starter shapes create new hair in Create hairstyle.")?;
-                    operation = Preparation::Fill(
-                        group.id,
-                        preset,
-                        self.hair.preset_length.clamp(0.05, 0.8),
-                    );
+                HairAction::Empty => {
+                    self.hair.tool = Some(HairTool::Guide);
+                    operation = Preparation::Empty;
                 }
                 HairAction::LockUv(uv_rect) => {
                     if selected.is_empty() {
                         return Err(
-                            "Select generated hair locks before changing their strand card UV."
-                                .into(),
+                            "Select drawn locks before changing their strand card UV.".into()
                         );
                     }
                     let mut touched = false;
                     for lock in state.locks.iter_mut().filter(|l| selected.contains(&l.id)) {
                         if lock.kind != LockKind::Generated {
-                            return Err(
-                                "Strand card UV strips apply only to generated hair locks.".into(),
-                            );
+                            return Err("Strand card UV strips apply only to drawn locks.".into());
                         }
                         lock.uv_rect = uv_rect;
                         touched = true;
                     }
                     if !touched {
                         return Err(
-                            "Select generated hair locks before changing their strand card UV."
-                                .into(),
+                            "Select drawn locks before changing their strand card UV.".into()
                         );
                     }
                     operation = Preparation::Generate;
@@ -961,8 +938,7 @@ impl LabApplication {
                 HairAction::Rebind => "Rebind hair roots",
                 HairAction::DeleteGuides => "Delete hair",
                 HairAction::Settings => "Change selected hair thickness and density",
-                HairAction::Empty => "Clear generated hairstyle",
-                HairAction::Fill(_) => "Create starter hair shape",
+                HairAction::Empty => "Clear drawn hair",
                 HairAction::LockUv(_) => "Change strand card UV",
                 HairAction::Prepare => "Prepare existing hair",
                 HairAction::Rigid => "Attach scalp section rigidly",
@@ -1097,10 +1073,10 @@ impl LabApplication {
             "Converted to ordinary mesh. Undo restores Hair editing.",
         ));
         ui.label(crate::localization::tr(
-            "Edit the imported hair with the Mesh Editor tools. Use Reference pieces to show or hide the character bust while you fit it.",
+            "Use Mesh Editor to fit the hair. Show or hide the character bust in Reference pieces.",
         ));
         ui.label(crate::localization::tr(
-            "Imported hair is exported as static hair: it does not move with the donor's cloth physics.",
+            "Imported and newly drawn hair stays static. Original strands keep their cloth physics and static paint while the vertex mapping is intact.",
         ));
         crate::localization::collapsing("Appearance").show(ui, |ui| {
             self.draw_hair_colour_controls(ui, actions);
@@ -1118,7 +1094,7 @@ impl LabApplication {
         });
         if ui.add_enabled(color_available && self.cdmw_state["hair"]["materials_ready"] == true,
             egui::Button::new(crate::localization::tr("Apply hair color")))
-            .on_hover_text(crate::localization::tr("Uses the original base-color DDS files to retain strand shading and transparency. Replaces color-map edits; Flow and surface maps stay unchanged. Undo restores the previous textures."))
+            .on_hover_text(crate::localization::tr("Tints each base-color map from its latest import or original texture. Repeated tints keep strand shading. Flow and surface maps stay unchanged."))
             .on_hover_text(crate::localization::tr("This recolours the texture. The barber's dye colours are applied on top of it in game, so a dyed hairstyle shows both."))
             .on_disabled_hover_text(crate::localization::tr("Requires declared base-color slots and all material DDS files. Unknown slots can be edited in Texture Editor.")).clicked() {
             actions.push(UiAction::CdmwCommand{command:"hair_color",arguments:json!({"color":self.hair.color.map(|v| v as f32 / 255.0)}),label:"Change hair color"});
@@ -1324,7 +1300,7 @@ impl LabApplication {
         }
         ui.add_enabled_ui(ready,|ui| {
             ui.horizontal_wrapped(|ui| {
-                for (tool,name) in [(HairTool::Select,"Select"),(HairTool::Move,"Move"),(HairTool::Guide,"Draw"),
+                for (tool,name) in [(HairTool::Select,"Select"),(HairTool::Move,"Move"),(HairTool::Guide,"Draw hair"),
                     (HairTool::Erase,"Erase"),(HairTool::Cut,"Cut"),(HairTool::Lengthen,"Lengthen"),
                     (HairTool::Comb,"Comb"),(HairTool::Smooth,"Smooth"),(HairTool::Curl,"Curl"),(HairTool::Clump,"Clump"),(HairTool::Physics,"Physics")] {
                     let enabled = can_draw || tool != HairTool::Guide;
@@ -1353,7 +1329,7 @@ impl LabApplication {
                     ui.selectable_value(&mut self.hair.paint_static, true, crate::localization::tr("Static"));
                     ui.selectable_value(&mut self.hair.paint_static, false, crate::localization::tr("Physical"));
                 });
-                ui.weak(crate::localization::tr("Drawn and generated locks are exported as static hair. Physics paint on them changes only this preview."))
+                ui.weak(crate::localization::tr("Drawn locks are static in game. Physics paint affects their preview only."))
                     .on_hover_text(crate::localization::tr("CDMW does not author cloth guides for new hair, so new locks never inherit the donor's cloth physics."));
                 ui.checkbox(&mut self.hair.physics_selected_only, crate::localization::tr("Selected locks only"))
                     .on_hover_text(crate::localization::tr("Restrict painting to selected locks. Turn off to brush any visible hair."));
@@ -1463,17 +1439,8 @@ impl LabApplication {
             crate::localization::collapsing("Setup").show(ui,|ui| {
                 ui.label(crate::localization::tr("Hairstyle name"));ui.text_edit_singleline(&mut self.hair.style_name);
                 if ui.button(crate::localization::tr("Apply name")).clicked(){actions.push(UiAction::Hair(HairAction::Registration));}
-                if has_generated {
-                    if ui.button(crate::localization::tr("Start empty")).clicked(){actions.push(UiAction::Hair(HairAction::Empty));}
-                    ui.label(crate::localization::tr("Starter shapes"));
-                    ui.add(crate::cdmw_ui::numeric::slider(&mut self.hair.preset_length, 0.08..=0.60).text(crate::localization::tr("Starter length")));
-                    ui.horizontal_wrapped(|ui| {
-                        for (preset, title) in [(Preset::Cropped, "Cropped"), (Preset::Bob, "Bob"), (Preset::Long, "Long"), (Preset::Ponytail, "Ponytail")] {
-                            if ui.button(crate::localization::tr(title)).clicked() {
-                                actions.push(UiAction::Hair(HairAction::Fill(preset)));
-                            }
-                        }
-                    });
+                if has_generated && ui.button(crate::localization::tr("Start empty")).clicked() {
+                    actions.push(UiAction::Hair(HairAction::Empty));
                 }
                 if has_existing
                     && ui.button(crate::localization::tr("Prepare existing hair sections")).clicked()
@@ -1509,7 +1476,7 @@ impl LabApplication {
                 ui.add_enabled_ui(!self.hair.selected.is_empty(),|ui| {
                     ui.add(crate::cdmw_ui::numeric::slider(&mut self.hair.width,0.0001..=(span*0.2).clamp(0.001,10.0)).text(crate::localization::tr("Lock width")));
                     ui.add_enabled(supported,crate::cdmw_ui::numeric::slider(&mut self.hair.density,1..=32).text(crate::localization::tr("Follower cards")))
-                        .on_disabled_hover_text(crate::localization::tr("Existing locks preserve their source cards and UVs; follower density is available for generated locks."));
+                        .on_disabled_hover_text(crate::localization::tr("Density applies to drawn locks. Original locks keep their cards and UVs."));
                     if supported && !lock_uv_presets.is_empty() {
                         let first_rect = selected_locks_meta
                             .first()

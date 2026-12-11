@@ -250,13 +250,20 @@ fn diagnostics_unavailable_report_never_substitutes_zero_measurements() -> TestR
         "body_clearance": {"available": false}, "layer_spacing": {"available": false},
     }));
     ui.frame(Vec::new());
-    ui.reveal("Analysis unavailable")?;
-    let text = painted_text(&ui);
-    assert!(text.contains("No usable binding is available."));
-    assert!(text.contains("Body clearance unavailable"));
-    assert!(text.contains("Layer spacing unavailable"));
-    assert!(!text.contains("Minimum body distance:"));
-    assert!(!text.contains("Minimum layer gap:"));
+    // The bottom of the report can be below the scroll area when its
+    // heading first comes into view. Check each line as it becomes visible.
+    for label in [
+        "Analysis unavailable",
+        "No usable binding is available.",
+        "Body clearance unavailable",
+        "Layer spacing unavailable",
+    ] {
+        ui.reveal(label)?;
+        let text = painted_text(&ui);
+        assert!(text.contains(label));
+        assert!(!text.contains("Minimum body distance:"));
+        assert!(!text.contains("Minimum layer gap:"));
+    }
     Ok(())
 }
 

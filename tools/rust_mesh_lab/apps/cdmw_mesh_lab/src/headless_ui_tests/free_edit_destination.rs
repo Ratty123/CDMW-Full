@@ -89,6 +89,20 @@ fn integrated_free_edit_destination_can_be_changed_without_switching_output_mode
 }
 
 #[test]
+fn output_omits_inapplicable_obj_export_and_replacement_has_its_own_reason() -> TestResult {
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
+    ui.click("Output: Exact")?;
+    ui.reveal("Free Edit")?;
+    assert!(ui.label_rect("Export Free Edit Package").is_none());
+    ui.application.cdmw_state["output_policy"] = json!("replacement_game_asset");
+    ui.settle_layout();
+    assert!(ui.actions_from_click("Free Edit")?.is_empty());
+    assert!(!ui.application.free_edit_refusal().unwrap().contains("Archive Refit"));
+    Ok(())
+}
+
+#[test]
 fn output_chip_names_the_route_and_opens_its_own_section() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));

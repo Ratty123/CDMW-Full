@@ -293,7 +293,11 @@ class CdmwLink:
             return [{"kind": "status", "dirty": self.blender_dirty, "dirty_assets": list(body.get("dirty_assets", ()))}]
         if kind == "return_ready":
             self.return_waiting = message
-            return [{"kind": "return_ready", "seq": message["seq"], "route": body.get("route")}]
+            event = {"kind": "return_ready", "seq": message["seq"], "route": body.get("route")}
+            if self.registry_extra.get("kind") == "hub":
+                # The Hub can receive several independent assets before its next poll.
+                event["message"] = message
+            return [event]
         if kind in {
             "rig_pull_request", "search_request", "asset_pull_request",
             "local_import_request", "preview_request", "export_request", "config_update",

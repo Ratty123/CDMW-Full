@@ -113,6 +113,43 @@ def test_hair_color_preserves_dds_header_authored_mips_and_bc3_alpha():
             assert changed[offset:offset+8] == original[offset:offset+8]
 
 
+def test_hair_tints_use_last_imported_texture_without_compounding(editor, tmp_path, monkeypatch):
+    from cdmw.services import mesh_hair_color
+    from cdmw.services.mesh_replacement_draft import save_replacement_state, load_replacement_state
+    from cdmw.services.mesh_rust_hair import hair_color_command, hair_texture_command
+    _, authoring = editor
+    service, sid = authoring.shadow_service, authoring.shadow_session_id
+    live = service._session(sid)
+    material = (f'<Material><MaterialParameterTexture _name="_baseColorTexture">'
+                f'<Texture _path="{TEXTURE}"/></MaterialParameterTexture></Material>').encode()
+    location = ("source.pamt", "source.paz", 0, len(dds()), len(dds()), 0, 0)
+    live.replacement_state = replace(live.replacement_state, dependencies=(
+        ReplacementFile(MATERIAL, material), ReplacementFile(TEXTURE, dds(), location)))
+    before = live.replacement_state
+    part = live.working_mesh.submeshes[0]
+    original = tmp_path / "hair.dds"
+    original.write_bytes(dds())
+    part.texture = TEXTURE
+    part.preview_texture_dds_path = part.preview_texture_path = str(original)
+    custom = tmp_path / "custom.dds"
+    Image.new("RGBA", (4, 4), (30, 80, 150, 128)).save(custom, format="DDS", pixel_format="DXT5")
+    hair_texture_command(authoring, {"texture_path": TEXTURE, "_dds_path": str(custom)}, threading.Event())
+    calls = []
+    monkeypatch.setattr(mesh_hair_color, "recolor_hair_dds", lambda data, rgb, stop: calls.append(data) or dds())
+    for color in ([0., 0., 0.], [1., .5, .2]):
+        hair_color_command(authoring, {"color": color}, threading.Event())
+    assert calls == [custom.read_bytes()] * 2
+    saved = save_replacement_state(live.replacement_state, tmp_path, tmp_path)
+    reopened = load_replacement_state(saved, tmp_path)
+    assert reopened.dependencies[1] == ReplacementFile(TEXTURE, custom.read_bytes(), location)
+    assert reopened.companion_files[0].data == dds()
+    service.undo(sid)
+    service.undo(sid)
+    assert live.replacement_state.companion_files[0].data == custom.read_bytes()
+    service.undo(sid)
+    assert live.replacement_state == before
+
+
 @pytest.mark.parametrize("failure", ["missing_binding", "cancelled"])
 def test_hair_color_batch_failure_keeps_all_textures_and_history(editor, monkeypatch, tmp_path, failure):
     from cdmw.services.mesh_rust_hair import hair_color_command
@@ -284,6 +321,22 @@ def test_physics_paint_rejects_malformed_or_mismatched_masks(mask):
         hair_state_from_payload(value)
 
 
+@pytest.mark.parametrize("invalid", ["binding", "lock", "source_alias", "lock_counter"])
+def test_hair_state_rejects_ambiguous_provenance(invalid):
+    value = hair_state_from_payload(payload()).payload
+    if invalid == "binding":
+        value["bindings"] = [dict(part=False, vertex=0, guide=0, segment=0, t=0., offset=[0, 0, 0])]
+    elif invalid == "lock":
+        value["next_lock_id"] = 2
+        value["locks"] = [dict(id=1, part=False, kind="rigid", width_scale=1., vertices=[0])]
+    elif invalid == "source_alias":
+        value["vertex_sources"] = {"0": [0], "00": [-1]}
+    else:
+        value["next_lock_id"] = 0
+    with pytest.raises(ValueError, match="binding|lock|provenance"):
+        hair_state_from_payload(value)
+
+
 def test_physics_paint_metadata_survives_undo_redo_and_draft(editor, tmp_path):
     _, authoring = editor
     service, sid = authoring.shadow_service, authoring.shadow_session_id
@@ -421,6 +474,16 @@ def test_smooth_card_bindings_survive_transaction_history_and_draft(editor, tmp_
     loaded = load_mesh_layer_project(copy.deepcopy(live.base_mesh), project,
                                     expected_source_asset_sha256=live.mesh_asset_source_hash)
     assert loaded["hair_state"].payload["bindings"] == bindings
+
+
+def test_old_draft_discards_startup_preset_and_retains_authored_guides():
+    saved = hair_state_from_payload(payload()).payload
+    legacy = {**saved, "startup_preset": "bob"}
+    reopened = hair_state_from_payload(legacy)
+    assert reopened.payload == saved
+    assert reopened.payload["guides"]
+    assert legacy["startup_preset"] == "bob"
+    assert hair_state_from_payload(reopened.payload).payload == saved
 
 
 def test_state_is_immutable_and_unbound_head_can_be_saved_until_explicit_rebind():
@@ -633,6 +696,74 @@ def test_authored_bundle_clones_textures_and_retains_existing_barber_choices(edi
     assert len(parse_pathc(extra_pathc).entries) >= len(table.entries) + 2
 
 
+def test_hair_package_checks_pac_levels_even_when_preview_only_contains_lod0(editor):
+    from cdmw.core.pathc_format import block_infos_for, encode_pathc
+    from tests.test_pathc_format import build_table
+    from tests.test_pac_cloth_guide_builder import guide_free_pac
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+    _, authoring = editor
+    snapshot = authoring.shadow_service.capture_export_snapshot(authoring.shadow_session_id)
+    assert len(pac_cloth_lods(snapshot.original_data)) > 2
+    files = registration_fixture()
+    files.update({f.path: f.data for f in snapshot.replacement_state.dependencies})
+    files.update({MESH: snapshot.original_data, ICON: dds()})
+    table = build_table(headers=[dds()[:128]], entries=[(path, 0, block_infos_for(dds())) for path in (TEXTURE, ICON)])
+    rebuilt = SimpleNamespace(data=guide_free_pac(lods=2), companion_files=())
+    with pytest.raises(ValueError, match="LOD"):
+        prepare_authored_hair(snapshot, rebuilt, files, files, encode_pathc(table))
+
+
+def test_hair_texture_aliases_share_one_private_dds_and_retain_xml_bytes(editor):
+    from cdmw.core.pathc_format import block_infos_for, encode_pathc
+    from tests.test_pathc_format import build_table
+    _, authoring = editor
+    service, sid = authoring.shadow_service, authoring.shadow_session_id
+    live = service._session(sid)
+    mixed = TEXTURE.upper().replace("/", "\\").encode()
+    before = b'\xef\xbb\xbf<!-- _path="' + TEXTURE.encode() + b'" -->\r\n'
+    before += (b'<Material _pbdSimulationMaterialName="Hair" path="' + TEXTURE.encode()
+               + b'"><MaterialParameterTexture _name="_baseColorTexture">')
+    after = b'</MaterialParameterTexture></Material>\r\n'
+    def slots(first, second):
+        return b"<Texture _path = '" + first + b"'/>\r\n<Texture _path=\"" + second + b'"/>'
+    material = before + slots(b"/" + mixed, TEXTURE.encode().replace(b"/", b"&#47;")) + after
+    live.replacement_state = replace(live.replacement_state, dependencies=(
+        ReplacementFile(MATERIAL, material), ReplacementFile(TEXTURE, dds())))
+    state = live.hair_state.payload
+    state["template"]["path"] = MESH.upper().replace("/", "\\")
+    live.hair_state = hair_state_from_payload(state)
+    ui = hair_ui_state(authoring)
+    assert ui["materials_ready"] and ui["textures"] == [TEXTURE]
+    assert [row["path"] for row in ui["texture_slots"]] == [TEXTURE, TEXTURE]
+    snapshot = service.capture_export_snapshot(sid)
+    rebuilt = service._replacement_output_for_snapshot(snapshot)
+    files = registration_fixture()
+    files.update({MESH: snapshot.original_data, MATERIAL: material, TEXTURE: dds(), ICON: dds()})
+    table = build_table(headers=[dds()[:128]], entries=[(path, 0, block_infos_for(dds())) for path in (TEXTURE, ICON)])
+    plan, _, _ = prepare_authored_hair(snapshot, rebuilt, files, files, encode_pathc(table))
+    additions = {f.path: f.data for f in plan.additions}
+    texture, = (path.encode() for path in additions if "_texture_" in path)
+    assert additions[MATERIAL.replace(STEM, NEW)] == before + slots(texture, texture) + after
+
+
+@pytest.mark.parametrize("missing", [ICON, "character/descriptors/pbd/hair.xml"])
+def test_hair_additive_preflight_detects_missing_icon_or_physics_profile(monkeypatch, missing):
+    from cdmw.services import mesh_hair_output as output
+    from cdmw.domain.hair_characters import hair_character
+    files = registration_fixture()
+    files.update({ICON: dds(), TEXTURE: dds(), output.PBD_CONFIG: b"config",
+                  MATERIAL: f'<Material _pbdSimulationMaterialName="Hair"><Texture _path="{TEXTURE}"/></Material>'.encode(),
+                  "character/descriptors/pbd/hair.xml": b"profile"})
+    del files[missing]
+    monkeypatch.setattr(output, "parse_pbd_config_materials", lambda _: {"hair": SimpleNamespace(filename="hair.xml")})
+    def read(path):
+        if path not in files:
+            raise ValueError(f"Missing dependency {path}")
+        return files[path]
+    with pytest.raises(ValueError, match=missing):
+        output._read_additive_donor(read, hair_character("Damiane"), MESH)
+
+
 def test_export_resolves_registered_icon_outside_the_customizeimage_folder(editor, tmp_path, monkeypatch):
     from cdmw.models import ArchiveEntry
     from cdmw.services import mesh_hair_output as output
@@ -696,6 +827,30 @@ def test_dds_edit_preserves_material_binding_and_undo(editor, tmp_path):
     assert after.mesh.submeshes[0].preview_texture_dds_path != str(source)
     service.undo(sid)
     assert service.capture_export_snapshot(sid).hair_state == before.hair_state
+
+
+@pytest.mark.parametrize("damaged", [dds()[:-1], dds() + b"extra"], ids=["missing_mip_byte", "trailing_bytes"])
+def test_hair_rejects_malformed_matching_header_dds_before_history(editor, tmp_path, damaged):
+    from cdmw.services.mesh_rust_hair import hair_texture_command
+    from cdmw.services.mesh_hair_output import encode_hair_icon_dds
+    _, authoring = editor
+    service, sid = authoring.shadow_service, authoring.shadow_session_id
+    source = tmp_path / "hair.dds"
+    source.write_bytes(dds())
+    part = service._session(sid).working_mesh.submeshes[0]
+    part.preview_texture_dds_path = part.preview_texture_path = str(source)
+    edited = tmp_path / "edited.dds"
+    edited.write_bytes(damaged)
+    before = service.capture_export_snapshot(sid)
+    undo_count = service.session_view(sid).undo_count
+    with pytest.raises(ValueError, match="DDS"):
+        hair_texture_command(authoring, {"texture_path": TEXTURE, "_dds_path": str(edited)}, threading.Event())
+    after = service.capture_export_snapshot(sid)
+    assert before.hair_state == after.hair_state
+    assert before.replacement_state == after.replacement_state
+    assert service.session_view(sid).undo_count == undo_count
+    with pytest.raises(ValueError, match="DDS"):
+        encode_hair_icon_dds(edited, dds())
 
 
 @pytest.mark.parametrize("kind", ["png", "larger_dds"])
@@ -1191,6 +1346,7 @@ def test_incremental_hair_vertex_patch_preserves_other_channels_and_reuses_state
         apply_hair_candidate(authoring,value,"vertex patch")
         after=service.capture_export_snapshot(sid)
         assert after.mesh.submeshes[0].vertices[1]==tuple(vertex)
+        assert after.replacement_state.parts[0].source_label == "Hair guides"
         assert after.mesh.submeshes[0].vertices[0]==before.mesh.submeshes[0].vertices[0]
         assert after.mesh.submeshes[0].uvs==before.mesh.submeshes[0].uvs
         assert after.mesh.submeshes[0].bone_weights==before.mesh.submeshes[0].bone_weights
@@ -1461,7 +1617,7 @@ def test_prepare_hair_editor_session_creates_draft_and_worker_registers_saved_wo
 
     draft_root = tmp_path / "drafts"
     args = {
-        "character": "Damiane", "mode": "generated", "start_preset": "empty",
+        "character": "Damiane", "mode": "generated",
         "_archive_entry": head_entry, "_archive_dependencies": dependencies,
         "_body_archive_entry": body_entry, "_body_archive_dependencies": dependencies,
     }
@@ -2082,7 +2238,8 @@ def test_hybrid_existing_hair_draw_preserves_donor_skinning_and_validates(editor
     assert rebuilt.data
 
 
-def test_hybrid_draw_keeps_exact_donor_records_for_groomed_original_vertices(editor):
+@pytest.mark.parametrize("converted", [False, True])
+def test_hybrid_draw_keeps_exact_donor_records_for_groomed_original_vertices(editor, converted):
     """Groomed original cards keep their own PAC records; new cards drop cloth."""
     from cdmw.modding.mesh_parser import parse_mesh
     from cdmw.services.mesh_rust_hair import prepare_hair_setup
@@ -2168,6 +2325,11 @@ def test_hybrid_draw_keeps_exact_donor_records_for_groomed_original_vertices(edi
     if donor_sub.source_vertex_offsets:
         assert part.source_vertex_offsets[:n_donor] == list(donor_sub.source_vertex_offsets)
         assert part.source_vertex_offsets[n_donor:] == [-1, -1, -1]
+    if converted:
+        converted_state = snap.hair_state.payload
+        converted_state["converted"] = True
+        converted_state["revision"] += 1
+        snap = replace(snap, hair_state=hair_state_from_payload(converted_state))
     validate_hair_output(snap)
     rebuilt = service._replacement_output_for_snapshot(snap).data
     written = parse_mesh(rebuilt, MESH).submeshes[0]
@@ -2310,7 +2472,8 @@ def test_generated_hair_part_exports_without_donor_cloth(editor):
     assert all(binding is None for binding in _cloth_bindings(rebuilt))
 
 
-def test_converting_donor_hair_keeps_its_cloth_physics(editor):
+@pytest.mark.parametrize("painted", [False, True])
+def test_converting_donor_hair_keeps_its_cloth_physics(editor, painted):
     """Convert to ordinary mesh is not an import: the donor's own cards keep their guides."""
     _, authoring = editor
     service, sid = authoring.shadow_service, authoring.shadow_session_id
@@ -2318,6 +2481,14 @@ def test_converting_donor_hair_keeps_its_cloth_physics(editor):
     snap = service.capture_export_snapshot(sid)
     state = copy.deepcopy(snap.hair_state.payload)
     state["groups"][0]["mode"] = "existing"
+    if painted:
+        state["guides"][0]["pinned"] = [True, False]
+        for binding in state["bindings"]:
+            binding["t"] = float(binding["vertex"] != 0)
+    before_conversion = replace(snap, hair_state=hair_state_from_payload(state))
+    expected = _cloth_bindings(service._replacement_output_for_snapshot(before_conversion).data)
+    assert (expected[0] is None) is painted
+    assert expected[1] == _cloth_bindings(live.original_data)[1]
     state["converted"] = True
     state["revision"] += 1
     part = replace(snap.replacement_state.parts[0], import_positions=tuple(snap.mesh.submeshes[0].vertices),
@@ -2330,4 +2501,21 @@ def test_converting_donor_hair_keeps_its_cloth_physics(editor):
     service.commit_prepared_working_mesh_replacement(prepared, history_action="hair_convert",
         history_label="Convert", output_policy=REPLACEMENT_POLICY, require_reversible_history=True)
     rebuilt = service._replacement_output_for_snapshot(service.capture_export_snapshot(sid)).data
-    assert _cloth_bindings(rebuilt) == _cloth_bindings(live.original_data)
+    assert _cloth_bindings(rebuilt) == expected
+
+
+def test_converted_hair_does_not_apply_stale_paint_after_reordering_rows(editor):
+    from cdmw.services.mesh_hair_output import apply_hair_physics_paint
+    _, authoring = editor
+    live = _forge_session_cloth(authoring)
+    snap = authoring.shadow_service.capture_export_snapshot(authoring.shadow_session_id)
+    state = snap.hair_state.payload
+    state["groups"][0]["mode"] = "existing"
+    state["converted"] = True
+    state["guides"][0]["pinned"] = [True, False]
+    part = snap.mesh.submeshes[0]
+    state["vertex_sources"] = {"0": list(part.source_vertex_map)}
+    snap = replace(snap, hair_state=hair_state_from_payload(state))
+    assert apply_hair_physics_paint(live.original_data, snap) != live.original_data
+    part.source_vertex_map = list(reversed(part.source_vertex_map))
+    assert apply_hair_physics_paint(live.original_data, snap) == live.original_data

@@ -182,6 +182,12 @@ class SharedEditHistory:
 
     # Texture side (UI thread) -------------------------------------------------
 
+    def remember_texture_cursor(self, texture_key, records, index):
+        """A mesh entry already owns this external change. Track the dock cursor only."""
+        with self._lock:
+            self._seen_records[texture_key] = list(records)
+            self._texture_index[texture_key] = int(index)
+
     def observe_texture(self, texture_key: str, texture_name: str, records: Iterable[object],
                         history_index: int) -> bool:
         """Take in a texture's editor history after a change: its history records (the

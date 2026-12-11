@@ -14,6 +14,7 @@ from typing import Any, Iterable, Mapping
 import bpy
 import numpy as np
 
+from . import material_factors
 from .core import protocol, textures as rules
 
 SPACE_PROP = "cdmw_normal_space"
@@ -146,6 +147,8 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
         has_flip = blender_io.has_normal_flip(obj) if any(r == "normal" for r, _, _ in entries) else False
         for role, image, _mat in entries:
             keep_images.append(image)
+            if role == material_factors.ROLE:
+                material_factors.remember(_mat, image)
             image[SPACE_PROP] = (rules.DIRECTX if has_flip else rules.OPENGL) if role == "normal" else rules.DIRECTX
             img_id = _img_key(image)
             digest = seen.get(img_id)
@@ -161,20 +164,19 @@ def mark_sources(objects: Iterable, *, hash_cache: dict[int, str] | None = None)
                     image["cdmw_baked_albedo_hash"] = digest
 
 
-def refresh_pixel_hashes(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> None:
-    """Update stored pixel hashes after CDMW applies a texture return."""
-
-    seen = hash_cache if hash_cache is not None else {}
-    keep_images: list[Any] = []
+def refresh_pixel_hashes(objects: Iterable, sent_hashes: Mapping[int, str], sent_factors=None) -> None:
+    """Acknowledge the pixels sent for review, leaving later paint strokes dirty."""
+    if not sent_hashes:
+        return
     for obj in objects:
         for _role, image, _mat in iter_role_images(obj):
-            keep_images.append(image)
-            img_id = _img_key(image)
-            digest = seen.get(img_id)
-            if digest is None:
-                digest = _hash(image)
-                seen[img_id] = digest
-            image["cdmw_pixels_hash"] = digest
+            digest = sent_hashes.get(_img_key(image))
+            if digest:
+                image["cdmw_pixels_hash"] = digest
+            if _role == material_factors.ROLE and sent_factors:
+                factors = sent_factors.get(_img_key(_mat))
+                if factors is not None:
+                    material_factors.acknowledge(_mat, factors)
 
 
 def has_changed_textures(objects: Iterable, *, hash_cache: dict[int, str] | None = None) -> bool:
@@ -185,6 +187,8 @@ def has_changed_textures(objects: Iterable, *, hash_cache: dict[int, str] | None
     for obj in objects:
         for _role, image, _mat in iter_role_images(obj):
             keep_images.append(image)
+            if _role == material_factors.ROLE and material_factors.current(_mat, image) != material_factors.synced(_mat):
+                return True
             img_id = _img_key(image)
             current = seen.get(img_id)
             if current is None:
@@ -316,6 +320,8 @@ def export_role_textures(
     *,
     warnings_out: list[str] | None = None,
     hash_cache: dict[int, str] | None = None,
+    sent_hashes: dict[int, str] | None = None,
+    sent_factors: dict[int, tuple] | None = None,
 ) -> list[dict[str, Any]]:
     """PNG refs for every changed role image of the tagged Parts; normals go to DirectX."""
 
@@ -337,14 +343,19 @@ def export_role_textures(
             if current_hash is None:
                 current_hash = _hash(image)
                 seen[img_id] = current_hash
-            if not current_hash or image.get("cdmw_pixels_hash") == current_hash:
+            factors = None
+            factor_change = False
+            if role == material_factors.ROLE:
+                factors = material_factors.current(_mat, image)
+                factor_change = factors != material_factors.synced(_mat)
+            if not current_hash or (image.get("cdmw_pixels_hash") == current_hash and not factor_change):
                 continue  # unchanged since CDMW sent it
             if tuple(image.size) == (0, 0):
                 continue
             baked_modified = False
             if image.get("cdmw_baked_preview"):
                 orig_baked_hash = image.get("cdmw_baked_hash") or image.get("cdmw_baked_albedo_hash")
-                if orig_baked_hash == current_hash:
+                if orig_baked_hash == current_hash and not factor_change:
                     if warnings_out is not None:
                         warnings_out.append(
                             f"{obj.name}: skipped unmodified baked preview ({role}) to preserve native layered shader and dye masks."
@@ -356,10 +367,16 @@ def export_role_textures(
                         f"{obj.name}: painted over a baked layered preview ({role}); importing this overwrites the game's layered dyeable shader with a flat texture."
                     )
             data, width, height = _rgba8(image, role=role)
+            if role == material_factors.ROLE:
+                data = material_factors.apply(data, _mat, factors)
+                if sent_factors is not None and factors is not None:
+                    sent_factors[_img_key(_mat)] = factors
             space = str(image.get(SPACE_PROP, rules.OPENGL))
             data = rules.to_space(data, role, space, rules.DIRECTX)
             target = folder / f"{aid}-{pidx}-{role}.png"
             _write_png(target, data, width, height, is_color=role in {"albedo", "emissive"})
+            if sent_hashes is not None:
+                sent_hashes[img_id] = current_hash
             exported_slots.add((aid, pidx, role))
             ref = protocol.file_ref(
                 session.root,
@@ -388,9 +405,10 @@ def apply_texture_update(session, body: Mapping[str, Any]) -> list[str]:
             continue
         obj = parts.get((str(ref.get("asset_id")), int(ref.get("part_index", -1))))
         role = str(ref.get("texture_role", ""))
-        image = role_images(obj).get(role) if obj is not None else None
-        if image is None:
+        entry = next((entry for entry in iter_role_images(obj) if entry[0] == role), None)
+        if entry is None:
             continue
+        _, image, material = entry
         path = protocol.resolve_payload(session.root, ref)
         incoming = bpy.data.images.load(str(path), check_existing=False)
         try:
@@ -399,6 +417,8 @@ def apply_texture_update(session, body: Mapping[str, Any]) -> list[str]:
             except (AttributeError, TypeError):
                 pass
             width, height = incoming.size
+            if role == material_factors.ROLE:
+                material_factors.reset_controls(material, image)
             if tuple(image.size) != (width, height):
                 image.scale(width, height)
             pixels = np.empty(width * height * 4, dtype=np.float32)

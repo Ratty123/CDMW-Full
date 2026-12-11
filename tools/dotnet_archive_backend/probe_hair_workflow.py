@@ -235,7 +235,7 @@ def run(args):
                     from cdmw.services.mesh_rust_authoring import prime_rust_mesh_preview_context
                     from cdmw.services.mesh_archive_refit import ArchiveRefitPreviewLease
                     loaded = prepare_hair_editor_session(target, dependencies,
-                        {**context.arguments(), "mode":args.mode, "start_preset":args.preset}, None, stop)
+                        {**context.arguments(), "mode":args.mode}, None, stop)
                     authority = loaded.service
                     controller = SimpleNamespace(mesh_service=authority, active_session_id=loaded.view.session_id)
                     worker = MeshArchiveMaterialContextWorker(1, target,
@@ -262,7 +262,7 @@ def run(args):
                 stamp=time.perf_counter()
                 if not args.prepared_setup:
                     command = context.arguments()
-                    command.update(mode=args.mode, start_preset=args.preset, _target_entry=target, _target_dependencies=dependencies)
+                    command.update(mode=args.mode, _target_entry=target, _target_dependencies=dependencies)
                     if candidate:
                         command["target_stem"] = candidate["hair"]["template"]["target_stem"]
                     stamp=time.perf_counter()
@@ -409,7 +409,6 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--character", choices=["Kliff", "Damiane", "Oongka"], default="Damiane")
     parser.add_argument("--style-index", type=int, default=0)
-    parser.add_argument("--preset", choices=["cropped", "bob", "long", "ponytail", "empty"], default="bob")
     parser.add_argument("--skip-package", action="store_true")
     parser.add_argument("--profile-host", action="store_true")
     parser.add_argument("--audit-all", action="store_true")

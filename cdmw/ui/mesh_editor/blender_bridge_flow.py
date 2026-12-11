@@ -12,6 +12,7 @@ from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
+from cdmw.services.blender_bridge.texture_batch import CHANNELS as ROLE_CHANNELS
 from cdmw.services.mesh_rust_contract import RUST_HOST_BLENDER_BRIDGE_CAPABILITY
 
 _STATE_ATTR = "_blender_bridge_flow_state"
@@ -83,11 +84,24 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
         args["_blender"] = blender
         args["_workspace"] = str(workspace_for(tab))
         args["_archive_source"] = archive_source_for(tab)
+        if command == "blender_bridge_apply":
+            controller = getattr(session, "blender_bridge", None)
+            staged = getattr(controller, "staged", None)
+            if getattr(staged, "textures", None):
+                args["_texture_context"] = _texture_context(tab)
+            if getattr(staged, "route", "") == "replacement":
+                from cdmw.ui.archive_browser.workflow_dependencies import archive_workflow_dependency_context
+                entry = tab._current_target_entry()
+                if entry is not None:
+                    args["_archive_entry"] = entry
+                    args["_archive_dependencies"] = (getattr(tab, "archive_session_dependencies", None)
+                                                     or archive_workflow_dependency_context(tab.window(), entry))
     elif command == "replacement_choose" and args.get("blender_bridge_token"):
         controller = getattr(session, "blender_bridge", None)
         if controller is None:
             raise ValueError("The Blender link closed before the replacement started.")
-        staged = controller.replacement_handoff(str(args.pop("blender_bridge_token")))
+        revision = int(session.shadow_service.session_view(session.shadow_session_id).revision)
+        staged = controller.replacement_handoff(str(args.pop("blender_bridge_token")), mesh_revision=revision)
         for warn_text in controller.take_handoff_warnings():
             tab.status_message_requested.emit(f"Blender Bridge: {warn_text}", False)
         shadow_svc = getattr(session, "shadow_service", None)
@@ -118,6 +132,10 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
                     **pkg,
                     "source_path": single_path,
                     "source": _Path(single_path).name,
+                    "parts": [
+                        {**row, "source_part_index": row.get("piece_part_index", local)}
+                        for local, row in enumerate(cand_rows)
+                    ],
                 }
                 single_event = {
                     "seq": int(staged.seq),
@@ -143,13 +161,19 @@ def prepare_blender_bridge_event(tab, session, event: Mapping[str, Any]) -> dict
                 reason="Import Replacement applies to one piece at a time.",
             )
             raise ValueError(
-                "Import Replacement applies to one piece at a time. Select one piece under What to open in Blender (or pull that piece via Browse Archives) and send it again."
+                "Choose one piece in Send options or Browse Archives, then send it again for Import Replacement."
             )
-        from cdmw.ui.mesh_editor import replacement_flow
+        from cdmw.services.blender_bridge.topology import source_targets
 
-        # The replacement chooser takes this file in place of its file dialog.
-        replacement_flow.source_path_override = str(staged.assets[0].glb)
-        args["scope"] = args.get("scope") or "entire"
+        # Scope the file override to this session. A second document opening its
+        # picker must never consume the first document's staged file.
+        args["_bridge_seq"] = staged.seq
+        rows = controller.link.package.get("parts", ())
+        keys = source_targets(session, rows)
+        if keys:
+            args.update(scope="selected", part_ids=keys)
+        elif not args.get("scope"):
+            args["scope"] = "entire"
     event["arguments"] = args
     return event
 
@@ -176,6 +200,8 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
 
     command = str(event.get("command", ""))
     session = getattr(tab, "standalone_rust_authoring_session", None)
+    if command in {"undo", "redo", "blender_bridge_apply", "replacement_apply"}:
+        _publish_texture_batch(tab, session)
     controller = getattr(session, "blender_bridge", None)
     if controller is None:
         return
@@ -190,9 +216,6 @@ def after_command(tab, event: Mapping[str, Any], response: Mapping[str, Any]) ->
     if pending:
         for warn_text in pending.get("texture_warnings") or ():
             tab.status_message_requested.emit(f"Blender Bridge: {warn_text}", False)
-        problems = apply_textures_to_dock(tab, pending.get("textures") or ())
-        for text in problems:
-            tab.status_message_requested.emit(f"Blender Bridge: {text}", True)
     push_state(tab, controller.state())
     if controller.link is None:
         return
@@ -707,7 +730,9 @@ def ensure_hub_for_window(window, *, workspace=None):
 
 
 def _hub_live_preview() -> str:
-    return "Live Link is deferred to alpha.9."
+    from cdmw.services.blender_bridge.live_link import preview_in_live_edit
+
+    return preview_in_live_edit(None)
 
 
 def refresh_hub_archive_source(window=None) -> None:
@@ -1410,17 +1435,120 @@ def deliver_pending_hub_return_on_ready(tab) -> bool:
     return True
 
 
-#: Bridge role -> the Texture Editor channels it may land on.
-ROLE_CHANNELS = {"albedo": {"base", "base_color", "basecolor", "albedo", "diffuse"}, "normal": {"normal"},
-                 "roughness_metallic": {"material", "mask", "roughness_metallic"}, "emissive": {"emissive"},
-                 "alpha_cutout": {"alpha", "opacity"}}
+def _texture_context(tab):
+    """Capture only immutable inputs for the command worker, including unsaved edits."""
+    from dataclasses import replace
+    from .live_texture_updates import image_rgba8
+    from .textures_panel import made_from_several_files
+
+    groups = {i: replace(g, rows=tuple(row for row in g.rows if not made_from_several_files(row)))
+              for i, g in _texture_groups(tab).items()}
+    live = tab._live_textures()
+    # Keep implicitly shared snapshots here. The worker copies only the maps
+    # this return actually changes, away from the UI thread.
+    from functools import partial
+    from PySide6.QtGui import QImage
+
+    current = {sha: partial(image_rgba8, QImage(image)) for sha, image in live.edited_textures().items()}
+    return tab._live_texture_session_id(), groups, current
+
+
+def hold_texture_edits(tab):
+    """Keep paint and the debounce timer from racing a captured texture batch."""
+    from shiboken6 import isValid
+
+    get_dock = getattr(tab, "_texture_tools_panel", None)
+    dock = get_dock() if callable(get_dock) else None
+    flow = _state(tab)
+    timer = getattr(flow, "texture_timer", None)
+    paused = timer is not None and isValid(timer) and timer.isActive()
+    if paused:
+        timer.stop()
+    enabled = isinstance(dock, QObject) and isValid(dock) and dock.isEnabled()
+    if enabled:
+        dock.setEnabled(False)
+
+    def release():
+        if enabled and isValid(dock):
+            dock.setEnabled(True)
+        if paused and isValid(timer) and getattr(flow, "texture_pending", None) and not timer.isActive():
+            timer.start(TEXTURE_PUSH_DELAY_MS)
+
+    return release
+
+
+def _publish_texture_batch(tab, session):
+    """A committed mesh step drives live rendering, draft saving and any open dock."""
+    import zlib
+    import numpy as np
+    from PySide6.QtGui import QImage
+
+    if not getattr(session, "shadow_service", None):
+        return
+    shadow = session.shadow_service._session(session.shadow_session_id)
+    with shadow.export_lock:
+        pending, shadow.pending_bridge_textures = shadow.pending_bridge_textures, ()
+    if not pending:
+        return
+    direction, batch = pending
+    if batch[0].document != tab._live_texture_session_id():
+        return
+    live = tab._live_textures()
+    tools = getattr(tab, "_texture_tools_panel", None)
+    dock = tools() if callable(tools) else tools
+    queued = getattr(_state(tab), "texture_pending", {})
+    for edit in batch:
+        # A local stroke made before Apply may still be waiting for its debounce
+        # timer. It must not overwrite the accepted Blender image seconds later.
+        queued.pop(edit.sha, None)
+        size = edit.source.original
+        data = zlib.decompress(edit.before if direction == "undo" else edit.after)
+        image = QImage(data, size.width, size.height, size.width * 4, QImage.Format.Format_RGBA8888).copy()
+        live.remember_source(edit.sha, edit.source)
+        live.push(edit.sha, image, changed=direction != "undo" or edit.was_edited,
+                  send_to_renderer=edit.in_renderer)
+        if dock is not None:
+            pixels = np.frombuffer(data, dtype=np.uint8).reshape(size.height, size.width, 4)
+            dock.show_bridge_pixels(edit.document, edit.sha, pixels, direction, edit.change_id)
+        if direction != "apply":
+            forward_texture_edit(tab, edit.sha, image)
+    tab._live_texture_keeper().edited()
+
+
+def _texture_groups(tab):
+    panel = getattr(tab, "_textures_panel", None)
+    if callable(panel):
+        panel = panel()
+    return {group.part_index: group for group in getattr(panel, "groups", ())}
+
+
+def _matches_texture_part(groups, part, name, role, source_sha256, users, *, target_part=None):
+    """Match the texture loaded for this Part, even with repeated display names."""
+    if target_part is not None and target_part != part:
+        return False
+    group = groups.get(part)
+    if group is not None:
+        hashes = {
+            row.source_sha256.lower() for row in group.rows
+            if row.source_sha256 and row.role.casefold() in ROLE_CHANNELS.get(role, ())
+        }
+        if hashes:
+            return source_sha256.lower() in hashes
+        # Older documents can lack hashes. The heading includes the source file,
+        # but two identically named parts of the same file are still ambiguous.
+        name = group.group_heading
+        if target_part is None and any(g is not group and g.group_heading == name for g in groups.values()):
+            return False
+    if users:
+        return name in users
+    return target_part is not None
 
 
 def apply_textures_to_dock(tab, textures) -> list[str]:
     """Put Blender's role PNGs into the open Texture Editor tabs; one Undo step each there.
 
-    Returns what could not be placed and why. A texture lands only on the one
-    open Texture Editor target of its channel; none or several is refused.
+    Returns what could not be placed and why. The open texture must match the
+    document, Part and channel unambiguously.
     """
 
     import numpy as np
@@ -1434,36 +1562,63 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
         getattr(tab, "standalone_workspace", None), "texture_tools_dock", None
     )
     targets = list(getattr(dock, "_targets", {}).values()) if dock is not None else []
+    document_id = getattr(tab, "_live_texture_session_id", None)
+    if callable(document_id):
+        current = document_id()
+        targets = [target for target in targets if target.session_id == current]
+    groups = _texture_groups(tab)
     problems = []
     from cdmw.ui.mesh_editor.shared_history_routing import texture_history_changed
 
     live = tab._live_textures() if callable(getattr(tab, "_live_textures", None)) else None
     keeper = tab._live_texture_keeper() if callable(getattr(tab, "_live_texture_keeper", None)) else None
     for row in textures:
-        key_parts = str(row["key"]).split(":", 2)
-        part_idx_text = key_parts[1] if len(key_parts) > 1 else ""
-        role = key_parts[2] if len(key_parts) > 2 else key_parts[-1]
+        key_parts = str(row["key"]).rsplit(":", 2)
+        role = key_parts[-1]
+        part = row.get("source_part_index")
+        if part is None and len(key_parts) == 3 and key_parts[1].isdigit():
+            part = int(key_parts[1])
         if row.get("baked_preview_modified"):
             problems.append(
                 f"{role}: painted over a baked layered preview; applying it overrides native layered dyeable shaders with a flat base texture."
             )
-        if role == "roughness_metallic":
-            problems.append("roughness_metallic: Blender's glTF metallic-roughness map is not laid out like the "
-                            "game's material map, so CDMW does not paste it; edit that map in the Texture Editor.")
-            continue
         matches = [t for t in targets if str(getattr(t, "channel", "")).lower() in ROLE_CHANNELS.get(role, set())]
-        if len(matches) > 1 and part_idx_text.lstrip("-").isdigit():
-            target_part_idx = int(part_idx_text)
-            part_matches = [t for t in matches if getattr(t, "part_index", None) == target_part_idx]
-            if part_matches:
-                matches = part_matches
+        if part is not None and (groups or row.get("part_name") or "source_part_index" in row):
+            matches = [
+                target for target in matches
+                if _matches_texture_part(
+                    groups, part, row.get("part_name"), role, target.source_sha256,
+                    getattr(target, "users", ()), target_part=getattr(target, "part_index", None),
+                )
+            ]
         if len(matches) != 1:
             problems.append(f"{role}: open {'that' if not matches else 'only one'} texture in the Texture Editor "
-                            "first, then apply again.")
+                            f"before applying a return. The skipped PNG is at {row['path']}.")
             continue
-        with Image.open(row["path"]) as image:
-            rgba = np.asarray(image.convert("RGBA"), dtype=np.uint8).copy()
+        try:
+            with Image.open(row["path"]) as image:
+                rgba = np.asarray(image.convert("RGBA"), dtype=np.uint8).copy()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+            problems.append(f"{role}: could not read the returned texture ({exc}).")
+            continue
         target = matches[0]
+        if role == "roughness_metallic":
+            from cdmw.services.blender_bridge.materials import material_from_gltf, material_layout
+            from .live_texture_updates import image_rgba8
+
+            try:
+                layout = material_layout(row.get("part", {}))
+                prior = live.edited_textures().get(target.source_sha256) if live else None
+                if prior is not None:
+                    w, h, data = image_rgba8(prior)
+                    original = np.frombuffer(data, np.uint8).reshape(h, w, 4)
+                else:
+                    with Image.open(target.source_path) as source:
+                        original = np.array(source.convert("RGBA"))
+                rgba = material_from_gltf(rgba, original, layout)
+            except (ValueError, OSError, AttributeError) as exc:
+                problems.append(str(exc))
+                continue
         if not dock.sync_external_texture_edit(target.session_id, target.source_sha256, rgba, label="Blender texture"):
             problems.append(f"{role}: the Texture Editor did not take it.")
             continue
@@ -1479,10 +1634,7 @@ def apply_textures_to_dock(tab, textures) -> list[str]:
     return problems
 
 
-#: CDMW texture roles (Texture Editor channels) -> bridge roles Blender reloads. The game's
-#: material map is not glTF metallic-roughness, so it is not sent.
-CHANNEL_ROLES = {"base": "albedo", "basecolor": "albedo", "base_color": "albedo", "albedo": "albedo",
-                 "diffuse": "albedo", "normal": "normal", "emissive": "emissive"}
+CHANNEL_ROLES = {channel: role for role, channels in ROLE_CHANNELS.items() for channel in channels}
 TEXTURE_PUSH_DELAY_MS = 750
 
 
@@ -1507,7 +1659,24 @@ def forward_texture_edit(tab, source_sha256: str, image) -> bool:
     if role is None:
         return False
     users = set(getattr(source, "users", ()) or ())
-    parts = [int(row["part_index"]) for row in link.package.get("parts", ()) if str(row.get("name")) in users]
+    package = link.package
+    groups = _texture_groups(tab)
+    parts = []
+    for row in package.get("parts", ()):
+        if not _matches_texture_part(groups, row.get("source_part_index", row["part_index"]),
+                                     row.get("name"), role, source_sha256, users):
+            continue
+        layout = None
+        if role == "roughness_metallic":
+            from cdmw.services.blender_bridge.materials import material_layout
+
+            try:
+                layout = material_layout(row)
+            except ValueError as exc:
+                if hasattr(tab, "status_message_requested"):
+                    tab.status_message_requested.emit(str(exc), True)
+                continue
+        parts.append((str(row.get("asset_id", "asset")), int(row["part_index"]), layout))
     if not parts:
         return False
     flow = _state(tab)
@@ -1519,7 +1688,7 @@ def forward_texture_edit(tab, source_sha256: str, image) -> bool:
         flow.texture_timer = timer = QTimer(tab if isinstance(tab, QObject) else None)
         timer.setSingleShot(True)
         timer.timeout.connect(lambda: _flush_textures(tab))
-    pending[source_sha256] = (role, parts, image.copy())
+    pending[source_sha256] = (package, role, parts, image.copy())
     timer.start(TEXTURE_PUSH_DELAY_MS)
     return True
 
@@ -1535,17 +1704,29 @@ def _flush_textures(tab) -> None:
     pending, flow.texture_pending = dict(getattr(flow, "texture_pending", {}) or {}), {}
     session = getattr(tab, "standalone_rust_authoring_session", None)
     controller = getattr(session, "blender_bridge", None)
-    if controller is None or not pending:
+    link = getattr(controller, "link", None)
+    if link is None or not pending:
         return
+    package = link.package
     entries = []
-    for role, parts, image in pending.values():
+    for original_package, role, parts, image in pending.values():
+        if original_package is not package:
+            continue
         width, height, data = image_rgba8(image)  # QImage work stays on the UI thread
         rgba = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4).copy()
-        entries.extend({"role": role, "part_index": part, "rgba": rgba} for part in parts)
+        entries.extend({"role": role, "asset_id": asset, "part_index": part, "rgba": rgba, "layout": layout}
+                       for asset, part, layout in parts)
+    if not entries:
+        return
 
     def send():
         try:
-            controller.send_texture_update(entries)
+            from cdmw.services.blender_bridge.materials import material_to_gltf
+
+            for entry in entries:
+                if entry["layout"]:
+                    entry["rgba"] = material_to_gltf(entry["rgba"], entry["layout"])
+            controller.send_texture_update(entries, expected_package=package)
         except Exception:  # noqa: BLE001 - Blender closed in the meantime; the next edit retries
             pass
 

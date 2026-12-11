@@ -22,11 +22,10 @@ pub(super) const MOVEMENT_TESTS: [&str; 6] = [
 pub(super) const LISTED_LOCKS: usize = 400;
 
 /// Hair's actions CDMW may name, besides `state`.
-pub(super) const HAIR_HOST_ACTIONS: [&str; 16] = [
+pub(super) const HAIR_HOST_ACTIONS: [&str; 15] = [
     "select_locks",
     "prepare",
     "empty",
-    "fill",
     "lock_uv",
     "rigid",
     "rebind",
@@ -40,16 +39,6 @@ pub(super) const HAIR_HOST_ACTIONS: [&str; 16] = [
     "display",
     "state",
 ];
-
-fn preset_named(name: &str) -> Option<Preset> {
-    match name {
-        "cropped" => Some(Preset::Cropped),
-        "bob" => Some(Preset::Bob),
-        "long" => Some(Preset::Long),
-        "ponytail" => Some(Preset::Ponytail),
-        _ => None,
-    }
-}
 
 impl LabApplication {
     pub(crate) fn hair_host_control(&mut self, arguments: &Value) -> ControlOutcome {
@@ -124,8 +113,8 @@ impl LabApplication {
             "prepare" if !has_existing => {
                 return Err("Prepare existing hair sections is offered for a hairstyle with original sections.".into());
             }
-            "empty" | "fill" if !has_generated => {
-                return Err("Starter shapes create new hair in Create hairstyle.".into());
+            "empty" if !has_generated => {
+                return Err("Use Create Hair to start an empty hairstyle.".into());
             }
             "rebind" if !unrebound => {
                 return Err(
@@ -140,15 +129,6 @@ impl LabApplication {
             "reset" => HairAction::Reset,
             "rigid" => HairAction::Rigid,
             "delete" => HairAction::DeleteGuides,
-            "fill" => {
-                let name = a.get("preset").and_then(Value::as_str).unwrap_or("");
-                let preset = preset_named(name)
-                    .ok_or("fill needs preset: cropped, bob, long or ponytail")?;
-                if let Some(length) = control_number(a, "length", 0.08, 0.60)? {
-                    self.hair.preset_length = length;
-                }
-                HairAction::Fill(preset)
-            }
             "settings" => {
                 let width = control_number(a, "width", 0.0001, 10.0)?;
                 let density = control_number(a, "density", 1.0, 32.0)?;
@@ -318,7 +298,7 @@ impl LabApplication {
             "selected_total": selected_total,
             "panel": {
                 "style_name": self.hair.style_name, "width": self.hair.width, "density": self.hair.density,
-                "starter_length": self.hair.preset_length, "symmetry": self.hair.symmetry,
+                "symmetry": self.hair.symmetry,
             },
             "display": {
                 "show_reference": self.hair.show_reference, "show_guides": self.hair.show_guides,
@@ -451,8 +431,7 @@ mod tests {
         let (mut app, _rect) = ready_hair_app();
         for bad in [
             json!({"action": "settings", "width": -1}),
-            json!({"action": "fill", "preset": "afro"}),
-            json!({"action": "fill", "preset": "bob", "length": 2}),
+            json!({"action": "fill", "preset": "bob", "length": 0.3}),
             json!({"action": "lock_uv", "uv_rect": [0, 0, 2, 1]}),
             json!({"action": "motion", "test": "spin"}),
             json!({"action": "motion", "wind": [1, 2]}),

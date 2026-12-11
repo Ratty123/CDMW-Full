@@ -16,7 +16,11 @@ def rig_session(jiggle_session, monkeypatch):
     session = host.shadow_service._session(host.shadow_session_id)
     session.skeleton = parse_pab(fixture()[0], "owned.pab")
     # A synthetic two-bone rig covers all eight slots used by the owned PAC.
-    monkeypatch.setattr("cdmw.modding.mesh_parser.resolve_pac_bone_palette", lambda *_: (0, 1) * 4)
+    def resolve_palette(*_):
+        return (0, 1) * 4
+
+    monkeypatch.setattr("cdmw.modding.mesh_parser.resolve_pac_bone_palette", resolve_palette)
+    monkeypatch.setattr("cdmw.services.mesh_rust_authoring.resolve_pac_bone_palette", resolve_palette)
     return source, session, host
 
 

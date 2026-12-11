@@ -213,15 +213,22 @@ def test_a_finished_texture_edit_reaches_a_linked_blender(tmp_path, monkeypatch)
     from PySide6.QtWidgets import QApplication
 
     from cdmw.ui.mesh_editor import blender_bridge_flow as flow
+    from cdmw.ui.mesh_editor.textures_panel import TexturePartGroup, TextureRow
 
     app = QApplication.instance() or QApplication([])
     sent = []
     link = SimpleNamespace(status=SimpleNamespace(state="connected"),
-                           package={"parts": [{"part_index": 0, "name": "Coat"}, {"part_index": 1, "name": "Belt"}]})
-    controller = SimpleNamespace(link=link, send_texture_update=lambda entries: sent.append(entries))
-    live = SimpleNamespace(sources={"aa": SimpleNamespace(role="BaseColor", users=("Coat",)),
+                           package={"parts": [{"asset_id": "coat", "part_index": 0, "source_part_index": 2,
+                                               "name": "Panel"}, {"part_index": 1, "name": "Panel"}]})
+    controller = SimpleNamespace(link=link, send_texture_update=lambda entries, **kw: sent.append(entries))
+    live = SimpleNamespace(sources={"aa": SimpleNamespace(role="BaseColor", users=("Panel (coat.pac)",)),
                                     "mm": SimpleNamespace(role="Material", users=("Coat",))})
+    groups = [
+        TexturePartGroup(i, "Panel", "coat.pac", (TextureRow(key, "base_color", "", "", source_sha256=key),))
+        for i, key in [(1, "bb"), (2, "aa")]
+    ]
     tab = SimpleNamespace(standalone_rust_authoring_session=SimpleNamespace(blender_bridge=controller),
+                          _textures_panel=lambda: SimpleNamespace(groups=groups),
                           _live_texture_updates=live)
     image = QImage(4, 2, QImage.Format.Format_RGBA8888)
     image.fill(QColor(200, 30, 10, 255))
@@ -234,7 +241,12 @@ def test_a_finished_texture_edit_reaches_a_linked_blender(tmp_path, monkeypatch)
         app.processEvents()
         time.sleep(0.01)
     assert len(sent) == 1 and [(e["role"], e["part_index"]) for e in sent[0]] == [("albedo", 0)]
+    assert sent[0][0]["asset_id"] == "coat"
     assert sent[0][0]["rgba"].shape == (2, 4, 4) and tuple(sent[0][0]["rgba"][0, 0]) == (200, 30, 10, 255)
+    assert flow.forward_texture_edit(tab, "aa", image)
+    link.package = {"parts": []}
+    flow._flush_textures(tab)
+    assert len(sent) == 1
     link.status.state = "blender_closed"
     assert not flow.forward_texture_edit(tab, "aa", image)
 

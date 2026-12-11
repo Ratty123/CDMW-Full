@@ -668,7 +668,7 @@ pub enum HostEvent {
     Theme(Value),
     RendererRetry,
     Focus,
-    HairPreset(String),
+    HairStartEmpty,
     /// Browse Archives is shown around this edit (P15 step 5a): only the view is
     /// drawn and clicks orbit; false gives the editor back (`browse_presentation`).
     BrowsePresentation(bool),
@@ -2841,15 +2841,7 @@ impl CdmwBridge {
                             )
                         }),
                 },
-                "hair_preset" => {
-                    let preset = value.get("preset").and_then(Value::as_str).unwrap_or("");
-                    if !matches!(preset, "cropped" | "bob" | "long" | "ponytail" | "empty") {
-                        return Err(SessionError::Protocol(
-                            "unknown hairstyle preset".to_owned(),
-                        ));
-                    }
-                    Ok(HostEvent::HairPreset(preset.to_owned()))
-                }
+                "hair_start_empty" => Ok(HostEvent::HairStartEmpty),
                 "set_camera" => decode_set_camera(&value),
                 "set_view_state" => decode_set_view_state(&value).map(HostEvent::SetViewState),
                 "editor_control" => {
@@ -7875,24 +7867,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn hair_preset_event_checks_identity_and_leaves_revision_to_the_transaction() {
+    fn hair_start_empty_checks_identity_and_rejects_retired_styles() {
         let root = tempdir().expect("root");
         let mut bridge = CdmwBridge::for_test(root.path().to_path_buf(), "session", 3, 4);
-        let mut value = json!({"event":"hair_preset", "protocol":PROTOCOL, "session_id":"session",
-            "request_id":0, "base_revision":4, "process_generation":3, "preset":"bob"});
-        for preset in ["cropped", "bob", "long", "ponytail", "empty"] {
-            value["preset"] = json!(preset);
-            assert!(
-                matches!(bridge.decode_host_event(value.clone()), HostEvent::HairPreset(p) if p == preset)
-            );
-            assert_eq!(bridge.shadow_revision(), 4);
-        }
-        value["preset"] = json!("unsupported");
+        let mut value = json!({"event":"hair_start_empty", "protocol":PROTOCOL, "session_id":"session",
+            "request_id":0, "base_revision":4, "process_generation":3});
         assert!(matches!(
             bridge.decode_host_event(value.clone()),
+            HostEvent::HairStartEmpty
+        ));
+        assert_eq!(bridge.shadow_revision(), 4);
+        let mut retired = value.clone();
+        retired["event"] = json!("hair_preset");
+        retired["preset"] = json!("bob");
+        assert!(matches!(
+            bridge.decode_host_event(retired),
             HostEvent::Fatal(_)
         ));
-        value["preset"] = json!("bob");
+        assert_eq!(bridge.shadow_revision(), 4);
         value["process_generation"] = json!(2);
         assert!(matches!(
             bridge.decode_host_event(value),

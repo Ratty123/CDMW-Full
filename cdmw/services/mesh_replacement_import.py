@@ -363,34 +363,32 @@ def pending_skin_source(pending, skin_policy=None):
     return (*apply_skin_policy(pending.raw_mesh, pending.skin_snapshot, pending.state, policy), pending.state)
 
 
-def _pac_parts_with_cloth_bindings(data: bytes) -> frozenset[int]:
+def _pac_parts_with_cloth_bindings(data: bytes, *, strict=False) -> frozenset[int]:
     if not data or data[:4] != b"PAR ":
         return frozenset()
-    from cdmw.modding.pac_cloth import pac_cloth_binding, pac_cloth_lods
+    from cdmw.modding.pac_cloth import pac_cloth_lods
 
     try:
         levels = pac_cloth_lods(data)
     except ValueError:
+        if strict:
+            raise
         return frozenset()
     if not levels:
         return frozenset()
-    found: set[int] = set()
-    for index in range(len(levels[0].submeshes)):
-        try:
-            if any(
-                pac_cloth_binding(data, offset) is not None
-                for level in levels
-                for offset in level.submeshes[index].source_vertex_offsets
-            ):
-                found.add(index)
-        except ValueError:
-            continue
-    return frozenset(found)
+    # Match the PAC writer's active-cloth test. Some unbound records have
+    # a zero blend field and no guide weights. Validate actual indices and
+    # skeletal weights only for the parts being transferred.
+    return frozenset(
+        index for index in range(len(levels[0].submeshes))
+        if any(data[offset + 39] & 63 != 63 and any(data[offset + 32:offset + 36])
+               for level in levels for offset in level.submeshes[index].source_vertex_offsets)
+    )
 
 
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
                    skin_policy=None, skin_notes=None, part_material_choices=None,
-                   existing_materials=None):
+                   existing_materials=None, preserve_cloth=False):
     """Compose a full editable candidate without collapsing any excluded part.
 
     ``skin_policy`` is ``preserve``, ``reduce``, ``fold``, ``extend`` or
@@ -440,7 +438,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
     if base_state.neutral_coordinates:
         skin_reference = base_state.neutral_appearance.to_neutral(skin_reference)
     cloth_target_indices = (
-        _pac_parts_with_cloth_bindings(pending.snapshot.original_data)
+        _pac_parts_with_cloth_bindings(pending.snapshot.original_data, strict=preserve_cloth)
         if skin_reference.format.lower() == "pac"
         and getattr(pending.snapshot, "hair_state", None) is None
         else frozenset()
@@ -506,19 +504,26 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         if part_choice == "existing":
             existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
         cloth_rule = binding.cloth
-        if (cloth_rule is None and binding.cloth_guides is None
-                and binding.target_index in cloth_target_indices):
+        inherited = binding.cloth_guides is None and binding.target_index in cloth_target_indices
+        transfer_cloth = inherited and preserve_cloth
+        if transfer_cloth:
+            if skin_notes is not None:
+                skin_notes.append(
+                    f"Transferred the original cloth bindings for {donor.name or binding.part_id} "
+                    "from the matching surface at each stored LOD."
+                )
+        elif inherited and cloth_rule is None:
             from cdmw.domain.mesh.cloth import PacClothRule
             cloth_rule = PacClothRule(0.0)
             if skin_notes is not None:
                 skin_notes.append(
-                    f"Disabled inherited cloth on {donor.name or binding.part_id}: "
-                    "replacement geometry cannot follow the original model's cloth guides. "
+                    f"Disabled inherited cloth on {donor.name or binding.part_id}. "
+                    "This import did not transfer the original bindings. "
                     "Use Mesh Data > Cloth to restore or author new cloth guides."
                 )
         parts.append(replace(binding, included=True, material_choice=part_choice,
             excluded_island_faces=(),
-            cloth=cloth_rule,
+            cloth=cloth_rule, transfer_cloth=transfer_cloth,
             source_label=pending.label,
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),
@@ -533,7 +538,8 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
     return candidate, state
 
 
-def commit_replacement(service, snapshot, candidate, state, *, label, stop_event=None, hair_state=None):
+def commit_replacement(service, snapshot, candidate, state, *, label, stop_event=None, hair_state=None,
+                       texture_batch=()):
     raise_if_cancelled(stop_event, "Replacement cancelled.")
     session = service._session(snapshot.session_id)
     with session.export_lock:
@@ -542,6 +548,8 @@ def commit_replacement(service, snapshot, candidate, state, *, label, stop_event
     prepared = service.prepare_working_mesh_replacement(snapshot.session_id, candidate,
         replacement_state=state, validation_output_policy=REPLACEMENT_POLICY,
         hair_state=hair_state, replace_hair_state=hair_state is not None)
+    if texture_batch:
+        prepared = replace(prepared, blender_texture_batch=texture_batch)
     if prepared.expected_revision != snapshot.mesh_revision:
         raise ValueError("Replacement is stale because the mesh changed. Import again.")
     # Prove the final writer before touching live geometry, materials or history.

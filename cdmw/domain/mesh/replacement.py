@@ -94,6 +94,8 @@ class ReplacementPart:
     # ((parameter, "#RRGGBB"), ...) sorted by name; each row keeps its alpha.
     material_colours: tuple[tuple[str, str], ...] = ()
     existing_material: ExistingGameMaterialRef | None = None
+    # Reproject the original PAC's render bindings onto an imported part at each LOD.
+    transfer_cloth: bool = False
 
 
 @dataclass(frozen=True, slots=True)

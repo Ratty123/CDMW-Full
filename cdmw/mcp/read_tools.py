@@ -81,7 +81,7 @@ def _normal(path: str) -> str:
 
 # ----- commands ---------------------------------------------------------------------
 def _commands_list(call) -> dict[str, object]:
-    from cdmw.mcp.classification import USER_ONLY_COMMANDS
+    from cdmw.mcp.classification import RETIRED_HAIR_COMMANDS, USER_ONLY_COMMANDS
     from cdmw.mcp.control_tools import command_effect
 
     registry = call.context.command_registry()
@@ -94,6 +94,8 @@ def _commands_list(call) -> dict[str, object]:
     keymap = {row.command_id: row for row in _keymap_rows(registry, call.context)}
     rows = []
     for command in registry.commands(*((wanted,) if wanted else ())):
+        if command.id in RETIRED_HAIR_COMMANDS:
+            continue
         if query and query not in command.label.casefold() and query not in command.id.casefold():
             continue
         reason = registry.reason(command.id)

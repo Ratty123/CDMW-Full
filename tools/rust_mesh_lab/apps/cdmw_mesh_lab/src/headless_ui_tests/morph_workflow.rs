@@ -198,6 +198,17 @@ fn assert_part_name_hover(ui: &mut HeadlessUi, label: &str, part: u32) -> TestRe
     Ok(())
 }
 
+fn open_refit_islands_after_feedback(ui: &mut HeadlessUi) -> TestResult {
+    ui.application.cdmw_refit_feedback = None;
+    ui.application.cdmw_state["mesh_islands"] = json!({"fit_parts": [{"index": 1,
+        "name": "Sleeve", "islands": [{"faces": [0]}]}]});
+    // Removing the feedback panel above Editing changes both its position
+    // and the scroll range. Let the rail settle before measuring the dropdown.
+    ui.settle_layout();
+    ui.choose("Editing", "Selected garments · 1", "Selected mesh islands")?;
+    ui.open_refit_detail("Choose mesh islands")
+}
+
 #[test]
 fn workflow_part_name_hover_preserves_selection_and_fit_edits() -> TestResult {
     let mut ui = mixed_refit_ui(&[2])?;
@@ -233,11 +244,7 @@ fn workflow_part_name_hover_preserves_selection_and_fit_edits() -> TestResult {
     )?;
     assert_part_name_hover(&mut ui, "2 · Sleeve", 1)?;
     assert_eq!(ui.application.cdmw_refit_highlight_parts(), vec![1, 2]);
-    ui.application.cdmw_refit_feedback = None;
-    ui.application.cdmw_state["mesh_islands"] = json!({"fit_parts": [{"index": 1,
-        "name": "Sleeve", "islands": [{"faces": [0]}]}]});
-    ui.choose("Editing", "Selected garments · 1", "Selected mesh islands")?;
-    ui.open_refit_detail("Choose mesh islands")?;
+    open_refit_islands_after_feedback(&mut ui)?;
     assert_part_name_hover(&mut ui, "2 · Sleeve", 1)?;
     Ok(())
 }
@@ -474,11 +481,7 @@ fn workflow_viewport_part_hover_identifies_names_without_selection_or_fit_change
     )?;
     assert_viewport_part_name_hover(&mut ui, 1, &["2 · Sleeve"])?;
     assert_eq!(ui.application.cdmw_refit_highlight_parts(), vec![1, 2]);
-    ui.application.cdmw_refit_feedback = None;
-    ui.application.cdmw_state["mesh_islands"] = json!({"fit_parts": [{"index": 1,
-        "name": "Sleeve", "islands": [{"faces": [0]}]}]});
-    ui.choose("Editing", "Selected garments · 1", "Selected mesh islands")?;
-    ui.open_refit_detail("Choose mesh islands")?;
+    open_refit_islands_after_feedback(&mut ui)?;
     assert_viewport_part_name_hover(&mut ui, 1, &["2 · Sleeve"])?;
     Ok(())
 }
@@ -2487,4 +2490,27 @@ fn workflow_refit_pull_to_skin_is_a_part_setting_beside_tightness() -> TestResul
         })
     );
     Ok(())
+}
+
+#[test]
+fn morph_control_ids_preserve_legacy_words_and_separate_lossy_labels() {
+    use crate::cdmw_ui::stable_ui_id;
+
+    assert_eq!(stable_ui_id("morph", " Athletic Fit "), "morph-athletic-fit");
+    for prefix in ["profile", "morph", "preset", "fitting"] {
+        let long_a = format!("{}1", "A".repeat(90));
+        let long_b = format!("{}2", "A".repeat(90));
+        for (a, b) in [
+            ("体型", "上半身"),
+            ("Fit", "Fit 体型"),
+            ("Fit A", "Fit-A"),
+            ("Fit +", "Fit -"),
+            (long_a.as_str(), long_b.as_str()),
+        ] {
+            let id = stable_ui_id(prefix, a);
+            assert_ne!(id, stable_ui_id(prefix, b));
+            assert_eq!(id, stable_ui_id(prefix, a));
+            assert!(id.is_ascii() && id.len() <= 80);
+        }
+    }
 }

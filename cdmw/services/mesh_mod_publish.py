@@ -49,8 +49,11 @@ def publish_mesh_mod_output(
         if staged_zip is not None:
             _write_package_zip(staging, zip_path=staged_zip, stop_event=stop_event)
             outputs.append((staged_zip, zip_path))
-        raise_if_cancelled(stop_event, "Mesh output cancelled")
-        atomic_publish_paths(outputs, replace_existing=False)
+        atomic_publish_paths(
+            outputs,
+            replace_existing=False,
+            check_cancelled=lambda: raise_if_cancelled(stop_event, "Mesh output cancelled"),
+        )
         return zip_path
     finally:
         if staged_zip is not None:

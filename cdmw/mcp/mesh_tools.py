@@ -198,7 +198,7 @@ def _hair(service, session_id) -> dict[str, object] | None:
         return None
     payload = state.payload
     template = payload.get("template") or {}
-    return {"style_name": str(payload.get("style_name") or ""), "preset": str(payload.get("startup_preset") or ""),
+    return {"style_name": str(payload.get("style_name") or ""),
             "template": str(template.get("path") or ""), "character": str(template.get("character") or ""),
             "guides": len(payload.get("guides") or ()), "groups": len(payload.get("groups") or ()),
             "locks": len(payload.get("locks") or ()), "prepared_parts": len(payload.get("prepared_parts") or ()),
@@ -735,10 +735,14 @@ def _highlight(call) -> dict[str, object]:
 
 
 def _helper_command_id(call) -> str:
+    from cdmw.mcp.classification import RETIRED_HAIR_COMMANDS
     from cdmw.ui.mesh_editor.editor_commands import registry_id
 
     text = str(call.arguments["command"])
-    return text if text.startswith("mesh_editor.") else registry_id(text)
+    command_id = text if text.startswith("mesh_editor.") else registry_id(text)
+    if command_id in RETIRED_HAIR_COMMANDS:
+        raise ToolError(NOT_FOUND, f"The Mesh Editor has no command {text}.")
+    return command_id
 
 
 def _helper_command(call):

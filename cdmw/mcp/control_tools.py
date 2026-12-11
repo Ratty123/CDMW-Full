@@ -168,14 +168,14 @@ def _open_tool(call) -> dict[str, object]:
 def _command(call):
     """On the UI thread: the command a call names, refused when only the user may run it."""
 
-    from cdmw.mcp.classification import USER_ONLY_COMMANDS
+    from cdmw.mcp.classification import RETIRED_HAIR_COMMANDS, USER_ONLY_COMMANDS
 
     command_id = str(call.arguments["command"])
     if command_id in USER_ONLY_COMMANDS:
         raise ToolError(REFUSED, "Only you can run this command in CDMW: it can change the AI connection "
                                  "settings or the game folder, or it writes into the game.")
     registry = call.context.command_registry()
-    if registry is None or command_id not in registry:
+    if registry is None or command_id in RETIRED_HAIR_COMMANDS or command_id not in registry:
         raise ToolError(NOT_FOUND, f"There is no command {command_id} now. commands_list lists them; the Mesh "
                                    "Editor's and the Texture Editor's exist while their tool is open.")
     return registry.get(command_id)

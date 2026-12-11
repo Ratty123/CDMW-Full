@@ -262,7 +262,9 @@ def test_finish_report_cannot_authorize_a_different_session(accepted_cloth_edit)
         service.close_edit_session("different-mesh", force_without_saving=True)
 
 
-@pytest.mark.parametrize("failure", ["zip", "cancel", "publish", "claimed_zip", "raced_zip", "history", "history_cancel"])
+@pytest.mark.parametrize("failure", [
+    "zip", "cancel", "publish", "claimed_zip", "raced_zip", "history", "history_cancel", "cancel_after_folder",
+])
 def test_failed_or_cancelled_zip_never_publishes_partial_output_or_opens_folder(
     accepted_cloth_edit, tmp_path, monkeypatch, failure,
 ):
@@ -307,6 +309,9 @@ def test_failed_or_cancelled_zip_never_publishes_partial_output_or_opens_folder(
             reached.append(failure)
             zip_path.write_bytes(b"another export")
         result = rename(staged, target)
+        if logical_path(target) == root and failure == "cancel_after_folder":
+            reached.append(failure)
+            tab.standalone_output_worker.stop()
         if logical_path(target) == root and failure == "claimed_zip":
             reached.append(failure)
             zip_path.write_bytes(b"another export")
@@ -335,7 +340,7 @@ def test_failed_or_cancelled_zip_never_publishes_partial_output_or_opens_folder(
     assert reached == [failure]
     assert not any("output ready" in text for text, _error in messages)
     assert any("cancelled" in text.lower() or error for text, error in messages), messages
-    if failure in {"cancel", "history_cancel"}:
+    if failure in {"cancel", "history_cancel", "cancel_after_folder"}:
         assert not warnings
     else:
         assert [title for title, _message in warnings] == ["Build Mod"]

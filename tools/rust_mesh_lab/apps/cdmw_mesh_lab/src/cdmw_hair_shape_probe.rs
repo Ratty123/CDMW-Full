@@ -24,7 +24,7 @@ fn hair_draw_shapes_render_and_drag_benchmark() {
     app.document = Some(Arc::new(prepared.document));
     app.cdmw_state = input["host"].clone();
     app.hydrate_hair(Some(prepared.state));
-    app.hair.pending_preset = false;
+    app.hair.pending_setup = false;
     let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0));
     app.viewport_rect = Some(rect);
     let mut results = vec![];

@@ -58,6 +58,7 @@ from cdmw.services.mesh_morph_profiles import (
     mesh_morph_preset_file_data,
     mesh_morph_profile_file_data,
     save_mesh_morph_bundle,
+    validate_mesh_morph_preset_values,
 )
 from cdmw.services.mesh_service_history import (
     _active_native_history_indices,
@@ -1028,6 +1029,12 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                 ),
                 None,
             )
+            if source_definition_id and existing_definition is None:
+                raise ValueError(f"Unknown procedural morph definition: {original_definition_id or '<empty>'}")
+            if existing is not None and requested_definition_id != original_definition_id and any(
+                item.definition_id == requested_definition_id for item in existing.definitions
+            ):
+                raise ValueError("Another slider already uses that name. Choose a different slider name.")
             if existing_definition is not None and existing_definition.source_kind == "authored":
                 raise ValueError("Sculpted sliders must be changed by capturing a new target.")
             preserve_existing_selection = preserve_selection is True or str(preserve_selection).strip().lower() in {"1", "true", "yes", "on"}
@@ -1372,6 +1379,9 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                 raise ValueError(
                     f"Unknown cached procedural morph preset: {requested or '<empty>'}"
                 )
+            # The frozen list can outlive a slider addition, rename or range
+            # change. Native preset application silently zeroes missing values.
+            validate_mesh_morph_preset_values(data.profile, preset)
             if preset.manual_values is not None or data.manual_values is not None:
                 return self._apply_layered_morph_preset_locked(session, preset)
             report = self._run_morph_command_locked(
@@ -1721,28 +1731,35 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                     state.refit.driver_submesh_indices,
                     dependencies=None if archive is None else archive.dependencies,
                 )
-            session.refit_reference_reason = lookup.reason if lookup.reference is None else ""
             from cdmw.services.mesh_refit_cross_body import fit_uses_body_weights, session_cross_body, summary_line
 
             # A cross-body port's Hybrid retarget keeps the authored weights unless asked otherwise.
             cross = session_cross_body(session.archive_refit_context) if session.archive_refit_context is not None else None
             body_weights = fit_uses_body_weights(cross, body_weights)
-            if lookup.reference is not None or (not reference_body and state.refit.reference_body is not None):
+            reason = lookup.reason if lookup.reference is None else ""
+            fallback = ([f"Fit to body used only the current body: {reason}."]
+                        if reason and session.archive_refit_context is not None else [])
+            if lookup.reference is not None or state.refit.reference_body is not None:
+                # Configure alone retains the previous reference and its weight
+                # transfer. Clear both within the Fit step when lookup now fails.
                 weights, kept = None, []
                 if lookup.reference is not None and body_weights:
                     weights, kept = _refit_weights_for_session(session, lookup)
                 if getattr(lookup, "cross_body", None):
                     kept = [summary_line(lookup.cross_body), *kept]
-                return self._fit_reference_body_locked(session, settings, lookup.reference, weights=weights, notes=kept)
-            report = self._run_morph_command_locked(
-                session, "morph_configure_refit", _refit_settings_batch_payload(settings, include_masks=False),
-                history_label="Fit to body", record_history=True,
-            )
-            if lookup.reason and session.archive_refit_context is not None and state.refit.reference_body is None:
-                report = {**report, "diagnostics": [
-                    *tuple(report.get("diagnostics") or ()), f"Fit to body used only the current body: {lookup.reason}.",
-                ]}
-            return self._morph_result_and_state_locked(session, "morph_configure_refit", report)
+                result = self._fit_reference_body_locked(
+                    session, settings, lookup.reference, weights=weights, notes=[*kept, *fallback],
+                )
+            else:
+                report = self._run_morph_command_locked(
+                    session, "morph_configure_refit", _refit_settings_batch_payload(settings, include_masks=False),
+                    history_label="Fit to body", record_history=True,
+                )
+                if fallback:
+                    report = {**report, "diagnostics": [*tuple(report.get("diagnostics") or ()), *fallback]}
+                result = self._morph_result_and_state_locked(session, "morph_configure_refit", report)
+            session.refit_reference_reason = reason
+            return result
 
     def fit_refit_to_reference_body(
         self, session_id: str, reference: object,
@@ -1762,7 +1779,9 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         with session.export_lock:
             state = self._morph_state_from_report_locked(
                 session, self._run_morph_query_locked(session, "morph_state"), refresh_presets=False)
-            return self._fit_reference_body_locked(session, _fit_to_body_settings(state), payload)
+            result = self._fit_reference_body_locked(session, _fit_to_body_settings(state), payload)
+            session.refit_reference_reason = ""
+            return result
 
     def clear_refit_reference_body(self, session_id: str) -> tuple[MeshEditResult, MeshMorphState]:
         """Return the fit to the bound fitter, which uses only the driver body."""
@@ -2381,23 +2400,45 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                     self._profile_root(),
                     profile,
                 )
+            # A disk refresh must retire deleted or rejected presets as well
+            # as adding valid ones. Otherwise the next runtime query revives them.
+            data.known_presets = {
+                key: value for key, value in data.known_presets.items() if key[0] != profile.profile_id
+            }
             for preset in presets:
                 data.known_presets[(profile.profile_id, preset.preset_id)] = preset
         elif profile is not None:
-            presets = tuple(
-                preset
-                for (profile_id, _preset_id), preset in data.known_presets.items()
-                if profile_id == profile.profile_id
-            )
-            presets = tuple(
-                sorted(presets, key=lambda item: (item.name.casefold(), item.preset_id))
-            )
-            preset_diagnostics = ()
+            compatible = []
+            skipped = []
+            for (profile_id, _preset_id), preset in data.known_presets.items():
+                if profile_id != profile.profile_id:
+                    continue
+                try:
+                    validate_mesh_morph_preset_values(profile, preset)
+                except ValueError as exc:
+                    skipped.append(f"Skipped invalid morph preset {preset.name}: {exc}")
+                    continue
+                compatible.append(preset)
+            presets = tuple(sorted(compatible, key=lambda item: (item.name.casefold(), item.preset_id)))
+            preset_diagnostics = tuple(skipped)
         else:
             presets, preset_diagnostics = (), ()
         raw_preset_id = str(raw_state.get("preset_id") or "")
-        available_preset_ids = {preset.preset_id for preset in presets}
-        data.preset_id = raw_preset_id if raw_preset_id in available_preset_ids else ""
+        # Saving changes the library without running a native preset command.
+        # Keep that selection across read-only refreshes only while both the
+        # effective values and retained body controls still match it.
+        values = _morph_values_from_report(raw_state)
+        candidates = {preset.preset_id: preset for preset in presets}
+        for key in (data.preset_id, raw_preset_id):
+            preset = candidates.get(key)
+            if (preset is not None and dict(preset.values) == values
+                    and (None if preset.manual_values is None else dict(preset.manual_values)) == data.manual_values
+                    and dict(preset.macro_values) == data.macro_values
+                    and preset.symmetry_enabled == data.symmetry_enabled):
+                data.preset_id = key
+                break
+        else:
+            data.preset_id = ""
         raw_refit = raw_state.get("refit")
         refit = raw_refit if isinstance(raw_refit, Mapping) else {}
         vertex_masks = _refit_masks_from_report(refit)
@@ -2449,7 +2490,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         ))
         body_available, body_reason = self._body_controls_availability_locked(session, raw_state)
         layer_fields = self._morph_layer_state_fields_locked(
-            session, data, profile, _morph_values_from_report(raw_state),
+            session, data, profile, values,
         )
         return MeshMorphState(
             session_id=session.session_id,
@@ -2460,7 +2501,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
             preset_id=data.preset_id,
             topology_fingerprint=(profile.topology_fingerprint if profile is not None else ""),
             definitions=(profile.definitions if profile is not None else ()),
-            values=tuple(sorted(_morph_values_from_report(raw_state).items())),
+            values=tuple(sorted(values.items())),
             available_profiles=tuple((item.profile_id, item.name) for item in profiles),
             available_presets=tuple((item.preset_id, item.name) for item in presets),
             driver_submesh_indices=_indices(raw_state.get("driver_submesh_indices") or ()),

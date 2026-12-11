@@ -497,10 +497,17 @@ impl LabApplication {
                 .clicked()
             {
                 let name = self.cdmw_morph_preset_name.trim().to_owned();
+                // A preset made by an older editor can have a legacy ID.
+                // Saving that same selected name should still update it.
+                let id = pair_list(state, "available_presets")
+                    .into_iter()
+                    .find(|(id, title)| id == preset_id && title == &name)
+                    .map(|(id, _)| id)
+                    .unwrap_or_else(|| stable_ui_id("preset", &name));
                 actions.push(UiAction::CdmwCommand {
                     command: "morph_save_preset",
                     arguments: json!({
-                        "preset_id": stable_ui_id("preset", &name),
+                        "preset_id": id,
                         "name": name
                     }),
                     label: "Save morph preset",
@@ -910,7 +917,13 @@ impl LabApplication {
             } else {
                 stable_ui_id("profile", &profile_name)
             };
-            let definition_id = stable_ui_id("morph", &label);
+            let definition_id = if source_definition.and_then(|item| state_str(item, "label"))
+                == Some(label.as_str())
+            {
+                source_definition_id.clone()
+            } else {
+                stable_ui_id("morph", &label)
+            };
             actions.push(UiAction::CdmwCommand {
                 command: "morph_create",
                 arguments: json!({

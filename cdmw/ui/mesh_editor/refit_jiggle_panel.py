@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QPushButton, QSlider, QVBoxLayout, QWidget,
@@ -15,6 +15,8 @@ from cdmw.services.mesh_service_morph_jiggle import JiggleTransferHistory
 
 class RefitJiggleTransferPanel(QGroupBox):
     """Edits a copy of the session's transfer history; the caller saves it back on accept."""
+
+    validation_changed = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, history: JiggleTransferHistory | None = None,
                  part_names: tuple[str, ...] = ()):
@@ -106,6 +108,9 @@ class RefitJiggleTransferPanel(QGroupBox):
         self.strength_label.setText(f"{value}%")
 
     def _show(self, settings: JiggleTransferSettings | None) -> None:
+        # History only contains validated settings. Discard errors from an
+        # unfinished selection before publishing Undo, Redo or Restore.
+        self.problem.clear()
         self._loading = True
         try:
             shown = settings or JiggleTransferSettings()
@@ -160,6 +165,7 @@ class RefitJiggleTransferPanel(QGroupBox):
         self.undo_button.setEnabled(self.history.can_undo)
         self.redo_button.setEnabled(self.history.can_redo)
         self.restore_button.setEnabled(self.history.current is not None)
+        self.validation_changed.emit()
 
     def _undo(self) -> None:
         self._show(self.history.undo())

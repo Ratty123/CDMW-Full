@@ -63,22 +63,48 @@ def linked(tmp_path):
     service.close_edit_session(session.authoritative_session_id, force_without_saving=True)
 
 
-def _send_with_texture(peer, tmp_path, role="albedo", color=(200, 10, 20, 255)):
+def _send_with_texture(peer, tmp_path, role="albedo", color=(200, 10, 20, 255), *, part=0, corrupt=False,
+                       glb_data=None):
     from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
 
     folder = peer.root / "returns" / "tex"
     folder.mkdir(parents=True, exist_ok=True)
     glb = folder / "asset.glb"
-    glb.write_bytes(peer.original_glb())
+    glb.write_bytes(peer.original_glb() if glb_data is None else glb_data)
     png = folder / f"{role}.png"
     Image.new("RGBA", (2, 2), color).save(png)
+    if corrupt:
+        png.write_bytes(png.read_bytes()[:24])
     files = [protocol.file_ref(peer.root, glb, role="asset", asset_id="asset"),
-             protocol.file_ref(peer.root, png, role="texture", texture_role=role, asset_id="asset", part_index=0)]
+             protocol.file_ref(peer.root, png, role="texture", texture_role=role, asset_id="asset", part_index=part)]
     return peer.mailbox.send("return_ready", {"route": "edit", "files": files, "generation": peer.generation,
                                               "include_textures": True})
 
 
-def test_a_texture_return_pauses_fast_apply_and_apply_hands_the_pngs_to_the_ui(linked, tmp_path):
+@pytest.mark.parametrize("part,corrupt", [(17, False), (0, True)])
+def test_refuse_unknown_texture_part_or_unreadable_png_before_apply(linked, tmp_path, part, corrupt):
+    session, controller, peer = linked
+    before = session.shadow_service.session_view(session.shadow_session_id).revision
+    _send_with_texture(peer, tmp_path, part=part, corrupt=corrupt)
+    controller.poll()
+    assert run(session, "blender_bridge_review")["result"]["outcome"] == "refused"
+    assert session.shadow_service.session_view(session.shadow_session_id).revision == before
+    assert controller.take_after_apply() is None
+
+
+def _texture_context(tmp_path):
+    import hashlib
+    from cdmw.ui.mesh_editor.live_texture_updates import rgba8_dds_bytes
+    from cdmw.ui.mesh_editor.textures_panel import TexturePartGroup, TextureRow
+
+    path = tmp_path / "source.dds"
+    path.write_bytes(rgba8_dds_bytes(2, 2, bytes((15, 25, 35, 255)) * 4))
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    row = TextureRow("coat", "base_color", "character/coat.dds", str(path), source_sha256=sha, in_renderer=False)
+    return "document", {0: TexturePartGroup(0, "Panel", "coat.pac", (row,))}, {}
+
+
+def test_a_texture_return_pauses_fast_apply_and_requires_a_document(linked, tmp_path):
     session, controller, peer = linked
     run(session, "blender_bridge_fast_apply", {"enabled": True})
     _send_with_texture(peer, tmp_path)
@@ -87,9 +113,14 @@ def test_a_texture_return_pauses_fast_apply_and_apply_hands_the_pngs_to_the_ui(l
     assert review["outcome"] == "review" and "TEXTURE_OVERWRITE" in review["pause_reasons"]
     state = review["blender_bridge"]["review"]
     assert state["textures"] == [{"part_index": 0, "role": "albedo"}] and state["live_link"] is False
-    result = run(session, "blender_bridge_apply", {"token": state["token"]})["result"]
+    with pytest.raises(Exception, match="mesh document is unavailable"):
+        run(session, "blender_bridge_apply", {"token": state["token"]})
+    result = run(session, "blender_bridge_apply", {
+        "token": state["token"], "_texture_context": _texture_context(tmp_path),
+    })["result"]
     rows = result["blender_bridge_textures"]
     assert [row["key"] for row in rows] == ["asset:0:albedo"]
+    assert rows[0]["part_name"] == peer.package["parts"][0]["name"]
     assert controller.link.private_root in Path(rows[0]["path"]).parents
     assert result["blender_bridge_live_edit"] is False
 
@@ -122,6 +153,43 @@ def test_docked_textures_take_one_matching_target_and_refuse_the_rest(tmp_path):
     assert two.synced == [] and "only one" in problems[0]
 
 
+def test_return_targets_the_original_part_and_document_even_with_only_one_open_texture(tmp_path):
+    from cdmw.ui.mesh_editor.blender_bridge_flow import apply_textures_to_dock
+    from cdmw.ui.mesh_editor.textures_panel import TexturePartGroup, TextureRow
+
+    png = tmp_path / "albedo.png"
+    Image.new("RGBA", (2, 2)).save(png)
+    returned = [{"key": "asset:0:albedo", "path": str(png), "part_name": "Panel", "source_part_index": 2}]
+    groups = [TexturePartGroup(0, "Panel", "coat.pac"), TexturePartGroup(2, "Panel", "belt.pac")]
+    coat = SimpleNamespace(channel="base", session_id="current", source_sha256="coat", users=("Panel (coat.pac)",))
+    belt = SimpleNamespace(channel="base", session_id="current", source_sha256="belt", users=("Panel (belt.pac)",))
+    old = SimpleNamespace(channel="base", session_id="previous", source_sha256="old", users=belt.users)
+    dock = StubDock([coat])
+    tab = SimpleNamespace(_texture_tools_panel=lambda: dock, _textures_panel=lambda: SimpleNamespace(groups=groups),
+                          _live_texture_session_id=lambda: "current")
+    assert apply_textures_to_dock(tab, returned)
+    assert not dock.synced
+    dock = StubDock([SimpleNamespace(channel="base", session_id="current", source_sha256="unknown", users=())])
+    assert str(png) in apply_textures_to_dock(tab, returned)[0]
+    assert not dock.synced
+    dock = StubDock([coat, old, belt])
+    assert not apply_textures_to_dock(tab, returned)
+    assert [row[1] for row in dock.synced] == ["belt"]
+
+    # Two parts in one file can also share their display name.
+    groups[:] = [
+        TexturePartGroup(i, "Panel", "coat.pac", (TextureRow(key, "base_color", "", "", source_sha256=key),))
+        for i, key in [(0, "coat"), (2, "lining")]
+    ]
+    dock = StubDock([coat])
+    assert apply_textures_to_dock(tab, returned)
+    assert not dock.synced
+    lining = SimpleNamespace(channel="base", session_id="current", source_sha256="lining", users=coat.users)
+    dock = StubDock([coat, lining])
+    assert not apply_textures_to_dock(tab, returned)
+    assert [row[1] for row in dock.synced] == ["lining"]
+
+
 def test_cdmw_sends_texture_only_updates_to_blender(linked):
     session, controller, peer = linked
     rgba = np.zeros((2, 2, 4), dtype=np.uint8)
@@ -138,17 +206,21 @@ def test_cdmw_sends_texture_only_updates_to_blender(linked):
         assert image.getpixel((0, 0)) == (255, 0, 0, 255)
 
 
-def test_live_edit_is_stubbed_off_for_alpha8(linked, tmp_path):
+def test_live_edit_is_unavailable_in_this_build(linked, tmp_path):
     from cdmw.services.blender_bridge import live_link
+    from cdmw.ui.mesh_editor.blender_bridge_flow import _hub_live_preview
 
     session, controller, peer = linked
     assert live_link.live_link_available() is False
-    assert "alpha.9" in live_link.preview_in_live_edit(None).casefold()
+    assert "unavailable" in live_link.preview_in_live_edit(None).casefold()
+    assert _hub_live_preview() == live_link.preview_in_live_edit(None)
     _send_with_texture(peer, tmp_path)
     controller.poll()
     review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
     assert review["live_link"] is False
-    result = run(session, "blender_bridge_apply", {"token": review["token"]})["result"]
+    result = run(session, "blender_bridge_apply", {
+        "token": review["token"], "_texture_context": _texture_context(tmp_path),
+    })["result"]
     assert result["blender_bridge_live_edit"] is False
 
 
@@ -189,6 +261,34 @@ def test_the_blender_bridge_tools_are_typed_and_send_the_panel_commands(monkeypa
 
 
 # -- T2: real Blender -------------------------------------------------------------
+
+@pytest.mark.parametrize("send_paint", [False, True])
+def test_unsent_edits_during_review_are_in_the_next_send(tmp_path, send_paint):
+    blender_executable()
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    mesh = authored_mesh(tmp_path / "source")
+    link, _prepared = publish_link(tmp_path / "ws", mesh)
+    reply = tmp_path / "applied.json"
+    reply.write_text(json.dumps({"outcome": "applied", "synced_revision": 1}), encoding="utf-8")
+    facts = run_driver(tmp_path / "blender", None, [
+        {"do": "paint_role", "role": "albedo", "rgba": [200, 30, 10, 255]},
+        {"do": "send", "route": "edit", "include_textures": send_paint},
+        *([
+            {"do": "move", "vertices": [0], "dx": 0.02},
+            {"do": "paint_role", "role": "albedo", "rgba": [10, 30, 200, 255]},
+        ] if send_paint else []),
+        {"do": "inject_message", "type": "return_result", "body": str(reply)},
+        {"do": "pump"}, {"do": "collections"},
+        {"do": "send", "route": "edit", "include_textures": True},
+    ], link_root=link.root, link_id=link.link_id)
+    assert facts["dirty"] == ["asset"]
+    link.poll()
+    files = link.return_waiting["body"]["files"]
+    png = next(row for row in files if row.get("texture_role") == "albedo")
+    with Image.open(link.root / png["path"]) as image:
+        assert image.getpixel((0, 0)) == ((10, 30, 200, 255) if send_paint else (200, 30, 10, 255))
+
 
 def test_blender_texture_sync_round_trips_both_ways(tmp_path):
     blender_executable()

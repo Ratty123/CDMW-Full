@@ -23,64 +23,6 @@ pub(super) fn prepare(
             .rebind_cancellable(state.scalp.clone(), cancelled)
             .map_err(|e| e.to_string())?;
     }
-    if let Preparation::Fill(group, preset, length) = operation {
-        let generated = state
-            .groups
-            .iter()
-            .any(|g| g.id == group && g.mode == GroupMode::Generated);
-        if !generated {
-            return Err(
-                "Presets create new hair. Use Create hairstyle to start from a preset.".into(),
-            );
-        }
-        let removed = state
-            .guides
-            .iter()
-            .enumerate()
-            .filter(|(_, g)| g.group == group)
-            .map(|(i, _)| i)
-            .collect();
-        locks::remove_guides(&mut state, &removed);
-        let (min, max) = hair_bounds(&state);
-        let top = min.y + (max.y - min.y) * 0.60;
-        let mut faces = Vec::new();
-        let mut area = 0.0;
-        for (i, face) in state.scalp.triangles.iter().enumerate() {
-            let [a, b, c] = face.map(|v| Vec3::from(state.scalp.positions[v as usize]));
-            if a.y.min(b.y).min(c.y) < top {
-                continue;
-            }
-            let size = (b - a).cross(c - a).length() * 0.5;
-            if size > 1e-12 {
-                area += size;
-                faces.push((i as u32, area));
-            }
-        }
-        if faces.is_empty() {
-            return Err("The head has no upper scalp surface. Change the head reference.".into());
-        }
-        for i in 0..256 {
-            check()?;
-            let target = area * (i as f32 + 0.5) / 256.0;
-            let index = faces
-                .partition_point(|(_, sum)| *sum < target)
-                .min(faces.len() - 1);
-            let u = ((i as f32 * 0.618034 + 0.5).fract()).sqrt();
-            let v = (i as f32 * 0.414214 + 0.25).fract();
-            hair::plant_guide(
-                &mut state,
-                Attachment {
-                    triangle: faces[index].0,
-                    barycentric: [1.0 - u, u * (1.0 - v), u * v],
-                },
-                group,
-                preset,
-                length,
-                16,
-            )
-            .map_err(|e| e.to_string())?;
-        }
-    }
     let lod = document.lods.first_mut().ok_or("Hair requires LOD0")?;
     if matches!(operation, Preparation::Analyze) {
         for group in state

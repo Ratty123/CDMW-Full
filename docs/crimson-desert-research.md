@@ -89,7 +89,7 @@ can be writable without a semantic validator for its contents.
 | Effects | PAE/PAEM reflection, keyed inheritance and constrained authoring are implemented; DXIL-aligned Fresnel, distortion, HDR additive/alpha composite, scene refraction, B-spline ribbons, GPU mesh particles, 3D DDS vector fields, baked spline tracks, sub-emitter links and multi-light smoke scattering are reproduced offscreen (10.4). | Exact runtime target binding, animated character surfaces, per-material uber-shader permutations beyond `c424fdfd_ps`/`a9338bec_ps`, and complete game appearance comparison remain open. |
 | Packages | Independent packages retain identities, owned resources, explicit requirements and recoverable lifecycle changes. | Typed adapters cover selected domains, not every mod category. |
 | Virtual loading | A guarded launch route has narrow recorded game evidence; native registration has also been investigated. | General redirection, additive native registration and save compatibility cannot be inferred from those results. |
-| Live preview | Deferred to Alpha.9 (`schemas/live_link_v1.json` and `tests/fixtures/live_link_v1/cases.json` retained offline; runtime integration excluded from Alpha.8). | Deferred to Alpha.9 alongside controlled in-game observation. |
+| Live preview | Runtime disabled. The repository retains `schemas/live_link_v1.json` and `tests/fixtures/live_link_v1/cases.json` for offline checks. | Restore runtime integration and verify in game. |
 
 ## 3. Archives, resource identity and dependencies
 
@@ -1698,9 +1698,9 @@ structure, vertex identity, Part names, influence limits) before import.
   and export rebuilds PAC, PAM and PAMLOD byte-identical, and a posed Blender sends the Rest mesh back
   byte-identical. Evidence: byte-exact round trip on owned synthetic fixtures in Blender 5.1.1, recorded at
   `ab07ab3e7`. Open: real game meshes, other Blender versions.
-- *Topology change is not an edit.* A return whose vertices or faces changed is refused for the edit route and goes
-  to Import Replacement; vertex identity is compared in id space, so Blender grouping a quad as two triangles is
-  not a change. Evidence: source and owned-fixture tests, and a real Blender 5.1.1 case on a synthetic cloth PAC.
+- *Topology changes.* A changed vertex or face set requires a reviewed replacement. If CDMW can uniquely
+  match the parts, Apply uses the original game materials directly. Manual mapping is available for other
+  cases. Vertex identity is compared in ID space, so regrouping a quad into two triangles alone is harmless.
 - *Test poses and reference bodies.* Five poses (Idle, Arms Raised, Crouch, Walk Stride, Weapon Swing) plus Rest are
   sampled as one frame of a shipped `.paa` clip where the path keywords find one, and otherwise from deterministic
   procedural bone turns labelled as such; Blender previews them, and Send always exports at Rest. Kliff, Damiane
@@ -1715,24 +1715,33 @@ structure, vertex identity, Part names, influence limits) before import.
   owned-fixture tests, and a background Blender 5.1.1 test showing that WEIGHT_PAINT is entered on the bone's group,
   nothing is marked dirty and a send still returns (`fbe8bc48e`). Open: the windowed timer that loads a package in an
   interactive Blender, other Blender versions, and any in-game result of weights painted this way.
-- *Textures.* Role PNGs (albedo, normal, roughness_metallic, emissive, alpha_cutout) travel both ways; the normal map
-  stays in DirectX orientation in CDMW and is flipped exactly once for Blender-made images. Returned textures enter
-  the Texture Editor's Docked Textures panel, never silently. A glTF metallic-roughness map is refused because it is
-  not laid out like the game's material map. Evidence: unit tests plus a real Blender 5.1.1 round trip for albedo and
-  normal. Open: roughness and metallic, emissive and cut-out alpha from Blender have no real-Blender run; in-game
-  appearance is untested.
+- *Textures.* Blender returns role PNGs for albedo, normal, roughness_metallic, emissive and alpha_cutout.
+  The original document supplies the destination DDS even with the Texture Editor closed. Apply verifies
+  hashes and channel assignments before committing geometry. Undo includes the previous pixels, including
+  unsaved paint. A real Qt dock and a closed dock both passed Apply, Undo and Redo with a moved vertex.
+  DirectX normals stay in game orientation in CDMW. Packed ORM/ARM, RMA and MRA assets exchange linear
+  roughness in glTF G and metallic in B. Independent occlusion and alpha data remain on the host. A Blender
+  5.1.1 fixture also verified linked scalar changes without painting. Unknown layouts, ambiguous materials
+  and baked multilayer material maps cannot be reliably reversed.
 
-**Cloth-physics preservation.** A Part whose PAC records carry a cloth binding is held to at most four bone
-influences in Blender (six otherwise), and a heavy move of such a Part (more than 5 percent of its size) always
-opens Review. On a synthetic PAC with injected cloth records, a real Blender 5.1.1 same-topology edit with moved
-vertices and reweighted vertices rebuilt a PAC whose LOD 0 records keep the skin-gate bits, guide indices, guide
-weights and the four guide-lane bytes while the edited positions and weights are applied; an over-limit weight edit
-was blocked and fixed to four. A topology change cannot keep the binding: Import Replacement applies the replacement
-with the gate disabled and the guide lanes cleared, so those Parts are plain skeletal mesh until cloth is bound
-again. Evidence: owned-fixture and real-Blender background tests at `ab07ab3e7`. The byte check runs through the
-archive-mesh round-trip rebuild, not through Mesh Editor Apply followed by Build Mod, and covers LOD 0 only. Jiggle
-bytes, collision shapes and solver behaviour are not covered by any bridge test. Whether the guide data that
-survives still drives the cloth correctly in game is untested.
+**Cloth-physics preservation.** A cloth-bound PAC part allows four bone influences. A large move, more than
+five percent of the part's size, pauses Fast Apply. Same-topology edits preserve the original guide records.
+A topology-changing return now projects new vertices onto the original surface, interpolates guide weights
+and verifies the encoded bindings using the stored guide tables. Failed transfers leave the mesh intact.
+A three-LOD synthetic PAC test added a vertex and checked its guide weights, Undo, Redo, subsequent editing,
+Finish and draft reload. A Blender 5.1.1 test exercised direct Apply and the manual replacement handoff.
+These checks establish data preservation on the tested files. The engine's simulation after a topology
+change still needs a motion comparison in game.
+
+**Live checks on build 4014, 11 December 2026.** DMM served CDMW's edited assets during gameplay at Grace
+Estate. The two recolored hair base maps produced visibly cyan hair in daylight without an XML dye edit.
+The two glass shader replacements produced a pink belt. Trousers with generated guides and a tunic with
+modified jiggle weights loaded and rendered. The boots obscured the free ankle guides. A separate item run
+reached gameplay with the rebuilt item table, DLC group and English localization files loaded. Re-reading
+the mounted table confirmed one new item ID and both localized strings. A second trial loaded the edited
+store table with one extra row in the camp general store. The belt changed to turquoise and the garments
+remained intact during short steps and a turn. Controlled movement comparisons, a purchase, equipping the
+new item and reloading a save with it still need verification.
 
 **Archive Refit stop.** An Archive Refit that is not a worn set refuses Edit in Blender and refuses to apply a
 return ("Finish this refit first, then edit the result in Blender"), in the panel, the host command, the Review
@@ -1745,12 +1754,12 @@ Blender changed are applied, copied onto the working mesh so each Part keeps its
 
 **Status:** Experimental. Tested with Blender 5.1.1 only (23 bridge tests in five suites, most of them in a real Blender and one in a
 visible window, owned fixtures, `ab07ab3e7`). Blender 4.5 LTS is the manifest minimum, but no other version has a
-proof; other versions show an "untested version" note. Nothing was observed in game.
+proof. Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at
 every stored LOD; an Archive Refit return gate; behaviour with a user's own Blender add-ons; Live Link with the
-game (deferred to Alpha.9); the add-on's presence in a packaged build; and
+game (runtime disabled), the add-on's presence in a packaged build, and
 the add-on's translated text (its 12 catalogs are checked without Blender only, and its operator labels and check messages are not yet translatable).
 
 Sources: Blender Bridge service (`cdmw/services/blender_bridge/`), add-on (`cdmw/blender_addon/cdmw_blender_bridge/`),
@@ -4087,9 +4096,9 @@ Sources: [independent items and composition][independent-items],
 [existing texture modules][independent-textures], [semantic export format][semantic-export],
 [manager/export boundaries][new-item].
 
-### 12.5 Live Link with Crimson Live Edit (Deferred to Alpha.9)
+### 12.5 Live Link with Crimson Live Edit (archived)
 
-**Status: Archived / excluded from Alpha.8 (deferred to Alpha.9).** Live Link implementation and tests were moved to `.work/archive/2026-11-29-live-link/` while the `live_link_v1` schema (`schemas/live_link_v1.json`) and shared verdict fixtures (`tests/fixtures/live_link_v1/cases.json`) remain retained in the repository.
+**Runtime disabled.** The Live Link implementation and tests were archived on 2026-11-29. The repository retains the schema and shared verdict fixtures. The following description covers the archived design.
 
 Live Link connects CDMW with Crimson Live Edit, a separate in-game companion mod, so that the studios can preview an edit on the running game and take Live Edit's live edits back as drafts. It is a local file mailbox, not a loader: Live Edit publishes `status.json` and answers commands; CDMW reads it, writes its own heartbeat and one command at a time. Only declarative JSON crosses the boundary, plus payload files CDMW stages itself (GLB, PAC, `.pac_xml`, DDS); CDMW carries no Live Edit code, address data or binaries, injects nothing and writes no game archive or save. The mailbox is `%LOCALAPPDATA%\CrimsonLiveEdit\live-link`, outside every game folder. Reviewed 2026-11-24 against commits `7ae540bcf` to `6ba4205dc`, merged as `8ea6ac498`; deferred for `alpha.8` on 2026-11-29 for lack of pre-release game testing.
 
@@ -4097,7 +4106,7 @@ Live Link connects CDMW with Crimson Live Edit, a separate in-game companion mod
 
 **What has been observed live.** Nothing recorded. No CDMW commit, test or document of this feature records a run against the game, and Live Edit's own notes say the same ("Not seen in game"; "These are offline checks").
 
-**Open.** All runtime preview, `Clear Live Preview`, placement offset, shader mapping, `speed_live` and `effect_apply` verification awaits `alpha.9` game testing.
+**Open.** Runtime preview, `Clear Live Preview`, placement offset, shader mapping, `speed_live` and `effect_apply` all require in-game verification.
 
 Sources: [`schemas/live_link_v1.json`](../schemas/live_link_v1.json), [`tests/fixtures/live_link_v1/cases.json`](../tests/fixtures/live_link_v1/cases.json); confirming commits `7ae540bcf` (contract), `5600ebf6f` (speed factors object, geometry preview, studio apply), `6ba4205dc` (apply fixes), `e534df768` (Blender Bridge chain).
 
@@ -5007,7 +5016,7 @@ This is a research register, not a promised delivery schedule.
 | Question | Established starting point | Evidence needed to close it |
 | --- | --- | --- |
 | Can every relevant prefab be structurally edited? | Header/type grammar and constrained heap/relocation rules | Resolve ambiguous groups/lengths without permissive fallback; independent edited-asset game checks |
-| Do Live Link previews and the mapped transparency modes look right in game? | Deferred to Alpha.9; `live_link_v1` contract (`schemas/live_link_v1.json`) and 155 shared verdict cases retained offline | Live Link integration in Alpha.9 plus a controlled in-game run with a compatible Crimson Live Edit build |
+| Do Live Link previews and the mapped transparency modes look right in game? | The `live_link_v1` contract and 155 shared verdict cases remain available offline. | Restore runtime integration and run a controlled in-game check with a compatible Crimson Live Edit build. |
 | What do the high-volume string-only binaries contain? | `.pampg` (24,639) starts `PAM ` version 5 and names impostor `.pat` files; about half of 200 sampled also hold byte patterns shaped like 64-bit process addresses. `.binarygimmick` (15,713 interactive-object charts) repeats a 4-byte marker and keys its records by 32-bit hashes with no type table. `.pbd` (636 world-object rope and cloth files) starts `PBD ` and a version-like u32 (three values in 25 sampled files); the two files dumped continue with repeated 12-byte groups. `.imp` leaves ten floats unidentified | A record grammar checked against every file of each format, with any address-like or hashed fields explained |
 | Can exact mesh authoring be broadened? | Operation/LOD-specific writer gates | Source-preserving layouts, lower-LOD correspondence and physics/skin retention for each new operation |
 | Do imported authored-weight garments animate correctly in game? | New Item preserves compatible authored skin with explicit loss/transfer policies. The internal source/PAB-bound 93-to-95 extension passed complete Rosa primary output, materials and independently decoded four-LOD skin records. Current 1.0.0.2976 executable analysis confirms the counted reader, count-sized CPU remap, 1,024-entry/index bounds and remap-resource preparation. Sixty D3D12 captures compare four/six-weight LOD0 outputs with the original under seven controlled poses and three decoded PHW motion samples; six weights is closer, with localized reduction loss still present. | Final resource stride, matrix/upload/draw/shader and special-physics consumers; artist approval of the six-influence source; exact PABC/item/companion appearance, full playback, lower-LOD deformation and packaged/game animation comparisons |

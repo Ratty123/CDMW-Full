@@ -121,12 +121,33 @@ def topology_signature(faces_in_id_space: Iterable[Sequence[int]]) -> str:
 
 
 def max_influences_for(part: Mapping[str, Any]) -> int:
-    """The weight limit a Part's package row sets (`4` cloth-retained, `6` ordinary)."""
+    """Conservative Part limit when no individual source vertex is known."""
 
     value = part.get("max_influences")
     if type(value) is int and 1 <= value <= 8:
         return value
     return CLOTH_RETAINED_MAX_INFLUENCES if part.get("has_cloth_binding") else ORDINARY_MAX_INFLUENCES
+
+
+def influence_limits_for(part: Mapping[str, Any]) -> int | str:
+    """A single cap, or one digit per original PAC vertex for mixed cloth."""
+    fallback = max_influences_for(part)
+    limits = part.get("vertex_influence_limits")
+    if (fallback == CLOTH_RETAINED_MAX_INFLUENCES and isinstance(limits, str)
+            and len(limits) == part.get("vertex_count") and set(limits) == {"4", "6"}):
+        return limits
+    return fallback
+
+
+def vertex_limit(limits: int | str, vertex_id: int | float | None) -> int:
+    """Look up a source vertex, never a Blender index or glTF corner index."""
+    if isinstance(limits, int):
+        return limits
+    if vertex_id is not None and math.isfinite(vertex_id):
+        index = round(vertex_id)
+        if abs(vertex_id - index) <= ID_EPSILON and 0 <= index < len(limits) and limits[index] == "6":
+            return ORDINARY_MAX_INFLUENCES
+    return CLOTH_RETAINED_MAX_INFLUENCES
 
 
 # -- weight helpers used by both the rule and its Auto-Fixer -----------------
@@ -270,10 +291,14 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
 
     # Weights.
     if expected.get("skinned") and not expected.get("weights_omitted"):
-        limit = max_influences_for(expected)
-        over = [i for i, row in enumerate(weights) if sum(1 for _n, w in row if w > WEIGHT_EPSILON) > limit]
+        limits = influence_limits_for(expected)
+        over = [i for i, row in enumerate(weights) if sum(1 for _n, w in row if w > WEIGHT_EPSILON)
+                > vertex_limit(limits, ids[i] if ids is not None and i < len(ids) else None)]
         if over:
-            reason = "its cloth binding keeps 4" if limit == CLOTH_RETAINED_MAX_INFLUENCES else f"the limit is {limit}"
+            if isinstance(limits, str):
+                reason = "each cloth binding keeps 4, other vertices keep 6"
+            else:
+                reason = "its cloth binding keeps 4" if limits == CLOTH_RETAINED_MAX_INFLUENCES else f"the limit is {limits}"
             out.append(finding("INFLUENCE_LIMIT", name, f"{name}: {len(over)} vertices use more bone influences than "
                                                         f"this Part holds ({reason}).", count=len(over), elements=over))
         zero = [i for i, row in enumerate(weights) if i in used and sum(w for _n, w in row if w > 0) <= WEIGHT_EPSILON]
@@ -447,6 +472,7 @@ __all__ = [
     "INFO", "ORDINARY_MAX_INFLUENCES", "COPY_NORMAL_TOLERANCE", "RULES", "SOURCE_NORMAL_TOLERANCE",
     "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
     "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",
+    "influence_limits_for", "vertex_limit",
     "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
     "triangulate",
 ]

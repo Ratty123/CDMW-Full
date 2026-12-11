@@ -206,6 +206,23 @@ def act(action):
         width, height = image.size
         image.pixels.foreach_set([c / 255.0 for c in action["rgba"]] * (width * height))
         image.update()
+    elif kind == "surface_factors":
+        from cdmw_blender_bridge import textures
+
+        obj = part(action.get("part", 0))
+        tree = obj.material_slots[0].material.node_tree
+        shader = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+        values = {}
+        for name in ("Roughness", "Metallic"):
+            node = shader.inputs[name].links[0].from_node
+            assert node.type == "MATH" and node.operation == "MULTIPLY"
+            scalar = next(entry for entry in node.inputs[:2] if not entry.links)
+            if name in action:
+                scalar.default_value = action[name]
+            values[name] = scalar.default_value
+        values["changed"] = textures.has_changed_textures([obj])
+        values["dirty"] = state["session"].dirty_assets()
+        report.setdefault("factors", []).append(values)
     elif kind == "new_normal_image":
         # A normal map Blender made (a bake): OpenGL, green up, no CDMW mark.
         obj = part(action.get("part", 0))
@@ -232,7 +249,10 @@ def act(action):
 
         cdmw_side = core_mailbox.Mailbox(state["session"].root, state["link_id"], outbox=core_protocol.TO_BLENDER,
                                          inbox=core_protocol.TO_CDMW)
-        cdmw_side.send(action["type"], json.loads(Path(action["body"]).read_text(encoding="utf-8")))
+        body = json.loads(Path(action["body"]).read_text(encoding="utf-8"))
+        if action["type"] == "return_result":
+            body.setdefault("return_seq", report["sent"][-1]["seq"])
+        cdmw_side.send(action["type"], body)
     elif kind == "goodbye":
         state["session"].goodbye()
     elif kind == "armature_state":

@@ -1520,11 +1520,21 @@ impl HeadlessUi {
 
     fn click_tool_button(&mut self, label: &str) -> TestResult {
         self.scroll_tool_rail(2_000.0);
-        self.reveal(label)?;
-        let left = self.application.viewport_rect.ok_or("viewport")?.left();
+        for _ in 0..32 {
+            if let Some(row) = self.tool_row(label) {
+                self.click_at(row.center());
+                self.settle_layout();
+                return Ok(());
+            }
+            self.scroll_tool_rail(-120.0);
+        }
+        Err(format!("missing tool row {label:?}").into())
+    }
+
+    fn tool_row(&self, label: &str) -> Option<Rect> {
+        let left = self.application.viewport_rect?.left();
         // A tool name can also be a dropdown value (for example Smooth falloff).
-        let row = self
-            .output
+        self.output
             .shapes
             .iter()
             .filter_map(|clipped| {
@@ -1539,10 +1549,6 @@ impl HeadlessUi {
                 .then_some(rect)
             })
             .min_by(|a, b| a.top().total_cmp(&b.top()))
-            .ok_or("tool row")?;
-        self.click_at(row.center());
-        self.settle_layout();
-        Ok(())
     }
 
     fn label_rect(&self, label: &str) -> Option<Rect> {
@@ -2499,12 +2505,14 @@ fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
         ["Grab", "Bend", "Smooth"],
         ["Inflate", "Pinch", ""],
     ] {
-        let first_y = ui.reveal(labels[0])?.center().y;
+        ui.reveal(labels[0])?;
+        ui.settle_layout();
+        let first_y = ui.tool_row(labels[0]).ok_or(labels[0])?.center().y;
         for label in labels.into_iter().filter(|label| !label.is_empty()) {
-            let y = ui.reveal(label)?.center().y;
+            let y = ui.tool_row(label).ok_or(label)?.center().y;
             assert!(
                 (y - first_y).abs() < 2.0,
-                "{label} is not grouped with its tool row"
+                "{label} at {y} is not grouped with its tool row at {first_y}"
             );
         }
     }
@@ -4171,7 +4179,7 @@ fn integrated_inspector_hair_color_background_draw_and_erase_controls_are_wired(
     ui.click("Erase")?;
     ui.click("Whole locks")?;
     ui.click("Whole locks")?;
-    ui.click("Draw")?;
+    ui.click("Draw hair")?;
     assert!(ui.label_rect("Draw width").is_some());
     assert!(ui.label_rect("Draw cards").is_some());
     ui.application.cdmw_state["hair"]["materials_ready"] = json!(true);
@@ -7989,6 +7997,8 @@ fn integrated_selection_release_keeps_side_text_stable_and_blocks_pending_edits(
         0,
     ));
     ui.click_tool_button("Selection")?;
+    // Keep the Viewport heading on screen after scrolling down to Selection.
+    ui.scroll_tool_rail(2_000.0);
     let side_text = |ui: &HeadlessUi| {
         ["Viewport", "Parts"].map(|label| {
             ui.output.shapes.iter().find_map(|clipped| {

@@ -8,7 +8,7 @@ import hashlib
 import struct
 from pathlib import PurePosixPath
 
-from cdmw.domain.mesh.hair import hair_state_from_payload
+from cdmw.domain.mesh.hair import HAIR_GUIDES_SOURCE, hair_asset_key, hair_material_path, hair_state_from_payload
 from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE, REPLACEMENT_POLICY
 from cdmw.domain.hair_registration import validate_hair_stem
 from cdmw.domain.hair_characters import HAIR_CHARACTERS, hair_character
@@ -154,9 +154,9 @@ def _reference_geometry_identity(source, positions, triangles, references):
     return "hair-reference:" + digest.hexdigest()
 
 
-def _uv_islands_for_part(part):
+def _connected_card_indices(part):
     if len(part.uvs) != len(part.vertices) or not part.faces:
-        return [], []
+        return []
     parents = list(range(len(part.vertices)))
     def find(index):
         while parents[index] != index:
@@ -167,10 +167,15 @@ def _uv_islands_for_part(part):
         parents[find(b)] = find(a)
         parents[find(c)] = find(a)
     islands = {}
-    for index, uv in enumerate(part.uvs):
-        islands.setdefault(find(index), []).append(uv)
+    for index in range(len(part.uvs)):
+        islands.setdefault(find(index), []).append(index)
+    return sorted(islands.values(), key=len, reverse=True)
+
+
+def _uv_islands_for_part(part):
     valid, fallback = [], []
-    for island in sorted(islands.values(), key=len, reverse=True):
+    for indices in _connected_card_indices(part):
+        island = [part.uvs[i] for i in indices]
         u0, v0 = (min(uv[i] for uv in island) for i in range(2))
         u1, v1 = (max(uv[i] for uv in island) for i in range(2))
         if u1 - u0 <= .0001 or v1 - v0 <= .0001:
@@ -183,6 +188,93 @@ def _uv_islands_for_part(part):
         else:
             fallback.append((len(island), rect))
     return valid, fallback
+
+
+def _card_alpha(files, material, part):
+    """Only sample the base color owned by this donor's exact material wrapper."""
+    from io import BytesIO
+    import numpy as np
+    from PIL import Image
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers
+
+    try:
+        wrappers = find_material_wrappers(files.get(material, b"").decode("utf-8-sig"))
+        paths = {hair_asset_key(row.textures.get("_baseColorTexture", "")) for row in wrappers
+                 if row.submesh_name.casefold() == part.name.casefold()}
+        if len(paths) != 1 or not (data := files.get(paths.pop())):
+            return None
+        with Image.open(BytesIO(data), formats=["DDS"]) as image:
+            if "A" in image.getbands() and image.width * image.height <= 4096 ** 2:
+                return np.asarray(image.getchannel("A")) >= 64
+    except (OSError, ValueError, NotImplementedError, struct.error, Image.DecompressionBombError):
+        # An unreadable optional preview cannot justify selecting a new strip.
+        return None
+
+
+def _generated_card_defaults(part, cap, files, material):
+    """Infer direction from the end nearest the cap, even for an upswept style."""
+    from collections import Counter
+    import numpy as np
+
+    positions = np.asarray(part.vertices)
+    uvs = np.asarray(part.uvs)
+    samples, strips = [], Counter()
+    for ids in _connected_card_indices(part):
+        if len(ids) < 4:
+            continue
+        uv = uvs[ids]
+        u0, v0 = uv.min(axis=0)
+        u1, v1 = uv.max(axis=0)
+        span = v1 - v0
+        if not (0 <= u0 < u1 <= 1 and 0 <= v0 < v1 <= 1 and span >= .35
+                and .15 * span <= u1 - u0 <= .35 * span):
+            continue
+        points = positions[ids]
+        # Average the end rows rather than a single corner of a wide card.
+        samples.append((points[uv[:, 1] <= v0 + .1 * span].mean(axis=0),
+                        points[uv[:, 1] >= v1 - .1 * span].mean(axis=0)))
+        strips[tuple(map(float, (u0, v0, u1, v1)))] += 1
+        if len(samples) >= 2048:
+            break
+    if len(samples) < 16:
+        return {}
+    scalp = np.asarray(cap.vertices)
+    scalp = scalp[::max(1, (len(scalp) + 1023) // 1024)]
+    high = low = 0
+    for start in range(0, len(samples), 64):
+        ends = np.asarray(samples[start:start + 64])
+        distance = np.linalg.norm(ends[:, :, None, :] - scalp, axis=-1).min(axis=2)
+        difference = distance[:, 0] - distance[:, 1]
+        margin = .1 * np.linalg.norm(ends[:, 0] - ends[:, 1], axis=1)
+        high += int(np.count_nonzero(difference > margin))
+        low += int(np.count_nonzero(difference < -margin))
+    if high < max(16, len(samples) * .25) or high < 9 * low:
+        return {}
+
+    defaults = {"tip_at_v_min": True}
+    alpha = _card_alpha(files, material, part)
+    if alpha is None:
+        return defaults
+    height, width = alpha.shape
+    selected = []
+    for rect, count in strips.most_common(64):
+        if count < 2:
+            break
+        u0, v0, u1, v1 = rect
+        mask = alpha[int(v0 * height):int(v1 * height), int(u0 * width):int(u1 * width)]
+        if (min(mask.shape) < 12 or not .18 <= mask.mean() <= .80
+                or max(mask[:, :3].mean(), mask[:, -3:].mean()) > .02):
+            continue
+        if any(all(abs(a - b) <= .02 for a, b in zip(rect, old)) for old in selected):
+            continue
+        selected.append(list(rect))
+        if len(selected) == 12:
+            break
+    if len(selected) >= 2:
+        defaults["starter_strips"] = selected
+        if len(samples) >= 64:
+            defaults["cards_per_guide"] = 3
+    return defaults
 
 
 def template_card_uv_rect(part):
@@ -233,12 +325,12 @@ def hair_ui_state(authoring):
               "reason": "" if available else "Use Hair Tools to choose a playable character and a registered hairstyle at LOD0."}
     if state is not None:
         from cdmw.services.mesh_hair_output import material_texture_paths
-        material_path = state.payload["template"]["path"].replace("character/model/", "character/modelproperty/", 1).casefold() + "_xml"
+        material_path = hair_material_path(state.payload["template"]["path"])
         output = session.replacement_state
-        files = {f.path.casefold(): f.data for f in (*output.dependencies, *output.companion_files)} if output else {}
+        files = {hair_asset_key(f.path): f.data for f in (*output.dependencies, *output.companion_files)} if output else {}
         result["textures"] = list(material_texture_paths(files[material_path])[1]) if material_path in files else []
         result["texture_slots"] = hair_texture_slots(files[material_path], files) if material_path in files else []
-        result["materials_ready"] = bool(result["textures"]) and all(path.casefold() in files for path in result["textures"])
+        result["materials_ready"] = bool(result["textures"]) and all(path in files for path in result["textures"])
         source_mesh = (
             getattr(session, "source_coordinate_base_mesh", None)
             or getattr(session, "base_mesh", None)
@@ -270,18 +362,18 @@ def hair_texture_slots(data, files):
     from cdmw.services.mesh_hair_output import material_texture_paths
     from cdmw.services.mesh_rust_authoring import _material_input_texture_role
     root, paths = material_texture_paths(data)
-    declared = {path.casefold() for path in paths}
+    declared = set(paths)
     rows = []
     def visit(node, parameter="", material=""):
         if node.tag == "MaterialParameterTexture":
             parameter = node.get("_name", "")
         if node.tag in {"Material", "MaterialResource"}:
             material = node.get("_name", node.get("Name", material))
-        path = node.get("_path", "").replace("\\", "/")
-        if path.casefold() in declared:
+        path = hair_asset_key(node.get("_path", ""))
+        if path in declared:
             role = _material_input_texture_role(SimpleNamespace(parameter_name=parameter))
             rows.append(dict(path=path, parameter=parameter, material=material,
-                             role=role, available=path.casefold() in files))
+                             role=role, available=path in files))
         for child in node:
             visit(child, parameter, material)
     visit(root)
@@ -301,7 +393,7 @@ def _rewrite_hair_texture_bindings(mesh, logical, local, declared, files):
 
     def identity(hints, source):
         hints = [normalized(value) for value in hints if value]
-        exact = {value for value in hints if not Path(value).is_absolute()
+        exact = {hair_asset_key(value) for value in hints if not Path(value).is_absolute()
                  and "/" in value and value.endswith(".dds")}
         if exact:
             return next(iter(exact)) if len(exact) == 1 else None
@@ -371,7 +463,7 @@ def _rewrite_hair_texture_bindings(mesh, logical, local, declared, files):
 def hair_texture_command(authoring, args, stop_event, *, export=False):
     """DDS edits use captured logical material paths and one reversible transaction."""
     from pathlib import Path
-    from cdmw.core.dds_native import inspect_dds_native
+    from cdmw.services.mesh_hair_output import encode_dds_like, validate_hair_dds
     from cdmw.core.pathc_format import dds_shape
     from cdmw.core.temp_cache import app_temp_cache_path, app_temp_cache_build
     from cdmw.services.atomic_file_service import atomic_write_bytes
@@ -380,19 +472,19 @@ def hair_texture_command(authoring, args, stop_event, *, export=False):
     snapshot = service.capture_export_snapshot(sid, stop_event=stop_event)
     if snapshot.hair_state is None or snapshot.replacement_state is None:
         raise ValueError("Start Hair authoring before editing its textures.")
-    logical = str(args.get("texture_path", "")).replace("\\", "/").casefold()
-    declared = {path.casefold() for path in hair_ui_state(authoring).get("textures", ())}
+    logical = hair_asset_key(str(args.get("texture_path", "")))
+    state = hair_ui_state(authoring)
+    declared = set(state.get("textures", ()))
     if logical not in declared:
         raise ValueError("Choose a texture declared by this hairstyle's material.")
     output = snapshot.replacement_state
-    files = {f.path.casefold(): f for f in (*output.dependencies, *output.companion_files)}
+    files = {hair_asset_key(f.path): f for f in (*output.dependencies, *output.companion_files)}
     before = files.get(logical)
     if before is None:
         raise ValueError("The required hair DDS was not captured from the archive.")
     if export:
         data = before.data
     else:
-        from cdmw.services.mesh_hair_output import encode_dds_like
         source = Path(str(args.get("_dds_path", "")))
         if not source.is_file() or not 1 <= source.stat().st_size <= 128 * 1024 * 1024:
             raise ValueError("Choose an existing image or DDS file smaller than 128 MiB.")
@@ -401,7 +493,7 @@ def hair_texture_command(authoring, args, stop_event, *, export=False):
             # An image, or a DDS of another size or format, is re-encoded to the
             # template's layout, as the barber icon is.
             data = encode_dds_like(source, before.data, stop_event=stop_event)
-    inspect_dds_native(data)
+    validate_hair_dds(data, logical)
     if dds_shape(data) != dds_shape(before.data):
         raise ValueError("Keep the template DDS dimensions, format and mip count when editing hair textures.")
     authoring._raise_if_cancelled(stop_event)
@@ -413,19 +505,21 @@ def hair_texture_command(authoring, args, stop_event, *, export=False):
             atomic_write_bytes(local, data)
         authoring._raise_if_cancelled(stop_event)
         return {"hair_texture_source": str(local), "texture_path": logical}
-    _commit_hair_textures(authoring, snapshot, {logical: data}, declared, stop_event, "Apply hair DDS")
+    base_map = any(slot["path"] == logical and slot["role"] == "base_color" for slot in state["texture_slots"])
+    _commit_hair_textures(authoring, snapshot, {logical: data}, declared, stop_event, "Apply hair DDS",
+                          update_tint_source=base_map)
     return {"texture_path": logical}
 
 
-def _commit_hair_textures(authoring, snapshot, updates, declared, stop_event, label):
+def _commit_hair_textures(authoring, snapshot, updates, declared, stop_event, label, *, update_tint_source=False):
     from cdmw.core.temp_cache import app_temp_cache_path, app_temp_cache_build
     from cdmw.services.atomic_file_service import atomic_write_bytes
     from cdmw.domain.mesh.replacement import ReplacementFile
     service, sid = authoring.shadow_service, authoring.shadow_session_id
     output = snapshot.replacement_state
-    files = {f.path.casefold(): f for f in (*output.dependencies, *output.companion_files)}
+    files = {hair_asset_key(f.path): f for f in (*output.dependencies, *output.companion_files)}
     candidate = mesh_with_part_ids(snapshot, output)
-    companions = {file.path.casefold(): file for file in output.companion_files}
+    companions = {hair_asset_key(file.path): file for file in output.companion_files}
     for logical, data in updates.items():
         authoring._raise_if_cancelled(stop_event)
         key = hashlib.sha256(logical.encode() + data).hexdigest()
@@ -436,6 +530,13 @@ def _commit_hair_textures(authoring, snapshot, updates, declared, stop_event, la
         if not _rewrite_hair_texture_bindings(candidate, logical, local, declared, files):
             raise ValueError("The DDS has no resolved preview binding. Reload the hair with its complete material dependencies.")
         companions[logical] = ReplacementFile(logical, data)
+    if update_tint_source:
+        # Explicit imports become the untinted source for subsequent picker
+        # changes. The same immutable transaction retains it in drafts and undo.
+        sources = {hair_asset_key(file.path): file for file in output.dependencies}
+        for path, data in updates.items():
+            sources[path] = replace(sources[path], data=data) if path in sources else companions[path]
+        output = replace(output, dependencies=tuple(sources.values()))
     state = snapshot.hair_state.payload
     state["revision"] += 1
     prepared = service.prepare_working_mesh_replacement(sid, candidate,
@@ -459,21 +560,21 @@ def hair_color_command(authoring, args, stop_event):
         raise ValueError("Start Hair authoring before changing its color.")
     state = hair_ui_state(authoring)
     slots = state["texture_slots"]
-    paths = {row["path"].casefold() for row in slots if row["role"] == "base_color"}
+    paths = {row["path"] for row in slots if row["role"] == "base_color"}
     if not paths:
         raise ValueError("This hairstyle has no declared base-color slot. Edit its DDS explicitly in Texture Editor.")
-    if any(row["path"].casefold() in paths and row["role"] != "base_color" for row in slots):
+    if any(row["path"] in paths and row["role"] != "base_color" for row in slots):
         raise ValueError("A color DDS also supplies another material role; edit that texture explicitly.")
     if not state["materials_ready"]:
         raise ValueError("Reload the hairstyle with all its required material textures before recoloring.")
     output = snapshot.replacement_state
     # A color picker sets a color; repeatedly applying it must not multiply the
     # previous tint, lose strand detail, or make black impossible to recolor.
-    files = {f.path.casefold(): f for f in output.dependencies}
+    files = {hair_asset_key(f.path): f for f in output.dependencies}
     if not paths.issubset(files):
         raise ValueError("Reload the hairstyle to recover its original color textures.")
     updates = {path: recolor_hair_dds(files[path].data, rgb, stop_event) for path in sorted(paths)}
-    _commit_hair_textures(authoring, snapshot, updates, {p.casefold() for p in state["textures"]}, stop_event, "Change hair color")
+    _commit_hair_textures(authoring, snapshot, updates, set(state["textures"]), stop_event, "Change hair color")
     return {"textures_changed": len(updates)}
 
 
@@ -679,7 +780,6 @@ def prepare_hair_setup(service, session_id, args, stop_event, *, neutral_appeara
             payload = {
                 "version": 2, "revision": 0, "converted": False,
                 "locks": locks, "next_lock_id": next_lock_id, "style_name": "My hairstyle",
-                "startup_preset": "empty",
                 "scalp": {"identity": identity, "positions": positions, "triangles": triangles},
                 "bound_reference": identity, "reference_parts": [],
                 "template": {"path": str(session.working_mesh.path), "sha256": digest,
@@ -693,7 +793,6 @@ def prepare_hair_setup(service, session_id, args, stop_event, *, neutral_appeara
             payload = {
                 "version": 2, "revision": 0, "converted": False,
                 "locks": [], "next_lock_id": 1, "style_name": "My hairstyle",
-                "startup_preset": "empty",
                 "scalp": {"identity": identity, "positions": positions, "triangles": triangles},
                 "bound_reference": identity, "reference_parts": [],
                 "template": {"path": str(session.working_mesh.path), "sha256": digest,
@@ -708,7 +807,6 @@ def prepare_hair_setup(service, session_id, args, stop_event, *, neutral_appeara
                     for i, part in enumerate(submeshes)]
     payload["references"] = references
     payload["collisions"] = collisions
-    hair = hair_state_from_payload(payload)
     snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
     output = snapshot.replacement_state
     if output is None:
@@ -717,6 +815,16 @@ def prepare_hair_setup(service, session_id, args, stop_event, *, neutral_appeara
         output = initial_replacement_state(snapshot, args.get("_target_entry"), dependencies)
         if neutral_appearance is not None:
             output = replace(output, neutral_appearance=neutral_appearance, neutral_coordinates=neutral_coordinates)
+    if session.hair_state is None and mode == "generated":
+        caps = [part for part in submeshes if _is_scalp_cap_submesh(part) and part.vertices]
+        if len(caps) == 1:
+            files = {hair_asset_key(f.path): f.data for f in (*output.dependencies, *output.companion_files)}
+            material = hair_material_path(payload["template"]["path"])
+            for group in payload["groups"]:
+                part = submeshes[group["part"]]
+                if group["mode"] == "generated" and part is not caps[0]:
+                    group.update(_generated_card_defaults(part, caps[0], files, material))
+    hair = hair_state_from_payload(payload)
     candidate = mesh_with_part_ids(snapshot, output)
     prepared = service.prepare_working_mesh_replacement(
         session_id, candidate, replacement_state=output, hair_state=hair, replace_hair_state=True,
@@ -1025,7 +1133,7 @@ def apply_hair_candidate(authoring, payload, label, stop_event=None):
     parts = tuple(replace(part, import_positions=tuple(candidate.submeshes[part.target_index].vertices),
                           import_normals=tuple(candidate.submeshes[part.target_index].normals),
                           included=_part_included(part),
-                          source_label="Hair guides")
+                          source_label=HAIR_GUIDES_SOURCE)
                   if part.target_index in owned else replace(part, included=False) if has_generated_groups else part
                   for part in snapshot.replacement_state.parts)
     replacement = replace(snapshot.replacement_state, parts=parts, revision=snapshot.replacement_state.revision + 1)

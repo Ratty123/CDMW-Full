@@ -280,6 +280,9 @@ def _make_fake_bpy():
     class FakeMeshData:
         def __init__(self, name: str):
             self.name = name
+            self.vertices = []
+            self.loops = []
+            self.uv_layers = []
             self.polygons = _Polygons()
             self._attrs = {}
 
@@ -305,6 +308,7 @@ def _make_fake_bpy():
             self.data = FakeMeshData(mesh_name or name) if obj_type == "MESH" else None
             self.users_collection = []
             self.material_slots = []
+            self.modifiers = []
             self.matrix_world = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
             self._props = {}
 

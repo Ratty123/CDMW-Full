@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from cdmw.services.blender_bridge import launcher
+from scripts.mesh_verification.blender_profile import isolated_environment
 from tests.blender_bridge_helpers import blender_executable
 
 _EXT_PROBE = "import bpy; print('EXT=' + bpy.utils.user_resource('EXTENSIONS'))"
@@ -47,7 +48,7 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
     real = _real_extensions_folder(blender)
     before = _tree_fingerprint(real)
     profile = tmp_path / "profile"
-    env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(profile)}
+    env = isolated_environment(blender, profile)
     staged = launcher.stage_addon(tmp_path / "source", bridge_root=tmp_path / "bridge")
     archive = launcher.build_extension(blender, staged, tmp_path / "dist")
     assert archive.name.startswith(f"cdmw_blender_bridge-{launcher.addon_version()}")
@@ -80,7 +81,7 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         script = command.index("--python")
         command = [command[0], *extra, *command[1:script + 2], "--python", str(driver),
                    *command[script + 2:], "--cdmw-test-report", str(report)]
-        env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(tmp_path / "profile")}
+        env = isolated_environment(blender, tmp_path / "profile")
         # The shipped detached launch, as Edit in Blender uses it.
         pid = launcher.launch_detached(command, env=env)
         spawned.append(pid)
@@ -147,7 +148,7 @@ def test_the_installed_extension_finds_and_joins_an_open_cdmw_link(tmp_path):
     hub = BlenderBridgeHub(tmp_path / "ws")
     try:
         profile = tmp_path / "profile"
-        env = {**launcher.child_environment(), "BLENDER_USER_RESOURCES": str(profile)}
+        env = isolated_environment(blender, profile)
         staged = launcher.stage_addon(tmp_path / "source", bridge_root=hub.link.bridge_root)
         archive = launcher.build_extension(blender, staged, tmp_path / "dist")
         launcher.install_extension(blender, archive, env=env)

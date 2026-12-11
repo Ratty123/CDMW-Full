@@ -73,6 +73,12 @@ def read_mesh_morph_bundle(path: str | Path, mesh: object, *, max_bytes: int | N
 
 
 def validate_mesh_morph_preset(profile: MeshMorphProfile, preset: MeshMorphValuePreset) -> None:
+    validate_mesh_morph_preset_values(profile, preset)
+    validate_mesh_morph_layers(profile, preset)
+
+
+def validate_mesh_morph_preset_values(profile: MeshMorphProfile, preset: MeshMorphValuePreset) -> None:
+    """Cheap compatibility check for cached presets after slider edits."""
     if preset.profile_id != profile.profile_id or preset.topology_fingerprint != profile.topology_fingerprint:
         raise ValueError("Preset identity does not match its slider profile")
     definitions = {definition.definition_id: definition for definition in profile.definitions}
@@ -81,7 +87,6 @@ def validate_mesh_morph_preset(profile: MeshMorphProfile, preset: MeshMorphValue
     for key, value in preset.values:
         if not definitions[key].min_percent <= value <= definitions[key].max_percent:
             raise ValueError(f"Preset value is outside the slider range: {key}")
-    validate_mesh_morph_layers(profile, preset)
 
 
 def mesh_morph_profile_root(settings: object | None) -> Path:
@@ -217,8 +222,7 @@ def list_mesh_morph_presets(
                 raise ValueError("preset driver identity does not match the active definition profile")
             if any(definition_id not in definition_ids for definition_id, _value in preset.values):
                 raise ValueError("preset references a missing procedural definition")
-            if preset.manual_values is not None:
-                validate_mesh_morph_preset(profile, preset)
+            validate_mesh_morph_preset(profile, preset)
         except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
             diagnostics.append(f"Skipped invalid morph preset {path.name}: {exc}")
             continue
@@ -337,7 +341,9 @@ def mesh_morph_preset_from_payload(payload: Mapping[str, object]) -> MeshMorphVa
     if preset_format not in {MESH_MORPH_PRESET_FORMAT, MESH_MORPH_LAYERED_PRESET_FORMAT}:
         raise ValueError("unsupported procedural morph preset format")
     raw_values = payload.get("values")
-    values = tuple((str(key), _finite(value, "preset value")) for key, value in raw_values.items()) if isinstance(raw_values, Mapping) else ()
+    if not isinstance(raw_values, Mapping):
+        raise ValueError("Preset must contain a value for every slider in its profile")
+    values = _layer_values_from_payload(raw_values, "preset")
     layered_fields = {
         "manual_values", "macro_values", "symmetry_enabled",
         "profile_definition_fingerprint",
@@ -347,7 +353,7 @@ def mesh_morph_preset_from_payload(payload: Mapping[str, object]) -> MeshMorphVa
     symmetry_enabled = False
     definition_fingerprint = ""
     if preset_format == MESH_MORPH_LAYERED_PRESET_FORMAT:
-        if not layered_fields.issubset(payload) or not isinstance(raw_values, Mapping):
+        if not layered_fields.issubset(payload):
             raise ValueError("Layered morph presets require all retained layer fields.")
         manual_values = _layer_values_from_payload(payload["manual_values"], "manual")
         macro_values = _layer_values_from_payload(payload["macro_values"], "macro")

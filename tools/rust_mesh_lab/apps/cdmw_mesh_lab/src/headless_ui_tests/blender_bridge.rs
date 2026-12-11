@@ -136,9 +136,10 @@ fn a_replacement_return_continues_in_import_replacement() -> TestResult {
     state["return_waiting"] = json!({"seq": 5, "route": "replacement"});
     state["review"] = json!({"token": "r", "route": "replacement", "pauses": ["TOPOLOGY"],
         "parts": [{"index": 0, "name": "Skirt", "vertices": 9}], "fit_baked": false,
-        "warnings": [{"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement drops the cloth binding of Skirt."}]});
+        "warnings": [{"code": "CLOTH_TRANSFER", "text": "CDMW will transfer and verify cloth bindings for Skirt. If the transfer fails, Apply leaves the mesh unchanged."}]});
     let mut ui = bridge_ui(state.clone())?;
     ui.reveal("Skirt: 9 vertices")?;
+    assert!(ui.label_rect("Apply").is_none());
     let actions = ui.actions_from_click("Continue in Import Replacement")?;
     assert_eq!(
         command_arguments(&actions, "replacement_choose"),
@@ -152,6 +153,42 @@ fn a_replacement_return_continues_in_import_replacement() -> TestResult {
     ui.settle_layout();
     let actions = ui.actions_from_click("Drop old cloth binding")?;
     assert!(has_host_command(&actions, "blender_bridge_drop_cloth"));
+    Ok(())
+}
+
+#[test]
+fn mapped_topology_keeps_manual_import_and_requires_a_choice_on_conflict() -> TestResult {
+    let mut state = connected();
+    state["return_waiting"] = json!({"seq": 7, "route": "replacement"});
+    state["review"] = json!({
+        "token": "mapped", "route": "replacement", "direct_topology": true,
+        "pauses": ["TOPOLOGY", "CLOTH_TRANSFER"],
+        "parts": [{"index": 0, "name": "Skirt", "vertices": 9}],
+        "warnings": [], "live_link": false,
+    });
+    let mut ui = bridge_ui(state.clone())?;
+    let actions = ui.actions_from_click("Apply")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "mapped"}))
+    );
+    assert!(ui.label_rect("Drop old cloth binding").is_none());
+    let actions = ui.actions_from_click("Continue in Import Replacement")?;
+    assert_eq!(
+        command_arguments(&actions, "replacement_choose"),
+        Some(json!({"scope": "entire", "blender_bridge_token": "mapped"}))
+    );
+
+    state["review"]["pauses"] = json!(["TOPOLOGY", "BOTH_CHANGED"]);
+    let mut ui = bridge_ui(state)?;
+    assert!(ui.label_rect("Apply").is_none());
+    let actions = ui.actions_from_click("Apply Blender's version")?;
+    assert_eq!(
+        command_arguments(&actions, "blender_bridge_apply"),
+        Some(json!({"token": "mapped", "choice": "apply_blender"}))
+    );
+    let actions = ui.actions_from_click("Update Blender instead")?;
+    assert!(has_host_command(&actions, "blender_bridge_update_blender"));
     Ok(())
 }
 
@@ -236,8 +273,8 @@ fn also_preview_in_live_edit_appears_only_with_live_link() -> TestResult {
 #[test]
 fn send_options_presets_and_rig_display_shape_edit_in_blender_arguments() -> TestResult {
     let mut ui = bridge_ui(connected())?;
-    ui.reveal("What to open in Blender")?;
-    ui.actions_from_click("Geo only")?;
+    ui.reveal("Send options")?;
+    ui.actions_from_click("Mesh only")?;
     ui.settle_layout();
     let actions = ui.actions_from_click("Edit in Blender")?;
     assert_eq!(
@@ -328,7 +365,7 @@ fn textures_default_to_off_and_can_be_opted_in() -> TestResult {
         }))
     );
 
-    ui.reveal("What to open in Blender")?;
+    ui.reveal("Send options")?;
     ui.actions_from_click("Include textures")?;
     ui.settle_layout();
     let actions = ui.actions_from_click("Edit in Blender")?;

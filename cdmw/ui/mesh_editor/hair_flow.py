@@ -93,7 +93,7 @@ def build_hair_entry_bar(tab, *, close_button=None):
     return bar
 
 
-def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None, target_path=""):
+def start_hair_workflow(tab, mode=None, *, character=None, target_path=""):
     """All entry points use the same choices, preflight, and explicit Start."""
     from cdmw.domain.hair_characters import unique_hair_character
     from cdmw.ui.mesh_editor.hair_setup_dialog import HairSetupDialog
@@ -112,6 +112,10 @@ def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None
     hair = active_hair.payload if active_hair else None
     hair_character_name = hair["template"]["character"] if hair else None
     create_session = bool(hair) and not hair["converted"] and any(g["mode"] == "generated" for g in hair["groups"])
+    # Keep authored cards by default. Resume a generated draft in its own mode
+    # and respect explicit Create requests from the character picker or tools.
+    if mode is None:
+        mode = "generated" if create_session else "existing"
     session_keep_scalp_cap = create_session and any(g["mode"] == "existing" for g in hair["groups"])
     del hair
     if character is None:
@@ -122,7 +126,7 @@ def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None
     reuse_scalp_cap = session_keep_scalp_cap if reuse_target is not None else None
     if not target_path and active_hair and current_target is not None:
         target_path = current_target.path
-    dialog = HairSetupDialog(owner, character=character, mode=mode, preset=preset, target_path=target_path,
+    dialog = HairSetupDialog(owner, character=character, mode=mode, target_path=target_path,
                              reuse_target=reuse_target, reuse_scalp_cap=reuse_scalp_cap,
                              draft_root=getattr(tab, "mesh_editor_draft_root", None))
     tab._hair_setup_dialog = dialog
@@ -134,7 +138,7 @@ def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None
             arm_hair_entry_status_auto_clear(tab)
             return
         target = dialog.selected_entry
-        chosen_mode, chosen_preset = dialog.mode.currentData(), "empty"
+        chosen_mode = dialog.mode.currentData()
         choose_donor = getattr(dialog, "choose_donor_material", None)
         keep_scalp = getattr(dialog, "keep_scalp_cap", None)
         custom_donor = bool(choose_donor.isChecked()) if choose_donor is not None else False
@@ -148,7 +152,7 @@ def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None
         same_character = hair_character_name == dialog.context.character
         if (same and same_character and create_session and chosen_mode == "generated"
                 and not custom_donor and keep_scalp_checked == session_keep_scalp_cap):
-            if not tab._send_rust_message(tab._rust_host_message("hair_preset", request_id=0, extra={"preset": chosen_preset})):
+            if not tab._send_rust_message(tab._rust_host_message("hair_start_empty", request_id=0)):
                 tab.hair_entry_status.setText("The Mesh Editor is not ready. Reopen Hair Tools to retry.")
                 arm_hair_entry_status_auto_clear(tab)
                 return
@@ -169,7 +173,6 @@ def start_hair_workflow(tab, mode="generated", preset="empty", *, character=None
         # this setup started in keeps its edit: the hairstyle opens in the shown one.
         document, tool = _launch_document(owner.shell, tab)
         document._pending_hair_start = (target.identity, chosen_mode)
-        document._pending_hair_preset = chosen_preset
         document._pending_hair_character = dialog.context.character
         document._pending_hair_context = dialog.context
         document._pending_hair_keep_scalp_cap = keep_scalp_checked if chosen_mode == "generated" else False
@@ -242,8 +245,6 @@ def begin_hair_context(tab, session, event):
             return
         args = {**dict(event.get("arguments") or {}), "_hair_context_ready": True,
                 "_target_entry": target, "_target_dependencies": dependencies}
-        args["start_preset"] = "empty"
-        tab._pending_hair_preset = "empty"
         if "keep_scalp_cap" not in args:
             args["keep_scalp_cap"] = bool(getattr(tab, "_pending_hair_keep_scalp_cap", False))
         if context is not None:

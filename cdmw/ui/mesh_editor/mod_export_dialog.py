@@ -265,12 +265,13 @@ class MeshModExportDialog(QDialog):
                 glb = QLabel(self.tr("For Blender touch-up, Finish Edit Mesh also offers a Free Edit / GLB package."), self)
                 glb.setWordWrap(True)
                 layout.addWidget(glb)
-            self.jiggle_panel.enabled_box.toggled.connect(self._refresh_destination)
-            self.jiggle_panel.region.currentIndexChanged.connect(self._refresh_destination)
-            self.jiggle_panel.parts.itemChanged.connect(self._refresh_destination)
+            self.jiggle_panel.validation_changed.connect(self._refresh_destination)
             self.body_hiding_panel.enabled_box.toggled.connect(self._refresh_refit_exclusion)
             self.keep_layers.toggled.connect(self._refresh_refit_exclusion)
             self.body_hiding_panel.custom.toggled.connect(self._refresh_destination)
+            self.body_hiding_panel.tags.currentIndexChanged.connect(self._refresh_destination)
+            self.body_hiding_panel.add_list.itemChanged.connect(self._refresh_destination)
+            self.body_hiding_panel.remove_list.itemChanged.connect(self._refresh_destination)
             if self.body_hiding_panel._initial is not None and not self.keep_layers.isChecked():
                 self.body_hiding_panel.enabled_box.setChecked(True)
             self._refresh_refit_exclusion()
@@ -443,41 +444,35 @@ class MeshModExportDialog(QDialog):
         except (OSError, ValueError):
             return None
 
-    def _refit_panels_valid(self) -> bool:
+    def _destination_problem(self, send_direct: bool) -> str:
+        if not self.mod_name.text().strip():
+            return self.tr("Enter a mod name.")
+        if not send_direct and not Path(self.output_parent.text().strip()).is_absolute():
+            return self.tr("Choose a folder for the mod.")
+        if self.keep_layers.isChecked() and not self.kept_layers():
+            return self.tr("Choose at least one layer to keep underneath.")
         try:
-            if getattr(self, "jiggle_panel", None) is not None and not self.jiggle_panel.valid():
-                return False
-            if getattr(self, "body_hiding_panel", None) is not None:
-                self.body_hiding_panel.choice()
-        except ValueError:
-            return False
-        return True
+            self.jiggle_transfer_settings()
+            self.body_hiding_choice()
+        except ValueError as exc:
+            return str(exc)
+        return ""
 
     def _refresh_destination(self) -> None:
         send_direct = self.send_to_dmm_enabled()
         self.output_parent.setEnabled(not send_direct)
         self.output_browse.setEnabled(not send_direct)
         self.create_zip.setEnabled(not send_direct)
-        folder = self.output_parent.text().strip()
-        layers = getattr(self, "keep_layers", None)
-        valid = bool(
-            self.mod_name.text().strip()
-            and (send_direct or (folder and Path(folder).is_absolute()))
-            and (layers is None or not layers.isChecked() or self.kept_layers())
-            and self._refit_panels_valid()
-        )
-        error_text = ""
-        if valid and self._hair_mode and self.hair_export_choice() != "hair_replace_loose":
+        error_text = self._destination_problem(send_direct)
+        if not error_text and self._hair_mode and self.hair_export_choice() != "hair_replace_loose":
             from cdmw.domain.hair_registration import HairRegistrationError, validate_hair_stem
             try:
                 validate_hair_stem(self.hair_stem.text().strip())
             except HairRegistrationError as exc:
-                valid = False
                 error_text = str(exc)
-            if valid:
+            if not error_text:
                 icon_text = self.custom_icon_path.text().strip()
                 if icon_text and not Path(icon_text).is_file():
-                    valid = False
-                    error_text = "Choose an existing image or DDS file for the custom barber icon."
-        self.build_button.setEnabled(valid)
-        self.destination.setText(error_text if error_text else (str(self.output_path()) if valid else ""))
+                    error_text = self.tr("Choose an existing image or DDS file for the custom barber icon.")
+        self.build_button.setEnabled(not error_text)
+        self.destination.setText(error_text or str(self.output_path()))

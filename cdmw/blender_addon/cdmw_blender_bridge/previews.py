@@ -29,6 +29,7 @@ _collection = None
 _key_order: list[str] = []
 _meta_cache: dict[tuple[str, str, str], dict[str, Any]] = {}
 _state: dict[str, Any] = {
+    "link_id": "",
     "path": "",
     "kind": "mesh",
     "angle": "front",
@@ -69,6 +70,7 @@ def clear() -> None:
                 pass
         _collection = None
     _state.update({
+        "link_id": "",
         "path": "",
         "kind": "mesh",
         "angle": "front",
@@ -158,6 +160,10 @@ def request_for(hub_session: Any, kind: str, path: str, *, angle: str = "front",
     """Request a live preview for `(kind, path, angle)`, deduplicating identical state."""
 
     norm_path = str(path or "").strip()
+    link_id = str(getattr(hub_session, "link_id", "") or "")
+    if link_id != _state["link_id"]:
+        clear()
+        _state["link_id"] = link_id
     norm_kind = str(kind or "mesh").strip() or "mesh"
     norm_angle = angle if angle in ANGLE_PRESETS else "front"
     if not norm_path:
@@ -165,10 +171,13 @@ def request_for(hub_session: Any, kind: str, path: str, *, angle: str = "front",
             "path": "",
             "kind": norm_kind,
             "angle": norm_angle,
+            "request_id": 0,
             "status": "idle",
             "icon_id": 0,
             "summary": "",
             "error": "",
+            "backend": "",
+            "cached": False,
         })
         return 0
     if (
@@ -244,8 +253,13 @@ def on_preview_ready(session_obj: Any, body: Mapping[str, Any]) -> bool:
     """Handle `preview_ready` from CDMW; drops stale responses and loads verified PNGs."""
 
     req_id = int(body.get("request_id", 0) or 0)
-    if _state["request_id"] and req_id != int(_state["request_id"]):
+    # A cached result or a cleared selection has no outstanding request.
+    # Old and new Hub sessions also reuse the same request numbers.
+    if not req_id or req_id != int(_state["request_id"]):
         return False
+    if _state["link_id"] and _state["link_id"] != getattr(session_obj, "link_id", None):
+        return False
+    _state["request_id"] = 0
     ok = bool(body.get("ok", False))
     _state["path"] = str(body.get("path") or _state["path"])
     _state["kind"] = str(body.get("kind") or _state["kind"])

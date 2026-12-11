@@ -10,8 +10,22 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Added
 - **Mesh Editor** can apply a PAC reshape to all stored levels of detail (LODs) when building a mod or exporting a PAC. This experimental option keeps the reduced meshes, skin weights and physics bindings. It is off by default.
 
+### Changed
+- **Hair Tools** removes the automatic Cropped, Bob, Long and Ponytail styles. Edit a game hairstyle, draw locks on a blank scalp or import a GLB, FBX or OBJ mesh. Existing drafts keep their saved guides.
+- **Blender returns** apply geometry and matching mesh textures in one Undo step, including DDS files that have never been opened in the Texture Editor. A missing, changed or ambiguous destination stops Apply and keeps the review available.
+- **Packed materials** round-trip glTF roughness and metallic through supported ORM, ARM, RMA and MRA game maps. Other packed channels are preserved. The add-on also detects changes to linked roughness and metallic factors.
+- **Topology changes** can apply directly from Review when the parts match. Direct Apply and the Blender replacement handoff transfer compatible PAC cloth bindings at every stored LOD. Unsafe transfers stop before publication.
+
 ### Fixed
+- **Blender Bridge** keeps the chosen Send Target when other links close. Archive imports wait for the latest search. **Check** selects vertices only on the matching piece. Blender export works on Python 3.13.
+- **Mesh Editor** keeps paint Undo and Redo on the active stack. A failed part change closes that stack. The compact toolbar explains why editing is unavailable, and Build Mod shows what needs fixing before export.
+- **Morph & Refit** protects slider names and presets, skips unfinished captures in drafts and clears stale Fit references. Restore clears incomplete jiggle selections.
+- **Hair Tools** tints the latest imported color maps, retains compatible donor cloth and painted pins through conversion, and checks barber assets and stored mesh levels before publication.
 - **Mesh Editor** recognizes ordered spline guides on dogs including the Great Dane. This fixes a cloth transfer error and prevents chains with a multiple of three points from appearing as triangles.
+- **Blender Bridge** keeps the selected rig through queued imports, reports individual packaging failures and handles simultaneous returns separately. Applying a reviewed edit leaves newer Blender changes and unsent paint pending.
+- **Mesh Editor** asks for a fresh review after a mesh change or a newer Blender return. Free Edit preserves hidden parts. Texture transfers check the document, part and channel, and unreadable PNGs stop the return before Apply.
+- **Cloth and mod output** keep edits to the correct parts through reordering and Finish. Cancelling Build Mod during publication rolls back the new folder and ZIP together.
+- **Speed & Prefabs** recovers speeds from the chart when saved tuning settings are malformed.
 
 ## [0.12.0-alpha.12] - 2026-12-11
 

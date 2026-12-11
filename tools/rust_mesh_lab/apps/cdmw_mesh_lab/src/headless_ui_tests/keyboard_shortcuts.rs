@@ -629,6 +629,32 @@ fn finish_and_late_morph_data_come_from_the_host() {
 }
 
 #[test]
+fn compact_tools_honor_preparation_and_preserve_read_only_rig_inspection() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw(
+        triangle_application()?, egui::vec2(1440.0, 980.0),
+    );
+    ui.click_sidebar("Collapse Tools")?;
+    ui.application.handle_cdmw_host_event(HostEvent::ToolGroups(json!({
+        "groups": {"transform": {"ready": false, "reason": "Preparing the edit session."}}
+    })));
+    ui.settle_layout();
+    ui.click_sidebar("Rotate")?;
+    assert_ne!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Rotate));
+    assert_eq!(ui.application.status, "Preparing the edit session.");
+    assert!(ui.tool_window_rect("Rotate").is_err());
+    ui.application.handle_cdmw_host_event(HostEvent::ToolGroups(json!({"groups": {}})));
+    ui.application.cdmw_state["authoring_enabled"] = json!(false);
+    ui.application.cdmw_state["output_policy_reason"] = json!("");
+    ui.settle_layout();
+    assert!(ui.application.rail_page_refusal(CdmwRailPage::Rotate).is_some_and(|s| !s.is_empty()));
+    assert!(ui.application.rail_page_refusal(CdmwRailPage::RigWeights).is_none());
+    ui.click_sidebar("Rig & Weights")?;
+    assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::RigWeights));
+    ui.tool_window_rect("Rig & Weights")?;
+    Ok(())
+}
+
+#[test]
 fn a_tool_group_cdmw_is_preparing_says_why_and_does_nothing() {
     // P4 V4: tools unlock as their back end becomes ready; nothing is queued.
     let root = tempfile::tempdir().expect("temporary directory");
@@ -1012,7 +1038,7 @@ fn selection_expand_shortcuts_wait_when_busy() -> TestResult {
         press(&mut ui, pressed, modifiers);
         assert_eq!(
             ui.application.status,
-            "Wait for the current shadow operation"
+            "Wait for the edit to finish."
         );
     }
     Ok(())

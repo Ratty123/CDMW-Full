@@ -9,9 +9,10 @@ The `.meta.json` companion is always CDMW's own copy (`I8`).
 from __future__ import annotations
 
 import hashlib
+import io
 import math
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -61,6 +62,22 @@ def _package_rows(package: Mapping[str, Any], asset_id: str) -> list[Mapping[str
     return [row for row in package.get("parts", ()) if str(row.get("asset_id")) == asset_id]
 
 
+def texture_parts(rows: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+    """Look up a returned texture's asset:part prefix in the original package."""
+    return {f"{row['asset_id']}:{row['part_index']}": row for row in rows
+            if "asset_id" in row and "part_index" in row}
+
+
+def _check_png(data: bytes, name: str) -> None:
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
+            image.load()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ReturnRefused("TEXTURE_PNG", f"{name} could not be read as a PNG.") from exc
+
+
 def _truncate_blender_id_name(name: str) -> str:
     encoded = str(name).encode("utf-8")
     if len(encoded) <= 63:
@@ -84,6 +101,7 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
     folder.mkdir(parents=True)
     assets_by_id = {str(a["asset_id"]): a for a in package.get("assets", ())}
     asset_order = {asset_id: index for index, asset_id in enumerate(assets_by_id)}
+    sent_parts = texture_parts(package.get("parts", ()))
     if route != "new_item" and generation != int(package.get("generation", -2)):
         raise ReturnRefused("SUPERSEDED", f"This return was made from package {generation}; CDMW has since sent "
                                           f"package {package.get('generation')}.")
@@ -104,12 +122,16 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
                 if texture_role not in TEXTURE_ROLES or not str(ref["path"]).lower().endswith(".png"):
                     raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} is not a role-mapped PNG.")
                 asset_id, part_index = str(ref.get("asset_id", "")), ref.get("part_index")
-                if asset_id not in asset_order or type(part_index) is not int or not 0 <= part_index < 4096:
+                prefix = f"{asset_id}:{part_index}"
+                if asset_id not in asset_order or type(part_index) is not int or prefix not in sent_parts:
                     raise ReturnRefused("TEXTURE_ROLE", f"{ref['path']} names no Part CDMW sent.")
+                tex_key = f"{prefix}:{texture_role}"
+                if tex_key in textures:
+                    raise ReturnRefused("TEXTURE_ROLE", f"More than one texture was sent for {tex_key}.")
+                _check_png(data, str(ref["path"]))
                 # Staged names never carry text from the message.
                 target = folder / f"asset{asset_order[asset_id]}-part{part_index}-{texture_role}.png"
                 atomic_write_bytes(target, data)
-                tex_key = f"{ref.get('asset_id', '')}:{ref.get('part_index', 0)}:{texture_role}"
                 textures[tex_key] = target
                 if ref.get("baked_preview_modified"):
                     baked_preview_modified_keys.add(tex_key)
@@ -131,7 +153,7 @@ def stage_return(link_root: Path, private_root: Path, message: Mapping[str, Any]
                 verification = glb_verify.verify_glb(
                     target.read_bytes(), require_vertex_ids=True,
                     expected_parts=[{"mesh": row["mesh"], "vertices": 1} for row in expected_rows],
-                    max_influences={row["mesh"]: checks.max_influences_for(row) for row in expected_rows if row.get("skinned")})
+                    max_influences={row["mesh"]: checks.influence_limits_for(row) for row in expected_rows if row.get("skinned")})
                 _verify_same_parts(verification, expected_rows)
                 _verify_same_topology(target.read_bytes(), expected_rows)
                 companion_source = Path(private_root) / "packages" / f"{generation:04d}" / f"{asset_id}.glb.meta.json"
@@ -250,7 +272,7 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
     """Per-Part counts the Review panel shows, plus the reasons Fast Apply must pause."""
 
     parts = []
-    cloth_heavy, cloth_dropped = [], []
+    cloth_heavy, cloth_transfer = [], []
     if route == "edit":
         mapping = _source_part_map(
             package_rows,
@@ -287,7 +309,7 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
     else:
         for row in package_rows:
             if row.get("has_cloth_binding"):
-                cloth_dropped.append(str(row.get("name")))
+                cloth_transfer.append(str(row.get("name")))
         if edited_mesh is not None:
             for index, part in enumerate(edited_mesh.submeshes):
                 parts.append({"index": index, "name": str(part.name), "vertices": len(part.vertices),
@@ -308,24 +330,25 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
         warnings.append({"code": "CLOTH_DISPLACED", "text": "Cloth-bound Parts moved a long way: "
                          + ", ".join(cloth_heavy) + ". Check them in Cloth / Guides so the old guide shapes "
                          "do not pull the edited geometry back."})
-    if cloth_dropped:
-        warnings.append({"code": "PAC_SKIN_GATE_DISABLED", "text": "A replacement cannot keep the cloth binding of "
-                         + ", ".join(cloth_dropped) + ". Applying it drops that binding, so those Parts become plain "
-                         "skeletal mesh until you bind cloth again in CDMW."})
+    if cloth_transfer:
+        warnings.append({"code": "CLOTH_TRANSFER", "text": "CDMW will transfer and verify cloth bindings for "
+                         + ", ".join(cloth_transfer) + ". If the transfer fails, Apply leaves the mesh unchanged."})
     if conflict:
         warnings.append({"code": "BOTH_CHANGED", "text": "The mesh also changed in CDMW since it was sent. Choose "
                          "Update Blender instead, or Apply Blender's version."})
     if archive_refit:
         warnings.append({"code": "ARCHIVE_REFIT", "text": "Finish this refit first, then edit the result in Blender."})
     texture_rows = []
+    sent_parts = texture_parts(package_rows)
     for key in sorted(textures or {}):
-        _asset, part, role = key.split(":", 2)
-        texture_rows.append({"part_index": int(part), "role": role})
+        prefix, role = key.rsplit(":", 1)
+        part = sent_parts.get(prefix, {})
+        texture_rows.append({"part_index": int(part.get("source_part_index", prefix.rsplit(":", 1)[1])), "role": role})
     if texture_rows:
         # A texture from Blender replaces what the Texture Editor holds; Review it, never Fast Apply.
         warnings.append({"code": "TEXTURE_OVERWRITE", "text": "Blender sent textures: "
                          + ", ".join(f"{row['role']} (Part {row['part_index']})" for row in texture_rows)
-                         + ". Apply puts them in the Docked Textures panel as one Undo step there."})
+                         + ". Apply and Undo include these maps with the mesh."})
     seen_tex_warns: set[str] = set()
     for warn_text in texture_warnings or ():
         clean = str(warn_text or "").strip()
@@ -392,7 +415,8 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
 
 
 def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, package_rows=(),
-                      dirty_pieces=None, send_options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                      dirty_pieces=None, send_options: Mapping[str, Any] | None = None,
+                      texture_batch=()) -> dict[str, Any]:
     """Commit a verified same-topology edit as one Mesh Editor Undo step."""
 
     from cdmw.services.mesh_asset_context import is_item_set
@@ -427,6 +451,8 @@ def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, packa
         )
     authoring._raise_if_cancelled(stop_event)
     prepared = service.prepare_working_mesh_replacement(authoring.shadow_session_id, mesh)
+    if texture_batch:
+        prepared = replace(prepared, blender_texture_batch=texture_batch)
     admitted = authoring._preflight_mesh_document_capacity(prepared.working_mesh)
     view = authoring._commit_morph_preserving_replacement(prepared, imported_target=True,
                                                           history_action="blender_bridge_apply",

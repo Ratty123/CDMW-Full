@@ -255,6 +255,12 @@ def unseen_texture_notice(target: LiveTextureTarget | None) -> str:
             "the model while you paint. The file opens here so you can edit it.")
 
 
+@dataclass(frozen=True)
+class _DocumentPixels:
+    direction: str
+    change_id: str = ""
+
+
 class MeshEditorTextureTools(QDockWidget):
     """One Mesh Editor document's texture tools."""
 
@@ -302,7 +308,7 @@ class MeshEditorTextureTools(QDockWidget):
         self._open_generation = 0
         self._target_open_generation = 0
         self._open_in_flight = False
-        self._pending_live_rgba: dict[tuple[str, str], tuple[object, str]] = {}
+        self._pending_live_rgba: dict[tuple[str, str], tuple[object, str | _DocumentPixels]] = {}
         #: Set by the tab: the Mesh Editor session (or None), and the Textures panel's parts
         #: for a texture (source hash, game path) -> part numbers.
         self.mesh_session_reader: Callable[[], object] | None = None
@@ -394,8 +400,10 @@ class MeshEditorTextureTools(QDockWidget):
         self.target = target
         self._targets[_target_key(target.source_path)] = target
         key = (target.session_id, target.source_sha256.lower())
-        if live_rgba is not None:
-            self._pending_live_rgba[key] = (live_rgba, "Live Texture")
+        if live_rgba is not None and key not in self._pending_live_rgba:
+            # Opening an already edited image hydrates the document. Its original
+            # edit is already represented in the shared timeline.
+            self._pending_live_rgba[key] = (live_rgba, _DocumentPixels("restore"))
         self._show_warning_marker()
         self.title_label.setText(target.display_name)
         self.title_label.setToolTip(target.game_path or target.display_name)
@@ -428,7 +436,9 @@ class MeshEditorTextureTools(QDockWidget):
                 rgba_val, rgba_label = pending
                 arr = _coerce_rgba_array(rgba_val)
                 apply_fn = getattr(self.editor, "apply_external_rgba_update", None)
-                if arr is not None and callable(apply_fn) and apply_fn(arr, label=rgba_label):
+                if arr is not None and isinstance(rgba_label, _DocumentPixels):
+                    self._show_bridge_pixels(self.target, arr, rgba_label)
+                elif arr is not None and callable(apply_fn) and apply_fn(arr, label=rgba_label):
                     self.observe_history(self.target)
 
         open_source = getattr(editor, "open_source_path", None)
@@ -600,6 +610,8 @@ class MeshEditorTextureTools(QDockWidget):
     def _on_patch(self, patch: object) -> None:
         lease = getattr(patch, "composite_lease", None)
         try:
+            if getattr(self, "_showing_bridge_pixels", False):
+                return
             binding = getattr(patch, "binding", None)
             if binding is None or getattr(binding, "launch_origin", "") != LAUNCH_ORIGIN:
                 return
@@ -635,6 +647,49 @@ class MeshEditorTextureTools(QDockWidget):
                                    getattr(editor, "history_snapshots", ()) or (),
                                    int(getattr(editor, "history_index", 0) or 0)):
             self.history_moved.emit()
+
+    def show_bridge_pixels(self, session_id, sha, rgba, direction, change_id):
+        """Refresh a matching editor without opening or focusing another texture."""
+        target = next((t for t in self._targets.values() if t.session_id == session_id
+                       and t.source_sha256.lower() == sha), None)
+        if target is None:
+            return
+        update = _DocumentPixels(direction, change_id)
+        if self.target is not target or self._open_in_flight:
+            self._pending_live_rgba[(session_id, sha)] = (rgba, update)
+            return
+        self._show_bridge_pixels(target, rgba, update)
+
+    def _show_bridge_pixels(self, target, rgba, update):
+        editor = self.editor
+        if editor is None:
+            return
+        index = editor.history_index
+        records = editor.history_snapshots
+        self._showing_bridge_pixels = True
+        try:
+            # Use the editor's original record to restore layers and selection.
+            if (update.direction == "undo" and index > 0
+                    and records[index].get("blender_return") == update.change_id):
+                editor.undo()
+            elif (update.direction == "redo" and index + 1 < len(records)
+                  and records[index + 1].get("blender_return") == update.change_id):
+                editor.redo()
+            else:
+                # The editor may have been closed for one or more returns. Only
+                # reuse its layer history when it recorded this exact change.
+                label = "Blender return" if update.change_id else "Live Texture"
+                composite = getattr(editor, "_current_composite_rgba", None)
+                if not callable(composite) or not np.array_equal(composite(), rgba):
+                    if (editor.apply_external_rgba_update(rgba, label=label)
+                            and update.direction in {"apply", "redo"} and editor.history_snapshots):
+                        editor.history_snapshots[editor.history_index]["blender_return"] = update.change_id
+            if self.shared_history is not None:
+                self.shared_history.remember_texture_cursor(
+                    _target_key(target.source_path), editor.history_snapshots, editor.history_index,
+                )
+        finally:
+            self._showing_bridge_pixels = False
 
     def sync_external_texture_edit(
         self,

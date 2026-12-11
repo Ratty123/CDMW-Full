@@ -1,5 +1,60 @@
 use super::*;
 
+#[test]
+fn failed_paint_part_switch_cannot_reuse_the_previous_stack() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw(
+        triangle_application()?, egui::vec2(1440.0, 980.0),
+    );
+    let app = &mut ui.application;
+    app.cdmw_pbr_paint.resolution = 128;
+    app.start_pbr_paint_session();
+    assert!(app.cdmw_pbr_paint.session.is_some(), "{}", app.status);
+    app.cdmw_pbr_paint.target_material = 42;
+    app.start_pbr_paint_session();
+    assert!(app.status.contains("no triangles"), "{}", app.status);
+    assert!(app.cdmw_pbr_paint.session.is_none());
+    assert!(app.cdmw_pbr_paint.session_material.is_none());
+    assert!(!app.cdmw_pbr_paint.active);
+    assert!(app.cdmw_pbr_paint.active_history_counts().is_none());
+    Ok(())
+}
+
+#[test]
+fn session_bar_uses_paint_history_and_blocks_geometry_undo_mid_stroke() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw(
+        triangle_application()?, egui::vec2(1440.0, 980.0),
+    );
+    let snap = ui.application.mesh.as_ref().unwrap().draw_snapshot();
+    let stack = cdmw_texel::TextureSetStack::from_crimson_desert_maps(
+        16, 16, Some(&[128u8; 16 * 16 * 4]), None, None,
+    )?;
+    let mut session = cdmw_paint::PaintSession::new(snap, stack, false)?;
+    session.add_paint_layer("layer".into(), "Brush".into(), Default::default(), 1.0)?;
+    ui.application.cdmw_pbr_paint.session = Some(session);
+    ui.application.cdmw_pbr_paint.active = true;
+    ui.application.cdmw_pbr_paint.sync_strokes_to_undo = false;
+    ui.application.cdmw_state["undo_count"] = json!(0);
+    ui.settle_layout();
+    assert!(ui.actions_from_click("Undo Paint")?.iter().any(|a| matches!(a, UiAction::Undo)));
+    assert_eq!(ui.application.cdmw_pbr_paint.active_history_counts(), Some((0, 1)));
+    assert!(ui.actions_from_click("Redo Paint")?.iter().any(|a| matches!(a, UiAction::Redo)));
+    assert_eq!(ui.application.cdmw_pbr_paint.active_history_counts(), Some((1, 0)));
+    ui.application.cdmw_state["undo_count"] = json!(2);
+    for in_viewport in [true, false] {
+        ui.application.cdmw_pbr_paint.stroke_in_flight = in_viewport;
+        ui.application.cdmw_pbr_paint.uv_drag_active = !in_viewport;
+        ui.application.handle_actions(vec![UiAction::Undo]);
+        assert!(ui.application.status.contains("stroke to finish"));
+        assert_eq!(ui.application.cdmw_pbr_paint.active_history_counts(), Some((1, 0)));
+    }
+    ui.application.cdmw_pbr_paint.uv_drag_active = false;
+    ui.application.cdmw_pbr_paint.active = false;
+    ui.settle_layout();
+    ui.reveal("Undo")?;
+    assert!(ui.label_rect("Undo Paint").is_none());
+    Ok(())
+}
+
 fn history_ui(cursor: usize) -> Result<HeadlessUi, Box<dyn std::error::Error>> {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1400.0, 1000.0));

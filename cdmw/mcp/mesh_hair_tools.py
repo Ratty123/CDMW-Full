@@ -3,12 +3,12 @@
 Hair Tools has three kinds of control, and each goes the way its own goes:
 
 * the setup (``HairSetupDialog``), which chooses the character, Create or Edit and the
-  donor, is filled and started from the call as its controls are;
+  donor, opens a blank drawing surface or the selected hairstyle;
 * the panel's commands that CDMW carries out (``hair_begin``, ``hair_color``,
   ``hair_texture``, ``hair_texture_export``, ``hair_import_custom``) are sent as their
   buttons send them, with the file or the head and body their choosers would give, so
   no chooser opens;
-* the panel's own edits (prepare, fill, width and density, rigid sections, name ...),
+* the panel's own edits (prepare, empty, width and density, rigid sections, name ...),
   its motion preview and display options are used by name (``editor_control`` "hair"),
   and the helper answers with the panel's state and its reason when it refuses.
 
@@ -36,7 +36,7 @@ SETUP_S = 180.0
 NO_EDITOR_CONTROLS = ("This Mesh Editor helper does not take its hair control from CDMW; it is older than this "
                       "app (host_editor_controls_v1).")
 #: The panel's own edits and settings, used by name (cdmw_hair_host.rs, HAIR_HOST_ACTIONS).
-LOCAL_ACTIONS = ("state", "select_locks", "prepare", "empty", "fill", "lock_uv", "rigid", "rebind", "convert",
+LOCAL_ACTIONS = ("state", "select_locks", "prepare", "empty", "lock_uv", "rigid", "rebind", "convert",
                  "settings", "settle", "reset", "name", "delete", "motion", "display")
 #: The panel's commands CDMW carries out, by the name each is sent with.
 HOST_ACTIONS = {"begin": "hair_begin", "color": "hair_color", "texture": "hair_texture",
@@ -45,7 +45,7 @@ ACTIONS = (*LOCAL_ACTIONS, *HOST_ACTIONS)
 #: The arguments each action takes besides 'action' and 'wait'; any other is refused.
 ACTION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "state": ("lock_offset",), "select_locks": ("lock_ids",), "prepare": (), "empty": (),
-    "fill": ("preset", "length"), "lock_uv": ("lock_ids", "uv_rect"), "rigid": ("lock_ids",), "rebind": (),
+    "lock_uv": ("lock_ids", "uv_rect"), "rigid": ("lock_ids",), "rebind": (),
     "convert": (), "settings": ("lock_ids", "width", "density"), "settle": (), "reset": (),
     "name": ("style_name",), "delete": ("lock_ids",),
     "motion": ("play", "test", "damping", "shape_softness", "gravity", "wind"),
@@ -54,7 +54,7 @@ ACTION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "texture_export": ("texture_path",), "import_custom": ("path",),
 }
 REQUIRED: dict[str, tuple[str, ...]] = {
-    "select_locks": ("lock_ids",), "fill": ("preset",), "lock_uv": ("uv_rect",), "name": ("style_name",),
+    "select_locks": ("lock_ids",), "lock_uv": ("uv_rect",), "name": ("style_name",),
     "begin": ("head", "body"), "color": ("color",), "texture": ("texture_path", "dds_path"),
     "texture_export": ("texture_path",), "import_custom": ("path",),
 }
@@ -82,7 +82,7 @@ def _local(call, action: str) -> dict[str, object]:
     from cdmw.mcp.mesh_edit_tools import history_now
 
     a = call.arguments
-    arguments = {"action": action, **{key: a[key] for key in ACTION_ARGUMENTS[action] if a.get(key) is not None}}
+    arguments = {"action": action, **{key: a[key] for key in ACTION_ARGUMENTS[action] if key in a}}
     before = history_now(call) if action != "state" else None
     answer = _control(call, arguments)
     state = answer.get("state") or {}
@@ -221,13 +221,16 @@ def _host(call, action: str) -> dict[str, object]:
 
 def _hair(call) -> dict[str, object]:
     a = call.arguments
-    action = str(a["action"])
+    action = str(a.get("action", ""))
+    if action not in ACTIONS:
+        raise ToolError(INVALID_ARGUMENTS, f"Unknown Hair Tools action {action!r}.")
     allowed = {"action", "wait", *ACTION_ARGUMENTS[action]}
-    extra = sorted(key for key, value in a.items() if key not in allowed and value is not None)
+    extra = sorted(set(a) - allowed)
     if extra:
         raise ToolError(INVALID_ARGUMENTS, f"Action {action} takes {', '.join(ACTION_ARGUMENTS[action]) or 'nothing more'}; "
                                            f"not {extra[0]}.")
-    missing = [key for key in REQUIRED.get(action, ()) if a.get(key) is None]
+    # Explicit null resets lock_uv to the donor strip. A missing field is invalid.
+    missing = [key for key in REQUIRED.get(action, ()) if key not in a]
     if missing:
         raise ToolError(INVALID_ARGUMENTS, f"Action {action} needs {', '.join(missing)}.")
     if action in HOST_ACTIONS:
@@ -367,8 +370,8 @@ def mesh_hair_tools() -> list[Tool]:
                  "state {lock_offset} (the panel: locks with id, kind and part, 400 at a time from "
                  "lock_offset, sections, the selected locks, display, motion, and whether an edit is still "
                  "being prepared; an edit's answer gives the counts only); select_locks {lock_ids}; "
-                 "prepare (Prepare existing hair sections); empty (Start empty); fill {preset: cropped, bob, "
-                 "long or ponytail, length 0.08 to 0.6} (Starter shapes); settings {width, density 1 to 32, "
+                 "prepare (Prepare existing hair sections); empty (Start empty for manual drawing); "
+                 "settings {width, density 1 to 32, "
                  "lock_ids} (Apply to selected locks); lock_uv {uv_rect [u, v, width, height] or null, "
                  "lock_ids} (Selected strand card; the hair section of mesh_panels lists each part's "
                  "uv_presets); rigid {lock_ids} (Mark selected scalp sections as rigid); delete {lock_ids}; "
@@ -390,8 +393,6 @@ def mesh_hair_tools() -> list[Tool]:
                  "wait": {"type": "boolean", "default": True},
                  "lock_offset": {"type": "integer", "minimum": 0},
                  "lock_ids": lock_ids,
-                 "preset": {"type": "string", "enum": ["cropped", "bob", "long", "ponytail"]},
-                 "length": {"type": "number", "minimum": 0.08, "maximum": 0.6},
                  "width": {"type": "number", "minimum": 0.0001, "maximum": 10},
                  "density": {"type": "integer", "minimum": 1, "maximum": 32},
                  "uv_rect": {"type": ["array", "null"], "minItems": 4, "maxItems": 4,
@@ -414,7 +415,7 @@ def mesh_hair_tools() -> list[Tool]:
              effect=EDIT, effect_of=_hair_effect, route="helper:editor_control hair + cdmw_command hair_*",
              handler=_hair, runs_on=ON_WORKER),
         Tool(name="mesh.hair_setup", family="mesh", title="Start Hair Tools",
-             description="Hair Tools (Experimental) setup, filled and started as its controls are: 'character' "
+             description="Start Hair Tools (Experimental) with 'character' "
                          "(Kliff, Damiane or Oongka), 'mode' create (Create hairstyle: an empty scalp to draw "
                          "on) or edit (Edit hairstyle: 'donor', the registered hairstyle's archive path), "
                          "'custom_donor_material' (Choose donor material & textures...: 'donor' gives them) and "

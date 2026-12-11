@@ -13,13 +13,13 @@ from cdmw.services.mesh_rust_cloth_paint import part_pinned_points
 
 
 def authored_cloth_source(authoring, session):
-    """Retain generated bindings even when an influence rule disables them.
+    """Retain generated and transferred bindings even when an influence rule disables them.
 
     This runs on the existing host worker. Cache the output and parsed LOD0 by
     mesh revision; UI state and the decoded preview share that one immutable copy.
     """
     state = session.replacement_state
-    if (not state or not any(p.included and p.cloth_guides for p in state.parts)
+    if (not state or not any(p.included and (p.cloth_guides or p.transfer_cloth) for p in state.parts)
             or authoring.replacement_comparison == "original"):
         return session.original_data, None
     key = _guide_output_key(session)

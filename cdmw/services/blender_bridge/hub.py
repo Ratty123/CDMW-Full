@@ -285,14 +285,10 @@ class BlenderBridgeHub:
                     else:
                         self.version_note = ""
                 out.append(event)
-            elif kind == "rig_pull_request":
-                out.append(self._answer_rig_pull(event["seq"], event["body"]))
+            elif kind in {"rig_pull_request", "asset_pull_request", "local_import_request"}:
+                out.append(self._answer_pull(kind, event["seq"], event["body"]))
             elif kind == "search_request":
                 out.append(self._answer_search(event["seq"], event["body"]))
-            elif kind == "asset_pull_request":
-                out.append(self._answer_asset_pull(event["seq"], event["body"]))
-            elif kind == "local_import_request":
-                out.append(self._answer_local_import(event["seq"], event["body"]))
             elif kind == "preview_request":
                 with self._lock:
                     out.append(self._answer_preview_request(event["seq"], event["body"]))
@@ -308,7 +304,7 @@ class BlenderBridgeHub:
                 out.append({"kind": "config_updated"})
             elif kind == "return_ready":
                 with self._lock:
-                    out.append(self._take_return())
+                    out.append(self._take_return(event["message"]))
             else:
                 out.append(event)
         with self._lock:
@@ -367,6 +363,28 @@ class BlenderBridgeHub:
             if not self._preview_closed:
                 self.link.mailbox.send("search_results", payload)
         return {"kind": "search_answered", "query": query, "total": int(payload.get("total", 0) or 0)}
+
+    def _answer_pull(self, kind: str, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Reply to a failed import so Blender can continue its queue."""
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+        from cdmw.models import RunCancelled
+
+        try:
+            if kind == "rig_pull_request":
+                return self._answer_rig_pull(seq, body)
+            if kind == "local_import_request":
+                return self._answer_local_import(seq, body)
+            return self._answer_asset_pull(seq, body)
+        except (protocol.ProtocolError, RunCancelled):
+            raise
+        except (OSError, ValueError, RuntimeError) as exc:
+            with self._lock:
+                # publish_package advances the generation before writing its reply.
+                # Never turn an error after publication into a second package_ready.
+                if self._preview_closed or self.link.generation == self.generation:
+                    raise
+                target = str(body.get("target") or body.get("path") or kind)
+                return self._refuse_pull(self.generation, target, str(exc) or type(exc).__name__)
 
     def _answer_asset_pull(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         kind = str(body.get("kind", "mesh") or "mesh")
@@ -1110,11 +1128,10 @@ class BlenderBridgeHub:
         self.message = f"Could not send {target}: {reason}"
         return {"kind": "rig_refused", "target": target, "text": reason}
 
-    def _take_return(self) -> dict[str, Any]:
+    def _take_return(self, message: Mapping[str, Any]) -> dict[str, Any]:
         import shutil
         from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
 
-        message = self.link.return_waiting
         route = str(message["body"].get("route", "") or "")
         seq = int(message["seq"])
         if route == "new_item":

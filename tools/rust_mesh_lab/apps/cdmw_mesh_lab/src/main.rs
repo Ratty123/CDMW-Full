@@ -4454,7 +4454,7 @@ impl LabApplication {
                     label: "Finish Edit Mesh".to_owned(),
                     origin: None,
                 });
-                self.status = "Validating the complete shadow snapshot in CDMW…".to_owned();
+                self.status = "Validating the mesh…".to_owned();
             }
             Err(error) => self.status = format!("Could not request Finish Edit Mesh: {error}"),
         }
@@ -4557,8 +4557,8 @@ impl LabApplication {
             HostEvent::BrowsePresentation(browsing) => {
                 self.set_cdmw_browsing(browsing);
             }
-            HostEvent::HairPreset(preset) => {
-                self.hair.requested_preset = Some(preset);
+            HostEvent::HairStartEmpty => {
+                self.hair.start_empty_requested = true;
             }
             HostEvent::TextureUpdate {
                 source_sha256,
@@ -6631,7 +6631,7 @@ impl LabApplication {
                 && !action.allowed_while_cdmw_pending()
             {
                 self.status =
-                    "Wait for the current CDMW shadow transaction before another edit".to_owned();
+                    "Wait for the edit to finish.".to_owned();
                 continue;
             }
             if self.handle_hair_selection_action(&action) {
@@ -6897,11 +6897,12 @@ impl LabApplication {
                 UiAction::CdmwHistoryCursor { cursor, revision } => {
                     self.start_cdmw_history(cursor, revision)
                 }
+                UiAction::Undo | UiAction::Redo if self.cdmw_pbr_paint.gesture_active() => {
+                    // A partially painted stroke is not an edit of the mesh.
+                    self.status = "Wait for the active Mesh Editor stroke to finish.".to_owned();
+                }
                 UiAction::Undo => {
-                    if self.cdmw_pbr_paint.is_painting_active()
-                        && !self.cdmw_pbr_paint.stroke_in_flight
-                        && !self.cdmw_pbr_paint.uv_drag_active
-                    {
+                    if self.cdmw_pbr_paint.is_painting_active() {
                         let undone = self
                             .cdmw_pbr_paint
                             .session
@@ -6929,10 +6930,7 @@ impl LabApplication {
                     self.projection = None;
                 }
                 UiAction::Redo => {
-                    if self.cdmw_pbr_paint.is_painting_active()
-                        && !self.cdmw_pbr_paint.stroke_in_flight
-                        && !self.cdmw_pbr_paint.uv_drag_active
-                    {
+                    if self.cdmw_pbr_paint.is_painting_active() {
                         let redone = self
                             .cdmw_pbr_paint
                             .session
@@ -7813,10 +7811,8 @@ impl LabApplication {
     }
 
     fn choose_cdmw_free_edit(&mut self) {
-        if self.cdmw_has_archive_refit() || self.cdmw_has_item_set() {
-            self.status =
-                "Archive Refit keeps original game files. Open a separate mesh for Free Edit."
-                    .to_owned();
+        if let Some(reason) = self.free_edit_refusal() {
+            self.status = reason.to_owned();
             return;
         }
         if let Some(parent) = self

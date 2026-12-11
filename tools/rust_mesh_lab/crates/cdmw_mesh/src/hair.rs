@@ -219,6 +219,12 @@ pub struct HairGroup {
     pub width: f32,
     pub cards_per_guide: u32,
     pub uv_rect: [f32; 4],
+    /// Old drafts used increasing V unconditionally.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tip_at_v_min: bool,
+    /// Slender strips from the same donor material. A lock's own UVs take precedence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starter_strips: Vec<[f32; 4]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -280,8 +286,6 @@ pub struct HairState {
     #[serde(default = "locks::default_name")]
     pub style_name: String,
     #[serde(default)]
-    pub startup_preset: String,
-    #[serde(default)]
     pub prepared_parts: Vec<u32>,
     #[serde(default)]
     pub vertex_sources: std::collections::BTreeMap<u32, Vec<i32>>,
@@ -332,7 +336,13 @@ impl HairState {
             require(
                 group.uv_rect.iter().all(|v| v.is_finite())
                     && group.uv_rect[2] > group.uv_rect[0]
-                    && group.uv_rect[3] > group.uv_rect[1],
+                    && group.uv_rect[3] > group.uv_rect[1]
+                    && group.starter_strips.len() <= 12
+                    && group.starter_strips.iter().all(|rect| {
+                        rect.iter().all(|v| (0.0..=1.0).contains(v))
+                            && rect[0] < rect[2]
+                            && rect[1] < rect[3]
+                    }),
                 "invalid texture atlas region",
             )?;
         }
@@ -425,123 +435,6 @@ impl HairState {
         *self = next;
         Ok(())
     }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Preset {
-    Cropped,
-    Bob,
-    Long,
-    Ponytail,
-}
-
-pub fn plant_guide(
-    state: &mut HairState,
-    root: Attachment,
-    group: u32,
-    preset: Preset,
-    length: f32,
-    point_count: usize,
-) -> Result<usize> {
-    state.validate()?;
-    require(
-        !state.converted,
-        "convert back through Undo before editing guides",
-    )?;
-    require(
-        length.is_finite() && length > 0.0001 && length <= 100.0,
-        "invalid guide length",
-    )?;
-    require(
-        (2..=MAX_POINTS).contains(&point_count) && state.guides.len() < MAX_GUIDES,
-        "guide limit exceeded",
-    )?;
-    require(
-        state.groups.iter().any(|g| g.id == group),
-        "select a hair group first",
-    )?;
-    let start = state.scalp.point(&root)?;
-    let mut normal = state.scalp.normal(&root);
-    let (min, max) = state.scalp.positions.iter().fold(
-        (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
-        |(min, max), p| (min.min(Vec3::from(*p)), max.max(Vec3::from(*p))),
-    );
-    if normal.dot(start - (min + max) * 0.5) < 0.0 {
-        normal = -normal;
-    }
-    let radial = Vec3::new(
-        start.x - (min.x + max.x) * 0.5,
-        0.0,
-        start.z - (min.z + max.z) * 0.5,
-    )
-    .try_normalize()
-    .unwrap_or(Vec3::Z);
-    let tie = Vec3::new(
-        (min.x + max.x) * 0.5,
-        max.y - (max.y - min.y) * 0.35,
-        max.z + length * 0.12,
-    );
-    let mut points: Vec<[f32; 3]> = (0..point_count)
-        .map(|i| {
-            let t = i as f32 / (point_count - 1) as f32;
-            if preset == Preset::Ponytail {
-                return if t <= 0.5 {
-                    let s = t * 2.0;
-                    (start.lerp(tie, s * s * (3.0 - 2.0 * s))
-                        + normal * length * 0.18 * (s * std::f32::consts::PI).sin())
-                    .to_array()
-                } else {
-                    (tie + Vec3::new(0.0, -length * 0.7, length * 0.2) * ((t - 0.5) * 2.0))
-                        .to_array()
-                };
-            }
-            let (outward, down, back) = match preset {
-                Preset::Cropped => (t * 0.8, t * t * 0.2, t * t * 0.2),
-                Preset::Bob => (t * (1.0 - t * 0.75) * 0.65, t * t, 0.0),
-                Preset::Long => (t * (1.0 - t * 0.85) * 0.6, t * t, t * t * 0.12),
-                Preset::Ponytail => (t * (1.0 - t) * 0.3, t * t * 0.6, t * 0.8),
-            };
-            let surface_flow = if matches!(preset, Preset::Bob | Preset::Long) {
-                let center = (min + max) * 0.5;
-                let front =
-                    ((center.z - start.z) / (max.z - min.z).max(0.001) * 2.0).clamp(0.0, 1.0);
-                let parted =
-                    Vec3::new(if start.x < center.x { -1.0 } else { 1.0 }, 0.0, 0.15).normalize();
-                radial.lerp(parted, front * 0.85).normalize_or_zero() * t * 0.6
-            } else {
-                Vec3::ZERO
-            };
-            (start + length * (normal * outward + surface_flow - Vec3::Y * down + Vec3::Z * back))
-                .to_array()
-        })
-        .collect();
-    // Presets wrap the head instead of beginning with an intersecting rest pose.
-    // The root remains the exact scalp attachment; only free points move.
-    for (index, point) in points.iter_mut().enumerate().skip(1) {
-        let mut p = Vec3::from(*point);
-        for capsule in state.collisions.iter().filter(|c| c.follows_head) {
-            let a = Vec3::from(capsule.a);
-            let b = Vec3::from(capsule.b);
-            let ab = b - a;
-            let q = a + ab * ((p - a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
-            if p.distance(q) < capsule.radius + 0.001 {
-                p = q
-                    + (p - q).try_normalize().unwrap_or(radial)
-                        * (capsule.radius + 0.001 + index as f32 * 0.00001);
-            }
-        }
-        *point = p.to_array();
-    }
-    let index = state.guides.len();
-    state.guides.push(Guide {
-        pinned: vec![],
-        root,
-        group,
-        points,
-    });
-    state.revision += 1;
-    Ok(index)
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -1000,7 +893,7 @@ pub fn generate_cached(
             let length = *lengths.last().unwrap();
             let lock = state.locks.iter().find(|l| l.guide == Some(gi as u32));
             let width_scale = lock.map_or(1.0, |l| l.width_scale);
-            let uv_rect = lock.and_then(|l| l.uv_rect).unwrap_or(group.uv_rect);
+            let explicit_rect = lock.and_then(|l| l.uv_rect);
             let density = lock
                 .filter(|l| l.cards > 0)
                 .map_or(group.cards_per_guide, |l| l.cards);
@@ -1018,6 +911,21 @@ pub fn generate_cached(
                 if cancelled.load(Ordering::Relaxed) {
                     return Err(HairError::Cancelled);
                 }
+                // Choose by root, never by the mutable guide list index. Removing
+                // an unrelated lock must leave this card's texture unchanged.
+                let uv_rect = explicit_rect.unwrap_or_else(|| {
+                    if group.starter_strips.is_empty() || lock.is_some_and(|l| l.cards > 0) {
+                        group.uv_rect
+                    } else {
+                        let seed = guide.root.triangle.wrapping_add(card) as usize;
+                        group.starter_strips[seed % group.starter_strips.len()]
+                    }
+                });
+                let (root_v, tip_v) = if group.tip_at_v_min {
+                    (uv_rect[3], uv_rect[1])
+                } else {
+                    (uv_rect[1], uv_rect[3])
+                };
                 let first = mesh.positions.len() as u32;
                 let roll = card as f32 * std::f32::consts::PI / density as f32;
                 let spread =
@@ -1050,7 +958,7 @@ pub fn generate_cached(
                         mesh.normals.push(normal.to_array());
                         mesh.uvs.push([
                             if edge < 0.0 { uv_rect[0] } else { uv_rect[2] },
-                            uv_rect[1] + (uv_rect[3] - uv_rect[1]) * t,
+                            root_v + (tip_v - root_v) * t,
                         ]);
                         mesh.bindings.push(VertexBinding {
                             part: group.part,
@@ -1795,7 +1703,6 @@ mod tests {
             locks: vec![],
             next_lock_id: 1,
             style_name: locks::default_name(),
-            startup_preset: "bob".into(),
             version: HAIR_VERSION,
             revision: 0,
             scalp: Scalp {
@@ -1821,6 +1728,8 @@ mod tests {
                 width: 0.02,
                 cards_per_guide: 6,
                 uv_rect: [0.0, 0.0, 1.0, 1.0],
+                tip_at_v_min: false,
+                starter_strips: vec![],
             }],
             guides: vec![],
             bindings: vec![],
@@ -1828,21 +1737,38 @@ mod tests {
             converted: false,
         }
     }
+
     fn planted() -> HairState {
         let mut s = state();
-        plant_guide(
-            &mut s,
-            Attachment {
-                triangle: 0,
-                barycentric: [0.3, 0.4, 0.3],
-            },
-            0,
-            Preset::Long,
-            0.3,
-            16,
-        )
-        .unwrap();
+        let root = Attachment {
+            triangle: 0,
+            barycentric: [0.3, 0.4, 0.3],
+        };
+        let start = s.scalp.point(&root).unwrap();
+        let points = (0..16)
+            .map(|i| (start + Vec3::new(0.0, 0.01, 0.017) * i as f32).to_array())
+            .collect();
+        s.guides.push(Guide {
+            root,
+            group: 0,
+            points,
+            pinned: vec![],
+        });
+        s.revision += 1;
         s
+    }
+
+    #[test]
+    fn hair_cards_require_an_explicit_guide_and_leave_its_rest_points_intact() {
+        let stop = AtomicBool::new(false);
+        assert!(generate(&state(), &stop).unwrap().is_empty());
+        let s = planted();
+        let before = s.guides.clone();
+        let cards = generate(&s, &stop).unwrap();
+        assert_eq!(cards.len(), 1);
+        assert!(!cards[0].bindings.is_empty());
+        assert!(cards[0].bindings.iter().all(|binding| binding.guide == 0));
+        assert_eq!(s.guides, before);
     }
 
     #[test]
@@ -2031,6 +1957,29 @@ mod tests {
             Err(HairError::Cancelled)
         ));
     }
+    #[test]
+    fn hair_donor_strips_run_from_dense_roots_to_feathered_tips() {
+        let mut s = planted();
+        let stop = AtomicBool::new(false);
+        s.groups[0].tip_at_v_min = true;
+        s.groups[0].cards_per_guide = 2;
+        s.groups[0].starter_strips = vec![[0.1, 0.2, 0.25, 0.9], [0.5, 0.2, 0.6, 0.9]];
+        let mesh = generate(&s, &stop).unwrap().remove(0);
+        let n = mesh.uvs.len() / 2;
+        assert_eq!(mesh.uvs[0], [0.1, 0.9]);
+        assert_eq!(mesh.uvs[n], [0.5, 0.9]);
+        assert!((mesh.uvs[n - 1][1] - 0.2).abs() < 1e-6);
+        s.bindings = mesh.bindings;
+        locks::synchronize_generated(&mut s);
+        assert_eq!(generate(&s, &stop).unwrap()[0].uvs, mesh.uvs);
+        s.locks[0].uv_rect = Some([0.3, 0.1, 0.4, 0.7]);
+        let overridden = generate(&s, &stop).unwrap().remove(0);
+        assert_eq!(overridden.uvs[0], [0.3, 0.7]);
+        assert_eq!(overridden.uvs[n], [0.3, 0.7]);
+        s.groups[0].starter_strips[0][0] = 2.0;
+        assert!(s.validate().is_err());
+    }
+
     #[test]
     fn hair_card_taper_and_texture_follow_distance_not_sample_count() {
         let mut s = planted();

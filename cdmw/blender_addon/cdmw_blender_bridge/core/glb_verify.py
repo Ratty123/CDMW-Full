@@ -16,6 +16,8 @@ import struct
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .checks import WEIGHT_EPSILON, vertex_limit
+
 GLB_MAGIC = 0x46546C67
 CHUNK_JSON = 0x4E4F534A
 CHUNK_BIN = 0x004E4942
@@ -137,11 +139,12 @@ def _accessor_rows(document: Mapping[str, Any], binary: bytes, index: int) -> li
 
 
 def verify_glb(data: bytes, *, expected_parts: Sequence[Mapping[str, Any]] = (),
-               require_vertex_ids: bool = False, max_influences: Mapping[str, int] | None = None) -> dict[str, Any]:
+               require_vertex_ids: bool = False, max_influences: Mapping[str, int | str] | None = None) -> dict[str, Any]:
     """Verify `data`; return a summary, or raise `GlbError` naming the first fault.
 
     `expected_parts` rows name `mesh` (glTF mesh name) and optionally
-    `vertices`. `max_influences` maps a mesh name to its weight limit.
+    `vertices`. `max_influences` maps a mesh name to a constant limit or
+    the package's mixed-capacity string, indexed by _CDMW_VERTEX_ID.
     """
 
     document, binary = parse_glb(data)
@@ -170,11 +173,22 @@ def verify_glb(data: bytes, *, expected_parts: Sequence[Mapping[str, Any]] = (),
                         raise GlbError("NON_FINITE", f"Mesh {name!r} has a non-finite {attribute}.")
             has_ids = VERTEX_ID_ATTRIBUTE in attributes
             influences = 0
+            limits = (max_influences or {}).get(name)
+            if (require_vertex_ids or isinstance(limits, str)) and not has_ids:
+                raise GlbError("ID_MISSING", f"Mesh {name!r} lost its {VERTEX_ID_ATTRIBUTE} attribute.")
             weight_sets = sorted(key for key in attributes if key.startswith("WEIGHTS_"))
             if weight_sets:
                 columns = [_accessor_rows(document, binary, attributes[key]) for key in weight_sets]
+                ids = (_accessor_rows(document, binary, attributes[VERTEX_ID_ATTRIBUTE])
+                       if isinstance(limits, str) else None)
                 for row in range(count):
-                    influences = max(influences, sum(1 for column in columns for v in column[row] if v > 1e-6))
+                    used = sum(1 for column in columns for v in column[row] if v > WEIGHT_EPSILON)
+                    influences = max(influences, used)
+                    if limits is not None:
+                        limit = vertex_limit(limits, ids[row][0] if ids is not None else None)
+                        if used > limit:
+                            raise GlbError("INFLUENCE_LIMIT", f"Mesh {name!r} row {row} uses {used} bone influences; "
+                                                              f"the limit is {limit}.")
             index_count = 0
             if "indices" in primitive:
                 indices = _accessor_rows(document, binary, primitive["indices"])
@@ -183,11 +197,6 @@ def verify_glb(data: bytes, *, expected_parts: Sequence[Mapping[str, Any]] = (),
                     raise GlbError("GLB_INDEX", f"Mesh {name!r} has an index past its vertices.")
             primitives.append({"vertices": count, "indices": index_count, "has_vertex_ids": has_ids,
                                "max_influences": influences, "attributes": sorted(attributes)})
-            if require_vertex_ids and not has_ids:
-                raise GlbError("ID_MISSING", f"Mesh {name!r} lost its {VERTEX_ID_ATTRIBUTE} attribute.")
-            limit = (max_influences or {}).get(name)
-            if limit is not None and influences > int(limit):
-                raise GlbError("INFLUENCE_LIMIT", f"Mesh {name!r} uses {influences} bone influences; the limit is {limit}.")
         meshes.append({"name": name, "primitives": primitives,
                        "vertices": sum(p["vertices"] for p in primitives)})
     by_name = {mesh["name"]: mesh for mesh in meshes}
@@ -257,6 +266,24 @@ def part_tables_from_parsed(document: Mapping[str, Any], binary: bytes) -> dict[
     return tables
 
 
+def pac_bind_positions(data: bytes) -> dict[int, list[tuple[float, ...]]]:
+    """Original rest positions in _CDMW_VERTEX_ID order for marked CDMW PACs."""
+    document, binary = parse_glb(data)
+    positions = {}
+    for mesh in document.get("meshes", ()):
+        extras = mesh.get("extras") or {}
+        if not extras.get("cdmw_pac_bind_positions"):
+            continue
+        primitive, = mesh["primitives"]
+        attributes = primitive["attributes"]
+        rows = _accessor_rows(document, binary, attributes["POSITION"])
+        ids = _accessor_rows(document, binary, attributes[VERTEX_ID_ATTRIBUTE])
+        if len(ids) != len(rows) or any(row != (i,) for i, row in enumerate(ids)):
+            raise GlbError("ID_INVALID", f"Mesh {mesh.get('name')!r} has no ordered PAC vertex table.")
+        positions[int(extras["cdmw_part_index"])] = rows
+    return positions
+
+
 def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
     """Per glTF mesh: the CDMW vertex ids, source normals and topology signature.
 
@@ -271,6 +298,7 @@ def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
 __all__ = [
     "GlbError",
     "VERTEX_ID_ATTRIBUTE",
+    "pac_bind_positions",
     "pack_glb_chunks",
     "parse_glb",
     "part_tables",

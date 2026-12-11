@@ -9,9 +9,9 @@ offscreen proof.
 ## Setup and supported sources
 
 Hair Tools and Finder Create/Edit Hair open the same Character and Action choices.
-Create opens an empty scalp; a sequential compatibility check finds the first
-usable registered skin/material base without preparing thumbnails. Optional
-procedural fills remain in the editor. Edit uses registered thumbnails. Start is
+Edit opens the game hairstyle gallery by default. Create checks for the first usable
+registered skin and material, then opens a blank scalp with **Draw hair** selected.
+Drag from the scalp to add locks, or use **Setup** to import a custom mesh. Start is
 disabled until the catalogue and donor checks finish.
 
 Barber catalogues can include registered PACs without `_player` in their filename.
@@ -74,7 +74,7 @@ Only Start prepares the replacement editor. Preparation owns a cancellation toke
 rejects stale catalogue/character/selection results and retains the current scene until
 a complete isolated replacement is ready. Failures clear progress and allow Retry.
 Different targets, characters and edit modes use the existing unsaved-work confirmation.
-A preset change on the active generated target publishes one undoable edit without
+Starting empty on the active Create target publishes one undoable edit without
 reopening the archive. Reference geometry uses the existing bounded cache (four entries,
 128 MiB); geometry-only reference loads avoid full editable sessions, roundtrip
 validation and material/DDS preparation.
@@ -136,8 +136,8 @@ geometry; Erase/Delete remove owned geometry. Width and generated follower densi
 affect selected locks.
 
 Empty selections, rigid sections, unresolved groups and unsupported existing-hair
-operations report requirements rather than silently succeeding. Draw and follower
-generation require generated hair. Ambiguous existing sections are described as original
+operations report requirements rather than silently succeeding. **Draw hair** works in Create and Edit.
+Follower density applies only to drawn locks. Ambiguous existing sections are described as original
 sections without grooming guides, without warning colours or automatic highlighting.
 Their preparation controls are collapsed until needed and remain available after all
 sections are prepared, allowing roots and rigid attachments to be corrected. Root/group
@@ -255,7 +255,7 @@ installed archive fingerprints. These are offscreen editor and file checks.
 
 | Area | Evidence and acceptance |
 |---|---|
-| Setup and switching | Real Qt construction tests: no catalogue, required character, Start gating, accepted preparation, failure/retry, cancellation, stale results, same-target preset dispatch; existing archive-switch confirmation tests |
+| Setup and switching | Real Qt construction tests: no catalogue, required character, Start gating, accepted preparation, failure/retry, cancellation, stale results, same-target blank restart; existing archive-switch confirmation tests |
 | Grooming | Production pointer dispatcher plus normal serialized candidates and Python host acknowledgements; geometry changes and fixed roots, Select/Ctrl/marquee, consecutive Draw, Cut/Erase/Delete, Lengthen and all shaping tools |
 | Appearance | Production archive/material loaders; authored component-scale tests; root/group and rigid assignment; synthetic symmetry, width/density and DDS handoff/reapplication tests |
 | Motion | Production draw buffers and DX12 captures; six movement presets, scalp card penetration, transient state, Pause/Reset, editing during playback and settled-shape Undo/Redo |
@@ -289,8 +289,9 @@ An isolated checkout also needs the built native helpers: use the existing
 `CDMW_MESH_CORE_BIN` and `CDMW_ARCHIVE_ACCELERATOR_BIN` overrides when those binaries
 are in the main checkout. `--style-index` selects a zero-based catalogue entry directly;
 use a compatible entry from `--audit-all` (Oongka's first supported entry is index 1).
-Set `CDMW_HAIR_PROBE_EMPTY_START=1` for the focused empty-scalp sequence: two Draw
-strokes, selection, Lengthen, Undo/Redo, draft reopening and package export. Short crown
+The `generated` mode is the internal name for manual creation. Its empty-scalp
+sequence draws two strokes and checks selection, Lengthen, Undo/Redo, draft reopening
+and package export. Short crown
 strokes are selected from the top view where they were drawn; the front view may
 correctly hide them behind the head.
 
@@ -301,8 +302,8 @@ installed-data probe verifies unchanged archive fingerprints.
 
 The Rust ignored `hair_production_render_and_benchmark` test consumes the probe's
 `input.json` via `CDMW_HAIR_PROBE_INPUT` and writes into
-`CDMW_HAIR_PROBE_OUTPUT`. It records front/side/rear images of every nonempty preset,
-motion contacts and capture timings. These measurements exclude desktop compositor
+`CDMW_HAIR_PROBE_OUTPUT`. It captures front, side and rear views of the supplied hairstyle or empty fitting scalp.
+For populated styles it also records motion contacts and timings. These measurements exclude desktop compositor
 presentation. Keep generated assets, captures and packages outside Git.
 
 `hair_draw_shapes_render_and_drag_benchmark` uses the same retained loader input.

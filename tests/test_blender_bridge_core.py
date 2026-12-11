@@ -366,6 +366,22 @@ def test_weight_rules_follow_the_package_limit():
     assert "NON_FINITE" in _codes(checks.check_part(nan, _quad_expected()))
 
 
+def test_mixed_cloth_limits_follow_the_original_ids_after_blender_reorders_vertices():
+    cloth = _quad_expected(max_influences=4, has_cloth_binding=True, vertex_influence_limits="4466")
+    six = [(f"Bone{i}", 1 / 6) for i in range(6)]
+    four = [(f"Bone{i}", 0.25) for i in range(4)]
+    snapshot = _quad_snapshot(vertex_ids=[2, 3, 0, 1], weights=[six, six, four, four])
+    assert checks.check_part(snapshot, cloth) == []
+    for bad in (None, "6666", "44", "4476"):
+        assert _codes(checks.check_part(snapshot, {**cloth, "vertex_influence_limits": bad})) == ["INFLUENCE_LIMIT"]
+    snapshot["weights"][2] = six
+    finding, = checks.check_part(snapshot, cloth)
+    assert finding.code == "INFLUENCE_LIMIT" and tuple(finding.elements) == (2,)
+    snapshot["weights"][0] = [(f"Bone{i}", 1 / 7) for i in range(7)]
+    finding, = checks.check_part(snapshot, cloth)
+    assert tuple(finding.elements) == (0, 2)
+
+
 def test_warnings_and_information_codes():
     snapshot = _quad_snapshot(
         positions=[*_quad_snapshot()["positions"], (5, 5, 5)], vertex_ids=[0, 1, 2, 3, 3],

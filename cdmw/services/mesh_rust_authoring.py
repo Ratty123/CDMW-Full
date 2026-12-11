@@ -10429,6 +10429,11 @@ class RustMeshAuthoringSession:
             result = run_cloth_pin_command(self, args)
         elif command.startswith("replacement_"):
             from cdmw.services.mesh_rust_replacement import run_replacement_command
+            if (command == "replacement_apply" and getattr(self.blender_bridge, "handoff_textures", None)
+                    and self.blender_bridge.handoff_token == args.get("token")):
+                from cdmw.services.blender_bridge.texture_batch import prepare_texture_batch
+                batch = prepare_texture_batch(self.blender_bridge.handoff_textures, args.get("_texture_context"), stop_event)
+                args = {**args, "_bridge_texture_batch": batch}
             result = run_replacement_command(self, command, args, stop_event)
             if command == "replacement_apply" and self.blender_bridge is not None:
                 from cdmw.services.blender_bridge.controller import after_replacement_apply

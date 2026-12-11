@@ -11,6 +11,16 @@ from collections.abc import Mapping
 HAIR_STATE_VERSION = 2
 HAIR_MAX_BYTES = 64 * 1024 * 1024
 HAIR_MAX_VERTICES = 500_000
+HAIR_GUIDES_SOURCE = "Hair guides"
+
+
+def hair_asset_key(path: str) -> str:
+    """Canonical archive identity for a PAC or one of its material references."""
+    return path.replace("\\", "/").lstrip("/").casefold()
+
+
+def hair_material_path(mesh_path: str) -> str:
+    return hair_asset_key(mesh_path).replace("character/model/", "character/modelproperty/", 1) + "_xml"
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,15 +58,14 @@ def _validated_hair_state(value: object, *, allow_unbound: bool = True):
     if len(raw) > HAIR_MAX_BYTES:
         raise ValueError("Hair authoring state exceeds the 64 MiB limit.")
     state = json.loads(raw)
-    normalized = state["version"] == 1 or any(key not in state for key in (
-        "startup_preset", "prepared_parts", "vertex_sources", "locks", "next_lock_id", "style_name"))
+    normalized = state["version"] == 1 or "startup_preset" in state or any(key not in state for key in (
+        "prepared_parts", "vertex_sources", "locks", "next_lock_id", "style_name"))
     if state["version"] == 1:
         # Keep old geometry and guides. Existing attachments need explicit card
         # preparation; v1's nearest-guide guesses do not establish ownership.
         state.update(version=2, locks=[], next_lock_id=1, style_name="My hairstyle")
-    state.setdefault("startup_preset", "empty")
-    if state["startup_preset"] not in ("cropped", "bob", "long", "ponytail", "empty"):
-        raise ValueError("Unknown hairstyle preset.")
+    # Old drafts already contain the edited guides. Discard the obsolete startup instruction.
+    state.pop("startup_preset", None)
     state.setdefault("prepared_parts", [])
     state.setdefault("vertex_sources", {})
     state.setdefault("locks", [])
@@ -118,12 +127,15 @@ def _validated_hair_state(value: object, *, allow_unbound: bool = True):
     for group in groups:
         if (not isinstance(group, dict) or not integer(group.get("id"), 2**32)
                 or not integer(group.get("part"), 4096) or group["id"] in by_id or group["part"] in parts
-                or group["part"] in references or group.get("mode") not in {"generated", "existing"}):
+                or group["part"] in references or group.get("mode") not in ("generated", "existing")):
             raise ValueError("Hair groups must have distinct explicit output parts.")
         width, density, uv = group.get("width"), group.get("cards_per_guide"), group.get("uv_rect")
+        starter = group.get("starter_strips", [])
         if (type(width) not in (int, float) or not 0 < width <= 10
                 or not integer(density, 33) or density < 1 or not rows([uv], 4, 1)
-                or uv[2] <= uv[0] or uv[3] <= uv[1]):
+                or uv[2] <= uv[0] or uv[3] <= uv[1]
+                or type(group.get("tip_at_v_min", False)) is not bool or not rows(starter, 4, 12)
+                or any(not (0 <= u0 < u1 <= 1 and 0 <= v0 < v1 <= 1) for u0, v0, u1, v1 in starter)):
             raise ValueError("Invalid hair width, density or atlas region.")
         by_id[group["id"]] = group
         parts.add(group["part"])
@@ -162,7 +174,8 @@ def _validated_hair_state(value: object, *, allow_unbound: bool = True):
             raise ValueError("Hair vertex binding has a missing guide.")
         guide = guides[binding["guide"]]
         key = (binding.get("part"), binding.get("vertex"))
-        if (binding.get("part") != by_id[guide["group"]]["part"] or not integer(binding.get("vertex"), HAIR_MAX_VERTICES)
+        if (not integer(binding.get("part"), 4096) or binding["part"] != by_id[guide["group"]]["part"]
+                or not integer(binding.get("vertex"), HAIR_MAX_VERTICES)
                 or not integer(binding.get("segment"), len(guide["points"]) - 1) or key in seen
                 or type(binding.get("t")) not in (int, float) or not 0 <= binding["t"] <= 1
                 or type(binding.get("smooth", False)) is not bool
@@ -183,19 +196,20 @@ def _validated_hair_state(value: object, *, allow_unbound: bool = True):
     if not isinstance(prepared, list) or any(type(i) is not int or i not in parts for i in prepared) or len(set(prepared)) != len(prepared):
         raise ValueError("Invalid prepared hair material parts.")
     sources = state["vertex_sources"]
-    if not isinstance(sources, dict) or any(not key.isdigit() or int(key) not in parts or not isinstance(rows, list)
-            or len(rows) > HAIR_MAX_VERTICES or any(type(i) is not int or not -1 <= i < HAIR_MAX_VERTICES for i in rows)
-            for key, rows in sources.items()):
+    if (not isinstance(sources, dict) or not sources.keys() <= {str(part) for part in parts}
+            or any(not isinstance(mapping, list) or len(mapping) > HAIR_MAX_VERTICES
+                   or any(type(i) is not int or not -1 <= i < HAIR_MAX_VERTICES for i in mapping)
+                   for mapping in sources.values())):
         raise ValueError("Invalid original hair vertex provenance.")
     if (not isinstance(locks, list) or len(locks) > 16_384 or not integer(state["next_lock_id"], 2**63)
-            or not isinstance(state["style_name"], str) or not state["style_name"].strip()
+            or state["next_lock_id"] == 0 or not isinstance(state["style_name"], str) or not state["style_name"].strip()
             or len(state["style_name"].encode()) > 160):
         raise ValueError("Invalid hair locks or hairstyle name.")
     ids, owned = {}, set()
     for lock in locks:
         if (not isinstance(lock, dict) or not integer(lock.get("id"), state["next_lock_id"])
-                or lock["id"] == 0 or lock["id"] in ids or lock.get("part") not in parts
-                or lock.get("kind") not in {"generated", "bound", "rigid", "unresolved"}
+                or lock["id"] == 0 or lock["id"] in ids or not integer(lock.get("part"), 4096) or lock["part"] not in parts
+                or lock.get("kind") not in ("generated", "bound", "rigid", "unresolved")
                 or not integer(lock.get("cards", 0), 33)
                 or type(lock.get("width_scale")) not in (float, int) or not .02 <= lock["width_scale"] <= 20):
             raise ValueError("Invalid hair lock identity or material assignment.")

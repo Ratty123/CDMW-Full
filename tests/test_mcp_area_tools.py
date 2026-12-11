@@ -169,12 +169,12 @@ def test_mesh_state_and_geometry_are_the_sessions_parts_counts_and_selection(mes
     assert "hair" not in state
     session = service._session(session_id)
     session.hair_state = SimpleNamespace(revision=4, payload={
-        "style_name": "Braids", "startup_preset": "bob", "revision": 4,
+        "style_name": "Braids", "revision": 4,
         "template": {"path": "character/model/cd_phw_hair_0003.pac", "character": "phw"},
         "guides": [{}, {}, {}], "groups": [{}], "locks": [{}, {}], "prepared_parts": [0]})
     try:
         assert mcp.ok("mesh_state")["hair"] == {
-            "style_name": "Braids", "preset": "bob", "template": "character/model/cd_phw_hair_0003.pac",
+            "style_name": "Braids", "template": "character/model/cd_phw_hair_0003.pac",
             "character": "phw", "guides": 3, "groups": 1, "locks": 2, "prepared_parts": 1, "revision": 4}
     finally:
         session.hair_state = None

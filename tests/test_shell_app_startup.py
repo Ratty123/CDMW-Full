@@ -340,9 +340,9 @@ class ShellAppStartupTests(unittest.TestCase):
             "MeshEditorExportEditablePackageButton",
             "MeshEditorImportEditedPackageButton",
             "MeshEditorRunValidationReportButton",
-            "MeshEditorRebuildPatchedAssetButton",
-            "MeshEditorPreviewRebuiltAssetButton",
-            "MeshEditorPackageRebuiltAssetButton",
+            "MeshEditorRunRebuildReportButton",
+            "MeshEditorExportMeshFileButton",
+            "MeshEditorBuildModButton",
             "MeshEditorDotNetExperimentButton",
         ):
             child = QWidget(workspace)
@@ -419,9 +419,9 @@ class ShellAppStartupTests(unittest.TestCase):
             "MeshEditorExportEditablePackageButton",
             "MeshEditorImportEditedPackageButton",
             "MeshEditorRunValidationReportButton",
-            "MeshEditorRebuildPatchedAssetButton",
-            "MeshEditorPreviewRebuiltAssetButton",
-            "MeshEditorPackageRebuiltAssetButton",
+            "MeshEditorRunRebuildReportButton",
+            "MeshEditorExportMeshFileButton",
+            "MeshEditorBuildModButton",
             "MeshEditorDotNetExperimentButton",
         ):
             child = QWidget(workspace)
@@ -460,9 +460,9 @@ class ShellAppStartupTests(unittest.TestCase):
             "MeshEditorExportEditablePackageButton",
             "MeshEditorImportEditedPackageButton",
             "MeshEditorRunValidationReportButton",
-            "MeshEditorRebuildPatchedAssetButton",
-            "MeshEditorPreviewRebuiltAssetButton",
-            "MeshEditorPackageRebuiltAssetButton",
+            "MeshEditorRunRebuildReportButton",
+            "MeshEditorExportMeshFileButton",
+            "MeshEditorBuildModButton",
             "MeshEditorDotNetExperimentButton",
         ):
             child = QWidget(workspace)
@@ -512,9 +512,9 @@ class ShellAppStartupTests(unittest.TestCase):
             "MeshEditorExportEditablePackageButton",
             "MeshEditorImportEditedPackageButton",
             "MeshEditorRunValidationReportButton",
-            "MeshEditorRebuildPatchedAssetButton",
-            "MeshEditorPreviewRebuiltAssetButton",
-            "MeshEditorPackageRebuiltAssetButton",
+            "MeshEditorRunRebuildReportButton",
+            "MeshEditorExportMeshFileButton",
+            "MeshEditorBuildModButton",
             "MeshEditorDotNetExperimentButton",
         ):
             child = QWidget(workspace)

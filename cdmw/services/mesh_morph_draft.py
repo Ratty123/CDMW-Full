@@ -42,10 +42,12 @@ class _CheckedReader(io.RawIOBase):
 
 def capture_morph_draft(service, session):
     cache = service._morph_sessions.get(session.session_id)
-    if cache is None or cache.profile is None:
+    if cache is None:
         return None
     if cache.authoring_baseline is not None or cache.correction_capture is not None:
         raise ValueError("Finish or cancel slider capture before saving a Morph & Refit draft.")
+    if cache.profile is None:
+        return None
     state = service._capture_morph_session_state_locked(session)
     try:
         return {
@@ -53,8 +55,8 @@ def capture_morph_draft(service, session):
             "native": Path(state.native_snapshot["path"]).read_text(encoding="utf-8"),
             "profile": _streamed_profile_payload(cache.profile),
             "preset_id": cache.preset_id,
-            "manual_values": cache.manual_values,
-            "macro_values": cache.macro_values,
+            "manual_values": None if cache.manual_values is None else dict(cache.manual_values),
+            "macro_values": dict(cache.macro_values),
             "symmetry_enabled": cache.symmetry_enabled,
             "corrections_enabled": cache.corrections_enabled,
         }
@@ -98,13 +100,27 @@ def load_morph_draft(descriptor, project_root):
     if not isinstance(runtime, dict) or not isinstance(runtime.get("profile"), dict):
         raise ValueError("Morph & Refit draft omitted its native profile.")
     profile = mesh_morph_profile_from_payload(payload["profile"])
-    if runtime["profile"].get("profile_id") != profile.profile_id:
+    native_profile = runtime["profile"]
+    expected = {item.definition_id: item for item in profile.definitions}
+    definitions = native_profile.get("definitions")
+    if (native_profile.get("profile_id") != profile.profile_id
+            or native_profile.get("topology_fingerprint") != profile.topology_fingerprint
+            or not isinstance(definitions, list)
+            or len(definitions) != len(expected)
+            or any(not isinstance(row, dict) or not isinstance(row.get("definition_id"), str)
+                   for row in definitions)
+            or {row["definition_id"] for row in definitions} != set(expected)
+            or any(any(row.get(key) != getattr(expected[row["definition_id"]], key)
+                       for key in ("min_percent", "max_percent", "default_percent"))
+                   for row in definitions)):
         raise ValueError("Morph & Refit draft profile does not match its native state.")
     for key in ("symmetry_enabled", "corrections_enabled"):
         if type(payload.get(key)) is not bool:
             raise ValueError("Morph & Refit draft has invalid control flags.")
-    for key in ("manual_values", "macro_values"):
-        values = payload.get(key)
+    if not isinstance(payload.get("preset_id", ""), str):
+        raise ValueError("Morph & Refit draft has invalid control values.")
+    for key in ("manual_values", "macro_values", "values"):
+        values = runtime.get(key) if key == "values" else payload.get(key)
         if key == "manual_values" and values is None:
             continue
         if not isinstance(values, dict) or any(
@@ -112,6 +128,26 @@ def load_morph_draft(descriptor, project_root):
             or not isinstance(value, (int, float)) or not math.isfinite(value)
             for name, value in values.items()
         ):
+            raise ValueError("Morph & Refit draft has invalid control values.")
+    values = runtime["values"]
+    if set(values) != set(expected) or any(
+        not item.min_percent <= values[key] <= item.max_percent for key, item in expected.items()
+    ):
+        raise ValueError("Morph & Refit draft has invalid control values.")
+    manual = payload.get("manual_values")
+    if manual is None:
+        if payload["macro_values"] or payload["symmetry_enabled"]:
+            raise ValueError("Morph & Refit draft has invalid control values.")
+    else:
+        # Check before publishing the candidate geometry. A mismatch detected
+        # only at runtime installation would bypass fallback to a prior draft.
+        from cdmw.domain.mesh.morph_layers import compose_mesh_morph_values
+
+        composed = compose_mesh_morph_values(
+            profile, manual, payload["macro_values"], symmetry_enabled=payload["symmetry_enabled"],
+        )
+        if any(not math.isclose(value, values[key], rel_tol=1e-8, abs_tol=1e-7)
+               for key, value in composed.items()):
             raise ValueError("Morph & Refit draft has invalid control values.")
     return payload
 

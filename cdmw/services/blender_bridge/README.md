@@ -10,6 +10,8 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 |---|---|
 | Link states and Fast Apply rules (pure) | `cdmw/domain/mesh/blender_bridge.py` |
 | Session controller: Edit in Blender, Review, Apply, Fast Apply, texture push | `controller.py` |
+| Validate texture destinations, preserve packed channels and build a reversible batch | `texture_batch.py`, `materials.py` |
+| Match changed parts and prepare a replacement from Review | `topology.py` |
 | One link folder, registry row, mailbox, liveness | `link.py` |
 | Package writer: tagged GLB, `package.json`, private companion | `package.py` |
 | Stage, verify, review and apply a return | `returns.py` |
@@ -23,7 +25,7 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | Live offscreen preview rendering & disk LRU cache (`preview_request`) | `preview.py` |
 | Rig and body targets, DMM bodies, pose clips from the archives | `bodies.py` |
 | Built-in Test Poses | `poses.py` |
-| Optional chain into Live Link | `live_link.py` |
+| Live Link availability (preview disabled) | `live_link.py` |
 | Poll worker | `cdmw/workers/blender_bridge_workers.py` |
 | Mesh Editor glue (state push, polling, hub, Docked Textures, texture push) | `cdmw/ui/mesh_editor/blender_bridge_flow.py` |
 | Rust panel (Output > Blender Bridge) | `tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/blender_bridge.rs` |
@@ -35,6 +37,12 @@ authoring worker through `run_command`; the tab's poll worker calls `poll()`. A
 lock in the controller serializes both. Nothing here runs link I/O on the UI thread.
 
 ## Link and mailbox contract
+
+The add-on resolves targets by link and asset identity. A closed link
+invalidates its pending file dialog. Archive search, previews and export
+receipts must match the request they answer. See
+[`test_blender_bridge_workflow.py`](../../../tests/test_blender_bridge_workflow.py)
+for the multi-link and delayed-reply cases.
 
 - Link folder: `<workspace>/blender_bridge/<asset-stem>-<8 hex>/`. CDMW's private
   companions: `<workspace>/blender_bridge_private/<link id>/`. Blender may write
@@ -78,7 +86,50 @@ the Rust panel, the Review warning `ARCHIVE_REFIT` and `apply_staged_edit`.
 
 Fast Apply stays off unless the user turns it on. It still opens Review for
 `BOTH_CHANGED`, `TOPOLOGY`, `FIT_BAKE`, `CLOTH_DISPLACED`,
-`PAC_SKIN_GATE_DISABLED`, `TEXTURE_OVERWRITE`, `BAKED_PREVIEW_TEXTURE` and `ARCHIVE_REFIT`.
+`CLOTH_TRANSFER`, `TEXTURE_OVERWRITE`, `BAKED_PREVIEW_TEXTURE` and `ARCHIVE_REFIT`.
+
+Each review token identifies one return and the mesh revision reviewed. Apply
+and Import Replacement require a new review if either changes. A Hub poll keeps
+each return with its own sequence number, including when another return follows
+it in the same poll.
+
+The bridge checks that each returned PNG decodes and belongs to a unique
+asset, part and role in the sent package. The editor uses `source_part_index`
+to map visible parts back into the complete document. Queued texture pushes
+expire when the linked package changes.
+
+The worker resolves each map against the document's DDS sources, validates
+the source hash and prepares both pixel states before committing geometry.
+Existing unsaved paint is the pre-edit state. A shared file can receive only
+one distinct result. Missing, changed, conflicting or ambiguous sources keep
+the review available. The mesh snapshot owns the compressed changes. Undo
+and Redo refresh the renderer, draft keeper and any matching dock.
+
+Packed material maps use glTF G for linear roughness and B for metallic.
+CDMW repacks ORM/ARM, RMA and MRA using the source layout and preserves
+occlusion and alpha on return. Only explicit layouts or supported direct
+materials qualify. A baked layered preview, ambiguous material or unknown
+shader cannot establish the destination of those channels.
+
+Review offers direct Apply for an eligible single model with one unambiguous
+part or a one-to-one name match. The existing replacement writer preserves
+target materials and validates transferred PAC cloth data against the decoded
+guide tables for every LOD. A rejected transfer leaves the source intact.
+Import Replacement provides manual mapping within the sent subset. A worn-set
+piece reopened on its own uses its local part indices.
+
+For skinned PAC parts, keep the influence budget of each source vertex.
+Mixed parts use four influences at cloth bindings and up to six elsewhere.
+The Blender checks, weight cleanup and CDMW return validator use the same
+source IDs. When Blender re-skins a marked PAC mesh during glTF import,
+the add-on restores its original rest coordinates by vertex ID before
+editing. The marker is removed immediately. The return still contains the
+user's edits.
+
+The [installed-asset checks](../../../scripts/mesh_verification/README.md)
+exercise Blender, hair generation, fitting, materials and movement inputs.
+They build separate packages to compare in DMM and preserve the original
+mount. An in-game comparison is still required for clearance in motion.
 
 ## Add-on packaging
 

@@ -25,6 +25,13 @@ RISKY_ID_WORDS = ("export", "build", "delete", "remove")
 #: the approval classes, Full access or the game folder (section 7, answer 8).
 USER_ONLY = "user_only"
 
+# A stale helper must not put retired hair actions back in the command tools.
+# Keep ordinary texture fill and per-lock UV commands available.
+RETIRED_HAIR_COMMANDS = frozenset({
+    "mesh_editor.hair.fill", "mesh_editor.hair_fill",
+    "mesh_editor.hair.preset", "mesh_editor.hair_preset",
+})
+
 
 def needs_explicit_effect(command) -> bool:
     """A command whose label or id marks it as output or destructive but still has the default class."""

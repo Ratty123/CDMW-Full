@@ -378,7 +378,7 @@ impl LabApplication {
         let mut selected_pieces: Option<Vec<String>> = None;
         let mut selection_empty = false;
 
-        egui::CollapsingHeader::new(crate::localization::tr("What to open in Blender"))
+        egui::CollapsingHeader::new(crate::localization::tr("Send options"))
             .id_salt("cdmw_blender_send_options")
             .default_open(true)
             .show(ui, |ui| {
@@ -396,7 +396,7 @@ impl LabApplication {
                         self.cdmw_blender_material_preview = true;
                     }
                     if ui
-                        .small_button(crate::localization::tr("Geo + Tex"))
+                        .small_button(crate::localization::tr("Mesh + textures"))
                         .on_hover_text(crate::localization::tr(
                             "Send mesh and textures only; original skeleton and weights stay in CDMW.",
                         ))
@@ -408,7 +408,7 @@ impl LabApplication {
                         self.cdmw_blender_material_preview = true;
                     }
                     if ui
-                        .small_button(crate::localization::tr("Geo only"))
+                        .small_button(crate::localization::tr("Mesh only"))
                         .on_hover_text(crate::localization::tr(
                             "Send geometry and UVs only; original textures, skeleton, and weights stay in CDMW.",
                         ))
@@ -529,7 +529,9 @@ impl LabApplication {
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        if route == "edit" && pauses.contains(&"BOTH_CHANGED") {
+        let can_apply =
+            route == "edit" || (route == "replacement" && state_bool(review, "direct_topology"));
+        if can_apply && pauses.contains(&"BOTH_CHANGED") {
             if ui
                 .add_enabled(
                     !busy,
@@ -556,7 +558,7 @@ impl LabApplication {
                     label: "Update Blender",
                 });
             }
-        } else if route == "edit" {
+        } else if can_apply {
             if ui
                 .add_enabled(!busy, Button::new(crate::localization::tr("Apply")))
                 .clicked()
@@ -568,10 +570,8 @@ impl LabApplication {
                 });
             }
             // Offered only while Live Link (#3) is really connected; CDMW says so.
-            if review
-                .get("live_link")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
+            if route == "edit"
+                && state_bool(review, "live_link")
                 && ui
                     .add_enabled(
                         !busy,
@@ -587,12 +587,14 @@ impl LabApplication {
                     label: "Apply Blender Edit",
                 });
             }
-        } else if ui
-            .add_enabled(
-                !busy,
-                Button::new(crate::localization::tr("Continue in Import Replacement")),
-            )
-            .clicked()
+        }
+        if route == "replacement"
+            && ui
+                .add_enabled(
+                    !busy,
+                    Button::new(crate::localization::tr("Continue in Import Replacement")),
+                )
+                .clicked()
         {
             actions.push(UiAction::CdmwCommand {
                 command: "replacement_choose",

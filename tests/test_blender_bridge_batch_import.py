@@ -315,6 +315,40 @@ def test_session_pull_batch_error_resilience_cancel_and_reset(tmp_path: Path, mo
         _clear_non_core_addon_modules()
 
 
+def test_single_local_and_rig_imports_wait_for_the_batch(tmp_path: Path, monkeypatch) -> None:
+    _install_fake_bpy(monkeypatch)
+    addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
+    try:
+        sess = addon_session.BridgeSession(tmp_path, "CDMW-11112222")
+        sent = []
+
+        def send(kind, body):
+            sent.append((kind, body))
+            return {"type": kind, "body": body}
+
+        monkeypatch.setattr(sess.mailbox, "send", send)
+        monkeypatch.setattr(sess, "_load_package", lambda body: None)
+        sess.pull_batch([{"path": "one.pac"}, {"path": "two.pac"}])
+        sess.request_local_import("local.pac", options={"load_textures": True})
+        sess.pull_rig("Kliff")
+        sess.pull_asset("animation", "idle.paa")
+        assert len(sent) == 1
+        for done in range(1, 6):
+            sess._handle({"type": "package_ready", "body": {"generation": done, "files": []}})
+            assert sess.batch_status()["remaining"] == 5 - done
+            assert len(sent) == min(done + 1, 5)
+        assert sent == [
+            ("asset_pull_request", {"kind": "mesh", "path": "one.pac"}),
+            ("asset_pull_request", {"kind": "mesh", "path": "two.pac"}),
+            ("local_import_request", {"path": "local.pac", "options": {"load_textures": True}}),
+            ("rig_pull_request", {"target": "Kliff"}),
+            ("asset_pull_request", {"kind": "animation", "path": "idle.paa"}),
+        ]
+    finally:
+        addon_session._sessions.clear()
+        _clear_non_core_addon_modules()
+
+
 def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, monkeypatch) -> None:
     class _FakeObj:
         def __init__(self, name: str, obj_type: str):
@@ -338,7 +372,8 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
     mesh1 = _FakeObj("Part1", "MESH")
     mesh2 = _FakeObj("Part2", "MESH")
 
-    fake_bpy = _install_fake_bpy(monkeypatch, objects=[arm, mesh1, mesh2], active_obj=arm)
+    other_rig = _FakeObj("Other_Rig", "ARMATURE")
+    fake_bpy = _install_fake_bpy(monkeypatch, objects=[arm, other_rig, mesh1, mesh2], active_obj=arm)
     addon_session = importlib.import_module("cdmw.blender_addon.cdmw_blender_bridge.session")
     monkeypatch.setattr(addon_session, "bpy", fake_bpy)
     monkeypatch.setattr(addon_session.blender_io, "bpy", fake_bpy)
@@ -381,6 +416,7 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
         sess.pull_batch([
             {"kind": "mesh", "path": "a1.pac", "label": "A1"},
             {"kind": "mesh", "path": "a2.pac", "label": "A2"},
+            {"kind": "mesh", "path": "a3.pac", "label": "A3"},
         ])
         assert sess.batch_target_armature == "Kliff_Rig"
 
@@ -404,8 +440,9 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
         })
         # Active armature was restored after attach_meshes_to_armature.
         assert fake_bpy.context.view_layer.objects.active is arm
-        # Simulate another handler moving active off arm before item 2 arrives.
-        fake_bpy.context.view_layer.objects.active = mesh1
+        # Cancelling item 3 must not retarget the in-flight item to another rig.
+        fake_bpy.context.view_layer.objects.active = other_rig
+        assert sess.cancel_batch_pull() == 1
         sess._handle({
             "type": "package_ready",
             "body": {
@@ -424,18 +461,31 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
         _clear_non_core_addon_modules()
 
 
-def test_hub_and_session_batch_roundtrip_with_missing_item(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("fail_write", [False, True])
+def test_hub_and_session_batch_roundtrip_with_failed_item(tmp_path: Path, monkeypatch, fail_write) -> None:
+    from cdmw.services.blender_bridge import hub as hub_module
     from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
     from cdmw.services.blender_bridge.hub import BlenderBridgeHub
     from tests.test_blender_bridge_bodies import FakeIndex, _archive, _body_pac
 
-    # Build a fake archive with two valid PACs and let the third be absent.
+    # The middle item either cannot be resolved or fails during packaging.
     bodies, base_idx = _archive(tmp_path)
     p1 = "character/model/1_pc/1_phm/armor/cd_phm_ub_0001.pac"
     p2 = "character/model/1_pc/1_phm/armor/cd_phm_lb_0001.pac"
     files = dict(base_idx.files)
     files[p1] = _body_pac()
     files[p2] = _body_pac()
+    middle = "character/model/1_pc/1_phm/armor/missing.pac"
+    if fail_write:
+        files[middle] = _body_pac()
+        write_package = hub_module.write_package
+
+        def fail_second_package(root, private, generation, *args, **kwargs):
+            if generation == 2:
+                raise OSError("Could not write GLB")
+            return write_package(root, private, generation, *args, **kwargs)
+
+        monkeypatch.setattr(hub_module, "write_package", fail_second_package)
     idx = FakeIndex(files)
     from cdmw.services.blender_bridge.bodies import ArchiveBodies
     bodies2 = ArchiveBodies(index=idx, read_entry=lambda entry: idx.files[entry.path])
@@ -474,7 +524,7 @@ def test_hub_and_session_batch_roundtrip_with_missing_item(tmp_path: Path, monke
 
         sess.pull_batch([
             {"kind": "mesh", "path": p1, "label": "UB"},
-            {"kind": "mesh", "path": "character/model/1_pc/1_phm/armor/missing.pac", "label": "Missing"},
+            {"kind": "mesh", "path": middle, "label": "Missing"},
             {"kind": "mesh", "path": p2, "label": "LB"},
         ])
         for _ in range(12):
@@ -488,6 +538,8 @@ def test_hub_and_session_batch_roundtrip_with_missing_item(tmp_path: Path, monke
         assert sess.batch_done == 3
         assert sess.batch_failed == 1
         assert len(sess.batch_errors) == 1 and "Missing" in sess.batch_errors[0]
+        if fail_write:
+            assert "Could not write GLB" in sess.batch_errors[0]
         assert set(hub.pulled_assets) == set(sess.pulled_assets)
         assert len(hub.pulled_assets) == 2
     finally:

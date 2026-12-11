@@ -16,6 +16,34 @@ Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives
 Favorites/Recents, check multiple assets across searches/categories for sequential **Batch Import**, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files with selective toggles (`Textures`, `Skeleton & Weights`, `Test Poses`, `Rig Display` defaulting to `Stick`, `Material Preview`), auto-bind/transfer/limit/mirror
 weights (`rig_tools.py`), kitbash parts across pulls with preserved `cdmw_game_material` provenance and automatic Replacement switching, and build DMM mods (with unambiguous 1:1 `.pac_xml` shader transplanting) or game files directly via CDMW's exporter, or finish in Mesh Editor via **Edit in CDMW**.
 
+## Queued imports and returns
+
+**Send Target** follows the selected asset when other links close. If that
+asset closes, choose another target. File menu export uses the selected
+linked object and keeps that link for the duration of the dialog. **Check**
+in **Export & Mod** reports problems for the intended asset and package.
+Vertex selection requires unique part identities and original vertex IDs.
+
+After changing an archive search, wait for the new results before importing.
+The selection follows the archive path across sorting and refreshes.
+
+Archive pulls, local imports and Starter Rig requests share one queue. Each group
+keeps the rig selected when it was queued. Cancelling leaves the current import
+running. A missing rig or a failed package is reported against the affected item.
+
+The add-on records the submitted pieces and modified texture hashes when you
+send. You can keep editing during Review. Later edits and paint omitted from
+the send remain pending when CDMW accepts that return.
+
+Enable **Include modified textures** for paint and linked metallic or roughness
+changes. With the standard glTF Separate Color and optional Multiply nodes,
+the add-on accounts for the retained source factors when baking a change into
+the returned map. It warns when a change would clip, uses an unsupported graph
+or requires recovering a value from a zero source factor. Procedural materials
+and separate metallic and roughness images need a compatible packed image.
+CDMW converts the supported game layouts and includes those maps in the same
+Undo step as the mesh.
+
 ## Layout
 
 ```

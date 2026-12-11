@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -171,6 +172,16 @@ def _active_armature_name() -> str:
     return ""
 
 
+def _import_armature(target_name: str):
+    """Resolve the rig chosen when the request was queued, before importing anything."""
+    if not target_name:
+        return None
+    armature = _find_object_by_name(target_name)
+    if getattr(armature, "type", "") != "ARMATURE" or armature.get("cdmw_reference"):
+        raise ValueError(f"The selected rig {target_name!r} is no longer available.")
+    return armature
+
+
 def _tag_redraw() -> None:
     if _shutting_down:
         return
@@ -203,11 +214,29 @@ def get_session(link_id: str) -> "BridgeSession | None":
     return _sessions.get(link_id)
 
 
+def selection_targets(context) -> list:
+    """Blender can keep a deselected object active after a box selection."""
+    selected = list(getattr(context, "selected_objects", ()) or ())
+    active = getattr(context, "active_object", None)
+    if active is None:
+        active = getattr(getattr(getattr(context, "view_layer", None), "objects", None), "active", None)
+    if active is not None and (not selected or active in selected):
+        return [active, *(obj for obj in selected if obj != active)]
+    return selected
+
+
 class SendRefused(RuntimeError):
     def __init__(self, summary: Mapping[str, Any]) -> None:
         codes = ", ".join(summary.get("blocking_codes", ()))
         super().__init__(f"Send is blocked by: {codes}")
         self.summary = summary
+
+
+@dataclass
+class _SentEdit:
+    fingerprints: dict[str, str]
+    texture_hashes: dict[int, str]
+    material_factors: dict[int, tuple]
 
 
 class BridgeSession:
@@ -225,6 +254,7 @@ class BridgeSession:
         self.state = "connecting"
         self.sync = "in_sync"
         self.last_result: dict[str, Any] = {}
+        self._sent_edits: dict[int, _SentEdit] = {}
         self.last_error = ""
         self.closed = False
         self._last_heartbeat = 0.0
@@ -261,6 +291,7 @@ class BridgeSession:
         self.live_link_available = False
         self.gui_running = True
         self.export_seq = 0
+        self.export_asset_id = ""
         self.export_pending = False
         self.last_export_result: dict[str, Any] = {}
         self.preview_seq = 0
@@ -322,6 +353,9 @@ class BridgeSession:
         self.touched.clear()
         self.active_animation = {}
         self.last_export_result = {}
+        self.last_result = {}
+        self.export_asset_id = ""
+        self._sent_edits.clear()
         self.sync = "in_sync"
         self._last_dirty = None
         self.export_pending = False
@@ -611,22 +645,18 @@ class BridgeSession:
         kind = message["type"]
         body = message["body"]
         if kind == "package_ready":
-            has_batch = (
-                getattr(self, "_active_pull", None) is not None
-                or bool(getattr(self, "_pull_queue", None))
-            )
-            if has_batch:
-                self.pull_pending = False
+            if self._active_pull is not None:
                 load_error = ""
                 try:
                     self._load_package(body)
                 except protocol.ProtocolError:
                     self._pull_queue.clear()
                     self._active_pull = None
+                    self.pull_pending = False
                     self.batch_target_armature = ""
                     raise
                 except Exception as exc:  # noqa: BLE001
-                    load_error = str(exc)
+                    load_error = str(exc) or type(exc).__name__
                 self._on_pull_completed(error=load_error or str(body.get("error") or ""))
             else:
                 self.pull_pending = False
@@ -678,11 +708,13 @@ class BridgeSession:
                 search_kind = "character" if category == "characters" else ("animation" if category == "animations" else "mesh")
                 self.request_search(search_kind, query, category=category, ext="all", hide_lods=hide_lods)
         elif kind == "export_result":
+            if not self.export_pending or int(body.get("request_id") or 0) != self.export_seq:
+                return
             self.export_pending = False
             self.last_export_result = dict(body)
         elif kind == "search_results":
             req_id = int(body.get("request_id", 0) or 0)
-            if self.search_seq and req_id and req_id < self.search_seq:
+            if self.search_seq and req_id != self.search_seq:
                 return
             self.search_pending = False
             self.search_results = list(body.get("results") or ())
@@ -702,21 +734,46 @@ class BridgeSession:
             from . import textures
 
             self.last_result = dict(body)
+            sent = self._sent_edits.pop(int(body.get("return_seq", 0)), None)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
-                image_hashes: dict[int, str] = {}
-                textures.refresh_pixel_hashes(blender_io.tagged_parts(self.link_id), hash_cache=image_hashes)
-                self.baseline = self._fingerprints(image_hashes=image_hashes)
-                self.touched = set()
-                self.sync = "in_sync"
+                if sent is not None:
+                    pieces = set(sent.fingerprints)
+                    textures.refresh_pixel_hashes(
+                        blender_io.tagged_parts(self.link_id), sent.texture_hashes, sent.material_factors,
+                    )
+                    self.baseline.update(sent.fingerprints)
+                    self.touched.difference_update(pieces)
+                    self.touched.update(self.dirty_assets(pieces=pieces))
+                    self._last_dirty = None
+                self.sync = "edited_in_blender" if self.touched else "in_sync"
             elif body.get("outcome") == "superseded":
                 self.sync = "cdmw_changed"
+            elif self.sync == "return_waiting":
+                self.sync = "edited_in_blender" if self.touched else "in_sync"
+            if self._sent_edits:
+                self.sync = "return_waiting"
         elif kind == "cdmw_changed":
             self.sync = "both_changed" if self._dirty() else "cdmw_changed"
         elif kind == "texture_update":
             from . import textures
 
+            # A host-originated image refresh is not a local Blender edit.
+            # Refresh only the matching pieces whose geometry is still clean.
+            # Looking at acknowledged image hashes in both snapshots keeps
+            # unrelated paint strokes and pending scalar edits dirty.
+            targets = {(str(ref.get("asset_id")), int(ref.get("part_index", -1)))
+                       for ref in body.get("files", ()) if ref.get("role") == "texture"}
+            pieces = {
+                str(obj.get("cdmw_piece") or obj["cdmw_asset_id"])
+                for obj in blender_io.tagged_parts(self.link_id)
+                if (str(obj["cdmw_asset_id"]), int(obj["cdmw_part_index"])) in targets
+            }
+            before = self._fingerprints(pieces=pieces, include_textures=False)
+            clean = {piece for piece, value in before.items() if self.baseline.get(piece) == value}
             textures.apply_texture_update(self, body)
+            if clean:
+                self.baseline.update(self._fingerprints(pieces=clean, include_textures=False))
         elif kind == "link_closing":
             global _daemon_cooldown_until
             _daemon_cooldown_until = max(_daemon_cooldown_until, time.time() + CDMW_CLOSE_COOLDOWN_SECONDS)
@@ -749,25 +806,9 @@ class BridgeSession:
                 generation = int(package["generation"])
                 glb_file = protocol.resolve_payload(self.root, ref)
                 if package.get("kind") == "pulled_animation":
-                    target_arm_name = str(getattr(self, "batch_target_armature", "") or "")
-                    if target_arm_name:
-                        vl = getattr(getattr(bpy, "context", None), "view_layer", None)
-                        vl_objs = getattr(vl, "objects", None)
-                        cur_active = getattr(vl_objs, "active", None)
-                        is_arm = cur_active is not None and getattr(cur_active, "type", "") == "ARMATURE"
-                        is_ref = False
-                        if is_arm:
-                            try:
-                                is_ref = bool(cur_active.get("cdmw_reference"))
-                            except Exception:  # noqa: BLE001
-                                is_ref = False
-                        if not is_arm or is_ref:
-                            arm_obj = _find_object_by_name(target_arm_name)
-                            if arm_obj is not None and getattr(arm_obj, "type", "") == "ARMATURE" and vl_objs is not None:
-                                try:
-                                    vl_objs.active = arm_obj
-                                except Exception:  # noqa: BLE001
-                                    pass
+                    target = _import_armature(self.batch_target_armature)
+                    if target is not None:
+                        bpy.context.view_layer.objects.active = target
                     loaded = blender_io.load_pulled_animation(glb_file, package, link_id=self.link_id, generation=generation)
                     self.active_animation = {
                         "asset_id": str(asset_meta["asset_id"]),
@@ -798,20 +839,10 @@ class BridgeSession:
             asset_refs = {str(ref.get("asset_id")): ref for ref in body.get("files", ()) if ref.get("role") == "asset"}
             generation = int(package["generation"])
             existing = blender_io.tagged_parts(self.link_id)
-            prior_active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
-            attach_armature = (
-                prior_active
-                if package.get("attach_selected_rig")
-                and prior_active is not None
-                and getattr(prior_active, "type", "") == "ARMATURE"
-                else None
-            )
-            if attach_armature is None and package.get("attach_selected_rig"):
-                target_arm_name = str(getattr(self, "batch_target_armature", "") or "")
-                if target_arm_name:
-                    cand_arm = _find_object_by_name(target_arm_name)
-                    if cand_arm is not None and getattr(cand_arm, "type", "") == "ARMATURE":
-                        attach_armature = cand_arm
+            attach_armature = None
+            if package.get("attach_selected_rig"):
+                target_name = self.batch_target_armature if self._active_pull else _active_armature_name()
+                attach_armature = _import_armature(target_name)
             loaded = []
             all_imported = []
             image_hashes: dict[int, str] = {}
@@ -914,13 +945,17 @@ class BridgeSession:
             is_append = bool(package.get("kind") in {"pulled_mesh", "pulled_character"} or package.get("append"))
             loaded_pieces = {str(o.get("cdmw_piece") or o["cdmw_asset_id"]) for o in loaded}
             if is_append and self.baseline and loaded_pieces:
+                self._forget_pending_edits(loaded_pieces)
                 self.baseline.update(self._fingerprints(image_hashes=image_hashes, pieces=loaded_pieces))
                 self.touched.difference_update(loaded_pieces)
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
             else:
+                self._sent_edits.clear()
                 self.baseline = self._fingerprints(image_hashes=image_hashes)
                 self.touched = set()
                 self.sync = "in_sync"
+            if self._sent_edits:
+                self.sync = "return_waiting"
             self.state = "connected"
             self.mailbox.send("loaded", {
                 "generation": generation, "assets": [a["asset_id"] for a in package["assets"]],
@@ -931,13 +966,20 @@ class BridgeSession:
             self._loading_package = False
 
     # -- dirty tracking --------------------------------------------------------
+    def _forget_pending_edits(self, pieces: set[str]) -> None:
+        # A newer send or a refreshed package supersedes the earlier review.
+        for seq, previous in list(self._sent_edits.items()):
+            if not pieces.isdisjoint(previous.fingerprints):
+                del self._sent_edits[seq]
+
     def _fingerprints(
         self,
         *,
         image_hashes: dict[int, str] | None = None,
         pieces: set[str] | None = None,
+        include_textures: bool = True,
     ) -> dict[str, str]:
-        from . import textures
+        from . import material_factors, textures
 
         try:
             import numpy as np
@@ -1026,14 +1068,22 @@ class BridgeSession:
                     if vertex.groups:
                         digest.update(b"".join(struct.pack("<If", g.group, g.weight) for g in vertex.groups))
             digest.update(repr([tuple(m.type for m in obj.modifiers)]).encode())
-            tex_state: dict[str, list[tuple[str, bool]]] = {}
+            tex_state: dict[str, list[str]] = {}
             for role, img, _mat in textures.iter_role_images(obj):
+                if role == material_factors.ROLE:
+                    factors = (material_factors.current(_mat, img) if include_textures
+                               else material_factors.synced(_mat))
+                    tex_state.setdefault(role, []).append(repr(factors))
+                if not include_textures:
+                    # A geometry-only send leaves the last synced pixels unchanged.
+                    tex_state.setdefault(role, []).append(str(img.get("cdmw_pixels_hash") or ""))
+                    continue
                 img_id = textures._img_key(img)
                 h = tex_hashes.get(img_id)
                 if h is None:
                     h = textures._hash(img)
                     tex_hashes[img_id] = h
-                tex_state.setdefault(role, []).append((h, bool(getattr(img, "is_dirty", False))))
+                tex_state.setdefault(role, []).append(h)
             digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
@@ -1142,21 +1192,8 @@ class BridgeSession:
         path: str,
         *,
         options: Mapping[str, Any] | None = None,
-        _from_queue: bool = False,
     ) -> dict[str, Any]:
-        if not _from_queue and not getattr(self, "_pull_queue", None):
-            self._active_pull = None
-            self.batch_total = 0
-            self.batch_done = 0
-            self.batch_failed = 0
-            self.batch_errors = []
-            self.batch_target_armature = ""
-        self.pull_pending = True
-        self.last_error = ""
-        body: dict[str, Any] = {"kind": str(kind), "path": str(path)}
-        if options:
-            body["options"] = dict(options)
-        return self.mailbox.send("asset_pull_request", body)
+        return self._queue_pulls([{"kind": str(kind), "path": str(path), "options": dict(options or {})}])
 
     def pull_batch(
         self,
@@ -1192,34 +1229,51 @@ class BridgeSession:
             clean.append({"kind": kind, "path": path, "options": item_opts, "label": label})
         if not clean:
             return 0
-        if not self.pull_pending and not getattr(self, "_pull_queue", None):
-            self.batch_total = len(clean)
+        self._queue_pulls(clean, target_armature_name)
+        return len(clean)
+
+    def _queue_pulls(self, entries: list[dict[str, Any]], target_armature_name: str = "") -> dict[str, Any]:
+        # All three requests get the same package_ready reply. Only one can be outstanding.
+        if self.closed:
+            raise RuntimeError("The Blender Bridge link has closed.")
+        target = target_armature_name or _active_armature_name()
+        for entry in entries:
+            entry["armature"] = target
+        if not self.pull_pending:
+            self.batch_total = 0
             self.batch_done = 0
             self.batch_failed = 0
             self.batch_errors = []
             self.last_error = ""
-            self.batch_target_armature = str(target_armature_name or _active_armature_name())
-        else:
-            if getattr(self, "batch_total", 0) == 0 and self.pull_pending:
-                self.batch_total = 1 + len(clean)
-            else:
-                self.batch_total = int(getattr(self, "batch_total", 0)) + len(clean)
-            if not getattr(self, "batch_target_armature", ""):
-                self.batch_target_armature = str(target_armature_name or _active_armature_name())
-        self._pull_queue.extend(clean)
-        if not self.pull_pending:
-            self._start_next_queued_pull()
-        return len(clean)
+        self.batch_total += len(entries)
+        self._pull_queue.extend(entries)
+        return {} if self.pull_pending else self._start_next_queued_pull()
 
-    def _start_next_queued_pull(self) -> bool:
-        if self.closed or not getattr(self, "_pull_queue", None):
-            self._active_pull = None
-            self.batch_target_armature = ""
-            return False
+    def _start_next_queued_pull(self) -> dict[str, Any]:
         entry = self._pull_queue.pop(0)
+        request = entry.get("request", "asset_pull_request")
+        if request == "rig_pull_request":
+            body = {"target": entry["path"]}
+            self.rig = {}
+        else:
+            body = {"path": entry["path"]}
+            if request == "asset_pull_request":
+                body["kind"] = entry["kind"]
+            if entry.get("options"):
+                body["options"] = entry["options"]
+        try:
+            message = self.mailbox.send(request, body)
+        except Exception:
+            self._pull_queue.clear()
+            self._active_pull = None
+            self.pull_pending = False
+            self.batch_target_armature = ""
+            raise
         self._active_pull = entry
-        self.pull_asset(entry["kind"], entry["path"], options=entry.get("options"), _from_queue=True)
-        return True
+        self.batch_target_armature = entry["armature"]
+        self.pull_pending = True
+        self.last_error = ""
+        return message
 
     def cancel_batch_pull(self) -> int:
         """Drop unstarted queued pulls without disturbing any in-flight mailbox request."""
@@ -1229,7 +1283,6 @@ class BridgeSession:
         if queue is not None:
             queue.clear()
         self.batch_total = int(getattr(self, "batch_done", 0)) + (1 if self.pull_pending else 0)
-        self.batch_target_armature = ""
         return dropped
 
     def batch_status(self) -> dict[str, Any]:
@@ -1246,32 +1299,25 @@ class BridgeSession:
         }
 
     def _on_pull_completed(self, *, error: str = "") -> None:
-        active = getattr(self, "_active_pull", None)
-        if active is not None or int(getattr(self, "batch_total", 0)) > 0:
-            self.batch_done = int(getattr(self, "batch_done", 0)) + 1
-            if error:
-                self.batch_failed = int(getattr(self, "batch_failed", 0)) + 1
-                label = str((active or {}).get("label") or (active or {}).get("path") or "")
-                err_text = f"{label}: {error}" if label else str(error)
-                if not isinstance(getattr(self, "batch_errors", None), list):
-                    self.batch_errors = []
-                self.batch_errors.append(err_text)
-            self._active_pull = None
-        if getattr(self, "_pull_queue", None):
+        active, self._active_pull = self._active_pull, None
+        self.batch_done += 1
+        if error:
+            self.batch_failed += 1
+            label = active.get("label") or active["path"]
+            self.batch_errors.append(f"{label}: {error}")
+        if self._pull_queue:
             self._start_next_queued_pull()
             return
         self.pull_pending = False
         self.batch_target_armature = ""
-        if int(getattr(self, "batch_failed", 0)) > 0 and getattr(self, "batch_errors", None):
+        if self.batch_total == 1:
+            self.last_error = error
+        elif self.batch_errors:
             self.last_error = f"{self.batch_failed}/{self.batch_total} failed: {self.batch_errors[-1]}"
 
     def request_local_import(self, file_path: str, *, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        self.pull_pending = True
-        self.last_error = ""
-        body: dict[str, Any] = {"path": str(file_path)}
-        if options:
-            body["options"] = dict(options)
-        return self.mailbox.send("local_import_request", body)
+        return self._queue_pulls([{"request": "local_import_request", "kind": "local",
+                                   "path": str(file_path), "options": dict(options or {})}])
 
     def send_config_update(self, *, game_root: str = "", dmm_mods_root: str = "") -> dict[str, Any]:
         return self.mailbox.send("config_update", {
@@ -1314,7 +1360,11 @@ class BridgeSession:
     def detect_export_context(self, preferred_asset_id: str = "", *, inspect_mesh: bool = True) -> dict[str, Any]:
         """Auto-detect what artist work is selected/edited and choose the safest route."""
 
-        if self.package.get("kind") == "animation" or (self.active_animation and self._active_is_animation()):
+        explicit = self.link_kind == "hub" and preferred_asset_id not in ("", "__auto__")
+        if self.package.get("kind") == "animation" or (self.active_animation and (
+            preferred_asset_id == self.active_animation.get("asset_id")
+            or (not explicit and self._active_is_animation())
+        )):
             anim_meta = self.active_animation or self.package
             if inspect_mesh:
                 anim_summary = self.check("animation")
@@ -1345,6 +1395,8 @@ class BridgeSession:
                 )
         else:
             target_id = None
+        if explicit and target_id is None:
+            return self._missing_export_target()
         parts = [o for o in all_parts if str(o.get("cdmw_asset_id")) == target_id] if target_id else all_parts
         if parts:
             info = self.pulled_assets.get(target_id or "", {})
@@ -1521,6 +1573,9 @@ class BridgeSession:
                 "session_kind": self.link_kind,
             }
 
+        return self._missing_export_target()
+
+    def _missing_export_target(self) -> dict[str, Any]:
         return {
             "kind": "none",
             "route": "edit",
@@ -1534,10 +1589,13 @@ class BridgeSession:
         }
 
     def _active_is_animation(self) -> bool:
-        active = getattr(getattr(getattr(bpy.context, "view_layer", None), "objects", None), "active", None)
-        if active is None:
+        selected = selection_targets(bpy.context)
+        if not selected:
             return False
-        return bool(active.type == "ARMATURE" or active.get("cdmw_anim_role") == "animation")
+        active = selected[0]
+        return (
+            active.get("cdmw_anim_role") == "animation" or active.get("cdmw_role") == "animation"
+        ) and str(active.get("cdmw_link_id") or self.link_id) == self.link_id
 
     def export_direct(
         self,
@@ -1566,12 +1624,8 @@ class BridgeSession:
                 "route": "new_item",
             })
 
-        self.export_seq += 1
-        req_id = self.export_seq
         if mode == "live_preview":
-            self.export_pending = True
-            return self.mailbox.send("export_request", {
-                "request_id": req_id,
+            return self._send_export_request({
                 "mode": "live_preview",
                 "route": route,
                 "asset_id": str(ctx.get("asset_id") or ""),
@@ -1601,8 +1655,6 @@ class BridgeSession:
             else:
                 blender_io.export_parts(parts, glb_out)
 
-        self.export_pending = True
-        self.last_export_result = {}
         export_warnings: list[str] = []
         if route != "animation":
             from . import textures
@@ -1645,7 +1697,6 @@ class BridgeSession:
                 )
         payload_route = "auto" if ctx.get("missing_package_meta") else route
         payload = {
-            "request_id": req_id,
             "mode": str(mode),
             "route": payload_route,
             "output_path": str(output_path or ""),
@@ -1658,7 +1709,17 @@ class BridgeSession:
         }
         if export_warnings:
             payload["warnings"] = export_warnings
-        return self.mailbox.send("export_request", payload)
+        return self._send_export_request(payload)
+
+    def _send_export_request(self, payload):
+        # A failed check or GLB write must not supersede an export still in flight.
+        request_id = self.export_seq + 1
+        message = self.mailbox.send("export_request", {**payload, "request_id": request_id})
+        self.export_seq = request_id
+        self.export_asset_id = payload["asset_id"]
+        self.export_pending = True
+        self.last_export_result = {}
+        return message
 
     # -- sending -----------------------------------------------------------------
     def worn_set(self) -> bool:
@@ -1692,11 +1753,12 @@ class BridgeSession:
         if not self.pulled_assets and not live_aids:
             return None
         if preferred and preferred != "__auto__":
-            if preferred in live_aids or (not live_aids and preferred in self.pulled_assets):
-                return preferred
-        active = getattr(getattr(bpy.context, "view_layer", None), "objects", None)
-        active_obj = getattr(active, "active", None)
-        if active_obj is not None:
+            # A dialog can outlive its asset. Never redirect an explicit
+            # choice to another selected, touched or newly imported mesh.
+            return preferred if preferred in live_aids else None
+        for active_obj in selection_targets(bpy.context):
+            if str(active_obj.get("cdmw_link_id") or self.link_id) != self.link_id:
+                continue
             aid = str(active_obj.get("cdmw_asset_id", "") or "")
             if aid and (aid in live_aids or (not live_aids and aid in self.pulled_assets)):
                 return aid
@@ -1722,7 +1784,7 @@ class BridgeSession:
                 if aid in live_aids or (not live_aids and aid in self.pulled_assets):
                     return aid
         if live_aids:
-            return next((aid for aid in self.pulled_assets if aid in live_aids), next(iter(live_aids)))
+            return next((aid for aid in self.pulled_assets if aid in live_aids), min(live_aids))
         return next(iter(self.pulled_assets), None)
 
     def _associated_extras(self, parts: list) -> list:
@@ -1767,6 +1829,12 @@ class BridgeSession:
         target_id = self.active_pulled_asset_id(asset_id or "") if self.link_kind == "hub" else (
             asset_id if asset_id and asset_id != "__auto__" else None
         )
+        if asset_id and asset_id != "__auto__" and not target_id:
+            return {
+                "blocked": True, "blocking_codes": ["PART_MISSING"], "route": route,
+                "findings": [{"severity": checks.BLOCK, "code": "PART_MISSING",
+                              "part": asset_id, "message": tr("Import or select a mesh to export.")}],
+            }
         pkg = self.package
         if target_id:
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == target_id]
@@ -1788,8 +1856,7 @@ class BridgeSession:
     def pull_rig(self, target: str) -> dict[str, Any]:
         """Ask CDMW for a target rig and reference body (Blender-first)."""
 
-        self.last_error, self.rig = "", {}
-        return self.mailbox.send("rig_pull_request", {"target": str(target)})
+        return self._queue_pulls([{"request": "rig_pull_request", "kind": "rig", "path": str(target)}])
 
     def send_return(self, route: str = "edit", *, include_textures: bool = False,
                     asset_id: str | None = None) -> dict[str, Any]:
@@ -1800,7 +1867,7 @@ class BridgeSession:
             if self.link_kind == "hub" and route not in {"new_item", "animation"}
             else (asset_id if asset_id and asset_id != "__auto__" else None)
         )
-        summary = self.check(route, asset_id=target_id)
+        summary = self.check(route, asset_id=target_id or asset_id)
         if summary["blocked"]:
             raise SendRefused(summary)
         self._send_count += 1
@@ -1850,7 +1917,16 @@ class BridgeSession:
         else:
             assets = [a["asset_id"] for a in self.package.get("assets", ())]
             generation = self.generation
-        dirty_pieces = self.dirty_assets() if self.worn_set() and not target_id else []
+        # CDMW may review the files for minutes while the artist keeps editing.
+        # Record only this send's meshes and PNGs, never the scene at reply time.
+        image_hashes: dict[int, str] = {}
+        pieces = {str(o.get("cdmw_piece") or o["cdmw_asset_id"]) for o in parts}
+        fingerprints = self._fingerprints(image_hashes=image_hashes, pieces=pieces, include_textures=include_textures)
+        dirty_pieces = []
+        if self.worn_set() and not target_id:
+            dirty_pieces = sorted(piece for piece in set(self.baseline) | set(fingerprints)
+                                  if self.baseline.get(piece) != fingerprints.get(piece))
+        sent = _SentEdit(fingerprints, {}, {})
         files = []
         all_return_objs = list(parts)
         for aid in assets:
@@ -1866,10 +1942,25 @@ class BridgeSession:
                 blender_io.export_parts(mine, target)
             files.append(protocol.file_ref(self.root, target, role="asset", asset_id=str(aid)))
         tex_warnings: list[str] = []
-        from . import textures
+        from . import material_factors, textures
 
         if include_textures:
-            files.extend(textures.export_role_textures(self, folder, all_return_objs if route != "edit" else parts, warnings_out=tex_warnings))
+            # Kitbash extras travel in the GLB and have no texture slot on the target.
+            try:
+                files.extend(textures.export_role_textures(
+                    self, folder, parts, warnings_out=tex_warnings,
+                    hash_cache=image_hashes, sent_hashes=sent.texture_hashes,
+                    sent_factors=sent.material_factors,
+                ))
+            except material_factors.FactorError as exc:
+                raise SendRefused({
+                    "blocked": True, "route": route, "blocking_codes": ["MATERIAL_FACTOR"],
+                    "findings": [{"severity": checks.BLOCK, "code": "MATERIAL_FACTOR",
+                                  "part": "", "message": str(exc)}],
+                }) from exc
+            if len(all_return_objs) > len(parts):
+                extra_warnings, _ = textures.modified_baked_preview_warnings(all_return_objs[len(parts):])
+                tex_warnings.extend(extra_warnings)
         elif route == "replacement":
             b_warns, _ = textures.modified_baked_preview_warnings(all_return_objs)
             tex_warnings.extend(b_warns)
@@ -1893,6 +1984,8 @@ class BridgeSession:
         if tex_warnings:
             return_body["texture_warnings"] = tex_warnings
         message = self.mailbox.send("return_ready", return_body)
+        self._forget_pending_edits(pieces)
+        self._sent_edits[message["seq"]] = sent
         self.sync = "return_waiting"
         return message
 

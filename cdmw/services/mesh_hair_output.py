@@ -22,7 +22,7 @@ from cdmw.core.dds_native import inspect_dds_native
 from cdmw.core.pappt_format import parse_pappt
 from cdmw.core.papgt_format import read_papgt_directories
 from cdmw.core.pathc_format import (
-    dds_shape, encode_pathc, parse_pathc, register_dds, register_texture, with_stored_mip_sizes,
+    dds_shape, encode_pathc, parse_pathc, register_dds, register_texture, validate_dds_payload, with_stored_mip_sizes,
 )
 from cdmw.core.pbd_cloth import parse_pbd_config_materials
 from cdmw.domain.archives.mutation import ArchiveAddRequest, ArchivePatchRequest
@@ -30,7 +30,7 @@ from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.hair_registration import (
     build_hair_choice_xml_patch, icon_donor_for, read_hair_choices, validate_hair_stem,
 )
-from cdmw.domain.mesh.hair import hair_state_from_payload
+from cdmw.domain.mesh.hair import HAIR_GUIDES_SOURCE, hair_asset_key, hair_material_path, hair_state_from_payload
 from cdmw.domain.mesh.replacement import bound_part_indices
 from cdmw.services.archive_overlay_package_service import export_archive_overlay_package
 from cdmw.services.hair_registration import (
@@ -42,15 +42,27 @@ from cdmw.services.new_item_provenance import SourceTracker
 PBD_CONFIG = "character/descriptors/pbd/pbdconfig.xml"
 
 
-#: The replacement-part source label of geometry committed by Hair Tools itself.
-HAIR_GUIDES_SOURCE = "Hair guides"
+def _converted_hair_rows_match(mesh_part, expected, generated):
+    """Only apply saved row indices while their donor mapping still holds."""
+    from cdmw.modding.mesh_skinning import SOURCE_VERTEX_MAP_TOPOLOGY
+
+    sources = mesh_part.source_vertex_map
+    if len(sources) != len(mesh_part.vertices):
+        return False
+    if generated:
+        # A hybrid part maps the original rows to donors and every drawn
+        # vertex to -1. Never guess which subset changed after a mesh edit.
+        return sources == expected and generated == {i for i, row in enumerate(sources) if row == -1}
+    if mesh_part.source_vertex_map_authority == SOURCE_VERTEX_MAP_TOPOLOGY:
+        return False
+    return sources == expected if expected is not None else all(i == row for i, row in enumerate(sources))
 
 
 def apply_hair_physics_paint(data, snapshot):
     """Disable retained cloth on painted rows and on all new hair in the rebuilt PAC.
 
     The rebuild clones the nearest donor record for every new vertex, cloth
-    binding included. CDMW never authors cloth guides, so drawn, generated and
+    binding included. Hair Tools don't author cloth guides, so drawn, generated and
     imported hair would follow the donor hairstyle's old guide geometry. Those
     vertices are made static; original donor hair keeps its binding unless it
     is painted Static. Skeletal weights, geometry and materials are unchanged.
@@ -63,36 +75,41 @@ def apply_hair_physics_paint(data, snapshot):
     indices = bound_part_indices(snapshot.mesh, output)
     targets = {indices[part.part_id]: part.target_index for part in output.parts if part.included}
     fixed = {}
-    if state.get("converted"):
-        # After conversion, ordinary mesh edits make lock and binding indices stale,
-        # so whole parts are made static: those Import custom hair mesh replaced
-        # (an import names its file; Hair Tools' own commits are HAIR_GUIDES_SOURCE)
-        # and those that held generated hair. Donor parts keep their cloth binding.
-        generated_parts = {group["part"] for group in state["groups"] if group["mode"] == "generated"}
-        generated_parts |= {lock["part"] for lock in state.get("locks", ()) if lock["kind"] == "generated"}
-        for part in output.parts:
-            source = indices[part.part_id]
-            imported = bool(part.import_positions) and part.source_label != HAIR_GUIDES_SOURCE
-            if part.included and source in targets and (imported or source in generated_parts):
-                fixed[targets[source]] = None  # all vertices, at every LOD
-    else:
-        painted = {i: guide for i, guide in enumerate(state["guides"]) if guide.get("pinned")}
-        for binding in state["bindings"]:
-            guide = painted.get(binding["guide"])
-            target = targets.get(binding["part"])
-            if guide is None or target is None:
-                continue
-            row = binding["segment"] + int(binding["t"] >= .5)
-            if row == 0 or guide["pinned"][row]:
-                fixed.setdefault(target, set()).add(binding["vertex"])
-        for lock in state.get("locks", ()):
-            target = targets.get(lock["part"])
-            if lock["kind"] == "generated" and target is not None:
-                fixed.setdefault(target, set()).update(lock["vertices"])
-        # A Generated group's part is rebuilt whole from guides: all of it is new hair.
-        for group in state["groups"]:
-            if group["mode"] == "generated" and group["part"] in targets:
-                fixed[targets[group["part"]]] = None
+    drawn = {}
+    for lock in state.get("locks", ()):
+        if lock["kind"] == "generated":
+            drawn.setdefault(lock["part"], set()).update(lock["vertices"])
+    generated = {group["part"] for group in state["groups"] if group["mode"] == "generated"}
+    painted = {i: guide for i, guide in enumerate(state["guides"]) if guide.get("pinned")}
+    pinned = {}
+    for binding in state["bindings"]:
+        guide = painted.get(binding["guide"])
+        if guide is None:
+            continue
+        row = binding["segment"] + int(binding["t"] >= .5)
+        if row == 0 or guide["pinned"][row]:
+            pinned.setdefault(binding["part"], set()).add(binding["vertex"])
+    for part in output.parts:
+        source = indices[part.part_id]
+        if not part.included:
+            continue
+        target = targets[source]
+        imported = state["converted"] and bool(part.import_positions) and part.source_label != HAIR_GUIDES_SOURCE
+        if imported or source in generated:
+            fixed[target] = None  # all vertices, at every LOD
+            continue
+        new_rows = drawn.get(source, set())
+        rows = new_rows | pinned.get(source, set())
+        if not rows:
+            continue
+        if state["converted"] and not _converted_hair_rows_match(
+                snapshot.mesh.submeshes[source], state["vertex_sources"].get(str(source)), new_rows):
+            # An ordinary topology edit invalidated the paint. Keep the old
+            # safe fallback for hybrid parts rather than binding drawn hair.
+            if new_rows:
+                fixed[target] = None
+            continue
+        fixed[target] = rows
     if not fixed:
         return data
     from cdmw.modding.pac_cloth import pac_cloth_lods
@@ -140,10 +157,40 @@ def material_texture_paths(data):
     from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
     if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
         raise ValueError("Hair materials must not contain XML entities.")
-    root = ET.fromstring("<Root>" + data.decode("utf-8-sig") + "</Root>")
-    return root, tuple(sorted({node.get("_path") for node in root.iter()
-                              if node.get("_path", "").casefold().endswith(".dds")
-                              and not _is_placeholder_model_texture(node.get("_path", ""))}))
+    text = re.sub(r"^<\?xml\s+[^?]*\?>", "", data.decode("utf-8-sig"), count=1)
+    root = ET.fromstring("<Root>" + text + "</Root>")
+    paths = (hair_asset_key(node.get("_path", "")) for node in root.iter())
+    return root, tuple(sorted({path for path in paths if path.endswith(".dds")
+                               and not _is_placeholder_model_texture(path)}))
+
+
+def _remap_hair_textures(material, root, copies):
+    """Replace only the declared attribute values, retaining donor XML trivia."""
+    from xml.sax.saxutils import escape
+    from cdmw.domain.pac_xml_editor import _iter_xml_tokens
+
+    text = material.decode("utf-8")
+    # Use the XML parser's decoded value (including numeric entities) with
+    # the editor's exact source spans, skipping comments, CDATA and other fields.
+    paths = (node.get("_path") for node in root.iter() if "_path" in node.attrib)
+    spans = (attr for token in _iter_xml_tokens(text) for attr in token.attributes if attr.name == "_path")
+    pieces, start = [], 0
+    for path, attr in zip(paths, spans, strict=True):
+        private = copies.get(hair_asset_key(path))
+        if private is not None:
+            pieces.extend((text[start:attr.value_start], escape(private, {'"': '&quot;', "'": '&apos;'})))
+            start = attr.value_end
+    return ("".join(pieces) + text[start:]).encode("utf-8")
+
+
+def validate_hair_dds(data: bytes, path: str):
+    info = inspect_dds_native(data)
+    if info.reason or not info.mip_levels:
+        raise ValueError(f"Invalid hair DDS texture {path}: {info.reason or 'no mip levels'}")
+    try:
+        validate_dds_payload(data)
+    except ValueError as exc:
+        raise ValueError(f"Invalid hair DDS texture {path}: {exc}") from exc
 
 
 def _preserved_hair_vertices(snapshot, state, required):
@@ -270,26 +317,18 @@ def validate_hair_output(snapshot):
         for part, vertices in required.items():
             if vertices != preserved.get(part, set()):
                 raise ValueError(f"Hair part {part + 1} has changed sections without grooming guides. Set their roots or restore the original hair before exporting.")
-    dependencies = {item.path.casefold(): item.data for item in snapshot.replacement_state.dependencies}
-    dependencies.update({item.path.casefold(): item.data for item in snapshot.replacement_state.companion_files})
-    material_path = re.sub(
-        r"character/model/",
-        "character/modelproperty/",
-        state["template"]["path"].replace("\\", "/"),
-        count=1,
-        flags=re.IGNORECASE,
-    ).casefold() + "_xml"
+    output = snapshot.replacement_state
+    dependencies = {hair_asset_key(item.path): item.data for item in (*output.dependencies, *output.companion_files)}
+    material_path = hair_material_path(state["template"]["path"])
     if material_path not in dependencies:
         raise ValueError("The required hair material was not captured; reopen with its archive dependencies.")
     _, textures = material_texture_paths(dependencies[material_path])
     if not textures:
         raise ValueError("Hair requires the template's DDS texture bindings.")
     for path in textures:
-        if path.casefold() not in dependencies:
+        if path not in dependencies:
             raise ValueError(f"Missing required hair texture: {path}")
-        tex_info = inspect_dds_native(dependencies[path.casefold()])
-        if tex_info.reason or not tex_info.mip_levels:
-            raise ValueError(tex_info.reason or f"Invalid hair DDS texture: {path}")
+        validate_hair_dds(dependencies[path], path)
     return state
 
 
@@ -327,9 +366,7 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
     suffix = source.suffix.lower()
     if suffix == ".dds":
         raw = source.read_bytes()
-        src_info = inspect_dds_native(raw)
-        if src_info.reason or not src_info.mip_levels:
-            raise ValueError(f"Invalid DDS file: {src_info.reason or source.name}")
+        validate_hair_dds(raw, source.name)
         if dds_shape(raw) == dds_shape(donor_dds):
             return with_stored_mip_sizes(raw)
     elif suffix not in DDS_SOURCE_IMAGE_SUFFIXES:
@@ -369,7 +406,7 @@ def encode_dds_like(source_path: Path | str, donor_dds: bytes, *, stop_event=Non
         and [m.byte_count for m in encoded_info.mip_levels] == [m.byte_count for m in donor_info.mip_levels]
     ):
         encoded = bytes(donor_dds[:donor_info.data_offset]) + bytes(encoded[encoded_info.data_offset:])
-    inspect_dds_native(encoded)
+    validate_hair_dds(encoded, source.name)
     if dds_shape(encoded) != dds_shape(donor_dds):
         raise ValueError("The encoded DDS does not match the original layout.")
     return with_stored_mip_sizes(encoded)
@@ -379,7 +416,7 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
                           target_stem_override: str = "", custom_icon_dds: bytes | None = None,
                           extra_overrides=None, extra_additions=None):
     """Immutable geometry/material/registration plan; suitable for fixture tests."""
-    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.modding.pac_cloth import pac_cloth_lods
     state = validate_hair_output(snapshot)
     template = dict(state["template"])
     new_stem = str(target_stem_override or "").strip() or template["target_stem"]
@@ -396,27 +433,28 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
     plan = prepare_hair_registration(files, new_stem=new_stem,
                                      template_index=choice.index, existing_paths=existing_paths,
                                      character=profile.name)
-    donor_path = template["path"].replace("\\", "/").casefold()
+    donor_path = hair_asset_key(template["path"])
     if files[donor_path] != snapshot.original_data:
         raise ValueError("The mounted donor changed since this hair draft was created.")
-    original = parse_mesh(snapshot.original_data, donor_path)
-    result = parse_mesh(rebuilt.data, donor_path)
-    if len(original.submeshes) != len(result.submeshes):
-        raise ValueError("Hair export changed its required material section table.")
-    if len(original.lod_levels) != len(result.lod_levels):
+    # PAC preview exposes only LOD0. Inspect the stored levels, including
+    # descriptor slots whose geometry intentionally disappears at distance.
+    def layout(data):
+        return tuple(tuple((part.name, part.material) for part in level.submeshes)
+                     for level in pac_cloth_lods(data))
+    original = layout(snapshot.original_data)
+    result = layout(rebuilt.data)
+    if len(original) != len(result):
         raise ValueError("Hair export lost an affected LOD.")
-    # Supported hair PACs expose LOD0. Refuse a later multi-LOD donor until
-    # every affected lower-level mapping is supported rather than emitting old hair.
-    if len(original.lod_levels) > 1:
-        raise ValueError("This donor has additional PAC LODs requiring a verified hair LOD writer.")
+    if original != result:
+        raise ValueError("Hair export changed its required material section table.")
     registry = parse_pathc(pathc_bytes)
     if encode_pathc(registry) != pathc_bytes:
         raise ValueError("The texture registry does not round-trip exactly.")
-    material_path = donor_path.replace("character/model/", "character/modelproperty/", 1) + "_xml"
-    overrides = {file.path.casefold(): file.data for file in rebuilt.companion_files}
+    material_path = hair_material_path(donor_path)
+    overrides = {hair_asset_key(file.path): file.data for file in rebuilt.companion_files}
     if extra_overrides:
-        overrides.update({str(k).replace("\\", "/").casefold(): bytes(v) for k, v in extra_overrides.items()})
-    extras = {str(k).replace("\\", "/").casefold(): bytes(v) for k, v in (extra_additions or {}).items()}
+        overrides.update({hair_asset_key(str(k)): bytes(v) for k, v in extra_overrides.items()})
+    extras = {hair_asset_key(str(k)): bytes(v) for k, v in (extra_additions or {}).items()}
     allowed_overrides = {material_path}
     material = overrides.get(material_path, files[material_path])
     root, textures = material_texture_paths(material)
@@ -425,8 +463,8 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         raise ValueError("Required textured Hair material and game physics profile are unavailable.")
     material_additions = []
     texture_donors = {}
-    for index, path in enumerate(textures):
-        key = path.replace("\\", "/").casefold()
+    copies = {}
+    for index, key in enumerate(textures):
         allowed_overrides.add(key)
         if key in overrides:
             data = overrides[key]
@@ -435,10 +473,8 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         else:
             data = files.get(key)
         if data is None:
-            raise ValueError(f"Missing required hair texture: {path}")
-        tex_info = inspect_dds_native(data)
-        if tex_info.reason or not tex_info.mip_levels:
-            raise ValueError(tex_info.reason or f"Invalid hair DDS texture: {path}")
+            raise ValueError(f"Missing required hair texture: {key}")
+        validate_hair_dds(data, key)
         new_path = str(PurePosixPath(key).with_name(f"{new_stem}_texture_{index:02d}.dds"))
         if new_path in existing_paths:
             raise ValueError(f"Hair texture identity already exists: {new_path}")
@@ -452,19 +488,13 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         else:
             registry = register_dds(registry, new_path, data)
             texture_donors[new_path] = None
-        bom = b"\xef\xbb\xbf" if material.startswith(b"\xef\xbb\xbf") else b""
-        material_text = (material[len(bom):]).decode("utf-8")
-        path_attr_re = re.compile(
-            rf'(\b(?:_path|path)\s*=\s*")/?{re.escape(key)}(")',
-            flags=re.IGNORECASE,
-        )
-        material_text = path_attr_re.sub(lambda m: f"{m.group(1)}{new_path}{m.group(2)}", material_text)
-        material = bom + material_text.encode("utf-8")
+        copies[key] = new_path
         material_additions.append(HairRegistrationFile(new_path, data))
+    material = _remap_hair_textures(material, root, copies)
     extra_dds_keys = {
-        str(k).replace("\\", "/").casefold()
+        hair_asset_key(str(k))
         for k in (extra_overrides or {})
-        if str(k).replace("\\", "/").casefold().endswith(".dds")
+        if str(k).casefold().endswith(".dds")
     }
     if overrides.keys() - allowed_overrides - extra_dds_keys:
         raise ValueError("Hair export contains an unregistered companion dependency.")
@@ -476,9 +506,7 @@ def prepare_authored_hair(snapshot, rebuilt, files, existing_paths, pathc_bytes,
         raise ValueError("Hair material texture references were not rewritten completely.")
     icon_donor = plan.icon_donor
     if custom_icon_dds is not None:
-        icon_info = inspect_dds_native(custom_icon_dds)
-        if icon_info.reason or not icon_info.mip_levels:
-            raise ValueError(icon_info.reason or "Invalid custom barber icon DDS.")
+        validate_hair_dds(custom_icon_dds, "custom barber icon")
         if dds_shape(custom_icon_dds) != dds_shape(files[icon_donor]):
             raise ValueError("Custom barber icon DDS format does not match this character's barber icons.")
     additions = tuple(
@@ -566,7 +594,7 @@ def _apply_dmm_mounted_hair_sources(root: Path, entry, files: dict[str, bytes], 
     mounted_donor = read_mounted(donor_path)
     if mounted_donor is not None and (is_dmm_note(note) or mounted_donor == original_data):
         files[donor_path] = mounted_donor
-    material_path = donor_path.replace("character/model/", "character/modelproperty/", 1) + "_xml"
+    material_path = hair_material_path(donor_path)
     mounted_material = read_mounted(material_path)
     if mounted_material is not None:
         files[material_path] = mounted_material
@@ -718,14 +746,21 @@ def _read_additive_donor(read, profile, donor_path: str):
     except ValueError:
         raise ValueError(f"This hairstyle has no hair physics file ({physics_path}), which a new barber "
                          "hairstyle copies.") from None
-    material_path = donor_path.replace("character/model/", "character/modelproperty/", 1) + "_xml"
+    material_path = hair_material_path(donor_path)
     root, textures = material_texture_paths(read(material_path))
     if not textures or {node.get("_pbdSimulationMaterialName") for node in root.iter()
                         if node.get("_pbdSimulationMaterialName")} != {"Hair"}:
         raise ValueError("Required textured Hair material and game physics profile are unavailable.")
     for path in textures:
-        read(path)
-    return choices, choice
+        validate_hair_dds(read(path), path)
+    icon_path = icon_donor_for(choices, choice.index)
+    icon = read(icon_path)
+    validate_hair_dds(icon, icon_path)
+    config = parse_pbd_config_materials(read(PBD_CONFIG).decode("utf-8-sig"))
+    if "hair" not in config:
+        raise ValueError("The donor game Hair physics profile is missing.")
+    read("character/descriptors/pbd/" + config["hair"].filename.replace("\\", "/"))
+    return icon
 
 
 def additive_donor_problem(entry, donor_path: str, character: str, stop_event=None) -> str:
@@ -743,7 +778,7 @@ def additive_donor_problem(entry, donor_path: str, character: str, stop_event=No
         entries, _layers, _mounts = _scan_hair_entries(root, tracker, profile, "", stop_event)
         _read_additive_donor(_hair_reader(entries, {}, tracker), profile,
                              str(donor_path).replace("\\", "/").casefold())
-    except (ValueError, OSError, HairRegistrationError, KeyError) as exc:
+    except (ValueError, OSError, HairRegistrationError, KeyError, ET.ParseError) as exc:
         return str(exc)
     return ""
 
@@ -770,7 +805,7 @@ def export_hair_package(snapshot, rebuilt, entry, output, *, stop_event=None, on
     state = validate_hair_output(snapshot)
     from cdmw.domain.hair_characters import hair_character
     profile = hair_character(state["template"]["character"])
-    donor_path = state["template"]["path"].replace("\\", "/").casefold()
+    donor_path = hair_asset_key(state["template"]["path"])
     new_stem = str(target_stem_override or "").strip() or state["template"]["target_stem"]
     validate_hair_stem(new_stem)
     if custom_icon_path is not None and str(custom_icon_path).strip():
@@ -783,19 +818,13 @@ def export_hair_package(snapshot, rebuilt, entry, output, *, stop_event=None, on
     entries, dlc_layers, mount_bytes = _scan_hair_entries(root, tracker, profile, new_stem, stop_event, on_log)
     files = {}
     read = _hair_reader(entries, files, tracker)
-    choices, choice = _read_additive_donor(read, profile, donor_path)
+    donor_icon_bytes = _read_additive_donor(read, profile, donor_path)
     donor_stem = PurePosixPath(donor_path).stem.lower()
-    icon_donor_path = icon_donor_for(choices, choice.index)
-    donor_icon_bytes = read(icon_donor_path)
     _apply_dmm_mounted_hair_sources(
         root, entry, files, tracker,
         donor_path=donor_path, donor_stem=donor_stem, profile=profile,
         original_data=snapshot.original_data,
     )
-    config = parse_pbd_config_materials(read(PBD_CONFIG).decode("utf-8-sig"))
-    if "hair" not in config:
-        raise ValueError("The donor game Hair physics profile is missing.")
-    read("character/descriptors/pbd/" + config["hair"].filename.replace("\\", "/"))
     custom_icon_dds = encode_hair_icon_dds(icon_source, donor_icon_bytes, stop_event=stop_event) if icon_source else None
     pathc_bytes = (root / "meta/0.pathc").read_bytes()
     # A DLC registers its own copies of base textures; donors it replaces take that registration.

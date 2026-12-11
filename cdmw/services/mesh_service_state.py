@@ -73,6 +73,8 @@ class _MeshHistorySnapshot:
     native_editor_stroke_id: str = ""
     history_action: str = ""
     history_label: str = ""
+    # Immutable pixel deltas belonging to this geometry edit, shared by its reciprocal.
+    blender_texture_batch: tuple = ()
     selection_only: bool = False
     geometry_layers: tuple[_MeshGeometryLayer, ...] | None = None
     active_geometry_layer_id: str | None = None
@@ -218,6 +220,7 @@ class MeshPreparedWorkingMeshReplacement:
     previous_replacement_state: MeshReplacementState | None = None
     hair_state: HairAuthoringState | None = None
     previous_hair_state: HairAuthoringState | None = None
+    blender_texture_batch: tuple = ()
 
 
 @dataclass(slots=True)
@@ -345,6 +348,7 @@ class _MeshEditSession:
     revision: int = 0
     material_generation: int = 0
     committed_texture_resources: dict[tuple[str, str], _MeshCommittedTextureResource] = field(default_factory=dict)
+    pending_bridge_textures: tuple = ()
     resident_material_parameters: dict[int, dict[str, object]] = field(default_factory=dict)
     material_authority_fingerprint: str = ""
     material_authority_revision: int = 0

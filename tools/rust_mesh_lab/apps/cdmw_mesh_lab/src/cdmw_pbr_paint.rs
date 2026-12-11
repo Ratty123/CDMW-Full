@@ -460,6 +460,20 @@ impl PbrPaintView {
         self.active && self.session.is_some()
     }
 
+    pub(super) fn gesture_active(&self) -> bool {
+        self.stroke_in_flight || self.uv_drag_active
+    }
+
+    /// The history targeted by Undo while the 3D paint tool is active.
+    pub(super) fn active_history_counts(&self) -> Option<(u64, u64)> {
+        if !self.active {
+            return None;
+        }
+        let history = self.session.as_ref()?.history();
+        let cursor = history.index();
+        Some((cursor as u64, history.len().saturating_sub(cursor + 1) as u64))
+    }
+
     fn next_layer_id(&mut self, prefix: &str) -> String {
         self.layer_counter += 1;
         format!("{prefix}_{}", self.layer_counter)
@@ -1370,13 +1384,22 @@ impl LabApplication {
     }
 
     pub(super) fn start_pbr_paint_session(&mut self) {
+        // Selecting another part or mask changes the destination immediately.
+        // A failed switch must never leave the old paint stack writable there.
+        if self.cdmw_pbr_paint.session.is_some() {
+            self.end_pbr_paint_session();
+        }
+        self.initialize_pbr_paint_session();
+        if self.cdmw_pbr_paint.session.is_none() {
+            self.restore_renderer_materials_for_pbr();
+            self.status = self.cdmw_pbr_paint.last_message.clone();
+        }
+    }
+
+    fn initialize_pbr_paint_session(&mut self) {
         if self.mesh.is_none() {
             self.cdmw_pbr_paint.last_message = "Load a mesh first.".to_owned();
             return;
-        }
-        if self.cdmw_pbr_paint.session.is_some() {
-            self.flush_pbr_paint_save();
-            self.restore_renderer_materials_for_pbr();
         }
         self.cdmw_pbr_paint.session_generation =
             self.cdmw_pbr_paint.session_generation.wrapping_add(1);
@@ -4090,6 +4113,9 @@ impl LabApplication {
             .iter()
             .any(|&(s, _)| s == self.cdmw_pbr_paint.target_material)
         {
+            if self.cdmw_pbr_paint.session.is_some() {
+                self.end_pbr_paint_session();
+            }
             self.cdmw_pbr_paint.target_material = slots[0].0;
         }
         let selected_count = slots
@@ -4099,8 +4125,15 @@ impl LabApplication {
 
         ui.horizontal(|ui| {
             ui.label(crate::localization::tr("Resolution"));
+            let can_resize = self.cdmw_pbr_paint.session.is_none();
             for res in [512_u32, 1024, 2048] {
-                ui.selectable_value(&mut self.cdmw_pbr_paint.resolution, res, format!("{res}"));
+                ui.add_enabled_ui(can_resize, |ui| {
+                    ui.selectable_value(&mut self.cdmw_pbr_paint.resolution, res, format!("{res}"))
+                })
+                .inner
+                .on_disabled_hover_text(crate::localization::tr(
+                    "Choose the resolution before starting a new paint stack.",
+                ));
             }
         });
 
@@ -5026,7 +5059,7 @@ impl LabApplication {
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
-                    can_undo,
+                    can_undo && !self.cdmw_pbr_paint.gesture_active(),
                     egui::Button::new(crate::localization::tr("Undo Paint")),
                 )
                 .clicked()
@@ -5035,7 +5068,7 @@ impl LabApplication {
             }
             if ui
                 .add_enabled(
-                    can_redo,
+                    can_redo && !self.cdmw_pbr_paint.gesture_active(),
                     egui::Button::new(crate::localization::tr("Redo Paint")),
                 )
                 .clicked()

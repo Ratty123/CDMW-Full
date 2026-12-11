@@ -597,6 +597,12 @@ impl LabApplication {
                     }
                 } else {
                     self.hair_stroke_point(rect, point, !ctrl && self.hair.draw_follow_scalp);
+                    // Finish any sub-step left at the end of a grooming stroke.
+                    if self.uses_distance_brush()
+                        && self.hair.last_pointer.is_some_and(|p| p != point)
+                    {
+                        self.hair_stroke_sample(rect, point, false);
+                    }
                     if let Some(mut state) = self.hair.stroke.take() {
                         if matches!(self.hair.tool, Some(HairTool::Guide | HairTool::Paint))
                             && self
@@ -722,19 +728,35 @@ impl LabApplication {
         self.hair.selected.extend(selected);
     }
 
+    fn uses_distance_brush(&self) -> bool {
+        matches!(
+            self.hair.tool,
+            Some(HairTool::Lengthen | HairTool::Smooth | HairTool::Curl | HairTool::Clump)
+        )
+    }
+
     fn hair_stroke_point(&mut self, rect: egui::Rect, pointer: Vec2, follow_scalp: bool) {
         let previous = self.hair.last_pointer.unwrap_or(pointer);
+        if self.uses_distance_brush() {
+            // Integrate coverage at fixed screen distances. Sampling the event
+            // endpoint alone gives edge locks an entire fast stroke or none.
+            // The last accepted sample stays as the anchor across mouse events.
+            let delta = pointer - previous;
+            let distance = delta.length();
+            let spacing = (self.hair.radius * 0.05).clamp(1.0, 2.0);
+            let steps = (distance / spacing).floor().min(256.0) as usize;
+            if steps == 0 {
+                return;
+            }
+            let step = delta * (spacing / distance).max(1.0 / 256.0);
+            for i in 1..=steps {
+                self.hair_stroke_sample(rect, previous + step * i as f32, false);
+            }
+            return;
+        }
         let steps = if matches!(
             self.hair.tool,
-            Some(
-                HairTool::Cut
-                    | HairTool::Erase
-                    | HairTool::Lengthen
-                    | HairTool::Comb
-                    | HairTool::Smooth
-                    | HairTool::Curl
-                    | HairTool::Clump
-            )
+            Some(HairTool::Cut | HairTool::Erase | HairTool::Comb)
         ) {
             (pointer.distance(previous) / (self.hair.radius * 0.5).max(1.0))
                 .ceil()
@@ -1487,6 +1509,11 @@ impl LabApplication {
                             .iter_mut()
                             .zip(&before.guides[gi].points)
                         {
+                            // A weighted sum can round an unchanged root or
+                            // pinned point away from its exact attachment.
+                            if point == old {
+                                continue;
+                            }
                             *point = Vec3::from(*old)
                                 .lerp(Vec3::from(*point), strength)
                                 .to_array();

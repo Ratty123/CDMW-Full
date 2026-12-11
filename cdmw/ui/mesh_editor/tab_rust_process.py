@@ -1766,6 +1766,11 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_protocol_worker = worker
         self.standalone_rust_protocol_thread = thread
         self.standalone_rust_active_event = event
+        if ("_texture_context" in (event.get("arguments") or {})
+                or event.get("command") in {"undo", "redo"}):
+            from cdmw.ui.mesh_editor.blender_bridge_flow import hold_texture_edits
+
+            self._release_texture_edits = hold_texture_edits(self)
         self.standalone_rust_protocol_status = None
         if event.get("event") != "vertex_inspect":
             if str(event.get("event") or "").strip().lower() in {
@@ -1779,7 +1784,11 @@ class MeshEditorRustProcessMixin:
                     )
                 except Exception:
                     current_rev = int(event.get("base_revision", -1) or -1)
-                self.standalone_rust_last_retryable_event = (dict(event), current_rev)
+                retry = dict(event)
+                if "_texture_context" in (event.get("arguments") or {}):
+                    # The next attempt captures fresh pixels and source hashes.
+                    retry["arguments"] = {k: v for k, v in event["arguments"].items() if k != "_texture_context"}
+                self.standalone_rust_last_retryable_event = (retry, current_rev)
             self._start_rust_protocol_progress_watch(event)
             self._set_rust_status(self._rust_busy_message(event))
             hold_warmups = getattr(self, "_hold_warmups_for_editor_command", None)
@@ -2024,6 +2033,11 @@ class MeshEditorRustProcessMixin:
         if worker_request_id != self.standalone_rust_protocol_request_id:
             return
         request = dict(self.standalone_rust_active_event or {})
+        if request.get("command") == "replacement_choose":
+            seq = (request.get("arguments") or {}).get("_bridge_seq")
+            bridge = getattr(self.standalone_rust_authoring_session, "blender_bridge", None)
+            if seq is not None and bridge is not None:
+                bridge.replacement_choice_failed(seq)
         if self.standalone_rust_closing and request.get("event") not in {"finish_request", "cancel"}:
             return
         if request.get("event") == "vertex_inspect":
@@ -2078,6 +2092,10 @@ class MeshEditorRustProcessMixin:
         self.standalone_rust_protocol_thread = None
         self.standalone_rust_protocol_worker = None
         self.standalone_rust_active_event = None
+        release_edits = getattr(self, "_release_texture_edits", None)
+        if release_edits is not None:
+            self._release_texture_edits = None
+            release_edits()
         timer = getattr(self, "standalone_rust_protocol_progress_timer", None)
         if timer is not None:
             timer.stop()

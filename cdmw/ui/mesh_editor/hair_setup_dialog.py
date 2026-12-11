@@ -14,7 +14,7 @@ from cdmw.ui.mesh_editor.hair_reference_picker import HairReferencePickerDialog
 _CREATE_MODE, _EDIT_MODE = "generated", "existing"
 
 class HairSetupDialog(QDialog):
-    def __init__(self, owner, *, character=None, mode="generated", preset="empty", target_path="", reuse_target=None, reuse_scalp_cap=None, draft_root=None):
+    def __init__(self, owner, *, character=None, mode=_EDIT_MODE, target_path="", reuse_target=None, reuse_scalp_cap=None, draft_root=None):
         super().__init__(owner)
         self._owner = owner
         self._service = owner.archive.archive_catalogue_service
@@ -48,11 +48,6 @@ class HairSetupDialog(QDialog):
         self.mode.addItem("Create hairstyle", _CREATE_MODE)
         self.mode.addItem("Edit hairstyle", _EDIT_MODE)
         self.mode.setCurrentIndex(max(0, self.mode.findData(mode)))
-        # Retain the compatibility selection for the handoff; new creation is
-        # always blank. Optional procedural fills belong inside the editor.
-        self.preset = QComboBox(self)
-        self.preset.addItem("Empty", "empty")
-        self.preset.hide()
         form.addRow("Character", self.character)
         form.addRow("Action", self.mode)
         layout.addLayout(form)
@@ -132,7 +127,7 @@ class HairSetupDialog(QDialog):
             return
         self._retrying, self._retry_requested = self._retry_requested, False
         self.waiting_start.setEnabled(False)
-        for control in (self.character, self.mode, self.preset, self.retry, self.choose_donor_material, self.keep_scalp_cap):
+        for control in (self.character, self.mode, self.retry, self.choose_donor_material, self.keep_scalp_cap):
             control.setEnabled(True)
         is_create = self.mode.currentData() == _CREATE_MODE
         self._create_options_row.setVisible(is_create)
@@ -221,7 +216,7 @@ class HairSetupDialog(QDialog):
                 def base_ready():
                     if not self._closed and generation == self._generation and picker is self._picker:
                         self.waiting_start.setEnabled(True)
-                        self.status.setText("Start opens an empty scalp. Use Draw to create your hair.")
+                        self.status.setText("Start opens a blank scalp. Drag from the scalp to draw a lock.")
                 picker.base_ready.connect(base_ready)
                 self.status.setText("Checking character compatibility for an empty hairstyle…")
             else:
@@ -275,14 +270,13 @@ class HairSetupDialog(QDialog):
                 self.accept()
                 return
             self.status.setText("Preparing the new editor scene. Your current scene remains open…")
-            for control in (self.character, self.mode, self.preset, self.retry, self.choose_donor_material, self.keep_scalp_cap):
+            for control in (self.character, self.mode, self.retry, self.choose_donor_material, self.keep_scalp_cap):
                 control.setEnabled(False)
             generation, stop = self._generation, self._stop
             entry, dependencies = self.selected_entry, self.selected_dependencies
             arguments = {
                 **self.context.arguments(),
                 "mode": self.mode.currentData(),
-                "start_preset": self.preset.currentData(),
                 "keep_scalp_cap": self.keep_scalp_cap.isChecked() if self.mode.currentData() == _CREATE_MODE else False,
             }
             def prepare(_log):
@@ -305,7 +299,7 @@ class HairSetupDialog(QDialog):
             return
         self._buttons_row.show()
         self.retry.show()
-        for control in (self.character, self.mode, self.preset, self.retry, self.choose_donor_material, self.keep_scalp_cap):
+        for control in (self.character, self.mode, self.retry, self.choose_donor_material, self.keep_scalp_cap):
             control.setEnabled(True)
         text = str(message).strip()
         if hint:

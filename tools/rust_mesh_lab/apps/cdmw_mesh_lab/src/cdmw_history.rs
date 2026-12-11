@@ -50,6 +50,7 @@ impl LabApplication {
             && !self.hair.preparing()
             && self.edit_gesture.is_none()
             && self.selection_gesture.is_none()
+            && !self.cdmw_pbr_paint.gesture_active()
             && !self.cdmw_exit_requested
             && state_bool(&self.cdmw_state, "authoring_enabled")
             && self.cdmw_state["replacement"]["comparison"]

@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 from dataclasses import replace
 
+from cdmw.domain.mesh.hair import HAIR_GUIDES_SOURCE
 from cdmw.modding.mesh_totals import refresh_mesh_totals
 from cdmw.services.mesh_service_state import _MeshHairVertexDelta, _MeshHistorySnapshot
 from cdmw.services.mesh_service_history import (
@@ -94,7 +95,8 @@ def commit_hair_vertices(authoring, snapshot, state, new, old, updates, label, s
     changed = dict(prepared)
     replacement = replace(snapshot.replacement_state,
         revision=snapshot.replacement_state.revision + 1,
-        parts=tuple(replace(p, import_positions=tuple(changed[p.target_index].vertices),
+        parts=tuple(replace(p, source_label=p.source_label or HAIR_GUIDES_SOURCE,
+                            import_positions=tuple(changed[p.target_index].vertices),
                             import_normals=tuple(changed[p.target_index].normals))
                     if p.target_index in changed else p for p in snapshot.replacement_state.parts))
     with session.export_lock:

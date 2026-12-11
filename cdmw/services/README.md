@@ -39,9 +39,11 @@ preview stacks merely from importing the service modules.
 to archive export, attachment, model relationship, sidecar, audio, prefab,
 weapon-swap, and index operations.
 
-## Live Link (deferred to Alpha.9)
+## Live Link
 
-Active Live Link services (`live_link.py`, `live_link_service.py`, `live_link_promotion.py`) are archived for Alpha.9; `blender_bridge/live_link.py` is stubbed off.
+The runtime services are archived. `blender_bridge/live_link.py` reports that
+in-game preview is unavailable. The [Blender Bridge](blender_bridge/README.md)
+can still exchange meshes and textures with Blender.
 
 ## Mesh and texture workflows
 

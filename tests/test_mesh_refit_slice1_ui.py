@@ -205,6 +205,33 @@ def test_body_hiding_panel_reads_the_descriptor_off_the_ui_thread(app):
     assert panel.enabled_box.isChecked() and panel.choice() == BodyHidingChoice("Shoulder")
 
 
+def test_build_mod_explains_blockers_and_recovers_after_jiggle_restore(app, tmp_path):
+    from cdmw.ui.mesh_editor.mod_export_dialog import MeshModExportDialog
+
+    owner = QWidget()
+    dialog = MeshModExportDialog(owner, title="Coat", description="D", output_parent=str(tmp_path),
+                                 output_choice="", manager_profile="dmm", body_files=("body.pac",),
+                                 refit_panels={"part_names": ("Shirt",)})
+    panel = dialog.jiggle_panel
+    panel.enabled_box.setChecked(True)
+    panel.region.setCurrentIndex(panel.region.findData("selected"))
+    assert not panel.valid() and not dialog.build_button.isEnabled()
+    panel.restore_button.click()
+    assert panel.valid() and panel.settings() is None
+    assert dialog.build_button.isEnabled()
+    assert dialog.destination.text() == str(dialog.output_path())
+    dialog.mod_name.clear()
+    assert not dialog.build_button.isEnabled() and "name" in dialog.destination.text().lower()
+    dialog.mod_name.setText("Coat")
+    dialog.output_parent.setText("relative")
+    assert not dialog.build_button.isEnabled() and "folder" in dialog.destination.text().lower()
+    dialog.output_parent.setText(str(tmp_path))
+    dialog.keep_layers.setChecked(True)
+    assert not dialog.build_button.isEnabled() and "layer" in dialog.destination.text().lower()
+    dialog.keep_layers.setChecked(False)
+    assert dialog.build_button.isEnabled() and dialog.destination.text() == str(dialog.output_path())
+
+
 def test_export_dialog_shows_refit_panels_and_excludes_keep_layers(app):
     from cdmw.ui.mesh_editor.mod_export_dialog import MeshModExportDialog
 

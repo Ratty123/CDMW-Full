@@ -272,8 +272,56 @@ def test_mesh_hair_reports_the_panels_refusal_and_reads_without_history(helper):
     assert tool.effect_of(_call({"action": "empty"})) == "edit"
 
 
+def test_mesh_hair_cannot_request_an_automatic_hairstyle(helper):
+    from cdmw.mcp.mesh_edit_tools import _panel
+    from cdmw.mcp.mesh_hair_tools import ACTIONS, ACTION_ARGUMENTS
+
+    tool = _hair_tool()["mesh.hair"]
+    fields = tool.input_schema["properties"]
+    assert set(ACTIONS) == set(ACTION_ARGUMENTS) == set(fields["action"]["enum"])
+    assert "fill" not in ACTIONS and {"preset", "length"}.isdisjoint(fields)
+    for arguments in ({"action": "fill"}, {"action": "fill", "preset": "bob"},
+                      {"action": "empty", "preset": "bob"}, {"action": "empty", "length": 0.25}):
+        with pytest.raises(ToolError) as error:
+            _call(arguments)
+        assert error.value.code == "invalid_arguments"
+        with pytest.raises(ToolError, match="Unknown Hair Tools action|not "):
+            tool.handler(_Call(None, arguments))
+    with pytest.raises(ToolError) as error:
+        _panel("hair")(_Call(None, {"action": "fill"}))
+    assert error.value.code == "invalid_arguments" and not helper.sent
+
+
+def test_stale_helper_cannot_republish_hair_fill_as_a_generic_command():
+    from cdmw.mcp import control_tools, mesh_tools, read_tools
+    from cdmw.mcp.tools import ToolTable
+
+    class Registry(dict):
+        def commands(self):
+            return self.values()
+
+    retired = "mesh_editor.hair.fill"
+    registry = Registry({retired: SimpleNamespace(id=retired)})
+    context = SimpleNamespace(command_registry=lambda: registry)
+    assert ToolTable([], context.command_registry).find(retired) is None
+    assert read_tools._commands_list(_Call(context, {}))["commands"] == []
+    for lookup, name in ((control_tools._command, retired), (mesh_tools._helper_command, retired),
+                         (mesh_tools._command, "hair.fill")):
+        with pytest.raises(ToolError) as error:
+            lookup(_Call(context, {"command": name}))
+        assert error.value.code == "not_found"
+
+
+@pytest.mark.parametrize("uv_rect", [[0, 0, 0.25, 1], None])
+def test_mesh_hair_keeps_card_uv_selection_and_donor_reset(helper, uv_rect):
+    tool = _hair_tool()["mesh.hair"]
+    arguments = {"action": "lock_uv", "lock_ids": [3], "uv_rect": uv_rect}
+    assert tool.handler(_call(arguments))["done"]
+    assert helper.sent == [arguments]
+
+
 @pytest.mark.parametrize("arguments, problem", [
-    ({"action": "fill"}, "needs preset"),
+    ({"action": "lock_uv"}, "needs uv_rect"),
     ({"action": "empty", "width": 0.2}, "not width"),
     ({"action": "texture", "texture_path": TEXTURE}, "needs dds_path"),
     ({"action": "begin", "head": "character/model/head.pac"}, "needs body"),
@@ -396,7 +444,7 @@ def setup(monkeypatch):
 
     box = {}
 
-    def start(tab, mode, preset="empty", *, character=None, target_path=""):
+    def start(tab, mode=None, *, character=None, target_path=""):
         dialog = _SetupDialog(ready_after=3, mode=mode)
         box.update(dialog=dialog, mode=mode, character=character, target=target_path)
         return dialog
@@ -418,7 +466,9 @@ def _setup_call(arguments):
                        validate_arguments(arguments, tool.input_schema))
 
 
-def test_setup_creates_a_hairstyle_once_start_is_offered(setup):
+def test_setup_opens_a_blank_scalp_for_manual_drawing(setup):
+    with pytest.raises(ToolError, match="Unknown argument"):
+        _setup_call({"character": "Damiane", "mode": "create", "preset": "bob"})
     tool, call = _setup_call({"character": "Damiane", "keep_scalp_cap": False})
     outcome = tool.handler(call)
     assert outcome["started"] is True and outcome["character"] == "Damiane"

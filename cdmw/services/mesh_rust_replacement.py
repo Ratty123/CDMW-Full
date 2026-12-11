@@ -365,6 +365,9 @@ def run_replacement_command(authoring, command, args, stop_event):
                                  entry=entry, dependencies=dependencies, stop_event=stop_event,
                                  blender=args.get("_blender"), work_dir=fbx_work_dir(authoring.root))
         authoring._raise_if_cancelled(stop_event)
+        bridge = getattr(authoring, "blender_bridge", None)
+        if getattr(bridge, "handoff_seq", None) is not None:
+            bridge.bind_replacement(args.get("source_path"), pending.token)
         authoring.pending_replacement = pending
         authoring.replacement_weight_notes = ()
         return {"status": "choose_mapping"}
@@ -503,6 +506,10 @@ def run_replacement_command(authoring, command, args, stop_event):
             files = prepare_imported_materials(pending, targets, authoring.root, stop_event, surface=surface,
                                                skin_policy=weights)
         skin_notes = []
+        from_bridge = getattr(getattr(authoring, "blender_bridge", None), "handoff_token", None) == pending.token
+        preserve_cloth = args.get("preserve_cloth", False)
+        if type(preserve_cloth) is not bool:
+            raise ValueError("Preserve cloth must be enabled or disabled.")
         mesh, state = compose_import(
             pending,
             targets,
@@ -512,6 +519,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             skin_notes=skin_notes,
             part_material_choices=part_choices_by_target if part_choices_by_target else None,
             existing_materials=existing_by_target if existing_by_target else None,
+            preserve_cloth=from_bridge or preserve_cloth,
         )
         authoring._preflight_mesh_document_capacity(mesh)
         from cdmw.services.mesh_rust_replacement_materials import stage_replacement_materials
@@ -523,7 +531,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             from cdmw.services.mesh_rust_hair import converted_hair_state
             hair_state, label = converted_hair_state(snapshot.hair_state.payload), "Import custom hair mesh"
         result = commit_replacement(service, snapshot, mesh, state, label=label, stop_event=stop_event,
-                                    hair_state=hair_state)
+                                    hair_state=hair_state, texture_batch=args.get("_bridge_texture_batch", ()))
         authoring.pending_replacement = None
         authoring.pending_hair_import_token = ""
         authoring.replacement_weight_notes = tuple(dict.fromkeys(skin_notes))

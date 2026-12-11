@@ -69,6 +69,8 @@ def test_prepare_asset_glb_records_material_provenance(tmp_path):
 
 
 def test_stage_return_records_texture_warnings_and_baked_preview_modified_keys(tmp_path):
+    from PIL import Image
+
     link_root = tmp_path / "link"
     priv_root = tmp_path / "priv"
     link_root.mkdir()
@@ -79,12 +81,12 @@ def test_stage_return_records_texture_warnings_and_baked_preview_modified_keys(t
     export_glb(mesh, str(link_root), "asset")
     glb_path = link_root / "asset.glb"
     tex_path = link_root / "albedo.png"
-    tex_path.write_bytes(b"fake_png_payload")
+    Image.new("RGBA", (2, 2)).save(tex_path)
 
     package = {
         "generation": 1,
         "assets": [{"asset_id": "a0", "stem": "a"}],
-        "parts": [],
+        "parts": [{"asset_id": "a0", "part_index": 0}],
     }
     message = {
         "link_id": "lnk1",
@@ -478,9 +480,10 @@ def test_version_warning_and_item_set_replacement_flow(tmp_path):
         texture_warnings=("Modified baked preview cannot edit shader maps",),
         baked_preview_modified_keys=frozenset({"vest::diffuse"}),
     )
-    ctrl.staged = staged
-    handed = ctrl.replacement_handoff("tok1")
-    assert handed.token == "tok1"
+    link.return_waiting = {"seq": staged.seq}
+    reviewed = ctrl._record_review(staged, {}, 0)
+    handed = ctrl.replacement_handoff(reviewed.token, mesh_revision=0)
+    assert handed.token == reviewed.token
     warnings = ctrl.take_handoff_warnings()
     assert warnings == ("Modified baked preview cannot edit shader maps",)
     assert ctrl.take_handoff_warnings() == ()

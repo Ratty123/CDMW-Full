@@ -74,6 +74,38 @@ def test_review_then_apply_is_one_undo_step_and_reports_back(linked):
         run(session, "blender_bridge_apply", {"token": state["token"]})
 
 
+@pytest.mark.parametrize("hidden_copy", [1, 2])
+def test_free_edit_return_preserves_hidden_copies_and_source_indices(linked, tmp_path, hidden_copy):
+    from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
+
+    _source, _service, session, controller, peer = linked
+    run(session, "configure_output_policy", {"policy": "free_edit_rebuild", "destination": str(tmp_path / "out")})
+    service, sid = session.shadow_service, session.shadow_session_id
+    selection = MeshEditSelection.from_maps(faces_by_submesh={0: (0,)})
+    service.apply_command(sid, MeshEditCommand("select", selection=selection, params={"operation": "replace"}))
+    service.copy_selection(sid, target="face")
+    service.paste_selection(sid)
+    service.paste_selection(sid)
+    service.set_geometry_layer_visibility(sid, f"selection-copy-{hidden_copy}", False)
+    before = service.working_mesh(sid, clone=True).submeshes
+    assert len(before) == 3
+    run(session, "blender_bridge_edit", {"_blender": fake_blender_exe(tmp_path), "include_textures": True})
+    peer.receive()
+    visible_copy = 3 - hidden_copy
+    rows = peer.package["parts"]
+    assert [row["source_part_index"] for row in rows] == [0, visible_copy]
+    edited = move_glb_vertex(peer.original_glb(), rows[1]["mesh"], 1, (0.0, 0.0, 0.05))
+    peer.send_glb(edited)
+    controller.poll()
+    review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    assert [p["index"] for p in review["parts"] if p["moved"]] == [visible_copy]
+    run(session, "blender_bridge_apply", {"token": review["token"]})
+    after = service.working_mesh(sid, clone=True).submeshes
+    assert len(after) == 3
+    assert after[hidden_copy].vertices == before[hidden_copy].vertices
+    assert after[visible_copy].vertices[1] != before[visible_copy].vertices[1]
+
+
 def test_fast_apply_applies_a_clean_edit_without_review(linked):
     _source, _service, session, controller, peer = linked
     before = _working(session).vertices
@@ -102,6 +134,59 @@ def test_fast_apply_pauses_when_cdmw_also_changed_and_needs_a_stated_choice(link
     run(session, "blender_bridge_apply", {"token": token, "choice": "apply_blender"})
     peer.receive()
     assert peer.results()[-1]["outcome"] == "applied"
+
+
+def test_mesh_edit_after_review_needs_a_new_review_before_apply(linked):
+    from tests.test_mesh_rust_authoring_exact_output import _apply_position_edit
+
+    _source, _service, session, controller, peer = linked
+    _send_moved(peer, controller, vertex=2)
+    review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    _apply_position_edit(session)
+    local = _working(session).vertices
+    with pytest.raises(Exception, match="out of date"):
+        run(session, "blender_bridge_apply", {"token": review["token"], "choice": "apply_blender"})
+    assert _working(session).vertices == local
+    assert controller.state()["review"] is None
+    assert controller.state()["return_waiting"] is not None
+    refreshed = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    assert "BOTH_CHANGED" in refreshed["pauses"]
+    assert refreshed["token"] != review["token"]
+    run(session, "blender_bridge_apply", {"token": refreshed["token"], "choice": "apply_blender"})
+
+
+def test_mesh_edit_after_review_needs_a_new_review_before_replacement(linked):
+    from cdmw.ui.mesh_editor.blender_bridge_flow import prepare_blender_bridge_event
+    from tests.test_mesh_rust_authoring_exact_output import _apply_position_edit
+
+    _source, _service, session, controller, peer = linked
+    peer.send_glb(peer.original_glb(), route="replacement")
+    controller.poll()
+    review = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    _apply_position_edit(session)
+    with pytest.raises(Exception, match="out of date"):
+        prepare_blender_bridge_event(None, session, {
+            "command": "replacement_choose", "arguments": {"blender_bridge_token": review["token"]},
+        })
+    assert controller.handoff_seq is None
+    assert controller.state()["review"] is None
+    assert controller.state()["return_waiting"] is not None
+
+
+def test_newer_return_invalidates_the_review_and_keeps_the_latest_edit(linked):
+    _source, _service, session, controller, peer = linked
+    before = _working(session).vertices
+    _send_moved(peer, controller, vertex=1)
+    first = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    _send_moved(peer, controller, vertex=2)
+    assert controller.state()["review"] is None
+    with pytest.raises(Exception, match="out of date"):
+        run(session, "blender_bridge_apply", {"token": first["token"]})
+    assert _working(session).vertices == before
+    second = run(session, "blender_bridge_review")["result"]["blender_bridge"]["review"]
+    run(session, "blender_bridge_apply", {"token": second["token"]})
+    assert _working(session).vertices[1] == before[1]
+    assert _working(session).vertices[2] != before[2]
 
 
 def test_update_blender_instead_supersedes_the_return(linked):
@@ -137,18 +222,18 @@ def test_heavy_cloth_displacement_pauses_fast_apply_and_names_the_cloth_panel(li
 
 
 @pytest.mark.parametrize("linked", ["cloth"], indirect=True)
-def test_a_replacement_return_warns_it_drops_cloth_and_goes_to_import_replacement(linked):
+def test_a_replacement_return_explains_cloth_transfer_and_allows_manual_mapping(linked):
     _source, _service, session, controller, peer = linked
     peer.send_glb(peer.original_glb(), route="replacement")
     controller.poll()
     review = run(session, "blender_bridge_review")["result"]
     assert review["outcome"] == "review"
-    assert {"TOPOLOGY", "PAC_SKIN_GATE_DISABLED"} <= set(review["pause_reasons"])
+    assert {"TOPOLOGY", "CLOTH_TRANSFER"} <= set(review["pause_reasons"])
     token = review["blender_bridge"]["review"]["token"]
     with pytest.raises(Exception, match="Import Replacement"):
         run(session, "blender_bridge_apply", {"token": token})
-    staged = controller.replacement_handoff(token)
-    assert staged.assets[0].glb.is_file() and controller.pending_cloth_drop
+    staged = controller.replacement_handoff(token, mesh_revision=session.shadow_service.session_view(session.shadow_session_id).revision)
+    assert staged.assets[0].glb.is_file() and not controller.pending_cloth_drop
     assert controller.link.private_root in staged.assets[0].glb.parents
     peer.receive()
     assert peer.results() == []  # nothing is applied yet
@@ -290,7 +375,8 @@ def test_replacement_review_populates_parts_from_glb_verification_and_clears_wai
     assert review_state["parts"][0]["vertices"] >= 1
     assert review["blender_bridge"]["return_waiting"] is not None
 
-    staged = controller.replacement_handoff(review_state["token"])
+    revision = session.shadow_service.session_view(session.shadow_session_id).revision
+    staged = controller.replacement_handoff(review_state["token"], mesh_revision=revision)
     assert controller.handoff_seq == staged.seq
     state_during_handoff = controller.state()
     assert state_during_handoff["return_waiting"] is None

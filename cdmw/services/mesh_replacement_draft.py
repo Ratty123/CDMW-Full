@@ -58,12 +58,13 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
     if sum(len(part.excluded_island_faces) for part in state.parts) > 4_000_000:
         raise ValueError("Replacement draft island masks exceed the face limit.")
     colours = any(part.material_colours for part in state.parts)
+    transfers = any(part.transfer_cloth for part in state.parts)
     existing_materials = any(
         part.existing_material is not None or part.material_choice == "existing"
         for part in state.parts
     )
     return {
-        "version": (19 if existing_materials else 18 if colours else 17 if pins_or_volumes else 16 if state.palette_extension is not None else 15 if regional_jiggle else 14 if state.weapon_collisions else 13 if islands else 12 if any(part.shader_controls is not None for part in state.parts) else 11 if any(part.emission is not None for part in state.parts) else 10 if any(part.translucency_surface is not None for part in state.parts) else 9 if guides else 8 if translucent else
+        "version": (20 if transfers else 19 if existing_materials else 18 if colours else 17 if pins_or_volumes else 16 if state.palette_extension is not None else 15 if regional_jiggle else 14 if state.weapon_collisions else 13 if islands else 12 if any(part.shader_controls is not None for part in state.parts) else 11 if any(part.emission is not None for part in state.parts) else 10 if any(part.translucency_surface is not None for part in state.parts) else 9 if guides else 8 if translucent else
                     7 if physics_profiles else 6 if relative_jiggle else
                     5 if any(part.jiggle is not None for part in state.parts) else
                     4 if any(part.cloth is not None for part in state.parts) else
@@ -82,6 +83,7 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
                    "import_normals": (blob(b"".join(struct.pack("<3d", *normal) for normal in part.import_normals))
                                       if part.import_normals is not None else None),
                    **({"cloth": part.cloth.to_dict()} if part.cloth is not None else {}),
+                   **({"transfer_cloth": True} if part.transfer_cloth else {}),
                    **({"cloth_guides": part.cloth_guides.to_dict()} if part.cloth_guides is not None else {}),
                    **({"physics_profiles": [rule.to_dict() for rule in part.physics_profiles]} if part.physics_profiles else {}),
                    **({"translucency": list(part.translucency)} if part.translucency is not None else {}),
@@ -92,7 +94,7 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
                    **({"existing_material": part.existing_material.to_dict()} if part.existing_material is not None else {}),
                    **({"translucency_surface": list(part.translucency_surface)} if part.translucency_surface is not None else {}),
                    **({"jiggle": {**part.jiggle.to_dict(),
-                                  **({"retained": part.jiggle.retained} if existing_materials or colours or pins_or_volumes or regional_jiggle or state.weapon_collisions or islands or relative_jiggle or physics_profiles or translucent or guides or any(p.emission is not None or p.shader_controls is not None for p in state.parts) else {})}}
+                                  **({"retained": part.jiggle.retained} if transfers or existing_materials or colours or pins_or_volumes or regional_jiggle or state.weapon_collisions or islands or relative_jiggle or physics_profiles or translucent or guides or any(p.emission is not None or p.shader_controls is not None for p in state.parts) else {})}}
                       if part.jiggle is not None else {})}
                   for part in state.parts],
         "dependencies": [file_payload(file) for file in state.dependencies],
@@ -111,7 +113,7 @@ def load_replacement_state(payload, project_root):
 def _load_replacement_state(payload, project_root):
     if payload is None:
         return None
-    if (not isinstance(payload, dict) or payload.get("version") not in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}
+    if (not isinstance(payload, dict) or payload.get("version") not in {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20}
             or (payload["version"] < 3 and ("neutral_appearance" in payload or "neutral_coordinates" in payload))):
         raise ValueError("Unsupported replacement draft state.")
     extension = None
@@ -161,6 +163,10 @@ def _load_replacement_state(payload, project_root):
         if payload["version"] < 4 and "cloth" in value:
             raise ValueError("Cloth influence settings require replacement draft version 4.")
         cloth = PacClothRule.from_dict(value["cloth"]) if "cloth" in value else None
+        transfer_cloth = value.get("transfer_cloth", False)
+        if ("transfer_cloth" in value and (payload["version"] < 20 or transfer_cloth is not True
+                or not value.get("source_part_ids") or "cloth_guides" in value)):
+            raise ValueError("Invalid replacement cloth transfer settings.")
         if payload["version"] < 9 and "cloth_guides" in value:
             raise ValueError("Cloth guide settings require replacement draft version 9.")
         guides = PacClothGuideRule.from_dict(value["cloth_guides"]) if "cloth_guides" in value else None
@@ -207,6 +213,8 @@ def _load_replacement_state(payload, project_root):
         if len(data) % 24:
             raise ValueError("Invalid replacement import placement data.")
         positions = tuple(struct.iter_unpack("<3d", data))
+        if transfer_cloth and not positions:
+            raise ValueError("Cloth transfer requires the original import positions.")
         if any(not math.isfinite(coordinate) for point in positions for coordinate in point):
             raise ValueError("Non-finite replacement import placement.")
         normals = None
@@ -239,12 +247,14 @@ def _load_replacement_state(payload, project_root):
         parts.append(ReplacementPart(str(value["part_id"]), int(value["target_index"]),
             tuple(str(v) for v in value["source_part_ids"]), value["included"],
             value["material_choice"], str(value["source_label"]), positions, normals, cloth, jiggle, profiles, translucency, guides, surface, emission, controls, tuple(excluded_faces),
-            colours, existing_material))
+            colours, existing_material, transfer_cloth))
     collision_edits = payload.get("collision_edits", [])
     if (not isinstance(collision_edits, list) or ("collision_edits" in payload and payload["version"] < 17)
             or ("collision_edits" in payload and not collision_edits)):
         raise ValueError("Invalid collision volume draft settings.")
     collision_edits = tuple(CollisionVolumeEdit.from_dict(edit) for edit in collision_edits)
+    if payload["version"] == 20 and not any(part.transfer_cloth for part in parts):
+        raise ValueError("Cloth transfer draft has no transferred parts.")
     if payload["version"] == 19 and not any(
             part.existing_material is not None or part.material_choice == "existing" for part in parts):
         raise ValueError("Existing game material draft has no existing material bindings.")

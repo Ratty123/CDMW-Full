@@ -147,7 +147,8 @@ def test_single_setup_requires_character_and_catalogue_and_rejects_stale_choices
     assert any(label.text() == "Not tested in game. Hairstyles may not work correctly."
                and not label.isHidden() for label in dialog.findChildren(QLabel))
     assert dialog.character.currentData() is None
-    assert dialog.preset.currentData() == "empty" and dialog.preset.isHidden()
+    assert dialog.mode.currentData() == "existing"
+    assert not hasattr(dialog, "preset")
     assert not dialog.waiting_start.isEnabled()
     assert not owner.archive_catalogue_service.calls
     dialog.character.setCurrentIndex(dialog.character.findData("Oongka"))
@@ -306,7 +307,7 @@ def test_setup_waits_for_prepared_scene_and_disposes_obsolete_results(owner, end
     dialog.reject()
 
 
-def test_same_generated_style_uses_preset_message_and_no_archive_reopen(owner, monkeypatch):
+def test_same_create_target_starts_empty_without_reopening_archive(owner, monkeypatch):
     from PySide6.QtWidgets import QDialog, QComboBox
     from cdmw.ui.mesh_editor import hair_setup_dialog, hair_flow
     sent, opened = [], []
@@ -324,13 +325,12 @@ def test_same_generated_style_uses_preset_message_and_no_archive_reopen(owner, m
             self._closed = False
             self.selected_entry, self.prepared_result = target, None
             self.context = SimpleNamespace(character="Damiane")
-            self.mode, self.preset = QComboBox(), QComboBox()
+            self.mode = QComboBox()
             self.mode.addItem("Create", "generated")
-            self.preset.addItem("Long", "long")
     monkeypatch.setattr(hair_setup_dialog, "HairSetupDialog", Setup)
     dialog = hair_flow.start_hair_workflow(owner)
     dialog.accept()
-    assert not opened and sent == [{"event":"hair_preset", "request_id":0, "extra":{"preset":"empty"}}]
+    assert not opened and sent == [{"event":"hair_start_empty", "request_id":0}]
 
 
 def test_context_rejects_stale_preparation_failures_and_reports_catalogue_change(owner):
@@ -647,13 +647,13 @@ def test_create_dialog_loads_scene_only_after_start_and_mode_change_invalidates_
     from cdmw.ui.mesh_editor.hair_setup_dialog import HairSetupDialog
     tasks = []
     owner._run_utility_task_when_idle = lambda **kwargs: tasks.append(kwargs)
-    dialog = HairSetupDialog(owner, character="Damiane")
+    dialog = HairSetupDialog(owner, character="Damiane", mode="generated")
     context = SimpleNamespace(character="Damiane", dependencies=SimpleNamespace(entry_for_path=lambda _: object()))
     dialog._context_ready(context)
     from cdmw.domain.hair_registration import HairChoice
     tasks.pop()["on_complete"]([HairChoice(0, "first", "")])
     picker = dialog._picker
-    assert picker.isHidden() and dialog.preset.currentData() == "empty"
+    assert picker.isHidden()
     started = []
     picker._choose = lambda: started.append(True)
     picker.base_ready.emit()
@@ -910,6 +910,25 @@ def test_opening_setup_decodes_the_open_hairstyle_once(owner, monkeypatch):
     assert len(reads) == 1
     assert opened[0]["character"] == "Kliff" and opened[0]["reuse_target"] == ("Kliff", "hair")
     assert opened[0]["target_path"] == target.path
+    assert opened[0]["mode"] == "generated"
+
+
+@pytest.mark.parametrize("options, mode", [
+    ({}, "existing"), ({"mode": "generated"}, "generated"),
+    ({"mode": "existing"}, "existing"),
+])
+def test_hair_entry_preserves_authored_cards_unless_creating(owner, monkeypatch, options, mode):
+    from cdmw.ui.mesh_editor import hair_flow, hair_setup_dialog
+
+    choices = []
+
+    def setup(_owner, **kwargs):
+        choices.append(kwargs["mode"])
+        return SimpleNamespace(finished=SimpleNamespace(connect=lambda _slot: None), open=lambda: None)
+
+    monkeypatch.setattr(hair_setup_dialog, "HairSetupDialog", setup)
+    hair_flow.start_hair_workflow(owner, **options)
+    assert choices == [mode]
 
 
 def test_a_character_left_by_an_unstarted_setup_is_not_used_for_another_hairstyle(owner):

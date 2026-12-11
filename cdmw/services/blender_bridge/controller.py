@@ -8,8 +8,10 @@ tab's poll worker calls `poll()`. A lock serializes both.
 from __future__ import annotations
 
 import json
+import secrets
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -25,7 +27,11 @@ from . import launcher
 from .item_names import resolver_for_workspace
 from .link import CdmwLink, LinkStatus, pid_alive
 from .package import pac_part_facts, prepare_asset_glb, sync_normal_space_from_sidecar, write_package
-from .returns import ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return
+from .returns import (
+    ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return, texture_parts,
+)
+from .topology import apply_topology, review_topology
+from .texture_batch import prepare_texture_batch
 
 COMMANDS = frozenset({
     "blender_bridge_edit", "blender_bridge_review", "blender_bridge_apply", "blender_bridge_discard",
@@ -43,7 +49,8 @@ class BlenderBridgeError(ValueError):
 class _HubReturnLinkAdapter:
     """Adapter letting a Mesh Editor controller review/apply a return staged by BlenderBridgeHub."""
 
-    def __init__(self, hub_link, package: Mapping[str, Any], staged: StagedReturn, on_result: Callable[..., None]) -> None:
+    def __init__(self, hub_link, package: Mapping[str, Any], staged: StagedReturn, on_result: Callable[..., None],
+                 mesh_revision: int = 0) -> None:
         self.root = hub_link.root
         self.private_root = hub_link.private_root
         self.bridge_root = hub_link.bridge_root
@@ -52,12 +59,13 @@ class _HubReturnLinkAdapter:
         self.package = dict(package)
         self.status = LinkStatus(state="connected", since=time.time())
         self.blender_dirty = False
-        self.mesh_revision_sent = 0
+        self.mesh_revision_sent = mesh_revision
+        self.staged = staged
         self.return_waiting = {"seq": staged.seq, "body": {"route": staged.route, "generation": staged.generation}}
         self._on_result = on_result
 
-    def cdmw_changed_since_send(self, _revision: int) -> bool:
-        return False
+    def cdmw_changed_since_send(self, revision: int) -> bool:
+        return revision != self.mesh_revision_sent
 
     def poll(self) -> list[dict[str, Any]]:
         return []
@@ -68,6 +76,20 @@ class _HubReturnLinkAdapter:
 
     def close(self) -> None:
         return None
+
+
+def _texture_rows(staged, package_rows):
+    sent_parts = texture_parts(package_rows)
+    rows = []
+    for key, path in sorted(getattr(staged, "textures", {}).items()):
+        part = sent_parts[key.rsplit(":", 1)[0]]
+        rows.append({
+            "key": key, "path": str(path), "part": part,
+            "part_name": str(part.get("name", "")),
+            "source_part_index": int(part.get("source_part_index", part["part_index"])),
+            "baked_preview_modified": key in staged.baked_preview_modified_keys,
+        })
+    return rows
 
 
 class BlenderBridgeController:
@@ -88,6 +110,9 @@ class BlenderBridgeController:
         self.version_note = ""
         self.pending_cloth_drop = False
         self.handoff_seq: int | None = None
+        self.handoff_path = ""
+        self.handoff_token = ""
+        self.handoff_textures = []
         self.handoff_texture_warnings: tuple[str, ...] = ()
         #: Work the UI thread does after an Apply (Docked Textures, Live Edit); taken once.
         self.after_apply: dict[str, Any] | None = None
@@ -160,7 +185,7 @@ class BlenderBridgeController:
 
     # -- Edit in Blender --------------------------------------------------------------
     def edit_in_blender(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
-        import copy
+        from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
 
         blender = str(args.get("_blender", "") or "")
         enabled, reason = edit_in_blender_availability(self.availability_facts(authoring, blender=blender))
@@ -184,19 +209,16 @@ class BlenderBridgeController:
         try:
             send_opts = self._normalize_send_options(args)
             export_dir = link.private_root / "export" / f"{generation:04d}"
-            working_for_facts = working
-            if getattr(session, "output_policy", "") == "free_edit" and getattr(session, "geometry_layers", None):
-                from cdmw.services import mesh_service
-
-                visible = set(mesh_service._visible_geometry_layer_indices(session))
-                if len(visible) < len(getattr(working, "submeshes", ()) or ()):
-                    working_for_facts = copy.copy(working)
-                    working_for_facts.submeshes = [
-                        sub for idx, sub in enumerate(working.submeshes) if idx in visible
-                    ]
-            all_facts = self._part_facts(authoring, working_for_facts, session)
+            # Snapshot capture omits hidden Free Edit layers. Keep the original Part
+            # indices for Review and Apply, even when the last layer is hidden.
+            all_facts = self._part_facts(authoring, working, session)
             for idx, fact in enumerate(all_facts):
                 fact.setdefault("source_part_index", idx)
+            if session.output_policy == MeshOutputPolicy.FREE_EDIT.value and session.geometry_layers:
+                from cdmw.services.mesh_service import _visible_geometry_layer_indices
+
+                visible = set(_visible_geometry_layer_indices(session))
+                all_facts = [fact for idx, fact in enumerate(all_facts) if idx in visible]
             selected_indices: list[int] | None = None
             wanted_pieces = set(send_opts["pieces"])
             if wanted_pieces:
@@ -277,7 +299,7 @@ class BlenderBridgeController:
                 display_name=asset_display_name,
             )
             revision = int(service.session_view(session_id).revision)
-            partial_pieces = selected_indices is not None and len(selected_indices) < len(all_facts)
+            partial_pieces = len(part_facts) < len(working.submeshes)
             source_path = effective_source_path
             extras: dict[str, Any] = {
                 "mesh_revision": revision,
@@ -395,6 +417,7 @@ class BlenderBridgeController:
                 source_index = int(origin.rsplit(":", 1)[1]) if origin.startswith(owner + ":") else -1
                 if 0 <= source_index < len(piece_facts):
                     facts[index].update(piece_facts[source_index])
+                    facts[index]["piece_part_index"] = source_index
                 facts[index]["piece"] = f"piece{order[owner]}"
                 piece_path = str(getattr(asset.entry, "path", "") or "").strip()
                 if piece_path:
@@ -485,6 +508,9 @@ class BlenderBridgeController:
                 elif event["kind"] == "export_request":
                     out.append(self._handle_export_request_locked(self.link, event["seq"], event["body"]))
                     continue
+                elif event["kind"] == "return_ready" and self.staged is not None and event["seq"] != self.staged.seq:
+                    self.staged = self.review = None
+                    self.message = "Blender sent a newer return. Review it before applying."
                 elif event["kind"] in {"faulted", "blender_missing", "blender_closed"}:
                     self.message = str(event.get("text", ""))
                 out.append(event)
@@ -509,7 +535,9 @@ class BlenderBridgeController:
                 self.message = "Blender sent the set back unchanged; nothing to apply."
                 return {"blender_bridge": self.state(), "outcome": "discarded"}
         try:
-            staged = stage_return(link.root, link.private_root, message, link.package)
+            # A hub handoff has already been verified. Its adapter holds no mailbox file refs.
+            staged = (link.staged if isinstance(link, _HubReturnLinkAdapter)
+                      else stage_return(link.root, link.private_root, message, link.package))
         except ReturnRefused as exc:
             outcome = "superseded" if exc.code == "SUPERSEDED" else "refused"
             with self._lock:
@@ -537,13 +565,16 @@ class BlenderBridgeController:
                                  renamed=first_asset.renamed if first_asset is not None else None,
                                  texture_warnings=staged.texture_warnings,
                                  baked_preview_modified_keys=staged.baked_preview_modified_keys)
+        review_topology(authoring, staged, link.package.get("parts", ()), summary)
         if staged.route == "replacement" and is_item_set(context):
             summary["warnings"].append({
                 "code": "ITEM_SET_REPLACEMENT",
                 "text": "Replacement edits apply one piece at a time; continuing opens that single piece in Mesh Editor.",
             })
         with self._lock:
-            self.staged, self.review = staged, summary
+            if self.link is not link or link.return_waiting is not message:
+                raise BlenderBridgeError("This review is out of date. Review Blender's return again.")
+            staged = self._record_review(staged, summary, revision)
         apply_now, reasons = fast_apply_decision(enabled=self.fast_apply, route=staged.route,
                                                  pauses=summary["fast_apply_pauses"])
         if apply_now:
@@ -553,12 +584,19 @@ class BlenderBridgeController:
                 "Fast Apply paused: " + ", ".join(r for r in reasons if r != "FAST_APPLY_OFF"))
             return {"blender_bridge": self.state(), "outcome": "review", "pause_reasons": list(reasons)}
 
+    def _record_review(self, staged: StagedReturn, summary: dict[str, Any], revision: int) -> StagedReturn:
+        # A second review of the same files can describe a different working mesh.
+        self.staged = replace(staged, token=secrets.token_hex(16))
+        self.review = {**summary, "mesh_revision": revision}
+        return self.staged
+
     def adopt_hub_return(self, authoring, staged: StagedReturn, package: Mapping[str, Any], *,
                          hub_link, on_result: Callable[..., None]) -> dict[str, Any]:
         """Attach a return staged by BlenderBridgeHub into this Mesh Editor session for Review."""
 
         service = authoring.shadow_service
         session = service._session(authoring.shadow_session_id)
+        revision = int(service.session_view(authoring.shadow_session_id).revision)
         original = service.working_mesh(authoring.shadow_session_id, clone=True)
         pkg_source_raw = str(package.get("source_path") or "").strip()
         orig_source_raw = str(getattr(original, "path", "") or "").strip()
@@ -599,46 +637,64 @@ class BlenderBridgeController:
             texture_warnings=staged.texture_warnings,
             baked_preview_modified_keys=staged.baked_preview_modified_keys,
         )
+        review_topology(authoring, staged, package.get("parts", ()), summary)
         with self._lock:
-            self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result)
-            self.staged = staged
-            self.review = summary
+            self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result, revision)
+            self._record_review(staged, summary, revision)
             self.pending_cloth_drop = False
-            self.handoff_seq = None
+            self._clear_handoff()
             self.message = "Review Blender's return."
             return self.state()
 
+    def _require_current_review(self, token: str, revision: int):
+        """Check both edit and replacement reviews while holding the controller lock."""
+        staged, review, link = self.staged, self.review, self.link
+        if staged is None or link is None or review is None or token != staged.token:
+            raise BlenderBridgeError("This review is out of date. Review Blender's return again.")
+        if (link.return_waiting is None or link.return_waiting["seq"] != staged.seq
+                or revision != review["mesh_revision"]):
+            self.staged = self.review = None
+            self.message = "This review is out of date. Review Blender's return again."
+            raise BlenderBridgeError(self.message)
+        return staged, review, link
+
     def apply_return(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
+        revision = int(authoring.shadow_service.session_view(authoring.shadow_session_id).revision)
         with self._lock:
-            staged, review, link = self.staged, self.review, self.link
-            if staged is None or link is None or str(args.get("token", "")) != staged.token:
-                raise BlenderBridgeError("This review is out of date. Review Blender's return again.")
-            if review and "BOTH_CHANGED" in review.get("fast_apply_pauses", ()) and args.get("choice") != "apply_blender":
+            staged, review, link = self._require_current_review(str(args.get("token", "")), revision)
+            if "BOTH_CHANGED" in review.get("fast_apply_pauses", ()) and args.get("choice") != "apply_blender":
                 if args.get("_fast"):
                     raise BlenderBridgeError("Both sides changed; choose in the Review.")
                 if args.get("choice") != "apply_blender":
                     raise BlenderBridgeError("Both sides changed. Choose Update Blender instead, or Apply Blender's "
                                              "version.")
-            if staged.route != "edit":
+            if staged.route != "edit" and not review.get("direct_topology"):
                 raise BlenderBridgeError("Topology changed: continue in Import Replacement.")
             package_rows = list(link.package.get("parts", ()))
             dirty = (link.return_waiting or {}).get("body", {}).get("dirty_pieces")
             send_options = dict(link.package.get("send_options") or {})
-        try:
-            result = apply_staged_edit(
-                authoring,
-                staged,
-                stop_event,
-                package_rows=package_rows,
-                dirty_pieces=dirty,
-                send_options=send_options,
-            )
-        except (ReturnRefused, ValueError, RuntimeError) as exc:
+        texture_rows = _texture_rows(staged, package_rows)
+        batch = prepare_texture_batch(texture_rows, args.get("_texture_context"), stop_event)
+        if texture_rows:
+            revision = int(authoring.shadow_service.session_view(authoring.shadow_session_id).revision)
             with self._lock:
-                link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
-                self.message = f"Blender's edit was not applied: {exc}"
-                self.staged = self.review = None
-            raise
+                self._require_current_review(str(args["token"]), revision)
+        if staged.route == "replacement":
+            # Keep the review and the staged files on a failed transfer. The artist
+            # can still choose the manual material and part mapping route.
+            result = apply_topology(authoring, staged, package_rows, args, batch, stop_event)
+        else:
+            try:
+                result = apply_staged_edit(
+                    authoring, staged, stop_event, package_rows=package_rows,
+                    dirty_pieces=dirty, send_options=send_options, texture_batch=batch,
+                )
+            except (ReturnRefused, ValueError, RuntimeError) as exc:
+                with self._lock:
+                    link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
+                    self.message = f"Blender's edit was not applied: {exc}"
+                    self.staged = self.review = None
+                raise
         revision = int(result["mesh_revision"])
         with self._lock:
             parts = [p["name"] for p in (review or {}).get("parts", ()) if p.get("moved") or p.get("weights")
@@ -651,24 +707,16 @@ class BlenderBridgeController:
             self.message = ("Applied Blender's edit (Fast Apply)." if args.get("_fast")
                             else "Applied Blender's edit.") + (f" Parts: {', '.join(parts)}" if parts else "")
             self.staged = self.review = None
-            # The UI thread puts these in the Docked Textures panel (its own Undo step).
-            modified_keys = getattr(staged, "baked_preview_modified_keys", frozenset())
             result["blender_bridge_textures"] = [
-                {
-                    "key": key,
-                    "path": str(path),
-                    "baked_preview_modified": key in modified_keys,
-                }
-                for key, path in sorted(staged.textures.items())
+                {k: v for k, v in row.items() if k != "part"} for row in texture_rows
             ]
             result["blender_bridge_live_edit"] = bool(args.get("live_edit")) and bool((review or {}).get("live_link"))
-            self.after_apply = {"textures": result["blender_bridge_textures"],
-                                "texture_warnings": list(getattr(staged, "texture_warnings", ())),
+            self.after_apply = {"texture_warnings": list(getattr(staged, "texture_warnings", ())),
                                 "live_edit": result["blender_bridge_live_edit"]}
             result["blender_bridge"] = self.state()
             return result
 
-    def send_texture_update(self, entries) -> dict[str, Any]:
+    def send_texture_update(self, entries, *, expected_package=None) -> dict[str, Any]:
         """Texture-only reload in Blender: role PNGs (normals in DirectX) replace pixels in place."""
 
         import shutil
@@ -679,6 +727,8 @@ class BlenderBridgeController:
             link = self.link
             if link is None or link.status.state != "connected":
                 raise BlenderBridgeError("Blender is not connected.")
+            if expected_package is not None and link.package is not expected_package:
+                raise BlenderBridgeError("The linked Blender package has changed.")
             folder = link.root / "textures" / f"{link.mailbox.last_sent + 1:06d}"
             folder.mkdir(parents=True, exist_ok=True)
             refs = []
@@ -725,14 +775,17 @@ class BlenderBridgeController:
             merged_args = {**dict(self.last_send_options), **dict(args), "attach_only": True}
         return self.edit_in_blender(authoring, merged_args, stop_event)
 
-    def replacement_handoff(self, token: str) -> StagedReturn:
+    def replacement_handoff(self, token: str, *, mesh_revision: int) -> StagedReturn:
         with self._lock:
-            if self.staged is None or self.staged.token != token or self.staged.route != "replacement":
+            staged, _, link = self._require_current_review(token, mesh_revision)
+            if staged.route != "replacement":
                 raise BlenderBridgeError("This replacement review is out of date. Review Blender's return again.")
-            self.pending_cloth_drop = any(r.get("has_cloth_binding") for r in self.link.package.get("parts", ()))
-            staged = self.staged
+            self.handoff_textures = _texture_rows(staged, link.package.get("parts", ()))
+            self.pending_cloth_drop = False
             # Blender hears "applied" only once the replacement is actually applied.
             self.handoff_seq = staged.seq
+            self.handoff_path = str(staged.assets[0].glb)
+            self.handoff_token = ""
             self.handoff_texture_warnings = tuple(getattr(staged, "texture_warnings", ()) or ())
             self.staged = self.review = None
             self.message = "Continue in Import Replacement."
@@ -744,11 +797,34 @@ class BlenderBridgeController:
             self.handoff_texture_warnings = ()
             return warnings
 
+    def _clear_handoff(self):
+        self.handoff_seq = None
+        self.handoff_path = self.handoff_token = ""
+        self.handoff_textures = []
+        self.handoff_texture_warnings = ()
+
+    def replacement_choice_failed(self, seq):
+        """A failed picker leaves the original message available for a new review."""
+        with self._lock:
+            if self.handoff_seq == seq and not self.handoff_token:
+                self._clear_handoff()
+
+    def bind_replacement(self, path, token):
+        with self._lock:
+            if self.handoff_seq is None:
+                return
+            if self.handoff_path == str(path):
+                self.handoff_token = token
+            else:
+                # Another selection cannot inherit a pending return's maps or acknowledgement.
+                self.complete_replacement(applied=False)
+
     def complete_replacement(self, *, applied: bool, reason: str = "") -> None:
         with self._lock:
             if self.handoff_seq is None or self.link is None:
                 return
-            seq, self.handoff_seq = self.handoff_seq, None
+            seq = self.handoff_seq
+            self._clear_handoff()
             if applied:
                 self.link.send_result("applied", seq=seq, reasons=["Applied in Import Replacement."])
                 self.message = "Applied Blender's model as a replacement."
@@ -830,6 +906,7 @@ class BlenderBridgeController:
                                                                   "route": waiting["body"].get("route")},
                 "review": None if review is None or self.staged is None else {
                     "token": self.staged.token, "route": review["route"],
+                    "direct_topology": bool(review.get("direct_topology")),
                     "parts": [{k: p[k] for k in ("index", "name", "vertices", "moved", "largest_move", "normals",
                                                   "uv0", "weights", "cloth", "heavy_cloth_displacement") if k in p}
                               for p in review["parts"][:64]],
@@ -843,33 +920,13 @@ class BlenderBridgeController:
 
 
 def after_replacement_apply(authoring, result, stop_event=None):
-    """A replacement that came from Blender: drop the old cloth binding in the same command.
-
-    The new vertices would otherwise copy the nearest source record's guide
-    lanes, so old guide shapes would pull geometry they were never made for.
-    Runs only for a Blender Bridge hand-off; other replacements are unchanged.
-    """
-
+    """The replacement writer already validated the transfer before publishing."""
     controller = getattr(authoring, "blender_bridge", None)
     if controller is None or getattr(controller, "handoff_seq", None) is None:
         return result
-    dropped = 0
-    if controller.pending_cloth_drop:
-        from cdmw.services.mesh_rust_replacement import run_replacement_command
-
-        from .handoff import cloth_drop_commands
-
-        for name, arguments in cloth_drop_commands(authoring.state_payload(include_document=False)):
-            result = run_replacement_command(authoring, name, arguments, stop_event) or result
-            dropped += len(arguments["part_ids"])
-        controller.pending_cloth_drop = False
     controller.complete_replacement(applied=True)
-    with controller._lock:
-        if dropped:
-            controller.message = (f"Applied Blender's model as a replacement and dropped the old cloth binding "
-                                  f"from {dropped} Part(s); bind cloth again in Cloth / Guides if you need it.")
     out = dict(result) if isinstance(result, Mapping) else {}
-    out["blender_bridge_cloth_dropped"] = dropped
+    out["blender_bridge_cloth_dropped"] = 0
     return out
 
 

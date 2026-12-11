@@ -2444,7 +2444,7 @@ impl LabApplication {
             Shortcut::ClearSelection,
         )
         .on_disabled_hover_text(crate::localization::tr(
-            "Wait for the current shadow operation",
+            "Wait for the edit to finish.",
         ))
         .clicked()
         {
@@ -2460,7 +2460,7 @@ impl LabApplication {
             Shortcut::SelectAll,
         )
         .on_disabled_hover_text(crate::localization::tr(
-            "Wait for the current shadow operation",
+            "Wait for the edit to finish.",
         ))
         .clicked()
         {
@@ -2483,7 +2483,7 @@ impl LabApplication {
             Shortcut::InvertSelection,
         )
         .on_disabled_hover_text(crate::localization::tr(if busy {
-            "Wait for the current shadow operation"
+            "Wait for the edit to finish."
         } else {
             "Select an element first"
         }))
@@ -2493,15 +2493,24 @@ impl LabApplication {
         }
         ui.separator();
         ui.label(RichText::new(crate::localization::tr("History")).strong());
+        let paint = self.cdmw_pbr_paint.active_history_counts();
+        let (undo_count, redo_count) = paint.unwrap_or((undo_count, redo_count));
+        let cursor = if paint.is_some() { undo_count } else { cursor };
+        let drawing = self.cdmw_pbr_paint.gesture_active();
+        let can_step = !busy && !drawing && (paint.is_some() || authoring);
         if hinted(
             ui.add_enabled(
-                !busy && authoring && undo_count > 0,
-                Button::new(crate::localization::tr("Undo")),
+                can_step && undo_count > 0,
+                Button::new(crate::localization::tr(if paint.is_some() { "Undo Paint" } else { "Undo" })),
             ),
             Shortcut::Undo,
         )
-        .on_disabled_hover_text(crate::localization::tr(if busy {
-            "Wait for the current shadow operation"
+        .on_disabled_hover_text(crate::localization::tr(if drawing {
+            "Wait for the active Mesh Editor stroke to finish."
+        } else if busy {
+            "Wait for the edit to finish."
+        } else if paint.is_some() {
+            "No paint step to undo"
         } else {
             "No Mesh Editor action to undo"
         }))
@@ -2511,13 +2520,17 @@ impl LabApplication {
         }
         if hinted(
             ui.add_enabled(
-                !busy && authoring && redo_count > 0,
-                Button::new(crate::localization::tr("Redo")),
+                can_step && redo_count > 0,
+                Button::new(crate::localization::tr(if paint.is_some() { "Redo Paint" } else { "Redo" })),
             ),
             Shortcut::Redo,
         )
-        .on_disabled_hover_text(crate::localization::tr(if busy {
-            "Wait for the current shadow operation"
+        .on_disabled_hover_text(crate::localization::tr(if drawing {
+            "Wait for the active Mesh Editor stroke to finish."
+        } else if busy {
+            "Wait for the edit to finish."
+        } else if paint.is_some() {
+            "No paint step to redo"
         } else {
             "No Mesh Editor action to redo"
         }))
@@ -2561,8 +2574,8 @@ impl LabApplication {
                     primary,
                 ),
             )
-            .on_disabled_hover_text(crate::localization::tr(if busy {
-                "Finish waits until the pending shadow transaction completes"
+            .on_disabled_hover_text(crate::localization::tr(if busy || self.hair.pending_finish {
+                "Wait for the edit to finish."
             } else if self.cdmw_morph_comparison_active() {
                 "Turn outfit corrections back on before finishing."
             } else if !state_str(&self.cdmw_state["morph_refit"], "shape_restore_source")
@@ -2704,9 +2717,17 @@ impl LabApplication {
             });
     }
 
+    fn sidebar_refusal(&self, page: CdmwSidebarPage) -> Option<String> {
+        match page {
+            CdmwSidebarPage::Tool(tool) => self.rail_page_refusal(tool),
+            // Read-only documents still need the route picker and viewport.
+            CdmwSidebarPage::Viewport | CdmwSidebarPage::Output => self
+                .cdmw_show_busy_controls()
+                .then(|| "Wait for the edit to finish.".to_owned()),
+        }
+    }
+
     fn draw_cdmw_icon_rail(&mut self, root_ui: &mut egui::Ui) -> egui::Rect {
-        let busy = self.cdmw_show_busy_controls();
-        let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
         let width = root_ui.spacing().interact_size.y.max(32.0) + 12.0;
         egui::Panel::left("cdmw_tool_icons")
             .exact_size(width)
@@ -2742,20 +2763,9 @@ impl LabApplication {
                             {
                                 ui.separator();
                             }
-                            // Output stays available in a read-only session: it is where
-                            // an authoring route is chosen.
-                            let requires_authoring = !matches!(
-                                page,
-                                CdmwSidebarPage::Viewport
-                                    | CdmwSidebarPage::Output
-                                    | CdmwSidebarPage::Tool(
-                                        CdmwRailPage::Select | CdmwRailPage::VertexParameters
-                                    )
-                            );
-                            let enabled = !busy && (!requires_authoring || authoring)
-                                && (!self.cdmw_morph_comparison_active() || matches!(page,
-                                    CdmwSidebarPage::Viewport | CdmwSidebarPage::Output | CdmwSidebarPage::Tool(
-                                        CdmwRailPage::Select | CdmwRailPage::MorphRefit)));
+                            let refusal = self.sidebar_refusal(page);
+                            let preparing = matches!(page, CdmwSidebarPage::Tool(tool)
+                                if self.cdmw_tool_groups.refusal(tool).is_some());
                             let settings = CdmwSidebarSettings::load(ui.ctx());
                             let selected = match page {
                                 CdmwSidebarPage::Viewport | CdmwSidebarPage::Output => settings.open.contains(&page),
@@ -2767,7 +2777,7 @@ impl LabApplication {
                                 CdmwSidebarPage::Tool(tool) => keyboard::rail_page_action(tool),
                             });
                             let response = ui
-                                .add_enabled_ui(enabled, |ui| {
+                                .add_enabled_ui(preparing || refusal.is_none(), |ui| {
                                     cdmw_sidebar_button_with_tooltip(
                                         ui,
                                         page.label(),
@@ -2778,14 +2788,16 @@ impl LabApplication {
                                     )
                                 })
                                 .inner;
-                            if !enabled {
-                                response.clone().on_disabled_hover_text(crate::localization::tr(if busy {
-                                    "Wait for the current shadow operation"
+                            if let Some(reason) = refusal {
+                                let reason = crate::localization::tr(&reason);
+                                if preparing {
+                                    if response.on_hover_text(&reason).clicked() {
+                                        self.status = reason;
+                                    }
                                 } else {
-                                    state_str(&self.cdmw_state, "output_policy_reason").unwrap_or(
-                                        "Authoring is unavailable under the current output policy",
-                                    )
-                                }));
+                                    response.on_disabled_hover_text(reason);
+                                }
+                                continue;
                             }
                             if response.clicked() {
                                 let mut settings = settings;
@@ -3043,24 +3055,13 @@ impl LabApplication {
         page: CdmwSidebarPage,
         actions: &mut Vec<UiAction>,
     ) {
-        let enabled = !self.cdmw_show_busy_controls()
-            && (matches!(
-                page,
-                CdmwSidebarPage::Viewport
-                    | CdmwSidebarPage::Output
-                    | CdmwSidebarPage::Tool(
-                        CdmwRailPage::Select
-                            | CdmwRailPage::VertexParameters
-                            | CdmwRailPage::RigWeights
-                    )
-            ) || state_bool(&self.cdmw_state, "authoring_enabled"))
-            && (!self.cdmw_morph_comparison_active()
-                || matches!(
-                    page,
-                    CdmwSidebarPage::Viewport
-                        | CdmwSidebarPage::Output
-                        | CdmwSidebarPage::Tool(CdmwRailPage::Select | CdmwRailPage::MorphRefit)
-                ));
+        if let CdmwSidebarPage::Tool(tool) = page
+            && let Some(reason) = self.cdmw_tool_groups.refusal(tool)
+        {
+            ui.label(crate::localization::tr(reason));
+            return;
+        }
+        let enabled = self.sidebar_refusal(page).is_none();
         // Explicit IDs keep collapsing sections and edit fields alive when their
         // settings move between the expanded rail, floating area and dock.
         ui.scope_builder(
@@ -3498,7 +3499,7 @@ impl LabApplication {
         }
         if response
             .on_disabled_hover_text(crate::localization::tr(if busy {
-                "Wait for the current shadow operation"
+                "Wait for the edit to finish."
             } else if self.cdmw_morph_comparison_active() {
                 "Turn outfit corrections back on to continue editing."
             } else {
@@ -3821,9 +3822,11 @@ impl LabApplication {
                     && !self.cdmw_morph_comparison_active(),
                 Button::new(crate::localization::tr("Open Package in CDMW...")).wrap(),
             )
-            .on_disabled_hover_text(crate::localization::tr(
-                "This session is read-only; choose an editable output route first",
-            ))
+            .on_disabled_hover_text(crate::localization::tr(if self.cdmw_morph_comparison_active() {
+                "Turn outfit corrections back on to continue editing."
+            } else {
+                "This session is read-only; choose an editable output route first"
+            }))
             .clicked()
         {
             actions.push(UiAction::ChooseCdmwImportPackage);
@@ -3888,6 +3891,19 @@ impl LabApplication {
         }
     }
 
+    pub(super) fn free_edit_refusal(&self) -> Option<&'static str> {
+        if self.cdmw_has_archive_refit() {
+            Some("Archive Refit keeps original game files. Open a separate mesh for Free Edit.")
+        } else if self.cdmw_has_item_set()
+            || self.cdmw_returns_to_new_item()
+            || state_str(&self.cdmw_state, "output_policy") == Some("replacement_game_asset")
+        {
+            Some("Open a single original mesh for Free Edit.")
+        } else {
+            None
+        }
+    }
+
     // `heading` titles the controls where no Output header already does.
     fn draw_cdmw_output_policy(
         &mut self,
@@ -3899,7 +3915,7 @@ impl LabApplication {
         let exact = policy == "exact_game_asset";
         let free_edit = policy == "free_edit_rebuild";
         let replacement = policy == "replacement_game_asset";
-        let archive_refit = self.cdmw_has_archive_refit();
+        let free_edit_refusal = self.free_edit_refusal();
         if self.cdmw_returns_to_new_item() {
             self.draw_cdmw_handoff_output(ui, heading);
             return;
@@ -3916,9 +3932,9 @@ impl LabApplication {
                 });
             }
             if ui
-                .add_enabled(!archive_refit && !replacement && !self.cdmw_has_item_set(), Button::new(crate::localization::tr("Free Edit")).selected(free_edit))
+                .add_enabled(free_edit_refusal.is_none(), Button::new(crate::localization::tr("Free Edit")).selected(free_edit))
                 .on_hover_text(crate::localization::tr("Allows adding and removing geometry. Choose a folder for a new OBJ package."))
-                .on_disabled_hover_text(crate::localization::tr("Archive Refit keeps each original game file. Finish this session, then open a separate mesh for Free Edit."))
+                .on_disabled_hover_text(crate::localization::tr(free_edit_refusal.unwrap_or("")))
                 .clicked()
                 && !free_edit
             {
@@ -3927,8 +3943,9 @@ impl LabApplication {
         });
         let ready = state_bool(&self.cdmw_state, "output_destination_ready");
         let reason = state_str(&self.cdmw_state, "output_policy_reason").unwrap_or("");
-        ui.label(crate::localization::tr(self.cdmw_output_summary().1));
-        if !reason.is_empty() {
+        let summary = self.cdmw_output_summary().1;
+        ui.label(crate::localization::tr(summary));
+        if !reason.trim().is_empty() && reason.trim() != summary {
             ui.small(crate::localization::tr(reason));
         }
         if free_edit {
@@ -3940,7 +3957,7 @@ impl LabApplication {
             };
             if ui
                 .add_enabled(
-                    !archive_refit,
+                    free_edit_refusal.is_none(),
                     Button::new(crate::localization::tr(folder_label)).wrap(),
                 )
                 .on_hover_text(crate::localization::tr(
@@ -3953,14 +3970,16 @@ impl LabApplication {
             if !destination.is_empty() {
                 ui.small(destination);
             }
+        } else {
+            return;
         }
         if ui
             .add_enabled(
-                free_edit && ready,
+                ready && free_edit_refusal.is_none(),
                 Button::new(crate::localization::tr("Export Free Edit Package")).wrap(),
             )
             .on_disabled_hover_text(crate::localization::tr(
-                "Available only after a Free Edit package folder is proven",
+                free_edit_refusal.unwrap_or("Choose a writable package folder"),
             ))
             .clicked()
         {
@@ -7327,23 +7346,22 @@ fn colour_row(ui: &mut egui::Ui, label: &str, colour: &mut Color32) {
 }
 
 pub(super) fn stable_ui_id(prefix: &str, label: &str) -> String {
-    let slug = label
-        .trim()
-        .to_ascii_lowercase()
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect::<String>()
-        .split('-')
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-");
-    format!("{prefix}-{}", if slug.is_empty() { "item" } else { &slug })
+    use sha2::{Digest, Sha256};
+
+    // Keep established IDs for ordinary labels. The profile store truncates
+    // IDs at 80 bytes, so hashing must happen before that boundary. In
+    // particular, two different non-Latin names must never share "preset-item".
+    let label = label.trim();
+    let slug = label.to_ascii_lowercase().replace(' ', "-");
+    if !slug.is_empty()
+        && prefix.len() + 1 + slug.len() <= 80
+        && !slug.contains("--")
+        && label.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ')
+    {
+        return format!("{prefix}-{slug}");
+    }
+    let digest = format!("{:x}", Sha256::digest(label.as_bytes()));
+    format!("{prefix}-_{}", &digest[..24])
 }
 
 pub(super) fn value_u32_list(value: &Value, key: &str) -> Vec<u32> {

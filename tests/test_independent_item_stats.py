@@ -20,7 +20,6 @@ from cdmw.services.independent_mod_package import read_v2
 from cdmw.services.new_item_settings import load_use_action, load_settings_index
 from tests.support.virtual_composition import prepare_profile
 from tests.support.virtual_state import publish_profile
-from tests.item_layout_fixtures import use_action
 from tests.item_stat_fixtures import stat_item
 from tests.test_archive_overlay_manager import Backups, shop_spec, snapshot_of
 from tests.test_independent_item_fields import virtual_row
@@ -181,13 +180,9 @@ def test_stats_modules_refuse_malformed_duplicate_or_unsupported_versions(tmp_pa
     (7,struct.pack('<I',700001),'sublevelinfo'),
     (14,struct.pack('<III',700001,0,0),'characterinfo'),
 ))
-def test_named_use_action_targets_are_checked_and_source_pinned(tmp_path,stat_game,monkeypatch,kind,payload,table):
+def test_named_use_action_targets_are_checked_and_source_pinned(tmp_path,stat_game,extended_game,kind,payload,table):
+    extended_game.update(use_kind=kind, use_payload=payload)
     service,snapshot,_=setup_game(tmp_path)
-    import cdmw.services.new_item_settings as settings
-    original=settings._rows
-    def rows(source,name,**kwargs):
-        return {1000031:use_action(kind=kind,payload=payload)} if name=='itemuseinfo' else original(source,name,**kwargs)
-    monkeypatch.setattr(settings,'_rows',rows)
     if table=='skillinfo':
         assert load_use_action(snapshot,1000031).kind==kind
         assert any(row.entry.path.endswith('/skillinfo.staticinfobody') for row in snapshot.provenance.capture().payloads)
