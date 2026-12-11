@@ -5,7 +5,13 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.12] - 2026-12-11
+
+### Highlights
+
+- **Blender Bridge (v3.1.2): browse-list multi-select, Batch Import, and CDMW Folder fallback.** Queue multiple meshes, characters, and animations across searches, categories, Favorites, and Recents using row checkboxes and **Batch Import (N)** while preserving **Attach to Selected Rig** targets.
+- **Archive discovery & Create New Item: ignore `bin64`, `BSX`, `CDAL`, `CrimsonFastLoad`, and `dmm` by default.** Default scans and Create New Item's fallback archive listing now skip `bin64` (including `BSX`, `CDAL`, `dmm`, `CrimsonFastLoad`, `.CrimsonModsCache`, and plugin dumps such as `mount_probe_dumps`) plus top-level `BSX`, `CDAL`, `CrimsonFastLoad`, and `dmm`, and Create New Item's fallback scan honors saved **Settings > Paths > Ignored folders**.
+- **Game Update `2.07.01` (`1.0.0.4014`) offline corpus verified.** Read-only archive checks passed across static tables, action charts, UI layouts, meshes, and audio with no format breaks (in-game behaviour of edited outputs remains untested).
 
 ### Added
 
