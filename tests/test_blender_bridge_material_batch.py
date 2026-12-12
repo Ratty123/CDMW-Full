@@ -2,6 +2,7 @@
 
 import hashlib
 import zlib
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -66,3 +67,23 @@ def test_material_batch_refuses_layered_surface(tmp_path):
     row["part"]["material_provenance"]["shader"] = "SkinnedMeshCloth_Ver2"
     with pytest.raises(ValueError, match="detail layers"):
         prepare_texture_batch([row], ("document", {2: group}, {}))
+
+
+@pytest.mark.parametrize(("role", "source_role"), [("albedo", "base_color"), ("emissive", "emissive")])
+def test_color_maps_still_filter_out_transparent_rgb_when_resized(tmp_path, role, source_role):
+    row, group, _ = _material_return(tmp_path)
+    group = replace(group, rows=(replace(group.rows[0], role=source_role),))
+    row["key"] = f"asset:0:{role}"
+    image = Image.new("RGBA", (4, 4), (255, 0, 0, 0))
+    image.paste((0, 160, 50, 255), (0, 0, 2, 4))
+    image.save(row["path"])
+    change, = prepare_texture_batch([row], ("document", {2: group}, {}))
+    assert zlib.decompress(change.after) == image.resize((2, 2), Image.Resampling.LANCZOS).tobytes()
+
+
+def test_separate_opacity_mask_retains_its_rgb_data_with_zero_alpha(tmp_path):
+    row, group, _ = _material_return(tmp_path)
+    group = replace(group, rows=(replace(group.rows[0], role="opacity"),))
+    row["key"] = "asset:0:alpha_cutout"
+    change, = prepare_texture_batch([row], ("document", {2: group}, {}))
+    assert zlib.decompress(change.after) == bytes((0, 100, 235, 0)) * 4

@@ -1033,7 +1033,7 @@ def material_sidecar_path_for_mesh(mesh_archive_path: str) -> str:
     """Where the game keeps a skinned mesh's material sidecar."""
 
     path = str(mesh_archive_path or "").replace("\\", "/").strip("/")
-    return path.replace("/model/", "/modelproperty/", 1) + "_xml"
+    return re.sub(r"/model/", "/modelproperty/", path, count=1, flags=re.IGNORECASE) + "_xml"
 
 
 def mesh_path_for_material_sidecar(sidecar_archive_path: str) -> str:

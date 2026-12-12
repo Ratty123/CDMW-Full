@@ -127,38 +127,6 @@ def _session_return_base(
     return session_base, merged
 
 
-def _ordered_free_edit_return(mesh: ParsedMesh, donor: ParsedMesh) -> ParsedMesh:
-    """Same-count replay addresses the exported rows, even if Blender reordered them."""
-
-    from cdmw.modding.mesh_importer import _has_topology_contract
-
-    if (not is_companion_return(mesh) or len(mesh.submeshes) != len(donor.submeshes)
-            or _has_topology_contract(mesh)):
-        return mesh
-    ordered = mesh
-    for index, (part, original) in enumerate(zip(mesh.submeshes, donor.submeshes)):
-        ids = getattr(part, "interchange_vertex_ids", None)
-        count = len(original.vertices)
-        if not ids or len(part.vertices) != count or (len(ids) == count and all(i == n for i, n in enumerate(ids))):
-            continue
-        if len(ids) != count or sorted(ids) != list(range(count)):
-            raise ValueError(f"Part '{part.name}' needs one returned vertex per exported vertex.")
-        if ordered is mesh:
-            ordered = copy.deepcopy(mesh)
-        target = ordered.submeshes[index]
-        from cdmw.modding.mesh_deformer import _remap_interchange_vertex_channels, _remap_vertex_aligned_list
-
-        mapping = dict(enumerate(ids))
-        for attr in ("vertices", "normals", "tangents", "tangent_signs", "bone_indices",
-                     "bone_weights", "source_vertex_map", "source_vertex_offsets"):
-            values = getattr(target, attr, ()) or ()
-            if len(values) == count:
-                setattr(target, attr, _remap_vertex_aligned_list(values, mapping, count))
-        _remap_interchange_vertex_channels(target, mapping, count)
-        target.faces = [tuple(ids[i] for i in face) for face in target.faces]
-    return ordered
-
-
 def _free_edit_material(part, digests: dict[Path, str]) -> dict:
     """Keep edits to a binding but replace unedited working copies with their originals."""
 
@@ -375,8 +343,6 @@ class MeshWorkingReplacementServiceMixin:
                 # A package return Blender split is collapsed, or refused, before its same-count
                 # channels are copied onto the source; an unnamed Part would keep the original.
                 mesh = recover_returned_vertex_splits(mesh, lod_base, lod_index=active_lod)
-                if free_edit:
-                    mesh = _ordered_free_edit_return(mesh, lod_base)
                 carried = _session_return_base(
                     session.base_mesh,
                     previous_working_mesh,

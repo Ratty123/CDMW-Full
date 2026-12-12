@@ -368,8 +368,13 @@ def review_summary(original_mesh, edited_mesh, package_rows: Sequence[Mapping[st
                                                                              or p.get("weights"))}
 
 
-#: Channels a same-topology Blender edit may change on a worn-set Part.
-EDITED_CHANNELS = ("vertices", "normals", "uvs", "bone_indices", "bone_weights")
+# Keep the two skin arrays atomic, just as they are in the edit operation.
+EDITED_CHANNELS = {
+    "positions": ("vertices",),
+    "normals": ("normals",),
+    "uv0": ("uvs",),
+    "skin_weights": ("bone_indices", "bone_weights"),
+}
 
 
 def dirty_part_indices(package_rows: Sequence[Mapping[str, Any]], dirty_pieces: Sequence[str] | None) -> set[int]:
@@ -379,7 +384,8 @@ def dirty_part_indices(package_rows: Sequence[Mapping[str, Any]], dirty_pieces: 
     return {int(row["part_index"]) for row in package_rows if str(row.get("piece")) in wanted}
 
 
-def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequence[Mapping[str, Any]] = ()):
+def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequence[Mapping[str, Any]] = (),
+                         lod_index: int = 0):
     """The working mesh with Blender's channels on `parts`; every other Part and attribute unchanged.
 
     Worn-set and selectively exported Parts carry their source file's identity in
@@ -388,6 +394,7 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
     """
 
     import copy
+    from cdmw.domain.mesh.operations import mesh_edit_operation_changed_channel, mesh_edit_operations_from_dicts
 
     mapping = _source_part_map(package_rows, len(edited.submeshes), len(working.submeshes))
     if not package_rows and len(edited.submeshes) != len(working.submeshes):
@@ -396,6 +403,7 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
         raise ReturnRefused("PART_MISSING", "The edit does not match the Parts CDMW sent.")
     edited = _recover_for_target_subset(edited, working, [target_idx for _ed, target_idx, _row in mapping])
     out = copy.deepcopy(working)
+    changed_targets = {}
     for edited_idx, target_idx, row in mapping:
         part_key = int(row.get("part_index", edited_idx)) if package_rows else edited_idx
         if part_key not in parts:
@@ -405,12 +413,26 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
         if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
         weights_omitted = bool(row.get("weights_omitted"))
-        for channel in EDITED_CHANNELS:
-            if weights_omitted and channel in {"bone_indices", "bone_weights"}:
+        for channel, attrs in EDITED_CHANNELS.items():
+            if weights_omitted and channel == "skin_weights":
                 continue
-            values = list(getattr(after, channel, ()) or ())
-            if values and len(values) == len(before.vertices):
-                setattr(before, channel, [tuple(v) if isinstance(v, (list, tuple)) else v for v in values])
+            if not all(len(getattr(after, attr, ()) or ()) == len(before.vertices) for attr in attrs):
+                continue
+            if all(getattr(before, attr) == getattr(after, attr) for attr in attrs):
+                continue
+            for attr in attrs:
+                setattr(before, attr, [tuple(v) for v in getattr(after, attr)])
+            changed_targets[edited_idx, channel] = target_idx
+    if package_rows and changed_targets:
+        # Replay reads the working mesh's operation list. Carry the companion's
+        # verified operations for the channels we just copied, addressing the
+        # original Part and LOD rather than the smaller exported selection.
+        operations = list(getattr(out, "_cdmw_edit_operations", ()) or ())
+        for op in mesh_edit_operations_from_dicts(getattr(edited, "_cdmw_edit_operations", ())):
+            target = changed_targets.get((op.submesh_index, mesh_edit_operation_changed_channel(op.operation)))
+            if target is not None:
+                operations.append(replace(op, submesh_index=target, lod_index=lod_index).to_dict())
+        out._cdmw_edit_operations = tuple(operations)
     return out
 
 
@@ -448,6 +470,7 @@ def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, packa
             mesh,
             dirty_part_indices(package_rows, dirty_pieces),
             package_rows=package_rows,
+            lod_index=int(session.lod_index or 0),
         )
     authoring._raise_if_cancelled(stop_event)
     prepared = service.prepare_working_mesh_replacement(authoring.shadow_session_id, mesh)

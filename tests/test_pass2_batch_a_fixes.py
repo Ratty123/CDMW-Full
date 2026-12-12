@@ -224,6 +224,7 @@ def test_mesh_service_replacement_appearance_only_uses_lod_recovery_and_keeps_pa
         original_data=b"abc",
         archive_refit_context=None,
         replacement_state=fake_rep,
+        output_policy=msr.MeshOutputPolicy.EXACT_GAME_ASSET.value,
         lod_index=1,
         edit_operations=[],
         selection=None,

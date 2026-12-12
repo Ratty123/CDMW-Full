@@ -104,7 +104,15 @@ def prepare_texture_batch(rows, context, stop_event=None):
                 after = material_from_gltf(np.asarray(image), before, material_layout(item["part"]))
             else:
                 if image.size != size:
-                    image = image.resize(size, Image.Resampling.LANCZOS)
+                    if role in {"normal", "alpha_cutout"}:
+                        # Alpha is an independent plane on data maps. RGBA
+                        # resizing would erase the vector or mask where A is 0.
+                        image = Image.merge("RGBA", [
+                            image.getchannel(band).resize(size, Image.Resampling.LANCZOS)
+                            for band in "RGBA"
+                        ])
+                    else:
+                        image = image.resize(size, Image.Resampling.LANCZOS)
                 after = np.asarray(image)
         packed = zlib.compress(after.tobytes(), 1)
         if sha in changes:

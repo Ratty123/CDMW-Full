@@ -168,8 +168,22 @@ def require_returned_part_counts(mesh, original) -> None:
             )
 
 
+def _restore_vertex_order(part, ids) -> None:
+    """Put all per-vertex channels and face references back in exported row order."""
+    from .mesh_deformer import _remap_interchange_vertex_channels, _remap_vertex_aligned_list
+
+    mapping = dict(enumerate(ids))
+    count = len(ids)
+    for attr in ("normals", "source_vertex_map", "shader_masks", *_SAME_ROWS):
+        values = getattr(part, attr, ()) or ()
+        if len(values) == count:
+            setattr(part, attr, _remap_vertex_aligned_list(values, mapping, count))
+    _remap_interchange_vertex_channels(part, mapping, count, include_uvs=False)
+    part.faces = [tuple(ids[i] for i in face) for face in part.faces]
+
+
 def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
-    """Collapse Blender's splits in a returned mesh, name them, and refuse the rest.
+    """Resolve Blender's splits and row permutations before comparison or replay.
 
     Returns `mesh` unchanged when it is not a companion return or carries a
     topology contract; otherwise a recovered copy.
@@ -183,12 +197,24 @@ def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
         return mesh
     recovered_mesh, recovered = mesh, []
     for index, (part, donor) in enumerate(zip(mesh.submeshes, original.submeshes)):
-        if len(part.vertices) <= len(donor.vertices):
+        count = len(donor.vertices)
+        if len(part.vertices) > count:
+            if recovered_mesh is mesh:
+                recovered_mesh = copy.deepcopy(mesh)
+            part = recovered_mesh.submeshes[index]
+            if collapse_split_vertices(part, donor, donor):
+                recovered.append(index)
+        # Topology verification uses exported vertex IDs, whereas the game
+        # writer copies rows by position. The donor's source_vertex_map may
+        # name different records and must travel with the other channels.
+        ids = getattr(part, "interchange_vertex_ids", None)
+        if not ids or len(part.vertices) != count or (len(ids) == count and all(i == n for i, n in enumerate(ids))):
             continue
+        if len(ids) != count or sorted(ids) != list(range(count)):
+            raise ValueError(f"Part '{part.name}' needs one returned vertex per exported vertex.")
         if recovered_mesh is mesh:
             recovered_mesh = copy.deepcopy(mesh)
-        if collapse_split_vertices(recovered_mesh.submeshes[index], donor, donor):
-            recovered.append(index)
+        _restore_vertex_order(recovered_mesh.submeshes[index], ids)
     if recovered:
         declare_recovered_operations(recovered_mesh, recovered, "split-vertex recovery", lod_index=lod_index)
     require_returned_part_counts(recovered_mesh, original)

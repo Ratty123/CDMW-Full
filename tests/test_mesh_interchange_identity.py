@@ -94,6 +94,46 @@ def _returned(original):
     return returned
 
 
+def test_vertex_permutation_uses_exported_ids_and_keeps_source_records_and_channels_aligned():
+    donor = _quad()
+    donor.source_vertex_map = [7, 10, 9, 8]
+    donor.bone_indices = [(i, 0, 0, 0) for i in range(4)]
+    donor.bone_weights = [(i, 255 - i, 0, 0) for i in range(4)]
+    donor.tangent_signs = [-1, 1, -1, 1]
+    donor.vertex_colors = [(i, 0, 0, 255) for i in range(4)]
+    donor.shader_masks = [(i / 4, 1.0, 0.0) for i in range(4)]
+    donor.cloth_pin = [0, 1, 0, 0]
+    donor.uv_sets = {1: list(reversed(donor.uvs))}
+    original = ParsedMesh(submeshes=[donor])
+    returned = _returned(original)
+    part = returned.submeshes[0]
+    order = [2, 0, 1, 3]
+    attrs = ("vertices", "uvs", "bone_indices", "bone_weights", "source_vertex_map",
+             "source_vertex_offsets", "vertex_colors", "tangent_signs", "shader_masks", "cloth_pin")
+    for attr in attrs:
+        setattr(part, attr, [getattr(donor, attr)[i] for i in order])
+    part.uv_sets[1] = [donor.uv_sets[1][i] for i in order]
+    part.faces = [tuple(order.index(i) for i in face) for face in donor.faces]
+    part.interchange_vertex_ids = list(order)
+
+    aligned = recover_returned_vertex_splits(returned, original, lod_index=1).submeshes[0]
+
+    for attr in (*attrs, "uv_sets", "faces"):
+        assert getattr(aligned, attr) == getattr(donor, attr)
+    assert aligned.interchange_vertex_ids == [0, 1, 2, 3]
+    assert part.interchange_vertex_ids == order
+    assert part.vertices[0] == donor.vertices[2]
+
+
+@pytest.mark.parametrize("ids", [[0, 0, 2, 3], [0, 1, 2, 4], [0, 1, 2]])
+def test_same_count_return_with_invalid_ids_is_refused(ids):
+    original = ParsedMesh(submeshes=[_quad()])
+    returned = _returned(original)
+    returned.submeshes[0].interchange_vertex_ids = ids
+    with pytest.raises(ValueError, match="needs one returned vertex per exported vertex"):
+        recover_returned_vertex_splits(returned, original)
+
+
 def test_recovered_return_keeps_its_edit_when_channels_reach_the_source():
     original = parse_pac(_pac_fixture(), "split.pac")
     returned = _returned(original)

@@ -103,6 +103,7 @@ def _only_row(game):
 
 def test_material_sidecar_and_mesh_paths_mirror_each_other():
     assert material_sidecar_path_for_mesh(_MESH) == _SIDECAR
+    assert material_sidecar_path_for_mesh(r"Character\Model\MyModel.pac") == "Character/modelproperty/MyModel.pac_xml"
     assert mesh_path_for_material_sidecar(_SIDECAR) == _MESH
     assert mesh_path_for_material_sidecar("character/texture/a.dds") == ""
     assert mesh_path_for_material_sidecar("character/model/a.pac_xml") == ""
@@ -217,6 +218,22 @@ def test_mod_with_a_mesh_carries_its_material_files_too(game, tmp_path):
     assert launch.selected_entry.prepared_note == EDITED_RESULT_NOTE
     assert [entry.path for entry in launch.replacements] == [_MESH, _SIDECAR]
     assert [entry.path for entry in launch.draft_request.baseline_entries] == [_SIDECAR]
+
+
+@pytest.mark.parametrize("segment", ["model", "Model", "MODEL"])
+def test_continue_mod_keeps_sidecar_and_private_texture_regardless_of_model_folder_case(game, tmp_path, segment):
+    mod = tmp_path / "Reshaped"
+    model = _MESH.replace("/model/", f"/{segment}/")
+    sidecar = _sidecar(_PRIVATE, _HEIGHT, "0.95")
+    _write(mod, "files/0009/" + model, b"edited mesh bytes")
+    _write(mod, "files/0009/" + _SIDECAR, sidecar)
+    _write(mod, "files/0009/" + _PRIVATE, b"DDS custom texture")
+    add_built_mod_folder(game.drafts, mod)
+
+    assert folder_model_shaders(mod, [model])[model] == ("SkinnedMeshTransparency",)
+    launch = _launch(game, _only_row(game))
+    payloads = {entry.path: read_archive_entry_data(entry)[0] for entry in launch.replacements}
+    assert payloads == {_MESH: b"edited mesh bytes", _SIDECAR: sidecar, _PRIVATE: b"DDS custom texture"}
 
 
 def test_extracted_folder_matching_the_game_opens_the_game_model(game, tmp_path):
