@@ -489,6 +489,10 @@ class TextureEditorFileIoUiMixin:
             self._create_session(document, layer_pixels, label=document.title, session=session)
             self._sync_native_dds_preset_for_document()
             self._push_history(texture_editor_open_source_history_label())
+            # Only a checkpoint decoded from this DDS can reuse the original bytes.
+            # Opening a layered project can also start at index zero.
+            if resolved_source.suffix.lower() == ".dds":
+                self.history_snapshots[self.history_index]["source_dds"] = resolved_source
             self._set_status(texture_editor_open_source_status_text(resolved_source), False)
 
         self._active_open_source_stop_event = stop_event

@@ -59,19 +59,26 @@ def crop_texture_editor_document_to_bounds(
     new_height = crop_y1 - crop_y
     new_pixels: Dict[str, np.ndarray] = {}
     new_layers: List[TextureEditorLayer] = []
+    adjustment_masks = {adj.mask_layer_id for adj in document.adjustment_layers if adj.mask_layer_id}
     for layer in document.layers:
         pixels = layer_pixels.get(layer.layer_id)
         if pixels is None:
             continue
         intersection = _layer_canvas_intersection(layer, pixels, document)
-        if intersection is None:
-            continue
-        dx0, dy0, dx1, dy1, sx0, sy0, sx1, sy1 = intersection
-        region_x0 = max(dx0, crop_x)
-        region_y0 = max(dy0, crop_y)
-        region_x1 = min(dx1, crop_x1)
-        region_y1 = min(dy1, crop_y1)
-        if region_x1 <= region_x0 or region_y1 <= region_y0:
+        if intersection is not None:
+            dx0, dy0, dx1, dy1, sx0, sy0, sx1, sy1 = intersection
+            region_x0 = max(dx0, crop_x)
+            region_y0 = max(dy0, crop_y)
+            region_x1 = min(dx1, crop_x1)
+            region_y1 = min(dy1, crop_y1)
+        if intersection is None or region_x1 <= region_x0 or region_y1 <= region_y0:
+            if layer.layer_id in adjustment_masks:
+                # Removing the mask reference would apply the adjustment everywhere.
+                new_pixels[layer.layer_id] = np.zeros((1, 1, 4), dtype=np.uint8)
+                new_layers.append(dataclasses.replace(
+                    layer, offset_x=0, offset_y=0, mask_layer_id="",
+                    revision=int(layer.revision) + 1, thumbnail_cache_key=uuid.uuid4().hex,
+                ))
             continue
         local_x0 = sx0 + (region_x0 - dx0)
         local_y0 = sy0 + (region_y0 - dy0)

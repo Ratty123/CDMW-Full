@@ -330,6 +330,12 @@ class TextureEditorLayerUiMixin:
         )
         if layer_state is None:
             return None
+        if action == "merge_down" and layer_state.document is self.document:
+            self._set_status(
+                "Merge Down needs two visible, unlocked layers that can be combined without changing the image.",
+                True,
+            )
+            return None
         self.document = layer_state.document
         self.layer_pixels = layer_state.layer_pixels
         self._invalidate_composite_cache()

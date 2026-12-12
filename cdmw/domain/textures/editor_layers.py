@@ -16,6 +16,7 @@ from cdmw.domain.textures.editor_composite import (
     _apply_channel_edit_locks,
     _flatten_texture_editor_raster_layers,
     _layer_canvas_intersection,
+    flatten_texture_editor_layers_region,
 )
 from cdmw.domain.textures.editor_selection_masks import build_texture_editor_selection_mask
 from cdmw.models import (
@@ -427,6 +428,18 @@ def merge_texture_editor_layer_down(
     for auxiliary_id in {top_layer.mask_layer_id, bottom_layer.mask_layer_id}:
         if auxiliary_id and auxiliary_id not in referenced_auxiliary_ids:
             new_pixels.pop(auxiliary_id, None)
+    # A pair blended over other layers or used as an adjustment mask may not
+    # have a faithful single-layer representation. Check strips to bound memory.
+    if preserve_bottom_blend or any(
+        adj.mask_layer_id in (top_layer.layer_id, bottom_layer.layer_id)
+        for adj in document.adjustment_layers
+    ):
+        for y in range(0, document.height, 128):
+            bounds = (0, y, document.width, min(128, document.height - y))
+            before = flatten_texture_editor_layers_region(document, layer_pixels, bounds)
+            after = flatten_texture_editor_layers_region(updated_document, new_pixels, bounds)
+            if not np.array_equal(before, after):
+                return document, layer_pixels
     return updated_document, new_pixels
 
 def reorder_texture_editor_layer(

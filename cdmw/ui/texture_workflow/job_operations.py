@@ -63,12 +63,14 @@ class TextureJobOperationsMixin:
                 archive_entry = self._find_archive_entry_for_workflow_relative_path(relative)
             if not original and archive_entry is None and asset.package_path is None:
                 raise ValueError(f"Match {asset.label} to its original DDS in Review & Export first.")
-            edited = session is not None and (
-                session.history_index > 0
-                or session.floating_pixels is not None
-                or (asset.source_path and asset.source_path.suffix.lower() != ".dds")
+            source_checkpoint = None
+            if session is not None and 0 <= session.history_index < len(session.history_snapshots):
+                source_checkpoint = session.history_snapshots[session.history_index].get("source_dds")
+            untouched = (
+                source_checkpoint is not None and source_checkpoint == Path(original)
+                and session.floating_pixels is None and not session.layer_property_dirty
             )
-            if edited:
+            if session is not None and not untouched:
                 from cdmw.ui.texture_workflow.editor_floating_state import with_composited_floating_selection
 
                 doc_snap, px_snap = with_composited_floating_selection(

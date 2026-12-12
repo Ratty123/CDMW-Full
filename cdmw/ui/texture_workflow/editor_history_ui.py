@@ -302,7 +302,12 @@ class TextureEditorHistoryUiMixin:
         if self.document is None or texture_editor_history_shared_with_mesh_editor(self.document):
             return
         current_label = "Current State"
-        state = texture_editor_history_cleared_state(self._build_checkpoint_record(current_label))
+        checkpoint = self._build_checkpoint_record(current_label)
+        if 0 <= self.history_index < len(self.history_snapshots):
+            source = self.history_snapshots[self.history_index].get("source_dds")
+            if source and not self._layer_property_dirty and not self._adjustment_property_dirty:
+                checkpoint["source_dds"] = source
+        state = texture_editor_history_cleared_state(checkpoint)
         self.history_snapshots = state.history_snapshots
         self.history_index = state.history_index
         self._adjustment_property_dirty = False
