@@ -49,13 +49,10 @@ def read_operations(folder: Path):
     return document["targets"] if document is not None else None
 
 
-def project_operations(folder: Path) -> tuple[tuple, bool]:
-    """Keep the DLC requirement even when only the package metadata declares it."""
-    document = _operations_document(folder) or {}
-    info = document.get("modinfo") or {}
-    if not isinstance(info, dict):
-        raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} has invalid mod information.")
-    required = bool(info.get("requires_dlc"))
+def registration_files(folder: Path) -> tuple[tuple[Path, ...], bool]:
+    """Recognize CDMW registration files and the package's own DLC requirement."""
+    paths = [Path(folder) / OPERATIONS_FILE]
+    required = False
     for name in ("manifest.json", "modinfo.json"):
         path = Path(folder) / name
         if not path.is_file():
@@ -68,28 +65,52 @@ def project_operations(folder: Path) -> tuple[tuple, bool]:
             raise DmmOperationsError(f"The mod's {name} cannot be read: {exc}") from exc
         if isinstance(data, dict):
             required |= bool(data.get("requires_dlc"))
-    return tuple(document.get("targets", ())), required
+            if name == "manifest.json" and data.get("kind") and data.get("generator"):
+                from cdmw.services.ship_parts_service import GENERATOR, MOD_KIND, operations_file_name
+
+                if data.get("generator") == GENERATOR and data.get("kind") == MOD_KIND:
+                    # The folder may have been renamed when adopted into a project.
+                    paths.append(Path(folder) / operations_file_name(str(data.get("title") or folder.name)))
+    return tuple(path for path in paths if path.is_file()), required
+
+
+def project_operations(folder: Path) -> tuple[tuple, bool]:
+    """Keep the DLC requirement even when only the package metadata declares it."""
+    paths, required = registration_files(folder)
+    targets = []
+    for path in paths:
+        document = _read_operations_document(path)
+        info = document.get("modinfo") or {}
+        if not isinstance(info, dict):
+            raise DmmOperationsError(f"The mod's {path.name} has invalid mod information.")
+        required |= bool(info.get("requires_dlc"))
+        targets.extend(document["targets"])
+    return tuple(targets), required
 
 
 def _operations_document(folder: Path):
     path = Path(folder) / OPERATIONS_FILE
     if not path.is_file():
         return None
+    return _read_operations_document(path)
+
+
+def _read_operations_document(path: Path):
     if path.is_symlink() or path.stat().st_size > _MAX_BYTES:
-        raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} is a link or too large to read.")
+        raise DmmOperationsError(f"The mod's {path.name} is a link or too large to read.")
     try:
         document = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
-        raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} cannot be read: {exc}") from exc
+        raise DmmOperationsError(f"The mod's {path.name} cannot be read: {exc}") from exc
     targets = document.get("targets") if isinstance(document, dict) else None
     if not isinstance(document, dict) or document.get("format") != 3 or not isinstance(targets, list):
-        raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} is not a DMM V3 operations file written by CDMW.")
+        raise DmmOperationsError(f"The mod's {path.name} is not a DMM V3 operations file written by CDMW.")
     for target in targets:
         if (not isinstance(target, dict) or set(target) != {"file", "intents"}
                 or not isinstance(target["intents"], list)):
-            raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} has a target CDMW does not write.")
+            raise DmmOperationsError(f"The mod's {path.name} has a target CDMW does not write.")
         if target["file"] not in _ROW_TABLES and target["file"] != PART_TABLE:
-            raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} changes {target['file']!r}, which CDMW does not write.")
+            raise DmmOperationsError(f"The mod's {path.name} changes {target['file']!r}, which CDMW does not write.")
     return document
 
 

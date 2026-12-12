@@ -743,7 +743,7 @@ def _portable_files(project_dir: Path, component: ProjectComponent, read_game, s
         files[root.name] = root.read_bytes()
         return files, stripped, ""
     if component.info.stage == STAGE_FILES and component.kind != "item_package":
-        from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+        from cdmw.services.dmm_mod_base import OPERATIONS_FILE, project_operations
         from cdmw.services.new_item_mod_base import mod_folder_payloads
 
         for path, payload in sorted(mod_folder_payloads(root, stop_event=stop_event).items()):
@@ -754,9 +754,14 @@ def _portable_files(project_dir: Path, component: ProjectComponent, read_game, s
                 stripped.append({"path": path, "sha256": _digest(data)})
                 continue
             files[path] = data
-        operations = root / OPERATIONS_FILE
-        if operations.is_file() and not _is_link(operations):
-            files[OPERATIONS_FILE] = operations.read_bytes()
+        # Normalize named ship registrations too. Carry only the metadata the
+        # build consumes, without copying machine-specific source manifests.
+        targets, requires_dlc = project_operations(root)
+        if targets:
+            operations = {"format": 3, "targets": targets, "modinfo": {"requires_dlc": requires_dlc}}
+            files[OPERATIONS_FILE] = (json.dumps(operations, indent=2) + "\n").encode()
+        if requires_dlc:
+            files["modinfo.json"] = b'{"requires_dlc": true}\n'
         return files, stripped, ""
     for path in sorted(root.rglob("*")):
         raise_if_cancelled(stop_event, "The project export was cancelled.")
@@ -921,6 +926,12 @@ def import_archive(archive_path: Path | str, project_dir: Path | str, *,
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as source, destination.open("wb") as handle:
                     shutil.copyfileobj(source, handle, 1024 * 1024)
+            # A component made entirely of shipped files has witnesses but no
+            # zip member. Restore its directory without bundling game bytes.
+            for component in project.components:
+                if (component.info.stage == STAGE_FILES and component.kind != "item_package"
+                        and component.document.get("vanilla_witnesses")):
+                    resolve_inside(stage, component.source.path).mkdir(parents=True, exist_ok=True)
             ensure_local(stage)
             if target.is_dir():
                 target.rmdir()  # the empty folder the user chose

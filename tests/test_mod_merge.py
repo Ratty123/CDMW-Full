@@ -168,6 +168,34 @@ def test_independent_item_mods_merge_into_readable_dmm(tmp_path, current):
         for item in plans)
 
 
+@pytest.mark.parametrize("metadata", ["manifest.json", "modinfo.json", None])
+def test_archive_merge_keeps_all_shop_and_group_rows_for_one_item(tmp_path, metadata):
+    from cdmw.services.dmm_send import OPERATIONS_FILE, _operation_item, write_operations
+    from cdmw.core.dmm_item_fields import stock_value
+    from tests.compact_item_fixtures import stock
+
+    _, _, entries, _, folders = make_mods(tmp_path)
+    if metadata:
+        path = folders[1] / metadata
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), requires_dlc=True)), encoding="utf-8")
+    for folder, key in zip(folders, [6600, 6601]):
+        shop = {"op": "array_append", "key": key, "field": "stock_data_list",
+                "new": stock_value(stock(key, 1990000, index=5))}
+        group = {"op": "array_append", "key": key, "field": "item_info_list", "new": 1990000}
+        write_operations(folder, "Extra stock", [{"file": "storeinfo.pabgb", "intents": [shop]},
+                                                 {"file": "itemgroupinfo.pabgb", "intents": [group]}])
+    plan = prepare_mod_merge(folders, tmp_path / "game", entries=entries)
+    assert not plan.conflicts
+    out = export_merged_mod(plan, tmp_path / "combined").package_root
+    operations = json.loads((out / OPERATIONS_FILE).read_text())
+    assert len(operations["targets"]) == 2
+    for target in operations["targets"]:
+        assert [i["key"] for i in target["intents"] if _operation_item(i) == 1990000] == [6600, 6601]
+    for info in (operations["modinfo"], json.loads((out / "manifest.json").read_text()),
+                 json.loads((out / "modinfo.json").read_text())):
+        assert info.get("requires_dlc", False) == bool(metadata)
+
+
 def test_duplicate_item_identity_blocks_export_and_names_the_record(tmp_path):
     _service, _snapshot, entries, _plans, folders = make_mods(tmp_path, same_key=True)
     plan = prepare_mod_merge(folders, tmp_path / "game", entries=entries)

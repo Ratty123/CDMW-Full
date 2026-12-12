@@ -192,6 +192,66 @@ def test_build_refuses_a_stale_project_before_replacing_the_previous_output(tmp_
     assert (first.folder / PAC).read_bytes() == b"first"
 
 
+def _link_mod(folder, project, source):
+    from types import SimpleNamespace
+
+    row = SimpleNamespace(kind="built_mod", mod_root=source, display_name="Linked", row_id="linked")
+    return svc.link_saved_work(folder, project, row)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_unified_build_cannot_replace_the_workspace_or_a_linked_mod(tmp_path, nested):
+    parent = tmp_path / "out"
+    original, first = new(tmp_path)
+    source = mod_folder(tmp_path / "input", {PAC: b"first"})
+    first, _ = svc.adopt_folder(original, first, "loose_files", "First", source)
+    output = build.execute_build(build.plan_build(original, first, build.BuildContext()), parent=parent).folder
+    before = (output / "manifest.json").read_bytes()
+    folder, project = new(output if nested else tmp_path / "second")
+    project, item = svc.adopt_folder(folder, project, "loose_files", "Second",
+                                     mod_folder(tmp_path / "second-input", {NEW_PAC: b"authored"}))
+    if not nested:
+        project, _ = _link_mod(folder, project, output)
+    plan = build.plan_build(folder, project, build.BuildContext())
+    assert not plan.blocked
+    with pytest.raises(svc.ProjectServiceError, match="destination"):
+        build.execute_build(plan, parent=parent)
+    assert (output / "manifest.json").read_bytes() == before
+    assert not (output / NEW_PAC).exists()
+    assert (svc.component_root(folder, item) / NEW_PAC).read_bytes() == b"authored"
+    assert svc.open_project(folder).id == project.id
+
+
+@pytest.mark.parametrize("change", ["relink", "bytes", "addition", "metadata", "output"])
+def test_unified_build_rechecks_files_outside_the_project_document(tmp_path, change):
+    folder, project = new(tmp_path)
+    source = mod_folder(tmp_path / "input", {PAC: b"old"})
+    project, item = _link_mod(folder, project, source)
+    context = build.BuildContext()
+    parent = folder / "output"  # ordinary non-overlapping subfolders remain supported
+    first = build.execute_build(build.plan_build(folder, project, context), parent=parent)
+    plan = build.plan_build(folder, first.project, context)
+    if change == "relink":
+        svc.relink_component(folder, item.id, mod_folder(tmp_path / "other", {PAC: b"old"}))
+    elif change == "bytes":
+        before = (source / PAC).stat()
+        (source / PAC).write_bytes(b"new")
+        os.utime(source / PAC, ns=(before.st_atime_ns, before.st_mtime_ns))
+    elif change == "addition":
+        (source / NEW_PAC).write_bytes(b"extra")
+    elif change == "metadata":
+        (source / "modinfo.json").write_text('{"requires_dlc": true}', encoding="utf-8")
+
+    def during_publication(output):
+        if change == "output":
+            (output / PAC).write_bytes(b"concurrent edit")
+
+    with pytest.raises(svc.ProjectServiceError, match="changed"):
+        build.execute_build(plan, parent=parent, validate_output=during_publication)
+    assert (first.folder / PAC).read_bytes() == (b"concurrent edit" if change == "output" else b"old")
+    assert svc.open_project(folder).witness == first.project.witness
+
+
 def test_a_save_during_publication_is_never_overwritten_by_the_witness(tmp_path, monkeypatch):
     from cdmw.core import atomic_file
 
@@ -246,6 +306,31 @@ def test_the_portable_archive_holds_no_game_bytes_no_pc_paths_and_no_local_folde
     assert sources[linked.id] == {"path": f"components/{linked.id}", "type": "adopted"}
     witnesses = next(item for item in document["components"] if item["id"] == adopted.id)["document"]
     assert witnesses["vanilla_witnesses"][0]["path"] == PAC
+
+
+@pytest.mark.parametrize("metadata", ["manifest.json", "modinfo.json", None])
+def test_portable_build_keeps_dlc_and_accepts_a_fully_stripped_component(tmp_path, game, metadata):
+    folder, project = new(tmp_path)
+    reader = build.LooseGameReader(game)
+    shipped = mod_folder(tmp_path / "vanilla", {PAC: VANILLA})
+    project, vanilla = svc.adopt_folder(folder, project, "loose_files", "Vanilla", shipped)
+    authored = mod_folder(tmp_path / "custom", {NEW_PAC: b"authored"})
+    if metadata:
+        (authored / metadata).write_text('{"requires_dlc":true,"other":"private"}', encoding="utf-8")
+    svc.adopt_folder(folder, project, "loose_files", "Custom", authored)
+    for i in range(2):
+        archive = svc.export_archive(folder, tmp_path / f"shared{i}", read_game=reader).archive
+        with zipfile.ZipFile(archive) as package:
+            assert all(b"private" not in package.read(name) and VANILLA not in package.read(name)
+                       for name in package.namelist())
+        imported = svc.import_archive(archive, tmp_path / f"copy{i}", read_game=reader)
+        folder = imported.folder
+        assert imported.rebinding == (svc.Rebinding(vanilla.id, PAC, "matches"),)
+        plan = build.plan_build(folder, imported.project, build.BuildContext(read_game=reader))
+        assert not plan.blocked and plan.composition.files == {NEW_PAC: b"authored"}
+        output = build.execute_build(plan, parent=tmp_path / f"out{i}")
+        for name in ("manifest.json", "modinfo.json"):
+            assert json.loads((output.folder / name).read_text()).get("requires_dlc", False) == bool(metadata)
 
 
 def test_an_export_refuses_a_text_file_that_names_a_pc_path(tmp_path):

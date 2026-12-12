@@ -333,37 +333,39 @@ def prepare_mod_merge(
     return result
 
 
-def _merge_dmm_operations(folders, staging: Path, title: str) -> tuple[str, ...]:
+def _merge_dmm_operations(folders, staging: Path, title: str, *, manifest=None) -> tuple[str, ...]:
     """Carry each contributor's shop and item group operations into the merged mod.
 
     New Item's DMM exports add items to shops and groups as DMM operations beside the
     archive rather than as table copies, so the archive merge alone would drop them.
     """
     from copy import deepcopy
+    from cdmw.services.dmm_mod_base import registration_files
     from cdmw.services.dmm_send import OPERATIONS_FILE, write_operations
 
     used_stock_indices: dict[int, set[int]] = {}
     seen_shop_intents: dict[int, list] = {}
     requires_dlc = False
-    collected: list[list[dict]] = []
+    collected: list[dict] = []
     for folder in folders:
         folder_path = Path(folder)
-        op_files = [folder_path / OPERATIONS_FILE, *sorted(folder_path.glob("*.operations.json"))]
+        known, needs_dlc = registration_files(folder_path)
+        requires_dlc |= needs_dlc
+        op_files = [*known, *sorted(folder_path.glob("*.operations.json"))]
         seen_names: set[str] = set()
         for path in op_files:
             if not path.is_file() or path.name.casefold() in seen_names:
                 continue
             seen_names.add(path.name.casefold())
             try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
+                doc = json.loads(path.read_text(encoding="utf-8-sig"))
                 targets = doc.get("targets") or []
                 requires_dlc = requires_dlc or bool((doc.get("modinfo") or {}).get("requires_dlc"))
             except (OSError, ValueError, AttributeError) as exc:
                 raise ValueError(f"The shop and group operations of {folder_path.name} cannot be read: {exc}") from exc
-            normalized_targets = []
             for target in targets:
                 if target.get("file") != "storeinfo.pabgb":
-                    normalized_targets.append(target)
+                    collected.append(target)
                     continue
                 new_intents = []
                 for intent in target.get("intents") or ():
@@ -371,8 +373,8 @@ def _merge_dmm_operations(folders, staging: Path, title: str) -> tuple[str, ...]
                         shop_key = intent["key"]
                         seen_list = seen_shop_intents.setdefault(shop_key, [])
                         if intent in seen_list:
-                            new_intents.append(intent)
                             continue
+                        seen_list.append(intent)  # deduplicate before renumbering a colliding slot
                         copied = deepcopy(intent)
                         stock = copied.get("new")
                         # The encoded StockData index is on the outer record. Keep
@@ -387,14 +389,16 @@ def _merge_dmm_operations(folders, staging: Path, title: str) -> tuple[str, ...]
                                     idx = max(used) + 1
                                     val["raw_d"] = idx
                                 used.add(idx)
-                        seen_list.append(copied)
                         new_intents.append(copied)
                     else:
                         new_intents.append(intent)
-                normalized_targets.append(dict(target, intents=new_intents))
-            collected.append(normalized_targets)
-    for targets in collected:
-        write_operations(staging, title, targets, requires_dlc=requires_dlc)
+                collected.append(dict(target, intents=new_intents))
+    if requires_dlc and manifest is not None:
+        manifest["requires_dlc"] = True
+    # One write for all contributors. A second write means "update this item"
+    # to the single-mod writer and would discard rows in other shops or groups.
+    if collected:
+        write_operations(staging, title, collected, requires_dlc=requires_dlc)
     return (OPERATIONS_FILE,) if (staging / OPERATIONS_FILE).is_file() else ()
 
 
@@ -465,6 +469,7 @@ def export_merged_mod(plan: ModMergePlan, destination: Path, *, title="Combined 
             "manager_targets": ["dmm"], "manager_target_labels": ["Definitive Mod Manager"],
             "structure": "archive_group", "archive_group": result.group,
             "file_count": result.file_count, "overrides": list(result.paths), "target_game": result.target_game}
+        operations = _merge_dmm_operations(plan.folders, staging, title, manifest=manifest)
         for name in ("manifest.json", "modinfo.json"):
             (staging / name).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         info = {"generation": plan.generation, "previous_items": list(plan.items),
@@ -473,7 +478,6 @@ def export_merged_mod(plan: ModMergePlan, destination: Path, *, title="Combined 
         (staging / "new-item.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (staging / "README.txt").write_text(title + "\n\n" + manifest["description"] +
             "\n\nEnable this combined package in DMM instead of the original selected packages.\n", encoding="utf-8")
-        operations = _merge_dmm_operations(plan.folders, staging, title)
         return NewItemExportResult(staging, "DMM", result.paths, (),
             ("manifest.json", "modinfo.json", "new-item.json", "README.txt", *operations, *result.metadata_files))
     return _publish_package_atomically(root, write, stop_event=stop_event, before_publish=validate)

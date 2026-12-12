@@ -212,6 +212,26 @@ def test_patch_health_rebases_a_ship_mod_and_keeps_clone_keys(tmp_path, game, ed
     assert fingerprint(folder) == before
 
 
+def test_adopted_ship_mod_preserves_its_named_shop_operations_when_shared(tmp_path, game):
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+
+    recipe = ShipRecipe(overrides=(ShipPartEdit(item_key=fx.SAIL, prices=(PriceEdit(1, 5),),
+                                               shops=("Store_Del_Shipitem_01",)),))
+    result = _export(game, tmp_path, recipe, "Blue Sail")
+    expected = json.loads(result.operations_file.read_text())["targets"]
+    assert expected[0]["intents"]
+    folder, project = _new(tmp_path)
+    project, _ = svc.adopt_folder(folder, project, "loose_files", "Renamed", result.folder)
+    archive = svc.export_archive(folder, tmp_path / "share", read_game=game.files.get)
+    imported = svc.import_archive(archive.archive, tmp_path / "copy", read_game=game.files.get)
+    for root, doc in ((folder, project), (imported.folder, imported.project)):
+        plan = build.plan_build(root, doc, _context(game))
+        output = build.execute_build(plan, parent=tmp_path / "out" / root.name)
+        operations = json.loads((output.folder / OPERATIONS_FILE).read_text())
+        assert operations["targets"] == expected
+        assert operations["modinfo"]["requires_dlc"] is True
+
+
 def test_ship_recipe_build_sets_requires_dlc_on_manifest_modinfo_and_operations(tmp_path, game):
     from cdmw.services.dmm_mod_base import OPERATIONS_FILE
 

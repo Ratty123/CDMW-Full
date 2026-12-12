@@ -46,6 +46,9 @@ from typing import Callable, Iterable, Mapping, Optional, Sequence
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.projects.project_composition import CompositionPlan, StagedOutput, compose
 from cdmw.domain.projects.project_schema import (
+    ASSETS_DIRNAME,
+    COMPONENTS_DIRNAME,
+    LOCAL_DIRNAME,
     STAGE_AUDIO,
     STAGE_AUTHORING,
     STAGE_DECLARATIVE,
@@ -327,6 +330,16 @@ class ComponentIssue:
 
 
 @dataclass(frozen=True)
+class _FileSource:
+    """Local inputs are independent of the project's JSON revision."""
+
+    root: Path
+    hashes: Mapping[str, str]
+    operations: tuple = ()
+    requires_dlc: bool = False
+
+
+@dataclass(frozen=True)
 class BuildPlan:
     project_dir: Path
     project: CdmwProject
@@ -338,6 +351,7 @@ class BuildPlan:
     #: game path -> SHA-256 of the shipped file the build read.
     witnesses: Mapping[str, str]
     context: BuildContext = field(repr=False, default=None)
+    file_sources: Mapping[str, _FileSource] = field(repr=False, default_factory=dict)
 
     @property
     def has_deferred_packages(self) -> bool:
@@ -572,8 +586,14 @@ def _audio(project_dir: Path, components: Sequence[ProjectComponent], context: B
                          dict(build.files), (), tuple(notes))], []
 
 
+def _package_source(package: Path, stop_event) -> _FileSource:
+    from cdmw.core.mod_compatibility import hash_file
+
+    return _FileSource(package.resolve(), {package.name: hash_file(package, stop_event)})
+
+
 def _files(project_dir: Path, components: Sequence[ProjectComponent], context: BuildContext, project: CdmwProject,
-           stop_event) -> tuple[list[StagedOutput], list[ComponentIssue]]:
+           stop_event, sources: dict[str, _FileSource]) -> tuple[list[StagedOutput], list[ComponentIssue]]:
     from cdmw.services.dmm_mod_base import DmmOperationsError, project_operations
     from cdmw.services.new_item_mod_base import mod_folder_payloads
 
@@ -602,6 +622,8 @@ def _files(project_dir: Path, components: Sequence[ProjectComponent], context: B
             files = {path: payload.read_bytes()
                      for path, payload in mod_folder_payloads(root, stop_event=stop_event).items()}
             operations, requires_dlc = project_operations(root)
+            sources[component.id] = _FileSource(root.resolve(), {p: _sha(data) for p, data in files.items()},
+                                                 operations, requires_dlc)
         except (DmmOperationsError, OSError, ValueError) as exc:
             issues.append(ComponentIssue(component.id, component.title, str(exc)))
             continue
@@ -619,6 +641,8 @@ def _files(project_dir: Path, components: Sequence[ProjectComponent], context: B
                                          "tables.") for item, _path in packages)
         else:
             try:
+                for item, path in packages:
+                    sources[item.id] = _package_source(path, stop_event)
                 result = context.item_packages([path for _item, path in packages], f"{project.build_title} items")
                 files, operations = result[:2]
             except (OSError, ValueError) as exc:
@@ -680,9 +704,10 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
     if by_stage.get(STAGE_AUDIO):
         log("Building the audio edits...")
         run(_audio(root, by_stage[STAGE_AUDIO], context, stop_event, log))
+    sources: dict[str, _FileSource] = {}
     if by_stage.get(STAGE_FILES):
         log("Reading the mod files...")
-        run(_files(root, by_stage[STAGE_FILES], context, project, stop_event))
+        run(_files(root, by_stage[STAGE_FILES], context, project, stop_event, sources))
     raise_if_cancelled(stop_event, "The project build was cancelled.")
     read = context.read_game or (lambda _path: None)
     titles = {item.id: item.title for item in project.components}
@@ -709,7 +734,7 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
         if shipped is not None:
             witnesses[path] = _sha(bytes(shipped))
     return BuildPlan(root, project, project.active_preset if preset is None else preset, chosen, tuple(outputs),
-                     composition, tuple(issues), witnesses, context)
+                     composition, tuple(issues), witnesses, context, sources)
 
 
 # --------------------------------------------------------------------------- writing the mod
@@ -750,6 +775,63 @@ def _output_folder(title: str, parent: Optional[Path], dmm_install: Optional[Pat
     return folder, False
 
 
+def _check_destination(plan: BuildPlan, folder: Path) -> None:
+    """A replaceable mod can still contain this workspace or be one of its inputs."""
+    project_dir = plan.project_dir.resolve()
+    target = folder.resolve()
+    if project_dir.is_relative_to(target) or any(
+        target.is_relative_to(project_dir / name) for name in (COMPONENTS_DIRNAME, ASSETS_DIRNAME, LOCAL_DIRNAME)
+    ):
+        raise ProjectServiceError("Choose a build destination separate from the project and its source files.")
+    # Disabled components are still user work. Do not overwrite them either.
+    for item in plan.project.components:
+        source = component_root(plan.project_dir, item)
+        if source is not None:
+            path = source.resolve()
+            if target.is_relative_to(path) or path.is_relative_to(target):
+                raise ProjectServiceError(f"The build destination overlaps {item.title}. Choose another folder.")
+
+
+def _destination_revision(plan: BuildPlan, folder: Path, replaced: bool) -> str:
+    from cdmw.services.mod_output_revision import output_revision
+
+    _check_destination(plan, folder)
+    try:
+        return output_revision(folder, exists=replaced)
+    except (OSError, ValueError) as exc:
+        raise ProjectServiceError(str(exc)) from exc
+
+
+def _check_file_sources(plan: BuildPlan, stop_event) -> None:
+    """Compare exactly the payloads and registrations read by the plan, including new files."""
+    from cdmw.core.mod_compatibility import hash_file
+    from cdmw.services.dmm_mod_base import project_operations
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    for item in plan.components:
+        expected = plan.file_sources.get(item.id)
+        if expected is None:
+            continue
+        raise_if_cancelled(stop_event, "The project build was cancelled.")
+        try:
+            root = component_root(plan.project_dir, item)
+            current = None
+            if root is not None and item.kind == "item_package":
+                package = root if root.is_file() else root / str(item.document.get("file") or "")
+                current = _package_source(package, stop_event)
+            elif root is not None and root.is_dir() and root.resolve() == expected.root:
+                hashes = {}
+                for name, payload in mod_folder_payloads(root, stop_event=stop_event).items():
+                    raise_if_cancelled(stop_event, "The project build was cancelled.")
+                    hashes[name] = (hash_file(payload.path, stop_event) if payload.path is not None
+                                    else _sha(payload.read_bytes()))
+                current = _FileSource(root.resolve(), hashes, *project_operations(root))
+        except (OSError, ValueError) as exc:
+            raise ProjectServiceError(f"{item.title}: {exc}") from exc
+        if current != expected:
+            raise ProjectServiceError(f"{item.title} changed since planning. Check the project and build again.")
+
+
 def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_install: Optional[Path | str] = None,
                   stop_event: Optional[threading.Event] = None,
                   on_log: Optional[Callable[[str], None]] = None,
@@ -777,6 +859,7 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
     folder, replaced = _output_folder(title, Path(parent) if parent else None,
                                       Path(dmm_install) if dmm_install else None)
     check_writable(folder)
+    destination_revision = _destination_revision(plan, folder, replaced)
     folder.parent.mkdir(parents=True, exist_ok=True)
     files = dict(plan.composition.files)
     # DMM lists every folder in its mods folder, so a send stages beside that folder, not in it.
@@ -830,9 +913,10 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
             validate_output(folder)
         expected = source_project or project
         with project_commit(plan.project_dir, expected):
+            _check_file_sources(plan, stop_event)
             current = _output_folder(title, Path(parent) if parent else None,
                                      Path(dmm_install) if dmm_install else None)
-            if current != (folder, replaced):
+            if current != (folder, replaced) or _destination_revision(plan, *current) != destination_revision:
                 raise ProjectServiceError("The build destination changed. Check it and build again.")
             raise_if_cancelled(stop_event, "The project build was cancelled.")
             atomic_publish_directory(stage, folder, replace_existing=replaced)
