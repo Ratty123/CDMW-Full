@@ -81,6 +81,32 @@ def test_conversion_receives_edited_pixels_at_history_zero(tmp_path, clear):
         _close(editor)
 
 
+@pytest.mark.parametrize("kind", ["normal", "mask_packed", "mask", "roughness"])
+@pytest.mark.parametrize("alpha", [0, 1, 255])
+def test_image_size_keeps_low_alpha_data_channels_after_save(tmp_path, kind, alpha):
+    from cdmw.core.texture_editor_project_io import load_texture_editor_project
+    from cdmw.domain.textures.editor_document import resize_texture_editor_document_image
+
+    doc = TextureEditorDocument("material", 8, 8, active_layer_id="a", layers=(_layer("a"),),
+                                source_binding=TextureEditorSourceBinding(texture_type=kind))
+    pixel = (72, 152, 231, alpha)
+    resized, layers = resize_texture_editor_document_image(doc, {"a": np.full((8, 8, 4), pixel, np.uint8)}, 4, 4)
+    path = tmp_path / "small.ctfedit.json"
+    save_texture_editor_project(resized, layers, path)
+    stored, restored, _ = load_texture_editor_project(path)
+    np.testing.assert_array_equal(flatten(stored, restored), np.full((4, 4, 4), pixel, np.uint8))
+
+
+def test_image_size_still_filters_transparent_colour_edges():
+    from cdmw.domain.textures.editor_document import resize_texture_editor_document_image
+
+    doc = TextureEditorDocument("color", 2, 1, active_layer_id="a", layers=(_layer("a"),),
+                                source_binding=TextureEditorSourceBinding(texture_type="base_color"))
+    pixels = np.array([[[255, 0, 0, 255], [0, 255, 0, 0]]], np.uint8)
+    _, layers = resize_texture_editor_document_image(doc, {"a": pixels}, 1, 1)
+    assert tuple(layers["a"][0, 0]) == (255, 0, 0, 128)
+
+
 def test_crop_keeps_a_masked_adjustment_off_pixels_outside_its_mask():
     doc = TextureEditorDocument(
         "image", 8, 8, active_layer_id="a",

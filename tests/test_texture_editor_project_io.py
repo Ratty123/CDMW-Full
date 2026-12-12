@@ -79,6 +79,41 @@ def test_save_replaces_complete_project_and_removes_stale_assets(tmp_path: Path)
     _assert_no_transaction_paths(project_path)
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_saving_never_removes_unrelated_artwork_in_the_layer_folder(tmp_path, existing):
+    path = tmp_path / "drawing.ctfedit.json"
+    doc = _document(_layer("base", "Base"))
+    if existing:
+        project_io.save_texture_editor_project(doc, {"base": _pixels(7)}, path)
+    original = project_io._texture_editor_assets_dir(path) / "layers" / "only-copy.psd"
+    original.parent.mkdir(parents=True, exist_ok=True)
+    original.write_bytes(b"other artwork")
+    with pytest.raises(FileExistsError):
+        project_io.save_texture_editor_project(doc, {"base": _pixels(90)}, path)
+    assert original.read_bytes() == b"other artwork"
+    assert path.exists() == existing
+    if existing:
+        np.testing.assert_array_equal(project_io.load_texture_editor_project(path)[1]["base"], _pixels(7))
+    _assert_no_transaction_paths(path)
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_incomplete_mask_save_preserves_the_previous_project(tmp_path, missing):
+    path = tmp_path / "masked.ctfedit.json"
+    doc = _document(_layer("base", "Base", mask_layer_id="mask"))
+    layers = {"base": _pixels(255), "mask": _pixels(0)}
+    project_io.save_texture_editor_project(doc, layers, path)
+    before = _saved_bytes(path)
+    if missing:
+        del layers["mask"]
+    else:
+        layers["mask"] = layers["mask"][:, :1]
+    with pytest.raises(ValueError, match="mask"):
+        project_io.save_texture_editor_project(doc, layers, path)
+    assert _saved_bytes(path) == before
+    _assert_no_transaction_paths(path)
+
+
 def test_staging_write_failure_leaves_previous_project_unchanged(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

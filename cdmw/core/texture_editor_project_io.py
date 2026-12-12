@@ -25,6 +25,7 @@ from cdmw.core.texture_native_rgba import decode_dds_rgba8_with_directxtex
 from cdmw.core.texture_pipeline.inspection import parse_dds
 from cdmw.core.texture_pipeline.preview import ensure_dds_display_preview_png
 from cdmw.core.upscale_profiles import infer_texture_semantics, is_technical_texture_type
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.workspace import workspace_paths
 from cdmw.models import (
     DdsInfo,
@@ -379,6 +380,47 @@ def _replace_path(source: Path, destination: Path) -> None:
     os.replace(filesystem_path(source), filesystem_path(destination))
 
 
+def _validate_masks(document: TextureEditorDocument, layer_pixels: Dict[str, np.ndarray]) -> None:
+    for layer in document.layers:
+        if not layer.mask_layer_id:
+            continue
+        pixels = layer_pixels.get(layer.layer_id)
+        mask = layer_pixels.get(layer.mask_layer_id)
+        if mask is None or pixels is None or mask.shape != pixels.shape:
+            raise ValueError(f"Texture Editor layer {layer.name!r} needs a mask matching its pixels.")
+    layer_ids = {layer.layer_id for layer in document.layers}
+    for adjustment in document.adjustment_layers:
+        if adjustment.mask_layer_id and adjustment.mask_layer_id not in layer_ids:
+            raise ValueError(f"Texture Editor adjustment {adjustment.name!r} is missing its mask layer.")
+
+
+def _check_asset_ownership(project_path: Path, assets_dir: Path) -> None:
+    """Only discard asset files listed by the project we are replacing."""
+    assets = filesystem_path(assets_dir)
+    if assets.is_symlink() or is_junction(assets) or not assets.is_dir():
+        raise FileExistsError(f"Choose another project name. The assets path is occupied: {assets_dir}")
+    if not any(assets.iterdir()):
+        return
+    project = filesystem_path(project_path)
+    if not project.is_file():
+        raise FileExistsError(f"Choose another project name. The assets folder is already in use: {assets_dir}")
+    previous = json.loads(project.read_text(encoding="utf-8-sig"))
+    if not isinstance(previous, dict) or not isinstance(previous.get("layers"), list):
+        raise ValueError(f"Cannot verify the existing Texture Editor project: {project_path}")
+    owned = {Path(item["relative_png_path"]) for item in previous["layers"]}
+    owned.update(Path(path) for path in (previous.get("masks") or {}).values())
+    if previous.get("floating_pixels_path"):
+        owned.add(Path(previous["floating_pixels_path"]))
+    for folder in assets.iterdir():
+        if folder.name.casefold() not in _PROJECT_OWNED_ASSET_FOLDERS:
+            continue  # Exports and previews are retained by the publisher.
+        if folder.is_symlink() or is_junction(folder) or not folder.is_dir():
+            raise FileExistsError(f"Choose another project name. The assets path is occupied: {folder}")
+        for path in folder.iterdir():
+            if not path.is_file() or path.relative_to(assets) not in owned:
+                raise FileExistsError(f"Choose another project name to keep the existing file: {path}")
+
+
 def _write_texture_editor_project(
     document: TextureEditorDocument,
     layer_pixels: Dict[str, np.ndarray],
@@ -387,6 +429,7 @@ def _write_texture_editor_project(
     *,
     floating_pixels: Optional[np.ndarray],
 ) -> Tuple[TextureEditorLayer, ...]:
+    _validate_masks(document, layer_pixels)
     layers_dir = assets_dir / "layers"
     filesystem_path(layers_dir).mkdir(parents=True)
 
@@ -481,6 +524,8 @@ def _publish_texture_editor_project(
 ) -> None:
     had_project = _path_exists(project_path)
     had_assets = _path_exists(assets_dir)
+    if had_assets:
+        _check_asset_ownership(project_path, assets_dir)
     project_backup_ready = False
     try:
         if had_project:
@@ -683,4 +728,5 @@ def load_texture_editor_project(
         edit_blue_channel=bool(data.get("edit_blue_channel", True)),
         edit_alpha_channel=bool(data.get("edit_alpha_channel", True)),
     )
+    _validate_masks(document, layer_pixels)
     return document, layer_pixels, floating_pixels

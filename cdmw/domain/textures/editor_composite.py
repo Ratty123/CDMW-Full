@@ -74,6 +74,7 @@ def _resize_array(
     height: int,
     *,
     nearest: bool = False,
+    independent_channels: bool = False,
 ) -> np.ndarray:
     source = np.asarray(pixels, dtype=np.uint8)
     target_width = max(1, int(width))
@@ -85,6 +86,10 @@ def _resize_array(
     else:
         shrinking = target_width < source.shape[1] or target_height < source.shape[0]
         interpolation = "area" if shrinking else "linear"
+    if independent_channels:
+        # Material maps use alpha as data. Premultiplication loses information
+        # at low alpha, even when every input texel is identical.
+        return image_ops.resize(source, target_width, target_height, interpolation)
     return _resize_rgba_premultiplied(source, target_width, target_height, interpolation)
 
 def _channel_edit_flags(document: TextureEditorDocument) -> Tuple[bool, bool, bool, bool]:

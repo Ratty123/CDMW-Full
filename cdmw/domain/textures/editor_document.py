@@ -10,6 +10,7 @@ import numpy as np
 
 from cdmw.core import image_ops
 from cdmw.domain.textures.editor_common import _new_layer_id
+from cdmw.domain.textures.semantics import is_technical_texture_type
 from cdmw.domain.textures.editor_composite import (
     _layer_canvas_intersection,
     _resize_array,
@@ -369,6 +370,10 @@ def resize_texture_editor_document_image(
     new_pixels: Dict[str, np.ndarray] = {}
     new_layers: List[TextureEditorLayer] = []
     resized_mask_ids: set[str] = set()
+    binding = document.source_binding
+    kind = str(getattr(binding, "texture_type", "") or "").strip().lower()
+    independent = (is_technical_texture_type(kind) or kind in {"mask_packed", "material", "metalness", "ao", "displacement"}
+                   or str(getattr(binding, "original_dds_format", "") or "").upper().startswith("BC5"))
     for layer in document.layers:
         pixels = layer_pixels.get(layer.layer_id)
         if pixels is None:
@@ -377,6 +382,7 @@ def resize_texture_editor_document_image(
             pixels,
             max(1, int(round(pixels.shape[1] * scale_x))),
             max(1, int(round(pixels.shape[0] * scale_y))),
+            independent_channels=independent,
         )
         new_pixels[layer.layer_id] = resized
         next_mask_id = layer.mask_layer_id if layer.mask_layer_id in layer_pixels else ""
