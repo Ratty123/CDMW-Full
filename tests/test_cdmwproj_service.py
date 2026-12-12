@@ -133,6 +133,86 @@ def test_an_adopted_mesh_draft_keeps_its_game_baseline_on_this_pc(tmp_path):
     assert (folder / LOCAL_DIRNAME / "components" / component.id / "baseline").is_dir()
 
 
+def test_removed_component_files_survive_restore_cancel_and_same_name_replacement(tmp_path):
+    import threading
+
+    from cdmw.domain.cancellation import RunCancelled
+    from cdmw.domain.projects.project_schema import remove_component
+
+    folder, project = new(tmp_path)
+    original = mod_folder(tmp_path / "original", {PAC: b"old"})
+    project, first = svc.adopt_folder(folder, project, "loose_files", "Armour", original)
+    project = svc.save_project(folder, remove_component(project, first.id))
+    retained = folder / first.source.path
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(RunCancelled):
+        svc.adopt_folder(folder, project, "loose_files", retained.name, retained, stop_event=stop)
+    assert list((folder / "components").iterdir()) == [retained]
+    project, restored = svc.adopt_folder(folder, project, "loose_files", retained.name, retained)
+    assert restored.id != first.id and (folder / restored.source.path / PAC).read_bytes() == b"old"
+    project = svc.save_project(folder, remove_component(project, restored.id))
+    replacement = mod_folder(tmp_path / "replacement", {NEW_PAC: b"new"})
+    project, _ = svc.adopt_folder(folder, project, "loose_files", "Armour", replacement)
+    assert build.plan_build(folder, project, build.BuildContext()).composition.files == {NEW_PAC: b"new"}
+    assert (retained / PAC).read_bytes() == b"old"
+    with pytest.raises(svc.ProjectServiceError, match="overlap"):
+        svc.adopt_folder(folder, project, "loose_files", "All", folder / "components")
+    assert not (folder / "components" / "all").exists()
+
+
+def test_replacing_a_removed_item_package_keeps_its_original_copy(tmp_path):
+    from cdmw.domain.projects.project_schema import remove_component
+
+    folder, project = new(tmp_path)
+    item = tmp_path / "Item.cdmw"
+    item.write_bytes(b"old")
+    project, old = svc.adopt_file(folder, project, "item_package", "Item", item)
+    project = svc.save_project(folder, remove_component(project, old.id))
+    item.write_bytes(b"new")
+    project, current = svc.adopt_file(folder, project, "item_package", "Item", item)
+    assert (folder / old.source.path / item.name).read_bytes() == b"old"
+    assert (folder / current.source.path / item.name).read_bytes() == b"new"
+
+
+def test_build_refuses_a_stale_project_before_replacing_the_previous_output(tmp_path):
+    from cdmw.domain.projects.project_schema import set_preset
+
+    folder, project = new(tmp_path)
+    source = mod_folder(tmp_path / "source", {PAC: b"first"})
+    project, item = svc.adopt_folder(folder, project, "loose_files", "Armour", source)
+    context = build.BuildContext()
+    first = build.execute_build(build.plan_build(folder, project, context), parent=tmp_path / "out")
+    (folder / item.source.path / PAC).write_bytes(b"second")
+    stale = build.plan_build(folder, first.project, context)
+    edited = svc.save_project(folder, set_preset(first.project, "Light", [item.id]))
+    with pytest.raises(svc.ProjectServiceError, match="project changed"):
+        build.execute_build(stale, parent=tmp_path / "out")
+    assert svc.open_project(folder).to_document() == edited.to_document()
+    assert (first.folder / PAC).read_bytes() == b"first"
+
+
+def test_a_save_during_publication_is_never_overwritten_by_the_witness(tmp_path, monkeypatch):
+    from cdmw.core import atomic_file
+
+    folder, project = new(tmp_path)
+    source = mod_folder(tmp_path / "source", {PAC: b"first"})
+    project, _ = svc.adopt_folder(folder, project, "loose_files", "Armour", source)
+    plan = build.plan_build(folder, project, build.BuildContext())
+    extra = mod_folder(tmp_path / "extra", {NEW_PAC: b"extra"})
+    publish = atomic_file.atomic_publish_directory
+
+    def publish_then_edit(*args, **kwargs):
+        publish(*args, **kwargs)
+        svc.adopt_folder(folder, project, "loose_files", "Extra", extra)
+
+    monkeypatch.setattr(atomic_file, "atomic_publish_directory", publish_then_edit)
+    with pytest.raises(svc.ProjectServiceError, match="project changed"):
+        build.execute_build(plan, parent=tmp_path / "out")
+    assert [item.title for item in svc.open_project(folder).components] == ["Armour", "Extra"]
+    assert not (folder / LOCAL_DIRNAME / "last_build.json").exists()
+
+
 # --------------------------------------------------------------------------- the portable archive
 
 
@@ -545,3 +625,55 @@ def test_atmosphere_components_join_and_a_disagreement_blocks(tmp_path):
                                                  edits(**{"WeatherConstant._cloudiness": 0.9}))
     blocked = build.plan_build(folder, project, context)
     assert blocked.blocked and any("0.1" in line and "0.9" in line for line in blocked.problems())
+
+
+@pytest.mark.parametrize("with_game", [False, True])
+def test_unified_shop_indices_and_dlc_requirement_follow_enabled_components(tmp_path, with_game):
+    from cdmw.core.dmm_item_fields import stock_value
+    from cdmw.domain.projects.project_schema import set_enabled
+    from cdmw.services.dmm_send import OPERATIONS_FILE, write_operations
+    from cdmw.services.game_table_edits import TableLayer
+    from tests.compact_item_fixtures import stock, store, table
+
+    folder, project = new(tmp_path)
+    for key in (1990001, 1990002):
+        source = mod_folder(tmp_path / str(key), {f"character/model/{key}.pac": b"synthetic"})
+        value = stock_value(stock(2003, key, index=1))
+        target = {"file": "storeinfo.pabgb", "intents": [
+            {"op": "array_append", "key": 2003, "field": "stock_data_list", "new": value},
+        ]}
+        write_operations(source, str(key), [target], requires_dlc=key == 1990001)
+        project, _ = svc.adopt_folder(folder, project, "loose_files", str(key), source)
+    context = build.BuildContext()
+    if with_game:
+        body, head = table([(2003, store(2003, "Store_Pai_BlackMarket", [10, 20, 30]))], 2)
+        context.table_layers = lambda _: {"storeinfo": [TableLayer("storeinfo", head, body)]}
+    plan = build.plan_build(folder, project, context)
+    assert not plan.blocked, plan.problems()
+    result = build.execute_build(plan, parent=tmp_path / "out")
+
+    def documents():
+        return [json.loads((result.folder / p).read_text(encoding="utf-8"))
+                for p in (OPERATIONS_FILE, "manifest.json", "modinfo.json")]
+
+    operations, manifest, info = documents()
+    assert all(meta.get("requires_dlc") is True for meta in (operations["modinfo"], manifest, info))
+    stock_lines = [intent["new"] for intent in operations["targets"][0]["intents"]]
+    assert [line["raw_d"] for line in stock_lines] == ([3, 4] if with_game else [1, 2])
+    assert [line["value"]["raw_q"] for line in stock_lines] == [1990001, 1990002]
+    assert [line["value"]["raw_d"] for line in stock_lines] == [value["value"]["raw_d"]] * 2
+    project = svc.open_project(folder)
+    project = svc.save_project(folder, set_enabled(project, project.components[0].id, False))
+    result = build.execute_build(build.plan_build(folder, project, context), parent=tmp_path / "out")
+    operations, manifest, info = documents()
+    assert all("requires_dlc" not in meta for meta in (operations["modinfo"], manifest, info))
+    assert len(operations["targets"][0]["intents"]) == 1
+
+
+@pytest.mark.parametrize("name", ["manifest.json", "modinfo.json"])
+def test_unified_file_only_mod_preserves_dlc_flag(tmp_path, name):
+    folder, project = new(tmp_path)
+    source = mod_folder(tmp_path / "input", {PAC: b"edit", name: b'{"requires_dlc": true}'})
+    project, _ = svc.adopt_folder(folder, project, "loose_files", "Edit", source)
+    result = build.execute_build(build.plan_build(folder, project, build.BuildContext()), parent=tmp_path / "out")
+    assert json.loads((result.folder / "manifest.json").read_text())["requires_dlc"] is True

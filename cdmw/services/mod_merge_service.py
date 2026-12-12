@@ -374,7 +374,11 @@ def _merge_dmm_operations(folders, staging: Path, title: str) -> tuple[str, ...]
                             new_intents.append(intent)
                             continue
                         copied = deepcopy(intent)
-                        val = (copied.get("new") or {}).get("value") if isinstance(copied.get("new"), dict) else None
+                        stock = copied.get("new")
+                        # The encoded StockData index is on the outer record. Keep
+                        # accepting older partial inputs that only have a value.
+                        val = stock if isinstance(stock, dict) and "raw_d" in stock else (
+                            stock.get("value") if isinstance(stock, dict) else None)
                         if isinstance(val, dict):
                             used = used_stock_indices.setdefault(shop_key, set())
                             idx = val.get("raw_d")

@@ -366,7 +366,8 @@ def test_unproven_texture_registry_changes_are_refused(tmp_path, damage):
     assert any("meta/0.pathc" in issue for issue in plan.conflicts), plan.conflicts
 
 
-def test_merge_dmm_operations_bumps_colliding_stock_index_and_preserves_requires_dlc(tmp_path):
+@pytest.mark.parametrize("full_record", [False, True])
+def test_merge_dmm_operations_bumps_colliding_stock_index_and_preserves_requires_dlc(tmp_path, full_record):
     from cdmw.services.dmm_mod_base import OPERATIONS_FILE
     from cdmw.services.mod_merge_service import _merge_dmm_operations
 
@@ -387,6 +388,11 @@ def test_merge_dmm_operations_bumps_colliding_stock_index_and_preserves_requires
             {"op": "array_append", "key": 6600, "field": "stock_data_list", "new": {"value": {"raw_q": 9002, "raw_d": 5}}}
         ]}],
     }
+    if full_record:
+        from cdmw.core.dmm_item_fields import stock_value
+        from tests.compact_item_fixtures import stock
+        for doc, key in ((doc1, 9001), (doc2, 9002)):
+            doc["targets"][0]["intents"][0]["new"] = stock_value(stock(6600, key, index=5))
     (f1 / OPERATIONS_FILE).write_text(json.dumps(doc1), encoding="utf-8")
     (f2 / OPERATIONS_FILE).write_text(json.dumps(doc2), encoding="utf-8")
     written = _merge_dmm_operations((f1, f2), staging, "Merged")
@@ -394,4 +400,10 @@ def test_merge_dmm_operations_bumps_colliding_stock_index_and_preserves_requires
     merged = json.loads((staging / OPERATIONS_FILE).read_text(encoding="utf-8"))
     assert merged["modinfo"]["requires_dlc"] is True
     intents = merged["targets"][0]["intents"]
-    assert [i["new"]["value"]["raw_d"] for i in intents] == [5, 6]
+    if full_record:
+        assert [i["new"]["raw_d"] for i in intents] == [5, 6]
+        assert [i["new"]["value"] for i in intents] == [
+            doc["targets"][0]["intents"][0]["new"]["value"] for doc in (doc1, doc2)
+        ]
+    else:
+        assert [i["new"]["value"]["raw_d"] for i in intents] == [5, 6]

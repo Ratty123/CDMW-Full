@@ -379,13 +379,23 @@ def test_baked_pbr_overrides_draft_roundtrip_and_prompt_state(tmp_path: Path) ->
 def test_mod_export_dialog_dmm_mods_button_populates_folder(tmp_path: Path, monkeypatch) -> None:
     import cdmw.services.dmm_send as dmm_send
     from cdmw.ui.mesh_editor.mod_export_dialog import MeshModExportDialog
+    from cdmw.ui.new_item import dmm_send_ui
 
     app = QApplication.instance() or QApplication([])
     fake_install = tmp_path / "DMM"
     fake_mods = fake_install / "mods"
     fake_mods.mkdir(parents=True)
-    monkeypatch.setattr(dmm_send, "find_dmm", lambda saved="": fake_install)
-    monkeypatch.setattr(dmm_send, "dmm_mods_folder", lambda install: fake_mods)
+    (fake_install / "DMM.exe").touch()
+    ini = tmp_path / "settings.ini"
+    monkeypatch.setattr(dmm_send_ui, "resolve_settings_file_path", lambda: ini)
+    automatic = tmp_path / "usual"
+    (automatic / "mods").mkdir(parents=True)
+    (automatic / "DMM.exe").touch()
+    monkeypatch.setattr(dmm_send, "usual_dmm_places", lambda: [str(automatic)])
+    assert MeshModExportDialog._detect_dmm_mods_folder() == automatic / "mods"
+    settings = QSettings(str(ini), QSettings.Format.IniFormat)
+    settings.setValue(dmm_send.DMM_FOLDER_SETTING, str(fake_install))
+    settings.sync()
 
     parent = QWidget()
     dialog = MeshModExportDialog(

@@ -118,6 +118,52 @@ def test_the_project_panel_opens_a_project_and_saves_an_enable_toggle_off_thread
         panel.deleteLater()
 
 
+@pytest.mark.parametrize("case", ["custom", "two installs", "missing saved"])
+def test_send_to_dmm_uses_mod_managements_saved_installation(app, tmp_path, monkeypatch, case):
+    import json
+
+    from PySide6.QtCore import QSettings
+    from cdmw.services import dmm_send
+    from cdmw.ui.new_item import dmm_send_ui
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    chosen, automatic = tmp_path / "custom", tmp_path / "usual"
+    for location in (chosen, automatic):
+        (location / "library").mkdir(parents=True)
+        (location / "DMM.exe").touch()
+        (location / "config.json").write_text(json.dumps({"modsPath": "library"}))
+    monkeypatch.setattr(dmm_send, "usual_dmm_places", lambda: [] if case == "custom" else [str(automatic)])
+    ini = tmp_path / "settings.ini"
+    monkeypatch.setattr(dmm_send_ui, "resolve_settings_file_path", lambda: ini)
+    settings = QSettings(str(ini), QSettings.Format.IniFormat)
+    saved = tmp_path / "moved" if case == "missing saved" else chosen
+    settings.setValue(dmm_send.DMM_FOLDER_SETTING, str(saved))
+    settings.sync()
+    folder, project, _ = make_project(tmp_path)
+    panel = ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts")
+    try:
+        panel._show_project(folder, project)
+        panel.send_to_dmm.setChecked(True)
+        if case == "missing saved":
+            assert not panel._dmm_folder()
+            responses = iter(["", str(chosen)])
+            monkeypatch.setattr(dmm_send_ui.QFileDialog, "getExistingDirectory", lambda *a: next(responses))
+            panel.build_button.click()
+            assert not panel.jobs.busy and not any((automatic / "library").iterdir())
+        else:
+            assert Path(panel._dmm_folder()) == chosen
+        panel.build_button.click()
+        assert pump(app, lambda: not panel.jobs.busy)
+        assert (chosen / "library" / "Knight" / "manifest.json").is_file(), panel.status.text()
+        assert str(chosen / "library") in panel.status.text()
+        assert Path(settings.value(dmm_send.DMM_FOLDER_SETTING)) == chosen
+        assert not any((automatic / "library").iterdir())
+    finally:
+        panel.request_shutdown()
+        panel.jobs.wait(2.0)
+        panel.deleteLater()
+
+
 def test_a_cancelled_build_writes_nothing(app, tmp_path, monkeypatch):
     from cdmw.domain.cancellation import RunCancelled
     from cdmw.services import cdmwproj_build

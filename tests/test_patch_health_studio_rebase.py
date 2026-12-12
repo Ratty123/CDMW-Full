@@ -74,6 +74,32 @@ def test_a_hud_mod_is_cdmw_owned_and_rebases_through_its_studios_exporter(world)
     assert next(item for item in again.verdicts if item.name == GOLD).tier == rules.VERIFIED_HEALTHY
 
 
+@pytest.mark.parametrize("during_export", [False, True])
+def test_hud_rebase_preserves_edits_after_the_preview(world, monkeypatch, during_export):
+    from cdmw.services import ui_hud_export
+
+    folder = _export_hud(world)
+    world.patch(css=b".hp { color: red; }\n.mp { color: navy; }\n")
+    ctx, audit = world.audit()
+    verdict = next(item for item in audit.verdicts if item.name == GOLD)
+    plan = health.plan_batch_rebase(audit, ctx, [verdict.key])
+    assert plan.steps[0].can_apply
+    edited = folder / CSS
+    if during_export:
+        original = ui_hud_export.mod_destination
+
+        def edit_while_exporting(*args, **kwargs):
+            edited.write_bytes(b"edited")
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(ui_hud_export, "mod_destination", edit_while_exporting)
+    else:
+        edited.write_bytes(b"edited")
+    outcome, = health.apply_batch_rebase(plan, ctx)
+    assert not outcome.ok and "changed since the preview" in outcome.message
+    assert edited.read_bytes() == b"edited"
+
+
 def test_a_selector_the_patch_removed_blocks_the_hud_rebase_and_writes_nothing(world):
     folder = _export_hud(world)
     world.patch(css=b".mp { color: navy; }\n")
@@ -136,7 +162,8 @@ def _library(located, payloads, service):
     return service.load_atmosphere_library(located, lambda entry: payloads[entry.path])
 
 
-def test_an_atmosphere_mod_rebases_in_place_and_stays_packed(tmp_path, atmosphere):
+@pytest.mark.parametrize("edited", [False, True])
+def test_an_atmosphere_mod_rebases_in_place_and_stays_packed(tmp_path, atmosphere, edited):
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_format import parse_archive_pamt
     from cdmw.core.environment_prefab import read_environment_prefab
@@ -177,7 +204,14 @@ def test_an_atmosphere_mod_rebases_in_place_and_stays_packed(tmp_path, atmospher
     plan = health.plan_batch_rebase(health.HealthAudit({}, (verdict,)), ctx, [verdict.key])
     (step,) = plan.steps
     assert step.route == "atmosphere" and step.can_apply and (WEATHER, "changed") in step.files, step.reasons
+    if edited:
+        (folder / manifest["archive_group"] / "0.pamt").write_bytes(b"updated archive")
+        before = fingerprint(folder)
     (outcome,) = health.apply_batch_rebase(plan, ctx)
+    if edited:
+        assert not outcome.ok and "changed since the preview" in outcome.message
+        assert fingerprint(folder) == before
+        return
     assert outcome.ok and outcome.folder == folder and "packed as before" in outcome.message
 
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))

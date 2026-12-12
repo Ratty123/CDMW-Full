@@ -30,6 +30,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Callable, Mapping, Optional, Sequence
 
@@ -378,6 +379,7 @@ class RebaseStep:
     files: tuple[tuple[str, str], ...]
     reasons: tuple[str, ...] = ()
     payload: object = field(default=None, repr=False, compare=False)
+    reviewed: Optional[_ReviewedFolder] = field(default=None, repr=False, compare=False)
 
     @property
     def can_apply(self) -> bool:
@@ -401,7 +403,41 @@ def _last_build(project_dir: Path) -> Optional[dict]:
     return value if isinstance(value, dict) else None
 
 
-def _file_changes(old: Mapping[str, bytes], new: Mapping[str, bytes]) -> tuple[tuple[str, str], ...]:
+@dataclass(frozen=True)
+class _ReviewedFolder:
+    """Content reviewed before a whole-folder replacement, including metadata and sidecars."""
+
+    folder: Path
+    hashes: Optional[Mapping[str, str]]  # None means the destination did not exist.
+
+    @classmethod
+    def capture(cls, folder: Path, stop_event) -> _ReviewedFolder:
+        from cdmw.core.mod_compatibility import hash_file
+        from cdmw.core.windows_paths import is_junction
+
+        if folder.is_symlink() or is_junction(folder):
+            raise ValueError(f"{folder.name} is a link. Rebuild into a plain folder.")
+        if not folder.exists():
+            return cls(folder, None)
+        hashes = {}
+        pending = [folder]
+        while pending:
+            for path in pending.pop().iterdir():
+                raise_if_cancelled(stop_event, "The rebase was cancelled.")
+                if path.is_symlink() or is_junction(path):
+                    raise ValueError(f"{folder.name} contains a link. Rebuild into a plain folder.")
+                if path.is_dir():
+                    pending.append(path)
+                    continue
+                hashes[path.relative_to(folder).as_posix()] = hash_file(path, stop_event)
+        return cls(folder, hashes)
+
+    def validate(self, folder: Path, stop_event) -> None:
+        if folder != self.folder or self.capture(folder, stop_event) != self:
+            raise ValueError(f"{self.folder.name} changed since the preview. Preview the rebase again.")
+
+
+def _file_changes(old: Mapping[str, bytes | str], new: Mapping[str, bytes | str]) -> tuple[tuple[str, str], ...]:
     rows = []
     for path in sorted(set(old) | set(new)):
         if path not in old:
@@ -416,41 +452,58 @@ def _file_changes(old: Mapping[str, bytes], new: Mapping[str, bytes]) -> tuple[t
 def _plan_project(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
     from cdmw.services.cdmwproj_build import plan_build
     from cdmw.services.cdmwproj_service import open_project
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE, read_operations
 
     folder = Path(verdict.folder)
-    project = open_project(folder)
+    original = project = open_project(folder)
     _tiers, _reasons, rebased = _project_component_tiers(folder, project, ctx, stop_event)
     if rebased:
         project = replace(project, components=tuple(replace(item, document=rebased.get(item.id, item.document))
                                                     for item in project.components))
     plan = plan_build(folder, project, ctx.build_context, stop_event=stop_event)
     last = _last_build(folder) or {}
-    old: dict[str, bytes] = {}
     output = Path(str(last.get("folder") or "")) if last.get("folder") else None
-    if output is not None and output.is_dir():
-        for path in plan.composition.files:
-            target = output.joinpath(*path.split("/"))
-            if target.is_file():
-                old[path] = target.read_bytes()
     reasons = tuple(plan.problems()) if plan.blocked else ()
-    if not reasons and output is None:
-        reasons = ("The project's last unified mod is not recorded on this PC; build it once from Drafts & Mods.",)
-    return RebaseStep(verdict.key, verdict.name, "project", _file_changes(old, plan.composition.files), reasons,
-                      (plan, last))
+    if plan.has_deferred_packages:
+        reasons += ("Preview cannot compose item packages. Use Build Unified Mod in Drafts & Mods.",)
+    if reasons:
+        return RebaseStep(verdict.key, verdict.name, "project", (), reasons)
+    if output is None:
+        return RebaseStep(verdict.key, verdict.name, "project", (),
+                          ("The project's last unified mod is not recorded on this PC; build it once from Drafts & Mods.",))
+    reviewed = _ReviewedFolder.capture(output, stop_event)
+    # Include paths no longer in the build. Publishing swaps the whole folder.
+    old = {path.lower(): digest for path, digest in (reviewed.hashes or {}).items()
+           if path.lower() not in ("manifest.json", "modinfo.json", "readme.txt")}
+    new = {path: _sha(data) for path, data in plan.composition.files.items()}
+    registrations = old.pop(OPERATIONS_FILE.lower(), None)
+    changes = _file_changes(old, new)
+    if plan.composition.operations or registrations:
+        if not plan.composition.operations:
+            status = "removed"
+        elif not registrations:
+            status = "added"
+        else:
+            status = "same" if tuple(read_operations(output) or ()) == plan.composition.operations else "changed"
+        changes += ((OPERATIONS_FILE, status),)
+    return RebaseStep(verdict.key, verdict.name, "project", changes,
+                      payload=(plan, last, original, reviewed))
 
 
 def _plan_baseline_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
     folder = Path(verdict.folder)
+    source = _ReviewedFolder.capture(folder, stop_event)
+    target = rebase_target(folder)
+    destination = source if target == folder else _ReviewedFolder.capture(target, stop_event)
     _record, payloads, output, baseline, _comparisons, conflicts, dependencies, status = compare_with_baseline(
         folder, ctx, stop_event)
     reasons = tuple(conflicts) if conflicts else (() if status in ("changed", "unchanged") else
                                                   ("Its baseline is incomplete; rebuild it in its studio.",))
-    target = rebase_target(folder)
     if target != folder and not reasons:
         reasons = () if not target.exists() or _owned(target) else (
             f"{target.name} already exists and CDMW did not write it.",)
     return RebaseStep(verdict.key, verdict.name, "baseline", _file_changes(payloads, output), reasons,
-                      (folder, output, baseline, dependencies))
+                      (source, destination, output, baseline, dependencies))
 
 
 def _owned(folder: Path) -> bool:
@@ -461,8 +514,13 @@ def _owned(folder: Path) -> bool:
 
 def _plan_recipe_mod(verdict: health.HealthVerdict, ctx: HealthContext, stop_event) -> RebaseStep:
     from cdmw.services.cdpatch_integration import plan_rebase, read_installed_mod
+    from cdmw.services.game_table_edits import mod_destination
 
     installed = read_installed_mod(Path(verdict.folder))
+    if mod_destination(installed.folder.parent, installed.name)[0] != installed.folder:
+        return RebaseStep(verdict.key, verdict.name, "cdpatch", (),
+                          (f"{installed.folder.name} is no longer named after its mod ({installed.name}). "
+                           "Rebuild it from the game table editor.",))
     tables = set().union(*(recipe.tables() for recipe in installed.recipes))
     layers = ctx.table_layers(tables)
     plan = plan_rebase(installed, layers, current_build=str(ctx.identity.get("build") or ""), stop_event=stop_event)
@@ -598,6 +656,8 @@ def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence
 
     steps, skipped = [], []
     wanted = set(selected)
+    studios = {"cdpatch": _plan_recipe_mod, "ui_hud": _plan_hud_mod, "atmosphere": _plan_atmosphere_mod,
+               "ship_parts": _plan_ship_mod}
     for verdict in audit.verdicts:
         if verdict.key not in wanted:
             continue
@@ -612,16 +672,13 @@ def plan_batch_rebase(audit: HealthAudit, ctx: HealthContext, selected: Sequence
         try:
             if route == "project":
                 steps.append(_plan_project(verdict, ctx, stop_event))
-            elif route == "cdpatch":
-                steps.append(_plan_recipe_mod(verdict, ctx, stop_event))
             elif route == "baseline":
                 steps.append(_plan_baseline_mod(verdict, ctx, stop_event))
-            elif route == "ui_hud":
-                steps.append(_plan_hud_mod(verdict, ctx, stop_event))
-            elif route == "atmosphere":
-                steps.append(_plan_atmosphere_mod(verdict, ctx, stop_event))
-            elif route == "ship_parts":
-                steps.append(_plan_ship_mod(verdict, ctx, stop_event))
+            elif route in studios:
+                # The studio exports over its whole folder, including files outside the recipe.
+                reviewed = _ReviewedFolder.capture(Path(verdict.folder), stop_event)
+                step = studios[route](verdict, ctx, stop_event)
+                steps.append(replace(step, reviewed=reviewed))
             else:
                 skipped.append((verdict.name, f"CDMW has no rebuild for its {route or 'unknown'} route."))
         except (OSError, ValueError) as exc:
@@ -666,7 +723,8 @@ def rebase_target(folder: Path) -> Path:
     return folder.parent / sanitize_mod_package_folder_name(f"{folder.name} - rebased")
 
 
-def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapping[str, bytes], dependencies,
+def _rewrite_owned_mod(source: _ReviewedFolder, destination: _ReviewedFolder,
+                       output: Mapping[str, bytes], baseline: Mapping[str, bytes], dependencies,
                        ctx: HealthContext, stop_event) -> Path:
     """Write a CDMW mod's rebased files as a loose mod, atomically, then file its new
     baseline. A loose mod is replaced in place; a packed mod's rebuild goes beside it
@@ -677,6 +735,7 @@ def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapp
     from cdmw.core.protected_roots import check_writable
     from cdmw.services.dmm_send import _written_by_cdmw
 
+    folder = source.folder
     if not _written_by_cdmw(folder):
         raise ValueError(f"CDMW did not write {folder.name}; it is never replaced.")
     target = rebase_target(folder)
@@ -719,7 +778,11 @@ def _rewrite_owned_mod(folder: Path, output: Mapping[str, bytes], baseline: Mapp
         raise_if_cancelled(stop_event, "The rebase was cancelled.")
         if not _written_by_cdmw(folder) or (target != folder and target.exists() and not _written_by_cdmw(target)):
             raise ValueError(f"{folder.name} changed owner during the rebase; nothing was written.")
-        atomic_publish_directory(stage, target, replace_existing=True)
+        source.validate(folder, stop_event)
+        if destination is not source or target != folder:
+            destination.validate(target, stop_event)
+        raise_if_cancelled(stop_event, "The rebase was cancelled.")
+        atomic_publish_directory(stage, target, replace_existing=destination.hashes is not None)
     finally:
         if stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
@@ -745,23 +808,26 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
             outcomes.append(RebaseOutcome(step.key, step.name, None, False, " ".join(step.reasons)))
             continue
         try:
+            validate_output = None
+            if step.reviewed is not None:
+                validate_output = partial(step.reviewed.validate, stop_event=stop_event)
+                validate_output(step.reviewed.folder)
             if step.route == "project":
                 from cdmw.services.cdmwproj_build import execute_build
 
-                build_plan, last = step.payload
+                build_plan, last, original, reviewed = step.payload
                 folder = Path(str(last["folder"]))
-                if last.get("dmm_install"):
-                    result = execute_build(build_plan, dmm_install=last["dmm_install"], stop_event=stop_event,
-                                           on_log=log)
-                else:
-                    result = execute_build(build_plan, parent=folder.parent, stop_event=stop_event, on_log=log)
+                result = execute_build(build_plan, parent=folder.parent, dmm_install=last.get("dmm_install") or None,
+                                       stop_event=stop_event, on_log=log, source_project=original,
+                                       validate_output=lambda path: reviewed.validate(path.resolve(), stop_event))
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True, "Rebuilt."))
             elif step.route == "cdpatch":
                 from cdmw.services.cdpatch_integration import apply_rebase
 
                 rebase_plan, layers = step.payload
                 export = apply_rebase(rebase_plan, layers, parent=rebase_plan.mod.folder.parent,
-                                      game_root=ctx.game_root, on_log=log, stop_event=stop_event)
+                                      game_root=ctx.game_root, on_log=log, stop_event=stop_event,
+                                      validate_output=validate_output)
                 outcomes.append(RebaseOutcome(step.key, step.name, export.result.folder, True, "Rebuilt."))
             elif step.route == "ui_hud":
                 from cdmw.services.ui_hud_export import export_hud_mod
@@ -769,7 +835,7 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 folder, recipe, build, title, details = step.payload
                 raise_if_cancelled(stop_event, "The rebase was cancelled.")
                 result = export_hud_mod(recipe, build, parent=folder.parent, title=title, stop_event=stop_event,
-                                        **details)
+                                        validate_output=validate_output, **details)
                 log(f"Rebased {step.name}.")
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
                                               "Rebuilt on the current game by UI & HUD Editor's exporter."))
@@ -779,7 +845,7 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 folder, library, edits, title, details = step.payload
                 raise_if_cancelled(stop_event, "The rebase was cancelled.")
                 result = export_atmosphere_mod(library, edits, parent=folder.parent, title=title, on_log=log,
-                                               stop_event=stop_event, **details)
+                                               stop_event=stop_event, validate_output=validate_output, **details)
                 log(f"Rebased {step.name}.")
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
                                               "Rebuilt in place on the current game, packed as before."))
@@ -789,13 +855,14 @@ def apply_batch_rebase(plan: BatchRebasePlan, ctx: HealthContext, *, stop_event:
                 folder, ship_plan, source, title, details = step.payload
                 raise_if_cancelled(stop_event, "The rebase was cancelled.")
                 result = export_ship_mod(ship_plan, source, parent=folder.parent, title=title, on_log=log,
-                                         stop_event=stop_event, **details)
+                                         stop_event=stop_event, validate_output=validate_output, **details)
                 log(f"Rebased {step.name}.")
                 outcomes.append(RebaseOutcome(step.key, step.name, result.folder, True,
                                               "Rebuilt in place on the current game; clones keep their keys."))
             else:
-                folder, output, baseline, dependencies = step.payload
-                written = _rewrite_owned_mod(folder, output, baseline, dependencies, ctx, stop_event)
+                source, destination, output, baseline, dependencies = step.payload
+                folder = source.folder
+                written = _rewrite_owned_mod(source, destination, output, baseline, dependencies, ctx, stop_event)
                 log(f"Rebased {step.name}.")
                 message = ("Rebuilt on the current game." if written == folder else
                            f"Rebuilt into {written.name}; enable it in DMM in place of {folder.name}, which is "

@@ -780,6 +780,7 @@ def export_atmosphere_mod(
     make_zip: bool = False,
     on_log: Optional[Callable[[str], None]] = None,
     stop_event: Optional[threading.Event] = None,
+    validate_output: Optional[Callable[[Path], None]] = None,
 ) -> AtmosphereExportResult:
     """Write the edited files as the DMM archive-group mod ``title`` under ``parent``.
 
@@ -843,6 +844,9 @@ def export_atmosphere_mod(
             encoding="utf-8")
         raise_if_cancelled(stop_event, "Writing the atmosphere mod was cancelled.")
         mod_destination(Path(parent), title)  # refuse a foreign folder that appeared meanwhile
+        if validate_output is not None:
+            validate_output(folder)
+            raise_if_cancelled(stop_event, "Writing the atmosphere mod was cancelled.")
         atomic_publish_directory(stage, folder, replace_existing=True)
     zip_path = zip_mod_folder(folder) if make_zip else None
     return AtmosphereExportResult(folder, title, tuple(shared.paths), dlc_paths, replaced, zip_path)

@@ -242,10 +242,10 @@ class ProjectWorkspacePanel(QFrame):
 
     @staticmethod
     def _found_dmm() -> str:
-        from cdmw.services.dmm_send import find_dmm
+        from cdmw.ui.new_item.dmm_send_ui import preferred_dmm_destination
 
-        found = find_dmm()
-        return str(found) if found is not None else ""
+        destination = preferred_dmm_destination()
+        return str(destination[0]) if destination is not None else ""
 
     def _set_status(self, message: str, error: bool = False) -> None:
         self.status.setText(message)
@@ -587,12 +587,12 @@ class ProjectWorkspacePanel(QFrame):
         self.project_changed.emit(self.project_dir)
 
     def _save(self, project, message: str = "") -> None:
-        folder = self.project_dir
+        folder, previous = self.project_dir, self.project
 
         def job(_stop, _log):
             from cdmw.services.cdmwproj_service import save_project
 
-            return "saved", (folder, save_project(folder, project), message)
+            return "saved", (folder, save_project(folder, project, expected=previous), message)
 
         self._run("save", job)
 
@@ -699,9 +699,12 @@ class ProjectWorkspacePanel(QFrame):
             if self.send_to_dmm.isChecked():
                 dmm = str(self._dmm_folder() or "")
                 if not dmm:
-                    QMessageBox.warning(self, self.tr("Send to DMM"),
-                                        self.tr("DMM was not found. Choose DMM's folder in Mod Management first."))
-                    return
+                    from cdmw.ui.new_item.dmm_send_ui import choose_dmm_destination
+
+                    destination = choose_dmm_destination(self)
+                    if destination is None:
+                        return
+                    dmm = str(destination[0])
             else:
                 parent = QFileDialog.getExistingDirectory(self, self.tr("Choose where the unified mod goes"))
                 if not parent:
@@ -816,7 +819,7 @@ class ProjectWorkspacePanel(QFrame):
             self._populate_priority_winners()
             self._sync_buttons()
             self._set_status(self.tr("Built {title}: {count} file(s) in {folder}.")
-                             .format(title=built.title, count=len(built.files), folder=built.folder.name))
+                             .format(title=built.title, count=len(built.files), folder=built.folder))
 
     def _job_failed(self, _generation: int, _name: str, message: str) -> None:
         self._set_status(message, True)

@@ -296,6 +296,7 @@ def export_hud_mod(
     description: str = "",
     zip_copy: bool = False,
     stop_event: Optional[threading.Event] = None,
+    validate_output: Optional[Callable[[Path], None]] = None,
 ) -> HudExportResult:
     """Write `build` as the DMM loose mod `title` under `parent` (replacing only our own)."""
 
@@ -340,6 +341,9 @@ def export_hud_mod(
             encoding="utf-8")
         _check_stop(stop_event)
         mod_destination(parent, title)  # still ours (or still absent) just before the swap
+        if validate_output is not None:
+            validate_output(folder)
+            _check_stop(stop_event)
         atomic_publish_directory(stage, folder, replace_existing=True)
     finally:
         if stage.exists():

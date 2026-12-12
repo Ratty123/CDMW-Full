@@ -58,7 +58,9 @@ from cdmw.domain.projects.project_schema import (
     game_path,
     selected_components,
 )
-from cdmw.services.cdmwproj_service import ProjectServiceError, component_root, resolve_inside, save_project
+from cdmw.services.cdmwproj_service import (
+    ProjectServiceError, component_root, project_commit, resolve_inside, save_project,
+)
 
 GENERATOR = "Crimson Desert Mod Workbench (Projects)"
 PROJECT_MANIFEST_KEY = "cdmw_project"
@@ -163,8 +165,9 @@ class BuildContext:
     hud_index: object = None
     #: () -> `AtmosphereLibrary`.
     atmosphere_library: Optional[Callable[[], object]] = None
-    #: (package files, title) -> ({game path: bytes}, DMM operation targets).
-    item_packages: Optional[Callable[[Sequence[Path], str], tuple[Mapping[str, bytes], tuple]]] = None
+    #: (package files, title) -> (game files, DMM operation targets[, DLC required]).
+    item_packages: Optional[Callable[[Sequence[Path], str], tuple[Mapping[str, bytes], tuple]
+                                     | tuple[Mapping[str, bytes], tuple, bool]]] = None
     #: DMM's selected voice language, for the audio language notice.
     dmm_language: Optional[str] = None
     #: Item packages are left out of this (non-writing) plan and composed when the mod is built.
@@ -208,14 +211,14 @@ def default_build_context(game_root: Path | str | None, *, stop_event: Optional[
         return source, load_ship_catalog(source, stop_event=stop_event)
 
     def packages(paths: Sequence[Path], title: str):
-        from cdmw.services.dmm_mod_base import read_operations
+        from cdmw.services.dmm_mod_base import project_operations
         from cdmw.services.dmm_send import send_item_packages
         from cdmw.services.new_item_mod_base import mod_folder_payloads
 
         with tempfile.TemporaryDirectory(prefix="cdmwproj-items-") as temporary:
             result = send_item_packages(list(paths), root, Path(temporary), title, stop_event=stop_event, persist_state=False)
             files = {path: payload.read_bytes() for path, payload in mod_folder_payloads(result.folder).items()}
-            return files, tuple(read_operations(result.folder) or ())
+            return files, *project_operations(result.folder)
 
     return BuildContext(root, reader, tables, None, atmosphere, packages if compose_item_packages else None,
                         item_packages_deferred=not compose_item_packages, ship_catalog=ships)
@@ -337,7 +340,7 @@ class BuildPlan:
     context: BuildContext = field(repr=False, default=None)
 
     @property
-    def _defers_only_output(self) -> bool:
+    def has_deferred_packages(self) -> bool:
         return bool(
             self.context is not None
             and self.context.item_packages_deferred
@@ -347,13 +350,13 @@ class BuildPlan:
     @property
     def blocked(self) -> bool:
         return self.composition.blocked or any(issue.blocking for issue in self.issues) or (
-            not self.composition.files and not self._defers_only_output
+            not self.composition.files and not self.has_deferred_packages
         )
 
     def problems(self) -> tuple[str, ...]:
         lines = [f"{issue.title}: {issue.message}" for issue in self.issues if issue.blocking]
         lines.extend(self.composition.problems())
-        if not self.composition.files and not self._defers_only_output and not lines:
+        if not self.composition.files and not self.has_deferred_packages and not lines:
             lines.append("The selected components write no game files.")
         return tuple(lines)
 
@@ -571,7 +574,7 @@ def _audio(project_dir: Path, components: Sequence[ProjectComponent], context: B
 
 def _files(project_dir: Path, components: Sequence[ProjectComponent], context: BuildContext, project: CdmwProject,
            stop_event) -> tuple[list[StagedOutput], list[ComponentIssue]]:
-    from cdmw.services.dmm_mod_base import DmmOperationsError, read_operations
+    from cdmw.services.dmm_mod_base import DmmOperationsError, project_operations
     from cdmw.services.new_item_mod_base import mod_folder_payloads
 
     outputs: list[StagedOutput] = []
@@ -598,14 +601,15 @@ def _files(project_dir: Path, components: Sequence[ProjectComponent], context: B
         try:
             files = {path: payload.read_bytes()
                      for path, payload in mod_folder_payloads(root, stop_event=stop_event).items()}
-            operations = tuple(read_operations(root) or ())
+            operations, requires_dlc = project_operations(root)
         except (DmmOperationsError, OSError, ValueError) as exc:
             issues.append(ComponentIssue(component.id, component.title, str(exc)))
             continue
         if not files and not operations:
             issues.append(ComponentIssue(component.id, component.title, "Its folder holds no mod files.", False))
             continue
-        outputs.append(StagedOutput((component.id,), component.title, STAGE_FILES, files, operations))
+        outputs.append(StagedOutput((component.id,), component.title, STAGE_FILES, files, operations,
+                                    requires_dlc=requires_dlc))
     if packages:
         if context.item_packages is None and context.item_packages_deferred:
             issues.extend(ComponentIssue(item.id, item.title, "Item packages are composed when the mod is built; "
@@ -615,14 +619,15 @@ def _files(project_dir: Path, components: Sequence[ProjectComponent], context: B
                                          "tables.") for item, _path in packages)
         else:
             try:
-                files, operations = context.item_packages([path for _item, path in packages],
-                                                          f"{project.build_title} items")
+                result = context.item_packages([path for _item, path in packages], f"{project.build_title} items")
+                files, operations = result[:2]
             except (OSError, ValueError) as exc:
                 issues.append(ComponentIssue(",".join(item.id for item, _path in packages), "Item packages", str(exc)))
             else:
                 owners = tuple(item.id for item, _path in packages)
                 outputs.append(StagedOutput(owners, "Item packages" if len(owners) > 1 else packages[0][0].title,
-                                            STAGE_FILES, dict(files), tuple(operations)))
+                                            STAGE_FILES, dict(files), tuple(operations),
+                                            requires_dlc=bool(result[2]) if len(result) > 2 else False))
     return outputs, issues
 
 
@@ -681,7 +686,22 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
     raise_if_cancelled(stop_event, "The project build was cancelled.")
     read = context.read_game or (lambda _path: None)
     titles = {item.id: item.title for item in project.components}
-    composition = compose(outputs, read_vanilla=read, priority_winners=project.priority_winners, titles=titles)
+    stock_starts = {}
+    if context.table_layers and any(target.get("file") == "storeinfo.pabgb"
+                                    for output in outputs for target in output.operations):
+        from cdmw.services.dmm_dlc_tables import _stores
+
+        try:
+            for layer in context.table_layers(["storeinfo"]).get("storeinfo", ()):
+                raise_if_cancelled(stop_event, "The project build was cancelled.")
+                for key, row in _stores(layer.body, layer.header).items():
+                    # The same operations can be applied to both base and DLC rows.
+                    stock_starts[key] = max(stock_starts.get(key, 0), len(row.entries),
+                                            max((entry.stock_index + 1 for entry in row.entries), default=0))
+        except (OSError, ValueError) as exc:
+            issues.append(ComponentIssue("", "Shop stock", str(exc)))
+    composition = compose(outputs, read_vanilla=read, priority_winners=project.priority_winners, titles=titles,
+                          stock_starts=stock_starts)
     witnesses = {}
     for path in composition.files:
         raise_if_cancelled(stop_event, "The project build was cancelled.")
@@ -732,21 +752,24 @@ def _output_folder(title: str, parent: Optional[Path], dmm_install: Optional[Pat
 
 def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_install: Optional[Path | str] = None,
                   stop_event: Optional[threading.Event] = None,
-                  on_log: Optional[Callable[[str], None]] = None) -> BuildResult:
+                  on_log: Optional[Callable[[str], None]] = None,
+                  source_project: Optional[CdmwProject] = None,
+                  validate_output: Optional[Callable[[Path], None]] = None) -> BuildResult:
     """Publish the planned mod (atomically) and record its compatibility baseline.
 
     `dmm_install` (DMM's folder) sends it to DMM; else it goes under `parent`. A folder
-    CDMW did not write is never replaced; the game folder is refused."""
+    CDMW did not write is never replaced; the game folder is refused. Patch Health
+    provides the original project before any audio rebasing, plus an output check."""
 
     from cdmw.core.atomic_file import atomic_publish_directory
     from cdmw.core.mod_compatibility import compatibility_from_payloads, game_identity, write_compatibility
     from cdmw.core.protected_roots import check_writable
+    from cdmw.services.cdmwproj_service import _write_json, ensure_local
     from cdmw.services.dmm_send import write_operations
 
     if plan.blocked:
         raise ProjectServiceError("The project cannot be built:\n" + "\n".join(plan.problems()))
-    if plan.context is not None and plan.context.item_packages_deferred and any(
-            item.kind == "item_package" for item in plan.components if item.enabled):
+    if plan.has_deferred_packages:
         raise ProjectServiceError("This plan left the item packages out; build again to compose them.")
     log = on_log or (lambda _message: None)
     project = plan.project
@@ -769,11 +792,12 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
         for path, data in files.items():
             if stage.joinpath(*game_path(path).split("/")).read_bytes() != data:
                 raise ProjectServiceError(f"{path} did not read back as written.")
-        has_ship_recipe = any(item.kind == "ship_recipe" for item in plan.components if item.enabled)
+        requires_dlc = (any(output.requires_dlc for output in plan.outputs)
+                        or any(item.kind == "ship_recipe" for item in plan.components if item.enabled))
         if plan.composition.operations:
             write_operations(stage, title, list(plan.composition.operations),
                              description=f"Shop, group and part additions of the CDMW project {project.name}.",
-                             requires_dlc=has_ship_recipe)
+                             requires_dlc=requires_dlc)
         components = [{"id": item.id, "kind": item.kind, "title": item.title} for item in plan.components]
         description = f"Built by CDMW from the project {project.name}: {len(components)} component(s)."
         manifest = {
@@ -781,7 +805,7 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
             "game": "Crimson Desert", "version": "1.0", "author": "", "description": description,
             "generator": GENERATOR, "files_dir": ".", "manager_targets": ["dmm"], "structure": "loose",
             "file_count": len(files), "overrides": sorted(files),
-            **({"requires_dlc": True} if has_ship_recipe else {}),
+            **({"requires_dlc": True} if requires_dlc else {}),
             PROJECT_MANIFEST_KEY: {"id": project.id, "name": project.name, "preset": plan.preset,
                                    "components": components, "witnesses": dict(sorted(plan.witnesses.items()))},
         }
@@ -789,36 +813,47 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
                                             encoding="utf-8")
         (stage / "modinfo.json").write_text(json.dumps({"name": title, "title": title, "version": "1.0",
                                                         "author": "", "description": description,
-                                                        **({"requires_dlc": True} if has_ship_recipe else {})}, indent=2,
+                                                        **({"requires_dlc": True} if requires_dlc else {})}, indent=2,
                                                        ensure_ascii=False) + "\n", encoding="utf-8")
         lines = "\n".join(f"  {path}" for path in sorted(files))
         (stage / "README.txt").write_text(f"{title}\n\n{description}\n\nFiles:\n{lines}\n", encoding="utf-8")
         raise_if_cancelled(stop_event, "The project build was cancelled.")
-        _output_folder(title, Path(parent) if parent else None,
-                       Path(dmm_install) if dmm_install else None)  # still ours just before the swap
-        atomic_publish_directory(stage, folder, replace_existing=True)
+        context = plan.context or BuildContext()
+        before = {}
+        if context.read_game is not None:
+            for path in files:
+                raise_if_cancelled(stop_event, "The project build was cancelled.")
+                before[game_path(path)] = context.read_game(path)
+        identity = game_identity(context.game_root, stop_event)
+        compatibility = compatibility_from_payloads(files, before, target_game=identity)
+        if validate_output is not None:
+            validate_output(folder)
+        expected = source_project or project
+        with project_commit(plan.project_dir, expected):
+            current = _output_folder(title, Path(parent) if parent else None,
+                                     Path(dmm_install) if dmm_install else None)
+            if current != (folder, replaced):
+                raise ProjectServiceError("The build destination changed. Check it and build again.")
+            raise_if_cancelled(stop_event, "The project build was cancelled.")
+            atomic_publish_directory(stage, folder, replace_existing=replaced)
+            # Publication is the commit point. Finish recording it even on a late Cancel.
+            built_at = time.time()
+            witness = ProjectWitness(
+                {key: identity.get(key, "") for key in ("build", "executable_sha256", "paver_sha256")},
+                dict(plan.witnesses), built_at)
+            try:
+                saved = save_project(plan.project_dir, replace(project, witness=witness), expected=expected)
+            except ProjectServiceError as exc:
+                raise ProjectServiceError(f"The mod was written to {folder}, but its project record was not saved. "
+                                          f"{exc}") from exc
+            _write_json(ensure_local(plan.project_dir) / "last_build.json",
+                        {"built_at": built_at, "dmm_install": str(Path(dmm_install).resolve()) if dmm_install else "",
+                         "folder": str(folder.resolve()), "title": title})
     finally:
         if stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
+    write_compatibility(folder, compatibility)
     log(f"Wrote {len(files)} file(s) to {folder.name}.")
-    context = plan.context or BuildContext()
-    read = context.read_game
-    before = {}
-    if read is not None:
-        for path in files:
-            before[game_path(path)] = read(path)
-    # The publish is the commit point: what follows records it and is never cancelled.
-    identity = game_identity(context.game_root) if context.game_root else game_identity(None)
-    write_compatibility(folder, compatibility_from_payloads(files, before, target_game=identity))
-    witness = ProjectWitness({key: identity.get(key, "") for key in ("build", "executable_sha256", "paver_sha256")},
-                             dict(plan.witnesses), time.time())
-    saved = save_project(plan.project_dir, replace(project, witness=witness))
-    from cdmw.services.cdmwproj_service import _write_json, ensure_local
-
-    # Where the unified mod went stays on this PC (Patch Health rebuilds it there).
-    _write_json(ensure_local(plan.project_dir) / "last_build.json",
-                {"built_at": time.time(), "dmm_install": str(Path(dmm_install).resolve()) if dmm_install else "",
-                 "folder": str(folder.resolve()), "title": title})
     guidance = [f"Open DMM and enable \"{title}\"."]
     if plan.composition.operations:
         guidance.append(f"Also enable \"{title} (item registrations)\"; DMM lists it beside the mod.")

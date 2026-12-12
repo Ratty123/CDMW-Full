@@ -27,10 +27,12 @@ import threading
 import time
 import uuid
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.projects.project_schema import (
     ARCHIVE_SUFFIX,
@@ -85,7 +87,7 @@ def is_project_dir(path: Path | str) -> bool:
 
 
 def _is_link(path: Path) -> bool:
-    return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+    return path.is_symlink() or is_junction(path)
 
 
 def _check_folder(project_dir: Path) -> Path:
@@ -175,7 +177,23 @@ def open_project(project_dir: Path | str) -> CdmwProject:
     return project
 
 
-def save_project(project_dir: Path | str, project: CdmwProject, *, touch: bool = True) -> CdmwProject:
+@contextmanager
+def project_commit(project_dir: Path | str, expected: Optional[CdmwProject]):
+    """Keep cooperating writers out between checking the source document and committing.
+
+    Compare the persisted form, including component documents and presets. File timestamps
+    alone cannot distinguish two same-sized saves in the same clock tick.
+    """
+    with _LOCK:
+        if expected is not None:
+            baseline = project_from_document(expected.to_document()).to_document()
+            if open_project(project_dir).to_document() != baseline:
+                raise ProjectServiceError("The project changed. Reopen it and try again.")
+        yield
+
+
+def save_project(project_dir: Path | str, project: CdmwProject, *, touch: bool = True,
+                 expected: Optional[CdmwProject] = None) -> CdmwProject:
     """Write `cdmwproj.json` atomically (sorted keys, relative paths only)."""
 
     root = _check_folder(Path(project_dir))
@@ -185,9 +203,9 @@ def save_project(project_dir: Path | str, project: CdmwProject, *, touch: bool =
     leaked = find_machine_paths(document)
     if leaked:
         raise ProjectServiceError(f"The project would record a path on this PC ({leaked[0]}); it was not saved.")
-    with _LOCK:
-        _write_json(project_file(root), document)
+    with project_commit(root, expected):
         ensure_local(root)
+        _write_json(project_file(root), document)
     return project
 
 
@@ -334,12 +352,42 @@ def component_root(project_dir: Path | str, component: ProjectComponent) -> Opti
 # --------------------------------------------------------------------------- adding components
 
 
+@contextmanager
+def _new_component_folder(root: Path, project: CdmwProject, title: str):
+    """Claim a new directory. Removed components keep their old directories indefinitely."""
+    _check_folder(root)
+    taken = {item.id for item in project.components}
+    components = resolve_inside(root, COMPONENTS_DIRNAME)
+    components.mkdir(exist_ok=True)
+    for parent in (components, resolve_inside(root, f"{LOCAL_DIRNAME}/{COMPONENTS_DIRNAME}", allow_local=True)):
+        if parent.is_dir():
+            taken.update(path.name.casefold() for path in parent.iterdir())
+    while True:
+        component_id = new_component_id(title, taken)
+        folder = component_folder(component_id)
+        target = resolve_inside(root, folder)
+        try:
+            target.mkdir()
+        except FileExistsError:  # Another add reserved this name while we were choosing it.
+            taken.add(component_id)
+        else:
+            break
+    try:
+        yield component_id, folder, target
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+
+
 def _copy_tree(source: Path, target: Path, *, skip: Callable[[PurePosixPath], bool] = lambda _p: False,
                stop_event: Optional[threading.Event] = None) -> int:
     """Copy plain files; refuse links; `skip` sees each path relative to `source`."""
 
     if _is_link(source):
         raise ProjectServiceError(f"{source} is a link; CDMW copies plain folders only.")
+    src, dst = source.resolve(), target.resolve()
+    if dst.is_relative_to(src) or src.is_relative_to(dst):
+        raise ProjectServiceError("A component's source and destination folders overlap.")
     count = 0
     for path in sorted(source.rglob("*")):
         raise_if_cancelled(stop_event, "Adding the component was cancelled.")
@@ -377,7 +425,7 @@ def add_document_component(project_dir: Path | str, project: CdmwProject, kind: 
 
     check_component(root, component)
     updated = add_component(project, component)
-    return save_project(root, updated), updated.component(component_id)
+    return save_project(root, updated, expected=project), updated.component(component_id)
 
 
 STUDIO_ROLE_PREFIX = "studio:"
@@ -416,11 +464,7 @@ def add_studio_component(
         project = open_project(root)
         previous = next((item for item in project.components if item.kind == kind and item.role == role
                          and item.title.casefold() == title.casefold()), None)
-        component_id = new_component_id(title, (item.id for item in project.components))
-        folder = component_folder(component_id)
-        target = resolve_inside(root, folder)
-        target.mkdir(parents=True, exist_ok=True)
-        try:
+        with _new_component_folder(root, project, title) as (component_id, folder, target):
             document, files = make(component_id, folder)
             for relative, data in sorted(files.items()):
                 raise_if_cancelled(stop_event, "Adding to the project was cancelled.")
@@ -447,10 +491,7 @@ def add_studio_component(
                                       for path, owner in project.priority_winners.items()})
             else:
                 updated = add_component(project, component)
-            saved = save_project(root, updated)
-        except BaseException:
-            shutil.rmtree(target, ignore_errors=True)
-            raise
+            saved = save_project(root, updated, expected=project)
         if previous is not None and previous.source.type == SOURCE_ADOPTED and previous.source.path:
             old = resolve_inside(root, previous.source.path)
             if old.is_dir() and PurePosixPath(previous.source.path).parts[:1] == (COMPONENTS_DIRNAME,):
@@ -471,21 +512,18 @@ def add_recipe_file(project_dir: Path | str, project: CdmwProject, recipe_file: 
         recipe = read_recipe(source)
     except (CdpatchServiceError, OSError, ValueError) as exc:
         raise ProjectServiceError(str(exc)) from exc
-    component_id = new_component_id(title or recipe.title or source.stem, (item.id for item in project.components))
-    folder = component_folder(component_id)
-    target_dir = resolve_inside(root, folder)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target = target_dir / re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
-    if source.resolve() != target.resolve():
+    name = title or recipe.title or source.stem
+    with _new_component_folder(root, project, name) as (component_id, folder, target_dir):
+        target = target_dir / re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
         shutil.copy2(source, target)
-    try:
-        described = describe_component(root, target)
-    except CdpatchServiceError as exc:
-        raise ProjectServiceError(str(exc)) from exc
-    component = ProjectComponent(component_id, PATCH_RECIPE, title or recipe.title or source.stem, True, 0, "",
-                                 ComponentSource(SOURCE_ADOPTED, folder), described.document())
-    updated = add_component(project, component)
-    return save_project(root, updated), updated.component(component_id)
+        try:
+            described = describe_component(root, target)
+        except CdpatchServiceError as exc:
+            raise ProjectServiceError(str(exc)) from exc
+        component = ProjectComponent(component_id, PATCH_RECIPE, name, True, 0, "",
+                                     ComponentSource(SOURCE_ADOPTED, folder), described.document())
+        updated = add_component(project, component)
+        return save_project(root, updated, expected=project), updated.component(component_id)
 
 
 def adopt_folder(project_dir: Path | str, project: CdmwProject, kind: str, title: str, source_folder: Path | str,
@@ -502,25 +540,27 @@ def adopt_folder(project_dir: Path | str, project: CdmwProject, kind: str, title
         raise ProjectServiceError("The project cannot adopt a folder that holds the project itself.")
     if kind_info(kind).stage != STAGE_FILES and kind != "mesh_draft":
         raise ProjectServiceError(f"{kind} is not a component made of mod files.")
-    component_id = new_component_id(title or source.name, (item.id for item in project.components))
-    folder = component_folder(component_id)
-    target = resolve_inside(root, folder)
-    target.mkdir(parents=True, exist_ok=True)
-    try:
-        _copy_tree(source, target, skip=_skip_local, stop_event=stop_event)
-        if kind == "mesh_draft" and (source / "baseline").is_dir():
-            # The draft's copy of the shipped game file stays on this PC.
-            _copy_tree(source / "baseline", ensure_local(root) / COMPONENTS_DIRNAME / component_id / "baseline",
-                       stop_event=stop_event)
-    except BaseException:
-        shutil.rmtree(target, ignore_errors=True)
-        raise
-    component = ProjectComponent(component_id, kind, title or source.name, True, 0, "",
-                                 ComponentSource(SOURCE_ADOPTED, folder), {"layout": "mod_folder"})
-    updated = add_component(project, component)
-    if kind == "mesh_draft":
-        updated = _attach_pbr_paint(updated, component, target, ComponentSource(SOURCE_ADOPTED, folder))
-    return save_project(root, updated), updated.component(component_id)
+    with _new_component_folder(root, project, title or source.name) as (component_id, folder, target):
+        local = None
+        try:
+            _copy_tree(source, target, skip=_skip_local, stop_event=stop_event)
+            if kind == "mesh_draft" and (source / "baseline").is_dir():
+                # The draft's copy of the shipped game file stays on this PC.
+                private = ensure_local(root) / COMPONENTS_DIRNAME / component_id
+                private.mkdir(parents=True, exist_ok=False)
+                local = private
+                _copy_tree(source / "baseline", local / "baseline", stop_event=stop_event)
+            raise_if_cancelled(stop_event, "Adding the component was cancelled.")
+            component = ProjectComponent(component_id, kind, title or source.name, True, 0, "",
+                                         ComponentSource(SOURCE_ADOPTED, folder), {"layout": "mod_folder"})
+            updated = add_component(project, component)
+            if kind == "mesh_draft":
+                updated = _attach_pbr_paint(updated, component, target, component.source)
+            return save_project(root, updated, expected=project), updated.component(component_id)
+        except BaseException:
+            if local is not None:
+                shutil.rmtree(local, ignore_errors=True)
+            raise
 
 
 def _attach_pbr_paint(project: CdmwProject, draft: ProjectComponent, draft_root: Path,
@@ -551,16 +591,13 @@ def adopt_file(project_dir: Path | str, project: CdmwProject, kind: str, title: 
     source = Path(source_file)
     if not source.is_file() or _is_link(source):
         raise ProjectServiceError(f"{source} is not a plain file.")
-    component_id = new_component_id(title or source.stem, (item.id for item in project.components))
-    folder = component_folder(component_id)
-    target = resolve_inside(root, folder)
-    target.mkdir(parents=True, exist_ok=True)
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
-    shutil.copy2(source, target / name)
-    component = ProjectComponent(component_id, kind, title or source.stem, True, 0, "",
-                                 ComponentSource(SOURCE_ADOPTED, folder), {"file": name})
-    updated = add_component(project, component)
-    return save_project(root, updated), updated.component(component_id)
+    with _new_component_folder(root, project, title or source.stem) as (component_id, folder, target):
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", source.name)
+        shutil.copy2(source, target / name)
+        component = ProjectComponent(component_id, kind, title or source.stem, True, 0, "",
+                                     ComponentSource(SOURCE_ADOPTED, folder), {"file": name})
+        updated = add_component(project, component)
+        return save_project(root, updated, expected=project), updated.component(component_id)
 
 
 _ROW_KINDS = {"draft": "mesh_draft", "built_mod": "built_mesh_mod", "item_package": "item_package"}
@@ -594,7 +631,7 @@ def link_saved_work(project_dir: Path | str, project: CdmwProject, row) -> tuple
         paint = [item.id for item in updated.components if item.id not in before]
     else:
         paint = []
-    saved = save_project(root, updated)
+    saved = save_project(root, updated, expected=project)
     _write_binding(root, component_id, target)
     for paint_id in paint:
         _write_binding(root, paint_id, target)

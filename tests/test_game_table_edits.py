@@ -138,6 +138,7 @@ def _planner(edits, *, independent=False, companions=()):
                             layer.body, layer.header) for layer in layers())
     patched = {}
     planner = SimpleNamespace(
+        stop_event=None,
         spec=SimpleNamespace(table_edits=tuple(edits), cdpatch_companions=tuple(companions)), independent=independent,
         snapshot=SimpleNamespace(metadata_pairs={"inventory": pairs}),
         table_data=lambda pair: (patched.get(pair.payload_entry.path, pair.payload),

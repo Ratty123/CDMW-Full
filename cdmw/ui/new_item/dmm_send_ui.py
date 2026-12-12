@@ -11,24 +11,41 @@ from cdmw.services.settings_service import resolve_settings_file_path
 from cdmw.ui.widgets import request_settings_sync
 
 
-def choose_dmm_mods_folder(parent, settings: QSettings | None = None):
-    """DMM's mods folder from the remembered DMM folder, a usual place, or the user's pick.
+def preferred_dmm_destination(settings: QSettings | None = None) -> tuple[Path, Path] | None:
+    """Resolve the installation and its configured mods folder without showing a dialog.
 
-    The chosen DMM folder is remembered, so the user points CDMW at DMM only once.
-    Returns None when the user cancels or the folder is not DMM's.
+    A missing saved installation needs a new choice. Discovering another installation
+    automatically in that case could send a mod to the wrong library.
     """
     settings = settings if settings is not None else QSettings(str(resolve_settings_file_path()), QSettings.Format.IniFormat)
-    install = find_dmm(str(settings.value(DMM_FOLDER_SETTING, "") or ""))
-    if install is None:
+    saved = str(settings.value(DMM_FOLDER_SETTING, "") or "").strip()
+    install = Path(saved) if saved else find_dmm()
+    try:
+        return (install, dmm_mods_folder(install)) if install is not None else None
+    except (OSError, ValueError):
+        return None
+
+
+def choose_dmm_destination(parent, settings: QSettings | None = None) -> tuple[Path, Path] | None:
+    """Return and remember a usable (installation, mods folder), asking when necessary."""
+    settings = settings if settings is not None else QSettings(str(resolve_settings_file_path()), QSettings.Format.IniFormat)
+    destination = preferred_dmm_destination(settings)
+    if destination is None:
         chosen = QFileDialog.getExistingDirectory(parent, "Choose DMM's folder (the one that contains DMM.exe)")
         if not chosen:
             return None
         install = Path(chosen)
-    try:
-        mods = dmm_mods_folder(install)
-    except ValueError as exc:
-        QMessageBox.warning(parent, "Send to DMM", str(exc))
-        return None
-    settings.setValue(DMM_FOLDER_SETTING, str(install))
+        try:
+            destination = install, dmm_mods_folder(install)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(parent, "Send to DMM", str(exc))
+            return None
+    settings.setValue(DMM_FOLDER_SETTING, str(destination[0]))
     request_settings_sync(settings)
-    return mods
+    return destination
+
+
+def choose_dmm_mods_folder(parent, settings: QSettings | None = None):
+    """Return the chosen mods directory, or None when selection failed or was cancelled."""
+    destination = choose_dmm_destination(parent, settings)
+    return destination[1] if destination is not None else None

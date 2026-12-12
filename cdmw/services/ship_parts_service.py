@@ -1171,7 +1171,8 @@ def operations_file_name(title: str) -> str:
 def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path | str, title: str,
                     author: str = "", version: str = "1.0", description: str = "", game_root: Optional[Path] = None,
                     make_zip: bool = False, manager: str = "dmm", on_log: Optional[Callable[[str], None]] = None,
-                    stop_event: Optional[threading.Event] = None) -> ShipExportResult:
+                    stop_event: Optional[threading.Event] = None,
+                    validate_output: Optional[Callable[[Path], None]] = None) -> ShipExportResult:
     """Write the plan as the DMM mod `title` under `parent`, read back before it is swapped in."""
 
     from cdmw.core.archive_extraction import read_archive_entry_data
@@ -1243,6 +1244,9 @@ def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path 
             encoding="utf-8")
         raise_if_cancelled(stop_event, "Writing the ship-part mod was cancelled.")
         mod_destination(Path(parent), title)
+        if validate_output is not None:
+            validate_output(folder)
+            raise_if_cancelled(stop_event, "Writing the ship-part mod was cancelled.")
         atomic_publish_directory(stage, folder, replace_existing=True)
     zip_path = None
     if make_zip:

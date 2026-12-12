@@ -195,6 +195,27 @@ def test_dmm_operations_join_per_table_and_keep_an_identical_intent_once():
 
 def test_table_pairs_are_one_group():
     assert comp.file_group("x/iteminfo.pabgh") == ("x/iteminfo.pabgb", "x/iteminfo.pabgh")
+
+
+def test_project_stock_deduplicates_before_allocation_and_never_renumbers_nested_item_data():
+    def writer(owner, shop, item, index=1):
+        intent = {"op": "array_append", "key": shop, "field": "stock_data_list",
+                  "new": {"raw_d": index, "value": {"raw_q": item, "raw_d": 123}}}
+        return staged(owner, {}, operations=({"file": "storeinfo.pabgb", "intents": [intent]},))
+
+    inputs = [writer("a", 3, 10), writer("b", 3, 11), writer("c", 3, 11), writer("d", 4, 12)]
+    plan = comp.compose(inputs, read_vanilla=no_game)
+    assert not plan.blocked
+    lines = plan.operations[0]["intents"]
+    assert [(i["key"], i["new"]["raw_d"]) for i in lines] == [(3, 1), (3, 2), (4, 1)]
+    assert all(i["new"]["value"]["raw_d"] == 123 for i in lines)
+    assert inputs[1].operations[0]["intents"][0]["new"]["raw_d"] == 1
+    assert comp.compose(inputs, read_vanilla=no_game) == plan
+    unique = [writer("a", 3, 10, 4), writer("b", 3, 11, 2)]
+    plan = comp.compose(unique, read_vanilla=no_game)
+    assert [i["new"]["raw_d"] for i in plan.operations[0]["intents"]] == [4, 2]
+    overflow = [writer("a", 3, 10, 0xFFFFFFFF), writer("b", 3, 11, 0xFFFFFFFF)]
+    assert comp.compose(overflow, read_vanilla=no_game).blocked
     assert comp.is_mergeable("x/iteminfo.pabgb") and not comp.is_mergeable("x/a.pac")
     assert comp.decision_target_path("tables/iteminfo.pabgb (+ header)") == "tables/iteminfo.pabgb"
     assert comp.decision_target_path("\\Character\\Model\\A.pac") == "character/model/a.pac"

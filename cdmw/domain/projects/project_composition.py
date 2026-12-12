@@ -55,6 +55,7 @@ class StagedOutput:
     #: DMM V3 targets: `{"file": <table>, "intents": [...]}`.
     operations: tuple[Mapping[str, object], ...] = ()
     notes: tuple[str, ...] = ()
+    requires_dlc: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +153,7 @@ def _merge_group(group: tuple[str, ...], writers: list[tuple[StagedOutput, dict[
 
 def compose(outputs: Sequence[StagedOutput], *, read_vanilla: ReadVanilla,
             priority_winners: Mapping[str, str] = None, titles: Mapping[str, str] = None,
+            stock_starts: Optional[Mapping[int, int]] = None,
             merge: Optional[Callable] = None) -> CompositionPlan:
     """Decide every game path the outputs write (see the module docstring). `outputs` are in
     stage order; `titles` names components in explanations."""
@@ -214,20 +216,51 @@ def compose(outputs: Sequence[StagedOutput], *, read_vanilla: ReadVanilla,
             detail = (f"{label}: {_label(owners, titles)} write different bytes to this file. "
                       "Disable one component or choose a priority winner.")
         decisions.append(PathDecision(label, BLOCKED, owners, detail=detail))
-    operations = _join_operations(outputs)
+    operations = _join_operations(outputs, stock_starts or {}, decisions, titles)
     notes = tuple(dict.fromkeys(note for output in outputs for note in output.notes))
     return CompositionPlan(dict(sorted(result.items())), operations, tuple(decisions), notes)
 
 
-def _join_operations(outputs: Sequence[StagedOutput]) -> tuple[Mapping[str, object], ...]:
+def _join_operations(outputs: Sequence[StagedOutput], stock_starts: Mapping[int, int],
+                     decisions: list[PathDecision], titles: Mapping[str, str]) -> tuple[Mapping[str, object], ...]:
     joined: dict[str, list] = {}
+    shop_owners = []
     for output in outputs:
         for target in output.operations:
             name = str(target.get("file") or "")
             if not name:
                 continue
             intents = joined.setdefault(name, [])
+            if name == "storeinfo.pabgb":
+                shop_owners.extend(output.owners)
             intents.extend(intent for intent in target.get("intents") or () if intent not in intents)
+    # Deduplicate the original intents before allocating. StockData.raw_d is
+    # the stock index. Its nested DropInfoData.raw_d is unrelated item data.
+    used: dict[int, set[int]] = {}
+    next_slot = dict(stock_starts)
+    shops = joined.get("storeinfo.pabgb", [])
+    for position, intent in enumerate(shops):
+        if not isinstance(intent, Mapping) or intent.get("op") != "array_append" or intent.get("field") != "stock_data_list":
+            continue
+        shop, value = intent.get("key"), intent.get("new")
+        requested = value.get("raw_d") if isinstance(value, Mapping) else None
+        slot = None
+        if type(shop) is int and type(requested) is int and requested >= 0:
+            taken = used.setdefault(shop, set())
+            slot = requested
+            if slot in taken or slot < stock_starts.get(shop, 0):
+                slot = next_slot.get(shop, 0)
+        if slot is None or slot > 0xFFFFFFFF:
+            owners = tuple(dict.fromkeys(shop_owners))
+            decisions.append(PathDecision(
+                "storeinfo.pabgb", BLOCKED, owners,
+                detail=f"Shop {shop} has no valid stock index for the additions from {_label(owners, titles)}.",
+            ))
+            continue
+        if slot != requested:
+            shops[position] = dict(intent, new=dict(value, raw_d=slot))
+        used[shop].add(slot)
+        next_slot[shop] = max(next_slot.get(shop, 0), slot + 1)
     return tuple({"file": name, "intents": intents} for name, intents in sorted(joined.items()) if intents)
 
 

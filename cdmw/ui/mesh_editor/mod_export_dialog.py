@@ -436,13 +436,10 @@ class MeshModExportDialog(QDialog):
 
     @staticmethod
     def _detect_dmm_mods_folder() -> Path | None:
-        try:
-            from cdmw.services.dmm_send import dmm_mods_folder, find_dmm
+        from cdmw.ui.new_item.dmm_send_ui import preferred_dmm_destination
 
-            install = find_dmm()
-            return dmm_mods_folder(install) if install is not None else None
-        except (OSError, ValueError):
-            return None
+        destination = preferred_dmm_destination()
+        return destination[1] if destination is not None else None
 
     def _destination_problem(self, send_direct: bool) -> str:
         if not self.mod_name.text().strip():

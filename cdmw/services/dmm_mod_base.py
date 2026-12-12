@@ -45,6 +45,33 @@ def _normalize(path: str) -> str:
 
 def read_operations(folder: Path):
     """The targets of the folder's operations file, or None when it has none."""
+    document = _operations_document(folder)
+    return document["targets"] if document is not None else None
+
+
+def project_operations(folder: Path) -> tuple[tuple, bool]:
+    """Keep the DLC requirement even when only the package metadata declares it."""
+    document = _operations_document(folder) or {}
+    info = document.get("modinfo") or {}
+    if not isinstance(info, dict):
+        raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} has invalid mod information.")
+    required = bool(info.get("requires_dlc"))
+    for name in ("manifest.json", "modinfo.json"):
+        path = Path(folder) / name
+        if not path.is_file():
+            continue
+        if path.is_symlink() or path.stat().st_size > _MAX_BYTES:
+            raise DmmOperationsError(f"The mod's {name} is a link or too large to read.")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8-sig"))
+        except ValueError as exc:
+            raise DmmOperationsError(f"The mod's {name} cannot be read: {exc}") from exc
+        if isinstance(data, dict):
+            required |= bool(data.get("requires_dlc"))
+    return tuple(document.get("targets", ())), required
+
+
+def _operations_document(folder: Path):
     path = Path(folder) / OPERATIONS_FILE
     if not path.is_file():
         return None
@@ -63,7 +90,7 @@ def read_operations(folder: Path):
             raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} has a target CDMW does not write.")
         if target["file"] not in _ROW_TABLES and target["file"] != PART_TABLE:
             raise DmmOperationsError(f"The mod's {OPERATIONS_FILE} changes {target['file']!r}, which CDMW does not write.")
-    return targets
+    return document
 
 
 def _int(value) -> bool:

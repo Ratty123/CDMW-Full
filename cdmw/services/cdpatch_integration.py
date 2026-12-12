@@ -591,7 +591,8 @@ def plan_rebase(mod: InstalledMod, layers_by_table: Mapping[str, Sequence[TableL
 
 def apply_rebase(plan: RebasePlan, layers_by_table: Mapping[str, Sequence[TableLayer]], *, parent: Path | str,
                  title: str = "", game_root: Optional[Path] = None, on_log: Optional[Callable[[str], None]] = None,
-                 stop_event: Optional[threading.Event] = None) -> CdpatchExport:
+                 stop_event: Optional[threading.Event] = None,
+                 validate_output: Optional[Callable[[Path], None]] = None) -> CdpatchExport:
     """Write the rebased recipes as a mod under `parent`.
 
     A mod the game table editor wrote is rebuilt in place when `parent` is its folder's
@@ -613,7 +614,7 @@ def apply_rebase(plan: RebasePlan, layers_by_table: Mapping[str, Sequence[TableL
         raise CdpatchServiceError(f"CDMW did not write {plan.mod.name}, so it is only read; name another mod.")
     return export_dmm_mod([result.recipe for result in plan.results], layers_by_table, parent=parent, title=title,
                           game_root=game_root, stack_relative=plan.stack_relative, priority=plan.priority,
-                          on_log=on_log, stop_event=stop_event)
+                          on_log=on_log, stop_event=stop_event, validate_output=validate_output)
 
 
 __all__ = [

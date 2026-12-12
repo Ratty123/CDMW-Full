@@ -159,7 +159,8 @@ def test_two_ship_mods_colliding_offer_a_recipe_merge(tmp_path, game):
     assert rules.ship_recipe_handoffs(scan.conflicts, ()) == ()
 
 
-def test_patch_health_rebases_a_ship_mod_and_keeps_clone_keys(tmp_path, game):
+@pytest.mark.parametrize("edited", [False, True])
+def test_patch_health_rebases_a_ship_mod_and_keeps_clone_keys(tmp_path, game, edited):
     from cdmw.services import patch_health_service as health
     from tests.test_dmm_conflict_inspector import fingerprint
 
@@ -188,7 +189,14 @@ def test_patch_health_rebases_a_ship_mod_and_keeps_clone_keys(tmp_path, game):
     (step,) = plan.steps
     copy = "object/00_common/gimmick/ship/cd_gimmick_ship_bowdeco_0001_cdmw1990000.pami"
     assert step.route == "ship_parts" and step.can_apply and (copy, "changed") in step.files, step.reasons
+    if edited:
+        (folder / "README.txt").write_text("Notes from later", encoding="utf-8")
+        before = fingerprint(folder)
     (outcome,) = health.apply_batch_rebase(plan, ctx)
+    if edited:
+        assert not outcome.ok and "changed since the preview" in outcome.message
+        assert fingerprint(folder) == before
+        return
     assert outcome.ok and outcome.folder == folder and "keep their keys" in outcome.message
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["clones"]["gold"]["item_key"] == 1990000

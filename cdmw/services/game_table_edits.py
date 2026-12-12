@@ -463,6 +463,7 @@ def write_table_edit_mod(
     stop_event: Optional[threading.Event] = None,
     manifest_extra: Optional[Mapping[str, object]] = None,
     stage_hook: Optional[Callable[[Path], None]] = None,
+    validate_output: Optional[Callable[[Path], None]] = None,
 ) -> TableModResult:
     """Write `composed` ({game path: (archive entry, bytes)}) as a DMM mod folder under `parent`.
 
@@ -526,6 +527,9 @@ def write_table_edit_mod(
             stage_hook(stage)
         raise_if_cancelled(stop_event, "Table mod export cancelled.")
         mod_destination(parent, title)
+        if validate_output is not None:
+            validate_output(folder)
+            raise_if_cancelled(stop_event, "Table mod export cancelled.")
         atomic_publish_directory(stage, folder, replace_existing=True)
     return TableModResult(folder, replaced, title, tuple(shared.paths))
 

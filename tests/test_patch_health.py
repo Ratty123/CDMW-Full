@@ -189,6 +189,105 @@ def test_a_rebase_refuses_when_the_game_changed_after_the_preview(world):
         health.apply_batch_rebase(plan, ctx)
 
 
+@pytest.mark.parametrize("change", ["edit", "add", "remove", "metadata"])
+def test_a_stale_mod_preview_leaves_later_edits_alone_and_other_rebases_continue(world, change):
+    import os
+
+    world.patch(paloc=strings(a="Apple", b="Bread", c="Cake"), css=b".hp { color: red; }\n.mp { color: navy; }\n")
+    ctx, audit = world.audit()
+    plan = health.plan_batch_rebase(audit, ctx, [v.key for v in audit.verdicts if v.rebasable])
+    path = world.cdmw_mod / PALOC
+    if change == "edit":
+        stamp = path.stat()
+        path.write_bytes(strings(a="Fresh apple", b="Bread"))
+        os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))  # equal size and mtime
+    elif change == "add":
+        write(world.cdmw_mod, {PAC: b"another edit"})
+    elif change == "remove":
+        path.unlink()
+    else:
+        manifest = world.cdmw_mod / "manifest.json"
+        manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "author": "Alex"}))
+    before = fingerprint(world.cdmw_mod)
+    outcomes = {o.name: o for o in health.apply_batch_rebase(plan, ctx)}
+    assert outcomes["Outfit"].ok
+    assert not outcomes["CDMW Strings"].ok and "preview" in outcomes["CDMW Strings"].message
+    assert fingerprint(world.cdmw_mod) == before
+
+
+@pytest.mark.parametrize("edited", ["project", "mod"])
+def test_rebase_preserves_edits_to_either_the_project_or_its_output_since_preview(world, edited):
+    world.patch(css=b".hp { color: red; }\n.mp { color: navy; }\n")
+    ctx, audit = world.audit()
+    key = next(v.key for v in audit.verdicts if v.name == "Outfit")
+    plan = health.plan_batch_rebase(audit, ctx, [key])
+    if edited == "project":
+        source = world.tmp / "extra"
+        write(source, {"ui/xml/extra.css": b"new"})
+        svc.adopt_folder(world.project_dir, svc.open_project(world.project_dir), "loose_files", "Extra", source)
+    else:
+        write(world.output / "Outfit", {PAC: b"new armour"})
+    before = fingerprint(world.project_dir, world.output)
+    outcome, = health.apply_batch_rebase(plan, ctx)
+    assert not outcome.ok and "changed" in outcome.message
+    assert fingerprint(world.project_dir, world.output) == before
+
+
+def test_rebase_preview_includes_removed_project_files_and_registrations(world):
+    from cdmw.domain.projects.project_schema import set_enabled
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+
+    folder = world.project_dir
+    svc.save_project(folder, set_enabled(svc.open_project(folder), "armour", False))
+    output = world.output / "Outfit"
+    write(output, {OPERATIONS_FILE: b'{"format": 3, "targets": []}'})
+    world.patch(css=b".hp { color: red; }\n.mp { color: navy; }\n")
+    ctx, audit = world.audit()
+    key = next(v.key for v in audit.verdicts if v.name == "Outfit")
+    plan = health.plan_batch_rebase(audit, ctx, [key])
+    assert set(plan.steps[0].files) == {(CSS, "changed"), (PAC, "removed"), (OPERATIONS_FILE, "removed")}
+    outcome, = health.apply_batch_rebase(plan, ctx)
+    assert outcome.ok and not (output / PAC).exists() and not (output / OPERATIONS_FILE).exists()
+
+
+def test_preview_with_deferred_packages_directs_user_to_a_real_build(world):
+    item = world.tmp / "Extra.cdmw"
+    item.write_bytes(b"not read by a preview")
+    folder = world.project_dir
+    svc.adopt_file(folder, svc.open_project(folder), "item_package", "Extra", item)
+    world.patch(css=b".hp { color: red; }\n.mp { color: navy; }\n")
+    ctx = context(world.game)
+    ctx.build_context.item_packages_deferred = True
+    before = fingerprint(folder, world.output)
+    audit = health.audit_loadout(ctx, project_dirs=[folder])
+    plan = health.plan_batch_rebase(audit, ctx, [audit.verdicts[0].key])
+    step, = plan.steps
+    assert not step.can_apply and "Build Unified Mod" in " ".join(step.reasons)
+    outcome, = health.apply_batch_rebase(plan, ctx)
+    assert not outcome.ok and fingerprint(folder, world.output) == before
+
+
+def test_rebase_accepts_the_audio_revision_computed_from_the_previewed_project(world):
+    from tests.test_audio_edit_component import TWO, component_from_document, sha256, sound, two_bank, volume_component
+
+    folder = world.project_dir
+    doc = volume_component().document()
+    project, audio = svc.add_document_component(folder, svc.open_project(folder), "audio_edit", "Quieter", doc)
+    write(world.game, {TWO: two_bank()})
+    build.execute_build(build.plan_build(folder, project, context(world.game).build_context), parent=world.output)
+    changed = two_bank(extra=[sound(103, 9003, 10)])
+    write(world.game, {TWO: changed})
+    world.patch()
+    ctx, audit = world.audit()
+    key = next(v.key for v in audit.verdicts if v.name == "Outfit")
+    plan = health.plan_batch_rebase(audit, ctx, [key])
+    assert svc.open_project(folder).component(audio.id).document == doc
+    outcome, = health.apply_batch_rebase(plan, ctx)
+    assert outcome.ok, outcome.message
+    updated = svc.open_project(folder).component(audio.id).document
+    assert component_from_document(updated).banks[0].base_sha256 == sha256(changed)
+
+
 def test_a_recipe_mod_takes_the_cdpatch_contracts_verdict(world, tmp_path):
     from cdmw.services import cdpatch_integration as hooks
     from cdmw.services.dmm_inventory_service import InventoryMod
@@ -253,17 +352,27 @@ def test_a_packed_cdmw_mod_is_rebased_into_a_folder_beside_it(world, monkeypatch
     assert {entry.key: entry.text for entry in rebased.entries} == {"a": "Packed apple", "b": "Bread", "c": "Cake"}
     manifest = json.loads((outcome.folder / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["title"] == "Packed Strings - rebased" and manifest["structure"] == "loose"
+    # A second preview must also pin the existing loose destination beside the archive.
+    plan = health.plan_batch_rebase(audit, ctx, [verdict.key])
+    write(outcome.folder, {PALOC: strings(a="Edited apple", b="Bread")})
+    before = fingerprint(folder, outcome.folder)
+    refused, = health.apply_batch_rebase(plan, ctx)
+    assert not refused.ok and "preview" in refused.message
+    assert fingerprint(folder, outcome.folder) == before
 
 
 from tests.test_cdpatch_integration import written  # noqa: E402,F401  (the fixture)
 
 
-def test_an_owned_recipe_mod_rebases_through_the_cdpatch_contract(world, tmp_path, written):
+@pytest.mark.parametrize("change", ["none", "edited", "renamed"])
+def test_an_owned_recipe_mod_rebases_through_the_cdpatch_contract(world, tmp_path, written, change):
     from cdmw.services.dmm_inventory_service import InventoryMod
     from cdmw.services.game_table_edits import GENERATOR as TABLE_GENERATOR
     from tests.test_cdpatch_integration import bags, game as tables, install
 
     folder = install(world.loadout.mods, "Bags", [bags()], generator=TABLE_GENERATOR)
+    if change == "renamed":
+        folder = folder.rename(folder.with_name("Other"))
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     ctx = context(world.game)
     ctx.table_layers = lambda _names: tables()
@@ -272,6 +381,17 @@ def test_an_owned_recipe_mod_rebases_through_the_cdpatch_contract(world, tmp_pat
     audit = health.HealthAudit(dict(ctx.identity), (verdict,))
     plan = health.plan_batch_rebase(audit, ctx, [verdict.key])
     (step,) = plan.steps
+    if change == "renamed":
+        assert not step.can_apply and "no longer named" in step.reasons[0]
+        assert not health.apply_batch_rebase(plan, ctx)[0].ok and not written
+        assert not (folder.parent / "Bags").exists()
+        return
     assert step.route == "cdpatch" and step.can_apply
+    if change == "edited":
+        (folder / "notes.txt").write_bytes(b"edited")
     (outcome,) = health.apply_batch_rebase(plan, ctx)
+    if change == "edited":
+        assert not outcome.ok and "changed since the preview" in outcome.message
+        assert not written and (folder / "notes.txt").read_bytes() == b"edited"
+        return
     assert outcome.ok and outcome.folder == folder and written, "rebuilt in place through apply_rebase"
