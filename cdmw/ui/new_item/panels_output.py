@@ -230,7 +230,7 @@ class OutputPanel(QGroupBox):
         export.addWidget(self.open_folder_after_creation)
         self.export_button = QPushButton("Write mod folder")
         self.export_button.setToolTip("Create the mod folder shown above, with an optional ZIP copy.")
-        self.export_button.clicked.connect(self._export)
+        self.export_button.clicked.connect(lambda: self._export(confirm_zip=True))
         self.export_button.setProperty("newItemPrimary", True)
         write_layout.addWidget(self.folder_controls)
         self.independent_controls = QWidget()
@@ -563,7 +563,7 @@ class OutputPanel(QGroupBox):
                 WARN if warnings else OK,
             )
 
-    def _export(self, *, notify=None) -> bool:
+    def _export(self, *, notify=None, confirm_zip=False) -> bool:
         if self.output_mode.currentData() == "independent":
             return self._write_independent(notify=notify)
         if self._source_export_problem():
@@ -579,10 +579,28 @@ class OutputPanel(QGroupBox):
         if self._controller.plan is None:
             QMessageBox.information(self, "Write loose mod", "Build the plan first.")
             return False
+        approved_zip_revision = None
+        if confirm_zip and self.add_to_mod.isChecked() and self.create_zip.isChecked():
+            from cdmw.services.mod_output_revision import output_revision
+            zip_path = root.with_name(root.name + ".zip")
+            if zip_path.is_file():
+                try:
+                    approved_zip_revision = output_revision(zip_path, exists=True)
+                except (OSError, ValueError) as error:
+                    self._export_error = str(error)
+                    self._refresh_export_state()
+                    return False
+                if QMessageBox.question(
+                    self, self.tr("Replace ZIP file?"),
+                    self.tr("Replace the existing ZIP file at {value_0}?").format(value_0=zip_path),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+                ) != QMessageBox.StandardButton.Yes:
+                    return False
         self._open_export_folder = self.open_folder_after_creation.isChecked()
         return self._start_write(
             lambda: self._controller.start_export(root, self.manager.currentText(), create_zip=self.create_zip.isChecked(),
                                                   replace_existing=self.add_to_mod.isChecked(),
+                                                  approved_zip_revision=approved_zip_revision,
                                                   loose_files=self.loose_files.isChecked()),
             notify,
         )
@@ -697,20 +715,25 @@ class OutputPanel(QGroupBox):
         # The DMM folder is named after the mod alone, so another item sent under
         # the same name would be replaced without a word.
         from cdmw.services.dmm_send import send_target
+        from cdmw.services.mod_output_revision import output_revision
         title = self._controller.export_title
         try:
             # With Add to existing mod, the send updates that mod instead of adding a second one.
             folder, replaced, _title = send_target(mods, title, self._controller.mod_base_folder)
+            approved_revision = output_revision(folder, exists=replaced)
             title = folder.name
-        except ValueError:
-            replaced = False  # The send itself reports a folder CDMW did not write.
+        except (OSError, ValueError) as error:
+            self._export_error = str(error)
+            self._refresh_export_state()
+            return False
         if replaced and QMessageBox.question(
                 self, self.tr("Send to DMM"),
                 self.tr("Replace the mod named {value_0} that CDMW wrote earlier?").format(value_0=title),
         ) != QMessageBox.StandardButton.Yes:
             return False
         return self._start_write(
-            lambda: self._controller.start_send_to_dmm(mods, loose_files=self.loose_files.isChecked()),
+            lambda: self._controller.start_send_to_dmm(mods, loose_files=self.loose_files.isChecked(),
+                                                       approved_revision=approved_revision),
             notify,
         )
 

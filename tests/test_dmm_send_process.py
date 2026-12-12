@@ -33,16 +33,39 @@ def test_a_send_in_the_child_process_writes_the_same_mod_as_one_in_process(tmp_p
     assert not [p for p in mods.parent.iterdir() if p.name.startswith(".cdmw-send-")]
 
 
+def test_child_cannot_replace_a_mod_created_after_the_parent_checked(tmp_path, monkeypatch):
+    import json
+    from cdmw.services import dmm_send
+
+    _, mods = _dmm(tmp_path)
+    target = mods / "Batch"
+    command = owner._worker_command
+
+    def create_before_launch(request, result):
+        target.mkdir()
+        (target / "manifest.json").write_text(json.dumps({"generator": dmm_send._CDMW_GENERATOR}))
+        (target / "new.txt").write_text("competing send")
+        return command(request, result)
+
+    monkeypatch.setattr(owner, "_worker_command", create_before_launch)
+    with pytest.raises(owner.DmmSendProcessError, match="changed"):
+        owner.send_item_packages_in_subprocess([tmp_path / "item.cdmw"], tmp_path / "game", mods, "Batch")
+    assert (target / "new.txt").read_text() == "competing send"
+
+
 def test_cancel_stops_the_child_and_removes_its_staging_folder(tmp_path, monkeypatch):
     _install, mods = _dmm(tmp_path)
     started = tmp_path / "started"
     script = (
-        "import pathlib, sys, time\n"
-        f"pathlib.Path({str(mods.parent / '.cdmw-send-child')!r}).mkdir()\n"
+        "import json, pathlib, sys, time\n"
+        "nonce = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'))['nonce']\n"
+        f"root = pathlib.Path({str(mods.parent)!r})\n"
+        "(root / ('.cdmw-send-' + nonce + 'child')).mkdir()\n"
+        "(root / '.cdmw-send-other').mkdir()\n"
         f"pathlib.Path({str(started)!r}).write_text('yes')\n"
         "time.sleep(60)\n"
     )
-    monkeypatch.setattr(owner, "_worker_command", lambda *_args: [sys.executable, "-c", script])
+    monkeypatch.setattr(owner, "_worker_command", lambda request, _result: [sys.executable, "-c", script, str(request)])
     stop = threading.Event()
 
     def cancel_when_started():
@@ -56,7 +79,7 @@ def test_cancel_stops_the_child_and_removes_its_staging_folder(tmp_path, monkeyp
     with pytest.raises(RunCancelled):
         owner.send_item_packages_in_subprocess([tmp_path / "item.cdmw"], tmp_path / "game", mods, "Items",
                                                stop_event=stop)
-    assert not (mods.parent / ".cdmw-send-child").exists()
+    assert list(mods.parent.glob(".cdmw-send-*")) == [mods.parent / ".cdmw-send-other"]
 
 
 def test_a_failure_in_the_child_shows_its_message(tmp_path, monkeypatch):

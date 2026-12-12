@@ -63,6 +63,8 @@ class ModBaseTests(unittest.TestCase):
         return rows
 
     def test_only_the_selected_mod_can_be_extended_or_repacked(self) -> None:
+        from cdmw.services.mod_output_revision import output_revision
+
         snapshot = self.service.build_snapshot(self.entries, read_entry=_read)
         first = self.service.plan(NewItemSpec(template_key=TEMPLATE, internal_name="Item_One",
                                               display_names={"eng": "One"}), snapshot)
@@ -82,7 +84,9 @@ class ModBaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "single existing mod"):
                     build_mod_base_snapshot(self.service, snapshot, parent, read_entry=_read)
                 with self.assertRaisesRegex(ValueError, "single existing mod"):
-                    self.service.export_loose(first, parent, manager="DMM", create_zip=True, replace_existing=True)
+                    # Permission to refresh the ZIP must not admit an invalid mod root.
+                    self.service.export_loose(first, parent, manager="DMM", create_zip=True, replace_existing=True,
+                                              approved_zip_revision=output_revision(prior_zip, exists=True))
                 self.assertEqual(before, {path: path.read_bytes() for path in parent.rglob("*") if path.is_file()})
                 self.assertEqual(prior_zip.read_bytes(), b"old zip")
                 # Even a legitimate mod root must not absorb a sibling work tree.

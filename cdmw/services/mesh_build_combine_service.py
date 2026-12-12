@@ -425,6 +425,9 @@ def export_combined_mesh_builds(
     root = Path(destination).expanduser().resolve()
     game = Path(game_root).expanduser().resolve() if game_root is not None else None
     _check_destination(prepared, root, game)
+    zip_path = root.with_name(root.name + ".zip") if create_zip else None
+    if zip_path is not None and (zip_path.exists() or zip_path.is_symlink()):
+        raise FileExistsError(f"Destination already exists: {zip_path}")
     title = str(title or "").strip() or "Combined mod"
     names = ", ".join(source.label for source in plan.sources)
     info = package_info or ModPackageInfo(title=title, version="1.0", description=f"Combined from: {names}.")
@@ -447,6 +450,7 @@ def export_combined_mesh_builds(
                                        tuple(source.label for source in plan.sources))
     if game is None:
         raise ValueError("Combining these builds into a DMM archive group needs the game folder. Load the game first.")
+    from cdmw.core.atomic_file import atomic_publish_paths
     from cdmw.core.mod_export_history import file_mod_history
     from cdmw.services.mod_merge_service import export_merged_mod, prepare_mod_merge
 
@@ -455,23 +459,35 @@ def export_combined_mesh_builds(
                               read_entry=read_entry, on_log=on_log, stop_event=stop_event)
     if merge.conflicts:
         raise ValueError("These builds cannot be combined:\n" + "\n".join(f"- {line}" for line in merge.conflicts))
-    result = export_merged_mod(merge, root, title=title, on_log=on_log, stop_event=stop_event)
-    package_root = Path(getattr(result, "package_root", root)).resolve()
-    zip_path = None
-    try:
-        file_mod_history(package_root, {SESSION_METADATA: _combined_metadata(prepared)}, stop_event=stop_event)
-        if create_zip:
+    # The merge service publishes its directory. Keep it private until both
+    # the mod and its optional ZIP are ready for a single publication.
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{root.name}.combine-", dir=root.parent) as temp:
+        staged = Path(temp) / root.name
+        export_merged_mod(merge, staged, title=title, on_log=on_log, stop_event=stop_event)
+        outputs = [(staged, root)]
+        if zip_path is not None:
             from cdmw.core.mod_package import _write_package_zip
 
-            zip_path = package_root.with_name(package_root.name + ".zip")
-            _write_package_zip(package_root, zip_path=zip_path, stop_event=stop_event)
+            staged_zip = Path(temp) / zip_path.name
+            _write_package_zip(staged, zip_path=staged_zip, stop_event=stop_event)
+            outputs.append((staged_zip, zip_path))
+        merge.validate(stop_event)
         raise_if_cancelled(stop_event, _CANCELLED)
-    except BaseException:
-        # The merged folder was published a moment ago into a new or empty folder:
-        # a cancel or failure after that takes it back out, so no part is left.
-        remove_combined_output(root, package_root, zip_path, restore_empty=chosen_empty)
-        raise
-    return CombinedMeshBuildResult(package_root, zip_path, plan.layout, "dmm", plan.target_paths,
+        if chosen_empty:
+            root.rmdir()
+        try:
+            atomic_publish_paths(
+                outputs, replace_existing=False,
+                check_cancelled=lambda: raise_if_cancelled(stop_event, _CANCELLED),
+                after_publish=lambda: file_mod_history(
+                    root, {SESSION_METADATA: _combined_metadata(prepared)}, stop_event=stop_event),
+            )
+        except BaseException:
+            if chosen_empty and not root.exists():
+                root.mkdir(parents=True, exist_ok=True)
+            raise
+    return CombinedMeshBuildResult(root, zip_path, plan.layout, "dmm", plan.target_paths,
                                    tuple(source.label for source in plan.sources))
 
 

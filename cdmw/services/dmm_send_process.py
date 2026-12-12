@@ -49,11 +49,11 @@ def _write_record(path: Path, value: object) -> None:
     path.write_bytes(json.dumps(value, ensure_ascii=False).encode("utf-8"))
 
 
-def _staging_folders(mods: Path) -> set[Path]:
+def _staging_folders(mods: Path, nonce: str) -> set[Path]:
     # dmm_send stages beside DMM's mods folder (in its parent), never inside it.
     parent = Path(mods).parent
     try:
-        return {path for path in parent.iterdir() if path.is_dir() and path.name.startswith(_STAGING_PREFIX)}
+        return {path for path in parent.iterdir() if path.name.startswith(_STAGING_PREFIX + nonce) and path.is_dir()}
     except OSError:
         return set()
 
@@ -76,13 +76,14 @@ def send_item_packages_in_subprocess(package_paths, game_root, mods, title: str,
     # The child checks again with the same rule; its staging goes beside the mods folder.
     from cdmw.core.protected_roots import add_game_root, check_writable
     from cdmw.services.dmm_send import destination
+    from cdmw.services.mod_output_revision import output_revision
 
     add_game_root(game_root)
     check_writable(mods.parent)
-    destination(mods, title)
+    target, replaced = destination(mods, title)
     request = {"schema": _SCHEMA, "nonce": uuid4().hex, "root": str(Path(game_root).resolve()),
+               "revision": output_revision(target, exists=replaced),
                "mods": str(mods), "title": str(title), "packages": paths}
-    staging_before = _staging_folders(mods)
     with TemporaryDirectory(prefix="cdmw_dmm_send_") as directory:
         folder = Path(directory)
         input_path, output_path = folder / "request.json", folder / "result.json"
@@ -140,8 +141,8 @@ def send_item_packages_in_subprocess(package_paths, game_root, mods, title: str,
                 raise RunCancelled("Send to DMM cancelled.")
             raise DmmSendProcessError((stderr or stdout).strip()[-1200:] or f"Send to DMM failed ({code}).")
         finally:
-            # A child stopped mid-write cannot remove its own staging folder.
-            for leftover in _staging_folders(mods) - staging_before:
+            # A stopped child cannot clean up. Concurrent sends own their own staging.
+            for leftover in _staging_folders(mods, request["nonce"]):
                 shutil.rmtree(leftover, ignore_errors=True)
 
 
@@ -151,8 +152,9 @@ def run_dmm_send_worker(input_path: Path, output_path: Path) -> int:
 
     request = _read_record(input_path)
     if (not isinstance(request, dict) or request.get("schema") != _SCHEMA
-            or set(request) != {"schema", "nonce", "root", "mods", "title", "packages"}
+            or set(request) - {"revision"} != {"schema", "nonce", "root", "mods", "title", "packages"}
             or not isinstance(request["packages"], list) or not 0 < len(request["packages"]) <= _MAX_PACKAGES
+            or not isinstance(request.get("revision", ""), str)
             or not all(isinstance(request[key], str) for key in ("nonce", "root", "mods", "title"))):
         print("Send to DMM received an invalid request.", file=sys.stderr)
         return 1
@@ -173,7 +175,8 @@ def run_dmm_send_worker(input_path: Path, output_path: Path) -> int:
 
             result = send_item_packages(
                 [Path(path) for path in request["packages"]], Path(request["root"]), Path(request["mods"]),
-                request["title"], stop_event=stop, on_log=lambda message: write(str(message)[:16000]),
+                approved_revision=request.get("revision"), staging_nonce=request["nonce"] if "revision" in request else "",
+                title=request["title"], stop_event=stop, on_log=lambda message: write(str(message)[:16000]),
                 on_progress=lambda current, total, detail: write([int(current), int(total), str(detail)[:16000]]))
         _write_record(output_path, {"nonce": request["nonce"], "folder": str(result.folder),
                                     "replaced": bool(result.replaced), "title": result.title})

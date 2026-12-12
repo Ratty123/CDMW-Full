@@ -19,6 +19,7 @@ from typing import Callable, Optional
 
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.packages.layout import sanitize_mod_package_folder_name
+from cdmw.services.mod_output_revision import output_revision
 
 DMM_FOLDER_SETTING = "dmm/install_folder"
 # DMM lists this as its own mod next to the folder; enable both.
@@ -177,6 +178,7 @@ def send_target(mods: Path, title: str, mod_base: Optional[Path] = None) -> tupl
 def send_plan(plan, mods: Path, title: str, *, service=None, package_info=None,
               mod_base: Optional[Path] = None,
               loose_files: bool = False,
+              approved_revision: str | None = None,
               stop_event: Optional[threading.Event] = None) -> DmmSendResult:
     """Write a planned new item as a DMM mod in DMM's mods folder.
 
@@ -188,6 +190,7 @@ def send_plan(plan, mods: Path, title: str, *, service=None, package_info=None,
     from cdmw.services.new_item_service import NewItemService
 
     folder, replaced, title = send_target(mods, title, mod_base)
+    revision = _check_revision(folder, replaced, approved_revision)
     info = package_info or ModPackageInfo(title=title, description=f"{title}, sent to DMM by CDMW.")
     info = replace(info, title=title)
     # Write beside DMM's folder, then swap it in: a failed or cancelled send leaves the
@@ -204,8 +207,7 @@ def send_plan(plan, mods: Path, title: str, *, service=None, package_info=None,
                                                    replace_existing=staged.is_dir(), loose_files=loose_files,
                                                    stop_event=stop_event)
         raise_if_cancelled(stop_event, "Send to DMM cancelled.")
-        send_target(mods, title, mod_base)  # Refuse a folder that appeared meanwhile.
-        _publish(staged, folder, Path(staging))
+        _publish(staged, folder, Path(staging), replaced=replaced, revision=revision, stop_event=stop_event)
     return DmmSendResult(folder, replaced, title)
 
 
@@ -229,7 +231,8 @@ def send_item_packages(package_paths, game_root: Path | str, mods: Path, title: 
                        stop_event: Optional[threading.Event] = None,
                        on_log: Optional[Callable[[str], None]] = None,
                        on_progress: Optional[Callable[[int, int, str], None]] = None,
-                       persist_state: bool = True) -> DmmSendResult:
+                       persist_state: bool = True, approved_revision: str | None = None,
+                       staging_nonce: str = "") -> DmmSendResult:
     """Compose several CDMW packages as Apply does and write them as one DMM mod.
 
     Separate mods would each carry their own copy of the shared tables (ItemInfo, the
@@ -245,6 +248,9 @@ def send_item_packages(package_paths, game_root: Path | str, mods: Path, title: 
         raise ValueError("Select at least one item package to send to DMM.")
     root = Path(game_root).resolve()
     folder, replaced = destination(mods, title)
+    revision = _check_revision(folder, replaced, approved_revision)
+    if staging_nonce and not re.fullmatch(r"[a-f0-9]{32}", staging_nonce):
+        raise ValueError("Invalid Send to DMM operation ID.")
 
     def progress(value, detail):
         raise_if_cancelled(stop_event, "Send to DMM cancelled.")
@@ -273,7 +279,7 @@ def send_item_packages(package_paths, game_root: Path | str, mods: Path, title: 
     del pathc
     composed = _ComposedMod(additions, (), _Spec(title))
     description = f"{len(paths)} item package(s) sent to DMM by CDMW."
-    with tempfile.TemporaryDirectory(prefix=".cdmw-send-", dir=folder.parent.parent) as staging:
+    with tempfile.TemporaryDirectory(prefix=f".cdmw-send-{staging_nonce}", dir=folder.parent.parent) as staging:
         staged = Path(staging) / folder.name
         export_overlay_mod(composed, staged, title=title, description=description, game_root=root,
                            on_log=on_log, stop_event=stop_event)
@@ -286,23 +292,41 @@ def send_item_packages(package_paths, game_root: Path | str, mods: Path, title: 
         if targets:
             write_operations(staged, title, targets)
         raise_if_cancelled(stop_event, "Send to DMM cancelled.")
-        destination(mods, title)  # Refuse a folder that appeared meanwhile.
-        # Record the item identities before the mod that uses them appears, so the
-        # next send gives every item the same key and saves keep their items.
-        if persist_state:
-            _keep_identities(root, resolved.registry)
-        _publish(staged, folder, Path(staging))
+        _publish(staged, folder, Path(staging), replaced=replaced, revision=revision, stop_event=stop_event,
+                 before_publish=(lambda: _keep_identities(root, resolved.registry)) if persist_state else None)
     if on_progress:
         on_progress(100, 100, "Sent to DMM.")
     return DmmSendResult(folder, replaced, title)
 
 
-def _publish(staged: Path, folder: Path, staging: Path) -> None:
+def _check_revision(folder, replaced, approved_revision):
+    revision = output_revision(folder, exists=replaced)
+    if approved_revision is not None and revision != approved_revision:
+        raise ValueError(f"The DMM mod changed while preparing the export. Check {folder} before sending again.")
+    return revision
+
+
+def _publish(staged: Path, folder: Path, staging: Path, *, replaced: bool, revision: str,
+             stop_event=None, before_publish=None) -> None:
     """Swap the staged mod in, then delete the previous version outside DMM's mods folder:
     DMM lists every folder there, and a half-deleted backup would show up as a mod."""
-    from cdmw.core.atomic_file import atomic_publish_directory
+    from cdmw.core.atomic_file import atomic_publish_directory, atomic_publish_paths
+    from cdmw.services.installation_lane import installation_lane
 
-    backup = atomic_publish_directory(staged, folder, replace_existing=True, retain_backup=True)
+    # The window and the package worker can publish from separate processes.
+    # Serialize only the final check and swap, keyed to this output folder.
+    with installation_lane(folder):
+        _check_revision(folder, replaced, revision)
+        if replaced and not _written_by_cdmw(folder):
+            raise ValueError(f"CDMW did not write the mod in {folder}. Choose another name.")
+        raise_if_cancelled(stop_event, "Send to DMM cancelled.")
+        if before_publish is not None:
+            # Keep the identities before the mod appears, after conflict checks.
+            before_publish()
+        if not replaced:
+            atomic_publish_paths(((staged, folder),), replace_existing=False)
+            return
+        backup = atomic_publish_directory(staged, folder, retain_backup=True)
     if backup is not None:
         try:
             os.replace(backup, staging / "previous")

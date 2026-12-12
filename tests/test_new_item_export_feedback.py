@@ -146,6 +146,44 @@ def test_choose_existing_mod_preserves_draft_and_exports_both_items(studio):
         assert payloads[path].read_bytes() == before[path]
 
 
+@pytest.mark.parametrize("approval", ["none", "declined", "approved"])
+def test_extending_a_mod_needs_separate_approval_to_replace_its_zip(studio, approval):
+    import zipfile
+    from PySide6.QtWidgets import QMessageBox
+
+    _fixture, tab, bridge = studio
+    clean = tab.controller.snapshot
+    first, folder, _pamt = _mounted_item(studio, "DMM")
+    foreign = folder.with_name(folder.name + ".zip")
+    with zipfile.ZipFile(foreign, "w") as archive:
+        archive.writestr("Notes/only-copy.txt", b"unrelated notes")
+    before_zip = foreign.read_bytes()
+    before_folder = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    panel = _build_new(studio)
+    tab.controller.snapshot = clean
+    _send(bridge, panel.add_to_mod, "toggle", True)
+    _send(bridge, panel.export_root, "text", str(folder))
+    _send(bridge, panel.create_zip, "toggle", True)
+    _send(bridge, panel.build_button, "activate")
+    assert tab.controller.has_current_plan, panel.summary.toPlainText()
+    answer = QMessageBox.StandardButton.Yes if approval == "approved" else QMessageBox.StandardButton.No
+    with patch.object(QMessageBox, "question", return_value=answer) as prompt:
+        panel._export(notify=lambda *_: None, confirm_zip=approval != "none")
+        drain(QApplication.instance(), tab.controller)
+    if approval == "none":
+        prompt.assert_not_called()
+    else:
+        assert str(foreign) in prompt.call_args.args[2]
+    if approval == "approved":
+        with zipfile.ZipFile(foreign) as archive:
+            assert archive.read("0036/0.paz") == (folder / "0036/0.paz").read_bytes()
+            assert "Notes/only-copy.txt" not in archive.namelist()
+        assert first.spec.item_key != tab.controller.plan.spec.item_key
+    else:
+        assert foreign.read_bytes() == before_zip
+        assert before_folder == {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
 def test_cancelling_mod_choice_keeps_the_block_and_original_plan(studio):
     _fixture, tab, bridge = studio
     _mounted_item(studio, "DMM")

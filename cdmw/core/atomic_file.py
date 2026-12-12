@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO, Iterator, TextIO
@@ -200,9 +200,20 @@ def atomic_publish_paths(
     *,
     check_cancelled: Callable[[], None] | None = None,
     replace_existing: bool = True,
+    replace_only: Iterable[Path] | None = None,
+    after_publish: Callable[[], None] | None = None,
 ) -> None:
-    """Publish files and directories together, restoring prior output on failure."""
+    """Publish files and directories together, restoring prior output on failure.
+
+    With replace_only, replacement is limited to the listed targets. All others
+    must be fresh. after_publish runs while the outputs can still be rolled back.
+    """
     pairs = [(logical_path(staged), logical_path(target)) for staged, target in paths]
+    allowed = None if replace_only is None else {logical_path(path).absolute() for path in replace_only}
+
+    def may_replace(target: Path) -> bool:
+        return replace_existing and (allowed is None or target.absolute() in allowed)
+
     for staged, target in pairs:
         check_removable(staged)
         check_removable(target)
@@ -213,7 +224,7 @@ def atomic_publish_paths(
         io_target = filesystem_path(target)
         if not io_staged.exists():
             raise FileNotFoundError(staged)
-        if not replace_existing and (io_target.exists() or io_target.is_symlink()):
+        if not may_replace(target) and (io_target.exists() or io_target.is_symlink()):
             raise FileExistsError(f"Destination already exists: {target}")
         if io_target.exists() and not io_target.is_symlink() and io_staged.is_dir() != io_target.is_dir():
             raise ValueError(f"atomic publication cannot change the target type: {target}")
@@ -233,16 +244,25 @@ def atomic_publish_paths(
             io_staged = filesystem_path(staged)
             io_target = filesystem_path(target)
             io_target.parent.mkdir(parents=True, exist_ok=True)
-            if not replace_existing and (io_target.exists() or io_target.is_symlink()):
+            replace = may_replace(target)
+            if not replace and (io_target.exists() or io_target.is_symlink()):
                 raise FileExistsError(f"Destination already exists: {target}")
-            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if replace_existing and (io_target.exists() or io_target.is_symlink()) else None
+            backup = target.with_name(f".{target.name}.{uuid4().hex}.bak") if replace and (io_target.exists() or io_target.is_symlink()) else None
             check_removable(staged)
             check_removable(target)
             if backup is not None:
                 io_target.replace(filesystem_path(backup))
             try:
-                if replace_existing:
+                if replace:
                     io_staged.replace(io_target)
+                elif os.name != "nt" and io_staged.is_file():
+                    # POSIX rename can overwrite an intervening file.
+                    os.link(io_staged, io_target)
+                    try:
+                        io_staged.unlink()
+                    except BaseException:
+                        io_target.unlink()
+                        raise
                 else:
                     io_staged.rename(io_target)
             except BaseException:
@@ -251,6 +271,8 @@ def atomic_publish_paths(
                 raise
             published.append((target, backup))
             _settle_published(target)
+        if after_publish is not None:
+            after_publish()
         if check_cancelled is not None:
             check_cancelled()
     except BaseException:

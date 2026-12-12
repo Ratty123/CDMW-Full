@@ -265,20 +265,27 @@ def read_item_package_source(draft_root: Path | str, row_id: str, *, stop_event=
     return source
 
 
-def read_item_package_file(package_path: Path, *, stop_event=None) -> ItemPackageSource:
-    """Read an authored package. Only the list row can supply a verified draft."""
-    from cdmw.domain.new_item.independent import IndependentItemError
-    from cdmw.services.independent_item_package import REBUILT_MODULES, read_package, unpack_recipe
+def require_new_item_package(package, package_path: Path) -> None:
+    """Continue and Update must both be able to reproduce every module."""
+    from cdmw.services.independent_item_package import REBUILT_MODULES
     from cdmw.services.independent_mod_package import has_legacy_item
 
-    if not package_path.is_file():
-        raise ValueError(f"The item package no longer exists: {package_path}")
-    package = read_package(package_path, stop_event=stop_event)
     modules = {module["type"] for module in getattr(package, "manifest", {"modules": ()})["modules"]}
     if not has_legacy_item(package) or modules - REBUILT_MODULES:
         extra = ", ".join(sorted(modules - REBUILT_MODULES)) or "no new item"
         raise ValueError(f"{package_path.name} was not written by Create New Item ({extra}), so it cannot be "
                          "continued there. Edit it with the tool that made it.")
+
+
+def read_item_package_file(package_path: Path, *, stop_event=None) -> ItemPackageSource:
+    """Read an authored package. Only the list row can supply a verified draft."""
+    from cdmw.domain.new_item.independent import IndependentItemError
+    from cdmw.services.independent_item_package import read_package, unpack_recipe
+
+    if not package_path.is_file():
+        raise ValueError(f"The item package no longer exists: {package_path}")
+    package = read_package(package_path, stop_event=stop_event)
+    require_new_item_package(package, package_path)
     try:
         spec, model, variants, icon = unpack_recipe(package)
     except IndependentItemError as exc:
@@ -299,6 +306,7 @@ __all__ = [
     "read_item_package_index",
     "read_item_package_file",
     "register_item_package",
+    "require_new_item_package",
     "remove_item_package_from_list",
     "update_item_package_details",
     "write_item_package_index",

@@ -965,14 +965,14 @@ def export_hair_to_dmm(mods_dir: Path | str, title: str, build_staged, *, stop_e
 
     mods = Path(mods_dir)
     folder, replaced = dmm_send.destination(mods, title)
+    revision = dmm_send.output_revision(folder, exists=replaced)
     staging_parent = mods.parent if mods.parent != mods else Path(tempfile.gettempdir())
     with tempfile.TemporaryDirectory(prefix=".cdmw-hair-send-", dir=staging_parent) as staging:
         staged = Path(staging) / folder.name
         build_staged(staged)
         raise_if_cancelled(stop_event, "Send to DMM cancelled.")
         conflicts, index, character = _staged_slot(staged, mods, folder)
-        dmm_send.destination(mods, title)
-        dmm_send._publish(staged, folder, Path(staging))
+        dmm_send._publish(staged, folder, Path(staging), replaced=replaced, revision=revision, stop_event=stop_event)
     if notes is not None and conflicts:
         verb = "adds" if len(conflicts) == 1 else "add"
         notes.append(f"{', '.join(conflicts)} also {verb} a hairstyle at barber slot {index} for {character}. "

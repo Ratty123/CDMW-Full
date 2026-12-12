@@ -337,7 +337,8 @@ class NewItemTaskControllerMixin:
                 or f"New item {self.draft.internal_name}")
 
     def start_export(self, package_root: Path, manager: str, *, create_zip: bool = False,
-                     replace_existing: bool = True, loose_files: bool = False) -> bool:
+                     replace_existing: bool = True, loose_files: bool = False,
+                     approved_zip_revision: str | None = None) -> bool:
         if manager not in MANAGERS:
             self.status_message.emit("New item mod folders are written for DMM.", True)
             return False
@@ -351,11 +352,11 @@ class NewItemTaskControllerMixin:
         )
         task = export_task(self.plan, Path(package_root), service=self.service, manager=manager,
                            package_info=package_info, create_zip=create_zip, replace_existing=replace_existing,
-                           loose_files=loose_files)
+                           loose_files=loose_files, approved_zip_revision=approved_zip_revision)
         return self._run("export", task, self.export_finished.emit,
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
-    def start_send_to_dmm(self, mods_folder, *, loose_files: bool = False) -> bool:
+    def start_send_to_dmm(self, mods_folder, *, loose_files: bool = False, approved_revision: str | None = None) -> bool:
         """Write the planned item as a DMM mod straight into DMM's mods folder."""
         if not self.has_current_plan:
             self.status_message.emit("Build the plan first.", True)
@@ -371,7 +372,7 @@ class NewItemTaskControllerMixin:
         def task(_log, stop):
             from cdmw.services.dmm_send import send_plan
             return send_plan(plan, Path(mods_folder), title, service=service, package_info=package_info,
-                             mod_base=mod_base, loose_files=loose_files, stop_event=stop)
+                             mod_base=mod_base, loose_files=loose_files, approved_revision=approved_revision, stop_event=stop)
         return self._run("export", task, self.export_finished.emit,
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
@@ -398,18 +399,33 @@ class NewItemTaskControllerMixin:
         def task(log, stop):
             from cdmw.services.independent_item_dlc import game_root, portable_package
             from cdmw.services.independent_item_package import dlc_content, from_plan, read_package, write_package
+            from cdmw.services.item_package_saved_work import require_new_item_package
             from cdmw.ui.new_item.controller_continue_mixin import register_written_package
             previous = read_package(path, stop_event=stop) if update else None
             if updating_continued and continued_revision != (previous.identity, previous.digest):
                 raise ValueError("The item package changed since you opened it. Reopen it to load the "
                                  "current version or write your changes to a new file.")
+            if previous is not None:
+                require_new_item_package(previous, Path(path))
+            envelope = getattr(previous, "manifest", None)
+            release = envelope["release"] if envelope else None
+            metadata = envelope["metadata"] if envelope else None
             export_identity, previous_digest = (previous.identity, previous.digest) if previous else (identity, None)
-            del previous  # Old resources are not inputs to the newly authored plan.
+            del previous, envelope  # Old resources are not inputs to the newly authored plan.
             package = from_plan(plan, export_identity, stop_event=stop)
             if dlc_content(package.dependencies):
                 # Pin the base game alone when the DLC changes nothing the item makes.
                 package, _differences = portable_package(package, game_root(plan), service=service,
                                                          read_entry=read_entry, stop_event=stop, on_log=log)
+            if release is not None:
+                from cdmw.services.independent_mod_package import migrate_v1, read_v2
+                # Resetting the last optional setting yields a plain v1 recipe.
+                # Keep the existing v2 envelope with provenance for the new recipe.
+                if not hasattr(package, "manifest"):
+                    package = migrate_v1(package, release=release, metadata=metadata)
+                elif release != package.manifest["release"] or metadata != package.manifest["metadata"]:
+                    manifest = dict(package.manifest, release=release, metadata=metadata)
+                    package = read_v2(manifest, package.blobs, stop_event=stop)
             result = write_package(package, path, expected_digest=previous_digest, stop_event=stop)
             register_written_package(saved_root, result, draft_bytes, template_name, log)
             return result

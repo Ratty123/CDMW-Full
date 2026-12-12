@@ -300,6 +300,7 @@ class _TextureRegistryTestsMixin:
     def test_dmm_folder_and_zip_keep_textures_without_the_registry(self) -> None:
         from zipfile import ZipFile
         from cdmw.core.mod_compatibility import read_compatibility
+        from cdmw.services.mod_output_revision import output_revision
 
         plan = self._plan()
         folder = self.root / "dmm-textures"
@@ -309,7 +310,9 @@ class _TextureRegistryTestsMixin:
                     (folder / "0036").rename(folder / previous_group)
                     (folder / "meta").mkdir(exist_ok=True)
                     (folder / "meta/0.pathc").write_bytes(plan.meta_files[0].payload_data)
-                result = self.service.export_loose(plan, folder, manager="DMM", create_zip=True)
+                approved = output_revision(folder.with_suffix(".zip"), exists=True) if previous_group else None
+                result = self.service.export_loose(plan, folder, manager="DMM", create_zip=True,
+                                                   approved_zip_revision=approved)
                 self.assertFalse((folder / "meta/0.pathc").exists())
                 self.assertNotIn("meta/0.pathc", result.metadata_files)
                 entries = {entry.path: entry for entry in parse_archive_pamt(folder / "0036/0.pamt")}

@@ -50,6 +50,65 @@ def test_send_writes_the_dmm_mod_and_a_resend_replaces_only_cdmws_copy(tmp_path)
     assert not any(path.name.startswith(".cdmw-send-") for path in mods.parent.iterdir())
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_send_preserves_a_competing_export_during_staging(tmp_path, monkeypatch, existing):
+    service, snapshot = setup(tmp_path)
+    plan_a = service.plan(spec("First"), snapshot, capture_independent=True)
+    plan_b = service.plan(spec("Second"), snapshot, capture_independent=True)
+    _, mods = _dmm(tmp_path)
+    target = mods / "Collection"
+    if existing:
+        send_plan(plan_a, mods, "Collection", service=service)
+    actual_export = service.export_loose
+    competitor = {}
+
+    def overlapping_export(_service, *args, **kwargs):
+        result = actual_export(*args, **kwargs)
+        assert target.exists() == existing
+        actual_export(plan_b, target, manager="DMM", replace_existing=existing)
+        competitor["bytes"] = (target / "0036/0.paz").read_bytes()
+        return result
+
+    monkeypatch.setattr(type(service), "export_loose", overlapping_export)
+    with pytest.raises((ValueError, FileExistsError)):
+        send_plan(plan_a, mods, "Collection", service=service)
+    assert competitor["bytes"] == (target / "0036/0.paz").read_bytes()
+
+
+def test_resend_checks_the_approved_mod_before_staging(tmp_path):
+    from cdmw.services.mod_output_revision import output_revision
+
+    service, snapshot = setup(tmp_path)
+    plan = service.plan(spec("First"), snapshot, capture_independent=True)
+    _, mods = _dmm(tmp_path)
+    target = send_plan(plan, mods, "Collection", service=service).folder
+    revision = output_revision(target, exists=True)
+    payload = target / "0036/0.paz"
+    payload.write_bytes(b"edited in another tool")
+    with pytest.raises(ValueError, match="changed"):
+        send_plan(plan, mods, "Collection", service=service, approved_revision=revision)
+    assert payload.read_bytes() == b"edited in another tool"
+
+
+def test_package_batch_preserves_a_late_destination_before_recording_ids(tmp_path, monkeypatch):
+    from cdmw.services import dmm_send
+    from tests.support.game_fixtures import packages
+
+    root, files = packages(tmp_path)
+    _, mods = _dmm(tmp_path)
+    target = mods / "Collection"
+    def progress(_value, _total, detail):
+        if detail.startswith("Writing the DMM mod"):
+            target.mkdir()
+            (target / "manifest.json").write_text(json.dumps({"generator": dmm_send._CDMW_GENERATOR}))
+            (target / "saved.txt").write_text("newer mod")
+
+    monkeypatch.setattr(dmm_send, "_keep_identities", lambda *_args: pytest.fail("stale send recorded identities"))
+    with pytest.raises(ValueError, match="changed"):
+        dmm_send.send_item_packages(files, root, mods, "Collection", on_progress=progress)
+    assert (target / "saved.txt").read_text() == "newer mod"
+
+
 def test_a_resend_never_leaves_the_previous_version_in_dmms_mods_folder(tmp_path, monkeypatch):
     service, snapshot = setup(tmp_path)
     plan = service.plan(spec("CompactOwned"), snapshot, capture_independent=True)

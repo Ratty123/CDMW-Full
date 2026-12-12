@@ -264,6 +264,54 @@ def test_mixed_builds_combine_through_the_merge_service_into_a_dmm_archive_group
     assert _fingerprint(game_root) == game_before  # the game is only read
 
 
+@pytest.mark.parametrize("mixed", [True, False], ids=["archive", "loose"])
+@pytest.mark.parametrize("collision", ["before", "during", "none"])
+def test_combine_zip_requires_a_fresh_destination(tmp_path, monkeypatch, mixed, collision):
+    import zipfile
+    import cdmw.core.mod_package as package
+    from tests.test_new_item_provenance import setup_game
+
+    _, _, entries = setup_game(tmp_path)
+    builds = tmp_path / "mods"
+    builds.mkdir()
+    first = _build(builds, "First", {UPPER: (b"one", "0009")}, profile="dmm" if mixed else "cdumm")
+    second = _build(builds, "Second", {SHOULDER: (b"two", "0014")}, profile="cdumm")
+    prepared = prepare_mesh_build_combine((first, second))
+    folder, target = tmp_path / "Archive", tmp_path / "Archive.zip"
+    original = package._write_package_zip
+
+    def competing_zip():
+        with zipfile.ZipFile(target, "x") as archive:
+            archive.writestr("Notes/only-copy.txt", b"unrelated notes")
+
+    def stage(*args, **kwargs):
+        result = original(*args, **kwargs)
+        if collision == "during":
+            competing_zip()
+        return result
+
+    monkeypatch.setattr(package, "_write_package_zip", stage)
+    if collision == "before":
+        competing_zip()
+
+    def combine():
+        return export_combined_mesh_builds(prepared, folder, title="Archive", game_root=tmp_path / "game",
+                                           entries=entries, create_zip=True)
+
+    if collision == "none":
+        result = combine()
+        assert result.zip_path == target and result.output_path == folder
+        with zipfile.ZipFile(target) as archive:
+            assert {name: archive.read(name) for name in archive.namelist()} == {
+                path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+    else:
+        with pytest.raises(FileExistsError):
+            combine()
+        assert not folder.exists()
+        with zipfile.ZipFile(target) as archive:
+            assert archive.read("Notes/only-copy.txt") == b"unrelated notes"
+
+
 @pytest.mark.parametrize("chosen_empty", [False, True])
 def test_a_cancel_after_the_archive_group_is_published_leaves_no_folder(tmp_path, monkeypatch, chosen_empty):
     import cdmw.core.mod_export_history as history
@@ -302,6 +350,35 @@ def test_a_cancel_after_the_archive_group_is_published_leaves_no_folder(tmp_path
         assert not destination.exists()
     assert sorted(path.name for path in destination.parent.iterdir()) == (["Mixed"] if chosen_empty else [])
     assert _fingerprint(game_root) == game_before
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_failed_registration_rolls_back_both_outputs_and_restores_empty_folder(tmp_path, monkeypatch, mixed):
+    import threading
+    from cdmw.workers.mesh_build_combine_workers import mesh_build_combine_export_task
+    from tests.test_new_item_provenance import setup_game
+
+    _, _, entries = setup_game(tmp_path)
+    builds = tmp_path / "mods"
+    builds.mkdir()
+    first = _build(builds, "First", {UPPER: (b"one", "0009")}, profile="dmm" if mixed else "cdumm")
+    second = _build(builds, "Second", {SHOULDER: (b"two", "0014")}, profile="cdumm")
+    prepared = prepare_mesh_build_combine((first, second))
+    folder, archive = tmp_path / "Output", tmp_path / "Output.zip"
+    folder.mkdir()
+
+    def refuse_registration(*args, **kwargs):
+        assert any(folder.iterdir()) and archive.is_file()
+        raise OSError("Registration failed")
+
+    monkeypatch.setattr("cdmw.services.mesh_saved_work_service.register_combined_mod", refuse_registration)
+    task = mesh_build_combine_export_task(
+        prepared, folder, title="Output", draft_root=tmp_path / "drafts", rows=(), game_root=tmp_path / "game",
+        list_entries=lambda *_args: entries, create_zip=True)
+    with pytest.raises(OSError, match="Registration failed"):
+        task(lambda _message: None, threading.Event())
+    assert folder.is_dir() and not any(folder.iterdir())
+    assert not archive.exists()
 
 
 def test_a_build_changed_after_the_check_and_unsafe_outputs_are_refused(reporter_builds, tmp_path):

@@ -447,6 +447,7 @@ class NewItemService:
         options: Optional[ModPackageExportOptions] = None,
         create_zip: bool = False,
         replace_existing: bool = True,
+        approved_zip_revision: str | None = None,
         loose_files: bool = False,
         created_utc: Optional[str] = None,
         stop_event: Optional[threading.Event] = None,
@@ -540,6 +541,7 @@ class NewItemService:
         return _publish_package_atomically(
             root, write, stop_event=stop_event,
             create_zip=create_zip, replace_existing=replace_existing,
+            approved_zip_revision=approved_zip_revision,
             before_publish=(lambda: plan.source_revision.validate(stop_event)) if plan.source_revision is not None else None,
         )
 
@@ -722,6 +724,7 @@ def _publish_package_atomically(
     before_publish: Optional[Callable[[], None]] = None,
     create_zip: bool = False,
     replace_existing: bool = True,
+    approved_zip_revision: str | None = None,
 ) -> NewItemExportResult:
     """Build beside the destination, then publish with a rollback rename."""
 
@@ -735,9 +738,21 @@ def _publish_package_atomically(
         raise ValueError(f"Loose root does not exist or is not a folder: {root}")
     zip_path = root.with_name(f"{root.name}.zip") if create_zip else None
 
+    def check_zip() -> None:
+        if zip_path is None:
+            return
+        if approved_zip_revision is None:
+            if zip_path.exists() or zip_path.is_symlink():
+                raise FileExistsError(f"A ZIP already exists at {zip_path}. Choose a different name or export without a ZIP.")
+        else:
+            from cdmw.services.mod_output_revision import output_revision
+            if not zip_path.is_file() or output_revision(zip_path, exists=True) != approved_zip_revision:
+                raise ValueError(f"The ZIP changed since you chose to replace it. Check {zip_path} and try again.")
+
     def check_destination() -> None:
-        if not replace_existing and (root.exists() or (zip_path is not None and zip_path.exists())):
+        if not replace_existing and (root.exists() or root.is_symlink()):
             raise FileExistsError(f"A mod folder or ZIP already exists for {root.name}. Choose another mod name or add to the existing mod.")
+        check_zip()
 
     check_destination()
     from cdmw.core.protected_roots import check_writable
@@ -771,7 +786,18 @@ def _publish_package_atomically(
         raise_if_cancelled(stop_event, "New item export cancelled.")
         check_destination()
         if staged_zip is not None:
-            atomic_publish_paths(((staging, root), (staged_zip, zip_path)))
+            replace_only = [root] if replace_existing else []
+            if approved_zip_revision is not None:
+                replace_only.append(zip_path)
+            def recheck() -> None:
+                raise_if_cancelled(stop_event, "New item export cancelled.")
+                # The folder moves first. A ZIP change during that move must
+                # roll the folder back before replacing the archive.
+                if staged_zip.exists():
+                    check_zip()
+
+            atomic_publish_paths(((staging, root), (staged_zip, zip_path)),
+                                 replace_only=replace_only, check_cancelled=recheck)
         else:
             atomic_publish_directory(staging, root, replace_existing=replace_existing)
         return replace(result, package_root=root, zip_path=zip_path)
