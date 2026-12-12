@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.output_paths import GAME_INDEX
 
 #: Who may hold the permit, by the name the user sees.
@@ -250,7 +251,7 @@ def _installation_below(folder: Path) -> str | None:
                 return f"a folder CDMW could not look into ({current}: {error.strerror or error})"
             for child in children:
                 try:
-                    if child.is_symlink() or child.is_junction():
+                    if child.is_symlink() or is_junction(child):
                         target = _resolved(child.path)
                         if target is not None and (_game_folder_of(target) is not None
                                                    or any(_inside(root, target) for root in protected_roots())):

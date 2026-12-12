@@ -220,6 +220,7 @@ def test_a_junction_made_while_the_folder_is_made_is_caught(tmp_path, monkeypatc
     and the write; the check after mkdir refuses it."""
 
     import _winapi
+    from cdmw.core.filesystem import logical_path
 
     game = _game(tmp_path / "game")
     (tmp_path / "out").mkdir()
@@ -227,7 +228,8 @@ def test_a_junction_made_while_the_folder_is_made_is_caught(tmp_path, monkeypatc
     real_mkdir = Path.mkdir
 
     def mkdir(self, *args, **kwargs):
-        if self == sneaky and not os.path.lexists(sneaky):
+        # Windows writers use extended-length paths even for short filenames.
+        if logical_path(self) == sneaky and not os.path.lexists(sneaky):
             _winapi.CreateJunction(str(game), str(sneaky))
             return None
         return real_mkdir(self, *args, **kwargs)

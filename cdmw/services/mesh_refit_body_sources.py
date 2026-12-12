@@ -27,6 +27,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.dmm_character_mods import _TITLES, _stamp, normalized
 
@@ -124,7 +125,7 @@ def scan_dmm_body_mods(saved: str = "", *, stop_event=None) -> DmmBodyScan:
     result, skipped = [], []
     for folder in sorted(p for p in mods_folder.iterdir() if p.is_dir()):
         raise_if_cancelled(stop_event, "DMM body scan cancelled.")
-        if folder.is_symlink() or folder.is_junction():
+        if folder.is_symlink() or is_junction(folder):
             skipped.append((folder.name, "linked folder"))
             continue
         try:
@@ -155,7 +156,7 @@ def _mod_game_files(folder: Path, stop_event) -> dict[str, Path]:
         raise_if_cancelled(stop_event, "DMM body scan cancelled.")
         parent_path = Path(parent)
         directories[:] = [d for d in directories
-                          if not (parent_path / d).is_symlink() and not (parent_path / d).is_junction()]
+                          if not (parent_path / d).is_symlink() and not is_junction(parent_path / d)]
         for name in filenames:
             counted += 1
             if counted > MAX_SCAN_FILES:

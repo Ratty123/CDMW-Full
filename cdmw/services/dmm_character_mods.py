@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 import re
 import xml.etree.ElementTree as ET
 
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.dmm_send import dmm_mods_folder, find_dmm
 from cdmw.services.new_item_provenance import SourceRevision, StaleNewItemSource
@@ -167,7 +168,7 @@ def scan_character_library(saved="", *, stop_event=None):
         pins.update(metadata_pins)
         hashes.update(metadata_hashes)
         folder = manifest.parent
-        if folder.is_symlink() or folder.is_junction():
+        if folder.is_symlink() or is_junction(folder):
             raise ValueError("Linked files in character mods are not supported.")
         identifier = normalized(folder.relative_to(mods_folder).as_posix())
         files = {}
@@ -179,7 +180,7 @@ def scan_character_library(saved="", *, stop_event=None):
                 raise ValueError("Character-mod library exceeds the file limit.")
             for name in (*directories, *filenames):
                 path = parent / name
-                if path.is_symlink() or path.is_junction() or not path.resolve().is_relative_to(folder.resolve()):
+                if path.is_symlink() or is_junction(path) or not path.resolve().is_relative_to(folder.resolve()):
                     raise ValueError("Linked files in character mods are not supported.")
             for name in sorted(filenames):
                 path = parent / name

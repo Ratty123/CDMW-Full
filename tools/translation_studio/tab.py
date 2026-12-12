@@ -66,6 +66,7 @@ from .catalogue import (
     export_packages,
     language_of,
     load_catalogue,
+    previous_translation,
     read_language_tables,
 )
 from .table_model import TEXT, TranslationTableModel
@@ -240,8 +241,9 @@ class _LoadWorker(QObject):
 class _ExportWorker(QObject):
     done = Signal(object, str)
 
-    def __init__(self, catalogue, out_root, name, author):
+    def __init__(self, catalogue, out_root, name, author, approved_previous=None):
         super().__init__()
+        self.approved_previous = approved_previous
         self.catalogue = replace(catalogue, edits=dict(catalogue.edits))
         self.out_root, self.name, self.author = out_root, name, author
 
@@ -250,6 +252,7 @@ class _ExportWorker(QObject):
             results = export_packages(
                 self.catalogue, out_root=self.out_root, name=self.name, author=self.author,
                 managers=_PACKAGE_MANAGERS, is_cancelled=QThread.currentThread().isInterruptionRequested,
+                approved_previous=self.approved_previous,
             )
         except Exception as error:
             self.done.emit(None, str(error))
@@ -1116,10 +1119,25 @@ class TranslationStudioTab(QWidget):
             return
         out_root = QFileDialog.getExistingDirectory(self, "Where should the packages go?")
         if out_root:
+            from tools.placement_studio.packaging import PackageMetadata, package_destinations
+
+            name = self.mod_name.text().strip() or "Translation tweak"
+            try:
+                target, = package_destinations(PackageMetadata(name), out_root=Path(out_root),
+                                               managers=_PACKAGE_MANAGERS)
+                previous = previous_translation(target, self._catalogue.language, _PACKAGE_MANAGERS[0])
+            except (OSError, RuntimeError, ValueError) as error:
+                self.export_note.setText(f"Export failed: {error}")
+                return
+            if previous is not None and QMessageBox.question(
+                    self, "Replace translation package?",
+                    f"Replace the entire translation folder at {target}? "
+                    "The previous folder will be kept as a backup.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
             self._export_thread = QThread()
             self._export_worker = _ExportWorker(
-                self._catalogue, Path(out_root), self.mod_name.text().strip() or "Translation tweak",
-                self.mod_author.text().strip(),
+                self._catalogue, Path(out_root), name, self.mod_author.text().strip(), previous,
             )
             self._export_thread.finished.connect(self._on_worker_thread_finished, Qt.ConnectionType.QueuedConnection)
             self.export_note.setText("Building mod packages...")
@@ -1129,7 +1147,9 @@ class TranslationStudioTab(QWidget):
     def _on_exported(self, results, error):
         if self._shutdown_requested or self.sender() is not self._export_worker:
             return
+        backup = results[0].backup_root if results else None
         self.export_note.setText(
             f"Export failed: {error}" if error else
             f"Wrote {len(results)} package(s) to {self._export_worker.out_root}"
+            + (f". Previous folder saved at {backup}" if backup else "")
         )

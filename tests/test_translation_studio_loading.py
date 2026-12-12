@@ -207,6 +207,64 @@ def test_build_mod_packages_writes_the_dmm_package_only(panel, monkeypatch, tmp_
     QApplication.processEvents()
     assert "Wrote 1 package(s)" in tab.export_note.text(), tab.export_note.text()
     assert sorted(path.name for path in out.iterdir()) == ["Translation tweak - DMM"]
+    package = out / "Translation tweak - DMM"
+    readme = (package / "README.txt").read_text(encoding="utf-8")
+    assert "eng" in readme and "localizationstring_eng.paloc" in readme
+    assert "Draw the weapon." not in readme
+
+    previous = package / "previous.txt"
+    previous.write_bytes(b"keep")
+    monkeypatch.setattr(module.QMessageBox, "question", lambda *args: QMessageBox.No)
+    tab.export_button.click()
+    assert not tab.iter_shutdown_workers()
+    assert previous.read_bytes() == b"keep"
+    monkeypatch.setattr(module.QMessageBox, "question", lambda *args: QMessageBox.Yes)
+    tab.export_button.click()
+    until(lambda: not tab.iter_shutdown_workers())
+    QApplication.processEvents()
+    assert not previous.exists()
+    backup, = out.glob(".Translation tweak - DMM.*.bak")
+    assert (backup / "previous.txt").read_bytes() == b"keep"
+    assert str(backup) in tab.export_note.text()
+
+
+def test_translation_collision_preserves_all_layouts_even_if_it_appears_while_building(tmp_path, monkeypatch):
+    from tools.placement_studio import packaging
+
+    catalogue = load_catalogue(ENGLISH, "eng")
+    catalogue.set_text(1, "Edited line")
+    existing = tmp_path / "Translation tweak - DMM" / "keep.txt"
+    build = packaging.build_all
+
+    def competing_export(*args, **kwargs):
+        packages = build(*args, **kwargs)
+        existing.parent.mkdir()
+        existing.write_bytes(b"other work")
+        return packages
+
+    monkeypatch.setattr(packaging, "build_all", competing_export)
+    for _ in range(2):
+        with pytest.raises(FileExistsError):
+            module.export_packages(catalogue, out_root=tmp_path, name="Translation tweak")
+        assert existing.read_bytes() == b"other work"
+        assert not (tmp_path / "Translation tweak - CDUMM").exists()
+
+
+def test_translation_approval_does_not_transfer_to_another_language_or_replaced_folder(tmp_path):
+    catalogue = load_catalogue(ENGLISH, "eng")
+    catalogue.set_text(1, "Edited line")
+    kwargs = dict(out_root=tmp_path, name="Example", managers=("DMM",))
+    result, = module.export_packages(catalogue, **kwargs)
+    with pytest.raises(FileExistsError):
+        module.previous_translation(result.root, "kor", "DMM")
+    previous = module.previous_translation(result.root, "eng", "DMM")
+    result.root.rename(tmp_path / "old")
+    result.root.mkdir()
+    keep = result.root / "keep.txt"
+    keep.write_bytes(b"unrelated")
+    with pytest.raises(FileExistsError):
+        module.export_packages(catalogue, approved_previous=previous, **kwargs)
+    assert keep.read_bytes() == b"unrelated"
 
 
 def test_invalid_file_preserves_edits_and_cancelled_replacement_does_not_load(panel, monkeypatch, tmp_path):

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from cdmw.core.windows_paths import is_junction
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.workers.model_library_rows import (
     ModelLibraryDeleteTarget,
@@ -99,7 +100,7 @@ def _plan_directory(
         for entry in entries:
             raise_if_cancelled(stop_event, "Model Library deletion cancelled.")
             path = Path(entry.path)
-            if entry.is_symlink() or entry.is_junction():
+            if entry.is_symlink() or is_junction(entry):
                 # Remove the link itself; never walk into its target.
                 (directories if os.path.isdir(path) else files).append(path)
             elif entry.is_dir(follow_symlinks=False):

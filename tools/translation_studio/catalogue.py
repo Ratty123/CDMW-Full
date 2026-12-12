@@ -370,6 +370,28 @@ def read_language_tables(
     return files
 
 
+def previous_translation(root: Path, language: str, manager: str) -> tuple | None:
+    """Identify a prior translation export before asking to replace it."""
+    from cdmw.core.windows_paths import is_junction
+
+    readme = root / "README.txt"
+    if not root.is_symlink() and not is_junction(root):
+        if not root.exists():
+            return None
+        if readme.is_file() and not readme.is_symlink():
+            with readme.open("rb") as stream:
+                marker = stream.readline(256)
+            if marker == _translation_marker(language, manager).encode("utf-8"):
+                folder, info = root.stat(), readme.stat()
+                return (root, folder.st_dev, folder.st_ino, folder.st_mtime_ns,
+                        info.st_ino, info.st_mtime_ns)
+    raise FileExistsError(f"Choose another mod name or folder to keep the existing output at {root}.")
+
+
+def _translation_marker(language: str, manager: str) -> str:
+    return f"CDMW translation for {language} ({manager})\n"
+
+
 def export_packages(
     catalogue: TranslationCatalogue,
     *,
@@ -379,6 +401,7 @@ def export_packages(
     version: str = "1.0.0",
     managers: Sequence[str] = ("CDUMM", "DMM"),
     is_cancelled: Optional[Callable[[], bool]] = None,
+    approved_previous: tuple | None = None,
 ):
     """Write one mod package per manager. Returns the results, or () when unchanged."""
 
@@ -394,8 +417,9 @@ def export_packages(
     if not files:
         return ()
     from tools.placement_studio.ops import Plan
-    from tools.placement_studio.packaging import PackageMetadata, build_all
-    from cdmw.core.atomic_file import atomic_publish_paths
+    from tools.placement_studio.packaging import PackageMetadata, build_all, package_destinations
+    from cdmw.core.atomic_file import atomic_publish_directory, atomic_publish_paths
+    from cdmw.core.protected_roots import check_writable
 
     metadata = PackageMetadata(
         name=name,
@@ -406,15 +430,37 @@ def export_packages(
         ),
     )
     root = Path(out_root)
+    check_writable(root)
+    destinations = package_destinations(metadata, out_root=root, managers=managers)
+    if approved_previous is not None and len(destinations) != 1:
+        raise ValueError("Update one translation package at a time.")
+    for destination in destinations:
+        if approved_previous is None and (destination.exists() or destination.is_symlink()):
+            raise FileExistsError(f"Choose another mod name or folder to keep the existing output at {destination}.")
     root.mkdir(parents=True, exist_ok=True)
     # Build all layouts before replacing any previous output. Repeated exports must
     # not retain tables whose edits have since been reverted.
     with tempfile.TemporaryDirectory(prefix=".translation-", dir=root) as staging:
         results = build_all(Plan(name=name), files, metadata, out_root=Path(staging),
-                            managers=tuple(managers))
+                            managers=tuple(managers), write_readme=False)
+        for result in results:
+            lines = [
+                _translation_marker(catalogue.language, result.manager).rstrip(),
+                metadata.name, f"Version {metadata.version}", metadata.author, metadata.description,
+                "", "Changed language tables", *result.payload_paths, "",
+                f"Enable the mod in {result.manager} and select {catalogue.language} in the game.",
+                "Check the edited lines, including any formatting and placeholders.", "",
+            ]
+            (result.root / "README.txt").write_text("\n".join(lines), encoding="utf-8", newline="\n")
         check_cancelled()
         targets = [(result.root, root / result.root.name) for result in results]
-        atomic_publish_paths(targets)
+        if approved_previous is not None:
+            stage, target = targets[0]
+            if previous_translation(target, catalogue.language, results[0].manager) != approved_previous:
+                raise FileExistsError(f"The translation folder changed. Review it again before replacing {target}.")
+            backup = atomic_publish_directory(stage, target, replace_existing=True, retain_backup=True)
+            return (replace(results[0], root=target, backup_root=backup),)
+        atomic_publish_paths(targets, replace_existing=False, check_cancelled=check_cancelled)
         return tuple(replace(result, root=target) for result, (_stage, target) in zip(results, targets))
 
 

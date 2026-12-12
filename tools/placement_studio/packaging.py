@@ -11,12 +11,13 @@ rather than overwrites, and a README that states what the mod actually changes.
 
 from __future__ import annotations
 
-import ntpath
 import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+from cdmw.core.windows_paths import is_junction, is_reserved_name
 
 from .ops import Plan
 
@@ -352,7 +353,7 @@ def package_destinations(
     """Derive single-component folder names without changing the display metadata."""
     name = metadata.name.strip()
     if (not name or name in {".", ".."} or any(char in name for char in ":/\\")
-            or ntpath.isreserved(name) or any(ord(char) < 32 for char in metadata.name)):
+            or is_reserved_name(name) or any(ord(char) < 32 for char in metadata.name)):
         raise PackagingError("Mod name must be a valid folder name, without paths or reserved characters.")
     profiles = [manager.upper() for manager in managers]
     if any(manager not in MANAGER_PROFILES for manager in profiles):
@@ -369,7 +370,7 @@ def package_destinations(
 
 def _validate_destination(root: Path, *, replace_existing: bool) -> None:
     resolved = root.resolve()
-    if resolved == resolved.parent or root.is_symlink() or root.is_junction():
+    if resolved == resolved.parent or root.is_symlink() or is_junction(root):
         raise PackagingError(f"Not a package destination: {root}")
     if root.exists():
         if not root.is_dir():
@@ -580,6 +581,7 @@ def build_all(
     baseline=None,
     created_utc: Optional[str] = None,
     managers: Sequence[str] = ("CDUMM", "DMM"),
+    write_readme: bool = True,
     scope=None,
     manifest: Optional[Mapping[str, object]] = None,
     replace_existing: bool = False,
@@ -606,6 +608,7 @@ def build_all(
                 out_root=target,
                 baseline=baseline,
                 created_utc=created_utc,
+                write_readme=write_readme,
                 scope=scope,
                 manifest=manifest,
                 replace_existing=replace_existing,
