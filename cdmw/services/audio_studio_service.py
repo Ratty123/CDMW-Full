@@ -271,7 +271,14 @@ def loose_media_paths(source_id: int, *, languages: Iterable[str] = PASOUND_LANG
 
 def audition_request_for_media(bank_path: str, media: MediaReference,
                                embedded: Sequence[tuple[int, int, int]], lookup: EntriesLookup) -> AuditionRequest:
-    loose = next((path for path in loose_media_paths(media.source_id) if lookup(path)), "")
+    # A localized bank can reuse a numeric media ID across languages. Try that
+    # language first, then neutral recordings, before the general fallback list.
+    root, _bank_id, language = bank_path_root(bank_path)
+    roots = ("soundcommon", "sound") if root == "soundcommon" else ("sound", "soundcommon")
+    preferred = [f"{base}/windows/media/{language}/{media.source_id}.wem" for base in roots] if language else []
+    preferred.extend(f"{base}/windows/media/{media.source_id}.wem" for base in roots)
+    candidates = dict.fromkeys((*preferred, *loose_media_paths(media.source_id)))
+    loose = next((path for path in candidates if lookup(path)), "")
     # A prefetched or streamed sound embeds only the start of its media; the loose file is the whole sound.
     if loose and (not media.embedded or media.stream != "in memory"):
         return AuditionRequest(wem_path=loose, source_id=media.source_id)
@@ -284,9 +291,10 @@ def audition_request_for_media(bank_path: str, media: MediaReference,
     raise AudioStudioError(f"Media {media.source_id} is neither in this bank nor a loose .wem in the archives.")
 
 
-def _cache_name(entry, subsong: int) -> str:
-    key = f"{entry.path}|{getattr(entry, 'paz_file', '')}|{getattr(entry, 'offset', 0)}|{subsong}"
-    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:20] + ".wav"
+def _cache_name(entry, subsong: int, data: bytes) -> str:
+    digest = hashlib.sha256(f"{entry.path}|{subsong}|".encode("utf-8"))
+    digest.update(data)
+    return digest.hexdigest()[:32] + ".wav"
 
 
 def wav_envelope(path: Path, buckets: int = WAVEFORM_BUCKETS) -> tuple[tuple[float, ...], float]:
@@ -340,7 +348,10 @@ def decode_audition(lookup: EntriesLookup, request: AuditionRequest, cache_dir: 
     raise_if_cancelled(stop_event, "Audition cancelled.")
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    target = cache_dir / _cache_name(entry, request.subsong)
+    # The stream metadata and cached WAV must refer to the same archive revision.
+    data = read_archive_entry_data(entry)[0]
+    target = cache_dir / _cache_name(entry, request.subsong, data)
+    raise_if_cancelled(stop_event, "Audition cancelled.")
     if not target.is_file():
         with app_temp_cache_build(target):
             if not target.is_file():
@@ -358,7 +369,6 @@ def decode_audition(lookup: EntriesLookup, request: AuditionRequest, cache_dir: 
             pass
     raise_if_cancelled(stop_event, "Audition cancelled.")
     with app_temp_cache_use(target):
-        data = read_archive_entry_data(entry)[0]
         if request.bank_path:
             media = next((item for item in read_embedded_media(data) if item.ordinal == request.subsong), None)
             data = read_bank_embedded_bytes(data, media) if media is not None else b""

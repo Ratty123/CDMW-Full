@@ -279,6 +279,53 @@ def test_audition_requests_pick_embedded_subsongs_or_loose_media() -> None:
         audition_request_for_media("b.bnk", MediaReference(1, "Vorbis", "streamed", False, True), embedded, _lookup())
 
 
+@pytest.mark.parametrize("root", ["sound", "soundcommon"])
+def test_streamed_auditions_prefer_the_open_bank_language_and_root(root):
+    from cdmw.domain.audio.hirc_tree import MediaReference
+    from cdmw.services.audio_studio_service import audition_request_for_media
+
+    bank = f"{root}/windows/korean/12.bnk"
+    local = f"{root}/windows/media/korean/123.wem"
+    neutral = f"{root}/windows/media/123.wem"
+    other = "sound/windows/media/english(us)/123.wem"
+    streamed = MediaReference(123, "Vorbis", "streamed", False, True)
+    all_files = _lookup(*(_Entry(path) for path in (other, neutral, local, "sound/windows/media/korean/123.wem")))
+    assert audition_request_for_media(bank, streamed, (), all_files).wem_path == local
+    missing_local = _lookup(_Entry(other), _Entry(neutral), _Entry("sound/windows/media/123.wem"))
+    assert audition_request_for_media(bank, streamed, (), missing_local).wem_path == neutral
+    assert audition_request_for_media(bank, streamed, (), _lookup(_Entry(other))).wem_path == other
+    embedded = ((123, 2, 100),)
+    prefetched = MediaReference(123, "Vorbis", "prefetched", True, True)
+    assert audition_request_for_media(bank, prefetched, embedded, all_files).wem_path == local
+    resident = MediaReference(123, "Vorbis", "in memory", True, True)
+    assert audition_request_for_media(bank, resident, embedded, all_files).subsong == 2
+
+
+def test_same_size_audio_changes_and_bank_subsongs_get_distinct_cached_wavs(fake_reads, monkeypatch, tmp_path):
+    from cdmw.services import audio_studio_service as service
+
+    entry = _Entry("sound/windows/media/123.wem", b"\x00\x00")
+
+    def decode(source, output, *, subsong):
+        amplitude = subsong * 500 if subsong else struct.unpack("<h", source.data)[0]
+        _write_wav(output, [amplitude] * 800)
+
+    monkeypatch.setattr("cdmw.core.archive_audio.export_archive_audio_as_wav", decode)
+    lookup = _lookup(entry)
+    request = service.AuditionRequest(wem_path=entry.path)
+    silent = service.decode_audition(lookup, request, tmp_path)
+    entry.data = struct.pack("<h", 16384)
+    audible = service.decode_audition(lookup, request, tmp_path)
+    assert (max(silent.envelope), max(audible.envelope)) == (0, 0.5)
+    assert audible.wav_path != silent.wav_path
+    container = _Entry("sound/windows/12.bnk", bank([], media=[(10, b"one"), (20, b"two")]))
+    previews = [service.decode_audition(_lookup(container),
+                                        service.AuditionRequest(bank_path=container.path, subsong=ordinal), tmp_path)
+                for ordinal in (1, 2)]
+    assert previews[0].wav_path != previews[1].wav_path
+    assert [max(preview.envelope) for preview in previews] == [500 / 32768, 1000 / 32768]
+
+
 def test_decode_audition_publishes_the_cached_wav_atomically_and_reuses_it(fake_reads, monkeypatch, tmp_path) -> None:
     from cdmw.services import audio_studio_service as service
 
