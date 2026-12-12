@@ -1567,8 +1567,9 @@ settings scroll independently while the plan status and output actions stay visi
 The experimental output writes a separate `.cdmw` file that **Mod Management > Mods**
 sends to DMM. CDMW never installs into the game (decision 39).
 Choose **Build plan**, then **Write item package (.cdmw)**. **Update an existing
-item package** keeps the selected package's identity; writing a new package creates
-a separate item. CDMW assigns destination identities and
+item package** keeps the selected package's identity. CDMW refuses to replace a stock
+override with a different item. Writing a new package creates a separate item.
+CDMW assigns destination identities and
 composes shared files automatically. Selecting it preserves the draft and manager
 settings. See [Independent item packages](INDEPENDENT_ITEMS.md) for supported
 formats, update/removal behaviour, identity profiles and validation limits.
@@ -2472,8 +2473,10 @@ For a new mod, **Output folder** is the parent folder. With mod name `heahea` an
 `Desktop/mods`, **Write mod folder** creates `Desktop/mods/heahea`. Leaving **Mod name**
 blank uses the item's English display name; characters that cannot be used in a folder
 name are replaced. The destination is shown before writing. **Also create a ZIP file**
-writes `heahea.zip` beside the completed mod folder. The folder and optional ZIP are
-prepared in the background and published together; cancellation or a failed write
+writes `heahea.zip` beside the completed mod folder. When adding to a mod, confirm
+replacement of an existing ZIP separately or clear **Also create a ZIP file** to keep it.
+The folder and optional ZIP are prepared in the background and published together.
+Cancellation or a failed write
 preserves the previous output. Write failures remain visible beside the destination
 after progress stops, with the reason in the activity log as well. Retry after resolving
 the problem, or rebuild the plan when its inputs change.

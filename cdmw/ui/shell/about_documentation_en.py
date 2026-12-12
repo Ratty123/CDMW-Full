@@ -91,7 +91,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Mod folder · DMM writes a mod folder for DMM (Definitive Mod Manager), with an optional ZIP. Add the folder in DMM and mount it there.</p>
     <p>DMM exports include the texture files inside the mod archive. They omit meta/0.pathc because DMM registers the textures when mounting.</p>
     <p>Send to DMM writes the same mod straight into DMM's mods folder. The first time, choose DMM's folder, the one that contains DMM.exe, if CDMW does not find it. Then enable the mod in DMM and click Mount.</p>
-    <p>After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting.</p>
+    <p>After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting. Confirm replacement of an existing ZIP separately.</p>
     <p>Item package · .cdmw writes a portable package that keeps the item's identity. Add it on Mod Management's Mods page and choose Send to DMM; DMM loads it into the game.</p>
     <h4>Troubleshooting</h4>
     <p>Game 1.0.0.3663's updated shop data is supported. Older compact layouts remain readable, and exports retain the new shop and reward fields. Use a DMM version compatible with this game update. New-item mods still need in-game testing.</p>
@@ -1072,7 +1072,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Add to Active Project (.cdmwproj, experimental), on Bus Mixer and Batch Replace, adds their edits as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
                   <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
                   <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build until you untick one of them or select the conflict in the Priority winners table and click Choose Priority Winner... (Clear Winner removes an override).</li>
-                  <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths; Import .cdmwproj.zip... reads one.</li>
+                  <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths. Import .cdmwproj.zip... reads one. Keep the output separate from the project and its inputs.</li>
                 </ol>
                 <p><b>See who wins each file</b></p>
                 <ol>

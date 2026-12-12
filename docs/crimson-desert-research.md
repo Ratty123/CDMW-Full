@@ -4014,7 +4014,9 @@ through that owner's loader. Every file reference is a relative POSIX path; a pa
 author's PC, a drive letter, `..`, a link or `.cdmw-local/` is refused, and where a linked
 draft lives on one PC stays in `.cdmw-local/`. A portable `.cdmwproj.zip` omits that folder,
 Mesh Editor drafts and every file byte-identical to the shipped game file, and keeps those
-files' SHA-256 so an importer's game can be compared. Established: the document, the path
+files' SHA-256 so an importer's game can be compared. In fixture round trips, a component
+whose files all match the game still imports and builds. Shared mod folders carry DLC
+requirements and shop registrations. Established: the document, the path
 rules and the export and import refusals, on fixtures (`e19e96dea`). Not established: that the
 shipped-file witnesses stay meaningful across game builds beyond the byte comparison itself.
 
@@ -4028,7 +4030,9 @@ the record named. Every other file (meshes, textures, prefabs, action charts) th
 components write differently blocks the build until one is unticked or a priority winner is
 named for the path; the winner field is read and honoured, but no interface sets it yet. The
 result is one loose DMM mod, published atomically, with a compatibility record in CDMW's
-history store and shipped-file hashes in the mod's manifest. Fixture builds retain DLC
+history store and shipped-file hashes in the mod's manifest. Before publication the
+builder checks the output against the workspace and component paths and verifies the
+mod files and packages used for the build. Fixture builds retain DLC
 requirements from enabled components and allocate distinct stock indices per shop in
 the top-level StockData field. The nested item value is preserved. Established on fixtures: the
 decisions above, cancellation before and after the publish, and that an audio component built

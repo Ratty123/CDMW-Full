@@ -133,6 +133,9 @@ Only the original DDS checkpoint may reuse source bytes in a batch conversion.
 Reopened projects and edited checkpoints supply their current layers, including
 after Clear History. Crop keeps a fully cropped adjustment mask transparent.
 Merge Down leaves the layers separate when merging would change the composite.
+Image Size resamples technical texture channels independently, including RGB at
+zero alpha. Save As refuses to replace unrelated artwork in the companion assets
+folder. Missing layer masks stop loading or saving the project.
 
 Workers receive immutable snapshots. Revisions, original DDS identity, exact target
 matches, and cancellation are checked before accepting results. Batch output is

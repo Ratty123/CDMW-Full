@@ -53,13 +53,17 @@ rules, the build and every file operation live below it. Archived plan:
   the compatibility file, the project witness and `.cdmw-local/last_build.json`. Output goes
   to a folder you choose or, with Send to DMM, to DMM's mods folder through
   `dmm_send.destination`; a folder CDMW did not write is never replaced, and the game
-  folder is refused. DMM's settings are never changed; the panel prints the DMM steps.
+  folder is refused. Keep the output separate from the workspace and every input.
+  A changed linked mod or item package stops the build before publication.
+  DMM's settings are never changed. The panel prints the DMM steps.
 - **Stale copies.** A save from the panel is skipped, and the project read again, when
   `cdmwproj.json` changed on disk since the panel read it (a studio's add, say).
 - **Portable copy.** `.cdmwproj.zip` leaves out `.cdmw-local/`, Mesh Editor drafts, text
   files that name a PC path (refused) and every file equal to the shipped one (its SHA-256 is
   kept). Import refuses links, `..`, drive letters, `.cdmw-local/` entries and linked
   components, then compares the kept hashes with this PC's game, read only.
+  A mod folder can be entirely represented by those hashes. Sharing keeps its
+  DLC requirements and shop registrations.
 
 ## Evidence limits
 

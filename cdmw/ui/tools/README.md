@@ -104,9 +104,11 @@ The shell tracks the tab's operations, lookups and overlay preview during shutdo
 **Mod Management** also has two whole-loadout tabs, **Conflict Inspector** and **Patch
 Health**. Both are shown whatever `MOD_FOLDER_TOOLS_ENABLED` says, run on a cancellable
 `ProjectJobRunner` (one job at a time; a newer start, **Cancel** or closing the tab rejects
-a late result), and read DMM, the game and every mod; only **Apply Rebase** writes, and
-only mods CDMW wrote. DMM's own settings are never changed: a fix in DMM is given as steps,
-and **Copy DMM Steps** copies them.
+a late result), and read DMM, the game and every mod. **Apply Rebase** updates only
+mods CDMW wrote. DMM's own settings stay unchanged. **Copy DMM Steps** copies the
+instructions for adjustments in DMM. When merging table or ship-part recipes,
+choose a new output folder separate from the source mods. Scan again after
+changing enabled mods or their order to refresh detailed warnings.
 
 **Conflict Inspector** (`conflict_inspector_page.py`, rules in
 `cdmw/domain/conflicts/dmm_conflict_rules.py`, service in
@@ -120,7 +122,8 @@ pass then checks the colliding files (or every file with **Deep Scan All**): whe
 copies merge record by record against the shipped file, mesh, material and texture sets
 split across mods, global singleton files, full copies of files the DLC updates, stylesheets
 and sound banks that are replaced whole, voice-language notices and `.cdpatch` recipes on
-one table. It is cached by each copy's size and modification time. A drop-down and **Open**
+one table. The cache tracks the game, load order, enabled mods, winner and file
+metadata. A drop-down and **Open**
 carry a finding on: Combine, Mounted in DMM for the Mesh Editor, UI & HUD Studio, a merge of
 table recipes into a new mod, or the project's priority rules (which only opens Drafts & Mods
 today). Each result is a separate mod; no source mod is changed. **Dry-Run in Conflict

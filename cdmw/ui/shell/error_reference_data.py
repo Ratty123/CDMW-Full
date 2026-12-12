@@ -17539,6 +17539,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "The item registrations could not be retained. No mod was written.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/game_table_actions.py": 824
+    }
+  },
+  {
+    "area": "archive",
     "message": "The journal for {layer['label']} changed. Restore its backup before changing overlays.",
     "recovery": "recovery",
     "sources": {
@@ -29974,6 +29982,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "A ZIP already exists at {zip_path}. Choose a different name or export without a ZIP.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/new_item_service.py": 746
+    }
+  },
+  {
+    "area": "items",
     "message": "A bonus may occur only once per enhancement level.",
     "recovery": "internal",
     "sources": {
@@ -30049,7 +30065,7 @@ MESSAGE_REFERENCE = [
     "message": "A mod folder or ZIP already exists for {root.name}. Choose another mod name or add to the existing mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_service.py": 740
+      "cdmw/services/new_item_service.py": 754
     }
   },
   {
@@ -30636,7 +30652,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot create a separate mod from source tables containing other custom items: {detail}. Unmount existing item mods and read the archives again before building the plan, or rebuild with Add to existing mod.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_service.py": 460
+      "cdmw/services/new_item_service.py": 461
     }
   },
   {
@@ -31673,7 +31689,7 @@ MESSAGE_REFERENCE = [
     "message": "Installing into the game is no longer available. Write a mod folder, or send the item to DMM.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/new_item_service.py": 712
+      "cdmw/services/new_item_service.py": 714
     }
   },
   {
@@ -32561,7 +32577,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose root does not exist or is not a folder: {root}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_service.py": 733
+      "cdmw/services/new_item_service.py": 736
     }
   },
   {
@@ -34133,6 +34149,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "The ZIP changed since you chose to replace it. Check {zip_path} and try again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_service.py": 750
+    }
+  },
+  {
+    "area": "items",
     "message": "The active game generation has no complete BuffInfo table.",
     "recovery": "stale",
     "sources": {
@@ -34801,7 +34825,7 @@ MESSAGE_REFERENCE = [
     "message": "The item package changed since you opened it. Reopen it to load the current version or write your changes to a new file.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/new_item/controller_task_mixin.py": 404
+      "cdmw/ui/new_item/controller_task_mixin.py": 406
     }
   },
   {
@@ -34857,7 +34881,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 753
+      "cdmw/ui/new_item/panels_output.py": 776
     }
   },
   {
@@ -34970,7 +34994,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 680
+      "cdmw/ui/new_item/panels_output.py": 698
     }
   },
   {
@@ -34978,7 +35002,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan names no archive to install into.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 904
+      "cdmw/services/new_item_service.py": 930
     }
   },
   {
@@ -35002,7 +35026,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous archive group escapes the mod package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 670
+      "cdmw/services/new_item_service.py": 672
     }
   },
   {
@@ -35010,7 +35034,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous loose file escapes the mod package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 677
+      "cdmw/services/new_item_service.py": 679
     }
   },
   {
@@ -35018,7 +35042,7 @@ MESSAGE_REFERENCE = [
     "message": "The previous overlap file escapes the mod package.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/new_item_service.py": 656
+      "cdmw/services/new_item_service.py": 658
     }
   },
   {
@@ -36270,7 +36294,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown loose-mod manager profile {manager}; one of {', '.join(LOOSE_EXPORT_PROFILES)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_service.py": 471
+      "cdmw/services/new_item_service.py": 472
     }
   },
   {
@@ -46935,7 +46959,7 @@ MESSAGE_REFERENCE = [
     "message": "Combining these builds into a DMM archive group needs the game folder. Load the game first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 449
+      "cdmw/services/mesh_build_combine_service.py": 452
     }
   },
   {
@@ -47736,6 +47760,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/modding/static_mesh_output_plan.py": 608
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Destination already exists: {zip_path}",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/mesh_build_combine_service.py": 430
     }
   },
   {
@@ -59761,6 +59793,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "Part '{part.name}' needs one returned vertex per exported vertex.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/modding/mesh_interchange_identity.py": 214
+    }
+  },
+  {
+    "area": "mesh",
     "message": "Part colors lost their distinct surface tints",
     "recovery": "internal",
     "sources": {
@@ -67098,7 +67138,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/packages/mesh_build_combine.py": 128,
-      "cdmw/services/mesh_build_combine_service.py": 457
+      "cdmw/services/mesh_build_combine_service.py": 461
     }
   },
   {
@@ -82617,7 +82657,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and is not an atmosphere mod CDMW wrote. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 745
+      "cdmw/services/atmosphere_service.py": 744
     }
   },
   {
@@ -82625,7 +82665,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and the UI & HUD Editor did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 273
+      "cdmw/services/ui_hud_export.py": 272
     }
   },
   {
@@ -82633,7 +82673,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and the game table editor did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/game_table_edits.py": 429
+      "cdmw/services/game_table_edits.py": 438
     }
   },
   {
@@ -82801,7 +82841,7 @@ MESSAGE_REFERENCE = [
     "message": "A part operation cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 239
+      "cdmw/services/dmm_mod_base.py": 260
     }
   },
   {
@@ -83041,7 +83081,7 @@ MESSAGE_REFERENCE = [
     "message": "A shared project cannot hold linked components.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 913
+      "cdmw/services/cdmwproj_service.py": 918
     }
   },
   {
@@ -83065,7 +83105,7 @@ MESSAGE_REFERENCE = [
     "message": "A shop operation cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 200
+      "cdmw/services/dmm_mod_base.py": 221
     }
   },
   {
@@ -83113,7 +83153,7 @@ MESSAGE_REFERENCE = [
     "message": "A stock line for shop {row.name} cannot be read back.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 197
+      "cdmw/services/dmm_mod_base.py": 218
     }
   },
   {
@@ -83121,7 +83161,7 @@ MESSAGE_REFERENCE = [
     "message": "A stock line for shop {row.name} names another shop.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 181
+      "cdmw/services/dmm_mod_base.py": 202
     }
   },
   {
@@ -84339,6 +84379,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "CDMW did not write the mod in {folder}. Choose another name.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/dmm_send.py": 321
+    }
+  },
+  {
+    "area": "other",
     "message": "CDMW did not write {folder.name}; it is never replaced.",
     "recovery": "write",
     "sources": {
@@ -84894,6 +84942,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Choose a ZIP destination outside the mod folder: {archive}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/studio_mod_output.py": 39
+    }
+  },
+  {
+    "area": "other",
+    "message": "Choose a build destination separate from the project and its source files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 785
+    }
+  },
+  {
+    "area": "other",
     "message": "Choose a mod folder separate from the game installation.",
     "recovery": "internal",
     "sources": {
@@ -84905,7 +84969,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a new or empty output folder. Existing mod packages are preserved.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 415
+      "cdmw/services/mod_merge_service.py": 419
     }
   },
   {
@@ -84937,7 +85001,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a preset to start from.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 611
+      "cdmw/services/atmosphere_service.py": 610
     }
   },
   {
@@ -85002,7 +85066,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder separate from the game and all selected mods.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 413
+      "cdmw/services/mod_merge_service.py": 417
     }
   },
   {
@@ -85019,6 +85083,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/problem_report_service.py": 415
+    }
+  },
+  {
+    "area": "other",
+    "message": "Choose another mod name or move the existing ZIP first: {archive}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/studio_mod_output.py": 45
     }
   },
   {
@@ -85050,7 +85122,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose two presets the studio has read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 503
+      "cdmw/services/atmosphere_service.py": 502
     }
   },
   {
@@ -85058,7 +85130,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose where the unified mod goes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 743
+      "cdmw/services/cdmwproj_build.py": 768
     }
   },
   {
@@ -86122,7 +86194,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not compile the mod's recipes: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 835
+      "cdmw/services/game_table_edits.py": 903
     }
   },
   {
@@ -86306,7 +86378,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {manifest_path.name}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/game_table_edits.py": 784
+      "cdmw/services/game_table_edits.py": 837
     }
   },
   {
@@ -86546,7 +86618,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM V3 requires retained .cdmw contributors. Use Export installed items or merge semantic exports.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 422
+      "cdmw/services/mod_merge_service.py": 426
     }
   },
   {
@@ -86858,7 +86930,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM already has a mod folder named {folder.name} that CDMW did not write. Rename the mod and send it again.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_send.py": 149
+      "cdmw/services/dmm_send.py": 150
     }
   },
   {
@@ -86898,7 +86970,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM's mods folder {mods} does not exist. Open DMM once, then send again.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/dmm_send.py": 66
+      "cdmw/services/dmm_send.py": 67
     }
   },
   {
@@ -87018,7 +87090,7 @@ MESSAGE_REFERENCE = [
     "message": "Destination already exists: {target}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/atomic_file.py": 217
+      "cdmw/core/atomic_file.py": 228
     }
   },
   {
@@ -87912,7 +87984,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish this refit first, then edit the result in Blender.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 430
+      "cdmw/services/blender_bridge/returns.py": 452
     }
   },
   {
@@ -88895,6 +88967,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Invalid Send to DMM operation ID.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_send.py": 253
+    }
+  },
+  {
+    "area": "other",
     "message": "Invalid archive-relative path: {path}",
     "recovery": "input",
     "sources": {
@@ -89050,7 +89130,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field target {raw_target} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 807
+      "cdmw/services/game_table_edits.py": 878
     }
   },
   {
@@ -89058,7 +89138,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field value {value} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 810
+      "cdmw/services/game_table_edits.py": 881
     }
   },
   {
@@ -89372,7 +89452,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid row key {key} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 800
+      "cdmw/services/game_table_edits.py": 871
     }
   },
   {
@@ -89596,7 +89676,7 @@ MESSAGE_REFERENCE = [
     "message": "Item group {row.name} already lists item {item}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 217
+      "cdmw/services/dmm_mod_base.py": 238
     }
   },
   {
@@ -90149,7 +90229,7 @@ MESSAGE_REFERENCE = [
     "message": "Layout edit refused: {path} is not in the game archives.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 185
+      "cdmw/services/ui_hud_export.py": 184
     }
   },
   {
@@ -90157,7 +90237,7 @@ MESSAGE_REFERENCE = [
     "message": "Layout edit refused: {path}: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 192
+      "cdmw/services/ui_hud_export.py": 191
     }
   },
   {
@@ -90496,7 +90576,7 @@ MESSAGE_REFERENCE = [
     "message": "Media {media.source_id} is neither in this bank nor a loose .wem in the archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/audio_studio_service.py": 284
+      "cdmw/services/audio_studio_service.py": 291
     }
   },
   {
@@ -91073,7 +91153,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/animation_speed_service.py": 753,
-      "cdmw/services/atmosphere_service.py": 739
+      "cdmw/services/atmosphere_service.py": 738
     }
   },
   {
@@ -91081,7 +91161,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod (at most {MAX_TITLE} characters).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 267
+      "cdmw/services/ui_hud_export.py": 266
     }
   },
   {
@@ -91098,7 +91178,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 484,
+      "cdmw/services/game_table_edits.py": 494,
       "cdmw/services/game_table_speed.py": 102
     }
   },
@@ -91950,7 +92030,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 307
+      "cdmw/services/ui_hud_export.py": 306
     }
   },
   {
@@ -91958,7 +92038,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export: every edit leaves the game's files as shipped.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 232
+      "cdmw/services/ui_hud_export.py": 231
     }
   },
   {
@@ -92054,7 +92134,7 @@ MESSAGE_REFERENCE = [
     "message": "Only a same-topology edit of one asset applies here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 425
+      "cdmw/services/blender_bridge/returns.py": 447
     }
   },
   {
@@ -93000,7 +93080,7 @@ MESSAGE_REFERENCE = [
     "message": "Part {record.stem} has no prefab in this mod; refusing to register another mod's part.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 242
+      "cdmw/services/dmm_mod_base.py": 263
     }
   },
   {
@@ -93408,7 +93488,7 @@ MESSAGE_REFERENCE = [
     "message": "Refusing unsafe loose output path: {game_path}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 867
+      "cdmw/services/game_table_edits.py": 937
     }
   },
   {
@@ -93472,7 +93552,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement DDS files are not exported from Atmosphere & Weather yet: {detail}. Edit the texture in the Texture Editor and export it there, or swap the path to another game texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 455
+      "cdmw/services/atmosphere_service.py": 454
     }
   },
   {
@@ -93544,7 +93624,7 @@ MESSAGE_REFERENCE = [
     "message": "Resolve the reported conflicts before writing a merged mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 408
+      "cdmw/services/mod_merge_service.py": 412
     }
   },
   {
@@ -93649,7 +93729,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {key} is missing from the table.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 158
+      "cdmw/services/dmm_mod_base.py": 179
     }
   },
   {
@@ -93866,7 +93946,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one item package to send to DMM.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send.py": 245,
+      "cdmw/services/dmm_send.py": 248,
       "cdmw/services/dmm_send_process.py": 71
     }
   },
@@ -94131,7 +94211,7 @@ MESSAGE_REFERENCE = [
     "message": "Send to DMM cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/dmm_send_process.py": 140
+      "cdmw/services/dmm_send_process.py": 141
     }
   },
   {
@@ -94139,7 +94219,7 @@ MESSAGE_REFERENCE = [
     "message": "Send to DMM failed ({code}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_send_process.py": 141
+      "cdmw/services/dmm_send_process.py": 142
     }
   },
   {
@@ -94147,7 +94227,7 @@ MESSAGE_REFERENCE = [
     "message": "Send to DMM returned an invalid result. Send again.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send_process.py": 120
+      "cdmw/services/dmm_send_process.py": 121
     }
   },
   {
@@ -94227,7 +94307,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before editing game tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 377
+      "cdmw/services/game_table_edits.py": 386
     }
   },
   {
@@ -94235,7 +94315,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before opening Atmosphere & Weather.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 305
+      "cdmw/services/atmosphere_service.py": 304
     }
   },
   {
@@ -94243,7 +94323,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before opening Ship Parts.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1323
+      "cdmw/services/ship_parts_service.py": 1326
     }
   },
   {
@@ -94259,7 +94339,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Browse Archives before reopening .cdpatch mods.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 829
+      "cdmw/services/game_table_edits.py": 896
     }
   },
   {
@@ -94363,7 +94443,7 @@ MESSAGE_REFERENCE = [
     "message": "Shop {row.name} already stocks item {item}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 183
+      "cdmw/services/dmm_mod_base.py": 204
     }
   },
   {
@@ -94475,7 +94555,7 @@ MESSAGE_REFERENCE = [
     "message": "Skipping embedded .cdpatch recipe: {len(edit_list)} changes exceed {MAX_RULES} rules.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 722
+      "cdmw/services/game_table_edits.py": 760
     }
   },
   {
@@ -94700,7 +94780,7 @@ MESSAGE_REFERENCE = [
     "message": "Table {table} in the mod is not supported by this build.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/game_table_edits.py": 797
+      "cdmw/services/game_table_edits.py": 868
     }
   },
   {
@@ -95089,6 +95169,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The DMM mod changed while preparing the export. Check {folder} before sending again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/dmm_send.py": 305
+    }
+  },
+  {
+    "area": "other",
     "message": "The Format Explorer has no row for {extension}.",
     "recovery": "internal",
     "sources": {
@@ -95385,6 +95473,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The ZIP changed during export: {archive}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/studio_mod_output.py": 57
+    }
+  },
+  {
+    "area": "other",
     "message": "The action is one of {', '.join(ACTIONS)}.",
     "recovery": "internal",
     "sources": {
@@ -95436,7 +95532,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 907
+      "cdmw/services/cdmwproj_service.py": 912
     }
   },
   {
@@ -95444,7 +95540,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 899
+      "cdmw/services/cdmwproj_service.py": 904
     }
   },
   {
@@ -95452,7 +95548,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name}, which is not a path inside a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 853
+      "cdmw/services/cdmwproj_service.py": 858
     }
   },
   {
@@ -95500,7 +95596,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive's {PROJECT_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 911
+      "cdmw/services/cdmwproj_service.py": 916
     }
   },
   {
@@ -95580,7 +95676,7 @@ MESSAGE_REFERENCE = [
     "message": "The atmosphere edits are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 167
+      "cdmw/services/atmosphere_service.py": 166
     }
   },
   {
@@ -95596,7 +95692,7 @@ MESSAGE_REFERENCE = [
     "message": "The atmosphere edits' files are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 173
+      "cdmw/services/atmosphere_service.py": 172
     }
   },
   {
@@ -95604,7 +95700,7 @@ MESSAGE_REFERENCE = [
     "message": "The atmosphere edits' texture files are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 197
+      "cdmw/services/atmosphere_service.py": 196
     }
   },
   {
@@ -95724,7 +95820,15 @@ MESSAGE_REFERENCE = [
     "message": "The build destination changed. Check it and build again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 836
+      "cdmw/services/cdmwproj_build.py": 920
+    }
+  },
+  {
+    "area": "other",
+    "message": "The build destination overlaps {item.title}. Choose another folder.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 792
     }
   },
   {
@@ -95937,6 +96041,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The destination changed or is a link. Check {root} before exporting again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mod_output_revision.py": 16
+    }
+  },
+  {
+    "area": "other",
+    "message": "The destination contains a link. Choose a different folder than {root}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mod_output_revision.py": 29
+    }
+  },
+  {
+    "area": "other",
     "message": "The dialog lists no table {table}.",
     "recovery": "internal",
     "sources": {
@@ -95980,7 +96100,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit does not hold every Part of the set.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 394
+      "cdmw/services/blender_bridge/returns.py": 401
     }
   },
   {
@@ -95988,7 +96108,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit does not match the Parts CDMW sent.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 396
+      "cdmw/services/blender_bridge/returns.py": 403
     }
   },
   {
@@ -96020,7 +96140,7 @@ MESSAGE_REFERENCE = [
     "message": "The edits change nothing; there is no mod to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 803
+      "cdmw/services/atmosphere_service.py": 802
     }
   },
   {
@@ -96028,7 +96148,7 @@ MESSAGE_REFERENCE = [
     "message": "The edits of {path} are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 179
+      "cdmw/services/atmosphere_service.py": 178
     }
   },
   {
@@ -96076,7 +96196,7 @@ MESSAGE_REFERENCE = [
     "message": "The export was cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 92
+      "cdmw/services/ui_hud_export.py": 91
     }
   },
   {
@@ -96236,7 +96356,7 @@ MESSAGE_REFERENCE = [
     "message": "The game archives have no {table} table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 395
+      "cdmw/services/game_table_edits.py": 404
     }
   },
   {
@@ -96517,7 +96637,7 @@ MESSAGE_REFERENCE = [
     "message": "The item package no longer exists: {package_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 275
+      "cdmw/services/item_package_saved_work.py": 286
     }
   },
   {
@@ -96526,6 +96646,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/iteminfo_properties.py": 111
+    }
+  },
+  {
+    "area": "other",
+    "message": "The item registrations do not match the table recipes. Reopen the original recipes.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/game_table_edits.py": 849
     }
   },
   {
@@ -96741,7 +96869,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest already sets {', '.join(taken)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 439
+      "cdmw/services/game_table_edits.py": 448
     }
   },
   {
@@ -96758,7 +96886,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest contains an invalid table_edits entry.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 794
+      "cdmw/services/game_table_edits.py": 865
     }
   },
   {
@@ -96768,7 +96896,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/cdpatch_integration.py": 361,
       "cdmw/services/cdpatch_service.py": 368,
-      "cdmw/services/game_table_edits.py": 786
+      "cdmw/services/game_table_edits.py": 839
     }
   },
   {
@@ -96792,7 +96920,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was written to {folder}, but its project record was not saved. {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 847
+      "cdmw/services/cdmwproj_build.py": 931
     }
   },
   {
@@ -96800,7 +96928,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's part operations cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 248
+      "cdmw/services/dmm_mod_base.py": 269
     }
   },
   {
@@ -96808,7 +96936,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} adds to {name} row {intent['key']}, which this game does not have.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 139
+      "cdmw/services/dmm_mod_base.py": 160
     }
   },
   {
@@ -96816,23 +96944,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} cannot be read to add to it: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_send.py": 112
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} cannot be read: {exc}",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 83
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} changes {target['file']}, which CDMW does not write.",
-    "recovery": "write",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 92
+      "cdmw/services/dmm_send.py": 113
     }
   },
   {
@@ -96840,15 +96952,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} has a part operation CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 231
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} has a target CDMW does not write.",
-    "recovery": "write",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 90
+      "cdmw/services/dmm_mod_base.py": 252
     }
   },
   {
@@ -96856,31 +96960,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} has a {name} operation CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 136
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} has invalid mod information.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 57
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} is a link or too large to read.",
-    "recovery": "limits",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 79
-    }
-  },
-  {
-    "area": "other",
-    "message": "The mod's {OPERATIONS_FILE} is not a DMM V3 operations file written by CDMW.",
-    "recovery": "input",
-    "sources": {
-      "cdmw/services/dmm_mod_base.py": 86
+      "cdmw/services/dmm_mod_base.py": 157
     }
   },
   {
@@ -96888,7 +96968,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 68
+      "cdmw/services/dmm_mod_base.py": 65
     }
   },
   {
@@ -96896,7 +96976,55 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {name} is a link or too large to read.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 64
+      "cdmw/services/dmm_mod_base.py": 61
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 104
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} changes {target['file']}, which CDMW does not write.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 113
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} has a target CDMW does not write.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 111
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} has invalid mod information.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 85
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} is a link or too large to read.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 100
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {path.name} is not a DMM V3 operations file written by CDMW.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 107
     }
   },
   {
@@ -97178,7 +97306,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive holds too many files.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 891
+      "cdmw/services/cdmwproj_service.py": 896
     }
   },
   {
@@ -97186,7 +97314,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 905
+      "cdmw/services/cdmwproj_service.py": 910
     }
   },
   {
@@ -97202,7 +97330,7 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot be built: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 771
+      "cdmw/services/cdmwproj_build.py": 853
     }
   },
   {
@@ -97242,7 +97370,7 @@ MESSAGE_REFERENCE = [
     "message": "The project names a path on this PC ({leaked[0][:80]}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 830
+      "cdmw/services/cdmwproj_service.py": 835
     }
   },
   {
@@ -97330,7 +97458,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipe has no edits yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 130
+      "cdmw/services/ui_hud_export.py": 129
     }
   },
   {
@@ -97338,7 +97466,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipe is not JSON: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 647
+      "cdmw/services/atmosphere_service.py": 646
     }
   },
   {
@@ -97346,7 +97474,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipe is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 649
+      "cdmw/services/atmosphere_service.py": 648
     }
   },
   {
@@ -97674,7 +97802,7 @@ MESSAGE_REFERENCE = [
     "message": "The shop and group operations of {folder_path.name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 362
+      "cdmw/services/mod_merge_service.py": 365
     }
   },
   {
@@ -97779,6 +97907,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "cdmw/core/structured_binary_editor.py": 654
+    }
+  },
+  {
+    "area": "other",
+    "message": "The table recipes have an invalid priority order.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/game_table_edits.py": 855
     }
   },
   {
@@ -97955,7 +98091,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 825
+      "cdmw/services/atmosphere_service.py": 824
     }
   },
   {
@@ -97963,7 +98099,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 503
+      "cdmw/services/game_table_edits.py": 518
     }
   },
   {
@@ -97979,7 +98115,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the planned files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1217
+      "cdmw/services/ship_parts_service.py": 1222
     }
   },
   {
@@ -98075,7 +98211,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no edits for {table_label(table)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 289
+      "cdmw/services/game_table_edits.py": 298
     }
   },
   {
@@ -98108,7 +98244,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no table edits to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 486
+      "cdmw/services/game_table_edits.py": 496
     }
   },
   {
@@ -98260,7 +98396,7 @@ MESSAGE_REFERENCE = [
     "message": "These atmosphere edits are version {version}; this CDMW reads version 1.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 170
+      "cdmw/services/atmosphere_service.py": 169
     }
   },
   {
@@ -98468,7 +98604,7 @@ MESSAGE_REFERENCE = [
     "message": "This file holds no atmosphere edits.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 654
+      "cdmw/services/atmosphere_service.py": 653
     }
   },
   {
@@ -98484,7 +98620,7 @@ MESSAGE_REFERENCE = [
     "message": "This file is not an Atmosphere & Weather recipe.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 651
+      "cdmw/services/atmosphere_service.py": 650
     }
   },
   {
@@ -98492,7 +98628,7 @@ MESSAGE_REFERENCE = [
     "message": "This folder does not contain game table edits CDMW can reopen.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 840
+      "cdmw/services/game_table_edits.py": 910
     }
   },
   {
@@ -98620,7 +98756,7 @@ MESSAGE_REFERENCE = [
     "message": "This plan left the item packages out; build again to compose them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 773
+      "cdmw/services/cdmwproj_build.py": 855
     }
   },
   {
@@ -99028,7 +99164,7 @@ MESSAGE_REFERENCE = [
     "message": "Type yes or no.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 910
+      "cdmw/services/atmosphere_service.py": 904
     }
   },
   {
@@ -100262,10 +100398,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "Writing this mod would replace different item registrations. Choose a new name.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/game_table_edits.py": 556
+    }
+  },
+  {
+    "area": "other",
     "message": "Written loose file {target.name} did not read back as expected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 873
+      "cdmw/services/game_table_edits.py": 943
     }
   },
   {
@@ -101265,7 +101409,7 @@ MESSAGE_REFERENCE = [
     "message": "atomic publication cannot change the target type: {target}",
     "recovery": "write",
     "sources": {
-      "cdmw/core/atomic_file.py": 219
+      "cdmw/core/atomic_file.py": 230
     }
   },
   {
@@ -101489,7 +101633,7 @@ MESSAGE_REFERENCE = [
     "message": "could not be read: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 349
+      "cdmw/services/atmosphere_service.py": 348
     }
   },
   {
@@ -103740,10 +103884,10 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/read_tools.py": 365,
       "cdmw/modding/working_mod_recipe.py": 123,
       "cdmw/services/animation_speed_service.py": 551,
-      "cdmw/services/audio_studio_service.py": 442,
+      "cdmw/services/audio_studio_service.py": 452,
       "cdmw/services/blender_bridge/catalog.py": 979,
       "cdmw/services/blender_bridge/item_names.py": 231,
-      "cdmw/services/cdmwproj_service.py": 806,
+      "cdmw/services/cdmwproj_service.py": 811,
       "cdmw/services/diagnostic_bundle_service.py": 109,
       "cdmw/services/diagnostics_service.py": 233,
       "cdmw/services/effect_spline_track.py": 121,
@@ -105100,7 +105244,7 @@ MESSAGE_REFERENCE = [
     "message": "{Path(folder).name} is not an atmosphere mod CDMW wrote.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 879
+      "cdmw/services/atmosphere_service.py": 873
     }
   },
   {
@@ -105108,7 +105252,7 @@ MESSAGE_REFERENCE = [
     "message": "{Path(folder).name} was not written by the UI & HUD Editor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 373
+      "cdmw/services/ui_hud_export.py": 367
     }
   },
   {
@@ -105260,7 +105404,7 @@ MESSAGE_REFERENCE = [
     "message": "{catalog.preset_label(path)} changed since this recipe was made (a game update); edits that still fit are kept.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 664
+      "cdmw/services/atmosphere_service.py": 663
     }
   },
   {
@@ -105340,7 +105484,7 @@ MESSAGE_REFERENCE = [
     "message": "{comp_path}: companion layout skipped ({exc}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 207
+      "cdmw/services/ui_hud_export.py": 206
     }
   },
   {
@@ -105348,7 +105492,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its files are not on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 311
+      "cdmw/services/cdmwproj_build.py": 314
     }
   },
   {
@@ -105356,7 +105500,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its layer folder is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 306
+      "cdmw/services/cdmwproj_build.py": 309
     }
   },
   {
@@ -105364,7 +105508,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: missing {', '.join(loaded.missing)}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 294
+      "cdmw/services/cdmwproj_build.py": 297
     }
   },
   {
@@ -105404,7 +105548,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {item.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 241
+      "cdmw/services/cdmwproj_build.py": 244
     }
   },
   {
@@ -105412,7 +105556,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} is a link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 767
+      "cdmw/services/cdmwproj_service.py": 772
     }
   },
   {
@@ -105420,7 +105564,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} names a path on this PC ({leaked[0][:80]}); it cannot be shared as it is.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 809
+      "cdmw/services/cdmwproj_service.py": 814
     }
   },
   {
@@ -105428,7 +105572,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {swap.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 271
+      "cdmw/services/cdmwproj_build.py": 274
     }
   },
   {
@@ -105644,7 +105788,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.table} is not an editable table name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 351
+      "cdmw/services/game_table_edits.py": 360
     }
   },
   {
@@ -105892,7 +106036,16 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} already exists and CDMW did not write it. Choose another folder or rename the mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 747
+      "cdmw/services/cdmwproj_build.py": 772
+    }
+  },
+  {
+    "area": "other",
+    "message": "{folder.name} already exists. Choose a new name for the merged mod.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/game_table_edits.py": 500,
+      "cdmw/services/ship_parts_service.py": 1193
     }
   },
   {
@@ -105940,7 +106093,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} holds no stylesheet changes CDMW can read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 398
+      "cdmw/services/ui_hud_export.py": 392
     }
   },
   {
@@ -105978,10 +106131,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{folder.name} overlaps a source mod. Choose a separate folder for the merged mod.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/dmm_conflict_service.py": 362
+    }
+  },
+  {
+    "area": "other",
     "message": "{folder} has no readable manifest.json: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 877
+      "cdmw/services/atmosphere_service.py": 871
     }
   },
   {
@@ -106037,7 +106198,7 @@ MESSAGE_REFERENCE = [
     "message": "{install} is not DMM's folder; choose the folder that contains DMM.exe.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_send.py": 57
+      "cdmw/services/dmm_send.py": 58
     }
   },
   {
@@ -106053,7 +106214,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.path} cannot be changed: {item.state}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 419
+      "cdmw/services/atmosphere_service.py": 418
     }
   },
   {
@@ -106061,7 +106222,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.path}: XML presets have no Override/Inherited values.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 423
+      "cdmw/services/atmosphere_service.py": 422
     }
   },
   {
@@ -106085,7 +106246,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 155
+      "cdmw/services/ui_hud_export.py": 154
     }
   },
   {
@@ -106093,7 +106254,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: the replacement file {source} is missing or too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 101
+      "cdmw/services/ui_hud_export.py": 100
     }
   },
   {
@@ -106101,7 +106262,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: the replacement is the shipped file, so it is not exported.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 160
+      "cdmw/services/ui_hud_export.py": 159
     }
   },
   {
@@ -106118,7 +106279,7 @@ MESSAGE_REFERENCE = [
     "recovery": "stale",
     "sources": {
       "cdmw/services/studio_project_components.py": 85,
-      "cdmw/services/ui_hud_export.py": 106
+      "cdmw/services/ui_hud_export.py": 105
     }
   },
   {
@@ -106126,7 +106287,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: {source.name} is not a valid {item.kind} ({exc}).",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 113
+      "cdmw/services/ui_hud_export.py": 112
     }
   },
   {
@@ -106134,7 +106295,15 @@ MESSAGE_REFERENCE = [
     "message": "{item.target}: {source} cannot be read ({exc}).",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 104
+      "cdmw/services/ui_hud_export.py": 103
+    }
+  },
+  {
+    "area": "other",
+    "message": "{item.title} changed since planning. Check the project and build again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 832
     }
   },
   {
@@ -106846,7 +107015,7 @@ MESSAGE_REFERENCE = [
     "message": "{manifest_path.name} is too large to read.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 780
+      "cdmw/services/game_table_edits.py": 833
     }
   },
   {
@@ -107006,7 +107175,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is a link; a project archive holds plain files only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 847
+      "cdmw/services/cdmwproj_service.py": 852
     }
   },
   {
@@ -107078,7 +107247,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 901
+      "cdmw/services/cdmwproj_service.py": 906
     }
   },
   {
@@ -107342,7 +107511,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: vertices or faces changed. Send it as a Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/returns.py": 406
+      "cdmw/services/blender_bridge/returns.py": 414
     }
   },
   {
@@ -107446,7 +107615,7 @@ MESSAGE_REFERENCE = [
     "message": "{norm_src}: HTML <style> sync skipped ({exc}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 226
+      "cdmw/services/ui_hud_export.py": 225
     }
   },
   {
@@ -107502,7 +107671,7 @@ MESSAGE_REFERENCE = [
     "message": "{package_path.name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 285
+      "cdmw/services/item_package_saved_work.py": 292
     }
   },
   {
@@ -107510,7 +107679,7 @@ MESSAGE_REFERENCE = [
     "message": "{package_path.name} was not written by Create New Item ({extra}), so it cannot be continued there. Edit it with the tool that made it.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 280
+      "cdmw/services/item_package_saved_work.py": 276
     }
   },
   {
@@ -107752,8 +107921,8 @@ MESSAGE_REFERENCE = [
     "message": "{path} did not read back as written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 794,
-      "cdmw/services/ui_hud_export.py": 325
+      "cdmw/services/cdmwproj_build.py": 877,
+      "cdmw/services/ui_hud_export.py": 324
     }
   },
   {
@@ -107834,7 +108003,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 152,
+      "cdmw/services/cdmwproj_build.py": 155,
       "cdmw/services/ui_hud_layout.py": 157
     }
   },
@@ -107843,7 +108012,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives this studio read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 450
+      "cdmw/services/atmosphere_service.py": 449
     }
   },
   {
@@ -107854,7 +108023,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/speed_tools.py": 292,
       "cdmw/services/animation_speed_service.py": 519,
       "cdmw/services/motion_mod_compose.py": 312,
-      "cdmw/services/ui_hud_export.py": 140
+      "cdmw/services/ui_hud_export.py": 139
     }
   },
   {
@@ -107878,7 +108047,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in this game's archives; its edits will not apply.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 662
+      "cdmw/services/atmosphere_service.py": 661
     }
   },
   {
@@ -107886,7 +108055,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not one of the files the Atmosphere & Weather studio edits.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 177
+      "cdmw/services/atmosphere_service.py": 176
     }
   },
   {
@@ -107958,7 +108127,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: presence of {key} must be true or false.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 189
+      "cdmw/services/atmosphere_service.py": 188
     }
   },
   {
@@ -107966,7 +108135,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: texture {key} must be a path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 193
+      "cdmw/services/atmosphere_service.py": 192
     }
   },
   {
@@ -107974,7 +108143,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: the edits leave the shipped file unchanged, so it is not exported.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 149
+      "cdmw/services/ui_hud_export.py": 148
     }
   },
   {
@@ -107982,7 +108151,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: the edits leave the shipped layout unchanged, so it is not exported.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 197
+      "cdmw/services/ui_hud_export.py": 196
     }
   },
   {
@@ -107998,7 +108167,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: {part} is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 183
+      "cdmw/services/atmosphere_service.py": 182
     }
   },
   {
@@ -108152,7 +108321,7 @@ MESSAGE_REFERENCE = [
     "message": "{root.name} does not contain a readable manifest.json.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 778
+      "cdmw/services/game_table_edits.py": 831
     }
   },
   {
@@ -108160,7 +108329,7 @@ MESSAGE_REFERENCE = [
     "message": "{root.name} is not a ship-part mod CDMW wrote.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1264
+      "cdmw/services/ship_parts_service.py": 1267
     }
   },
   {
@@ -108593,7 +108762,7 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} has no editable fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 233
+      "cdmw/services/game_table_edits.py": 236
     }
   },
   {
@@ -108601,7 +108770,7 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} needs exactly one base table copy; found {len(base)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 292
+      "cdmw/services/game_table_edits.py": 301
     }
   },
   {
@@ -108609,7 +108778,7 @@ MESSAGE_REFERENCE = [
     "message": "{table_label(table)} row {edit.key} exists only in the DLC copy of the table, and DMM does not take a mod's copy of a DLC table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 316
+      "cdmw/services/game_table_edits.py": 325
     }
   },
   {
@@ -108714,7 +108883,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is not empty; choose an empty folder to import into.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 887
+      "cdmw/services/cdmwproj_service.py": 892
     }
   },
   {
@@ -108770,7 +108939,7 @@ MESSAGE_REFERENCE = [
     "message": "{texture} is not a linked sky or climate texture.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 200
+      "cdmw/services/atmosphere_service.py": 199
     }
   },
   {
@@ -108818,7 +108987,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is not a number.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 920
+      "cdmw/services/atmosphere_service.py": 914
     }
   },
   {
@@ -109410,7 +109579,7 @@ MESSAGE_REFERENCE = [
     "message": "{where} adds item {item}, which is not one of the mod's own new items. CDMW only reads back the {OPERATIONS_FILE} it wrote itself.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 102
+      "cdmw/services/dmm_mod_base.py": 123
     }
   },
   {
@@ -111496,7 +111665,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its result cannot fit the configured reversible history memory limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 817
+      "cdmw/services/mesh_service_replacement.py": 783
     }
   },
   {
@@ -111504,7 +111673,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its reversible history entry would be evicted immediately.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 951
+      "cdmw/services/mesh_service_replacement.py": 917
     }
   },
   {
@@ -111512,7 +111681,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its reversible history snapshot exceeds the configured history memory limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 745
+      "cdmw/services/mesh_service_replacement.py": 711
     }
   },
   {
@@ -113250,7 +113419,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile history requires the prior tree and expected fingerprint",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 702
+      "cdmw/services/mesh_service_replacement.py": 668
     }
   },
   {
@@ -114192,14 +114361,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
-    "message": "Part '{part.name}' needs one returned vertex per exported vertex.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/mesh_service_replacement.py": 145
-    }
-  },
-  {
-    "area": "placement",
     "message": "Passed: {states.get('Passed', 0)} · Warning: {states.get('Warning', 0)} · Unverified: {states.get('Unverified', 0)} · Blocked: {states.get('Blocked', 0)}",
     "recovery": "input",
     "sources": {
@@ -114357,7 +114518,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement Morph & Refit state is stale: expected revision {int(expected_morph_session_revision)}, current revision {session.morph_session_revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 880
+      "cdmw/services/mesh_service_replacement.py": 846
     }
   },
   {
@@ -114365,7 +114526,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement could not capture the authoritative resident geometry for reversible history.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 675
+      "cdmw/services/mesh_service_replacement.py": 641
     }
   },
   {
@@ -114373,7 +114534,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement failed and its authoritative rollback also failed.",
     "recovery": "recovery",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 648
+      "cdmw/services/mesh_service_replacement.py": 614
     }
   },
   {
@@ -114381,7 +114542,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement geometry layers are stale: expected revision {int(expected_geometry_layer_revision)}, current revision {session.geometry_layer_revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 870
+      "cdmw/services/mesh_service_replacement.py": 836
     }
   },
   {
@@ -114389,7 +114550,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement is stale: expected revision {prepared.expected_revision}, current revision {session.revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 861
+      "cdmw/services/mesh_service_replacement.py": 827
     }
   },
   {
@@ -114669,7 +114830,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement cannot be combined with active Morph & Refit bindings.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 351
+      "cdmw/services/mesh_service_replacement.py": 319
     }
   },
   {
@@ -114933,7 +115094,7 @@ MESSAGE_REFERENCE = [
     "message": "Reversible Morph profile history requires the committed tree state",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 709
+      "cdmw/services/mesh_service_replacement.py": 675
     }
   },
   {
@@ -115828,7 +115989,7 @@ MESSAGE_REFERENCE = [
     "message": "The requested Mesh Editor output policy is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 491
+      "cdmw/services/mesh_service_replacement.py": 457
     }
   },
   {
@@ -116244,7 +116405,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown mesh edit session: {prepared.session_id}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 859
+      "cdmw/services/mesh_service_replacement.py": 825
     }
   },
   {
@@ -116252,7 +116413,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown mesh edit session: {session_id}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 317
+      "cdmw/services/mesh_service_replacement.py": 285
     }
   },
   {
@@ -116684,7 +116845,7 @@ MESSAGE_REFERENCE = [
     "message": "hair_state must be a validated HairAuthoringState",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 323
+      "cdmw/services/mesh_service_replacement.py": 291
     }
   },
   {
@@ -116796,7 +116957,7 @@ MESSAGE_REFERENCE = [
     "message": "mesh must be a ParsedMesh",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 319
+      "cdmw/services/mesh_service_replacement.py": 287
     }
   },
   {
@@ -116820,7 +116981,7 @@ MESSAGE_REFERENCE = [
     "message": "morph_session_state must be a captured Mesh Morph session state",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 890
+      "cdmw/services/mesh_service_replacement.py": 856
     }
   },
   {
@@ -116861,7 +117022,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor replacement preparation failed; authoritative resident state was not changed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 339
+      "cdmw/services/mesh_service_replacement.py": 307
     }
   },
   {
@@ -116941,7 +117102,7 @@ MESSAGE_REFERENCE = [
     "message": "object_transform must be MeshObjectTransformState",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 556
+      "cdmw/services/mesh_service_replacement.py": 522
     }
   },
   {
@@ -117013,7 +117174,7 @@ MESSAGE_REFERENCE = [
     "message": "prepared must be a MeshPreparedWorkingMeshReplacement",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 855
+      "cdmw/services/mesh_service_replacement.py": 821
     }
   },
   {
@@ -119489,6 +119650,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "Cannot verify the existing Texture Editor project: {project_path}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 409
+    }
+  },
+  {
+    "area": "textures",
     "message": "Choose an adjustment first.",
     "recovery": "internal",
     "sources": {
@@ -119501,6 +119670,38 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/texture_job_service.py": 29
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Choose another project name to keep the existing file: {path}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 421
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Choose another project name. The assets folder is already in use: {assets_dir}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 406
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Choose another project name. The assets path is occupied: {assets_dir}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 401
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Choose another project name. The assets path is occupied: {folder}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 418
     }
   },
   {
@@ -119604,7 +119805,7 @@ MESSAGE_REFERENCE = [
     "message": "Conflicting Blender edits target a shared texture ({path.name}).",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/blender_bridge/texture_batch.py": 113
+      "cdmw/services/blender_bridge/texture_batch.py": 121
     }
   },
   {
@@ -121100,7 +121301,7 @@ MESSAGE_REFERENCE = [
     "message": "Not a Texture Editor project: {resolved.name}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 585
+      "cdmw/core/texture_editor_project_io.py": 630
     }
   },
   {
@@ -121898,6 +122099,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "textures",
+    "message": "Texture Editor adjustment {adjustment.name} is missing its mask layer.",
+    "recovery": "missing",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 394
+    }
+  },
+  {
+    "area": "textures",
     "message": "Texture Editor checkpoint is invalid.",
     "recovery": "input",
     "sources": {
@@ -121957,7 +122166,15 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor layer {layer.name} has no pixels to save.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 399
+      "cdmw/core/texture_editor_project_io.py": 442
+    }
+  },
+  {
+    "area": "textures",
+    "message": "Texture Editor layer {layer.name} needs a mask matching its pixels.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/core/texture_editor_project_io.py": 390
     }
   },
   {
@@ -121965,7 +122182,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project has an unreadable version: {data.get('version')}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 589
+      "cdmw/core/texture_editor_project_io.py": 634
     }
   },
   {
@@ -121973,7 +122190,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project is missing required asset files: {sample}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 647
+      "cdmw/core/texture_editor_project_io.py": 692
     }
   },
   {
@@ -121981,7 +122198,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project save failed and rollback was incomplete. Recovery data was retained at: {recovery_paths or 'no recoverable backup path'}",
     "recovery": "recovery",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 509
+      "cdmw/core/texture_editor_project_io.py": 554
     }
   },
   {
@@ -123287,7 +123504,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported texture source for Texture Editor: {resolved.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 87
+      "cdmw/core/texture_editor_project_io.py": 88
     }
   },
   {
@@ -124660,7 +124877,7 @@ MESSAGE_REFERENCE = [
     "message": "{resolved.name} was saved by a newer version of the Texture Editor (project version {project_version}; this build reads up to {_PROJECT_VERSION}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 591
+      "cdmw/core/texture_editor_project_io.py": 636
     }
   },
   {
@@ -126592,7 +126809,7 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 1
   },
   "cdmw/core/atomic_file.py": {
-    "raise": 15
+    "raise": 16
   },
   "cdmw/core/bone_offset_table.py": {
     "failure": 18,
@@ -127076,7 +127293,7 @@ SOURCE_COVERAGE = {
   "cdmw/core/texture_editor_layer_ops.py": {},
   "cdmw/core/texture_editor_project_io.py": {
     "finding": 2,
-    "raise": 8
+    "raise": 15
   },
   "cdmw/core/texture_editor_raster_ops.py": {
     "raise": 1
@@ -128198,7 +128415,7 @@ SOURCE_COVERAGE = {
     "raise": 28
   },
   "cdmw/modding/mesh_interchange_identity.py": {
-    "raise": 4
+    "raise": 5
   },
   "cdmw/modding/mesh_interchange_materials.py": {
     "raise": 2
@@ -128720,7 +128937,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/cancellable_file_service.py": {},
   "cdmw/services/cdmwproj_build.py": {
     "finding": 21,
-    "raise": 18
+    "raise": 23
   },
   "cdmw/services/cdmwproj_service.py": {
     "diagnostic_field": 1,
@@ -128758,7 +128975,9 @@ SOURCE_COVERAGE = {
   "cdmw/services/dmm_character_mods.py": {
     "raise": 19
   },
-  "cdmw/services/dmm_conflict_service.py": {},
+  "cdmw/services/dmm_conflict_service.py": {
+    "raise": 1
+  },
   "cdmw/services/dmm_dlc_tables.py": {
     "diagnostic_field": 1,
     "raise": 11
@@ -128782,7 +129001,7 @@ SOURCE_COVERAGE = {
     "raise": 14
   },
   "cdmw/services/dmm_send.py": {
-    "raise": 5
+    "raise": 8
   },
   "cdmw/services/dmm_send_process.py": {
     "raise": 8
@@ -128856,7 +129075,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/game_table_edits.py": {
     "display": 1,
-    "raise": 31
+    "raise": 35
   },
   "cdmw/services/game_table_relation_service.py": {
     "raise": 4
@@ -128981,7 +129200,7 @@ SOURCE_COVERAGE = {
     "report": 2
   },
   "cdmw/services/mesh_build_combine_service.py": {
-    "raise": 11
+    "raise": 12
   },
   "cdmw/services/mesh_collision_volumes.py": {
     "raise": 9
@@ -129301,7 +129520,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/mesh_service_replacement.py": {
     "finding": 2,
-    "raise": 26
+    "raise": 25
   },
   "cdmw/services/mesh_service_reports.py": {
     "raise": 4
@@ -129364,6 +129583,9 @@ SOURCE_COVERAGE = {
   "cdmw/services/mod_management_inventory.py": {},
   "cdmw/services/mod_merge_service.py": {
     "raise": 28
+  },
+  "cdmw/services/mod_output_revision.py": {
+    "raise": 2
   },
   "cdmw/services/mod_update_service.py": {
     "raise": 16
@@ -129503,7 +129725,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/new_item_service.py": {
     "diagnostic_field": 4,
     "finding": 1,
-    "raise": 13
+    "raise": 15
   },
   "cdmw/services/new_item_settings.py": {
     "raise": 15
@@ -129639,7 +129861,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/ship_parts_service.py": {
     "diagnostic_field": 1,
     "finding": 6,
-    "raise": 44
+    "raise": 45
   },
   "cdmw/services/skinned_decal_service.py": {
     "raise": 3
@@ -129649,6 +129871,9 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "cdmw/services/structured_sidecar_edit_service.py": {
+    "raise": 3
+  },
+  "cdmw/services/studio_mod_output.py": {
     "raise": 3
   },
   "cdmw/services/studio_project_components.py": {
@@ -129917,7 +130142,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/game_table_actions.py": {
     "dialog": 3,
     "display": 1,
-    "raise": 1
+    "raise": 2
   },
   "cdmw/ui/archive_browser/header.py": {},
   "cdmw/ui/archive_browser/hex_inspector_actions.py": {

@@ -11872,7 +11872,7 @@
       "manual": true
     },
     {
-      "key": "After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting.",
+      "key": "After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting. Confirm replacement of an existing ZIP separately.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -21256,17 +21256,22 @@
       "origins": [
         {
           "path": "cdmw/services/audio_studio_service.py",
-          "line": 340,
+          "line": 348,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/audio_studio_service.py",
-          "line": 350,
+          "line": 354,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/audio_studio_service.py",
-          "line": 359,
+          "line": 361,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/audio_studio_service.py",
+          "line": 370,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -29962,6 +29967,16 @@
       ]
     },
     {
+      "key": "CDMW did not write the mod in {value_0}. Choose another name.",
+      "origins": [
+        {
+          "path": "cdmw/services/dmm_send.py",
+          "line": 321,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "CDMW did not write {value_0}; it is never replaced.",
       "origins": [
         {
@@ -37577,6 +37592,16 @@
       ]
     },
     {
+      "key": "Choose a ZIP destination outside the mod folder: {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/services/studio_mod_output.py",
+          "line": 39,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Choose a bank.",
       "origins": [
         {
@@ -42352,11 +42377,11 @@
       ]
     },
     {
-      "key": "Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths; Import .cdmwproj.zip... reads one.",
+      "key": "Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths. Import .cdmwproj.zip... reads one. Keep the output separate from the project and its inputs.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 942,
+          "line": 945,
           "sink": "python-return:_build_placement_texture_sections"
         }
       ]
@@ -44826,12 +44851,17 @@
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 350,
+          "line": 374,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 444,
+          "line": 476,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/mesh_build_combine_service.py",
+          "line": 482,
           "sink": "raise_if_cancelled"
         },
         {
@@ -92852,6 +92882,16 @@
       ]
     },
     {
+      "key": "Invalid Send to DMM operation ID.",
+      "origins": [
+        {
+          "path": "cdmw/services/dmm_send.py",
+          "line": 253,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Invalid alignment descriptor: {value_0}",
       "origins": [
         {
@@ -118721,42 +118761,47 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 499,
+          "line": 500,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 618,
+          "line": 620,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 747,
+          "line": 762,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 753,
+          "line": 768,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 755,
+          "line": 770,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 764,
+          "line": 779,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 771,
+          "line": 786,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 850,
+          "line": 793,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_service.py",
+          "line": 876,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -136903,13 +136948,8 @@
     },
     {
       "key": "Part '{value_0}' needs one returned vertex per exported vertex.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_service_replacement.py",
-          "line": 145,
-          "sink": "ValueError"
-        }
-      ]
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Part / Material",
@@ -158902,6 +158942,16 @@
       ]
     },
     {
+      "key": "Replace ZIP file?",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 594,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Replace a selected .cdmw package while keeping its identity. Writing a new package creates a separate item.",
       "origins": [
         {
@@ -159353,6 +159403,16 @@
           "path": "tools/translation_studio/tab.py",
           "line": 1132,
           "sink": "question"
+        }
+      ]
+    },
+    {
+      "key": "Replace the existing ZIP file at {value_0}?",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 595,
+          "sink": "tr"
         }
       ]
     },
@@ -179231,17 +179291,22 @@
       "origins": [
         {
           "path": "cdmw/services/dmm_send.py",
-          "line": 206,
+          "line": 209,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/dmm_send.py",
-          "line": 250,
+          "line": 256,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/dmm_send.py",
-          "line": 288,
+          "line": 294,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/dmm_send.py",
+          "line": 322,
           "sink": "raise_if_cancelled"
         },
         {
@@ -179251,17 +179316,17 @@
         },
         {
           "path": "cdmw/services/dmm_send_process.py",
-          "line": 138,
+          "line": 139,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/dmm_send_process.py",
-          "line": 140,
+          "line": 141,
           "sink": "RunCancelled"
         },
         {
           "path": "cdmw/services/mesh_hair_output.py",
-          "line": 972,
+          "line": 973,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -197152,6 +197217,16 @@
       ]
     },
     {
+      "key": "The DMM mod changed while preparing the export. Check {value_0} before sending again.",
+      "origins": [
+        {
+          "path": "cdmw/services/dmm_send.py",
+          "line": 305,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "The DMM scan was cancelled.",
       "origins": [
         {
@@ -197558,6 +197633,26 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1437,
           "sink": "python-return:_build_environment_sections"
+        }
+      ]
+    },
+    {
+      "key": "The ZIP changed during export: {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/services/studio_mod_output.py",
+          "line": 57,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "The ZIP changed since you chose to replace it. Check {value_0} and try again.",
+      "origins": [
+        {
+          "path": "cdmw/services/new_item_service.py",
+          "line": 750,
+          "sink": "ValueError"
         }
       ]
     },
@@ -199508,6 +199603,26 @@
           "path": "cdmw/ui/shell/error_reference_guidance.py",
           "line": 26,
           "sink": "python-data:RECOVERY_GUIDANCE"
+        }
+      ]
+    },
+    {
+      "key": "The destination changed or is a link. Check {value_0} before exporting again.",
+      "origins": [
+        {
+          "path": "cdmw/services/mod_output_revision.py",
+          "line": 16,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "The destination contains a link. Choose a different folder than {value_0}.",
+      "origins": [
+        {
+          "path": "cdmw/services/mod_output_revision.py",
+          "line": 29,
+          "sink": "ValueError"
         }
       ]
     },
@@ -202726,32 +202841,27 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 584,
+          "line": 604,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 686,
+          "line": 711,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 696,
+          "line": 721,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 707,
+          "line": 732,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 788,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/cdmwproj_build.py",
-          "line": 820,
+          "line": 815,
           "sink": "raise_if_cancelled"
         },
         {
@@ -202761,7 +202871,22 @@
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 837,
+          "line": 871,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 903,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 908,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 921,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -261003,6 +261128,16 @@
           "path": "cdmw/ui/tools/dmm_mounted_mods_page.py",
           "line": 1028,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} overlaps a source mod. Choose a separate folder for the merged mod.",
+      "origins": [
+        {
+          "path": "cdmw/services/dmm_conflict_service.py",
+          "line": 362,
+          "sink": "ValueError"
         }
       ]
     },
