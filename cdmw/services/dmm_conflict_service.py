@@ -10,7 +10,7 @@ Read-only over DMM, the game and every mod (plan `#6` D4/D6):
   `deep=True`): whether two copies of a structured file merge record by record against
   the shipped file, split mesh/material/texture sets, global singletons, DLC-layer
   shadowing, sound banks and voice languages, and `.cdpatch` recipe merges. Results are
-  cached by each copy's size and modification time (`SemanticCache`).
+  cached by the effective conflict, game and each copy's file metadata (`SemanticCache`).
 - `handoffs` names the one-click next step for a finding (Layer 3). Every handoff writes
   a separate CDMW-owned mod; no source mod is edited.
 - `conflict_report` builds the sanitized Markdown/JSON report.
@@ -212,7 +212,7 @@ def project_dry_run(project_dir: Path | str, context, *, preset: Optional[str] =
 
 
 class SemanticCache:
-    """Layer-2 results by path, valid while every copy keeps its size and mtime."""
+    """Layer-2 results by path, accounting for the loadout as well as file changes."""
 
     def __init__(self) -> None:
         self._entries: dict[str, tuple[tuple, tuple[rules.SemanticFinding, ...]]] = {}
@@ -230,10 +230,11 @@ class SemanticCache:
                 parts.append((claim.mod, claim.source, info.st_size, info.st_mtime_ns))
             except OSError:
                 parts.append((claim.mod, claim.source, claim.size, claim.digest))
-        return tuple(sorted(parts))
+        # PathConflict also records enabled flags, winner, ordering, digests and DMM merges.
+        return conflict, tuple(parts)
 
-    def get(self, conflict: rules.PathConflict):
-        stamp = self.stamp(conflict)
+    def get(self, conflict: rules.PathConflict, *, context: tuple = ()):
+        stamp = context, self.stamp(conflict)
         with self._lock:
             entry = self._entries.get(conflict.path)
             if entry is not None and entry[0] == stamp:
@@ -242,9 +243,9 @@ class SemanticCache:
             self.misses += 1
         return None
 
-    def put(self, conflict: rules.PathConflict, findings) -> None:
+    def put(self, conflict: rules.PathConflict, findings, *, context: tuple = ()) -> None:
         with self._lock:
-            self._entries[conflict.path] = (self.stamp(conflict), tuple(findings))
+            self._entries[conflict.path] = ((context, self.stamp(conflict)), tuple(findings))
 
 
 def _merge_check(conflict: rules.PathConflict, scan: ConflictScan, read_game: Optional[ReadGame]
@@ -311,6 +312,7 @@ def analyze_semantics(scan: ConflictScan, *, read_game: Optional[ReadGame] = Non
     """Layer 2 over the colliding paths (`paths` narrows it; `deep` adds every path)."""
 
     cache = cache or SemanticCache()
+    context = (scan.inventory.game_root, getattr(scan.inventory.mount, "build", None), read_game is not None)
     wanted = set(paths) if paths is not None else None
     findings: list[rules.SemanticFinding] = []
     analyzed = cached = 0
@@ -318,13 +320,13 @@ def analyze_semantics(scan: ConflictScan, *, read_game: Optional[ReadGame] = Non
         raise_if_cancelled(stop_event, "The conflict analysis was cancelled.")
         if wanted is not None and conflict.path not in wanted:
             continue
-        hit = cache.get(conflict)
+        hit = cache.get(conflict, context=context)
         if hit is not None:
             findings.extend(hit)
             cached += 1
             continue
         found = [item for item in (_merge_check(conflict, scan, read_game), _css_finding(conflict)) if item]
-        cache.put(conflict, found)
+        cache.put(conflict, found, context=context)
         findings.extend(found)
         analyzed += 1
     findings.extend(rules.singleton_contention(scan.conflicts))
@@ -349,6 +351,15 @@ def analyze_semantics(scan: ConflictScan, *, read_game: Optional[ReadGame] = Non
 def _names(scan: ConflictScan, mod_paths: Mapping[str, Sequence[str]]) -> dict[str, tuple[str, ...]]:
     names = {mod.key: mod.name for mod in scan.inventory.mods}
     return {names.get(key, key): tuple(paths) for key, paths in mod_paths.items()}
+
+
+def check_merge_output(folder: Path, inputs: Sequence[str]) -> None:
+    """Keep the sanitized compatibility mod path separate from every selected mod."""
+    target = folder.resolve()
+    for path in inputs:
+        source = Path(path).resolve()
+        if target.is_relative_to(source) or source.is_relative_to(target):
+            raise ValueError(f"{folder.name} overlaps a source mod. Choose a separate folder for the merged mod.")
 
 
 def recipe_merge(scan: ConflictScan, mod_keys: Sequence[str], layers_by_table, *, stop_event=None):
@@ -477,5 +488,6 @@ def conflict_report(scan: ConflictScan, semantics: Optional[SemanticReport] = No
 
 __all__ = [
     "ConflictScan", "DryRun", "Handoff", "SemanticCache", "SemanticReport", "analyze_semantics", "conflict_report",
-    "handoffs", "project_dry_run", "recipe_merge", "report_roots", "scan_conflicts", "ship_recipe_merge",
+    "check_merge_output", "handoffs", "project_dry_run", "recipe_merge", "report_roots", "scan_conflicts",
+    "ship_recipe_merge",
 ]

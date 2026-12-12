@@ -800,9 +800,15 @@ class ArchiveGameTableActionsMixin:
         root = self._game_table_root()
         entries = tuple(getattr(self, "archive_entries", ()) or ())
         row_names = dialog.editor.row_names() if hasattr(dialog.editor, "row_names") else {}
+        reopened = getattr(dialog, "_loaded_table_mod", None)
 
         def _write(log, stop_event):
             files, layers, need_exp = self._compose_mod_tables(dialog, edits, root, entries, log, stop_event)
+            if reopened and reopened.retains_recipes(edits):
+                # Query recipes may also read tables with no pending edits.
+                for table in sorted(set().union(*(recipe.tables() for recipe in reopened.recipes)) - layers.keys()):
+                    layers[table] = archive_table_layers(root, table, scan=(lambda _root: entries) if entries else None,
+                                                         stop_event=stop_event)
             extra = build_cdpatch_manifest_extra(
                 edits,
                 layers,
@@ -810,9 +816,12 @@ class ArchiveGameTableActionsMixin:
                 game_root=Path(root) if root else None,
                 experimental=need_exp,
                 row_names=row_names,
+                reopened=reopened,
                 on_log=log,
                 stop_event=stop_event,
             )
+            if not extra and reopened and any(recipe.dmm_appends for recipe in reopened.recipes):
+                raise TableEditError("The item registrations could not be retained. No mod was written.")
             kwargs = {}
             if extra:
                 kwargs["manifest_extra"] = extra
@@ -885,6 +894,7 @@ class ArchiveGameTableActionsMixin:
                 dialog.editor.show_error("Opening the mod returned unexpected data.")
                 return
             dialog.mod_name.setText(result.title)
+            dialog._loaded_table_mod = result
             dialog.editor.set_edits(result.edits)
             dialog._update_write()
             dialog.layers.clear()

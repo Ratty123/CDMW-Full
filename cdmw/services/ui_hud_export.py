@@ -25,7 +25,6 @@ import json
 import shutil
 import threading
 import uuid
-import zipfile
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Mapping, Optional
@@ -300,7 +299,7 @@ def export_hud_mod(
 ) -> HudExportResult:
     """Write `build` as the DMM loose mod `title` under `parent` (replacing only our own)."""
 
-    from cdmw.core.atomic_file import atomic_publish_directory
+    from cdmw.services.studio_mod_output import publish_studio_mod
     from cdmw.core.protected_roots import check_writable
 
     if not build.files:
@@ -340,31 +339,26 @@ def export_hud_mod(
             f"{title}\n\n{description}\n\nFiles:\n" + "\n".join(lines) + f"\n\n{_EXPERIMENTAL_NOTE}\n",
             encoding="utf-8")
         _check_stop(stop_event)
-        mod_destination(parent, title)  # still ours (or still absent) just before the swap
-        if validate_output is not None:
-            validate_output(folder)
+
+        def check_ready():
+            mod_destination(parent, title)
+            if validate_output is not None:
+                validate_output(folder)
             _check_stop(stop_event)
-        atomic_publish_directory(stage, folder, replace_existing=True)
+
+        zip_path = publish_studio_mod(stage, folder, replaced=replaced, make_zip=zip_copy, check_ready=check_ready)
     finally:
         if stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
-    zip_path = zip_hud_mod(folder) if zip_copy else None
     return HudExportResult(folder, replaced, title, tuple(sorted(build.files)), tuple(build.warnings), zip_path)
 
 
 def zip_hud_mod(folder: Path | str, target: Optional[Path | str] = None) -> Path:
     """A ZIP beside the folder holding the mod folder itself (one DMM card)."""
 
-    from cdmw.core.atomic_file import atomic_binary_writer
+    from cdmw.services.studio_mod_output import zip_studio_mod
 
-    folder = Path(folder)
-    target = Path(target) if target is not None else folder.with_suffix(".zip")
-    with atomic_binary_writer(target) as handle:
-        with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path in sorted(folder.rglob("*")):
-                if path.is_file():
-                    archive.write(path, (Path(folder.name) / path.relative_to(folder)).as_posix())
-    return target
+    return zip_studio_mod(Path(folder), Path(target) if target is not None else None)
 
 
 def read_hud_mod(folder: Path | str) -> HudRecipe:

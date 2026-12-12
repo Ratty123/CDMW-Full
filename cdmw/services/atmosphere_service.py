@@ -32,9 +32,8 @@ import json
 import math
 import tempfile
 import threading
-import zipfile
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 from cdmw.core.environment_prefab import (
@@ -791,7 +790,7 @@ def export_atmosphere_mod(
 
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_format import parse_archive_pamt
-    from cdmw.core.atomic_file import atomic_publish_directory
+    from cdmw.services.studio_mod_output import publish_studio_mod
     from cdmw.core.protected_roots import check_writable
     from cdmw.domain.archives.mutation import ArchivePatchRequest
     from cdmw.services.archive_overlay_package_service import export_archive_overlay_package
@@ -843,28 +842,23 @@ def export_atmosphere_mod(
             + dlc_line + "\nAdd this folder in DMM and enable it there. " + EXPERIMENTAL_NOTE + "\n",
             encoding="utf-8")
         raise_if_cancelled(stop_event, "Writing the atmosphere mod was cancelled.")
-        mod_destination(Path(parent), title)  # refuse a foreign folder that appeared meanwhile
-        if validate_output is not None:
-            validate_output(folder)
+
+        def check_ready():
+            mod_destination(Path(parent), title)
+            if validate_output is not None:
+                validate_output(folder)
             raise_if_cancelled(stop_event, "Writing the atmosphere mod was cancelled.")
-        atomic_publish_directory(stage, folder, replace_existing=True)
-    zip_path = zip_mod_folder(folder) if make_zip else None
+
+        zip_path = publish_studio_mod(stage, folder, replaced=replaced, make_zip=make_zip, check_ready=check_ready)
     return AtmosphereExportResult(folder, title, tuple(shared.paths), dlc_paths, replaced, zip_path)
 
 
 def zip_mod_folder(folder: Path | str, destination: Optional[Path | str] = None) -> Path:
     """A ZIP copy of a written mod folder, beside it unless ``destination`` names one."""
 
-    from cdmw.core.atomic_file import atomic_binary_writer
+    from cdmw.services.studio_mod_output import zip_studio_mod
 
-    folder = Path(folder)
-    target = Path(destination) if destination else folder.with_suffix(".zip")
-    with atomic_binary_writer(target) as handle:
-        with zipfile.ZipFile(handle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for path in sorted(folder.rglob("*")):
-                if path.is_file():
-                    archive.write(path, PurePosixPath(folder.name, *path.relative_to(folder).parts).as_posix())
-    return target
+    return zip_studio_mod(Path(folder), Path(destination) if destination else None)
 
 
 def read_atmosphere_mod(folder: Path | str) -> tuple[AtmosphereEdits, dict[str, object]]:

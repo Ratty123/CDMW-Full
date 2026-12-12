@@ -149,6 +149,57 @@ def test_export_writes_a_dmm_loose_mod_and_reopens(index, tmp_path):
     assert again.replaced
 
 
+def test_studio_archives_preserve_dotted_titles_and_refuse_foreign_zips(index, tmp_path):
+    import zipfile
+
+    recipe = _recipe(index)
+    build = export.build_hud_files(recipe, index)
+    def publish(title):
+        return export.export_hud_mod(recipe, build, parent=tmp_path, title=title, zip_copy=True)
+
+    first = publish("Mod 1.0")
+    original = first.zip_path.read_bytes()
+    second = publish("Mod 1.1")
+    assert first.zip_path.name == "Mod 1.0.zip" and second.zip_path.name == "Mod 1.1.zip"
+    assert first.zip_path.read_bytes() == original
+    with zipfile.ZipFile(first.zip_path) as archive:
+        assert "Mod 1.0/manifest.json" in archive.namelist()
+    assert publish("Mod 1.0").replaced
+    with zipfile.ZipFile(first.zip_path, "a") as archive:
+        archive.writestr("Notes/only-copy.txt", b"private")
+    before = first.zip_path.read_bytes()
+    with pytest.raises(FileExistsError):
+        publish("Mod 1.0")
+    assert first.zip_path.read_bytes() == before
+    foreign = tmp_path / "Other.zip"
+    foreign.write_bytes(b"unrelated")
+    with pytest.raises(FileExistsError):
+        publish("Other")
+    assert not (tmp_path / "Other").exists() and foreign.read_bytes() == b"unrelated"
+
+
+def test_standalone_zip_stages_on_destination_volume(tmp_path, monkeypatch):
+    import zipfile
+    from cdmw.services import studio_mod_output
+
+    folder = tmp_path / "source" / "Example"
+    folder.mkdir(parents=True)
+    (folder / "test.bin").write_bytes(b"mod")
+    target = tmp_path / "elsewhere" / "Example.zip"
+    publish = studio_mod_output.atomic_publish_paths
+
+    def check_volume(pairs, **kwargs):
+        assert pairs[0][0].parent.parent == target.parent
+        publish(pairs, **kwargs)
+
+    monkeypatch.setattr(studio_mod_output, "atomic_publish_paths", check_volume)
+    assert export.zip_hud_mod(folder, target=target) == target
+    with zipfile.ZipFile(target) as archive:
+        assert archive.read("Example/test.bin") == b"mod"
+    with pytest.raises(ValueError):
+        export.zip_hud_mod(folder, target=folder / "itself.zip")
+
+
 def test_export_never_replaces_a_folder_it_did_not_write(index, tmp_path):
     (tmp_path / "Theirs").mkdir()
     (tmp_path / "Theirs" / "keep.txt").write_text("x")

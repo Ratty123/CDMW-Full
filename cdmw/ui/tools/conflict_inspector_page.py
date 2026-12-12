@@ -172,7 +172,10 @@ class ConflictInspectorPage(QWidget):
                                    if self.dry_run_dir is not None else "")
 
     def set_game_root(self, _root: str) -> None:
+        from cdmw.services.dmm_conflict_service import SemanticCache
+
         self._reader = None
+        self.cache = SemanticCache()
 
     def _game_reader(self, game: str):
         from cdmw.services.cdmwproj_build import ArchiveGameReader
@@ -365,7 +368,7 @@ class ConflictInspectorPage(QWidget):
         def job(stop, log):
             from cdmw.services.cdpatch_integration import read_installed_mod
             from cdmw.services.cdpatch_service import export_dmm_mod, game_table_layers
-            from cdmw.services.dmm_conflict_service import recipe_merge
+            from cdmw.services.dmm_conflict_service import check_merge_output, recipe_merge
 
             mods = [read_installed_mod(mod.folder) for mod in scan.inventory.mods if mod.key in keys]
             tables = set().union(*(recipe.tables() for mod in mods for recipe in mod.recipes))
@@ -374,7 +377,8 @@ class ConflictInspectorPage(QWidget):
             if combined.blocked:
                 return "merge", ("blocked", tuple(combined.problems()))
             export = export_dmm_mod(list(combined.combined.recipes), layers, parent=Path(parent), title=title,
-                                    game_root=Path(game), stop_event=stop, on_log=log)
+                                    game_root=Path(game), stop_event=stop, on_log=log, require_new=True,
+                                    validate_output=lambda path: check_merge_output(path, handoff.targets))
             return "merge", ("written", (str(export.result.folder),))
 
         self._set_status(self.tr("Merging the table recipes..."))
@@ -397,19 +401,17 @@ class ConflictInspectorPage(QWidget):
         keys = [mod.key for mod in scan.inventory.mods if mod.folder is not None and str(mod.folder) in handoff.targets]
 
         def job(stop, log):
-            from cdmw.services.dmm_conflict_service import ship_recipe_merge
-            from cdmw.services.ship_parts_service import (
-                ShipPartsSource, export_ship_mod, load_ship_catalog, plan_ship_mod,
-            )
+            from cdmw.services.dmm_conflict_service import check_merge_output, ship_recipe_merge
+            from cdmw.services.ship_parts_service import export_ship_mod, open_ship_catalog, plan_ship_mod
 
             merged = ship_recipe_merge(scan, keys)
             if merged.conflicts:
                 return "merge", ("blocked", tuple(c.text for c in merged.conflicts))
-            source = ShipPartsSource.from_game_root(Path(game))
-            catalog = load_ship_catalog(source, stop_event=stop, on_progress=log)
+            source, catalog = open_ship_catalog(Path(game), stop_event=stop, on_progress=log)
             plan = plan_ship_mod(source, catalog, merged.recipe, stop_event=stop)
             export = export_ship_mod(plan, source, parent=Path(parent), title=title,
-                                     game_root=Path(game), stop_event=stop, on_log=log)
+                                     game_root=Path(game), stop_event=stop, on_log=log, require_new=True,
+                                     validate_output=lambda path: check_merge_output(path, handoff.targets))
             return "merge", ("written", (str(export.folder),))
 
         self._set_status(self.tr("Merging the ship-part recipes..."))

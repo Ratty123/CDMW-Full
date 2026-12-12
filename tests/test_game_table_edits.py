@@ -34,6 +34,22 @@ def row(layer, key):
     return next(r for r in decode_static_table("inventory", layer.header, layer.body).records if r.key == key)
 
 
+def test_an_unreadable_dlc_override_hides_the_base_row_until_a_later_valid_copy():
+    base, dlc = layers()
+    body, header = table([(2, inventory_row(2, "Character", 60, 240) + bytes(8))], width=2)
+    broken = TableLayer("inventory.dlc_01", header, body)
+    index = load_table_index("inventory", [base, broken])
+    assert index.refused == 1 and {r.key for r in index.rows} == {1, 3}
+    with pytest.raises(TableEditError):
+        compose_table_edits("inventory", [base, broken], [TableFieldEdit("inventory", 2, "_maxSlotCount", 500)])
+    fixed = TableLayer("inventory.dlc_02", dlc.header, dlc.body)
+    index = load_table_index("inventory", [fixed, broken, base])
+    assert index.refused == 0
+    restored = next(r for r in index.rows if r.key == 2)
+    assert restored.layer == fixed.stem and restored.editable
+    assert not next(r for r in index.rows if r.key == 9).editable
+
+
 def test_rows_come_from_the_copy_the_game_reads():
     index = load_table_index("inventory", layers())
 

@@ -16,9 +16,9 @@ import re
 import struct
 import tempfile
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
-from typing import Callable, Iterable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Iterable, Mapping, Optional, Sequence
 
 from cdmw.core.static_table_records import (
     DECODED_TABLES,
@@ -35,6 +35,9 @@ from cdmw.core.static_table_records import (
     typed_value,
 )
 from cdmw.domain.cancellation import raise_if_cancelled
+
+if TYPE_CHECKING:
+    from cdmw.domain.game_tables.cdpatch_schema import Recipe
 
 STATIC_TABLE_ROOT = "gamedata/binarystaticinfo__/bin/"
 DMM_ARCHIVE_GROUP = "0036"
@@ -233,15 +236,21 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
         raise TableEditError(f"{table_label(table)} has no editable fields.")
     top, member_rules = table_rules(table, experimental=experimental)
     rows: dict[int, EditableRow] = {}
-    refused = 0
+    refused: set[int] = set()
     base_keys: set[int] = set()
     skip_readonly = {"_key", "_stringKey", "_staticInfoIndex"}
     for layer in sorted(layers, key=lambda item: (not item.is_base, item.stem)):
         raise_if_cancelled(stop_event, "Table loading cancelled.")
         decoded = decode_static_table(table, layer.header, layer.body, member_rules=member_rules,
                                       stop_event=stop_event)
-        refused += len(decoded.refused)
+        # A newer copy supersedes the older row even when it cannot be decoded.
+        for key, _reason in decoded.refused:
+            refused.add(key)
+            rows.pop(key, None)
+            if layer.is_base:
+                base_keys.add(key)
         for record in decoded.records:
+            refused.discard(record.key)
             values = [EditableValue(field.name, target_label(field.name), _value_of(top[field.name], field.value),
                                     top[field.name])
                       for field in record.fields if field.name in top and isinstance(field.value, int)]
@@ -269,7 +278,7 @@ def load_table_index(table: str, layers: Sequence[TableLayer], *,
             )
     ordered = tuple(sorted(rows.values(), key=lambda row: ((row.display_name or row.name).casefold(),
                                                            row.name.casefold(), row.key)))
-    return TableEditIndex(table, ordered, refused)
+    return TableEditIndex(table, ordered, len(refused))
 
 
 def compose_table_edits(table: str, layers: Sequence[TableLayer], edits: Iterable[TableFieldEdit], *,
@@ -464,6 +473,7 @@ def write_table_edit_mod(
     manifest_extra: Optional[Mapping[str, object]] = None,
     stage_hook: Optional[Callable[[Path], None]] = None,
     validate_output: Optional[Callable[[Path], None]] = None,
+    require_new: bool = False,
 ) -> TableModResult:
     """Write `composed` ({game path: (archive entry, bytes)}) as a DMM mod folder under `parent`.
 
@@ -485,6 +495,11 @@ def write_table_edit_mod(
     if not composed:
         raise TableEditError("There are no table edits to write.")
     folder, replaced = mod_destination(parent, title)
+    if require_new:
+        if replaced:
+            raise TableEditError(f"{folder.name} already exists. Choose a new name for the merged mod.")
+        if validate_output is not None:
+            validate_output(folder)
     requests = [ArchivePatchRequest(entry, bytes(data)) for entry, data in composed.values()]
     from cdmw.core.protected_roots import check_writable
 
@@ -525,12 +540,26 @@ def write_table_edit_mod(
             "disable the mod in DMM to undo it. The game's own files were only read.\n", encoding="utf-8")
         if stage_hook is not None:
             stage_hook(stage)
+        else:
+            # The table editor can reopen a recipe export. The archive alone
+            # does not contain its shop and group additions.
+            from cdmw.services.cdpatch_service import _append_targets, manifest_recipes
+            from cdmw.services.dmm_mod_base import read_operations
+
+            targets = _append_targets(manifest_recipes(manifest))
+            if targets:
+                from cdmw.services.dmm_send import write_operations
+
+                write_operations(stage, title, targets)
+            existing = read_operations(folder)
+            if existing is not None and existing != targets:
+                raise TableEditError("Writing this mod would replace different item registrations. Choose a new name.")
         raise_if_cancelled(stop_event, "Table mod export cancelled.")
         mod_destination(parent, title)
         if validate_output is not None:
             validate_output(folder)
             raise_if_cancelled(stop_event, "Table mod export cancelled.")
-        atomic_publish_directory(stage, folder, replace_existing=True)
+        atomic_publish_directory(stage, folder, replace_existing=replaced)
     return TableModResult(folder, replaced, title, tuple(shared.paths))
 
 
@@ -543,6 +572,13 @@ class LoadedTableMod:
     edits: tuple[TableFieldEdit, ...]
     experimental: bool
     tables: tuple[str, ...]
+    recipes: tuple[Recipe, ...] = ()
+    stack_relative: bool = False
+    priority: tuple[str, ...] = ()
+    row_names: Mapping[tuple[str, int], str] = field(default_factory=dict)
+
+    def retains_recipes(self, edits: Sequence[TableFieldEdit]) -> bool:
+        return bool(self.recipes) and set(self.edits) == set(edits)
 
 
 @dataclass(frozen=True, slots=True)
@@ -691,6 +727,7 @@ def build_cdpatch_manifest_extra(
     game_root: Optional[Path] = None,
     experimental: bool = False,
     row_names: Optional[Mapping[tuple[str, int], str]] = None,
+    reopened: Optional[LoadedTableMod] = None,
     on_log: Optional[Callable[[str], None]] = None,
     stop_event: Optional[threading.Event] = None,
 ) -> dict:
@@ -717,13 +754,15 @@ def build_cdpatch_manifest_extra(
     edit_list = list(edits)
     if not edit_list:
         return {}
-    if len(edit_list) > MAX_RULES:
+    keep_recipes = reopened is not None and reopened.retains_recipes(edit_list)
+    if not keep_recipes and len(edit_list) > MAX_RULES:
         if on_log is not None:
             on_log(f"Skipping embedded .cdpatch recipe: {len(edit_list):,} changes exceed {MAX_RULES:,} rules.")
         return {}
-    names = row_names or {}
+    names = dict(reopened.row_names) if reopened else {}
+    names.update(row_names or {})
     rules: list[Rule] = []
-    for idx, edit in enumerate(edit_list, start=1):
+    for idx, edit in enumerate(() if keep_recipes else edit_list, start=1):
         skey = names.get((edit.table, int(edit.key)))
         if skey is not None:
             skey = str(skey)[:MAX_TEXT]
@@ -740,21 +779,32 @@ def build_cdpatch_manifest_extra(
             )
         )
     try:
-        recipe = Recipe(
-            id=_recipe_id_for_title(title),
-            title=str(title or "")[:MAX_TEXT],
-            rules=tuple(rules),
-            experimental_scalars=bool(experimental),
-        )
-        build = build_cdpatch([recipe], layers_by_table, stop_event=stop_event)
+        # A plain round trip keeps the original query rules, relative operations
+        # and merge settings. Edited values become explicit row rules.
+        priority, stack = (), False
+        if keep_recipes:
+            recipes = reopened.recipes
+            priority, stack = reopened.priority, reopened.stack_relative
+        else:
+            appends = [item for recipe in (reopened.recipes if reopened else ()) for item in recipe.dmm_appends]
+            recipes = (Recipe(
+                id=_recipe_id_for_title(title),
+                title=str(title or "")[:MAX_TEXT],
+                rules=tuple(rules),
+                experimental_scalars=bool(experimental),
+                dmm_appends=tuple(replace(item, id=f"a{i}") for i, item in enumerate(appends, 1)),
+            ),)
+        build = build_cdpatch(recipes, layers_by_table, stack_relative=stack, priority=priority,
+                              stop_event=stop_event)
         if build.blocked or not build.edits:
             if on_log is not None and build.problems():
                 on_log("Skipping embedded .cdpatch recipe: " + "; ".join(build.problems()[:3]))
             return {}
         built_for = game_build(game_root)
         pinned = embedded_recipes(build, built_for=built_for, on_log=on_log)
-        witness = table_witness(layers_by_table, recipe.tables())
-        return manifest_entries(pinned, build, witness=witness, built_for=built_for)
+        witness = table_witness(layers_by_table, set().union(*(recipe.tables() for recipe in recipes)))
+        return manifest_entries(pinned, build, witness=witness, built_for=built_for,
+                                stack_relative=stack, priority=priority)
     except (CdpatchError, CdpatchServiceError, ValueError) as exc:
         if on_log is not None:
             on_log(f"Skipping embedded .cdpatch recipe: {exc}")
@@ -770,7 +820,10 @@ def read_table_edit_mod(
 ) -> LoadedTableMod:
     """Reload pending table edits from a mod folder written by CDMW's table editor."""
 
-    from cdmw.services.cdpatch_service import CdpatchServiceError, build_cdpatch, manifest_recipes
+    from cdmw.services.cdpatch_service import (
+        CdpatchServiceError, _append_targets, build_cdpatch, manifest_build, manifest_recipes,
+    )
+    from cdmw.services.dmm_mod_base import read_operations
 
     root = Path(folder)
     manifest_path = root / "manifest.json"
@@ -786,9 +839,27 @@ def read_table_edit_mod(
         raise TableEditError("The mod manifest is not a JSON object.")
 
     title = str(manifest.get("title") or manifest.get("name") or root.name).strip() or root.name
+    try:
+        recipes = manifest_recipes(manifest)
+        operations = read_operations(root)
+        expected = _append_targets(recipes)
+    except ValueError as exc:
+        raise TableEditError(str(exc)) from exc
+    if operations is not None and operations != expected:
+        raise TableEditError("The item registrations do not match the table recipes. Reopen the original recipes.")
+    settings = manifest_build(manifest).get("settings")
+    settings = settings if isinstance(settings, Mapping) else {}
+    stack = bool(settings.get("stack_relative", False))
+    priority = settings.get("priority") or ()
+    if not isinstance(priority, (list, tuple)) or not all(isinstance(item, str) for item in priority):
+        raise TableEditError("The table recipes have an invalid priority order.")
+    priority = tuple(priority)
+    names = {}
     raw_edits = manifest.get("table_edits")
     edits: list[TableFieldEdit] = []
-    if isinstance(raw_edits, list) and raw_edits:
+    # When a game is available the pinned selectors, not the old numeric results,
+    # identify rows. Keep legacy numeric-only mods and offline inspection working.
+    if isinstance(raw_edits, list) and raw_edits and not (recipes and (layers_loader is not None or game_root)):
         for item in raw_edits:
             if not isinstance(item, dict):
                 raise TableEditError("The mod manifest contains an invalid table_edits entry.")
@@ -811,10 +882,6 @@ def read_table_edit_mod(
             edits.append(TableFieldEdit(table, key, target, value))
         experimental = edits_require_experimental(edits)
     else:
-        try:
-            recipes = manifest_recipes(manifest)
-        except CdpatchServiceError as exc:
-            raise TableEditError(str(exc)) from exc
         if not recipes:
             raise TableEditError("This folder does not contain game table edits CDMW can reopen.")
         needed_tables = sorted(set().union(*(recipe.tables() for recipe in recipes)))
@@ -828,18 +895,21 @@ def read_table_edit_mod(
         else:
             raise TableEditError("Set the game folder in Browse Archives before reopening .cdpatch mods.")
         try:
-            build = build_cdpatch(recipes, layers_by_table, stop_event=stop_event)
+            build = build_cdpatch(recipes, layers_by_table, stack_relative=stack, priority=priority,
+                                  stop_event=stop_event)
         except CdpatchServiceError as exc:
             raise TableEditError(str(exc)) from exc
         if build.blocked:
             raise TableEditError("Could not compile the mod's recipes:\n" + "\n".join(build.problems()))
         edits = list(build.edits)
+        names = {(change.table, change.key): change.string_key for item in build.compiled
+                 for change in item.changes if change.string_key}
         experimental = any(recipe.experimental_scalars for recipe in recipes) or edits_require_experimental(edits)
 
     if not edits:
         raise TableEditError("This folder does not contain game table edits CDMW can reopen.")
     tables = tuple(dict.fromkeys(edit.table for edit in edits))
-    return LoadedTableMod(root, title, tuple(edits), experimental, tables)
+    return LoadedTableMod(root, title, tuple(edits), experimental, tables, recipes, stack, priority, names)
 
 
 def write_loose_table_edits(

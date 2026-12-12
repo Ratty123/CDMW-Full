@@ -1172,12 +1172,12 @@ def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path 
                     author: str = "", version: str = "1.0", description: str = "", game_root: Optional[Path] = None,
                     make_zip: bool = False, manager: str = "dmm", on_log: Optional[Callable[[str], None]] = None,
                     stop_event: Optional[threading.Event] = None,
-                    validate_output: Optional[Callable[[Path], None]] = None) -> ShipExportResult:
+                    validate_output: Optional[Callable[[Path], None]] = None, require_new: bool = False) -> ShipExportResult:
     """Write the plan as the DMM mod `title` under `parent`, read back before it is swapped in."""
 
     from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_format import parse_archive_pamt
-    from cdmw.core.atomic_file import atomic_publish_directory
+    from cdmw.services.studio_mod_output import publish_studio_mod
     from cdmw.core.protected_roots import check_writable
     from cdmw.domain.archives.mutation import ArchiveAddRequest, ArchivePatchRequest
     from cdmw.services.archive_overlay_package_service import export_archive_overlay_package
@@ -1188,6 +1188,11 @@ def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path 
         raise ShipPartsError("The recipe changes nothing; there is no mod to write.")
     title = str(title or "").strip()
     folder, replaced = mod_destination(Path(parent), title)
+    if require_new:
+        if replaced:
+            raise ShipPartsError(f"{folder.name} already exists. Choose a new name for the merged mod.")
+        if validate_output is not None:
+            validate_output(folder)
     check_writable(folder)
     log = on_log or (lambda _text: None)
     requests = [ArchivePatchRequest(source.entry(path), data) for path, data in sorted(plan.patches.items())]
@@ -1243,16 +1248,14 @@ def export_ship_mod(plan: ShipModPlan, source: ShipPartsSource, *, parent: Path 
             f"({delivery.MIN_DMM_VERSION} or newer) and enable it there.\n" + "\n".join(plan.warnings) + "\n",
             encoding="utf-8")
         raise_if_cancelled(stop_event, "Writing the ship-part mod was cancelled.")
-        mod_destination(Path(parent), title)
-        if validate_output is not None:
-            validate_output(folder)
-            raise_if_cancelled(stop_event, "Writing the ship-part mod was cancelled.")
-        atomic_publish_directory(stage, folder, replace_existing=True)
-    zip_path = None
-    if make_zip:
-        from cdmw.services.atmosphere_service import zip_mod_folder
 
-        zip_path = zip_mod_folder(folder)
+        def check_ready():
+            mod_destination(Path(parent), title)
+            if validate_output is not None:
+                validate_output(folder)
+            raise_if_cancelled(stop_event, "Writing the ship-part mod was cancelled.")
+
+        zip_path = publish_studio_mod(stage, folder, replaced=replaced, make_zip=make_zip, check_ready=check_ready)
     return ShipExportResult(folder, title, paths, replaced, operations_path, zip_path)
 
 

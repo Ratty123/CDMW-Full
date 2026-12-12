@@ -442,7 +442,7 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
                    parent: Path, title: str, game_root: Optional[Path] = None, stack_relative: bool = False,
                    priority: Sequence[str] = (), on_log: Optional[Callable[[str], None]] = None,
                    stop_event: Optional[threading.Event] = None,
-                   validate_output: Optional[Callable[[Path], None]] = None) -> CdpatchExport:
+                   validate_output: Optional[Callable[[Path], None]] = None, require_new: bool = False) -> CdpatchExport:
     """Build `recipes` and write them as one DMM mod folder under `parent`.
 
     Refused when any recipe is incompatible or the recipes conflict; the game archives
@@ -480,7 +480,7 @@ def export_dmm_mod(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequ
                                       manifest_extra=manifest_entries(embedded, build, witness=witness,
                                                                       built_for=built_for, stack_relative=stack_relative,
                                                                       priority=priority),
-                                      stage_hook=_operations, validate_output=validate_output)
+                                      stage_hook=_operations, validate_output=validate_output, require_new=require_new)
     except TableEditError as exc:
         raise CdpatchServiceError(str(exc)) from exc
     return CdpatchExport(result, build)

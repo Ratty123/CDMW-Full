@@ -262,6 +262,34 @@ def test_the_semantic_pass_is_cached_by_size_and_time(loadout):
     assert changed.analyzed == 1
 
 
+def test_cached_css_analysis_tracks_enabled_mods_order_and_game_root(loadout):
+    from dataclasses import replace
+
+    loadout.mod("Gold", {CSS: b".hp { color: gold; }"})
+    loadout.mod("Blue", {CSS: b".hp { color: blue; }"}, enabled=False)
+    cache = conflicts.SemanticCache()
+
+    def analyze():
+        loadout.save()
+        scan = conflicts.scan_conflicts(loadout.inventory(include_disabled=True), include_disabled=True)
+        warm = conflicts.analyze_semantics(scan, cache=cache)
+        assert warm.findings == conflicts.analyze_semantics(scan).findings
+        return scan, warm
+
+    before, initial = analyze()
+    assert before.conflicts[0].kind == rules.KIND_DISABLED and not initial.for_path(CSS)
+    loadout.config["activeBrowserMods"].append("Blue")
+    after, enabled = analyze()
+    assert after.conflicts[0].kind == rules.KIND_SHADOWED
+    assert [finding.kind for finding in enabled.for_path(CSS)] == ["css_rules"]
+    assert enabled.analyzed == 1 and analyze()[1].cached == 1
+    loadout.config["definitiveLoadOrder"].reverse()
+    reordered, report = analyze()
+    assert report.analyzed == 1 and reordered.conflicts[0].winner != after.conflicts[0].winner
+    switched = replace(reordered, inventory=replace(reordered.inventory, game_root=loadout.game / "other"))
+    assert conflicts.analyze_semantics(switched, cache=cache).analyzed == 1
+
+
 def test_a_mesh_and_its_material_sidecar_served_by_different_mods_is_a_split_set(loadout):
     loadout.mod("Mesh Mod", {PAC: b"MESH"})
     loadout.mod("Material Mod", {SIDECAR: b"<x/>"})
