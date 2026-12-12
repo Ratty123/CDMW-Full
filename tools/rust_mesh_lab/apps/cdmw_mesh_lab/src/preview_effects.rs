@@ -958,9 +958,19 @@ pub(crate) struct CarrierAnchor {
     _age: f32,
 }
 
+// Source indices restart at zero in every effect layer.
+type CarrierAnchors = HashMap<(i64, i64), Vec<CarrierAnchor>>;
+
+pub(crate) fn effect_layer(value: &Value) -> i64 {
+    value
+        .get("layer_index")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+}
+
 pub(crate) struct EffectSimContext<'a> {
     pub overlay: Option<&'a Value>,
-    pub carriers: &'a HashMap<i64, Vec<CarrierAnchor>>,
+    pub carriers: &'a CarrierAnchors,
     pub motion_transform_at: &'a dyn Fn(f32) -> Mat4,
     pub world_time: f32,
     pub base_matrix: Mat4,
@@ -985,8 +995,8 @@ impl<'a> Default for EffectSimContext<'a> {
     }
 }
 
-fn empty_carriers() -> &'static HashMap<i64, Vec<CarrierAnchor>> {
-    static EMPTY: std::sync::OnceLock<HashMap<i64, Vec<CarrierAnchor>>> = std::sync::OnceLock::new();
+fn empty_carriers() -> &'static CarrierAnchors {
+    static EMPTY: std::sync::OnceLock<CarrierAnchors> = std::sync::OnceLock::new();
     EMPTY.get_or_init(HashMap::new)
 }
 
@@ -1133,14 +1143,14 @@ fn sample_spline_track(
 pub(crate) fn collect_carrier_anchors(
     overlay: Option<&Value>,
     time: f32,
-    effect_matrix: Mat4,
+    matrix_for: &dyn Fn(&Value) -> Mat4,
     camera_right: Vec3,
     camera_up: Vec3,
     camera_forward: Vec3,
     lightning_view: LightningView,
     motion_transform_at: &dyn Fn(f32) -> Mat4,
-) -> HashMap<i64, Vec<CarrierAnchor>> {
-    let mut map: HashMap<i64, Vec<CarrierAnchor>> = HashMap::new();
+) -> CarrierAnchors {
+    let mut map = CarrierAnchors::new();
     let Some(overlay_val) = overlay else {
         return map;
     };
@@ -1161,7 +1171,8 @@ pub(crate) fn collect_carrier_anchors(
         ..EffectSimContext::default()
     };
     let mut run_carrier = |source_idx: i64, emitter: &Value| {
-        if map.contains_key(&source_idx) {
+        let key = (effect_layer(emitter), source_idx);
+        if map.contains_key(&key) {
             return;
         }
         let emission = effect_emitter_particles_with_context(
@@ -1170,7 +1181,7 @@ pub(crate) fn collect_carrier_anchors(
             time,
             0.005,
             0,
-            effect_matrix,
+            matrix_for(emitter),
             camera_right,
             camera_up,
             camera_forward,
@@ -1181,7 +1192,7 @@ pub(crate) fn collect_carrier_anchors(
             &ctx,
         );
         if !emission.carrier_anchors.is_empty() {
-            map.insert(source_idx, emission.carrier_anchors);
+            map.insert(key, emission.carrier_anchors);
         }
     };
     if let Some(carriers) = overlay_val.get("carriers").and_then(Value::as_array) {
@@ -1194,9 +1205,10 @@ pub(crate) fn collect_carrier_anchors(
     if let Some(emitters) = overlay_val.get("emitters").and_then(Value::as_array) {
         for e in emitters {
             if let Some(idx) = e.get("source_index").and_then(Value::as_i64)
-                && links
-                    .iter()
-                    .any(|l| l.get("parent_source_index").and_then(Value::as_i64) == Some(idx))
+                && links.iter().any(|link| {
+                    effect_layer(link) == effect_layer(e)
+                        && link.get("parent_source_index").and_then(Value::as_i64) == Some(idx)
+                })
             {
                 run_carrier(idx, e);
             }
@@ -1452,14 +1464,17 @@ pub(crate) fn effect_emitter_particles_with_context(
     let average_distance = vec3_value(emitter.get("particle_average_distance"), Vec3::ZERO);
     let source_index = emitter.get("source_index").and_then(Value::as_i64);
     let carrier_link = source_index.and_then(|cid| {
+        let layer = effect_layer(emitter);
         ctx.overlay
             .and_then(|o| o.get("sub_emitter_links"))
             .and_then(Value::as_array)
             .and_then(|links| {
                 links.iter().find_map(|link| {
-                    if link.get("child_source_index").and_then(Value::as_i64) == Some(cid) {
+                    if effect_layer(link) == layer
+                        && link.get("child_source_index").and_then(Value::as_i64) == Some(cid)
+                    {
                         let parent_idx = link.get("parent_source_index").and_then(Value::as_i64)?;
-                        let anchors = ctx.carriers.get(&parent_idx)?;
+                        let anchors = ctx.carriers.get(&(layer, parent_idx))?;
                         if anchors.is_empty() {
                             return None;
                         }
@@ -3108,6 +3123,67 @@ mod tests {
     }
 
     #[test]
+    fn parent_anchors_and_children_are_local_to_each_layer() {
+        let overlay = json!({
+            "carriers": [
+                {"layer_index": 0, "source_index": 0, "life": [2.0, 2.0], "burst": 1},
+                {"layer_index": 1, "source_index": 0, "life": [2.0, 2.0], "burst": 1}
+            ],
+            "sub_emitter_links": [
+                {"layer_index": 0, "parent_source_index": 0, "child_source_index": 1},
+                {"layer_index": 1, "parent_source_index": 0, "child_source_index": 1}
+            ]
+        });
+        let view = LightningView {
+            eye: Vec3::Z * 5.0,
+            vertical_fov: 0.8,
+            height: 480.0,
+        };
+        let matrix_for =
+            |value: &Value| Mat4::from_translation(Vec3::X * (1.0 + effect_layer(value) as f32));
+        let anchors = collect_carrier_anchors(
+            Some(&overlay),
+            1.0,
+            &matrix_for,
+            Vec3::X,
+            Vec3::Y,
+            -Vec3::Z,
+            view,
+            &identity_motion,
+        );
+        assert_eq!(anchors.len(), 2);
+        let ctx = EffectSimContext {
+            overlay: Some(&overlay),
+            carriers: &anchors,
+            world_time: 1.0,
+            ..EffectSimContext::default()
+        };
+        // A third, autonomous emitter shares the child slot but has no parent.
+        for (layer, expected_x) in [(0, 1.0), (1, 2.0), (2, 0.0)] {
+            let mut child = emitter();
+            child["layer_index"] = json!(layer);
+            child["source_index"] = json!(1);
+            let result = effect_emitter_particles_with_context(
+                &child,
+                1,
+                1.0,
+                0.01,
+                0,
+                Mat4::IDENTITY,
+                Vec3::X,
+                Vec3::Y,
+                -Vec3::Z,
+                64,
+                view,
+                None,
+                None,
+                &ctx,
+            );
+            assert!((result.billboards[0].center[0] - expected_x).abs() < 1e-5);
+        }
+    }
+
+    #[test]
     fn multi_light_clustering_vector_fields_splines_carriers_and_distortion_work() {
         let p_left = EffectBillboardInstance {
             center: [-3.0, 0.0, 0.0],
@@ -3168,14 +3244,14 @@ mod tests {
         let anchors = collect_carrier_anchors(
             Some(&overlay),
             1.0,
-            Mat4::IDENTITY,
+            &|_| Mat4::IDENTITY,
             Vec3::X,
             Vec3::Y,
             -Vec3::Z,
             view,
             &motion_fn,
         );
-        assert_eq!(anchors.get(&0).map(Vec::len), Some(1));
+        assert_eq!(anchors.get(&(0, 0)).map(Vec::len), Some(1));
         let mut child = emitter();
         child["source_index"] = json!(1);
         child["vector_field"] = json!({"path": "effect/vectorfield/test.dds", "strength": 2.0, "scale": [2.0, 2.0, 2.0], "tightness": 1.0});

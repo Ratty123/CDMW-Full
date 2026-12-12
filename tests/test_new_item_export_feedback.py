@@ -45,6 +45,41 @@ def _build_new(studio):
     return panel
 
 
+def test_add_mode_never_reuses_the_output_parent_or_a_new_drafts_old_base(studio):
+    fixture, tab, bridge = studio
+    panel = _build_new(studio)
+    parent = fixture.root / "mods"
+    individual = panel._package_root()
+    with patch("cdmw.ui.new_item.panels_output.QMessageBox.information"):
+        _send(bridge, panel.export_button, "activate")
+        drain(QApplication.instance(), tab.controller)
+    assert (individual / "manifest.json").is_file()
+    notes = parent / "MyWork" / "notes.txt"
+    notes.parent.mkdir()
+    notes.write_text("Personal notes")
+    before = {path: path.read_bytes() for path in parent.rglob("*") if path.is_file()}
+
+    tab.identity_panel.internal_name.setText("Second_Sword")
+    _send(bridge, panel.add_to_mod, "toggle", True)
+    assert panel.export_root.text() == "" and tab.controller.mod_base_folder is None
+    assert not panel.export_button.isEnabled() and not panel.send_dmm_button.isEnabled()
+    assert not panel._build() and not panel._export() and not panel._send_to_dmm()
+    _send(bridge, panel.export_root, "text", str(parent))
+    _send(bridge, panel.build_button, "activate")
+    assert not tab.controller.has_current_plan and not panel.export_button.isEnabled()
+    assert "single existing mod" in panel.summary.toPlainText()
+    assert before == {path: path.read_bytes() for path in parent.rglob("*") if path.is_file()}
+    _send(bridge, panel.export_root, "text", str(individual))
+    _send(bridge, panel.add_to_mod, "toggle", False)
+    assert panel.export_root.text() == str(parent)
+    _send(bridge, panel.add_to_mod, "toggle", True)
+    assert tab.controller.mod_base_folder == individual
+    panel.show_draft()
+    assert panel.export_root.text() == str(parent) and not panel.add_to_mod.isChecked()
+    _send(bridge, panel.add_to_mod, "toggle", True)
+    assert panel.export_root.text() == ""
+
+
 def test_inherited_item_is_a_visible_block_before_writing(studio):
     fixture, tab, bridge = studio
     first, _folder, pamt = _mounted_item(studio, "DMM")

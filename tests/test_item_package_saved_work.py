@@ -18,6 +18,7 @@ from cdmw.services import independent_item_package as packages
 from cdmw.services.item_package_saved_work import (
     ITEM_DRAFT_NAME,
     add_item_package_file,
+    read_item_package_file,
     read_item_package_index,
     register_item_package,
 )
@@ -203,9 +204,153 @@ def test_a_written_package_continues_with_its_draft_and_updates_in_place(game, t
     assert row.edit_pass == 2
     reread = prepare_item_package_launch(tmp_path / 'drafts', row.row_id)
     assert reread.draft.descriptions == {'eng': 'Second pass'}
+    # Explicitly updating another file must not replace the continued baseline.
+    elsewhere = _export(app, again, tmp_path / "Other.cdmw")
+    assert _export(app, again, elsewhere.path, update=True).identity == elsewhere.identity
+    again.draft.descriptions = {"eng": "Third pass"}
+    _rebuild(app, again)
+    third = _export(app, again, written.path, update=True)
+    assert third.identity == written.identity and third.digest != updated.digest
 
     again.set_template(spec.template_key)
     assert again.continued_package_path is None, 'another item never writes into the continued package'
+
+
+def _rebuild(app, editor):
+    editor.invalidate_plan()
+    assert editor.start_plan()
+    _pump(app, lambda: editor.has_current_plan)
+
+
+@pytest.mark.parametrize("replaced", (False, True))
+def test_continue_never_adopts_another_editors_revision_or_identity(game, tmp_path, replaced):
+    app, studio, spec = game
+    author = studio()
+    _author(app, author, spec)
+    path = tmp_path / "Blade.cdmw"
+    original = _export(app, author, path)
+    (row,) = list_saved_work(tmp_path / "drafts")
+    launch = prepare_item_package_launch(tmp_path / "drafts", row.row_id)
+    editor = studio()
+    _continue(app, editor, launch)
+    editor.draft.display_names = {"eng": "My edited title"}
+    _rebuild(app, editor)
+
+    external = studio()
+    external.saved_work_root = None
+    _author(app, external, spec)
+    external.draft.max_stack_count = 99
+    _rebuild(app, external)
+    if replaced:
+        updated = _export(app, external, tmp_path / "Replacement.cdmw")
+        updated.path.replace(path)
+        assert updated.identity != original.identity
+        with pytest.raises(ValueError, match="replaced"):
+            prepare_item_package_launch(tmp_path / "drafts", row.row_id)
+    else:
+        updated = _export(app, external, path, update=True)
+        assert updated.identity == original.identity and updated.digest != original.digest
+        reopened = prepare_item_package_launch(tmp_path / "drafts", row.row_id)
+        assert not reopened.from_saved_draft and reopened.draft.max_stack_count == 99
+
+    before = path.read_bytes()
+    messages = []
+    editor.status_message.connect(lambda message, failed: messages.append(message) if failed else None)
+    editor.start_independent_export(str(path), update=True)
+    _pump(app, lambda: not editor.busy)
+    assert any("changed since" in message for message in messages)
+    assert path.read_bytes() == before
+    assert _export(app, editor, tmp_path / "MyCopy.cdmw").identity != updated.identity
+
+
+def test_legacy_or_unpaired_draft_uses_the_package_recipe(game, tmp_path):
+    from cdmw.services.item_package_saved_work import update_item_package_details
+
+    app, studio, spec = game
+    author = studio()
+    _author(app, author, spec)
+    written = _export(app, author, tmp_path / "Blade.cdmw")
+    root = tmp_path / "drafts"
+    (record,) = read_item_package_index(root)
+    path = root / record["draft_dir"] / ITEM_DRAFT_NAME
+    path.write_bytes(encode_draft(replace(author.draft, max_stack_count=77)))
+    for changes in ({}, {"package_digest": ""}):
+        update_item_package_details(root, record["id"], changes)
+        launch = prepare_item_package_launch(root, record["id"])
+        assert not launch.from_saved_draft and launch.draft.max_stack_count == 3
+        assert launch.digest == written.digest
+
+
+def test_saved_draft_keeps_currency_identity_after_template_reorder(game, tmp_path):
+    """Only the order of the template's two currency entries changes across game snapshots."""
+    from cdmw.core.iteminfo_row import parse_iteminfo_row, rebuild_stat_block
+    from cdmw.core.structured_binary_editor import parse_pabgh_table
+    from unittest.mock import patch
+    from tests.test_new_item_provenance import current_files
+
+    app, studio, spec = game
+    author = studio()
+    _author(app, author, spec)
+    path = tmp_path / "Blade.cdmw"
+    author.draft.grid_values[(0, 1)] = 8888
+    _rebuild(app, author)
+    _export(app, author, path)
+    (row,) = list_saved_work(tmp_path / "drafts")
+    launch = prepare_item_package_launch(tmp_path / "drafts", row.row_id)
+    expected = read_item_package_file(path).spec.buy_price_edits
+    assert expected[0].item_key == 1
+
+    files = current_files()
+    body_path = "gamedata/binarystaticinfo__/bin/iteminfo.staticinfobody"
+    header_path = body_path.replace("body", "header")
+    body = files[body_path]
+    for directory, start, end in parse_pabgh_table(files[header_path], payload=body).row_spans(len(body)):
+        if directory.row_id != spec.template_key:
+            continue
+        item = parse_iteminfo_row(body[start:end])
+        levels = tuple(replace(level, buy_prices=tuple(reversed(level.buy_prices))) for level in item.enchant_levels)
+        edited = rebuild_stat_block(replace(item, enchant_levels=levels))
+        assert len(edited) == end - start
+        files[body_path] = body[:start] + edited + body[end:]
+    with patch("tests.test_new_item_provenance.current_files", return_value=files):
+        service, snapshot, _ = setup_game(tmp_path / "afterPatch")
+
+    editor = studio()
+    editor.service, editor.snapshot = service, snapshot
+    _continue(app, editor, launch)
+    assert editor.stat_grid().columns[1].key == 15
+    _rebuild(app, editor)
+    _export(app, editor, editor.continued_package_path, update=True)
+    assert read_item_package_file(path).spec.buy_price_edits == expected
+
+
+def test_restore_remaps_stats_preserves_added_columns_and_refuses_missing_keys(game, tmp_path):
+    from cdmw.domain.new_item.spec import BuyPriceEdit
+    from cdmw.ui.new_item.continue_launch import ItemPackageLaunch
+
+    app, studio, spec = game
+    editor = studio()
+    editor.set_template(spec.template_key)
+    stat = editor.stat_grid().columns[0].key
+    other, extra = sorted(set(editor.snapshot.status_names) - {stat})[:2]
+    row = editor.snapshot.row(spec.template_key)
+    levels = tuple(replace(level, stats=(replace(level.stats[0], status_key=other), *level.stats))
+                   for level in row.enchant_levels)
+    rows = {**editor.snapshot.rows, spec.template_key: replace(row, enchant_levels=levels)}
+    editor.snapshot = replace(editor.snapshot, rows=rows)
+    draft = replace(editor.draft, extra_stat_keys=[extra], extra_levels=3, grid_values={(0, 0): 57})
+    launch = ItemPackageLaunch(tmp_path / "Item.cdmw", "a" * 32, "Item", draft,
+                               stat_edits=(StatEdit(0, stat, 57),), from_saved_draft=True)
+    editor.restore_continued_item(launch)
+    assert editor.stat_grid().columns[1].key == stat
+    assert editor.draft.grid_values == {(0, 1): 57}
+    assert editor.draft.extra_stat_keys == [extra] and editor.draft.extra_levels == 3
+    previous = editor.draft
+    with pytest.raises(ValueError, match="currency 999999"):
+        editor.restore_continued_item(replace(launch, buy_price_edits=(BuyPriceEdit(0, 999999, 42),)))
+    with pytest.raises(ValueError, match="stat 999999"):
+        editor.restore_continued_item(replace(launch, stat_edits=(StatEdit(0, 999999, 42),)))
+    assert editor.draft is previous
 
 
 def test_a_listed_package_without_a_draft_continues_from_its_recipe(game, tmp_path):

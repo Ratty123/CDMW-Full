@@ -11,6 +11,7 @@ def layer_matrix(layer):
 
 
 def preview_effect_layers(snapshot, layers, active_layer=0, *, cancelled=lambda: False):
+    layers = tuple(layers)
     emitters, carriers, sub_links, notes, editor = [], [], [], [], []
     vector_fields, spline_tracks = {}, {}
     box = ((-0.5,) * 3, (0.5,) * 3)
@@ -29,7 +30,10 @@ def preview_effect_layers(snapshot, layers, active_layer=0, *, cancelled=lambda:
             matrix = layer_matrix(layer)
             emitters.extend(replace(e, layer_index=index, layer_transform=matrix) for e in preview.emitters)
             carriers.extend(replace(c, layer_index=index, layer_transform=matrix) for c in preview.carriers)
-            sub_links.extend(dict(link) for link in preview.sub_emitter_links)
+            # Source slots are local to each effect, including duplicated layers.
+            # Keep the original single-effect wire shape (implicit layer zero).
+            for link in preview.sub_emitter_links:
+                sub_links.append(dict(link, layer_index=index) if len(layers) > 1 else dict(link))
             vector_fields.update(preview.vector_fields)
             spline_tracks.update(preview.spline_tracks)
     return EffectPreview(

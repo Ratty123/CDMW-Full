@@ -28,6 +28,7 @@ __all__ = [
     "MOD_BASE_TABLE_PATHS",
     "ModFolderPayload",
     "mod_folder_payloads",
+    "item_mod_payloads",
     "read_entry_over_mod_folder",
     "describe_mod_folder",
 ]
@@ -151,6 +152,55 @@ def mod_folder_payloads(
     return found
 
 
+def item_mod_payloads(folder: Path, *, stop_event=None, parse_index=None, allow_staging=False):
+    """Only extend one mod. Other consumers of mod_folder_payloads accept arbitrary trees."""
+    from cdmw.core.mod_export_history import HISTORY_FILES
+    from cdmw.domain.cancellation import raise_if_cancelled
+    from cdmw.services.dmm_mod_base import OPERATIONS_FILE
+    from cdmw.services.dmm_mount_overlaps import infer_game_path
+
+    root = Path(folder)
+    problem = f"Choose a single existing mod folder. CDMW could not verify the contents of {root}."
+    if not root.is_dir():
+        raise ValueError(problem)
+    if allow_staging and all(child.name == OPERATIONS_FILE and child.is_file() for child in root.iterdir()):
+        # Send to DMM seeds a fresh destination with the earlier shop operations.
+        return {}
+    payloads = mod_folder_payloads(root, stop_event=stop_event, parse_index=parse_index)
+    if not (any(item.entry is not None for item in payloads.values())
+            or any(path in payloads for path in MOD_BASE_TABLE_PATHS)):
+        raise ValueError(problem)
+    # Root files also go into a ZIP. Fail before publishing anything if the
+    # selection contains unrelated work or another mod, including in files/.
+    metadata = {name.casefold() for name in (*HISTORY_FILES, OPERATIONS_FILE, ".no_encrypt", "README.txt",
+                                            "info.json", "manifest.json", "mod.field.json", "mod.json", "modinfo.json")}
+    for base in _roots(root):
+        for path in base.iterdir():
+            raise_if_cancelled(stop_event, "New item plan cancelled.")
+            if path.is_file() and (base != root or path.name.casefold() not in metadata):
+                raise ValueError(f"{problem} Unrecognized file {path.relative_to(root)}.")
+    extra_roots = frozenset({"object", "renderpass", "actionchart"})
+    archive_members = []
+    for path, item in payloads.items():
+        if item.path is None:
+            continue
+        raise_if_cancelled(stop_event, "New item plan cancelled.")
+        parts = PurePosixPath(path).parts
+        if (len(parts) == 2 and parts[0].isdigit() and item.path.stem.isdigit()
+                and item.path.suffix.casefold() == ".paz" and (item.path.parent / "0.pamt").is_file()):
+            # Multi-volume archives can also carry 1.paz, 2.paz, etc. The
+            # index already contributed their contents as game paths.
+            archive_members.append(path)
+            continue
+        # DMM can infer a game path from inside a wrapper. Here the files/
+        # wrapper has already been stripped, so the path must match exactly.
+        if infer_game_path(parts) != path and infer_game_path(parts, known_roots=extra_roots) != path:
+            raise ValueError(f"{problem} Unrecognized mod file {item.path.relative_to(root)}.")
+    for path in archive_members:
+        del payloads[path]
+    return payloads
+
+
 def read_entry_over_mod_folder(
     read_entry: Callable[[object], bytes],
     payloads: Mapping[str, object],
@@ -202,10 +252,8 @@ def build_mod_base_snapshot(service, snapshot, folder: Path, *, read_entry, on_l
     else:
         tracker = SourceTracker(read_entry)
         tracker.bind_catalogue(snapshot.entries.values(), stop_event=stop_event)
-    payloads = mod_folder_payloads(folder, stop_event=stop_event,
+    payloads = item_mod_payloads(folder, stop_event=stop_event,
         parse_index=lambda path: tracker.parse_index(path, stop_event=stop_event))
-    if not payloads:
-        return snapshot
     current = bool(snapshot.sources and snapshot.sources.static_layout)
     rejected_root = LEGACY_TABLE_ROOT if current else STATIC_TABLE_ROOT
     rejected = sorted(path for path in payloads if path.startswith(rejected_root + "/"))

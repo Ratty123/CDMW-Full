@@ -6,7 +6,7 @@ from cdmw.domain.new_item.spec import MaterialRoute, ModelSource
 from cdmw.services.new_item_planning import baked_model_files
 from cdmw.ui.new_item.controller_variant_mixin import VariantModelState
 from cdmw.ui.new_item.model_import import ModelPlacement
-from cdmw.ui.new_item.state import NewItemDraft, glow_choice, grid_values_from_edits
+from cdmw.ui.new_item.state import BUY_PRICE_KIND, STAT_KIND, NewItemDraft, glow_choice, grid_values_from_edits
 
 
 def _binding(identity):
@@ -18,6 +18,7 @@ class NewItemContinueControllerMixin:
     saved_work_root = None
     #: The package being continued: Update writes back to it, keeping its identity
     continued_package_path = None
+    continued_package_revision = None
     #: Its finished icon, used while the draft asks for a custom icon with no image to hand
     continued_icon_data = None
 
@@ -47,16 +48,25 @@ class NewItemContinueControllerMixin:
                         socket_items=None if draft.socket_items is None else list(draft.socket_items),
                         display_names=dict(draft.display_names), descriptions=dict(draft.descriptions),
                         authoring_errors={}, independent_identity=str(launch.identity or ""))
-        if launch.stat_edits or launch.buy_price_edits:
-            # A draft rebuilt from a package: lay its edits onto this template's ladder,
-            # with a column for each stat the ladder lacks.
-            self.draft = replace(self.draft, extra_stat_keys=[], price_values=dict(draft.price_values))
-            _values, _levels, missing = grid_values_from_edits(
-                self.stat_grid(), launch.stat_edits, launch.buy_price_edits)
-            self.draft.extra_stat_keys = list(missing)
-            values, extra_levels, _missing = grid_values_from_edits(
-                self.stat_grid(), launch.stat_edits, launch.buy_price_edits)
-            draft = replace(draft, grid_values=values, extra_levels=extra_levels, extra_stat_keys=list(missing))
+        if launch.package_path or launch.stat_edits or launch.buy_price_edits:
+            # A saved cell's column number is specific to the old template. The
+            # package recipe carries the level, kind and key for every actual edit.
+            grid = self.stat_grid(replace(draft, extra_stat_keys=[]))
+            prices = {column.key for column in grid.columns if column.kind == BUY_PRICE_KIND}
+            for edit in launch.buy_price_edits:
+                if edit.item_key not in prices:
+                    raise ValueError(f"The current template lacks buy-price currency {edit.item_key}. "
+                                     "The package cannot be continued without losing its price edit.")
+            stats = {column.key for column in grid.columns if column.kind == STAT_KIND}
+            keys = [*draft.extra_stat_keys, *(edit.status_key for edit in launch.stat_edits)]
+            draft.extra_stat_keys = [key for key in dict.fromkeys(keys) if key not in stats]
+            for key in draft.extra_stat_keys:
+                if key not in self.snapshot.status_names:
+                    raise ValueError(f"The current game data lacks stat {key}. The package cannot be continued.")
+            if draft.extra_stat_keys:
+                grid = self.stat_grid(draft)
+            draft.grid_values, extra_levels, _ = grid_values_from_edits(grid, launch.stat_edits, launch.buy_price_edits)
+            draft.extra_levels = max(draft.extra_levels, extra_levels)
         self.reset_variants()
         models = {_binding(key): value for key, value in dict(launch.variant_models or {}).items()}
         excluded = {_binding(identity) for identity in draft.excluded_bindings or ()}
@@ -101,6 +111,7 @@ class NewItemContinueControllerMixin:
             self.draft.surface_settings, self.draft.shader_controls = appearance.surface_settings, appearance.shader_controls
             self.draft.body_visibility, self.draft.template_transform = appearance.body_visibility, appearance.template_transform
         self.continued_package_path = Path(launch.package_path) if launch.package_path else None
+        self.continued_package_revision = (launch.identity, launch.digest) if launch.package_path else None
         self.continued_icon_data = launch.icon_data
         self.invalidate_plan()
         self.template_changed.emit(self.draft.template_key)
@@ -113,6 +124,7 @@ class NewItemContinueControllerMixin:
 
     def forget_continued_package(self) -> None:
         self.continued_package_path = None
+        self.continued_package_revision = None
         self.continued_icon_data = None
 
 
@@ -128,7 +140,7 @@ def register_written_package(root, result, draft_bytes, template_name, log) -> N
     try:
         register_item_package(root, package_path=result.path, identity=result.identity,
                               title=Path(str(result.path)).stem, draft_bytes=draft_bytes,
-                              template_name=template_name)
+                              template_name=template_name, package_digest=result.digest)
     except Exception as exc:  # noqa: BLE001 - the package is written; the list is a convenience
         log(f"The package is written, but Drafts & Mods could not list it: {type(exc).__name__}: {exc}")
 

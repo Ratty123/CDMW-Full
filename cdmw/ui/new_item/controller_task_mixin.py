@@ -382,6 +382,10 @@ class NewItemTaskControllerMixin:
             self.status_message.emit("Choose Item package · .cdmw and build the plan first.", True)
             return False
         plan, identity = self.plan, self.draft.independent_identity
+        continued_path = self.continued_package_path
+        continued_revision = self.continued_package_revision
+        updating_continued = (update and continued_path is not None
+                              and Path(path).expanduser().resolve() == continued_path.resolve())
         if not update:
             from uuid import uuid4
             identity = uuid4().hex
@@ -396,6 +400,9 @@ class NewItemTaskControllerMixin:
             from cdmw.services.independent_item_package import dlc_content, from_plan, read_package, write_package
             from cdmw.ui.new_item.controller_continue_mixin import register_written_package
             previous = read_package(path, stop_event=stop) if update else None
+            if updating_continued and continued_revision != (previous.identity, previous.digest):
+                raise ValueError("The item package changed since you opened it. Reopen it to load the "
+                                 "current version or write your changes to a new file.")
             export_identity, previous_digest = (previous.identity, previous.digest) if previous else (identity, None)
             del previous  # Old resources are not inputs to the newly authored plan.
             package = from_plan(plan, export_identity, stop_event=stop)
@@ -407,6 +414,9 @@ class NewItemTaskControllerMixin:
             register_written_package(saved_root, result, draft_bytes, template_name, log)
             return result
         def done(result):
+            if (updating_continued and self.continued_package_path == continued_path
+                    and self.continued_package_revision == continued_revision):
+                self.continued_package_revision = (result.identity, result.digest)
             if revision == self._draft_revision:
                 self.draft.independent_identity = result.identity
             self.export_finished.emit(result)

@@ -403,16 +403,17 @@ class NewItemStudioController(
         lines.append(f"in {len(groups)} item group(s)")
         return tuple(lines)
 
-    def stat_grid(self) -> Optional[StatGrid]:
-        if self.snapshot is None or self.draft.template_key is None:
+    def stat_grid(self, draft: Optional[NewItemDraft] = None) -> Optional[StatGrid]:
+        draft = self.draft if draft is None else draft
+        if self.snapshot is None or draft.template_key is None:
             return None
-        row = self.snapshot.row(self.draft.template_key)
+        row = self.snapshot.row(draft.template_key)
         return stat_grid_for(
             row,
             self.snapshot.status_names,
             self.snapshot.item_names(),
-            extra_status_keys=self.draft.extra_stat_keys,
-            extra_price_keys=tuple(sorted(self.draft.price_values)),
+            extra_status_keys=draft.extra_stat_keys,
+            extra_price_keys=tuple(sorted(draft.price_values)),
         )
 
     def status_choices(self) -> Tuple[Tuple[int, str, bool], ...]:

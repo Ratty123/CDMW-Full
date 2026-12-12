@@ -831,9 +831,9 @@ def _carry_forward_mod_folder(
     if not source.is_dir():
         return plan, frozenset(), False
     from cdmw.core.eye_cover_overlap import RENDERPASS_PATH
-    from cdmw.services.new_item_mod_base import mod_folder_payloads
+    from cdmw.services.new_item_mod_base import item_mod_payloads
 
-    payloads = mod_folder_payloads(source, stop_event=stop_event)
+    payloads = item_mod_payloads(source, stop_event=stop_event, allow_staging=True)
     if not payloads:
         return plan, frozenset(), False
 

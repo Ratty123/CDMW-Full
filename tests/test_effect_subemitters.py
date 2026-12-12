@@ -1,6 +1,7 @@
 """Parent-driven particles need a carrier birth even when its geometry is hidden."""
 
 import copy
+import json
 import struct
 from dataclasses import replace
 
@@ -38,6 +39,28 @@ def _preview(*variations, emitter_documents=None):
     root = copy.deepcopy(document.root)
     root.children = [('_emitterVariationDataArray', tuple(variations))]
     return build_effect_preview(STEM, replace(document, root=root), emitter_documents=emitter_documents or {})
+
+
+@pytest.mark.parametrize("active", (0, 1))
+@pytest.mark.parametrize("duplicate", (False, True))
+def test_composed_links_identify_their_layer_even_when_source_slots_repeat(monkeypatch, active, duplicate):
+    from cdmw.domain.new_item.effect_authoring import EffectLayer
+    from cdmw.services.effect_composition import preview_effect_layers
+    from cdmw.services.effect_preview_model import effect_preview_json
+
+    linked = _preview(_variation(10, drawn=False, children=(20,)), _variation(20, parent=10, spawn_type=1))
+    standalone = _preview(_variation(30), _variation(40))
+    previews = {"fx_linked": linked, "fx_other": standalone}
+    monkeypatch.setattr("cdmw.services.effect_composition.preview_effect_from_snapshot",
+                        lambda _snapshot, stem, *_args, **_kwargs: previews[stem])
+    layers = (EffectLayer("fx_linked", offset=(0.5, 0., 0.)),
+              EffectLayer("fx_linked" if duplicate else "fx_other", offset=(-0.5, 0., 0.)))
+    data = json.loads(effect_preview_json(preview_effect_layers(None, layers, active_layer=active)))
+    assert [link["layer_index"] for link in data["sub_emitter_links"]] == ([0, 1] if duplicate else [0])
+    for link in data["sub_emitter_links"]:
+        matches = [item for item in data["emitters"] if item["source_index"] == link["child_source_index"]
+                   and item["layer_index"] == link["layer_index"]]
+        assert len(matches) == 1
 
 
 def test_zero_spawn_carrier_cannot_create_its_ribbon_or_spark_children():

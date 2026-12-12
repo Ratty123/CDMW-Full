@@ -21,11 +21,12 @@ class ItemPackageLaunch:
     model: object = None
     variant_models: Mapping[tuple, object] = field(default_factory=dict)
     icon_data: bytes | None = None
-    #: a rebuilt draft's stat and buy-price edits, laid onto the template's ladder later
+    #: keyed edits from the package, mapped onto the current template's ladder later
     stat_edits: tuple = ()
     buy_price_edits: tuple = ()
     #: True when the draft is the one kept at export, False when rebuilt from the recipe
     from_saved_draft: bool = False
+    digest: str = ""
 
 
 def prepare_item_package_launch(draft_root, row_id: str, *, stop_event=None) -> ItemPackageLaunch:
@@ -41,11 +42,12 @@ def item_package_launch(source) -> ItemPackageLaunch:
         if draft.template_key != spec.template_key:
             raise ValueError("The kept settings belong to another template than the package. Remove the "
                              "package from the list and add it again to continue from the package itself.")
-        return ItemPackageLaunch(source.package_path, source.identity, source.title, draft, source.model,
-                                 dict(source.variant_models), source.icon_data, from_saved_draft=True)
-    return ItemPackageLaunch(source.package_path, source.identity, source.title, draft_from_spec(spec),
+    else:
+        draft = draft_from_spec(spec)
+    return ItemPackageLaunch(source.package_path, source.identity, source.title, draft,
                              source.model, dict(source.variant_models), source.icon_data,
-                             tuple(spec.stat_edits), tuple(spec.buy_price_edits))
+                             tuple(spec.stat_edits), tuple(spec.buy_price_edits),
+                             from_saved_draft=source.draft_bytes is not None, digest=source.digest)
 
 
 __all__ = ["ItemPackageLaunch", "prepare_item_package_launch"]

@@ -27,6 +27,7 @@ from cdmw.core.structured_binary_editor import parse_pabgh_table  # noqa: E402
 from cdmw.domain.new_item.spec import NewItemSpec  # noqa: E402
 from cdmw.domain.cancellation import RunCancelled  # noqa: E402
 from cdmw.services.new_item_mod_base import (  # noqa: E402
+    build_mod_base_snapshot,
     describe_mod_folder,
     mod_folder_payloads,
     read_entry_over_mod_folder,
@@ -60,6 +61,37 @@ class ModBaseTests(unittest.TestCase):
             if span[0].row_id >= 1990000:
                 rows[span[0].row_id] = parse_iteminfo_row(body[span[1]:span[2]]).string_key
         return rows
+
+    def test_only_the_selected_mod_can_be_extended_or_repacked(self) -> None:
+        snapshot = self.service.build_snapshot(self.entries, read_entry=_read)
+        first = self.service.plan(NewItemSpec(template_key=TEMPLATE, internal_name="Item_One",
+                                              display_names={"eng": "One"}), snapshot)
+        for layout, loose in (("DMM", False), ("DMM", True), ("CDUMM", False)):
+            with self.subTest(layout=layout, loose=loose):
+                parent = self.root / f"output-{layout}-{loose}"
+                mod = parent / "First"
+                self.service.export_loose(first, mod, manager=layout, loose_files=loose)
+                base = build_mod_base_snapshot(self.service, snapshot, mod, read_entry=_read)
+                self.assertIn(first.spec.item_key, base.rows)
+                notes = parent / "MyWork" / "notes.txt"
+                notes.parent.mkdir()
+                notes.write_text("Personal notes")
+                prior_zip = parent.with_suffix(".zip")
+                prior_zip.write_bytes(b"old zip")
+                before = {path: path.read_bytes() for path in parent.rglob("*") if path.is_file()}
+                with self.assertRaisesRegex(ValueError, "single existing mod"):
+                    build_mod_base_snapshot(self.service, snapshot, parent, read_entry=_read)
+                with self.assertRaisesRegex(ValueError, "single existing mod"):
+                    self.service.export_loose(first, parent, manager="DMM", create_zip=True, replace_existing=True)
+                self.assertEqual(before, {path: path.read_bytes() for path in parent.rglob("*") if path.is_file()})
+                self.assertEqual(prior_zip.read_bytes(), b"old zip")
+                # Even a legitimate mod root must not absorb a sibling work tree.
+                inside = mod / "OtherWork" / "notes.txt"
+                inside.parent.mkdir()
+                inside.write_text("Other notes")
+                with self.assertRaisesRegex(ValueError, "Unrecognized mod file"):
+                    build_mod_base_snapshot(self.service, snapshot, mod, read_entry=_read)
+                self.assertEqual(inside.read_text(), "Other notes")
 
     def test_the_second_item_is_planned_on_the_first_one_s_tables(self) -> None:
         folder = self.root / "mod"

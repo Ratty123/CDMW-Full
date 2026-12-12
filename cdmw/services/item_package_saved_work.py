@@ -11,11 +11,12 @@ This module never writes, moves or deletes a .cdmw file.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -103,6 +104,7 @@ def register_item_package(
     title: str,
     draft_bytes: bytes | None,
     template_name: str = "",
+    package_digest: str = "",
 ) -> dict[str, object]:
     """List a package Create New Item has just written, keeping the draft it came from.
 
@@ -135,6 +137,8 @@ def register_item_package(
         record.update({
             "package_path": str(package),
             "identity": str(identity or ""),
+            "package_digest": str(package_digest or ""),
+            "draft_digest": hashlib.sha256(draft_bytes).hexdigest() if draft_bytes is not None else "",
             "title": str(title or ""),
             "template_name": str(template_name or record.get("template_name") or ""),
             "built_at": time.time(),
@@ -233,21 +237,36 @@ class ItemPackageSource:
     icon_data: bytes | None = None
     #: the Create New Item draft kept when the package was written; None for a listed package
     draft_bytes: bytes | None = None
+    digest: str = ""
 
 
 def read_item_package_source(draft_root: Path | str, row_id: str, *, stop_event=None) -> ItemPackageSource:
     """Read a listed package and its kept draft; refuse one Create New Item did not author."""
 
-    record = item_package_record(draft_root, row_id)
-    if record is None:
-        raise ValueError("This item package is no longer in the list.")
-    package_path = Path(str(record.get("package_path") or ""))
-    draft_path = item_package_draft_path(draft_root, record)
-    return read_item_package_file(package_path, draft_path=draft_path, stop_event=stop_event)
+    from cdmw.services.mesh_saved_work_service import SAVED_WORK_LOCK
+
+    with SAVED_WORK_LOCK:
+        record = item_package_record(draft_root, row_id)
+        if record is None:
+            raise ValueError("This item package is no longer in the list.")
+        package_path = Path(str(record.get("package_path") or ""))
+        draft_path = item_package_draft_path(draft_root, record)
+        draft_bytes = draft_path.read_bytes() if draft_path is not None and record.get("package_digest") else None
+    source = read_item_package_file(package_path, stop_event=stop_event)
+    if record.get("identity") and record["identity"] != source.identity:
+        raise ValueError("Another item package has replaced this file. Remove it from the list and add "
+                         "the current file again to edit it.")
+    # Older rows cannot prove which revision the saved settings describe. Likewise,
+    # a failed index write can leave a newer draft beside an older row. In either
+    # case, or after an external update, rebuild from the file's own recipe.
+    if (draft_bytes is not None and record["package_digest"] == source.digest
+            and record.get("draft_digest") == hashlib.sha256(draft_bytes).hexdigest()):
+        return replace(source, draft_bytes=draft_bytes)
+    return source
 
 
-def read_item_package_file(package_path: Path, *, draft_path: Path | None = None, stop_event=None) -> ItemPackageSource:
-    """Read an authored package, with the kept draft when opened from its list row."""
+def read_item_package_file(package_path: Path, *, stop_event=None) -> ItemPackageSource:
+    """Read an authored package. Only the list row can supply a verified draft."""
     from cdmw.domain.new_item.independent import IndependentItemError
     from cdmw.services.independent_item_package import REBUILT_MODULES, read_package, unpack_recipe
     from cdmw.services.independent_mod_package import has_legacy_item
@@ -265,7 +284,7 @@ def read_item_package_file(package_path: Path, *, draft_path: Path | None = None
     except IndependentItemError as exc:
         raise ValueError(f"{package_path.name} cannot be read: {exc}") from exc
     return ItemPackageSource(package_path, str(package.identity), str(package.title), spec, model, dict(variants),
-                             icon, draft_path.read_bytes() if draft_path is not None else None)
+                             icon, digest=str(package.digest))
 
 
 __all__ = [

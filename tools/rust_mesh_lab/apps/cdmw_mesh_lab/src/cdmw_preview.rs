@@ -2896,10 +2896,17 @@ impl PreviewApplication {
             let motion_at = |t: f32| {
                 crate::preview_effects::stage_motion_matrix(motion_mode, t, framing_extent)
             };
+            let matrix_for = |emitter: &Value| {
+                if crate::preview_effects::effect_layer(emitter) == active_layer {
+                    editable_matrix * base_matrix
+                } else {
+                    matrix_from_protocol(emitter.get("layer_transform")) * base_matrix
+                }
+            };
             let carrier_anchors = crate::preview_effects::collect_carrier_anchors(
                 overlay,
                 time,
-                editable_matrix * base_matrix,
+                &matrix_for,
                 self.camera.right(),
                 self.camera.up(),
                 self.camera.forward(),
@@ -2919,10 +2926,7 @@ impl PreviewApplication {
                 editable_matrix,
             };
             for (emitter_index, emitter) in emitters.iter().take(2048).enumerate() {
-                let layer_index = emitter
-                    .get("layer_index")
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0);
+                let layer_index = crate::preview_effects::effect_layer(emitter);
                 let source_index = emitter
                     .get("source_index")
                     .and_then(Value::as_i64)
@@ -2941,11 +2945,7 @@ impl PreviewApplication {
                 if muted.contains(&(layer_index, source_index)) {
                     continue;
                 }
-                let effect_matrix = if layer_index == active_layer {
-                    editable_matrix * base_matrix
-                } else {
-                    matrix_from_protocol(emitter.get("layer_transform")) * base_matrix
-                };
+                let effect_matrix = matrix_for(emitter);
                 if show_spawn_guides {
                     for (start, end, colour) in
                         crate::preview_effect_spawn::spawn_shell_guide_segments(

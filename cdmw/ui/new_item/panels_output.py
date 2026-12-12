@@ -7,7 +7,7 @@ from typing import Optional
 
 from cdmw import constants
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QSettings, QTimer, Qt, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QSettings, QSignalBlocker, QTimer, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -179,7 +179,8 @@ class OutputPanel(QGroupBox):
             "Select an existing mod folder to add this item while keeping its current items. "
             "Leave unticked to create a separate mod in a new folder."
         )
-        self.add_to_mod.toggled.connect(lambda _checked: self._mod_base_changed())
+        self._existing_mod_folder = ""
+        self.add_to_mod.toggled.connect(self._toggle_add_to_mod)
         export.addWidget(self.add_to_mod)
         self.mod_base_note = QLabel("")
         self.mod_base_note.setWordWrap(True)
@@ -201,7 +202,7 @@ class OutputPanel(QGroupBox):
         export.addWidget(self.export_root_label)
         self.export_root = QLineEdit()
         self.export_root.setPlaceholderText("Choose where to create the mod folder")
-        self.export_root.textChanged.connect(lambda text: setattr(self._controller.draft, "export_root", str(text)))
+        self.export_root.textChanged.connect(self._remember_destination)
         export.addWidget(self.export_root)
         self.browse_button = QPushButton("Browse...")
         self.browse_button.clicked.connect(self._pick_root)
@@ -381,6 +382,8 @@ class OutputPanel(QGroupBox):
         """Select item package output and offer to write back to the continued package."""
 
         draft = self._controller.draft
+        self.add_to_mod.setChecked(False)
+        self._existing_mod_folder = ""
         self.export_root.blockSignals(True)
         self.mod_name.blockSignals(True)
         try:
@@ -403,6 +406,7 @@ class OutputPanel(QGroupBox):
         """Restore the destination controls for a standalone draft."""
         draft = self._controller.draft
         self.add_to_mod.setChecked(False)
+        self._existing_mod_folder = ""
         self.output_mode.setCurrentIndex(self.output_mode.findData("folder"))
         self.export_root.setText(draft.export_root)
         self.mod_name.setText(draft.mod_name)
@@ -428,6 +432,9 @@ class OutputPanel(QGroupBox):
         return False
 
     def _build(self) -> bool:
+        if self.add_to_mod.isChecked() and self._source_export_problem():
+            self._refresh_export_state()
+            return False
         self.summary.setPlainText("Building the plan...")
         self._plan_blocked = ""
         started = self._controller.start_plan()
@@ -437,6 +444,19 @@ class OutputPanel(QGroupBox):
         # Starting clears the previous plan; show building, ready or blocked instead.
         self._refresh_export_state()
         return started
+
+    def _remember_destination(self, text: str) -> None:
+        if self.add_to_mod.isChecked():
+            self._existing_mod_folder = text
+        else:
+            self._controller.draft.export_root = text
+
+    def _toggle_add_to_mod(self, checked: bool) -> None:
+        # A parent can contain many mods and unrelated files. Only an explicit
+        # selection in Add mode may become a folder we replace.
+        with QSignalBlocker(self.export_root):
+            self.export_root.setText(self._existing_mod_folder if checked else self._controller.draft.export_root)
+        self._mod_base_changed(self.tr("The plan builds on a different mod now."))
 
     def _mod_base_changed(self, reason: str = "") -> None:
         """Only use the selected folder as a base when the user asks to extend it."""
@@ -467,6 +487,8 @@ class OutputPanel(QGroupBox):
     def _update_destination(self) -> None:
         adding = self.add_to_mod.isChecked()
         self.export_root_label.setText(self.tr("Existing mod folder") if adding else self.tr("Output folder"))
+        self.export_root.setPlaceholderText(self.tr("Choose the existing mod folder") if adding
+                                            else self.tr("Choose where to create the mod folder"))
         if adding:
             self.mod_base_note.setText("Adds this item to the selected mod folder and keeps its existing items. Select the mod folder itself, then rebuild the plan.")
         else:
@@ -496,8 +518,12 @@ class OutputPanel(QGroupBox):
 
     def _source_export_problem(self) -> str:
         plan = self._controller.plan
-        if (plan is None or not plan.unselected_source_items or self.add_to_mod.isChecked()
-                or self.output_mode.currentData() != "folder"):
+        if self.output_mode.currentData() == "folder" and self.add_to_mod.isChecked():
+            base = self._controller.mod_base_folder
+            if base is None or base != self._package_root() or not base.is_dir():
+                return self.tr("Choose the existing mod folder you want to add this item to.")
+            return ""
+        if plan is None or not plan.unselected_source_items or self.output_mode.currentData() != "folder":
             return ""
         items = ", ".join(plan.unselected_source_items)
         message = self.tr("Source tables already contain other custom items: {value_0}.").format(value_0=items)

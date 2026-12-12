@@ -221,6 +221,7 @@ def test_existing_mod_is_explicit_and_new_export_does_not_overwrite_it(studio):
 
 def test_send_to_dmm_updates_the_mod_chosen_with_add_to_existing_mod(studio, monkeypatch):
     import cdmw.services.dmm_send as dmm_send
+    from cdmw.domain.new_item.spec import NewItemSpec
 
     fixture, tab, bridge = studio
     tab.show_step(1)
@@ -228,7 +229,11 @@ def test_send_to_dmm_updates_the_mod_chosen_with_add_to_existing_mod(studio, mon
     tab.show_step(6)
     panel = tab.output_panel
     folder = fixture.root / "mods" / "armor"
-    folder.mkdir(parents=True)
+    # Add mode requires a mod with an existing payload.
+    service = tab.controller.service
+    first = service.plan(NewItemSpec(template_key=tab.controller.draft.template_key, internal_name="Existing_Item",
+                                    display_names={"eng": "Existing item"}), tab.controller.snapshot)
+    service.export_loose(first, folder, manager="DMM")
     sent = []
 
     def send_plan(plan, mods, title, **options):
