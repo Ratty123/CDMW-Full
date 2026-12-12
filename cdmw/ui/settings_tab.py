@@ -75,6 +75,7 @@ from cdmw.models import (
 from cdmw.ui.archive_performance_settings_io import read_archive_performance_settings
 from cdmw.ui.archive_ignored_folders import ArchiveIgnoredFoldersGroup
 from cdmw.services.dmm_runtime_mount import SHOW_MOUNTED_MODS_SETTING
+from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, read_mesh_export_texture_limit
 from cdmw.ui.dmm_mounted_mods_group import DmmMountedModsGroup
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.domain.camera_bindings import (
@@ -387,6 +388,19 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             self.archive_resource_profile_combo,
             "Impact: Balanced is safest. Faster uses more CPU/disk. Low impact is smoother on weak PCs or HDDs.",
             max_control_width=420,
+        )
+        from cdmw.blender_addon.cdmw_blender_bridge.core.textures import TEXTURE_LIMITS
+
+        self.mesh_export_texture_limit_combo = QComboBox()
+        self.mesh_export_texture_limit_combo.addItem("Auto", 0)
+        for pixels, label in TEXTURE_LIMITS:
+            self.mesh_export_texture_limit_combo.addItem(label, pixels)
+        _add_performance_row(
+            workload_layout,
+            1,
+            "Mesh export texture limit",
+            self.mesh_export_texture_limit_combo,
+            "Limits the longest edge for GLB, FBX, OBJ and Blender. Smaller maps and game files stay unchanged. 8K uses more memory.",
         )
         archive_list_group, archive_list_layout = _performance_group("Archive List Loading")
         archive_list_row = 0
@@ -1136,6 +1150,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_native_preview_cache_mode_combo.currentIndexChanged.connect(self._handle_archive_performance_changed)
         self.archive_quick_then_full_checkbox.toggled.connect(self._handle_archive_performance_changed)
         self.archive_durable_exports_checkbox.toggled.connect(self._handle_archive_performance_changed)
+        self.mesh_export_texture_limit_combo.currentIndexChanged.connect(self.schedule_settings_save)
         self.archive_maximum_indexing_priority_checkbox.toggled.connect(self._handle_archive_performance_changed)
         for widget in self._model_preview_setting_widgets():
             if isinstance(widget, QCheckBox):
@@ -1480,6 +1495,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.dmm_mounted_mods_group.reload()
         self.sync_appearance_controls(theme_key)
         self._load_compact_workspace_settings()
+        limit = read_mesh_export_texture_limit(self.settings)
+        self.mesh_export_texture_limit_combo.setCurrentIndex(self.mesh_export_texture_limit_combo.findData(limit))
         self.set_language_selection(str(self.settings.value("appearance/language", "en") or "en"))
         self.auto_load_archive_checkbox.setChecked(
             self._read_bool("preferences/auto_load_archive_on_startup", False)
@@ -1598,6 +1615,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.settings.setValue("appearance/log_color_scheme", self.current_log_color_scheme())
         self.settings.setValue("appearance/preview_color_scheme", self.current_preview_color_scheme())
         self._save_compact_workspace_settings()
+        self.settings.setValue(MESH_EXPORT_TEXTURE_LIMIT, self.mesh_export_texture_limit_combo.currentData())
         self.settings.setValue("preferences/auto_load_archive_on_startup", self.auto_load_archive_checkbox.isChecked())
         # Written with the rest, so the saved file always holds the choice the page shows (off by default).
         self.settings.setValue(SHOW_MOUNTED_MODS_SETTING, self.dmm_mounted_mods_group.show_checkbox.isChecked())

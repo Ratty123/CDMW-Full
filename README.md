@@ -47,6 +47,10 @@ The portable app includes its required runtimes and DDS tools. Blender (for FBX 
 
 Settings stay beside the executable, and app-managed files (caches, projects, and outputs) use `workspace/`.
 
+For large meshes, try **Settings > Performance > Mesh export texture limit > 2K**.
+This limits working textures for GLB, FBX, OBJ and Blender. The [Blender add-on](cdmw/blender_addon/README.md#texture-resolution)
+can also resize textures on selected meshes and restore the imported images.
+
 ## Safety and limitations
 
 - **Never writes into the game folder.** Browsing, previewing, and extracting are read-only; outputs are written as DMM mod folders or `.cdmw` packages sent via **Mod Management**. **Browse Archives > Restore Backup...** and **Remove What an Older CDMW Installed...** ask first before undoing older CDMW installs.

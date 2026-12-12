@@ -86,11 +86,13 @@ def test_failed_or_cancelled_export_preserves_existing_files(source, tmp_path):
 @pytest.mark.parametrize("format_name", ["glb", "fbx", "obj"])
 def test_rust_export_worker_uses_edited_shadow_without_committing(source, tmp_path, format_name):
     from types import SimpleNamespace
+    from PIL import Image
     from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection
     from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
     from cdmw.workers.mesh_rust_editor_workers import MeshRustProtocolWorker
     from tests.test_mesh_rust_authoring import _request
     service, session_id = source
+    Image.new("RGBA", (256, 1024), (60, 55, 50, 255)).save(tmp_path / "source" / "baseColorTexture.png")
     session = RustMeshAuthoringSession.create(
         SimpleNamespace(mesh_service=service, active_session_id=session_id),
         tmp_path / "rust-session", process_generation=1,
@@ -103,7 +105,10 @@ def test_rust_export_worker_uses_edited_shadow_without_committing(source, tmp_pa
         ))
         before = shadow.session_view(session.shadow_session_id)
         request = _request(session, "command_request", 1)
-        request.update(command="export_mesh", arguments={"format": format_name, "path": str(tmp_path / "out" / f"edited.{format_name}")})
+        request.update(command="export_mesh", arguments={
+            "format": format_name, "path": str(tmp_path / "out" / f"edited.{format_name}"),
+            "texture_max_dimension": 512,
+        })
         worker = MeshRustProtocolWorker(1, session, request)
         completed, errors = [], []
         worker.completed.connect(lambda *args: completed.append(args))
@@ -115,6 +120,8 @@ def test_rust_export_worker_uses_edited_shadow_without_committing(source, tmp_pa
         assert service.session_view(session_id).revision == 0
         assert service.working_mesh(session_id).submeshes[0].vertices[0][0] == 0
         path = tmp_path / "out" / f"edited.{format_name}"
+        with Image.open(next((path.parent / "textures").glob("baseColorTexture-*.png"))) as texture:
+            assert texture.size == (128, 512)
         from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
         if format_name == "glb":
             assert import_glb_with_sidecar(path).submeshes[0].vertices[0][0] == pytest.approx(0.25)

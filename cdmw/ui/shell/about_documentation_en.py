@@ -495,6 +495,7 @@ class AboutDocumentationEnglishMixin:
                 <h3>Skinned decal sequences</h3>
                 <p>Right-click a PASEQ in Archive Browser and choose Edit Skinned Decal... to change existing texture paths and decal settings, then save a loose copy. Only stored settings are shown; missing settings keep their game defaults. Texture paths may change length. Unchanged saves preserve the original bytes; edited saves are reopened and checked for unrelated changes. This experimental editor supports metadata 3 and serialization 13/14 sequences with skinned decals. It does not add events or settings, install the effect, or verify in-game blending, attachment or removal.</p>
                 <h3>GLB / FBX / OBJ export</h3>
+                <p>Settings &gt; Performance &gt; Mesh export texture limit caps the longest edge at 512, 1K, 2K, 4K or 8K. Auto keeps the usual export sizes. Try 2K for large meshes. Smaller images and original files stay unchanged.</p>
                 <p>Choose Export This Model as GLB... for one PAC, PAM or PAMLOD model. GLB is listed first for rigged editing; FBX and OBJ remain available. GLB includes companion metadata and resolved textures, plus weights when the skeleton and bone mapping resolve. Keep companion files together for Round-trip edit. Review export warnings; a missing skeleton or unresolved mapping means the export has no usable weights. OBJ is geometry-only.</p>
                 <p>For NPC armour and clothing under <code>character/model/3_npc/</code>, <b>GLB</b> and <b>FBX</b> exports use the player skeleton for the NPC's race and body. A few pieces have no rig: no skeleton in the game holds all of their bones, so they can be exported only without a skeleton or weights.</p>
                 <p>OBJ export supports Chinese and other non-English characters in output folder and file names, regardless of the interface language.</p>
@@ -1148,6 +1149,7 @@ class AboutDocumentationEnglishMixin:
                 <p>If both sides changed, choose Apply Blender's version or Update Blender instead.</p>
                 <p><b>Fast Apply, sets and textures</b></p>
                 <ul>
+                  <li>In Blender, use Texture limit under Import or choose Resize Selected Textures... in Object Mode. Original size restores the imported images. Edited images are skipped.</li>
                   <li>Tick Fast Apply (clean edits) to skip Review for clean same-topology edits. A conflict, a changed shape, an active Fit, a long cloth move, returned textures, a modified baked preview texture or an Archive Refit still open Review.</li>
                   <li>A worn set opens as one package, and only the pieces you changed are applied.</li>
                   <li>Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.</li>

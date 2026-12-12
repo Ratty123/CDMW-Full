@@ -23,6 +23,7 @@ class BatchMeshExportRequest:
     entries_by_path: Mapping[str, Sequence[ArchiveEntry]]
     entries_by_basename: Mapping[str, Sequence[ArchiveEntry]]
     allow_missing_skeleton: bool = False
+    texture_max_dimension: int = 0
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ def export_batch_mesh_item(request: BatchMeshExportRequest, *, stop_event: objec
             asset_family_graph=preview.asset_family_graph,
             build_preview_context=False,
             allow_missing_skeleton=request.allow_missing_skeleton,
+            texture_max_dimension=request.texture_max_dimension,
             stop_event=stop_event,
         )
         if result.requires_confirmation:

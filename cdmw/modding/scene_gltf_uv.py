@@ -183,7 +183,7 @@ def _validated_image_reference(
 
 
 def _validate_gltf_image_payload(
-    source: bytes | Path, image_index: int, expected_suffix: str
+    source: bytes | Path, image_index: int, expected_suffix: str, *, preserve_authoring: bool = False,
 ) -> None:
     from PIL import Image
 
@@ -207,16 +207,21 @@ def _validate_gltf_image_payload(
         raise ValueError(f"glTF image {image_index} exceeds safe decode dimensions. {_GLTF_TEXTURE_REMEDY}") from exc
     except Exception as exc:
         raise ValueError(f"glTF image {image_index} has an invalid image payload. {_GLTF_TEXTURE_REMEDY}") from exc
+    # Editable packages carry standard GLB images through without rasterizing UVs.
+    # Keep the tighter pixel budget for ordinary scene imports and other codecs.
+    max_pixels = _GLTF_IMAGE_MAX_PIXELS
+    if preserve_authoring and image_format in {"PNG", "JPEG"}:
+        max_pixels = _GLTF_IMAGE_MAX_DIMENSION ** 2
     if (
         width <= 0
         or height <= 0
         or width > _GLTF_IMAGE_MAX_DIMENSION
         or height > _GLTF_IMAGE_MAX_DIMENSION
-        or width * height > _GLTF_IMAGE_MAX_PIXELS
+        or width * height > max_pixels
     ):
         raise ValueError(
             f"glTF image {image_index} dimensions {width}x{height} exceed the "
-            f"{_GLTF_IMAGE_MAX_DIMENSION}px/{_GLTF_IMAGE_MAX_PIXELS:,}-pixel limit. {_GLTF_TEXTURE_REMEDY}"
+            f"{_GLTF_IMAGE_MAX_DIMENSION}px/{max_pixels:,}-pixel limit. {_GLTF_TEXTURE_REMEDY}"
         )
     allowed_suffixes = _GLTF_IMAGE_FORMAT_SUFFIXES.get(image_format, set())
     if expected_suffix.lower() not in allowed_suffixes:

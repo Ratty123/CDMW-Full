@@ -18,6 +18,9 @@ from . import material_factors
 from .core import protocol, textures as rules
 
 SPACE_PROP = "cdmw_normal_space"
+_ORIGINAL = "cdmw_resolution_original"
+_ORIGINAL_HASH = "cdmw_resolution_source_hash"
+_COPY_HASH = "cdmw_resolution_copy_hash"
 
 
 def _linked_image(socket):
@@ -246,6 +249,15 @@ def modified_baked_preview_warnings(
 
 
 def _hash(image) -> str:
+    # A clean working copy represents the original in both role sends and
+    # session fingerprints. The first paint stroke must still count as an edit.
+    digest = _content_hash(image)
+    if digest and digest == image.get(_COPY_HASH):
+        return image.get(_ORIGINAL_HASH) or digest
+    return digest
+
+
+def _content_hash(image) -> str:
     import hashlib
 
     is_dirty = bool(getattr(image, "is_dirty", False))
@@ -274,6 +286,99 @@ def _hash(image) -> str:
     pixels = np.empty(total, dtype=np.float32)
     pixels_prop.foreach_get(pixels)
     return hashlib.sha256(memoryview(pixels)).hexdigest()
+
+
+def _limited_image(image, limit: int):
+    """Return a packed working copy, the original, or None for an unsafe change."""
+    original = image.get(_ORIGINAL, image)
+    if (not isinstance(original, bpy.types.Image) or original.source != "FILE" or original.is_multiview
+            or image.is_dirty or original.is_dirty or original.library is not None or image.library is not None):
+        return None
+    if image == original and (not limit or max(image.size) <= limit):
+        return image
+    # Never discard paint, a changed source on disk, or a later CDMW update.
+    digest = _content_hash(original)
+    if not digest or original.get("cdmw_pixels_hash", digest) != digest:
+        return None
+    if image != original and (image.get(_ORIGINAL_HASH) != digest or _content_hash(image) != image.get(_COPY_HASH)):
+        return None
+    width, height = original.size
+    if min(width, height) <= 0:
+        return None
+    size = rules.limited_size(width, height, limit)
+    if size == (width, height):
+        return original
+    if size == tuple(image.size):
+        return image
+    result = original.copy()
+    try:
+        result.name = f"{original.name} ({max(size)} px)"
+        result.scale(*size)
+        result.filepath_raw = ""  # Saving the working copy cannot overwrite the source.
+        result.pack()
+        result[_ORIGINAL] = original
+        result[_ORIGINAL_HASH] = digest
+        result[_COPY_HASH] = _content_hash(result)
+    except Exception:
+        bpy.data.images.remove(result)
+        raise
+    return result
+
+
+def resize_selected_textures(objects: Iterable, limit: int) -> tuple[int, int]:
+    """Rebind local image nodes only on selected meshes. Zero restores the import."""
+    bindings = []
+    images = {}
+    for obj in objects:
+        if obj.type != "MESH" or not obj.is_editable:
+            continue
+        for slot in obj.material_slots:
+            material = slot.material
+            if not material or not material.node_tree or not material.is_editable:
+                continue
+            nodes = [(n.name, n.image) for n in material.node_tree.nodes if n.type == "TEX_IMAGE" and n.image]
+            if nodes:
+                bindings.append((obj, slot, material, nodes))
+                for _, image in nodes:
+                    images[_img_key(image)] = image
+
+    changed = {}
+    skipped = 0
+    for key, image in images.items():
+        try:
+            result = _limited_image(image, limit)
+        except (RuntimeError, ValueError, OSError):
+            result = None
+        if result is None:
+            skipped += 1
+        elif result != image:
+            changed[key] = result
+
+    materials = {}
+    for obj, slot, material, nodes in bindings:
+        if not any(_img_key(image) in changed for _, image in nodes):
+            continue
+        shared_mesh = slot.link == "DATA" and obj.data.users > 1
+        if shared_mesh or material.users > 1 or material in materials:
+            if material not in materials:
+                materials[material] = material.copy()
+            if shared_mesh:
+                slot.link = "OBJECT"
+            material = materials[material]
+            slot.material = material
+        for name, image in nodes:
+            replacement = changed.get(_img_key(image))
+            if replacement is not None:
+                material.node_tree.nodes[name].image = replacement
+
+    for key, replacement in changed.items():
+        old = images[key]
+        if not old.users and old.get(_ORIGINAL) is not None:
+            bpy.data.images.remove(old, do_unlink=False)
+        original = replacement.get(_ORIGINAL)
+        if original and original.users == 1 and (original.packed_file or replacement[_ORIGINAL_HASH].startswith("file:")):
+            original.buffers_free()
+    return len(changed), skipped
 
 
 def _linear_to_srgb_array(linear: np.ndarray) -> np.ndarray:
@@ -432,6 +537,9 @@ def apply_texture_update(session, body: Mapping[str, Any]) -> list[str]:
             image.update()
             if image.packed_file is not None:
                 image.pack()
+            for key in (_ORIGINAL, _ORIGINAL_HASH, _COPY_HASH):
+                if key in image:
+                    del image[key]
             image[SPACE_PROP] = target_space
             image["cdmw_pixels_hash"] = _hash(image)
             updated.append(f"{obj.name}:{role}")
@@ -447,5 +555,6 @@ __all__ = [
     "has_changed_textures",
     "mark_sources",
     "refresh_pixel_hashes",
+    "resize_selected_textures",
     "role_images",
 ]

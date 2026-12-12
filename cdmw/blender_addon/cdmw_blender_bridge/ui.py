@@ -19,6 +19,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import autofix, blender_io, poses, previews, rig_tools, session
 from .core import checks, protocol, registry
+from .core.textures import TEXTURE_LIMITS, texture_limit
 from .i18n import tr
 
 _workspace: Path | None = None
@@ -30,6 +31,7 @@ _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
 _SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str, int]] = []
 _SEND_TARGET_NUMBERS: dict[str, int] = {"__auto__": 0}
+_TEXTURE_SIZES = [(str(pixels), label, f"{pixels} px") for pixels, label in TEXTURE_LIMITS]
 
 _STARTER_TARGETS = {
     "Kliff 1_phm": "Kliff",
@@ -330,6 +332,7 @@ def _pull_options(state) -> dict:
     load_skel = bool(state.load_skeleton)
     return {
         "load_textures": load_tex,
+        "texture_max_dimension": texture_limit(getattr(state, "texture_max_dimension", 0)) if load_tex else 0,
         "load_skeleton": load_skel,
         "load_poses": bool(getattr(state, "load_poses", True)) and load_skel,
         "rig_display": str(getattr(state, "rig_display", "stick") or "stick"),
@@ -713,6 +716,12 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         update=_on_search_filter_changed,
     )
     load_textures: BoolProperty(name="Textures", default=False)
+    texture_max_dimension: EnumProperty(
+        name="Texture limit",
+        description="Longest edge of imported textures. CDMW uses the saved mesh export setting",
+        items=[("0", "CDMW", "Use CDMW's mesh export texture limit"), *_TEXTURE_SIZES],
+        default="0",
+    )
     load_skeleton: BoolProperty(name="Skeleton & Weights", default=True)
     load_poses: BoolProperty(name="Test Poses", default=True)
     rig_display: EnumProperty(
@@ -1064,12 +1073,56 @@ class CDMW_OT_cancel_batch(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _draw_texture_limit(layout, state):
+    row = layout.row()
+    row.enabled = bool(state.load_textures)
+    row.prop(state, "texture_max_dimension", text=tr("Texture limit"))
+
+
+class CDMW_OT_resize_textures(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_resize_textures"
+    bl_label = "Resize Selected Textures"
+    bl_description = "Use smaller working copies or restore the original import on selected meshes"
+    bl_options = {"REGISTER", "UNDO"}
+
+    limit: EnumProperty(
+        name="Texture limit",
+        items=[("0", tr("Original size"), "Restore the image imported into Blender"), *_TEXTURE_SIZES],
+        default="2048",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == "OBJECT" and any(obj.type == "MESH" for obj in context.selected_objects)
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        self.layout.prop(self, "limit", text=tr("Texture limit"))
+        self.layout.label(text=tr("Edited images are skipped."), icon="INFO")
+
+    def execute(self, context):
+        from .textures import resize_selected_textures
+
+        count, skipped = resize_selected_textures(context.selected_objects, texture_limit(self.limit))
+        self.report({"WARNING"} if skipped else {"INFO"},
+                    tr("Updated {count} textures. Skipped {skipped} edited or unsupported images.",
+                       count=count, skipped=skipped))
+        return {"FINISHED"} if count else {"CANCELLED"}
+
+
 class CDMW_OT_import_local(bpy.types.Operator, ImportHelper):
     bl_idname = "cdmw.bridge_import_local"
     bl_label = "Crimson Desert Local File (.pac/.pam/.paa/.cdmw)..."
     bl_description = "Import a local .pac, .pam, .pamlod, .paa, or .cdmw file via CDMW"
     filename_ext = ".pac"
     filter_glob: StringProperty(default="*.pac;*.pam;*.pamlod;*.paa;*.cdmw", options={"HIDDEN"})
+
+    def draw(self, context):
+        state = context.scene.cdmw_bridge
+        self.layout.prop(state, "load_textures")
+        _draw_texture_limit(self.layout, state)
 
     def execute(self, context):
         hub = _hub()
@@ -1299,6 +1352,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         tex_prev_col.enabled = bool(state.load_textures)
         tex_prev_col.prop(state, "auto_material_preview")
         opts2.prop(state, "attach_selected_rig")
+        _draw_texture_limit(opts_box, state)
 
     def execute(self, context):
         hub = _hub()
@@ -1913,6 +1967,9 @@ class CDMW_PT_import(bpy.types.Panel):
         top.operator("cdmw.bridge_import_popup", text=tr("Browse Archives..."), icon="VIEWZOOM")
         top.operator("cdmw.bridge_import_local", text=tr("Local File..."), icon="FILE_FOLDER")
         _draw_batch_progress(layout, hub)
+        layout.prop(state, "load_textures")
+        _draw_texture_limit(layout, state)
+        layout.operator("cdmw.bridge_resize_textures", text=tr("Resize Selected Textures..."), icon="IMAGE_DATA")
 
         if hub is not None:
             targets = [t for t in _link_targets(hub.link_id) if t != "open_asset"]
@@ -1973,7 +2030,6 @@ class CDMW_PT_import(bpy.types.Panel):
             if getattr(state, "show_preview", True):
                 _draw_preview_box(layout, state, icon_scale=_sidebar_preview_scale(context))
             orow = layout.row(align=True)
-            orow.prop(state, "load_textures")
             orow.prop(state, "load_skeleton")
             pcol = layout.row(align=True)
             pcol.enabled = bool(state.load_skeleton)
@@ -2177,6 +2233,7 @@ CLASSES = (
     CDMW_OT_batch_select,
     CDMW_OT_import_batch,
     CDMW_OT_cancel_batch,
+    CDMW_OT_resize_textures,
     CDMW_OT_import_local,
     CDMW_OT_import_popup,
     CDMW_OT_refresh_preview,

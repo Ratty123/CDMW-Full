@@ -35,6 +35,7 @@ from cdmw.services.archive_read_service import read_archive_entry_data
 from cdmw.domain.archives.mesh_contracts import MeshExportResult
 from cdmw.services.archive_workflow_service import export_archive_mesh
 from cdmw.services.mesh_workflow_service import export_model_preview_to_obj
+from cdmw.services.settings_service import read_mesh_export_texture_limit
 from cdmw.domain.mesh.session import MeshImportSetupSelection
 from cdmw.domain.mesh.validation import MeshImportModeAvailability, mesh_import_mode_availability
 from cdmw.models import ArchiveEntry
@@ -704,6 +705,8 @@ class ArchiveMeshImportExportMixin:
                 return
             selected_related_entries = selected_related_entries_result
 
+        texture_limit = read_mesh_export_texture_limit(getattr(self.shell, "settings", None))
+
         def _launch_export(*, allow_missing_skeleton: bool = False) -> None:
             def _task(log: Callable[[str], None]) -> MeshExportResult:
                 return export_archive_mesh(
@@ -717,6 +720,7 @@ class ArchiveMeshImportExportMixin:
                     resolve_skeleton_for_obj=bake_neutral_appearance,
                     on_log=log,
                     keep_changed_files=True,
+                    texture_max_dimension=texture_limit,
                 )
 
             def _handle_complete(result: object) -> None:
@@ -790,7 +794,9 @@ class ArchiveMeshImportExportMixin:
             return
 
         try:
-            exported_path = export_model_preview_to_obj(preview_model, Path(selected))
+            limit = read_mesh_export_texture_limit(getattr(self.shell, "settings", None))
+            options = {"texture_max_dimension": limit} if limit else {}
+            exported_path = export_model_preview_to_obj(preview_model, Path(selected), **options)
         except Exception as exc:
             QMessageBox.warning(self, "Model Export", str(exc))
             self.shell.set_status_message(f"Model export failed: {exc}", error=True)

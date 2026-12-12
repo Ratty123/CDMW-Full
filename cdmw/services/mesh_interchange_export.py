@@ -11,10 +11,11 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
 from cdmw.core.atomic_file import atomic_copy_file, atomic_publish_files, atomic_write_bytes, atomic_write_text
 from cdmw.models import RunCancelled
 from cdmw.modding.mesh_parser import ParsedMesh
-from cdmw.modding.mesh_exporter import export_obj, export_fbx
+from cdmw.modding.mesh_exporter import export_obj, export_fbx, resolve_limited_layers
 from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
 from cdmw.modding.mesh_obj_importer import import_obj
 from cdmw.modding.mesh_totals import refresh_mesh_totals
@@ -382,6 +383,7 @@ def export_editable_mesh(
     texture_fallback_resolver: Callable[[object], None] | None = None,
     provenance_resolver: Callable[[object], None] | None = None,
     verify_reparse: bool = True,
+    texture_max_dimension: int = 0,
 ) -> dict[str, object]:
     """Export one coherent session snapshot, publishing only complete files.
 
@@ -421,17 +423,20 @@ def export_editable_mesh(
         staging_dir = Path(temporary)
         texture_rows = _stage_export_textures(snapshot, staging_dir, stop_event,
             relative_root=Path(f"{name}_textures") if len(formats) == 1 else Path("textures"))
+        limit = texture_limit(texture_max_dimension) if include_textures else 0
+        if limit:
+            snapshot = dataclasses.replace(snapshot, mesh=resolve_limited_layers(snapshot.mesh, limit))
         texture_bindings = _apply_export_texture_bindings(snapshot, texture_rows)
         snapshot_payload = service.export_snapshot_report(snapshot)
         snapshot_payload["resolved_texture_bindings"] = list(texture_bindings)
         for format_name in formats:
             _raise_export_cancelled(stop_event)
             if format_name == "fbx":
-                export_fbx(snapshot.mesh, str(staging_dir), name)
+                export_fbx(snapshot.mesh, str(staging_dir), name, texture_max_dimension=limit)
             else:
                 writer = export_glb if format_name == "glb" else export_obj
                 writer(snapshot.mesh, str(staging_dir), name,
-                       extra_payload={"export_snapshot": snapshot_payload})
+                       extra_payload={"export_snapshot": snapshot_payload}, texture_max_dimension=limit)
         primary = staging_dir / f"{name}.{formats[0]}"
         metadata = Path(f"{primary}.meta.json")
         if len(formats) > 1:

@@ -1043,7 +1043,9 @@ def _resolve_gltf_image(payload: _GltfPayload, image: dict[str, Any], image_inde
             raise ValueError(
                 f"glTF image {image_index} is missing at {image_path}. Restore that file or embed it, then export again."
             )
-        _validate_gltf_image_payload(image_path, image_index, image_path.suffix)
+        _validate_gltf_image_payload(
+            image_path, image_index, image_path.suffix, preserve_authoring=payload.preserve_authoring,
+        )
         return image_path.resolve()
     buffer_view_index = _safe_int(image.get("bufferView"), -1)
     if buffer_view_index >= 0:

@@ -16,6 +16,23 @@ Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives
 Favorites/Recents, check multiple assets across searches/categories for sequential **Batch Import**, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files with selective toggles (`Textures`, `Skeleton & Weights`, `Test Poses`, `Rig Display` defaulting to `Stick`, `Material Preview`), auto-bind/transfer/limit/mirror
 weights (`rig_tools.py`), kitbash parts across pulls with preserved `cdmw_game_material` provenance and automatic Replacement switching, and build DMM mods (with unambiguous 1:1 `.pac_xml` shader transplanting) or game files directly via CDMW's exporter, or finish in Mesh Editor via **Edit in CDMW**.
 
+## Texture resolution
+
+In **CDMW > Import**, enable **Textures**. **Texture limit** follows the saved
+CDMW mesh export setting, or choose 512, 1K, 2K, 4K or 8K for imports from
+Blender. A lower cap reduces the images in the GLB before Blender loads it.
+
+In Object Mode select the meshes and choose **Resize Selected Textures...**.
+The add-on uses packed working copies for local Image Texture nodes and keeps
+unselected meshes on their own maps. Choose **Original size** to restore the
+images Blender received. If the import was capped at 1K, restoring reaches 1K.
+Import again with a higher limit for more detail. Edited images, linked library
+images and unsupported sources such as movies and tiled images are skipped.
+
+Changing the working size alone sends no paint back to CDMW. Painting a
+reduced copy limits the detail of that edit. Restore before painting when
+you want all the imported detail.
+
 ## Queued imports and returns
 
 **Send Target** follows the selected asset when other links close. If that

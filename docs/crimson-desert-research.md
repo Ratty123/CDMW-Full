@@ -1723,6 +1723,11 @@ structure, vertex identity, Part names, influence limits) before import.
   roughness in glTF G and metallic in B. Independent occlusion and alpha data remain on the host. A Blender
   5.1.1 fixture also verified linked scalar changes without painting. Unknown layouts, ambiguous materials
   and baked multilayer material maps cannot be reliably reversed.
+- *Working texture size.* The GLB, FBX and OBJ writers can cap working images at
+  512 through 8192 pixels on the longest edge. The Blender add-on can also switch
+  selected meshes to smaller copies of the imported images. These are authoring
+  controls. The 8192 option establishes no in-game maximum for a material slot.
+  Applying a returned texture to an existing DDS retains the destination dimensions.
 
 **Cloth-physics preservation.** A cloth-bound PAC part allows four bone influences. A large move, more than
 five percent of the part's size, pauses Fast Apply. Same-topology edits preserve the original guide records.

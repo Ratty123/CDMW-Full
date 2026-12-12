@@ -1021,6 +1021,11 @@ and added bones are untested in game.
 
 ### GLB, FBX and OBJ export and round trips
 
+**Settings > Performance > Mesh export texture limit** applies to both single and
+batch exports. For example, 1K makes a 4096 × 2048 material map 1024 × 512.
+Extracted files, selected references and source copies for round trips keep
+their original bytes. Keep the entire export folder together.
+
 **Export > Export This Model as GLB...** exports one PAC, PAM or PAMLOD directly from the
 archive. GLB is listed first for rigged editing, followed by FBX and OBJ. GLB
 includes companion metadata and resolved textures; PAC weights require a resolved

@@ -262,6 +262,49 @@ def test_the_blender_bridge_tools_are_typed_and_send_the_panel_commands(monkeypa
 
 # -- T2: real Blender -------------------------------------------------------------
 
+@pytest.mark.parametrize("shared", [False, True])
+def test_working_copies_preserve_source_selection_and_pending_paint(tmp_path, shared):
+    blender_executable()
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    mesh = authored_mesh(tmp_path / "source")
+    source = tmp_path / "source" / "baseColorTexture.png"
+    Image.new("RGBA", (2048, 512), (185, 90, 50, 255)).save(source)
+    link, _prepared = publish_link(tmp_path / "ws", mesh)
+    facts = run_driver(tmp_path / "blender", None, [
+        {"do": "resize_textures", "limit": 512, "shared": shared},
+        {"do": "resize_textures", "limit": 1024},
+        {"do": "resize_textures", "limit": 0},
+        {"do": "resize_textures", "limit": 512},
+        {"do": "paint_role", "role": "albedo", "rgba": [19, 38, 57, 255]},
+        {"do": "resize_textures", "limit": 0},
+    ], link_root=link.root, link_id=link.link_id)
+    changes = facts["resizes"]
+    assert [r["selected"] for r in changes] == [[512, 128], [1024, 256], [2048, 512], [512, 128], [512, 128]]
+    if shared:
+        assert all(r["other"] == [2048, 512] for r in changes)
+    assert all(r["count"] == 1 and not r["dirty"] for r in changes[:-1])
+    assert changes[-1]["skipped"] == 1 and changes[-1]["dirty"] == ["asset"]
+
+
+def test_resizing_alone_never_sends_lower_resolution_paint(tmp_path):
+    blender_executable()
+    from tests.test_mesh_interchange_authoring import authored_mesh
+
+    mesh = authored_mesh(tmp_path / "source")
+    Image.new("RGBA", (1024, 512), (80, 90, 50, 255)).save(tmp_path / "source" / "baseColorTexture.png")
+    link, _prepared = publish_link(tmp_path / "ws", mesh)
+    facts = run_driver(tmp_path / "blender", None, [
+        {"do": "resize_textures", "limit": 512},
+        {"do": "move", "vertices": [0], "dx": 0.02},
+        {"do": "send", "route": "edit", "include_textures": True},
+    ], link_root=link.root, link_id=link.link_id)
+    assert facts["resizes"][0]["selected"] == [512, 256]
+    link.poll()
+    files = link.return_waiting["body"]["files"]
+    assert files and not any(row.get("texture_role") for row in files)
+
+
 @pytest.mark.parametrize("send_paint", [False, True])
 def test_unsent_edits_during_review_are_in_the_next_send(tmp_path, send_paint):
     blender_executable()

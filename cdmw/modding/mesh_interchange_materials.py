@@ -10,6 +10,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.textures import limited_size
 from cdmw.core.atomic_file import atomic_write_bytes
 
 
@@ -24,6 +25,8 @@ _SLOT_KEYS = {
     "specular": "specularTexture", "opacity": "opacityTexture", "alpha": "opacityTexture",
     "transparency": "opacityTexture",
 }
+_COLOR_SLOTS = frozenset({"baseColorTexture", "emissiveTexture"})
+_DdsRequest = tuple[str, bool, int]
 
 
 def _number(value, default):
@@ -53,12 +56,15 @@ def _with_reconstructed_normal_z(image):
     """BC5 stores only X and Y; Pillow decodes Z as 0, which reads as a flat-out normal."""
     import numpy as np
     from PIL import Image
-    pixels = np.asarray(image, dtype=np.float64).copy()
-    xy = pixels[:, :, :2] / 127.5 - 1.0
-    z = np.sqrt(np.maximum(0.0, 1.0 - np.square(xy).sum(axis=2)))
-    pixels[:, :, 2] = np.clip(np.rint((z + 1.0) * 127.5), 0, 255)
+    pixels = np.asarray(image, dtype=np.uint8).copy()
+    # Bound temporary float arrays even when an 8K normal map is requested.
+    for start in range(0, image.height, 128):
+        rows = pixels[start:start + 128]
+        xy = rows[:, :, :2] / 127.5 - 1.0
+        z = np.sqrt(np.maximum(0.0, 1.0 - np.square(xy).sum(axis=2)))
+        rows[:, :, 2] = np.clip(np.rint((z + 1.0) * 127.5), 0, 255)
     pixels[:, :, 3] = 255
-    return Image.fromarray(pixels.astype(np.uint8), "RGBA")
+    return Image.fromarray(pixels)
 
 
 def _flip_green_rgba(image):
@@ -70,7 +76,7 @@ def _flip_green_rgba(image):
     return Image.fromarray(pixels, "RGBA")
 
 
-def _decode_non_png_to_rgba(source: Path, raw: bytes, *, is_normal: bool):
+def _decode_non_png_to_rgba(source: Path, raw: bytes, *, is_normal: bool, max_dimension: int = 0):
     from tempfile import TemporaryDirectory
     from PIL import Image
 
@@ -82,7 +88,7 @@ def _decode_non_png_to_rgba(source: Path, raw: bytes, *, is_normal: bool):
                 decoded_report = decode_dds_preview_with_directxtex(
                     source,
                     png,
-                    max_dimension=0,
+                    max_dimension=max_dimension,
                     slot_kind="normal" if is_normal else "base",
                     normal_space="green_up" if is_normal else "directx",
                 )
@@ -656,13 +662,22 @@ def interchange_material(
     return result
 
 
+def _dds_decode_limit(source: Path, slot: str, limit: int) -> int:
+    # DirectXTex's preview resize premultiplies RGB by alpha. Only color or
+    # two-channel normals can use it. Filter packed data per channel below.
+    if limit and (slot in _COLOR_SLOTS or (slot == "normalTexture" and _is_two_channel_dds(source))):
+        return limit
+    return 0
+
+
 def predecode_interchange_dds_textures(
     submeshes,
     output_dir: Path,
     source_dir: Path | None = None,
     *,
     resolved_materials: list[dict] | tuple[dict, ...] | None = None,
-) -> dict[tuple[str, bool], Path]:
+    max_dimension: int = 0,
+) -> dict[_DdsRequest, Path]:
     """Decode all unique referenced `.dds` textures in one DirectXTex batch call."""
 
     try:
@@ -674,8 +689,7 @@ def predecode_interchange_dds_textures(
         return {}
 
     jobs: list[dict[str, object]] = []
-    requested: list[tuple[tuple[str, bool], str]] = []
-    seen_req: set[tuple[str, bool]] = set()
+    requested: dict[_DdsRequest, str] = {}
 
     materials_iter = (
         resolved_materials
@@ -694,26 +708,26 @@ def predecode_interchange_dds_textures(
                 continue
             is_normal = key == "normalTexture"
             resolved = source.expanduser().resolve()
-            req_key = (str(resolved), is_normal)
-            if req_key in seen_req:
+            decode_limit = _dds_decode_limit(resolved, key, max_dimension)
+            req_key = (str(resolved), is_normal, decode_limit)
+            if req_key in requested:
                 continue
-            seen_req.add(req_key)
             slot_kind = "normal" if is_normal else "base"
             normal_space = "green_up" if is_normal else "directx"
             job_key = directxtex_preview_result_key(
                 resolved,
-                max_dimension=0,
+                max_dimension=decode_limit,
                 slot_kind=slot_kind,
                 srgb="auto",
                 normal_space=normal_space,
                 requested_mip=0,
                 output_pixel_type="rgba8",
             )
-            requested.append((req_key, job_key))
+            requested[req_key] = job_key
             jobs.append(
                 {
                     "dds_path": str(resolved),
-                    "max_dimension": 0,
+                    "max_dimension": decode_limit,
                     "slot_kind": slot_kind,
                     "srgb": "auto",
                     "normal_space": normal_space,
@@ -728,12 +742,60 @@ def predecode_interchange_dds_textures(
         results = ensure_directxtex_dds_preview_pngs(jobs, include_job_keys=True)
     except Exception:  # noqa: BLE001 - fall back to per-texture decoding on helper unavailability
         return {}
-    decoded: dict[tuple[str, bool], Path] = {}
-    for req_key, job_key in requested:
+    decoded: dict[_DdsRequest, Path] = {}
+    for req_key, job_key in requested.items():
         out_path = results.get(job_key)
         if out_path is not None and Path(out_path).is_file():
             decoded[req_key] = Path(out_path)
     return decoded
+
+
+def _write_working_png(image, target: Path, max_dimension: int, *, color: bool) -> None:
+    from PIL import Image
+
+    size = limited_size(*image.size, max_dimension)
+    if size != image.size:
+        if color:
+            image = image.resize(size, Image.Resampling.LANCZOS)
+        else:
+            # Alpha can be a fourth independent data channel. Premultiplication
+            # would erase normals or roughness wherever that channel is zero.
+            image = Image.merge("RGBA", [
+                image.getchannel(band).resize(size, Image.Resampling.BOX) for band in "RGBA"
+            ])
+    encoded = io.BytesIO()
+    image.save(encoded, format="PNG", compress_level=1)
+    atomic_write_bytes(target, encoded.getvalue())
+
+
+def _publish_working_png(
+    source: Path, raw: bytes, target: Path, slot: str, max_dimension: int,
+    predecoded_dds: Mapping[_DdsRequest, Path] | None,
+) -> None:
+    from PIL import Image
+
+    color = slot in _COLOR_SLOTS
+    is_normal = slot == "normalTexture"
+    is_dds = source.suffix.lower() == ".dds"
+    decode_limit = _dds_decode_limit(source, slot, max_dimension) if is_dds else 0
+    batch_png = None
+    if is_dds and predecoded_dds:
+        batch_png = predecoded_dds.get((str(source.resolve()), is_normal, decode_limit))
+    if batch_png is None or not batch_png.is_file():
+        decoded = _decode_non_png_to_rgba(source, raw, is_normal=is_normal, max_dimension=decode_limit)
+        _write_working_png(decoded, target, max_dimension, color=color)
+        return
+
+    reconstruct = is_normal and _is_two_channel_dds(source)
+    if reconstruct or max_dimension:
+        with Image.open(batch_png) as image:
+            if reconstruct or max(image.size) > max_dimension:
+                decoded = image.convert("RGBA")
+                if reconstruct:
+                    decoded = _with_reconstructed_normal_z(decoded)
+                _write_working_png(decoded, target, max_dimension, color=color)
+                return
+    atomic_write_bytes(target, batch_png.read_bytes())
 
 
 def prepare_interchange_material(
@@ -741,13 +803,17 @@ def prepare_interchange_material(
     output_dir: Path,
     source_dir: Path | None = None,
     *,
-    predecoded_dds: Mapping[tuple[str, bool], Path] | None = None,
+    predecoded_dds: Mapping[_DdsRequest, Path] | None = None,
     written_png_modes: dict[Path, bool] | None = None,
     resolved_material: dict | None = None,
     derive_orm_channels: bool = True,
+    max_dimension: int = 0,
 ) -> tuple[dict, list[str], list[str]]:
-    """Copy complete inputs; DDS is retained and gets a PNG interchange copy."""
-    material = copy.deepcopy(resolved_material) if resolved_material is not None else interchange_material(submesh)
+    """Keep the original for round trips and bind only working images to the mesh."""
+    from PIL import Image
+
+    material = (copy.deepcopy(resolved_material) if resolved_material is not None
+                else interchange_material(submesh, bake_max_size=max_dimension or None))
     material["_cdmw_texture_sources"] = {}
     companions, missing = [], []
     tex_dir = output_dir / "textures"
@@ -765,7 +831,17 @@ def prepare_interchange_material(
         raw = source.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()[:12]
         safe_stem = "".join(c if c.isalnum() or c in "-_" else "_" for c in source.stem)[:70] or "texture"
-        target = tex_dir / f"{safe_stem}-{digest}{source.suffix.lower()}"
+        suffix_low = source.suffix.lower()
+        direct = suffix_low in {".png", ".jpg", ".jpeg"}
+        color = key in _COLOR_SLOTS
+        is_normal = key == "normalTexture"
+        target = tex_dir / f"{safe_stem}-{digest}{suffix_low}"
+        resize_direct = False
+        if direct and max_dimension:
+            with Image.open(io.BytesIO(raw)) as image:
+                resize_direct = max(image.size) > max_dimension
+            if resize_direct:
+                target = tex_dir / "originals" / target.name
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.resolve() != source.resolve():
             if not (target.is_file() and target.stat().st_size == len(raw)):
@@ -774,31 +850,15 @@ def prepare_interchange_material(
         info["original_reference"] = reference
         info["original_path"] = target.relative_to(output_dir).as_posix()
         material["_cdmw_texture_sources"][reference] = info["original_path"]
-        suffix_low = source.suffix.lower()
-        if suffix_low not in {".png", ".jpg", ".jpeg"}:
-            is_normal = key == "normalTexture"
-            png_target = target.with_suffix(".png")
+        if not direct or resize_direct:
+            mode = "normal" if is_normal else "color" if color else "data"
+            png_target = (tex_dir / f"{target.stem}-{mode}-{max_dimension}.png" if max_dimension
+                          else target.with_suffix(".png"))
             can_reuse = png_target.is_file() and (
                 written_png_modes is None or written_png_modes.get(png_target, is_normal) == is_normal
             )
             if not can_reuse:
-                batch_png = predecoded_dds.get((str(source.expanduser().resolve()), is_normal)) if predecoded_dds else None
-                if batch_png is not None and batch_png.is_file():
-                    if is_normal and _is_two_channel_dds(source):
-                        from PIL import Image
-
-                        with Image.open(batch_png) as img:
-                            decoded = _with_reconstructed_normal_z(img.convert("RGBA"))
-                        converted = io.BytesIO()
-                        decoded.save(converted, format="PNG", compress_level=1)
-                        atomic_write_bytes(png_target, converted.getvalue())
-                    else:
-                        atomic_write_bytes(png_target, batch_png.read_bytes())
-                else:
-                    converted = io.BytesIO()
-                    decoded = _decode_non_png_to_rgba(source, raw, is_normal=is_normal)
-                    decoded.save(converted, format="PNG", compress_level=1)
-                    atomic_write_bytes(png_target, converted.getvalue())
+                _publish_working_png(source, raw, png_target, key, max_dimension, predecoded_dds)
             if written_png_modes is not None:
                 written_png_modes[png_target] = is_normal
             target = png_target

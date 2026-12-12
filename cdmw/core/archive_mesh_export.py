@@ -452,6 +452,7 @@ def export_archive_mesh(
     on_log: Optional[Callable[[str], None]] = None, stop_event: object = None,
     authored_descriptor: ArchiveEntry | None = None,
     keep_changed_files: bool = False,
+    texture_max_dimension: int = 0,
 ) -> MeshExportResult:
     """Publish a complete export; OBJ keeps source coordinates unless appearance is requested.
 
@@ -481,6 +482,7 @@ def export_archive_mesh(
             build_preview_context=build_preview_context,
             on_log=on_log, stop_event=stop_event,
             authored_descriptor=authored_descriptor,
+            texture_max_dimension=texture_max_dimension,
         )
         raise_if_cancelled(stop_event)
         publication = {path: output_dir / path.relative_to(staging) for path in result.output_paths}
@@ -559,7 +561,7 @@ def _key_texture_sources_by_manifest_references(extra_payload, manifest_mesh, te
 def _append_interchange_export_companions(output_dir, output_paths, extra_payload, on_log):
     texture_dir = output_dir / "textures"
     if texture_dir.is_dir():
-        output_paths.extend(path for path in sorted(texture_dir.iterdir()) if path.is_file() and path not in output_paths)
+        output_paths.extend(path for path in sorted(texture_dir.rglob("*")) if path.is_file() and path not in output_paths)
     report = extra_payload.get("interchange_report", {})
     for message in (*report.get("missing_textures", []), *report.get("omitted_from_interchange", [])):
         _safe_log(on_log, f"Interchange warning: {message}")
@@ -763,8 +765,10 @@ def _export_archive_mesh_staged(
     build_preview_context: bool = True,
     on_log: Optional[Callable[[str], None]] = None, stop_event: object = None,
     authored_descriptor: ArchiveEntry | None = None,
+    texture_max_dimension: int = 0,
 ) -> MeshExportResult:
     export_kind = export_format.strip().lower()
+    texture_options = {"texture_max_dimension": texture_max_dimension} if texture_max_dimension else {}
     if export_kind not in {"glb", "fbx", "obj"}:
         raise ValueError(f"Unsupported mesh export format: {export_format}")
     if entry.extension not in ARCHIVE_MESH_EXTENSIONS:
@@ -865,7 +869,8 @@ def _export_archive_mesh_staged(
                     if prov is not None:
                         manifest_mesh.submeshes[idx]._cdmw_game_material_provenance = copy.deepcopy(prov)
             output_paths[0:0] = [Path(path) for path in export_obj(
-                _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir), str(output_dir), basename)]
+                _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir), str(output_dir), basename,
+                **texture_options)]
         else:
             if entry.extension == ".pac":
                 if skeleton_entry is not None:
@@ -967,9 +972,11 @@ def _export_archive_mesh_staged(
                 if export_kind == "glb":
                     output_paths[0:0] = [Path(path) for path in export_glb(
                         export_mesh, output_dir, basename, skeleton=skeleton, bone_palette=bone_palette,
+                        **texture_options,
                     )]
                 else:
-                    output_paths.insert(0, Path(export_fbx_with_skeleton(export_mesh, skeleton, str(output_dir), basename, bone_palette=bone_palette)))
+                    output_paths.insert(0, Path(export_fbx_with_skeleton(
+                        export_mesh, skeleton, str(output_dir), basename, bone_palette=bone_palette, **texture_options)))
             else:
                 export_mesh = copy.copy(parsed_mesh)
                 export_mesh.submeshes = [copy.copy(part) for part in parsed_mesh.submeshes]
@@ -1003,9 +1010,9 @@ def _export_archive_mesh_staged(
                             manifest_mesh.submeshes[idx]._cdmw_game_material_provenance = copy.deepcopy(prov)
                 export_mesh = _fbx_export_texture_mesh(export_mesh, model_texture_references or (), output_dir)
                 if export_kind == "glb":
-                    output_paths[0:0] = [Path(path) for path in export_glb(export_mesh, output_dir, basename)]
+                    output_paths[0:0] = [Path(path) for path in export_glb(export_mesh, output_dir, basename, **texture_options)]
                 else:
-                    output_paths.insert(0, Path(export_fbx(export_mesh, str(output_dir), basename)))
+                    output_paths.insert(0, Path(export_fbx(export_mesh, str(output_dir), basename, **texture_options)))
 
     _write_archive_export_manifest(
         entry, parsed_mesh, manifest_mesh,

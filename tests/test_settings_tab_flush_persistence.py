@@ -43,6 +43,26 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
             return value
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
+    def test_mesh_export_texture_cap_persists_independently_of_preview_quality(self):
+        from cdmw.services.blender_bridge.catalog import _pull_texture_limit
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        combo = self.tab.mesh_export_texture_limit_combo
+        self.assertEqual([combo.itemData(i) for i in range(combo.count())], [0, 512, 1024, 2048, 4096, 8192])
+        self.assertEqual(combo.currentData(), 0)
+        preview = self.tab.preview_texture_max_dimension_spin.value()
+        combo.setCurrentIndex(combo.findData(512))
+        self.tab.flush_settings_save()
+        self.assertEqual(read_mesh_export_texture_limit(self.settings), 512)
+        with patch("cdmw.services.settings_service.resolve_settings_file_path", return_value=self.settings.fileName()):
+            self.assertEqual(_pull_texture_limit({"load_textures": True}), 512)
+        reopened = SettingsTab(settings=self.settings, theme_key="dark")
+        try:
+            self.assertEqual(reopened.mesh_export_texture_limit_combo.currentData(), 512)
+            self.assertEqual(reopened.preview_texture_max_dimension_spin.value(), preview)
+        finally:
+            reopened.deleteLater()
+
     def test_ignored_folders_include_removable_defaults_and_persist_an_empty_list(self):
         group = self.tab.archive_ignored_folders_group
         self.assertTrue(self.tab._settings_section_layouts["paths"].parentWidget().isAncestorOf(group))

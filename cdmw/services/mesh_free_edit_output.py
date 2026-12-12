@@ -39,6 +39,7 @@ def publish_free_edit_output(
     *,
     source_path: Path | str = "",
     stop_event: threading.Event | None = None,
+    texture_max_dimension: int = 0,
 ) -> MeshFreeEditOutputResult:
     """Publish one new directory or nothing; the source asset is read-only."""
 
@@ -63,6 +64,7 @@ def publish_free_edit_output(
                 mesh,
                 str(staging),
                 stem,
+                texture_max_dimension=texture_max_dimension,
                 extra_payload={
                     "output_policy": "free_edit_rebuild",
                     "exact_archive_writeback": False,

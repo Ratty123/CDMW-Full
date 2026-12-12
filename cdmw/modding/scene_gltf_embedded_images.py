@@ -38,7 +38,9 @@ def write_embedded_gltf_image(
     if not ext:
         guessed = mimetypes.guess_extension(str(mime_type or "")) or ""
         ext = guessed if guessed.lower() in supported_extensions else ".bin"
-    _validate_gltf_image_payload(data, image_index, ext)
+    _validate_gltf_image_payload(
+        data, image_index, ext, preserve_authoring=getattr(payload, "preserve_authoring", False),
+    )
     export_dir = _embedded_gltf_extract_dir(payload.source_path)
     export_dir.mkdir(parents=True, exist_ok=True)
     path = export_dir / f"image_{image_index}{ext}"

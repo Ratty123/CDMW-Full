@@ -21563,6 +21563,11 @@
           "path": "cdmw/ui/new_item/effect_workspace.py",
           "line": 302,
           "sink": "addItem"
+        },
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 395,
+          "sink": "addItem"
         }
       ]
     },
@@ -89507,6 +89512,16 @@
       ]
     },
     {
+      "key": "In Blender, use Texture limit under Import or choose Resize Selected Textures... in Object Mode. Original size restores the imported images. Edited images are skipped.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 945,
+          "sink": "python-return:_build_placement_texture_sections"
+        }
+      ]
+    },
+    {
       "key": "In Body underneath, keep the body or clothing layers that the selected component no longer needs to cut. Use a DMM mod folder; .cdmw packages cannot carry these changes. Other equipped items can still hide those layers, so check in game.",
       "origins": [
         {
@@ -100052,6 +100067,16 @@
       ]
     },
     {
+      "key": "Limits the longest edge for GLB, FBX, OBJ and Blender. Smaller maps and game files stay unchanged. 8K uses more memory.",
+      "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 398,
+          "sink": "_add_performance_row"
+        }
+      ]
+    },
+    {
       "key": "Limits:",
       "origins": [
         {
@@ -109953,6 +109978,16 @@
           "path": "cdmw/services/mesh_interchange_export.py",
           "line": 392,
           "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Mesh export texture limit",
+      "origins": [
+        {
+          "path": "cdmw/ui/settings_tab.py",
+          "line": 398,
+          "sink": "_add_performance_row"
         }
       ]
     },
@@ -180498,6 +180533,16 @@
     },
     {
       "key": "Settings > Performance > Export safety",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "Settings > Performance > Mesh export texture limit caps the longest edge at 512, 1K, 2K, 4K or 8K. Auto keeps the usual export sizes. Try 2K for large meshes. Smaller images and original files stay unchanged.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",

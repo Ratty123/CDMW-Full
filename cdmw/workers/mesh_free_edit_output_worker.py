@@ -21,6 +21,9 @@ class MeshFreeEditOutputWorker(QObject):
         self.request_id = int(request_id)
         self.service = service
         self.session_id = str(session_id or "")
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        self.texture_max_dimension = read_mesh_export_texture_limit(getattr(service, "settings", None))
         self.stop_event = threading.Event()
 
     def stop(self) -> None:
@@ -36,10 +39,8 @@ class MeshFreeEditOutputWorker(QObject):
                 0,
                 "Capturing the Free Edit revision...",
             )
-            result = self.service.export_free_edit_output(
-                self.session_id,
-                stop_event=self.stop_event,
-            )
+            options = {"texture_max_dimension": self.texture_max_dimension} if self.texture_max_dimension else {}
+            result = self.service.export_free_edit_output(self.session_id, stop_event=self.stop_event, **options)
             self.progress_changed.emit(self.request_id, 100, "Free Edit OBJ output is ready.")
             self.completed.emit(self.request_id, result)
         except RunCancelled:

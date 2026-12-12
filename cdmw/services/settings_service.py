@@ -16,6 +16,14 @@ from cdmw.services.workspace_layout import WORKSPACE_MIGRATION_SETTINGS_KEY, mig
 
 
 MODEL_TEXTURE_ON_DEMAND_MIGRATION_SETTINGS_KEY = "archive/model_texture_on_demand_migration_v2"
+MESH_EXPORT_TEXTURE_LIMIT = "mesh_export/texture_max_dimension"
+
+
+def read_mesh_export_texture_limit(settings: object | None) -> int:
+    from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
+
+    read = getattr(settings, "value", None)
+    return texture_limit(read(MESH_EXPORT_TEXTURE_LIMIT, 0)) if callable(read) else 0
 
 
 def read_ignored_archive_folders(settings: object | None) -> tuple[str, ...]:
@@ -214,9 +222,11 @@ __all__ = [
     "copy_registry_values_once",
     "create_settings",
     "DMM_MOUNTED_MODS_DEFAULT_OFF_MIGRATION_KEY",
+    "MESH_EXPORT_TEXTURE_LIMIT",
     "migrate_dmm_mounted_mods_default_off",
     "migrate_model_texture_setting_to_on_demand",
     "MODEL_TEXTURE_ON_DEMAND_MIGRATION_SETTINGS_KEY",
     "prepare_settings_file",
+    "read_mesh_export_texture_limit",
     "resolve_settings_file_path",
 ]

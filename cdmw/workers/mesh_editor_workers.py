@@ -133,6 +133,9 @@ class MeshEditablePackageExportWorker(QObject):
         self.session_id = str(session_id or "")
         self.output_dir = Path(output_dir)
         self.name = str(name or "mesh")
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        self.texture_max_dimension = read_mesh_export_texture_limit(getattr(service, "settings", None))
         self.expected_mesh_revision = expected_mesh_revision
         self.texture_updates_waiter = texture_updates_waiter
         self.stop_event = threading.Event()
@@ -146,6 +149,7 @@ class MeshEditablePackageExportWorker(QObject):
         try:
             result = export_editable_mesh(
                 self.service, self.session_id, self.output_dir, name=self.name,
+                texture_max_dimension=self.texture_max_dimension,
                 expected_mesh_revision=self.expected_mesh_revision,
                 texture_updates_waiter=self.texture_updates_waiter, stop_event=self.stop_event,
             )

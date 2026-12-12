@@ -2421,7 +2421,7 @@ def prebake_preview_core_materials(
         baked_by_key[k] = _run_one(k, src)
     else:
         cpu_count = os.cpu_count() or 2
-        worker_cap = 2 if int(max_size) > 2048 else 4
+        worker_cap = 1 if int(max_size) > 4096 else 2 if int(max_size) > 2048 else 4
         max_workers = max(1, min(worker_cap, cpu_count, len(items)))
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = {key: pool.submit(_run_one, key, src) for key, src in items}

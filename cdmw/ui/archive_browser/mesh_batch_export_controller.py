@@ -240,6 +240,9 @@ class BatchMeshExportController(QObject):
             return
         self.output_root = output_root
         self.export_format = export_format
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        self.texture_max_dimension = read_mesh_export_texture_limit(getattr(self.owner, "settings", None))
         self.allow_missing_skeleton = allow_missing_skeleton
         self.active = True
         self._next()
@@ -315,7 +318,7 @@ class BatchMeshExportController(QObject):
     def _export(self, entry: ArchiveEntry, paths: object, basenames: object) -> None:
         self.progress.emit(self._position, len(self.selections), "Exporting", entry.path)
         request = BatchMeshExportRequest(0, entry, self.output_root, self.export_format,
-                                         paths, basenames, self.allow_missing_skeleton)
+                                         paths, basenames, self.allow_missing_skeleton, self.texture_max_dimension)
         self._export_pending = True
         started = self._tasks.start(
             request, export_batch_mesh_item,

@@ -2292,6 +2292,7 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         session_id: str,
         *,
         stop_event: threading.Event | None = None,
+        texture_max_dimension: int = 0,
     ) -> MeshFreeEditOutputResult:
         session = self._session(session_id)
         with session.export_lock:
@@ -2321,6 +2322,7 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 policy.output_destination,
                 source_path=source_path,
                 stop_event=stop_event,
+                texture_max_dimension=texture_max_dimension,
             )
             session.output_destination_ready = False
             return result

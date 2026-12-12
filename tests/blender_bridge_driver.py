@@ -199,6 +199,25 @@ def act(action):
             state["session"].pump()
             _time.sleep(0.2)
         report["result"] = state["session"].last_result
+    elif kind == "resize_textures":
+        from cdmw_blender_bridge import textures
+
+        obj = part(action.get("part", 0))
+        if action.get("shared"):
+            other = obj.copy()
+            bpy.context.collection.objects.link(other)
+            for key in list(other.keys()):
+                if key.startswith("cdmw_"):
+                    del other[key]
+            state["other"] = other
+        count, skipped = textures.resize_selected_textures([obj], action["limit"])
+        other = state.get("other")
+        report.setdefault("resizes", []).append({
+            "count": count, "skipped": skipped,
+            "dirty": state["session"].dirty_assets(),
+            "selected": list(textures.role_images(obj)["albedo"].size),
+            "other": list(textures.role_images(other)["albedo"].size) if other else None,
+        })
     elif kind == "paint_role":
         from cdmw_blender_bridge import textures
 

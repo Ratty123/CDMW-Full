@@ -24,6 +24,27 @@ _CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _RIG_SEGMENT_RE = re.compile(r"/(\d+_p[a-z0-9_]+)/")
 
 
+def _pull_texture_limit(options: Mapping[str, Any]) -> int:
+    """The background daemon can read the saved CDMW default without Qt."""
+    import configparser
+
+    from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
+    from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, resolve_settings_file_path
+
+    if not options.get("load_textures"):
+        return 0
+    override = texture_limit(options.get("texture_max_dimension"))
+    if override:
+        return override
+    settings = configparser.ConfigParser(interpolation=None)
+    try:
+        settings.read(resolve_settings_file_path(), encoding="utf-8-sig")
+        section, key = MESH_EXPORT_TEXTURE_LIMIT.split("/")
+        return texture_limit(settings.get(section, key, fallback="0"))
+    except (OSError, UnicodeError, configparser.Error):
+        return 0
+
+
 def tokenize(text: object) -> tuple[str, ...]:
     """Split paths, snake_case, and CamelCase into lowercase search tokens."""
 
@@ -584,6 +605,7 @@ class ArchiveMeshCatalog:
             index=index,
             work_dir=work_dir,
             load_textures=load_textures,
+            texture_max_dimension=_pull_texture_limit(opts),
             load_skeleton=load_skeleton,
             load_poses=load_poses,
         )
@@ -597,6 +619,7 @@ class ArchiveMeshCatalog:
         index=None,
         work_dir: Path,
         load_textures: bool = False,
+        texture_max_dimension: int = 0,
         load_skeleton: bool = True,
         load_poses: bool = True,
         local_dir: Path | None = None,
@@ -673,6 +696,7 @@ class ArchiveMeshCatalog:
             name=asset_id,
             skeleton=skeleton,
             bone_palette=palette or None,
+            texture_max_dimension=texture_max_dimension,
         )
         glb_path = Path(exported[0])
         sidecar_path = Path(exported[1])
@@ -826,6 +850,7 @@ class ArchiveMeshCatalog:
                 index=index,
                 work_dir=work_dir,
                 load_textures=load_textures,
+                texture_max_dimension=_pull_texture_limit(opts),
                 load_skeleton=load_skeleton,
                 load_poses=load_poses,
                 local_dir=target.parent,
@@ -989,6 +1014,7 @@ class ArchiveMeshCatalog:
         sidecars: dict[str, Path] = {}
         asset_sources: dict[str, str] = {}
         asset_stems: dict[str, str] = {}
+        texture_max_dimension = _pull_texture_limit(opts)
         for comp_entry, comp_bytes, mesh in loaded_parts:
             comp_path = str(comp_entry.path)
             asset_id = make_asset_id(comp_path)
@@ -1031,6 +1057,7 @@ class ArchiveMeshCatalog:
                 name=asset_id,
                 skeleton=shared_skeleton if load_skeleton else None,
                 bone_palette=palette or None,
+                texture_max_dimension=texture_max_dimension,
             )
             glb_path = Path(exported[0])
             sidecar_path = Path(exported[1])

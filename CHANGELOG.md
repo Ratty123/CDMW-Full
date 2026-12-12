@@ -8,6 +8,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ## [Unreleased]
 
 ### Added
+- **Mesh exports and Blender Bridge** can limit texture size to 512, 1K, 2K, 4K or 8K. Choose **Settings > Performance > Mesh export texture limit** or override it when importing in Blender. In Blender, **Resize Selected Textures...** switches between smaller working copies and the imported images without re-importing the mesh.
 - **Mesh Editor** can apply a PAC reshape to all stored levels of detail (LODs) when building a mod or exporting a PAC. This experimental option keeps the reduced meshes, skin weights and physics bindings. It is off by default.
 
 ### Changed

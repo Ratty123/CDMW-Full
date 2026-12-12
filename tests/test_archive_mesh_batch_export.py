@@ -105,7 +105,7 @@ def test_failed_or_cancelled_conversion_removes_only_its_empty_folder(tmp_path, 
 def test_references_options_and_stop_event_reach_existing_exporter(tmp_path, monkeypatch):
     entry = _entry(tmp_path, "character/body.pac")
     texture = replace(entry, path="texture/skin.dds")
-    request = replace(_request(tmp_path, entry, "fbx"), allow_missing_skeleton=True)
+    request = replace(_request(tmp_path, entry, "fbx"), allow_missing_skeleton=True, texture_max_dimension=1024)
     event = threading.Event()
     refs = (SimpleNamespace(resolved_entry=texture), SimpleNamespace(resolved_entry=texture))
     monkeypatch.setattr(service, "build_archive_preview_result", lambda *a, **k: SimpleNamespace(model_texture_references=refs, asset_family_graph="graph"))
@@ -115,6 +115,7 @@ def test_references_options_and_stop_event_reach_existing_exporter(tmp_path, mon
         assert kwargs["related_entries"] == (texture,)
         assert kwargs["model_texture_references"] == refs
         assert kwargs["allow_missing_skeleton"] and kwargs["stop_event"] is event
+        assert kwargs["texture_max_dimension"] == 1024
         assert kwargs["asset_family_graph"] == "graph" and not kwargs["build_preview_context"]
         target = output / "body.fbx"
         target.write_bytes(b"committed")
@@ -136,6 +137,7 @@ def _archive(owner, entries):
 
 def test_worker_queue_continues_after_failure_and_never_overlaps(app, tmp_path, monkeypatch):
     owner, guard = _UtilityOwner(), QDialog()
+    owner.settings = SimpleNamespace(value={"mesh_export/texture_max_dimension": 2048}.get)
     entries = tuple(replace(_entry(tmp_path), path=f"object/{n}.pamlod") for n in range(3))
     archive = _archive(owner, entries)
     controller = BatchMeshExportController(archive, guard, tuple(BatchMeshSelection(e) for e in entries))
@@ -143,6 +145,7 @@ def test_worker_queue_continues_after_failure_and_never_overlaps(app, tmp_path, 
 
     def export(request, *, stop_event):
         assert threading.current_thread() is not threading.main_thread()
+        assert request.texture_max_dimension == 2048
         calls.append(request.entry.path)
         return service.BatchMeshExportResult(request.request_id, "failed" if len(calls) == 2 else "exported", request.entry.path)
 

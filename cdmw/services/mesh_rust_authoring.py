@@ -10450,7 +10450,7 @@ class RustMeshAuthoringSession:
                 resolve_session_layered_materials,
             )
             from cdmw.services.mesh_interchange_export import export_editable_mesh
-            _require_argument_keys(args, frozenset({"path", "format", "_archive_source"}), command)
+            _require_argument_keys(args, frozenset({"path", "format", "_archive_source", "texture_max_dimension"}), command)
             format_name = str(args.get("format", "") or "").lower()
             path = Path(str(args.get("path", "") or "")).expanduser()
             if format_name not in {"glb", "fbx", "obj"} or path.suffix.lower() != f".{format_name}":
@@ -10486,12 +10486,14 @@ class RustMeshAuthoringSession:
                 expected_mesh_revision=before_revision, stop_event=stop_event,
                 texture_fallback_resolver=_resolve_layered,
                 provenance_resolver=_resolve_provenance,
+                texture_max_dimension=args.get("texture_max_dimension", 0),
             )
             result = {key: exported[key] for key in ("mesh_path", "metadata_path", "report_path")}
         elif command == "export_free_edit":
             result = self.shadow_service.export_free_edit_output(
                 self.shadow_session_id,
                 stop_event=stop_event,
+                texture_max_dimension=args.get("texture_max_dimension", 0),
             )
         elif command == "import_editable_package":
             result = self._import_editable_package_command(args, stop_event)

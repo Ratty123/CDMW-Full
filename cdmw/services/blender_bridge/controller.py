@@ -131,6 +131,7 @@ class BlenderBridgeController:
     @staticmethod
     def _normalize_send_options(args: Mapping[str, Any]) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core.protocol import RIG_DISPLAY_MODES
+        from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
 
         include_textures = bool(args.get("include_textures", False))
         include_rig = bool(args.get("include_rig", True))
@@ -147,6 +148,7 @@ class BlenderBridgeController:
         )
         return {
             "include_textures": include_textures,
+            "texture_max_dimension": texture_limit(args.get("texture_max_dimension")) if include_textures else 0,
             "include_rig": include_rig,
             "include_poses": include_poses,
             "rig_display": rig_display,
@@ -269,6 +271,7 @@ class BlenderBridgeController:
                 formats=("glb",),
                 stop_event=stop_event,
                 include_textures=send_opts["include_textures"],
+                texture_max_dimension=send_opts["texture_max_dimension"],
                 include_rig=send_opts["include_rig"],
                 submesh_indices=selected_indices,
                 texture_fallback_resolver=fallback_resolver,
@@ -307,6 +310,7 @@ class BlenderBridgeController:
                 "pieces": self._pieces(session, prepared.parts),
                 "send_options": {
                     "include_textures": send_opts["include_textures"],
+                    **({"texture_max_dimension": send_opts["texture_max_dimension"]} if send_opts["texture_max_dimension"] else {}),
                     "include_rig": send_opts["include_rig"],
                     "include_poses": send_opts["include_poses"],
                     "rig_display": send_opts["rig_display"],

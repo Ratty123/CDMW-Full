@@ -35,6 +35,15 @@ Separate `.gltf` export is not offered. OBJ has no armature or weights in the me
 file; its companion retains the original protected channels. The retained
 editable-package worker can still write all three formats together.
 
+Set **Settings > Performance > Mesh export texture limit** for exported materials
+and **Edit in Blender**. **Auto** retains the existing sizes and automatic
+layered bake budget. **512**, **1K**, **2K**, **4K** and **8K** cap the longest
+edge, preserving proportions. Smaller images stay small. Large layered sets
+can bake below the chosen limit. Try **2K** before **8K**, which can use
+256 MiB for one uncompressed 8192 × 8192 RGBA8 image alone.
+Original DDS files and protected image copies remain available for round trips.
+The limit leaves the viewport, Texture Editor, raw extraction and Build Mod unchanged.
+
 Use GLB when keeping PBR materials, multiple UV sets, vertex
 colors, a resolved rig or morph targets. It embeds textures and retains existing
 animation clips; animation editing is not supported.

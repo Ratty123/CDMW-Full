@@ -429,6 +429,9 @@ class ArchiveCharacterDependencyExportMixin:
         if extract_options is None:
             self.shell.set_status_message("Character dependency package export cancelled.")
             return
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        texture_limit = read_mesh_export_texture_limit(getattr(self.shell, "settings", None))
         clear_root, collision_mode = extract_options
         if collision_mode == "rename":
             QMessageBox.warning(
@@ -487,6 +490,7 @@ class ArchiveCharacterDependencyExportMixin:
                     archive_entries_by_basename=basename_index,
                     allow_missing_skeleton=False,
                     build_preview_context=False,
+                    texture_max_dimension=texture_limit,
                     on_log=on_log,
                     stop_event=stop_event,
                 )

@@ -11,10 +11,11 @@ from typing import Mapping, Sequence
 
 import numpy as np
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
 from cdmw.core.atomic_file import atomic_write_bytes
 
 from .mesh_exporter import write_roundtrip_manifest
-from .material_layer_bake import prebake_preview_core_materials, resolve_glb_layer_bake_max_size
+from .material_layer_bake import DEFAULT_LAYER_BAKE_MAX_SIZE, prebake_preview_core_materials, resolve_glb_layer_bake_max_size
 from .mesh_interchange_materials import (
     interchange_material,
     interchange_report,
@@ -58,6 +59,7 @@ def export_glb(
     skeleton: object = None,
     bone_palette: Sequence[int] | None = None,
     bake_max_size: int | None = None,
+    texture_max_dimension: int = 0,
 ) -> list[str]:
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -65,11 +67,13 @@ def export_glb(
     companions, missing = [], []
     materials = []
     source_dir = Path(mesh.path).parent if mesh.path else None
-    effective_bake_max_size = (
-        int(bake_max_size)
-        if bake_max_size is not None
-        else resolve_glb_layer_bake_max_size(mesh.submeshes)
-    )
+    limit = texture_limit(texture_max_dimension)
+    if bake_max_size is not None:
+        effective_bake_max_size = min(int(bake_max_size), limit) if limit else int(bake_max_size)
+    else:
+        effective_bake_max_size = resolve_glb_layer_bake_max_size(
+            mesh.submeshes, max_size=limit or DEFAULT_LAYER_BAKE_MAX_SIZE,
+        )
     prebaked = prebake_preview_core_materials(mesh.submeshes, max_size=effective_bake_max_size)
     resolved_materials = [
         interchange_material(
@@ -84,6 +88,7 @@ def export_glb(
         root,
         source_dir,
         resolved_materials=resolved_materials,
+        max_dimension=limit,
     )
     written_png_modes: dict[Path, bool] = {}
     for idx, submesh in enumerate(mesh.submeshes):
@@ -95,6 +100,7 @@ def export_glb(
             written_png_modes=written_png_modes,
             resolved_material=resolved_materials[idx],
             derive_orm_channels=False,
+            max_dimension=limit,
         )
         materials.append(material)
         companions.extend(files)

@@ -23,6 +23,7 @@ from pathlib import Path, PurePath
 from datetime import UTC, datetime
 from typing import Mapping, Optional, Sequence
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.textures import texture_limit
 from cdmw.core.atomic_file import atomic_write_bytes, atomic_write_text
 
 from .mesh_asset import mesh_skinning_contract
@@ -519,9 +520,35 @@ def _export_obj_native(
     )
 
 
+def resolve_limited_layers(mesh: ParsedMesh, limit: int) -> ParsedMesh:
+    """Keep all writers, their sidecars and edit-session readback on one bake."""
+    if not limit:
+        return mesh
+    from .material_layer_bake import prebake_preview_core_materials, resolve_glb_layer_bake_max_size
+    from .mesh_interchange_materials import interchange_material
+
+    bake_size = resolve_glb_layer_bake_max_size(mesh.submeshes, max_size=limit)
+    prebaked = prebake_preview_core_materials(mesh.submeshes, max_size=bake_size)
+    resolved = {}
+    for index, part in enumerate(mesh.submeshes):
+        overrides = getattr(part, "preview_native_material_overrides", None) or {}
+        if not part.interchange_material and isinstance(overrides, Mapping) and overrides.get("preview_core_material_source"):
+            resolved[id(part)] = copy.copy(part)
+            resolved[id(part)].interchange_material = interchange_material(
+                part, bake_max_size=bake_size, prebaked=prebaked.get(index),
+            )
+    if not resolved:
+        return mesh
+    result = copy.copy(mesh)
+    result.submeshes = [resolved.get(id(part), part) for part in mesh.submeshes]
+    if mesh.lod_levels:
+        result.lod_levels = [[resolved.get(id(part), part) for part in lod] for lod in mesh.lod_levels]
+    return result
+
+
 def export_obj(mesh: ParsedMesh, output_dir: str, name: str = "",
                split_submeshes: bool = False, scale: float = 1.0,
-               *, extra_payload: Optional[dict] = None) -> list[str]:
+               *, extra_payload: Optional[dict] = None, texture_max_dimension: int = 0) -> list[str]:
     """Export mesh to OBJ + MTL files.
 
     Args:
@@ -538,8 +565,11 @@ def export_obj(mesh: ParsedMesh, output_dir: str, name: str = "",
     base = name or Path(mesh.path).stem
 
     if split_submeshes:
-        return _export_obj_split(mesh, output_dir, base, scale, extra_payload=extra_payload)
+        return _export_obj_split(mesh, output_dir, base, scale, extra_payload=extra_payload,
+                                 texture_max_dimension=texture_max_dimension)
 
+    limit = texture_limit(texture_max_dimension)
+    mesh = resolve_limited_layers(mesh, limit)
     obj_path = os.path.join(output_dir, f"{base}.obj")
     mtl_path = os.path.join(output_dir, f"{base}.mtl")
     source_mesh = mesh
@@ -555,7 +585,8 @@ def export_obj(mesh: ParsedMesh, output_dir: str, name: str = "",
     portable_sources = {}
     exported_textures = {}
     companions, missing = _write_mtl(mtl_path, mesh.submeshes, source_dir=Path(mesh.path).parent if mesh.path else None,
-                                     portable_sources=portable_sources, exported_textures=exported_textures)
+                                     portable_sources=portable_sources, exported_textures=exported_textures,
+                                     max_dimension=limit)
     from .mesh_interchange_materials import interchange_report
     extra_payload = dict(extra_payload or {}, interchange_report=interchange_report(mesh, "obj", missing=missing))
     extra_payload["interchange_texture_sources"] = portable_sources
@@ -641,7 +672,7 @@ def export_obj(mesh: ParsedMesh, output_dir: str, name: str = "",
     return list(dict.fromkeys([obj_path, mtl_path, str(sidecar_path), *companions]))
 
 
-def _export_obj_split(mesh, output_dir, base, scale, *, extra_payload=None):
+def _export_obj_split(mesh, output_dir, base, scale, *, extra_payload=None, texture_max_dimension=0):
     """Export each submesh as a separate OBJ file."""
     results = []
     for i, sm in enumerate(mesh.submeshes):
@@ -664,7 +695,8 @@ def _export_obj_split(mesh, output_dir, base, scale, *, extra_payload=None):
                 selected["submeshes"] = [asset_parts[part_index]]
                 sub_mesh._cdmw_mesh_asset_lods = [selected]
             break
-        results.extend(export_obj(sub_mesh, output_dir, sub_name, scale=scale, extra_payload=extra_payload))
+        results.extend(export_obj(sub_mesh, output_dir, sub_name, scale=scale, extra_payload=extra_payload,
+                                  texture_max_dimension=texture_max_dimension))
     return results
 
 
@@ -678,7 +710,7 @@ def _format_mtl_texture_reference(texture_name: str) -> str:
     return f"{normalized}.dds"
 
 
-def _write_mtl(path, submeshes, *, source_dir=None, portable_sources=None, exported_textures=None):
+def _write_mtl(path, submeshes, *, source_dir=None, portable_sources=None, exported_textures=None, max_dimension=0):
     """Write a Wavefront MTL material file.
 
     ``exported_textures`` receives material name -> the map_Kd reference written.
@@ -692,7 +724,8 @@ def _write_mtl(path, submeshes, *, source_dir=None, portable_sources=None, expor
         if n in seen:
             continue
         seen.add(n)
-        material, files, absent = prepare_interchange_material(sm, Path(path).parent, source_dir)
+        material, files, absent = prepare_interchange_material(sm, Path(path).parent, source_dir,
+                                                               max_dimension=max_dimension)
         if portable_sources is not None:
             from .mesh_interchange_materials import portable_texture_sources
             portable_sources.update(portable_texture_sources(material))
@@ -928,7 +961,7 @@ _FBX_TEXTURE_LINKS = {"baseColorTexture": "DiffuseColor", "normalTexture": "Norm
                       "emissiveTexture": "EmissiveColor", "opacityTexture": "TransparencyFactor"}
 
 
-def _prepare_fbx_mesh(mesh, output_dir):
+def _prepare_fbx_mesh(mesh, output_dir, *, max_dimension=0):
     prepared = copy.deepcopy(mesh)
     prepared._cdmw_interchange_texture_sources = {}
     missing = []
@@ -936,7 +969,7 @@ def _prepare_fbx_mesh(mesh, output_dir):
         if not part.bone_indices:
             _bake_interchange_coordinates(part)
         part.interchange_material, _, absent = prepare_interchange_material(
-            part, Path(output_dir), Path(mesh.path).parent if mesh.path else None)
+            part, Path(output_dir), Path(mesh.path).parent if mesh.path else None, max_dimension=max_dimension)
         from .mesh_interchange_materials import portable_texture_sources
         prepared._cdmw_interchange_texture_sources.update(portable_texture_sources(part.interchange_material))
         part.interchange_material, _ = prepare_legacy_material(part.interchange_material, Path(output_dir))
@@ -1198,7 +1231,7 @@ def _write_python_fbx_geometry(buf, sm, native_item, scale):
 
 
 def export_fbx(mesh: ParsedMesh, output_dir: str, name: str = "",
-               scale: float = 1.0) -> str:
+               scale: float = 1.0, *, texture_max_dimension: int = 0) -> str:
     """Export mesh to binary FBX 7.4 file.
 
     Compatible with Blender 2.8+, Maya, 3ds Max, Unity 5+, Unreal Engine 4+.
@@ -1211,11 +1244,12 @@ def export_fbx(mesh: ParsedMesh, output_dir: str, name: str = "",
         skeleton, palette = authored_fbx_skeleton(mesh)
     if skeleton is not None:
         return export_fbx_with_skeleton(mesh, skeleton, output_dir, name, scale,
-                                        bone_palette=palette)
+                                        bone_palette=palette, texture_max_dimension=texture_max_dimension)
     base = name or Path(mesh.path).stem
     fbx_path = os.path.join(output_dir, f"{base}.fbx")
-    source_mesh = mesh
-    mesh, missing = _prepare_fbx_mesh(mesh, output_dir)
+    limit = texture_limit(texture_max_dimension)
+    source_mesh = resolve_limited_layers(mesh, limit)
+    mesh, missing = _prepare_fbx_mesh(source_mesh, output_dir, max_dimension=limit)
 
     if _export_fbx_native(mesh, fbx_path, base, scale):
         _write_fbx_manifest(source_mesh, fbx_path, missing, prepared_mesh=mesh)
@@ -1365,7 +1399,7 @@ def export_fbx(mesh: ParsedMesh, output_dir: str, name: str = "",
 
 def export_fbx_with_skeleton(mesh: ParsedMesh, skeleton, output_dir: str,
                               name: str = "", scale: float = 1.0,
-                              bone_palette: object = None) -> str:
+                              bone_palette: object = None, *, texture_max_dimension: int = 0) -> str:
     """Export mesh + skeleton to FBX with an armature and skin binding.
 
     The skeleton parameter is a Skeleton object from skeleton_parser. Bone
@@ -1389,8 +1423,9 @@ def export_fbx_with_skeleton(mesh: ParsedMesh, skeleton, output_dir: str,
     os.makedirs(output_dir, exist_ok=True)
     base = name or Path(mesh.path).stem
     fbx_path = os.path.join(output_dir, f"{base}.fbx")
-    source_mesh = mesh
-    mesh, missing = _prepare_fbx_mesh(mesh, output_dir)
+    limit = texture_limit(texture_max_dimension)
+    source_mesh = resolve_limited_layers(mesh, limit)
+    mesh, missing = _prepare_fbx_mesh(source_mesh, output_dir, max_dimension=limit)
 
     if _export_fbx_native(mesh, fbx_path, base, scale, skeleton=skeleton, bone_palette=bone_palette):
         _write_fbx_manifest(source_mesh, fbx_path, missing, skeleton, bone_palette, prepared_mesh=mesh)

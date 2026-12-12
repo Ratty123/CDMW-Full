@@ -48,11 +48,12 @@ class CharacterFinderExportWorker(QObject):
     progress = Signal(int, int, int)
     finished = Signal()
 
-    def __init__(self, token: int, inputs: CharacterPreviewInputs, output_dir: Path) -> None:
+    def __init__(self, token: int, inputs: CharacterPreviewInputs, output_dir: Path, *, texture_max_dimension: int = 0) -> None:
         super().__init__()
         self.token = token
         self.inputs = inputs
         self.output_dir = Path(output_dir)
+        self.texture_max_dimension = texture_max_dimension
         self._stop = threading.Event()
 
     def stop(self) -> None:
@@ -92,6 +93,7 @@ class CharacterFinderExportWorker(QObject):
                     entry, self.output_dir, "fbx",
                     archive_entries_by_normalized_path=paths, archive_entries_by_basename=basenames,
                     authored_descriptor=authored_component_descriptor(component, self.inputs.entries_by_id),
+                    texture_max_dimension=self.texture_max_dimension,
                     stop_event=self._stop,
                 )
             except RunCancelled:

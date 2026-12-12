@@ -1668,10 +1668,17 @@ class MeshEditorRustProcessMixin:
             if self.standalone_rust_authoring_session is not session or self.standalone_rust_closing:
                 QTimer.singleShot(0, self._start_next_rust_protocol_worker)
                 return
-        if event.get("command") == "export_mesh":
-            from cdmw.ui.mesh_editor.blender_bridge_flow import archive_source_for
+        if event.get("command") in {
+            "export_mesh", "export_free_edit", "blender_bridge_edit", "blender_bridge_update_blender",
+        }:
+            from cdmw.services.settings_service import read_mesh_export_texture_limit
+
             args = dict(event.get("arguments") or {})
-            args["_archive_source"] = archive_source_for(self)
+            args["texture_max_dimension"] = read_mesh_export_texture_limit(getattr(self, "settings", None))
+            if event.get("command") == "export_mesh":
+                from cdmw.ui.mesh_editor.blender_bridge_flow import archive_source_for
+
+                args["_archive_source"] = archive_source_for(self)
             event = {**event, "arguments": args}
         if not preparation_error and event.get("command") in {"replacement_choose", "replacement_apply", "replacement_pick_existing_material", "replacement_clear_existing_material", "hair_import_custom", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
             from cdmw.ui.mesh_editor.replacement_flow import prepare_replacement_event

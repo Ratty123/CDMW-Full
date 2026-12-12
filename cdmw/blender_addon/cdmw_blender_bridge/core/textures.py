@@ -18,6 +18,24 @@ BRIDGE_ROLES = {bridge: cdmw for cdmw, bridge in CDMW_ROLES.items()}
 DIRECTX, OPENGL = "directx", "opengl"
 _INVERT = bytes(255 - value for value in range(256))
 
+# Longest edge of an interchange image. Zero keeps the exporter's automatic policy.
+TEXTURE_LIMITS = ((512, "512"), (1024, "1K"), (2048, "2K"), (4096, "4K"), (8192, "8K"))
+
+
+def texture_limit(value: object) -> int:
+    """Accept only the presets, including string values from Blender and settings."""
+    for pixels, _label in TEXTURE_LIMITS:
+        if value == pixels or value == str(pixels):
+            return pixels
+    return 0
+
+
+def limited_size(width: int, height: int, limit: int) -> tuple[int, int]:
+    longest = max(width, height)
+    if limit <= 0 or longest <= limit:
+        return width, height
+    return max(1, round(width * limit / longest)), max(1, round(height * limit / longest))
+
 
 def flip_green_rgba(data: bytes, *, channels: int = 4) -> bytes:
     """Invert the green channel of 8-bit interleaved pixels (RGBA by default)."""
@@ -43,4 +61,5 @@ def to_space(data: bytes, role: str, source_space: str, target_space: str = DIRE
     return flip_green_rgba(data, channels=channels) if needs_flip(role, source_space, target_space) else bytes(data)
 
 
-__all__ = ["BRIDGE_ROLES", "CDMW_ROLES", "DIRECTX", "OPENGL", "flip_green_rgba", "needs_flip", "to_space"]
+__all__ = ["BRIDGE_ROLES", "CDMW_ROLES", "DIRECTX", "OPENGL", "TEXTURE_LIMITS",
+           "flip_green_rgba", "limited_size", "needs_flip", "texture_limit", "to_space"]

@@ -10,7 +10,9 @@ from cdmw.models import ModelPreviewData, ModelPreviewMesh
 _INVALID_EXPORT_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
-def export_model_preview_to_obj(model_preview: ModelPreviewData, output_obj_path: Path) -> Path:
+def export_model_preview_to_obj(
+    model_preview: ModelPreviewData, output_obj_path: Path, *, texture_max_dimension: int = 0,
+) -> Path:
     resolved_output = output_obj_path.expanduser().resolve()
     if resolved_output.suffix.lower() != ".obj":
         resolved_output = resolved_output.with_suffix(".obj")
@@ -100,7 +102,7 @@ def export_model_preview_to_obj(model_preview: ModelPreviewData, output_obj_path
             normal_offset += len(positions)
 
     from cdmw.modding.mesh_exporter import _write_mtl
-    _write_mtl(mtl_path, exported_parts)
+    _write_mtl(mtl_path, exported_parts, max_dimension=texture_max_dimension)
     atomic_write_text(resolved_output, "\n".join(obj_lines) + "\n")
     return resolved_output
 

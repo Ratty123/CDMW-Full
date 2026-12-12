@@ -57,19 +57,25 @@ for the multi-link and delayed-reply cases.
   Blender can join one. Only CDMW writes it. The hub row has `kind: "hub"`.
 - Messages: Blender to CDMW `hello` (including `addon_version`), `loaded`, `status`, `rig_pull_request`,
   `search_request` (with `category` & `hide_lods`), `asset_pull_request` (with
-  import `options`: `load_textures`, `load_skeleton`, `load_poses`, `rig_display`, `material_preview`, `attach_selected_rig`), `local_import_request`, `preview_request` (`kind`, `path`, `size`, `yaw_degrees`, `pitch_degrees`), `export_request`, `config_update`,
+  import `options`: `load_textures`, `texture_max_dimension`, `load_skeleton`, `load_poses`, `rig_display`, `material_preview`, `attach_selected_rig`), `local_import_request`, `preview_request` (`kind`, `path`, `size`, `yaw_degrees`, `pitch_degrees`), `export_request`, `config_update`,
   `return_ready` (including `texture_warnings`), `goodbye`; CDMW to Blender `package_ready` (including `send_options`, `material_provenance`, `material_provenance_by_name`, `piece_source_path`, and per-part `weights_omitted` / `source_part_index` / `normal_space`), `hub_status` (including `bundled_addon_version`),
   `search_results`, `preview_ready` (PNG thumbnail + `.paa` summary or cache metadata), `export_result`, `texture_update`, `return_result`,
   `cdmw_changed`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
   `new_item`, `animation`. Export modes: `game_file`, `dmm_mod`, `live_preview`.
   Outcomes: `applied`, `refused`, `discarded`, `superseded`.
-- Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). `cdmw/modding/material_layer_bake.py` composites legacy dye/detail, Ver2 multi-layer `_colorBlendingMaskTexture` / `_detailMaskTexture`, BlendHeight, Eye, Hair, Skin ORM, and OpenGL `+Y` normal maps (with batched DirectXTex DDS decoding, ORM packing, and emissive factors) into full-resolution cached PNGs alongside direct `dds_textures`, `alpha_cutout`/`doubleSided` flags, and `.pac_xml` fallbacks when `include_textures` is enabled; `sync_normal_space_from_sidecar` keeps sidecar `normal_space` synced across `controller.py` and `catalog.py`, while omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
+- Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `texture_max_dimension`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). `cdmw/modding/material_layer_bake.py` composites legacy dye/detail, Ver2 multi-layer `_colorBlendingMaskTexture` / `_detailMaskTexture`, BlendHeight, Eye, Hair, Skin ORM, and OpenGL `+Y` normal maps (with batched DirectXTex DDS decoding, ORM packing, and emissive factors) into cached PNGs at the chosen bake size alongside direct `dds_textures`, `alpha_cutout`/`doubleSided` flags, and `.pac_xml` fallbacks when `include_textures` is enabled; `sync_normal_space_from_sidecar` keeps sidecar `normal_space` synced across `controller.py` and `catalog.py`, while omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
 - Kitbashing, provenance & **Edit in CDMW**: `cdmw/services/mesh_export_materials.py` embeds read-only `cdmw_game_material` provenance (`source_mesh_path`, `sidecar_path`, `wrapper_name`, `shader`, authoritative `baked_preview` / `baked_preview_roles`) across archive, local, session, and `Edit in Blender` pulls even with `include_textures=False`. `catalog.py` (`ArchiveMeshCatalog`) binds Preview Core layered materials when native core is available, `item_names.py` (`ItemDisplayNameResolver`) provides read-only item display names & localized search aliases, `daemon.py` runs the headless read-only Hub via `cdmw --bridge-daemon` (`gui_running: false`) and yields promptly when CDMW GUI starts, and `hub.py` persists `blender_bridge_private/pulled_index.json` across restarts so **Edit in CDMW** routes edits, whole-piece worn-set deletions (single-piece redirect back onto the editing link or clear multi-piece guidance), and donor kitbashes into Mesh Editor, Existing Game Materials, Create New Item, or Clip Editor. `exporter.py` (`BlenderDirectExporter`) writes single game files and DMM mod folders without touching `.paz`/`.pamt` archives and performs unambiguous 1:1 `.pac_xml` shader transplanting (`inspect_dmm_material_transplants`).
 - A hello that does not come within 60 s ends the link as "Blender did not
   answer"; a stale heartbeat (10 s) with a dead pid ends it as "Blender closed".
 - The protocol and rule modules under `cdmw/blender_addon/cdmw_blender_bridge/core/`
   are pure Python 3.11 and are imported by both sides, so a return Blender passed
   cannot be judged differently in CDMW.
+
+An import with `texture_max_dimension` set to 0 or omitted inherits
+`mesh_export/texture_max_dimension` from CDMW. Accepted overrides are 512, 1024,
+2048, 4096 and 8192 pixels. The cap applies before GLB embedding and the
+layered bake budget may reduce it further. An unchanged Blender working copy
+uses the source fingerprint so a resolution change alone cannot send a texture.
 
 ## What a return must satisfy
 

@@ -899,7 +899,10 @@ class CharacterFinderDialog(QDialog):
             self._export_failed(token, "Export needs the selection's complete file set; its details are bounded.")
             return
         from cdmw.workers.character_finder_export_worker import CharacterFinderExportWorker
-        worker = CharacterFinderExportWorker(token, inputs, pending[1])
+        from cdmw.services.settings_service import read_mesh_export_texture_limit
+
+        worker = CharacterFinderExportWorker(token, inputs, pending[1],
+                                             texture_max_dimension=read_mesh_export_texture_limit(self._settings))
         thread = QThread(self)
         self._export_thread, self._export_worker = thread, worker
         worker.moveToThread(thread)
