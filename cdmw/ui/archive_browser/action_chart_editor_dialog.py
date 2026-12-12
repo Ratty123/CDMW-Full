@@ -7,13 +7,15 @@ from the edited bytes, so each value on screen is one the new chart holds.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Mapping, Optional, Sequence
 
-from PySide6.QtCore import QStringListModel, QThread, Qt
+from PySide6.QtCore import QSignalBlocker, QStringListModel, QThread, Qt
 from PySide6.QtGui import QCloseEvent, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QButtonGroup,
     QComboBox,
     QCompleter,
@@ -209,6 +211,7 @@ class ActionChartEditorDialog(QDialog):
             self._data = bytes(edited)
             self._chart = load_editable_chart(self._data, virtual_path)
             self._changes = edited_changes or ActionChartChanges()
+        self._opened_data = self._data
         self._clip_info = clip_info
         self._show_in_browser = show_in_browser
         self._clip_uses = clip_uses
@@ -223,6 +226,7 @@ class ActionChartEditorDialog(QDialog):
         #: They are applied at export, so Apply and Re-read leaves them pending.
         self._linked: dict[tuple[str, str], str] = {}
         self._on_task_done: Optional[Callable[[UtilityTaskOutcome], None]] = None
+        self._outcome: Optional[UtilityTaskOutcome] = None
         self._catalogs: dict[int, TableCatalog] = dict(catalogs) if catalogs else build_resource_catalog(self._chart, {})
         self._used_by = tuple(used_by)
         self._pending_retargets: dict[tuple[int, str], str] = {}
@@ -257,6 +261,7 @@ class ActionChartEditorDialog(QDialog):
         heading.setSpacing(1)
         self.title_label = QLabel(_file_name(self._path))
         self.title_label.setObjectName("actionChartTitleLabel")
+        self.title_label.setToolTip(self._path)
         from cdmw.ui.shell.theme_controller import apply_relative_font
 
         apply_relative_font(self.title_label, delta=2, bold=True)
@@ -264,6 +269,7 @@ class ActionChartEditorDialog(QDialog):
         heading.addWidget(self.title_label)
         self.header_label = QLabel()
         self.header_label.setObjectName("HintLabel")
+        self.header_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.header_label.setWordWrap(False)
         heading.addWidget(self.header_label)
@@ -350,6 +356,7 @@ class ActionChartEditorDialog(QDialog):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.setSpacing(6)
         self.animation_filter_edit = QLineEdit()
+        self.animation_filter_edit.setClearButtonEnabled(True)
         self.animation_filter_edit.setPlaceholderText("Filter animations by clip, blend space or body mask...")
         self.animation_filter_edit.textChanged.connect(self._filter_animations)
         left_layout.addWidget(self.animation_filter_edit)
@@ -385,7 +392,6 @@ class ActionChartEditorDialog(QDialog):
         right_layout.setSpacing(6)
 
         resources = QGroupBox("Clip, blend space and body mask")
-        resources.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         grid = QGridLayout(resources)
         grid.setContentsMargins(8, 6, 8, 6)
         grid.setHorizontalSpacing(8)
@@ -462,7 +468,7 @@ class ActionChartEditorDialog(QDialog):
         self.clip_info_label = QLabel()
         self.clip_info_label.setObjectName("HintLabel")
         self.clip_info_label.setWordWrap(True)
-        self.clip_info_label.setVisible(self._clip_uses is not None)
+        self.clip_info_label.setVisible(self._clip_uses is not None or self._clip_info is not None)
         grid.addWidget(self.clip_info_label, 5, 0, 1, 2)
         resource_hint = (
             "Clip paths are relative to character/motion/. If the new clip is longer or shorter, "
@@ -582,7 +588,13 @@ class ActionChartEditorDialog(QDialog):
         self.detail_tabs.addTab(events_page, "Frame events")
 
         right_layout.addWidget(self.detail_tabs, 1)
-        splitter.addWidget(right_pane)
+        # Resource actions wrap on narrow screens. Let the pane take its full
+        # height and scroll so opening the review cannot cover the bottom row.
+        details = QScrollArea()
+        details.setFrameShape(QScrollArea.Shape.NoFrame)
+        details.setWidgetResizable(True)
+        details.setWidget(right_pane)
+        splitter.addWidget(details)
         splitter.setStretchFactor(0, 11)
         splitter.setStretchFactor(1, 9)
         splitter.setSizes([820, 640])
@@ -619,6 +631,7 @@ class ActionChartEditorDialog(QDialog):
         self.table_combo.currentIndexChanged.connect(self._table_changed)
         row.addWidget(self.table_combo, 1)
         self.string_filter_edit = QLineEdit()
+        self.string_filter_edit.setClearButtonEnabled(True)
         self.string_filter_edit.setPlaceholderText("Filter entries...")
         self.string_filter_edit.textChanged.connect(self._filter_strings)
         row.addWidget(self.string_filter_edit, 2)
@@ -683,7 +696,11 @@ class ActionChartEditorDialog(QDialog):
     # --- filling ----------------------------------------------------------------------
 
     def _fit_to_screen(self) -> None:
-        screen = self.screen() if hasattr(self, "screen") else None
+        # Query the existing window. On Windows querying a new, unshown
+        # dialog's screen can leave a stale Qt screen wrapper after it closes.
+        owner = self.parentWidget()
+        handle = owner.window().windowHandle() if owner is not None else None
+        screen = handle.screen() if handle is not None else QApplication.primaryScreen()
         available = screen.availableGeometry() if screen is not None else None
         width, height = 1500, 940
         if available is not None:
@@ -717,7 +734,7 @@ class ActionChartEditorDialog(QDialog):
             else:
                 parts.append(f"Used by: {shown}")
         self.header_label.setText("  |  ".join(parts))
-        self.header_label.setToolTip("Used by:\n" + "\n".join(self._used_by) if self._used_by else "")
+        self.header_label.setToolTip("Used by:\n" + "\n".join(self._used_by) if self._used_by else self._path)
         self._filling = True
         try:
             self.rate_spin.setValue(self._pending_values.get(chart_rate_row(chart).key, chart.action_speed_rate))
@@ -731,7 +748,6 @@ class ActionChartEditorDialog(QDialog):
         self._sync_review_panel()
 
     def _fill_animations(self) -> None:
-        current = self._selected_animation()
         chart = self._chart
         self.animation_table.setRowCount(len(chart.animations))
         for position, animation in enumerate(chart.animations):
@@ -750,9 +766,8 @@ class ActionChartEditorDialog(QDialog):
             )
             for column, item in enumerate(cells):
                 self.animation_table.setItem(position, column, item)
-        self._filter_animations(self.animation_filter_edit.text())
-        if chart.animations:
-            self.animation_table.selectRow(current if current is not None and current < len(chart.animations) else 0)
+        with QSignalBlocker(self.animation_table):
+            self._filter_animations(self.animation_filter_edit.text())
         self._animation_selected()
 
     def _animation_selected(self) -> None:
@@ -764,8 +779,12 @@ class ActionChartEditorDialog(QDialog):
     def _fill_resources(self, index: Optional[int]) -> None:
         enabled = index is not None
         for widget in (self.clip_edit, self.blend_edit, self.mask_part_combo,
-                       self.paired_lower_edit, self.set_resources_button, self.undo_resources_button):
+                       self.paired_lower_edit, self.set_resources_button, self.undo_resources_button,
+                       self.show_clip_button, self.clip_length_button, self.inspect_raw_bytes_button):
             widget.setEnabled(enabled)
+        self.other_charts_button.setEnabled(False)
+        self.clip_info_label.clear()
+        self.clip_info_label.setToolTip("")
         if index is None:
             self.clip_edit.clear()
             self.blend_edit.clear()
@@ -802,7 +821,7 @@ class ActionChartEditorDialog(QDialog):
         if self._clip_uses is None:
             return
         others = self._other_charts(clip)
-        self.other_charts_button.setEnabled(bool(others) and not self.busy())
+        self.other_charts_button.setEnabled(bool(others))
         if others:
             self.clip_info_label.setText(f"{_file_name(clip)} is also played by {len(others)} other chart(s).")
             self.clip_info_label.setToolTip(
@@ -921,6 +940,9 @@ class ActionChartEditorDialog(QDialog):
         else:
             self.event_note.setText("Only this animation uses this event.")
         self.every_user_radio.setText(f"Every animation using this event ({len(row.shared_by)})")
+        only_this = next((scope for (anim, event, _), (_, scope) in self._pending_events.items()
+                          if (anim, event) == (row.animation, row.item)), True)
+        (self.only_this_radio if only_this else self.every_user_radio).setChecked(True)
         for name, value in row.fields:
             pending = self._pending_events.get((row.animation, row.item, name))
             current = pending[0] if pending is not None else value
@@ -936,7 +958,9 @@ class ActionChartEditorDialog(QDialog):
                 widget.setValue(float(current))
             elif isinstance(current, (int, float)) and not isinstance(current, bool):
                 # A combat event's typed number (float or whole number); what it does is inferred only.
-                widget = QLineEdit(_number(current) if isinstance(current, float) else str(current))
+                # Nine significant digits round-trip a stored float32. Editing one field
+                # must not silently round all other fields in the same event.
+                widget = QLineEdit(f"{current:.9g}" if isinstance(current, float) else str(current))
                 widget.setProperty("numberKind", "float" if isinstance(value, float) else "int")
                 widget.setToolTip("A value of this event's payload. Its meaning in game is not proven.")
             else:
@@ -978,6 +1002,7 @@ class ActionChartEditorDialog(QDialog):
         catalog = self._catalogs.get(table)
         self._string_model.setStringList(list(catalog.suggestions) if catalog else [])
         self._filter_strings(self.string_filter_edit.text())
+        self._string_selected()
 
     def _fill_pending(self) -> None:
         self.pending_list.clear()
@@ -1050,8 +1075,10 @@ class ActionChartEditorDialog(QDialog):
         for change in self._changes.values:
             row = change.row
             old, new = _number(change.old), _number(row.value)
-            if row.animation < 0:
+            if row.field == "chart.action_speed_rate":
                 view.appendPlainText(f"Chart speed rate: {old} -> {new}")
+            elif row.animation < 0:
+                view.appendPlainText(f"{row.field} [{row.item}]  {old} -> {new}")
             else:
                 label = translate_active_ui_text(_value_label_item(row).text())
                 view.appendPlainText(f"Animation {row.animation}, {label}: {old} -> {new}")
@@ -1066,20 +1093,21 @@ class ActionChartEditorDialog(QDialog):
 
     def _selected_animation(self) -> Optional[int]:
         rows = self.animation_table.selectionModel().selectedRows() if self.animation_table.selectionModel() else []
-        if not rows:
+        if not rows or self.animation_table.isRowHidden(rows[0].row()):
             return None
         item = self.animation_table.item(rows[0].row(), 0)
         return None if item is None else int(item.data(_KEY_ROLE))
 
     def _selected_string(self) -> Optional[str]:
         rows = self.string_table.selectionModel().selectedRows() if self.string_table.selectionModel() else []
-        if not rows:
+        if not rows or self.string_table.isRowHidden(rows[0].row()):
             return None
         item = self.string_table.item(rows[0].row(), 1)
         return None if item is None else str(item.data(_KEY_ROLE))
 
     def _filter_animations(self, text: str) -> None:
-        needle = str(text or "").strip().lower()
+        needle = str(text or "").strip().replace("\\", "/").lower()
+        first = None
         for position in range(self.animation_table.rowCount()):
             clip = self.animation_table.item(position, 1)
             blend = self.animation_table.item(position, 2)
@@ -1088,22 +1116,34 @@ class ActionChartEditorDialog(QDialog):
             if mask is not None:
                 parts.append(mask.text())
             haystack = " ".join(parts).lower()
-            self.animation_table.setRowHidden(position, bool(needle) and needle not in haystack)
+            visible = not needle or needle in haystack
+            self.animation_table.setRowHidden(position, not visible)
+            if visible and first is None:
+                first = position
+        if first is None:
+            self.animation_table.clearSelection()
+        elif self._selected_animation() is None:
+            self.animation_table.selectRow(first)
 
     def _filter_strings(self, text: str) -> None:
-        needle = str(text or "").strip().lower()
+        needle = str(text or "").strip().replace("\\", "/").lower()
         for position in range(self.string_table.rowCount()):
             item = self.string_table.item(position, 1)
             self.string_table.setRowHidden(position, bool(needle) and needle not in item.text().lower())
+        if self._selected_string() is None:
+            self.string_table.clearSelection()
 
     def _table_changed(self, _index: int) -> None:
-        self.new_string_edit.clear()
+        self.string_table.clearSelection()
         self._fill_strings()
 
     def _string_selected(self) -> None:
         value = self._selected_string()
-        if value is not None:
-            self.new_string_edit.setText(self._pending_retargets.get((self.table_combo.currentIndex(), value), value))
+        key = (self.table_combo.currentIndex(), value)
+        self.new_string_edit.setEnabled(value is not None)
+        self.replace_button.setEnabled(value is not None)
+        self.undo_replace_button.setEnabled(key in self._pending_retargets)
+        self.new_string_edit.setText(self._pending_retargets.get(key, value) or "")
 
     # --- pending edits ----------------------------------------------------------------
 
@@ -1118,6 +1158,8 @@ class ActionChartEditorDialog(QDialog):
         count = self._pending_count()
         if count:
             self._set_status(f"{count} pending edit(s). Apply them to re-read the chart.")
+        else:
+            self._set_status("")
 
     def _replace_selected(self) -> None:
         value = self._selected_string()
@@ -1225,7 +1267,7 @@ class ActionChartEditorDialog(QDialog):
         if row is None or not row.fields:
             return
         only_this = self.only_this_radio.isChecked()
-        current = dict(row.fields)
+        edits = {}
         for name, widget in self._event_widgets.items():
             if name == _MODE_FIELD:
                 value: object = widget.currentIndex()
@@ -1235,13 +1277,26 @@ class ActionChartEditorDialog(QDialog):
                 try:
                     text = widget.text().strip()
                     value = float(text) if widget.property("numberKind") == "float" else int(text, 0)
+                    if isinstance(value, float) and not math.isfinite(value):
+                        raise ValueError
                 except ValueError:
-                    self.event_note.setText(f"{name}: {widget.text()!r} is not a number; it was left as it is.")
-                    continue
+                    self._set_status(f"{text} is not a number.", error=True)
+                    widget.setFocus()
+                    widget.selectAll()
+                    return
             else:
                 value = widget.currentText().strip()
+            edits[name] = value
+        current = dict(row.fields)
+        for name, value in edits.items():
             key = (row.animation, row.item, name)
-            same = (abs(float(value) - float(current[name])) < 0.0005) if name == _BLEND_TIME_FIELD else value == current[name]
+            old = current[name]
+            if name == _BLEND_TIME_FIELD:
+                same = abs(float(value) - float(old)) < 0.0005
+            elif isinstance(old, float):
+                same = value == float(f"{old:.9g}")
+            else:
+                same = value == old
             if same:
                 self._pending_events.pop(key, None)
             else:
@@ -1321,6 +1376,8 @@ class ActionChartEditorDialog(QDialog):
                 return
             try:
                 value = float(text)
+                if not math.isfinite(value):
+                    raise ValueError
             except ValueError:
                 pending = self._pending_values.get(key)
                 item.setText("" if pending is None else _number(pending))
@@ -1342,14 +1399,13 @@ class ActionChartEditorDialog(QDialog):
         busy = self._thread is not None
         pending = self._pending_count() > 0
         self.apply_button.setEnabled(not busy and pending)
-        self.reset_button.setEnabled(not busy and (pending or self._data != self._original))
+        self.reset_button.setEnabled(not busy and (pending or bool(self._linked) or self._data != self._original))
         self.export_button.setEnabled(not busy and not pending and (not self._changes.empty or bool(self._linked)))
         self.close_button.setEnabled(not busy)
-        self.clip_length_button.setEnabled(not busy)
         # Edits made while a task runs would be cleared when it finishes; lock them until then.
         self.tabs.setEnabled(not busy)
         self.rate_spin.setEnabled(not busy)
-        self.remove_pending_button.setEnabled(not busy and pending)
+        self.remove_pending_button.setEnabled(not busy and (pending or bool(self._linked)))
         if pending:
             self.export_button.setToolTip("Apply the pending edits first.")
         else:
@@ -1431,16 +1487,20 @@ class ActionChartEditorDialog(QDialog):
         thread.start()
 
     def _task_outcome(self, outcome: UtilityTaskOutcome) -> None:
-        handler, self._on_task_done = self._on_task_done, None
         if isinstance(outcome.value, _Refused):
             outcome = UtilityTaskOutcome("failed", message=outcome.value.message)
-        if handler is not None:
-            handler(outcome)
+        self._outcome = outcome
 
     def _task_finished(self) -> None:
+        # A successful export accepts a delete-on-close dialog. Its child thread
+        # must finish before that callback can tear the dialog down.
+        handler, self._on_task_done = self._on_task_done, None
+        outcome, self._outcome = self._outcome, None
         self._worker = None
         self._thread = None
         self._sync_buttons()
+        if handler is not None and outcome is not None:
+            handler(outcome)
 
     def _handle_outcome(self, outcome: UtilityTaskOutcome) -> None:
         if outcome.kind != "completed" or not isinstance(outcome.value, ActionChartEditResult):
@@ -1513,7 +1573,7 @@ class ActionChartEditorDialog(QDialog):
         if self.busy():
             self._set_status("Wait for the edit to finish.")
             return
-        if self._pending_count() or not self._changes.empty or self._linked:
+        if self._pending_count() or self._data != self._opened_data or self._linked:
             answer = QMessageBox.question(
                 self, "Close Action Chart Editor", "Close the editor and discard your edits?"
             )

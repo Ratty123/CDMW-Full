@@ -109,7 +109,7 @@ class ActionChartLinkDialog(QDialog):
             for position in range(self.table.rowCount())
             if self.table.item(position, 0).checkState() == Qt.CheckState.Checked
         )
-        if not new_clip or new_clip == self._clip:
+        if not new_clip or new_clip.casefold() == self._clip.casefold():
             self.error_label.setText("Enter the clip these charts should play instead.")
             return
         if len(new_clip) > MAX_STRING_BYTES or not all(" " <= char <= "~" for char in new_clip):

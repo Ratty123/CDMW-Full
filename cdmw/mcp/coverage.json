@@ -2878,6 +2878,10 @@
       "tool": "files.action_chart_edit"
     },
     {
+      "key": "dialog:cdmw/ui/archive_browser/action_chart_mod_dialog.py|ActionChartModDialog",
+      "command": "browse.open_action_chart_mod"
+    },
+    {
       "key": "dialog:cdmw/ui/archive_browser/dmm_mounted_mods_dialog.py|DmmMountedModsDialog",
       "tool": "app.dmm_mounted_mods"
     },
@@ -4202,10 +4206,6 @@
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Add to scene",
       "command": "browse.add_to_scene"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Animation Speed in Motion & Combat (Experimental)...",
-      "command": "browse.speed_tuning"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Asset Family...",

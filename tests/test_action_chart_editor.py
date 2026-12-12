@@ -595,7 +595,7 @@ def test_opening_reads_off_the_ui_thread_and_refuses_shared_tables(stored, tmp_p
     entries = [stored(PATH, chart_bytes()), stored(shared, chart_bytes()), stored(DESCRIPTION, descriptor_bytes()),
                *(stored("character/motion/" + clip, _clip_bytes(1.0)) for clip in CLIPS)]
     index, _scans, _root = _index(tmp_path, entries)
-    monkeypatch.setattr(actions, "chart_archive_index", lambda root: index)
+    monkeypatch.setattr(actions, "chart_archive_index", lambda root, **kwargs: index)
     reads: list[str] = []
     monkeypatch.setattr(actions, "_read", lambda entry: reads.append(entry.path) or entry.paz_file.read_bytes())
     calls: list[dict] = []
@@ -619,7 +619,7 @@ def test_finder_action_opens_the_chosen_chart(stored, tmp_path, monkeypatch):
     from cdmw.ui.archive_browser import action_chart_actions as actions
 
     index, _scans, _root = _index(tmp_path, [stored(PATH, chart_bytes()), stored(DESCRIPTION, descriptor_bytes())])
-    monkeypatch.setattr(actions, "chart_archive_index", lambda root: index)
+    monkeypatch.setattr(actions, "chart_archive_index", lambda root, **kwargs: index)
     seen: dict = {}
 
     class _Finder:
@@ -649,7 +649,7 @@ def test_a_mod_cdmw_wrote_reopens_with_its_edits(qt_app, stored, tmp_path, monke
     edited = apply_action_chart_edits(data, ActionChartEditRequest((_clip_retarget(CLIPS[0], NEW_CLIP),)), virtual_path=PATH).data
     written = write_action_chart_mod(entry, data, edited, parent=tmp_path / "mods", title="Sword chart edit", author="me")
     monkeypatch.setattr(actions.QFileDialog, "getExistingDirectory", lambda *args, **kwargs: str(written.folder))
-    monkeypatch.setattr(actions, "chart_archive_index", lambda root: index)
+    monkeypatch.setattr(actions, "chart_archive_index", lambda root, **kwargs: index)
     calls: list[dict] = []
     opened: list = []
     browser = _browser(index, calls, [], _action_chart_mods_start=lambda: tmp_path,
@@ -858,14 +858,261 @@ def test_the_action_charts_button_works_with_nothing_selected(qt_app):
     triggered: list[str] = []
     browser = SimpleNamespace(_open_action_chart_finder=lambda: triggered.append("find"),
                               _open_action_chart_mod=lambda: triggered.append("mod"),
-                              _open_speed_tuning=lambda: triggered.append("speed"))
+                              _open_current_archive_speed_tuning=lambda: triggered.append("speed"))
     button = ArchiveActionChartActionsMixin._build_action_chart_button(browser)
     actions = button.menu().actions()
     assert [action.text() for action in actions] == ["Find Action Chart by Character...", "Open Action Chart Mod...",
-                                                     "Animation Speed in Motion & Combat (Experimental)..."]
+                                                     "Animation Speed in Motion && Combat (Experimental)..."]
+    assert button.menu().toolTipsVisible() and all(not action.icon().isNull() for action in actions)
     for action in actions:
         action.trigger()
     assert triggered == ["find", "mod", "speed"]
+
+
+def test_speed_menu_follows_the_current_selection_each_time(qt_app, stored):
+    from cdmw.ui.archive_browser.action_chart_actions import ArchiveActionChartActionsMixin
+    from cdmw.ui.archive_browser.speed_tuning_actions import ArchiveSpeedTuningActionsMixin
+    from cdmw.mcp.ui_menus import clean_label
+
+    class Browser(ArchiveActionChartActionsMixin, ArchiveSpeedTuningActionsMixin):
+        archive_preview_showing_loose = False
+        selected = None
+
+        def _current_archive_entry(self):
+            return self.selected
+
+    opened = []
+    browser = Browser()
+    browser._open_speed_tuning = opened.append
+    button = browser._build_action_chart_button()
+    speed = button.menu().actions()[-1]
+    assert clean_label(speed.text()) == "Animation Speed in Motion & Combat (Experimental)"
+    speed.trigger()
+    browser.selected = stored(PATH, chart_bytes())
+    speed.trigger()
+    browser.archive_preview_showing_loose = True
+    speed.trigger()
+    browser.archive_preview_showing_loose = False
+    browser.selected = stored("sound/test.wem", b"")
+    speed.trigger()
+    assert opened == ["", PATH, "", ""]
+
+
+def test_multi_chart_picker_distinguishes_duplicate_names_and_opens_only_visible_results(qt_app, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from cdmw.services.action_chart_edit_service import ChartMod
+    from cdmw.ui.archive_browser.action_chart_mod_dialog import ActionChartModDialog
+
+    other = PATH.replace("1_phm", "2_other")
+    mod = ChartMod(tmp_path, "Moves", "", "1", "", {PATH: b"", other: b""})
+    dialog = ActionChartModDialog(mod)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    assert dialog.tree.topLevelItemCount() == 2 and dialog.edit_button.isEnabled()
+    dialog.filter_edit.setText("absent")
+    assert not dialog.edit_button.isEnabled() and dialog.empty_label.isVisible()
+    QTest.keyClick(dialog.filter_edit, Qt.Key.Key_Return)
+    assert dialog.isVisible() and not dialog.selected_path
+    dialog.filter_edit.setText(r"2_OTHER\ sword_upper")
+    assert dialog.edit_button.isEnabled() and not dialog.empty_label.isVisible()
+    QTest.keyClick(dialog.filter_edit, Qt.Key.Key_Return)
+    assert dialog.selected_path == other and dialog.result()
+
+
+def test_root_is_required_before_choosing_a_mod_and_stale_picker_results_are_ignored(monkeypatch, tmp_path):
+    from cdmw.ui.archive_browser import action_chart_actions as actions
+
+    calls, messages = [], []
+    browser = SimpleNamespace(shell=_shell(calls, messages), _action_chart_root=lambda: "")
+    actions.ArchiveActionChartActionsMixin._open_action_chart_mod(browser)
+    actions.ArchiveActionChartActionsMixin._open_action_chart_finder(browser)
+    assert not calls and all("Set the game folder" in line for line in messages)
+    browser._action_chart_root = lambda: str(tmp_path)
+    actions.ArchiveActionChartActionsMixin._open_action_chart_finder(browser)
+    assert calls[0]["task_accepts_cancel"]
+    browser._action_chart_root = lambda: str(tmp_path / "other")
+    calls[0]["on_complete"](((), set(), {}))
+    assert "game folder changed" in messages[-1]
+
+
+def test_action_chart_index_uses_active_overrides_real_masks_and_the_character_descriptor(stored, tmp_path):
+    import threading
+    from cdmw.models import RunCancelled
+    from cdmw.services.action_chart_edit_service import (
+        MASK_ANIMATION_PARTS_PATH, chart_archive_index, chart_archive_path, chart_scan,
+    )
+
+    old = stored(PATH, b"old")
+    active = stored(PATH.upper(), chart_bytes())
+    desc = stored(DESCRIPTION, descriptor_bytes())
+    mask = stored(MASK_ANIMATION_PARTS_PATH, b'<MaskPart Name="NewMask"/>')
+    first, _, root = _index(tmp_path, [old])
+    assert first.entry_for_path(PATH) is old
+    assert chart_archive_path(PATH.replace("/", "\\")) == PATH
+    catalogue = SimpleNamespace(
+        matching=lambda *args, **kwargs: [active, old, stored("a.paacdesc", b""), desc],
+        active_entry=lambda path: mask if path == MASK_ANIMATION_PARTS_PATH else None,
+        validate_sources=lambda stop: None,
+    )
+    source = SimpleNamespace(open=lambda *args, **kwargs: catalogue)
+    index = chart_archive_index(root, resident_source=source)
+    assert index.paths_by_extension[".paac"] == (active.path,)
+    assert index.entry_for_path(PATH) is active and index.description_entry is desc
+    assert index.entry_for_path(MASK_ANIMATION_PARTS_PATH) is mask
+    chart_scan(index, lambda entry: entry.paz_file.read_bytes())
+    stop = threading.Event()
+    stop.set()
+    with pytest.raises(RunCancelled):
+        chart_archive_index(root, resident_source=source, stop_event=stop)
+    with pytest.raises(RunCancelled):
+        chart_scan(index, lambda entry: b"", stop_event=stop)
+
+
+def test_hidden_animation_and_string_rows_cannot_be_edited(qt_app):
+    dialog = _editor()
+    dialog.animation_filter_edit.setText("idle")
+    assert dialog._selected_animation() == 1 and dialog.clip_edit.text() == CLIPS[1]
+    dialog.animation_filter_edit.setText("nothing")
+    assert dialog._selected_animation() is None and not dialog.clip_edit.text()
+    assert not dialog.set_resources_button.isEnabled() and not dialog.inspect_raw_bytes_button.isEnabled()
+    assert not dialog.event_table.rowCount() and not dialog.value_table.rowCount()
+    dialog.animation_filter_edit.clear()
+    assert dialog._selected_animation() == 0
+    dialog.string_table.selectRow(0)
+    dialog.string_filter_edit.setText("idle")
+    assert dialog._selected_string() is None and not dialog.new_string_edit.text()
+    assert not dialog.replace_button.isEnabled()
+    dialog.string_table.selectRow(1)
+    dialog.table_combo.setCurrentIndex(6)
+    assert dialog._selected_string() is None and not dialog.replace_button.isEnabled()
+
+
+def test_speed_only_readback_matches_a_full_diff_including_rounded_and_repeated_values(monkeypatch):
+    from cdmw.services import action_chart_edit_service as service
+
+    original = chart_bytes()
+    request = ActionChartEditRequest(values=(
+        ChartValueEdit("speed.rate", 1.15, 0, 0),
+        ChartValueEdit("chart.action_speed_rate", 1.3),
+        ChartValueEdit("speed.rate", 1.15, 0, 0),
+    ))
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "compare_charts", lambda *args, **kwargs: pytest.fail("unnecessary full chart scan"))
+        result = apply_action_chart_edits(original, request, virtual_path=PATH)
+        assert apply_action_chart_edits(result.data, request, virtual_path=PATH).changes.empty
+    assert result.changes.count == 2
+    assert result.changes == compare_charts(original, result.data, virtual_path=PATH)
+    resumed = apply_action_chart_edits(result.data, request, virtual_path=PATH, original=original)
+    assert resumed.changes == result.changes
+
+
+def test_reopened_chart_with_extra_speed_window_keeps_later_fields_aligned():
+    from cdmw.core.action_chart_binary import duplicate_window
+
+    data = chart_bytes()
+    edited = duplicate_window(data, 0, "speed", 0)
+    diff = compare_charts(data, edited, virtual_path=PATH)
+    assert [(change.row.key, change.old, change.row.value) for change in diff.values] == [
+        (("speed.count", 0, 0), 1, 2),
+    ]
+    result = apply_action_chart_edits(edited, ActionChartEditRequest(
+        values=(ChartValueEdit("chart.action_speed_rate", 1.25),)), virtual_path=PATH, original=data)
+    assert result.changes.count == 2 and result.chart.animations[0].array("animationSpeedInfoArray").count == 2
+
+
+def test_small_editor_keeps_wrapped_actions_and_review_reachable(qt_app):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QScrollArea
+
+    dialog = _editor(clip_info=lambda p: None, show_in_browser=lambda p: None,
+                     clip_uses={}, open_hex_inspector=lambda off: None)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.resize(1080, 620)
+    dialog.show()
+    dialog.rate_spin.setValue(1.25)
+    qt_app.processEvents()
+    assert dialog.height() <= 620
+    assert dialog.clip_info_label.geometry().top() > dialog.inspect_raw_bytes_button.geometry().bottom()
+    assert dialog.export_button.isVisible() and dialog.review_splitter.sizes()[1] > 0
+    assert any(area.widget().isAncestorOf(dialog.clip_edit) for area in dialog.findChildren(QScrollArea))
+    dialog.done(0)
+
+
+def test_revealing_a_clip_uses_the_exact_archive_copy(stored, tmp_path):
+    from cdmw.ui.archive_browser.action_chart_actions import ArchiveActionChartActionsMixin
+
+    entry = stored("character/motion/" + CLIPS[0], b"clip")
+    index, _, _ = _index(tmp_path, [entry])
+    shown = []
+    browser = _browser(index, [], [], _reveal_archive_path_in_live_catalogue=lambda *args: shown.append(args) or True)
+    ArchiveActionChartActionsMixin._show_action_chart_clip_in_browser(browser, CLIPS[0].upper(), index)
+    assert shown == [(entry.path, entry)]
+
+
+def test_loose_mod_uses_distinct_export_name_and_replacing_siblings_requires_confirmation(
+        qt_app, tmp_path, stored, monkeypatch):
+    from cdmw.ui.archive_browser import action_chart_actions as actions
+    from cdmw.ui.archive_browser.action_chart_export_dialog import SAVE_FOLDER
+
+    entry = stored(PATH, chart_bytes())
+    mod = actions.ChartMod(tmp_path / "Moves", "Moves", "Tester", "2.0", "Info", {PATH: b""}, loose=True)
+    seen = []
+
+    def choose(details):
+        seen.append((details.mod_title, details.mod_author, details.mod_version))
+        details.keep_checkbox.setChecked(False)
+        details._choose(SAVE_FOLDER)
+        return 1
+
+    monkeypatch.setattr(actions.ActionChartExportDialog, "exec", choose)
+    monkeypatch.setattr(actions, "mod_destination", lambda parent, title: (parent / title, True))
+    monkeypatch.setattr(actions.QMessageBox, "question", lambda *args: actions.QMessageBox.StandardButton.No)
+    browser = actions.QPushButton()
+    browser._choose_action_chart_mod_parent = lambda *args: tmp_path
+    payload = actions.ActionChartEditorResult(entry.paz_file.read_bytes(), actions.ActionChartChanges())
+    plan = actions.ArchiveActionChartActionsMixin._ask_action_chart_export(browser, entry, payload, mod)
+    assert plan is None and seen == [("Moves - sword_upper", "Tester", "2.0")]
+
+
+def test_reopened_chart_is_clean_until_edited_and_export_finishes_after_worker(qt_app, monkeypatch):
+    import weakref
+    from PySide6.QtWidgets import QMessageBox
+
+    result = apply_action_chart_edits(chart_bytes(), ActionChartEditRequest(
+        values=(ChartValueEdit("chart.action_speed_rate", 1.25),)), virtual_path=PATH)
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: asked.append(args[2]) or QMessageBox.StandardButton.No)
+    dialog = _editor(edited=result.data, edited_changes=result.changes)
+    dialog.reject()
+    assert not asked
+    done = []
+    dialog = _editor(edited=result.data, edited_changes=result.changes, export_writer=lambda *args: "saved",
+                     export_done=lambda plan, value: done.append((value, editor.busy())))
+    editor = weakref.proxy(dialog)
+    dialog.rate_spin.setValue(1.75)
+    dialog.apply_button.click()
+    _wait_idle(dialog)
+    dialog.reject()
+    assert len(asked) == 1
+    dialog.export_button.click()
+    _wait_idle(dialog)
+    assert done == [("saved", False)]
+
+
+def test_invalid_numbers_cannot_be_queued_and_event_scope_survives_reselection(qt_app):
+    dialog = _editor()
+    cell = dialog.value_table.item(_value_row(dialog, "speed.rate"), 2)
+    for bad in ("nan", "-inf", "1e9999"):
+        cell.setText(bad)
+        assert not cell.text() and dialog.pending_request().empty
+    dialog.every_user_radio.setChecked(True)
+    dialog._event_widgets["mode"].setCurrentIndex(1)
+    dialog.set_event_button.click()
+    dialog.animation_table.selectRow(1)
+    assert dialog.only_this_radio.isChecked()
+    dialog.animation_table.selectRow(0)
+    assert dialog.every_user_radio.isChecked()
 
 
 # --- other charts that play a clip ---------------------------------------------------
@@ -940,6 +1187,13 @@ def test_the_editor_offers_the_other_charts_and_exports_them(qt_app, monkeypatch
     assert dialog.pending_list.count() == 1 and "basic_upper.paac" in dialog.pending_list.item(0).text()
     assert f"At export, also in {BASIC}" in dialog.changes_view.toPlainText()
     assert dialog.export_button.isEnabled() and not dialog.apply_button.isEnabled(), "linked changes need no Apply"
+    assert dialog.remove_pending_button.isEnabled() and dialog.reset_button.isEnabled()
+    dialog.pending_list.setCurrentRow(0)
+    dialog.remove_pending_button.click()
+    assert not dialog.pending_list.count() and not dialog.export_button.isEnabled()
+    assert not dialog.reset_button.isEnabled() and not dialog.status_label.text()
+    dialog.clip_edit.setText(NEW_CLIP)
+    dialog.other_charts_button.click()
     dialog.export_button.click()
     assert [(item.chart, item.old, item.new) for item in dialog.result_payload.linked] == [(BASIC, CLIPS[0], NEW_CLIP)]
 

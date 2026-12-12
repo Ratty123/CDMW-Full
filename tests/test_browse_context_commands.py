@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QApplication
 
 from cdmw.ui.archive_browser.context_commands import CONTEXT_COMMANDS, command_reason
@@ -58,6 +58,8 @@ def browse(app, tmp_path, preserve_app_appearance, monkeypatch):
         window.close()
         window.deleteLater()
         app.processEvents()
+        # Retire this shell's application-wide layout policy before the next test shows a widget.
+        app.sendPostedEvents(window, QEvent.Type.DeferredDelete)
 
 
 def test_each_commands_reason_is_empty_exactly_when_the_menu_offers_its_entry(browse):
@@ -99,6 +101,20 @@ def test_the_commands_are_registered_and_run_the_menus_handler(browse, monkeypat
     # Without a selection the command says what to do first.
     monkeypatch.setattr(archive, "_current_archive_entry", lambda: None)
     assert registry.reason("browse.add_bones") == "Select an archive file first."
+
+
+def test_speed_command_opens_the_selected_chart_or_the_general_workspace(browse, monkeypatch):
+    from cdmw.mcp.ui_tree import act
+    from cdmw.ui.commands.registry import command_registry
+
+    archive = browse.archive
+    opened = []
+    monkeypatch.setattr(archive, "_action_chart_root", lambda: "game")
+    monkeypatch.setattr(archive, "_open_speed_tuning", opened.append)
+    for row in ("player.paac", "readme.txt"):
+        act(archive.archive_tree, "select", row=row, window=browse)
+        command_registry().run("browse.speed_tuning")
+    assert opened == ["action/player.paac", ""]
 
 
 def test_add_to_scene_and_remove_from_scene_reach_the_catalogue_bridge(browse, monkeypatch):

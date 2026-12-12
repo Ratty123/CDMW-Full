@@ -300,7 +300,10 @@ def load_editable_chart(data: bytes, virtual_path: str) -> ActionChart:
 def chart_archive_path(chart: str) -> str:
     """The archive path of a chart named in a `.paacdesc` or a sub-chart string."""
 
-    return CHART_ROOT + str(chart or "").replace("\\", "/").strip("/") + ACTION_CHART_EXTENSION
+    path = _normal(chart)
+    if not path.lower().startswith(CHART_ROOT):
+        path = CHART_ROOT + path
+    return path if path.lower().endswith(ACTION_CHART_EXTENSION) else path + ACTION_CHART_EXTENSION
 
 
 def _normal(path: object) -> str:
@@ -696,12 +699,26 @@ def compare_charts(original: bytes, edited: bytes, *, virtual_path: str) -> Acti
                 # A renamed table entry keeps its index; that rename is listed once, above.
                 if not _same_value(old_raw.get(name), new_raw.get(name)):
                     events.append(EventChange(old_anim.index, item, kind_name, name, old_map.get(name), new))
-    values = tuple(
-        ValueChange(row, old.value)
-        for old, row in zip(iter_value_rows(before, original), iter_value_rows(after, edited))
-        if not _same_value(old.value, row.value)
-    )
-    return ActionChartChanges(tuple(strings), tuple(resources), tuple(events), values, tuple(appended))
+    # Motion & Combat can add/remove windows. A flat zip would compare every
+    # field after the insertion with an unrelated field, even on later moves.
+    values: list[ValueChange] = []
+
+    def compare_rows(old_rows: Iterable[ChartValueRow], new_rows: Iterable[ChartValueRow]) -> None:
+        previous = {row.key: row.value for row in old_rows}
+        for row in new_rows:
+            if row.key in previous and not _same_value(previous[row.key], row.value):
+                values.append(ValueChange(row, previous[row.key]))
+
+    compare_rows((chart_rate_row(before),), (chart_rate_row(after),))
+    for animation, (old_anim, new_anim) in enumerate(zip(before.animations, after.animations)):
+        for array, fields in _ARRAY_FIELDS:
+            old_count, new_count = old_anim.array(array).count, new_anim.array(array).count
+            if old_count != new_count:
+                field = fields[0].split(".", 1)[0] + ".count"
+                values.append(ValueChange(ChartValueRow(field, animation, 0, new_count), old_count))
+        compare_rows(animation_value_rows(before, original, animation), animation_value_rows(after, edited, animation))
+    compare_rows(chart_record_rows(before, original), chart_record_rows(after, edited))
+    return ActionChartChanges(tuple(strings), tuple(resources), tuple(events), tuple(values), tuple(appended))
 
 
 def _event_value(chart: ActionChart, data: bytes, animation: int, item: int, name: str) -> object:
@@ -725,7 +742,7 @@ def apply_action_chart_edits(
 
     data = bytes(data)
     patched = data
-    load_editable_chart(patched, virtual_path)
+    before = load_editable_chart(patched, virtual_path)
     for retarget in request.retargets:
         if retarget.old != retarget.new:
             patched, _count = retarget_chart_string(patched, retarget.table, retarget.old, retarget.new,
@@ -778,12 +795,26 @@ def apply_action_chart_edits(
         if not _same_value(stored, edit.value):
             raise ActionChartError(f"frame event {edit.event + 1} of animation {edit.animation} reads back "
                                    f"{edit.field} {stored!r}, not {edit.value!r}")
+    # Speed previews run as the user adjusts a factor. The value writer already
+    # checks every byte outside these fields and verifies the section layout.
+    # Reuse the read-back below instead of comparing every event and branch.
+    rates_only = (original is None and not (request.retargets or request.resources or request.events)
+                  and all(edit.field in ("speed.rate", "chart.action_speed_rate") for edit in values))
+    rates: dict[tuple[str, int, int], ValueChange] = {}
     for edit in values:
         animation = -1 if edit.field == "chart.action_speed_rate" else edit.animation
         stored = _read_f32(patched, chart, edit.field, animation, edit.item)
         if not _same_f32(stored, edit.value):
             raise ActionChartError(f"{edit.field} reads back as {stored:g}, not {edit.value:g}")
-    changes = compare_charts(data if original is None else original, patched, virtual_path=virtual_path)
+        if rates_only:
+            old = _read_f32(data, before, edit.field, animation, edit.item)
+            if not _same_f32(old, stored):
+                row = ChartValueRow(edit.field, animation, 0 if animation < 0 else edit.item, stored)
+                rates[row.key] = ValueChange(row, old)
+    if rates_only:
+        changes = ActionChartChanges(values=tuple(rates[key] for key in sorted(rates)))
+    else:
+        changes = compare_charts(data if original is None else original, patched, virtual_path=virtual_path)
     return ActionChartEditResult(patched, chart, changes)
 
 
@@ -854,7 +885,9 @@ class ChartArchiveIndex:
     @property
     def description_entry(self) -> Optional[ArchiveEntry]:
         paths = self.paths_by_extension.get(".paacdesc", ())
-        return self.entry_for_path(paths[0]) if paths else None
+        preferred = next((path for path in paths if PurePosixPath(path).name.lower()
+                          == "characteractionpackagedescription.paacdesc"), None)
+        return self.entry_for_path(preferred or paths[0]) if paths else None
 
 
 _INDEX_LOCK = threading.Lock()
@@ -953,7 +986,9 @@ def chart_archive_index(
     if not text or not Path(text).is_dir():
         raise ActionChartError("Set the game folder in Archive Browser before editing action charts.")
     root = Path(text)
-    stamp = _pamt_stamp(root)
+    raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
+    # A full scan and a published catalogue can select different active overrides.
+    stamp = (resident_source, _pamt_stamp(root))
     key = str(root.resolve()).lower()
     with _INDEX_LOCK:
         cached = _INDEX_CACHE.get(key)
@@ -963,26 +998,34 @@ def chart_archive_index(
     wanted = set(INDEX_EXTENSIONS)
     paths: dict[str, list[str]] = {ext: [] for ext in wanted}
     entries: dict[str, ArchiveEntry] = {}
+    catalogue = None
     if scan is None and resident_source is not None:
         catalogue = resident_source.open(stop_event, package_root=root)
-        for entry in catalogue.matching(tuple(sorted(wanted)), active_only=True, stop_event=stop_event):
-            path = _normal(entry.path)
-            ext = PurePosixPath(path.lower()).suffix
-            if ext not in wanted:
-                continue
-            paths[ext].append(path)
-            entries.setdefault(path.lower(), entry)
-        catalogue.validate_sources(stop_event)
+        candidates = catalogue.matching(tuple(sorted(wanted)), active_only=True, stop_event=stop_event)
+    elif scan is not None:
+        candidates = scan(root)
     else:
-        if scan is None:
-            from cdmw.core.archive_scan_cache import scan_archive_entries as scan
-        for entry in scan(root):
-            path = _normal(entry.path)
-            ext = PurePosixPath(path.lower()).suffix
-            if ext not in wanted:
-                continue
+        from cdmw.core.archive_scan_cache import scan_archive_entries
+
+        candidates = scan_archive_entries(root, stop_event=stop_event)
+    for entry in candidates:
+        path = _normal(entry.path)
+        key_path = path.lower()
+        if key_path in entries:
+            continue
+        ext = PurePosixPath(key_path).suffix
+        if ext in wanted:
             paths[ext].append(path)
-            entries.setdefault(path.lower(), entry)
+            entries[key_path] = entry
+        elif key_path == MASK_ANIMATION_PARTS_PATH:
+            entries[key_path] = entry
+    if catalogue is not None:
+        # Resolve one XML file directly instead of enumerating all XML resources.
+        if hasattr(catalogue, "active_entry"):
+            mask = catalogue.active_entry(MASK_ANIMATION_PARTS_PATH)
+            if mask is not None:
+                entries[MASK_ANIMATION_PARTS_PATH] = mask
+        catalogue.validate_sources(stop_event)
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
     index = ChartArchiveIndex(root, {ext: tuple(sorted(items, key=str.lower)) for ext, items in paths.items()}, entries)
     with _INDEX_LOCK:
@@ -1089,6 +1132,7 @@ def chart_scan(
     result is kept for as long as `index` is the current one.
     """
 
+    raise_if_cancelled(stop_event, "Listing the charts that play a clip was cancelled.")
     with _USAGE_LOCK:
         cached = _USAGE_CACHE.get(id(index))
     if cached is not None and cached[0] is index:
@@ -1117,6 +1161,7 @@ def chart_scan(
             if included is not None:
                 found.append(_normal(included.path))
         includes[path.lower()] = tuple(dict.fromkeys(found))
+    raise_if_cancelled(stop_event, "Listing the charts that play a clip was cancelled.")
     result = ChartScan({clip: tuple(items) for clip, items in uses.items()}, includes)
     with _USAGE_LOCK:
         _USAGE_CACHE.clear()
@@ -1189,16 +1234,31 @@ class ChartMod:
     version: str
     description: str
     charts: Mapping[str, bytes]
+    loose: bool = False
+    speed_tuning: Optional[Mapping[str, object]] = None
+
+    def data_for_path(self, path: str) -> Optional[bytes]:
+        key = _normal(path).lower()
+        return next((data for name, data in self.charts.items() if _normal(name).lower() == key), None)
 
 
-def is_chart_mod(folder: Path) -> bool:
+def _cdmw_manifest(folder: Path) -> dict:
     try:
         manifest = json.loads((Path(folder) / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
-    generator = str(manifest.get("generator", "")) if isinstance(manifest, dict) else ""
-    return (generator.startswith(CDMW_GENERATOR) and "action chart" in generator
-            and manifest.get("structure") == "archive_group")
+        return {}
+    if isinstance(manifest, dict) and str(manifest.get("generator", "")).startswith(CDMW_GENERATOR):
+        return manifest
+    return {}
+
+
+def _is_chart_archive(manifest: dict) -> bool:
+    return (manifest.get("structure") == "archive_group" and "action chart" in str(manifest.get("generator"))
+            and re.fullmatch(r"[0-9]{4}", str(manifest.get("archive_group", DMM_ARCHIVE_GROUP))) is not None)
+
+
+def is_chart_mod(folder: Path) -> bool:
+    return _is_chart_archive(_cdmw_manifest(folder))
 
 
 def is_loose_chart_mod(folder: Path) -> bool:
@@ -1210,13 +1270,8 @@ def is_loose_chart_mod(folder: Path) -> bool:
     """
 
     folder = Path(folder)
-    try:
-        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(manifest, dict) or not str(manifest.get("generator", "")).startswith(CDMW_GENERATOR):
-        return False
-    if manifest.get("structure") == "archive_group":
+    manifest = _cdmw_manifest(folder)
+    if not manifest or manifest.get("structure") == "archive_group":
         return False
     charts = folder / CHART_ROOT.rstrip("/").split("/")[0]
     return charts.is_dir() and any(charts.rglob(f"*{ACTION_CHART_EXTENSION}"))
@@ -1244,7 +1299,7 @@ def _read_loose_chart_mod(folder: Path, manifest: Mapping[str, object]) -> Chart
         raise ActionChartError(f"{folder.name} holds no action charts.")
     return ChartMod(folder, str(manifest.get("title") or manifest.get("name") or folder.name),
                     str(manifest.get("author") or ""), str(manifest.get("version") or "1.0"),
-                    str(manifest.get("description") or ""), charts)
+                    str(manifest.get("description") or ""), charts, loose=True, speed_tuning=manifest.get("speed_tuning"))
 
 
 def read_chart_mod(folder: Path | str) -> ChartMod:
@@ -1254,27 +1309,33 @@ def read_chart_mod(folder: Path | str) -> ChartMod:
     from cdmw.core.archive_format import parse_archive_pamt
 
     folder = Path(folder)
-    if is_loose_chart_mod(folder):
-        return _read_loose_chart_mod(folder, json.loads((folder / "manifest.json").read_text(encoding="utf-8")))
-    if not is_chart_mod(folder):
+    manifest = _cdmw_manifest(folder)
+    if manifest and manifest.get("structure") != "archive_group":
+        return _read_loose_chart_mod(folder, manifest)
+    if not _is_chart_archive(manifest):
         raise ActionChartError(f"{folder.name} is not an action chart mod CDMW wrote.")
-    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     group = str(manifest.get("archive_group") or DMM_ARCHIVE_GROUP)
     pamt = folder / group / "0.pamt"
     if not pamt.is_file():
         raise ActionChartError(f"{folder.name} has no {group}/0.pamt.")
     charts: dict[str, bytes] = {}
+    seen: set[str] = set()
     for entry in parse_archive_pamt(pamt):
         path = _normal(entry.path)
-        if is_editable_action_chart_path(path):
-            data = read_archive_entry_data(entry)[0]
-            load_editable_chart(data, path)
-            charts[path] = data
+        # A later export replaces the whole archive. Never silently omit a member.
+        if not is_editable_action_chart_path(path):
+            raise ActionChartError(f"{path} is not an editable action chart")
+        if path.lower() in seen:
+            raise ActionChartError(f"{path} was given twice")
+        seen.add(path.lower())
+        data = read_archive_entry_data(entry)[0]
+        load_editable_chart(data, path)
+        charts[path] = data
     if not charts:
         raise ActionChartError(f"{folder.name} holds no action charts.")
     return ChartMod(folder, str(manifest.get("title") or manifest.get("name") or folder.name),
                     str(manifest.get("author") or ""), str(manifest.get("version") or "1.0"),
-                    str(manifest.get("description") or ""), charts)
+                    str(manifest.get("description") or ""), charts, speed_tuning=manifest.get("speed_tuning"))
 
 
 # --- export -------------------------------------------------------------------------
@@ -1290,14 +1351,6 @@ class ActionChartModResult:
     charts: tuple[str, ...] = ()
 
 
-def _written_by_cdmw(folder: Path) -> bool:
-    try:
-        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(manifest, dict) and str(manifest.get("generator", "")).startswith(CDMW_GENERATOR)
-
-
 def mod_destination(parent: Path, title: str) -> tuple[Path, bool]:
     """The mod folder for `title` under `parent`, and whether it replaces one CDMW wrote."""
 
@@ -1306,9 +1359,10 @@ def mod_destination(parent: Path, title: str) -> tuple[Path, bool]:
     folder = Path(parent) / sanitize_mod_package_folder_name(title)
     if not folder.exists():
         return folder, False
-    if folder.is_dir() and is_chart_mod(folder):
+    manifest = _cdmw_manifest(folder) if folder.is_dir() else {}
+    if _is_chart_archive(manifest):
         return folder, True
-    if folder.is_dir() and _written_by_cdmw(folder):
+    if manifest:
         raise ActionChartError(f"{folder.name} is another kind of mod CDMW wrote, not an action chart mod. "
                                "Choose another mod name.")
     raise ActionChartError(f"A folder named {folder.name} already exists and CDMW did not write it. "
@@ -1338,6 +1392,16 @@ def _game_root(entry: ArchiveEntry) -> Optional[Path]:
     return Path(pamt).parent.parent if pamt else None
 
 
+_CHART_PUBLISH_LOCK = threading.Lock()
+
+
+def _mod_revision(folder: Path) -> tuple:
+    """Detect another editor replacing the destination while this worker prepares a mod."""
+
+    files = [folder / "manifest.json", *sorted(folder.glob("*/0.pa*"))]
+    return tuple((s.st_ino, s.st_size, s.st_mtime_ns) for s in (file.stat() for file in files))
+
+
 def _publish_chart_mod(
     folder: Path,
     charts: Sequence[tuple[ArchiveEntry, bytes]],
@@ -1348,6 +1412,7 @@ def _publish_chart_mod(
     author: str,
     version: str,
     game_root: Optional[Path],
+    revision: Optional[tuple],
     extra_manifest: Optional[Mapping[str, object]] = None,
     on_log: Optional[Callable[[str], None]] = None,
     stop_event: Optional[threading.Event] = None,
@@ -1396,8 +1461,11 @@ def _publish_chart_mod(
             "Add this folder in DMM and enable it there. Action chart edits have not been confirmed in game; "
             "disable the mod in DMM to undo it. The game's own files were only read.\n", encoding="utf-8")
         raise_if_cancelled(stop_event, "Action chart export cancelled.")
-        mod_destination(parent, title)  # Refuse a foreign folder that appeared meanwhile.
-        atomic_publish_directory(stage, folder, replace_existing=True)
+        with _CHART_PUBLISH_LOCK:
+            _, exists = mod_destination(parent, title)
+            if (_mod_revision(folder) if exists else None) != revision:
+                raise ActionChartError("The mod changed during export. Reopen the mod or choose another mod name.")
+            atomic_publish_directory(stage, folder, replace_existing=exists)
     return shared
 
 
@@ -1439,10 +1507,30 @@ def write_action_charts_mod(
     paths = ", ".join(_normal(entry.path) for entry, _data in charts[:3]) + (" and others" if len(charts) > 3 else "")
     shared = _publish_chart_mod(
         folder, charts, parent=Path(parent), title=title,
+        revision=_mod_revision(folder) if replaced else None,
         description=str(description or "").strip() or f"Action chart edits for {paths}.",
         author=author, version=version, game_root=_game_root(charts[0][0]), extra_manifest=extra_manifest,
         on_log=on_log, stop_event=stop_event)
     return ActionChartModResult(folder, replaced, title, shared.group, None, tuple(shared.paths))
+
+
+def _kept_speed_metadata(mod: ChartMod, updated: set[str]) -> dict:
+    """Keep speed presets for untouched charts. Edited charts must derive their speed from the bytes."""
+
+    block = mod.speed_tuning
+    if not isinstance(block, dict) or not isinstance(block.get("charts"), dict):
+        return {}
+    marks = {path: value for path, value in block["charts"].items()
+             if path.lower() not in updated and isinstance(value, dict)
+             and str(value.get("linked_to", "")).lower() not in updated}
+    if not marks:
+        return {}
+    kept = {**block, "charts": marks}
+    profile = block.get("profile")
+    if isinstance(profile, dict) and isinstance(profile.get("sets"), list):
+        if any(str(path).lower() in updated for path in profile["sets"]):
+            kept.pop("profile")
+    return {"speed_tuning": kept}
 
 
 def write_action_chart_mod(
@@ -1456,6 +1544,7 @@ def write_action_chart_mod(
     author: str = "",
     version: str = "1.0",
     keep_existing: bool = True,
+    source_mod: Optional[ChartMod] = None,
     shipped_entries: Optional[Callable[[str], Optional[ArchiveEntry]]] = None,
     linked: Iterable[LinkedClipChange] = (),
     read_shipped: Optional[Callable[[ArchiveEntry], bytes]] = None,
@@ -1471,7 +1560,8 @@ def write_action_chart_mod(
 
     With `keep_existing`, the other charts an earlier export put in the same mod stay
     in it, so one mod can carry a whole moveset; `shipped_entries` finds their game
-    entries by path. The edited chart replaces its own earlier version.
+    entries by path. The edited chart replaces its own earlier version. When resuming
+    `source_mod`, check the open chart against its latest saved bytes before replacing it.
 
     `linked` replaces clips in other charts of the same mod, on top of the version
     the mod already holds or else the shipped chart (`read_shipped` reads that).
@@ -1483,10 +1573,11 @@ def write_action_chart_mod(
     if not title:
         raise ActionChartError("Name the mod before exporting it.")
     changes = compare_charts(original, edited, virtual_path=entry.path)
-    linked = tuple(item for item in linked if item.old != item.new)
+    linked = tuple(item for item in linked if item.old.lower() != item.new.lower())
     if changes.empty and not linked:
         raise ActionChartError("the chart has no changes to export")
     folder, replaced = mod_destination(parent, title)
+    revision = _mod_revision(folder) if replaced else None
     if on_log is not None:
         on_log(f"Source action chart: {entry.path}")
         on_log(f"{changes.count} change(s), read back from the edited chart.")
@@ -1501,13 +1592,21 @@ def write_action_chart_mod(
             raise ActionChartError(f"{path} is not in the game archives. Export to a new mod name instead.")
         return shipped
 
-    if replaced and keep_existing and is_chart_mod(folder):
-        for path, data in read_chart_mod(folder).charts.items():
+    resuming = source_mod is not None and source_mod.folder.resolve() == folder.resolve()
+    previous = read_chart_mod(folder) if replaced and (keep_existing or resuming) else None
+    current = previous.data_for_path(own) if previous else None
+    if resuming:
+        if current is None or current != source_mod.data_for_path(own):
+            raise ActionChartError("This chart changed since you opened the mod. Reopen the mod or choose another mod name.")
+    updated: set[str] = set()
+    if previous and keep_existing:
+        for path, data in previous.charts.items():
             if path.lower() != own:
                 charts[path.lower()] = (_shipped(path), data)
                 if on_log is not None:
                     on_log(f"Keeping {path} from the earlier export.")
-    for path in sorted({_normal(item.chart) for item in linked}, key=str.lower):
+    targets = {_normal(item.chart).lower(): _normal(item.chart) for item in linked}
+    for path in sorted(targets.values(), key=str.lower):
         if path.lower() == own:
             continue
         shipped = _shipped(path)
@@ -1518,17 +1617,24 @@ def write_action_chart_mod(
         else:
             raise ActionChartError(f"{path} cannot be read to change its clips.")
         patched = apply_linked_clip_changes(base, path, linked)
+        if patched == base:
+            continue
+        updated.add(path.lower())
         charts[path.lower()] = (shipped, patched)
         if on_log is not None:
             on_log(f"Changing clips in {path} as well.")
-    if changes.empty:
-        charts.pop(own, None)
-    else:
+    if not changes.empty:
         charts[own] = (entry, edited)
-    if not charts:
+        if current != edited:
+            updated.add(own)
+    elif not updated:
         raise ActionChartError("the chart has no changes to export")
+    elif keep_existing and current is not None:
+        # A linked-only export makes no request to replace the open chart.
+        charts[own] = (entry, current)
     shared = _publish_chart_mod(
         folder, list(charts.values()), parent=parent, title=title,
+        revision=revision, extra_manifest=_kept_speed_metadata(previous, updated) if previous and keep_existing else None,
         description=str(description or "").strip() or f"Action chart edit for {entry.path}.",
         author=author, version=version, game_root=_game_root(entry), on_log=on_log, stop_event=stop_event)
     return ActionChartModResult(folder, replaced, title, shared.group, changes, tuple(shared.paths))

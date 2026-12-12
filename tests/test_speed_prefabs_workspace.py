@@ -28,6 +28,31 @@ LINKED = "actionchart/bin__/upperaction/1_pc/1_phm/common_upper.paac"
 SECOND = "actionchart/bin__/upperaction/1_pc/1_phm/dagger_upper.paac"
 
 
+def test_speed_cache_reuses_archive_bytes_until_the_package_changes(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from cdmw.models import ArchiveEntry
+    from cdmw.ui.archive_browser import speed_tuning_actions as actions
+
+    package = tmp_path / "0.paz"
+    package.write_bytes(b"one")
+    entry = ArchiveEntry(PATH, tmp_path / "0.pamt", package, 0, 3, 3, 0, 0)
+    reads = []
+
+    def read(source):
+        reads.append(source)
+        return source.paz_file.read_bytes()[:source.comp_size], False, ""
+
+    monkeypatch.setattr(actions, "read_archive_entry_data", read)
+    assert actions._read(entry) == actions._read(replace(entry)) == b"one"
+    assert reads == [entry]
+    package.write_bytes(b"two-more")
+    assert actions._read(entry) == b"two"
+    assert actions._read(replace(entry, comp_size=4)) == b"two-"
+    assert actions._read_cache_key(replace(entry, prepared_path=package)) is None
+    package.unlink()
+    assert actions._read_cache_key(entry) is None
+
+
 @pytest.fixture(scope="module")
 def qt_app() -> QApplication:
     return QApplication.instance() or QApplication([])
@@ -350,6 +375,75 @@ def test_a_set_that_is_not_listed_is_reported_not_silently_ignored(qt_app):
     assert dialog.has_set(PATH) and not dialog.has_set("actionchart/bin__/npc/wolf.paac")
     assert dialog.open_set(PATH) and not dialog.open_set("actionchart/bin__/npc/wolf.paac")
     assert dialog.state()["set"] == PATH  # the open set stays
+    assert not dialog._set_notice.isHidden() and "wolf.paac" in dialog._set_notice.text()
+    assert dialog.open_set(PATH) and dialog._set_notice.isHidden()
+
+
+def test_missing_pending_set_never_opens_an_unrelated_default(qt_app):
+    dialog, _calls = _dialog()
+    dialog.show_loading()
+    assert dialog.open_set(PATH)
+    assert dialog.open_set("actionchart/bin__/npc/wolf.paac")
+    dialog.set_characters((SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"),)),))
+    assert dialog.state()["set"] == "" and dialog.set_list.currentItem() is None
+    assert not dialog.export_button.isEnabled() and not dialog.open_chart_button.isEnabled()
+    assert "wolf.paac" in dialog._set_notice.text()
+
+
+def test_changed_character_drops_the_old_set_and_shared_sets_prefer_the_current_character(qt_app):
+    dialog, _calls = _dialog()
+    assert dialog.select_set(PATH)
+    dialog.set_factor_spin.setValue(2.0)
+    dialog.refresh_review()
+    assert dialog.last_plans and dialog.export_button.isEnabled()
+    dialog.character_combo.setCurrentIndex(1)
+    assert dialog.state()["set"] == "" and not dialog.export_button.isEnabled()
+    assert not dialog.move_clips() and not dialog.last_plans and not dialog.review_text.toPlainText()
+    assert dialog.select_set("/" + SECOND.upper().replace("/", "\\"))
+    assert dialog.character_combo.currentText() == "Damiane"  # shared set
+    assert dialog.move_table.rowCount() and dialog.factors().is_identity
+
+
+def test_unreadable_set_cannot_show_a_previous_sets_review_or_export(qt_app):
+    unreadable = {SECOND}
+
+    def load(path):
+        if path in unreadable:
+            raise ValueError("unreadable")
+        return _chart(path, served="Other mod")
+
+    dialog, calls = _dialog(load_set=load)
+    dialog.select_set(PATH)
+    dialog.set_factor_spin.setValue(2.0)
+    dialog.refresh_review()
+    assert dialog.last_plans and dialog.export_button.isEnabled()
+    dialog.select_set(SECOND)
+    assert "unreadable" in dialog.set_title_label.text()
+    assert not dialog.last_plans and not dialog.review_text.toPlainText()
+    assert dialog.move_table.rowCount() == 0 and not dialog.linked_paths()
+    assert not dialog.set_factor_spin.isEnabled() and dialog.served_label.isHidden()
+    assert not dialog.open_chart_button.isEnabled() and not dialog.export_button.isEnabled()
+    dialog.export_button.click()
+    assert not calls.exports
+    unreadable.clear()
+    assert dialog.open_set(SECOND) and dialog.state()["set"] == SECOND
+    assert dialog.move_table.rowCount() and dialog.factors().is_identity
+
+
+@pytest.mark.parametrize("scope", ["set", "listed"])
+def test_invalid_factors_cannot_be_queued_even_before_the_review_timer(qt_app, scope):
+    dialog, calls = _dialog()
+    dialog.select_set(PATH)
+    dialog.set_scope(scope)
+    dialog.kind_spins["attack"].setValue(2.0)
+    dialog.named_edit.setText("ab")
+    dialog.export_button.click()
+    assert not calls.exports and not calls.batches
+    assert not dialog.export_button.isEnabled() and "cannot be applied" in dialog.export_button.toolTip()
+    assert dialog.review_toggle_button.isChecked()
+    dialog.named_edit.setText("attack")
+    dialog.export_button.click()
+    assert len(calls.exports) + len(calls.batches) == 1
 
 
 class _Shell:
@@ -435,7 +529,7 @@ def test_opening_speed_tuning_shows_the_tab_and_reads_the_charts_once(qt_app):
     assert len(tasks) == 2
 
     browser._open_speed_tuning("actionchart/bin__/npc/wolf.paac")  # not a set: said, not silently ignored
-    assert browser.shell.status[-1] == ("Moves & Speed lists no set for actionchart/bin__/npc/wolf.paac.", True)
+    assert browser.shell.status[-1] == ("No set is listed. actionchart/bin__/npc/wolf.paac", True)
 
     failing = _browser()
     other = failing.create_speed_workspace()
@@ -537,6 +631,68 @@ def test_showing_the_tab_reads_again_after_the_game_folder_changes(qt_app):
     assert workspace.loading and len(browser.shell.tasks) == 2
     assert workspace.state()["characters"] == [] and workspace.state()["set"] == ""  # the old folder's sets are gone
     workspace.close()
+
+
+@pytest.mark.parametrize("failed", [True, False])
+def test_speed_ignores_an_old_root_while_loading_and_clears_a_removed_root(qt_app, failed):
+    from cdmw.ui.archive_browser.speed_tuning_actions import PreparedSpeedTuning
+
+    browser = _browser()
+    workspace = browser.create_speed_workspace()
+    workspace._load_set = _chart
+    browser.shell.speed_prefabs_tab = workspace
+    browser._open_speed_tuning(PATH)
+    old_task = browser.shell.tasks[-1]
+    browser.root = "D:/another-game"
+    browser._open_speed_tuning(SECOND)
+    if failed:
+        old_task["on_error"]("old root disappeared")
+    else:
+        old_task["on_complete"](PreparedSpeedTuning(object(), (SpeedCharacter("Old", (SpeedSet(PATH, "Sword"),)),)))
+    assert len(browser.shell.tasks) == 2 and workspace.loading and not workspace.load_failed
+    assert workspace.pending_set == SECOND and workspace.state()["characters"] == []
+    browser.shell.tasks[-1]["on_complete"](PreparedSpeedTuning(
+        object(), (SpeedCharacter("New", (SpeedSet(PATH, "Sword"), SpeedSet(SECOND, "Dagger"))),)))
+    assert workspace.state()["set"] == SECOND and workspace.state()["characters"] == ["New"]
+    browser.root = ""
+    browser._open_speed_tuning()
+    assert workspace.load_failed and workspace.state()["characters"] == [] and workspace.state()["set"] == ""
+    assert "index" not in browser._speed_state
+
+
+def test_speed_uses_the_captured_archive_session_and_retries_a_new_generation(qt_app, monkeypatch):
+    import threading
+
+    from cdmw.ui.archive_browser import speed_tuning_actions as actions
+
+    browser = _browser()
+    session = SimpleNamespace(package_root=browser.root, index_path="catalogue", entry_count=1, fingerprint="v1")
+    browser.archive_catalogue_service = SimpleNamespace(current_session=session)
+    workspace = browser.create_speed_workspace()
+    workspace._load_set = _chart
+    workspace._linked_of = None
+    browser.shell.speed_prefabs_tab = workspace
+    browser._open_speed_tuning(PATH)
+    task = browser.shell.tasks[-1]
+    assert task["task_accepts_cancel"]
+    session.fingerprint = "v2"
+    seen = []
+
+    def index(root, *, resident_source, stop_event):
+        seen.append((root, resident_source.fingerprint, stop_event))
+        return object()
+
+    monkeypatch.setattr(actions, "chart_archive_index", index)
+    monkeypatch.setattr(actions, "chart_scan", lambda *a, stop_event: SimpleNamespace(includes={}))
+    characters = (SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"),)),)
+    monkeypatch.setattr(actions, "list_characters", lambda *a, **k: characters)
+    stop = threading.Event()
+    task["on_complete"](task["task"](lambda _message: None, stop))
+    assert workspace.loading and workspace.pending_set == PATH
+    next_task = browser.shell.tasks[-1]
+    next_task["on_complete"](next_task["task"](lambda _message: None, stop))
+    assert seen == [(browser.root, "v1", stop), (browser.root, "v2", stop)]
+    assert not workspace.loading and workspace.state()["set"] == PATH
 
 
 def test_factor_sliders_follow_their_fields_on_a_log_scale(qt_app):

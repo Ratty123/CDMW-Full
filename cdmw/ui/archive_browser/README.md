@@ -852,11 +852,13 @@ inspectors before the readable-strings fallback:
 - Action charts (`action_chart_actions.py`, `action_chart_editor_dialog.py`,
   `action_chart_finder_dialog.py`, `action_chart_export_dialog.py`): **Edit Action
   Chart...** on a standard `.paac`, **Find Action Chart by Character...** on any
-  `.paac`/`.paacdesc`, and the **Action Charts** button (finder and **Open Action Chart
-  Mod...**), which works with nothing selected. The live browser keeps no in-process
-  extension index, so the worker builds one with `chart_archive_index` from
-  `scan_archive_entries` (charts, the descriptor, clips, blend spaces, sequencers,
-  prefabs), cached per game folder until a `.pamt` changes. The editor is not modal, so
+  `.paac`/`.paacdesc`, and the **Action Charts** button work with the current game
+  folder. No selection is required for the toolbar. Search by character, slot and
+  chart together or paste a chart path. **Animation Speed** opens **Motion & Combat >
+  Moves & Animation > Set Speed** on the selected chart when listed. The worker uses
+  the active catalogue when available and otherwise scans the game archive tables.
+  The index follows game folder, catalogue generation and mount or table changes.
+  The editor is not modal, so
   **Show in Archive Browser** can search for a clip while it stays open; **Use Clip
   Length** reads the clip on the dialog's worker. The worker also builds
   `chart_scan` (every standard chart's clip table and included charts, about 4 s,
@@ -867,8 +869,11 @@ inspectors before the readable-strings fallback:
   `cdmw/services/action_chart_edit_service.py` and every table is rebuilt from the
   edited bytes. Export writes a DMM archive-group mod (`0036/0.pamt` + `0.paz`,
   manifest.json, modinfo.json) into DMM's mods folder or a chosen folder, keeps the
-  other charts of a mod with the same name, and never replaces a folder CDMW did not
-  write; `read_chart_mod` reopens one.
+  other charts of a mod with the same name by default and checks for conflicting
+  saves. **Open Action Chart Mod...** accepts CDMW chart archives and loose mods with
+  charts. For multiple charts, filter by name or folder in `action_chart_mod_dialog.py`.
+  A new destination receives the current chart and linked changes only. A loose
+  mod remains intact when saving a new chart archive.
 - `.ttf`/`.otf`/`.ttc` fonts and `.ani` cursors: `archive_ui_resource_preview.py`
   reads the sfnt tables or RIFF chunks and renders a PNG with Pillow into the
   pruned `archive_preview_cache` (units named `ui-<kind>-v1-<content hash>`).

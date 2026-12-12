@@ -552,8 +552,9 @@ class PlacementStudioTab(QWidget):
             host_status.showMessage(message, 5000)
 
     def show_all_charts(self, path: str = "") -> None:
-        """Open Moves & Speed > All charts (on ``path``), now or once the studio is ready."""
+        """Open Moves & Animation > Moves (on ``path``), now or once the studio is ready."""
 
+        self._speed_requested = False
         self._ensure_installed_for_handoff()
         if self._studio is not None:
             self._studio.show_all_charts(path)
@@ -561,8 +562,9 @@ class PlacementStudioTab(QWidget):
             self._chart_requested = path
 
     def show_speed_page(self) -> None:
-        """Open Moves & Speed > Speed, now or once the studio has prepared its baseline."""
+        """Open Moves & Animation > Set Speed, now or once the studio has prepared its baseline."""
 
+        self._chart_requested = None  # the latest archive command takes precedence during startup
         self._ensure_installed_for_handoff()
         if self._studio is not None:
             self._studio.show_speed_page()

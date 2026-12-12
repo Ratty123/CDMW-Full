@@ -539,6 +539,7 @@ class AboutDocumentationEnglishMixin:
                 <h4>Edit an action chart</h4>
                 <ol>
                   <li>In Archive Browser, click Action Charts and choose Find Action Chart by Character..., select a character's weapon slot and click Edit Chart. You can also right-click an action chart (.paac) and choose Edit Action Chart (Experimental)....</li>
+                  <li>Press Ctrl+F to search by character, slot and chart together, or paste a .paac path.</li>
                   <li>Under each slot, the finder lists the charts that slot's chart includes. Which chart plays depends on the weapons equipped, so check the slot for that loadout and its included charts: Kliff's dual-wield idle comes from dualweapon_upper, which his SubWeapon chart includes.</li>
                   <li>On the Animations tab, select an animation. Change its clip, blend space, Body mask (MaskPart) or Paired lower clip and click Set for This Animation; other animations that play the same clip keep theirs. Changing Paired lower clip updates its match hash automatically.</li>
                   <li>Use Clip Length sets the animation's Clip end to the length of the clip in the Clip field. Show in Archive Browser finds that clip so you can preview it while the editor stays open.</li>
@@ -550,11 +551,12 @@ class AboutDocumentationEnglishMixin:
                   <li>Click Apply and Re-read. The tables and the changes list now show what the edited chart holds.</li>
                   <li>Click Export DMM Mod..., name the mod and click Send to DMM, then enable it in DMM and click Mount. Save Mod Folder... writes the same mod folder somewhere else.</li>
                   <li>To ship several charts as one mod, export each chart under the same mod name with Keep the other charts already in a mod with this name ticked. To continue a mod later, click Action Charts, choose Open Action Chart Mod... and select its folder.</li>
+                  <li>Filter charts by name or folder. When exporting to a new mod, only the selected chart and linked edits are included. Loose mods stay unchanged.</li>
                 </ol>
                 <p>Only the fields listed above can change here. Branches, conditions and other frame-event contents stay as shipped, and the shared commonactioninfo tables cannot be edited; Motion &amp; Combat edits combat windows and branch window values and adds or removes frame events and windows. CDMW warns when a clip, blend space or sequencer is not in the game's archives, or when a socket, part or effect name is not in the chart; a socket or part the character does not have does nothing. If a new clip is longer or shorter, adjust the animation's start and end times. Clip changes (once every chart that plays the clip was changed), the chart speed rate and speed windows worked in game; setting Body mask to FullBody on fist_upper's idle rows was also externally reported working in game. Other timing values, event edits, other masks and paired lower-clip edits have not been tested in game yet.</p>
                 <p>Asset Family lists a clip's event metadata, distance LOD and other voice-language copies as Path layout. A lip-sync clip and the voice line with the same name and language are paired as Line name; neither file names the other. Wwise sound details show the codec, length, loop points and markers.</p>
                 <p>The search is read-only and cancellable. Files above 32 MiB are skipped; searches continue in bounded batches without a fixed total byte limit, up to 2,000 results. Review skipped, unreadable and unsupported counts; no matches does not mean unused.</p>
-                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Speed &gt; Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
+                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Animation &gt; Set Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
                 <p>Edit Game Table Values also offers AI movement speeds and the pushed object speed rate (experimental, not tested in game).</p>
                 <h4>Inspect and patch raw bytes (Advanced)</h4>
                 <ol>
@@ -1017,7 +1019,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p><b>Speed &amp; Prefabs</b> is no tab of its own any more:</p>
                 <ul>
-                  <li><b>Animation speed</b> moved to <b>Moves &amp; Speed &gt; Speed</b> in <a href="topic:placement_studio">Motion &amp; Combat</a>.</li>
+                  <li><b>Animation speed</b> moved to <b>Moves &amp; Animation &gt; Set Speed</b> in <a href="topic:placement_studio">Motion &amp; Combat</a>.</li>
                   <li><b>Game tables</b> (AI movement speeds and pushed objects) can be edited via <b>Edit Game Table Values...</b> in <a href="topic:archive_browser">Archive Browser</a>.</li>
                   <li>For individual <code>.prefab</code> files, right-click a <code>.prefab</code> in <a href="topic:archive_browser">Archive Browser</a> and choose <b>Open Prefab Inspector (Quick Dialog)...</b>.</li>
                 </ul>

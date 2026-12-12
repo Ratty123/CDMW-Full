@@ -65,9 +65,8 @@ def charts(tmp_path, monkeypatch):
     client = RailClient(tmp_path, window=SimpleNamespace(archive=browser, shell=browser.shell))
     yield client, browser, entry, written
     for dialog in browser._action_chart_editors:
-        dialog._clear_pending()
-        dialog._changes = type(dialog._changes)()
-        dialog.close()
+        # End the fixture without invoking the interactive discard prompt.
+        dialog.done(dialog.result())
     browser.deleteLater()
 
 

@@ -11104,7 +11104,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot edit {prepared.path}: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 207
+      "cdmw/ui/archive_browser/action_chart_actions.py": 245
     }
   },
   {
@@ -11725,7 +11725,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not index the game's files: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 553
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 558
     }
   },
   {
@@ -11733,7 +11733,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not index the game's files: {result}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 539
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 544
     }
   },
   {
@@ -11765,7 +11765,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open {chart_path}: {result}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 168
+      "cdmw/ui/archive_browser/action_chart_actions.py": 205
     }
   },
   {
@@ -11813,7 +11813,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the action charts: {result}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 613
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 630
     }
   },
   {
@@ -11821,7 +11821,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the character action packages: {result}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 329
+      "cdmw/ui/archive_browser/action_chart_actions.py": 393
     }
   },
   {
@@ -11837,7 +11837,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the clip: {outcome.message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1190
+      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1232
     }
   },
   {
@@ -11845,7 +11845,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the speed mod: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 835
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 849
     }
   },
   {
@@ -11853,7 +11853,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {folder}: {result}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 370
+      "cdmw/ui/archive_browser/action_chart_actions.py": 440
     }
   },
   {
@@ -13788,7 +13788,7 @@ MESSAGE_REFERENCE = [
     "message": "No character action charts were found in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 178
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 185
     }
   },
   {
@@ -15836,7 +15836,7 @@ MESSAGE_REFERENCE = [
     "message": "Scaling the listed prefabs failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 943
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 957
     }
   },
   {
@@ -15948,7 +15948,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Browse Archives first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 335
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 340
     }
   },
   {
@@ -16292,7 +16292,7 @@ MESSAGE_REFERENCE = [
     "message": "Speed Tuning export failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 702
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 716
     }
   },
   {
@@ -17333,7 +17333,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit was refused: {outcome.message}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1447
+      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1507
     }
   },
   {
@@ -17413,7 +17413,7 @@ MESSAGE_REFERENCE = [
     "message": "The export failed, and your edits are kept: {outcome.message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1499
+      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1559
     }
   },
   {
@@ -17421,7 +17421,7 @@ MESSAGE_REFERENCE = [
     "message": "The export has no destination.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 286,
+      "cdmw/ui/archive_browser/action_chart_actions.py": 344,
       "cdmw/ui/archive_browser/hex_inspector_actions.py": 183
     }
   },
@@ -17502,7 +17502,7 @@ MESSAGE_REFERENCE = [
     "message": "The game's action charts are still being read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/speed_tuning_actions.py": 247
+      "cdmw/ui/archive_browser/speed_tuning_actions.py": 255
     }
   },
   {
@@ -18010,7 +18010,7 @@ MESSAGE_REFERENCE = [
     "message": "These names are not in the game's archives or in this chart: {detail} A clip or file that does not exist cannot play, and a socket or part the character does not have does nothing. Apply anyway?",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1395
+      "cdmw/ui/archive_browser/action_chart_editor_dialog.py": 1451
     }
   },
   {
@@ -20841,7 +20841,15 @@ MESSAGE_REFERENCE = [
     "message": "{chart_path} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_actions.py": 136
+      "cdmw/ui/archive_browser/action_chart_actions.py": 166
+    }
+  },
+  {
+    "area": "archive",
+    "message": "{chart_path} is not in {mod.folder.name}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/archive_browser/action_chart_actions.py": 175
     }
   },
   {
@@ -22068,7 +22076,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {path}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1347
+      "cdmw/ui/speed_prefabs/workspace.py": 1410
     }
   },
   {
@@ -22292,7 +22300,7 @@ MESSAGE_REFERENCE = [
     "message": "Factors cannot be applied",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1733
+      "cdmw/ui/speed_prefabs/workspace.py": 1799
     }
   },
   {
@@ -24023,7 +24031,7 @@ MESSAGE_REFERENCE = [
     "message": "The action charts could not be read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 495
+      "cdmw/ui/speed_prefabs/workspace.py": 509
     }
   },
   {
@@ -24602,7 +24610,7 @@ MESSAGE_REFERENCE = [
     "message": "These factors cannot be applied: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1732
+      "cdmw/ui/speed_prefabs/workspace.py": 1797
     }
   },
   {
@@ -82536,7 +82544,7 @@ MESSAGE_REFERENCE = [
     "message": "A folder named {folder.name} already exists and CDMW did not write it. Choose another mod name.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1314,
+      "cdmw/services/action_chart_edit_service.py": 1368,
       "cdmw/services/hex_patch_export_service.py": 86
     }
   },
@@ -85634,7 +85642,7 @@ MESSAGE_REFERENCE = [
     "message": "Combo branches cannot be inserted, deleted or duplicated: the game matches a branch's target and shared branch sets by hash against the charts it loads together, so such an edit cannot be proven safe from this chart alone.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1117
+      "cdmw/core/action_chart_binary.py": 1130
     }
   },
   {
@@ -91008,7 +91016,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod (at most 120 characters).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 748,
+      "cdmw/services/animation_speed_service.py": 753,
       "cdmw/services/atmosphere_service.py": 739
     }
   },
@@ -91025,7 +91033,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before exporting it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1425,
+      "cdmw/services/action_chart_edit_service.py": 1493,
       "cdmw/services/hex_patch_export_service.py": 75
     }
   },
@@ -94155,7 +94163,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before editing action charts.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 954
+      "cdmw/services/action_chart_edit_service.py": 987
     }
   },
   {
@@ -94259,7 +94267,7 @@ MESSAGE_REFERENCE = [
     "message": "ShareValue sections {share_counts} are not decoded (every shipped chart has none)",
     "recovery": "format",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 598
+      "cdmw/core/action_chart_binary.py": 605
     }
   },
   {
@@ -95676,7 +95684,7 @@ MESSAGE_REFERENCE = [
     "message": "The character action package description (.paacdesc) is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 996
+      "cdmw/services/action_chart_edit_service.py": 1039
     }
   },
   {
@@ -96642,6 +96650,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The mod changed during export. Reopen the mod or choose another mod name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/action_chart_edit_service.py": 1467
+    }
+  },
+  {
+    "area": "other",
     "message": "The mod export must be outside CDMW's local history folder.",
     "recovery": "input",
     "sources": {
@@ -96800,7 +96816,7 @@ MESSAGE_REFERENCE = [
     "message": "The modded copy of {path} has a different layout than the game's.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 460
+      "cdmw/services/animation_speed_service.py": 465
     }
   },
   {
@@ -97795,7 +97811,7 @@ MESSAGE_REFERENCE = [
     "message": "The whole-set factor works on one set at a time. Put it back to 1x to change several sets.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 881
+      "cdmw/services/animation_speed_service.py": 886
     }
   },
   {
@@ -98148,7 +98164,7 @@ MESSAGE_REFERENCE = [
     "message": "These factors change no speed value in this set.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 771
+      "cdmw/services/animation_speed_service.py": 776
     }
   },
   {
@@ -98237,6 +98253,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/voiceover_service.py": 521
+    }
+  },
+  {
+    "area": "other",
+    "message": "This chart changed since you opened the mod. Reopen the mod or choose another mod name.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/action_chart_edit_service.py": 1600
     }
   },
   {
@@ -99213,7 +99237,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown starting point {key}. Starting points are {', '.join((preset.key for preset in SPEED_PRESETS))}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 1082
+      "cdmw/services/animation_speed_service.py": 1087
     }
   },
   {
@@ -100649,7 +100673,7 @@ MESSAGE_REFERENCE = [
     "message": "a string table holds at most 65,535 strings",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1220
+      "cdmw/core/action_chart_binary.py": 1233
     }
   },
   {
@@ -100761,7 +100785,7 @@ MESSAGE_REFERENCE = [
     "message": "an animation holds at most {MAX_ARRAY_RECORDS} {array_name} records",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1058
+      "cdmw/core/action_chart_binary.py": 1071
     }
   },
   {
@@ -100769,7 +100793,7 @@ MESSAGE_REFERENCE = [
     "message": "an animation holds at most {MAX_FRAME_EVENTS} frame events",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 934
+      "cdmw/core/action_chart_binary.py": 947
     }
   },
   {
@@ -100777,7 +100801,7 @@ MESSAGE_REFERENCE = [
     "message": "an animation needs a clip",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1357
+      "cdmw/core/action_chart_binary.py": 1370
     }
   },
   {
@@ -100897,7 +100921,7 @@ MESSAGE_REFERENCE = [
     "message": "animation count {animation_count} cannot fit in {len(data)} bytes",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 560
+      "cdmw/core/action_chart_binary.py": 567
     }
   },
   {
@@ -100905,7 +100929,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation.index}: frame event offset {ref.dword_offset * 4} is outside the buffer",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 635
+      "cdmw/core/action_chart_binary.py": 642
     }
   },
   {
@@ -100913,7 +100937,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation.index}: frame event sequences are not their indices",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 904
+      "cdmw/core/action_chart_binary.py": 917
     }
   },
   {
@@ -100921,7 +100945,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation.index}: frame events are not in begin order",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 902
+      "cdmw/core/action_chart_binary.py": 915
     }
   },
   {
@@ -100929,7 +100953,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation.index}: {array.name} header slot does not match its records",
     "recovery": "format",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 898
+      "cdmw/core/action_chart_binary.py": 911
     }
   },
   {
@@ -100937,7 +100961,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation} does not exist",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1010
+      "cdmw/core/action_chart_binary.py": 1023
     }
   },
   {
@@ -100945,7 +100969,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation} has no frame event {item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1013
+      "cdmw/core/action_chart_binary.py": 1026
     }
   },
   {
@@ -100953,7 +100977,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {animation} has no {array_name} record {item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1109
+      "cdmw/core/action_chart_binary.py": 1122
     }
   },
   {
@@ -100961,7 +100985,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {edit.animation} does not exist",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1582
+      "cdmw/core/action_chart_binary.py": 1595
     }
   },
   {
@@ -100969,7 +100993,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {edit.animation} has no frame event {edit.event}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1449
+      "cdmw/core/action_chart_binary.py": 1462
     }
   },
   {
@@ -100977,7 +101001,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {edit.animation} has no frame event {edit.item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1588
+      "cdmw/core/action_chart_binary.py": 1601
     }
   },
   {
@@ -100985,7 +101009,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {edit.animation} has no {record} entry {edit.item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1594
+      "cdmw/core/action_chart_binary.py": 1607
     }
   },
   {
@@ -100993,7 +101017,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {index} does not exist",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 972
+      "cdmw/core/action_chart_binary.py": 985
     }
   },
   {
@@ -101001,7 +101025,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {index}: frame event {sequence} carries sequence {ref.sequence}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 571
+      "cdmw/core/action_chart_binary.py": 578
     }
   },
   {
@@ -101009,7 +101033,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {old_anim.index} changed its number of frame events",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 685
+      "cdmw/services/action_chart_edit_service.py": 688
     }
   },
   {
@@ -101017,7 +101041,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {resource.animation} does not read back blend space {resource.blend}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 766
+      "cdmw/services/action_chart_edit_service.py": 783
     }
   },
   {
@@ -101025,7 +101049,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {resource.animation} does not read back body mask {resource.mask_part}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 768
+      "cdmw/services/action_chart_edit_service.py": 785
     }
   },
   {
@@ -101033,7 +101057,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {resource.animation} does not read back clip {resource.clip}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 764
+      "cdmw/services/action_chart_edit_service.py": 781
     }
   },
   {
@@ -101041,7 +101065,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {resource.animation} does not read back paired lower clip {resource.paired_lower_clip}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 771
+      "cdmw/services/action_chart_edit_service.py": 788
     }
   },
   {
@@ -101049,7 +101073,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {resource.animation} paired lower clip hash mismatch",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 775
+      "cdmw/services/action_chart_edit_service.py": 792
     }
   },
   {
@@ -101057,7 +101081,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {source_animation} has no frame event {source_item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 975
+      "cdmw/core/action_chart_binary.py": 988
     }
   },
   {
@@ -101065,7 +101089,7 @@ MESSAGE_REFERENCE = [
     "message": "animation {source_animation} has no {array_name} record {source_item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1081
+      "cdmw/core/action_chart_binary.py": 1094
     }
   },
   {
@@ -101193,7 +101217,7 @@ MESSAGE_REFERENCE = [
     "message": "branch record {index} names branch set {target} of {len(sets)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1948
+      "cdmw/core/action_chart_binary.py": 1961
     }
   },
   {
@@ -101201,7 +101225,7 @@ MESSAGE_REFERENCE = [
     "message": "branch record {index} names branch {target} of {len(branches)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1946
+      "cdmw/core/action_chart_binary.py": 1959
     }
   },
   {
@@ -101209,7 +101233,7 @@ MESSAGE_REFERENCE = [
     "message": "branch set {index} names records {first}..{first + count} of {len(rows)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1935
+      "cdmw/core/action_chart_binary.py": 1948
     }
   },
   {
@@ -101233,7 +101257,7 @@ MESSAGE_REFERENCE = [
     "message": "byte {index} changed outside the edited fields",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1315
+      "cdmw/core/action_chart_binary.py": 1328
     }
   },
   {
@@ -101241,7 +101265,7 @@ MESSAGE_REFERENCE = [
     "message": "bytes outside the string table changed",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1253
+      "cdmw/core/action_chart_binary.py": 1266
     }
   },
   {
@@ -101297,7 +101321,7 @@ MESSAGE_REFERENCE = [
     "message": "chart strings hold at most {MAX_STRING_BYTES} characters: {value}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1234
+      "cdmw/core/action_chart_binary.py": 1247
     }
   },
   {
@@ -101305,7 +101329,7 @@ MESSAGE_REFERENCE = [
     "message": "chart strings must be printable ASCII and not empty: {value}",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1231
+      "cdmw/core/action_chart_binary.py": 1244
     }
   },
   {
@@ -101345,7 +101369,7 @@ MESSAGE_REFERENCE = [
     "message": "copying the event changed other bytes",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1426
+      "cdmw/core/action_chart_binary.py": 1439
     }
   },
   {
@@ -101385,7 +101409,7 @@ MESSAGE_REFERENCE = [
     "message": "descriptor string index {index} is out of range",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1199
+      "cdmw/core/action_chart_binary.py": 1212
     }
   },
   {
@@ -101450,7 +101474,7 @@ MESSAGE_REFERENCE = [
     "message": "event at {event.offset} is {event.kind_name}, not ModelAttachmentSocket",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 728
+      "cdmw/core/action_chart_binary.py": 741
     }
   },
   {
@@ -101458,7 +101482,7 @@ MESSAGE_REFERENCE = [
     "message": "events at dwords {sorted(starts - refs)[:5]} are not used by any instance",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 891
+      "cdmw/core/action_chart_binary.py": 904
     }
   },
   {
@@ -101555,7 +101579,7 @@ MESSAGE_REFERENCE = [
     "message": "frame event at {base} would end before it begins",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1676
+      "cdmw/core/action_chart_binary.py": 1689
     }
   },
   {
@@ -101563,7 +101587,7 @@ MESSAGE_REFERENCE = [
     "message": "frame event kind {kind} at buffer offset {at} has no known size",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 739
+      "cdmw/core/action_chart_binary.py": 752
     }
   },
   {
@@ -101571,7 +101595,7 @@ MESSAGE_REFERENCE = [
     "message": "frame event {edit.event + 1} of animation {edit.animation} reads back {edit.field} {stored}, not {edit.value}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 779
+      "cdmw/services/action_chart_edit_service.py": 796
     }
   },
   {
@@ -101579,7 +101603,7 @@ MESSAGE_REFERENCE = [
     "message": "frame events run {at - buffer.size} bytes past their buffer",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 743
+      "cdmw/core/action_chart_binary.py": 756
     }
   },
   {
@@ -102547,7 +102571,7 @@ MESSAGE_REFERENCE = [
     "message": "instances point inside events at dwords {sorted(refs - starts)[:5]}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 889
+      "cdmw/core/action_chart_binary.py": 902
     }
   },
   {
@@ -103197,7 +103221,7 @@ MESSAGE_REFERENCE = [
     "message": "node {index} names animations {first}..{first + count} of {animation_count}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 616
+      "cdmw/core/action_chart_binary.py": 623
     }
   },
   {
@@ -103205,7 +103229,7 @@ MESSAGE_REFERENCE = [
     "message": "node {node.index} names branch records {first}..{first + count} of {len(rows)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1926
+      "cdmw/core/action_chart_binary.py": 1939
     }
   },
   {
@@ -103365,7 +103389,7 @@ MESSAGE_REFERENCE = [
     "message": "only standard action charts can be edited, not the commonactioninfo tables",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1240
+      "cdmw/core/action_chart_binary.py": 1253
     }
   },
   {
@@ -103373,7 +103397,7 @@ MESSAGE_REFERENCE = [
     "message": "only standard charts have a structure to check",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 882
+      "cdmw/core/action_chart_binary.py": 895
     }
   },
   {
@@ -103381,7 +103405,7 @@ MESSAGE_REFERENCE = [
     "message": "only standard charts have branches",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1915
+      "cdmw/core/action_chart_binary.py": 1928
     }
   },
   {
@@ -103421,7 +103445,7 @@ MESSAGE_REFERENCE = [
     "message": "package {item} names sub-packages {first}..{first + count} of {sub_count}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1207
+      "cdmw/core/action_chart_binary.py": 1220
     }
   },
   {
@@ -103603,7 +103627,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/protocol_surface.py": 94,
       "cdmw/mcp/read_tools.py": 365,
       "cdmw/modding/working_mod_recipe.py": 123,
-      "cdmw/services/animation_speed_service.py": 546,
+      "cdmw/services/animation_speed_service.py": 551,
       "cdmw/services/audio_studio_service.py": 442,
       "cdmw/services/blender_bridge/catalog.py": 954,
       "cdmw/services/blender_bridge/item_names.py": 231,
@@ -103793,7 +103817,7 @@ MESSAGE_REFERENCE = [
     "message": "socket blend time must be between 0 and 60 seconds",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1470
+      "cdmw/core/action_chart_binary.py": 1483
     }
   },
   {
@@ -103809,7 +103833,7 @@ MESSAGE_REFERENCE = [
     "message": "socket mode must be 0 (In), 1 (Out) or 2 (explicit sockets)",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1467
+      "cdmw/core/action_chart_binary.py": 1480
     }
   },
   {
@@ -104084,7 +104108,7 @@ MESSAGE_REFERENCE = [
     "message": "string table {old_table.index} lost entries",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 666
+      "cdmw/services/action_chart_edit_service.py": 669
     }
   },
   {
@@ -104092,7 +104116,7 @@ MESSAGE_REFERENCE = [
     "message": "string table {table} ({chart.tables[table].role}) has no entry {old}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1491
+      "cdmw/core/action_chart_binary.py": 1504
     }
   },
   {
@@ -104100,7 +104124,7 @@ MESSAGE_REFERENCE = [
     "message": "string table {table} does not exist",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1275
+      "cdmw/core/action_chart_binary.py": 1288
     }
   },
   {
@@ -104108,7 +104132,7 @@ MESSAGE_REFERENCE = [
     "message": "string table {table} has no entry {index}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1279
+      "cdmw/core/action_chart_binary.py": 1292
     }
   },
   {
@@ -104116,7 +104140,7 @@ MESSAGE_REFERENCE = [
     "message": "string table {table} is full",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1298
+      "cdmw/core/action_chart_binary.py": 1311
     }
   },
   {
@@ -104212,7 +104236,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart does not read back {retarget.new}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 760
+      "cdmw/services/action_chart_edit_service.py": 777
     }
   },
   {
@@ -104220,7 +104244,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart has no changes to export",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1488
+      "cdmw/services/action_chart_edit_service.py": 1578
     }
   },
   {
@@ -104228,7 +104252,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart has no readable {record}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1604
+      "cdmw/core/action_chart_binary.py": 1617
     }
   },
   {
@@ -104236,7 +104260,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart has no {record} entry {edit.item}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1578
+      "cdmw/core/action_chart_binary.py": 1591
     }
   },
   {
@@ -104244,7 +104268,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart's sections changed after a field edit",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1318
+      "cdmw/core/action_chart_binary.py": 1331
     }
   },
   {
@@ -104252,7 +104276,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart's sections changed after a value edit",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1707
+      "cdmw/core/action_chart_binary.py": 1720
     }
   },
   {
@@ -104260,7 +104284,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart's sections changed shape after the edit",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1259
+      "cdmw/core/action_chart_binary.py": 1272
     }
   },
   {
@@ -104268,7 +104292,7 @@ MESSAGE_REFERENCE = [
     "message": "the chart's {name} is not a whole number of {width}-byte records",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1907
+      "cdmw/core/action_chart_binary.py": 1920
     }
   },
   {
@@ -104292,7 +104316,7 @@ MESSAGE_REFERENCE = [
     "message": "the edited chart no longer has the shipped chart's animations",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 661
+      "cdmw/services/action_chart_edit_service.py": 664
     }
   },
   {
@@ -104388,7 +104412,7 @@ MESSAGE_REFERENCE = [
     "message": "the new frame event would end before it begins",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 985
+      "cdmw/core/action_chart_binary.py": 998
     }
   },
   {
@@ -104420,7 +104444,7 @@ MESSAGE_REFERENCE = [
     "message": "the new window would end before it starts",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1087
+      "cdmw/core/action_chart_binary.py": 1100
     }
   },
   {
@@ -104460,7 +104484,7 @@ MESSAGE_REFERENCE = [
     "message": "the rebuilt string table does not read back",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1255
+      "cdmw/core/action_chart_binary.py": 1268
     }
   },
   {
@@ -104612,7 +104636,7 @@ MESSAGE_REFERENCE = [
     "message": "the written mod archive does not read back as the edited charts",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1381
+      "cdmw/services/action_chart_edit_service.py": 1446
     }
   },
   {
@@ -104620,7 +104644,7 @@ MESSAGE_REFERENCE = [
     "message": "there are no charts to export",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1428
+      "cdmw/services/action_chart_edit_service.py": 1496
     }
   },
   {
@@ -104628,7 +104652,7 @@ MESSAGE_REFERENCE = [
     "message": "this chart has no frame event buffer",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 699
+      "cdmw/core/action_chart_binary.py": 715
     }
   },
   {
@@ -104636,7 +104660,7 @@ MESSAGE_REFERENCE = [
     "message": "this chart has no frame events to edit",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 746
+      "cdmw/services/action_chart_edit_service.py": 763
     }
   },
   {
@@ -105132,7 +105156,7 @@ MESSAGE_REFERENCE = [
     "message": "{chart} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 844
+      "cdmw/services/animation_speed_service.py": 849
     }
   },
   {
@@ -105164,7 +105188,7 @@ MESSAGE_REFERENCE = [
     "message": "{clip} could not be read as an animation clip: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1043
+      "cdmw/services/action_chart_edit_service.py": 1086
     }
   },
   {
@@ -105172,7 +105196,7 @@ MESSAGE_REFERENCE = [
     "message": "{clip} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1038
+      "cdmw/services/action_chart_edit_service.py": 1081
     }
   },
   {
@@ -105444,7 +105468,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} is not an editable chart field",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1572
+      "cdmw/core/action_chart_binary.py": 1585
     }
   },
   {
@@ -105452,7 +105476,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} must be -1 (instant) or between 0 and 3600 seconds",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1664
+      "cdmw/core/action_chart_binary.py": 1677
     }
   },
   {
@@ -105460,7 +105484,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} must be above 0 and at most 100",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1660
+      "cdmw/core/action_chart_binary.py": 1673
     }
   },
   {
@@ -105468,7 +105492,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} must be between 0 and 3600 seconds",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1662
+      "cdmw/core/action_chart_binary.py": 1675
     }
   },
   {
@@ -105476,7 +105500,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} must be finite",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1656
+      "cdmw/core/action_chart_binary.py": 1669
     }
   },
   {
@@ -105484,7 +105508,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} must fit a 32-bit float",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1658
+      "cdmw/core/action_chart_binary.py": 1671
     }
   },
   {
@@ -105492,7 +105516,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} reads back as {stored}, not {edit.value}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 785
+      "cdmw/services/action_chart_edit_service.py": 808
     }
   },
   {
@@ -105500,7 +105524,7 @@ MESSAGE_REFERENCE = [
     "message": "{edit.field} takes a name",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1459
+      "cdmw/core/action_chart_binary.py": 1472
     }
   },
   {
@@ -105524,7 +105548,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is not an editable action chart",
     "recovery": "input",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1481
+      "cdmw/services/action_chart_edit_service.py": 1571
     }
   },
   {
@@ -105548,7 +105572,7 @@ MESSAGE_REFERENCE = [
     "message": "{event.kind_name} event at {event.offset} has header flags 0x{event.flags}, which no shipped event carries; its fields are not edited",
     "recovery": "format",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 820
+      "cdmw/core/action_chart_binary.py": 833
     }
   },
   {
@@ -105556,7 +105580,7 @@ MESSAGE_REFERENCE = [
     "message": "{event.kind_name} events have no editable field {edit.field}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1472
+      "cdmw/core/action_chart_binary.py": 1485
     }
   },
   {
@@ -105564,7 +105588,7 @@ MESSAGE_REFERENCE = [
     "message": "{event.kind_name} events have no known size",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 981
+      "cdmw/core/action_chart_binary.py": 994
     }
   },
   {
@@ -105572,7 +105596,7 @@ MESSAGE_REFERENCE = [
     "message": "{event.kind_name} events have no typed fields",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 818
+      "cdmw/core/action_chart_binary.py": 831
     }
   },
   {
@@ -105772,7 +105796,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} has no {group}/0.pamt.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1265
+      "cdmw/services/action_chart_edit_service.py": 1320
     }
   },
   {
@@ -105780,7 +105804,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} holds no action charts.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1244
+      "cdmw/services/action_chart_edit_service.py": 1299
     }
   },
   {
@@ -105812,7 +105836,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} is another kind of mod CDMW wrote, not an action chart mod. Choose another mod name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1312
+      "cdmw/services/action_chart_edit_service.py": 1366
     }
   },
   {
@@ -105820,8 +105844,8 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} is not an action chart mod CDMW wrote.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1260,
-      "cdmw/services/animation_speed_service.py": 1121
+      "cdmw/services/action_chart_edit_service.py": 1316,
+      "cdmw/services/animation_speed_service.py": 1126
     }
   },
   {
@@ -106574,7 +106598,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(data) - stream.pos} bytes follow the last chart section",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 631
+      "cdmw/core/action_chart_binary.py": 638
     }
   },
   {
@@ -106582,7 +106606,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(data) - stream.pos} bytes follow the last commonactioninfo section",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 676
+      "cdmw/core/action_chart_binary.py": 683
     }
   },
   {
@@ -106654,7 +106678,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(stream.data) - stream.pos} bytes follow the descriptor",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1195
+      "cdmw/core/action_chart_binary.py": 1208
     }
   },
   {
@@ -106902,7 +106926,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is not a window array; windows are {', '.join(STRUCTURAL_WINDOW_ARRAYS)}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1047
+      "cdmw/core/action_chart_binary.py": 1060
     }
   },
   {
@@ -106950,7 +106974,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} must be between {earliest} and 3600 seconds",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 953
+      "cdmw/core/action_chart_binary.py": 966
     }
   },
   {
@@ -106958,7 +106982,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} must be between {earliest} and 3600 seconds or -1 (instant)",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 953
+      "cdmw/core/action_chart_binary.py": 966
     }
   },
   {
@@ -106966,7 +106990,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} takes a finite number",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 829
+      "cdmw/core/action_chart_binary.py": 842
     }
   },
   {
@@ -106974,7 +106998,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} takes a whole number from 0 to 4294967295",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 832
+      "cdmw/core/action_chart_binary.py": 845
     }
   },
   {
@@ -107094,7 +107118,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: string at offset {self.pos - length} is not NUL-terminated",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 499
+      "cdmw/core/action_chart_binary.py": 506
     }
   },
   {
@@ -107262,7 +107286,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: {size} bytes at offset {self.pos} run past the end ({len(self.data)} bytes)",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 468
+      "cdmw/core/action_chart_binary.py": 475
     }
   },
   {
@@ -107334,7 +107358,7 @@ MESSAGE_REFERENCE = [
     "message": "{other} is not in the game archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 693
+      "cdmw/services/animation_speed_service.py": 698
     }
   },
   {
@@ -107584,7 +107608,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} cannot be read to change its clips.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1519
+      "cdmw/services/action_chart_edit_service.py": 1618
     }
   },
   {
@@ -107654,11 +107678,19 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{path} is not an editable action chart",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/action_chart_edit_service.py": 1327
+    }
+  },
+  {
+    "area": "other",
     "message": "{path} is not an editable action chart.",
     "recovery": "input",
     "sources": {
       "cdmw/mcp/combat_tools.py": 79,
-      "cdmw/services/animation_speed_service.py": 517
+      "cdmw/services/animation_speed_service.py": 522
     }
   },
   {
@@ -107692,7 +107724,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/speed_tools.py": 292,
-      "cdmw/services/animation_speed_service.py": 514,
+      "cdmw/services/animation_speed_service.py": 519,
       "cdmw/services/motion_mod_compose.py": 312,
       "cdmw/services/ui_hud_export.py": 140
     }
@@ -107702,7 +107734,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives. Export to a new mod name instead.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1501
+      "cdmw/services/action_chart_edit_service.py": 1592
     }
   },
   {
@@ -107734,7 +107766,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} was given twice",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/action_chart_edit_service.py": 1435
+      "cdmw/services/action_chart_edit_service.py": 1329
     }
   },
   {
@@ -107830,7 +107862,7 @@ MESSAGE_REFERENCE = [
     "message": "{path}: {PurePosixPath(clip).name} would get a speed rate of {new}; a chart holds at most {MAX_RATE}. Use a smaller factor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/animation_speed_service.py": 647
+      "cdmw/services/animation_speed_service.py": 652
     }
   },
   {
@@ -107894,7 +107926,7 @@ MESSAGE_REFERENCE = [
     "message": "{record} at {base} would end before it starts",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1680
+      "cdmw/core/action_chart_binary.py": 1693
     }
   },
   {
@@ -108193,7 +108225,7 @@ MESSAGE_REFERENCE = [
     "message": "{source.kind_name} events have no known size, so one cannot be copied",
     "recovery": "input",
     "sources": {
-      "cdmw/core/action_chart_binary.py": 1418
+      "cdmw/core/action_chart_binary.py": 1431
     }
   },
   {
@@ -128350,7 +128382,7 @@ SOURCE_COVERAGE = {
   "cdmw/rendering/static_model_thumbnail.py": {},
   "cdmw/services/__init__.py": {},
   "cdmw/services/action_chart_edit_service.py": {
-    "raise": 34
+    "raise": 38
   },
   "cdmw/services/active_ui_translation.py": {},
   "cdmw/services/animation_speed_service.py": {
@@ -129534,18 +129566,20 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/action_chart_actions.py": {
     "dialog": 1,
     "display": 4,
-    "raise": 2
+    "raise": 3
   },
   "cdmw/ui/archive_browser/action_chart_editor_dialog.py": {
     "diagnostic_field": 1,
     "dialog": 1,
-    "display": 3
+    "display": 3,
+    "raise": 2
   },
   "cdmw/ui/archive_browser/action_chart_export_dialog.py": {},
   "cdmw/ui/archive_browser/action_chart_finder_dialog.py": {},
   "cdmw/ui/archive_browser/action_chart_link_dialog.py": {
     "display": 1
   },
+  "cdmw/ui/archive_browser/action_chart_mod_dialog.py": {},
   "cdmw/ui/archive_browser/action_controls.py": {},
   "cdmw/ui/archive_browser/actions.py": {
     "assertion": 1
@@ -130059,7 +130093,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/archive_browser/speed_tuning_actions.py": {
     "dialog": 5,
     "display": 7,
-    "failure": 7,
+    "failure": 6,
     "raise": 4,
     "signal": 1
   },
@@ -131571,7 +131605,9 @@ SOURCE_COVERAGE = {
   "cdmw/ui/speed_prefabs/__init__.py": {},
   "cdmw/ui/speed_prefabs/hosting.py": {},
   "cdmw/ui/speed_prefabs/workspace.py": {
-    "display": 4
+    "diagnostic_text": 1,
+    "display": 2,
+    "report": 1
   },
   "cdmw/ui/startup_splash_host.py": {},
   "cdmw/ui/table_coherence.py": {},

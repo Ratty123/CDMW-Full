@@ -6757,6 +6757,16 @@
       ]
     },
     {
+      "key": "A new mod includes only this chart and any linked edits. Keep the same name and folder to update the original mod.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_export_dialog.py",
+          "line": 89,
+          "sink": "setText"
+        }
+      ]
+    },
+    {
       "key": "A new or empty folder",
       "origins": [
         {
@@ -14486,12 +14496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 99,
-          "sink": "addAction"
-        },
-        {
-          "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 593,
+          "line": 71,
           "sink": "addAction"
         }
       ]
@@ -31481,12 +31486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_export_dialog.py",
-          "line": 74,
-          "sink": "QPushButton"
-        },
-        {
-          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
-          "line": 71,
+          "line": 75,
           "sink": "QPushButton"
         },
         {
@@ -33627,16 +33627,6 @@
       ]
     },
     {
-      "key": "Change how fast this chart's moves play by factor and export a DMM mod.",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 594,
-          "sink": "setToolTip"
-        }
-      ]
-    },
-    {
       "key": "Change in Ticked Charts",
       "origins": [
         {
@@ -35071,13 +35061,18 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
-          "line": 62,
+          "line": 73,
           "sink": "setHeaderLabels"
         },
         {
           "path": "cdmw/ui/archive_browser/action_chart_link_dialog.py",
           "line": 61,
           "sink": "setHorizontalHeaderLabels"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 38,
+          "sink": "setHeaderLabels"
         }
       ]
     },
@@ -35188,16 +35183,6 @@
           "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
           "line": 1054,
           "sink": "appendPlainText"
-        }
-      ]
-    },
-    {
-      "key": "Chart to edit:",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 375,
-          "sink": "getItem"
         }
       ]
     },
@@ -38137,6 +38122,16 @@
       ]
     },
     {
+      "key": "Choose a new mod name. The original loose mod stays unchanged.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_export_dialog.py",
+          "line": 87,
+          "sink": "setText"
+        }
+      ]
+    },
+    {
       "key": "Choose a new or empty folder for the combined mod",
       "origins": [
         {
@@ -38411,12 +38406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 576,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 691,
+          "line": 720,
           "sink": "QLabel"
         }
       ]
@@ -38866,7 +38856,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 357,
+          "line": 126,
+          "sink": "setToolTip"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 425,
           "sink": "getExistingDirectory"
         }
       ]
@@ -49546,7 +49541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 370,
+          "line": 440,
           "sink": "set_status_message"
         },
         {
@@ -49561,13 +49556,13 @@
         },
         {
           "path": "cdmw/ui/archive_browser/speed_tuning_actions.py",
-          "line": 1107,
+          "line": 1121,
           "sink": "show_prefab_inspector"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1347,
-          "sink": "setText"
+          "line": 1410,
+          "sink": "_clear_chart"
         }
       ]
     },
@@ -60681,8 +60676,13 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
-          "line": 68,
-          "sink": "QPushButton"
+          "line": 91,
+          "sink": "addButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 54,
+          "sink": "addButton"
         }
       ]
     },
@@ -66991,8 +66991,13 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 272,
+          "line": 322,
           "sink": "warning"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 325,
+          "sink": "question"
         },
         {
           "path": "cdmw/ui/archive_browser/action_chart_export_dialog.py",
@@ -72980,9 +72985,24 @@
       "key": "Filter charts",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 32,
+          "sink": "setPlaceholderText"
+        },
+        {
           "path": "tools/placement_studio/window_combat.py",
           "line": 257,
           "sink": "setPlaceholderText"
+        }
+      ]
+    },
+    {
+      "key": "Filter charts by name or folder. When exporting to a new mod, only the selected chart and linked edits are included. Loose mods stay unchanged.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -73847,11 +73867,11 @@
       ]
     },
     {
-      "key": "Find a character's action chart to edit, or continue an action chart mod CDMW wrote.",
+      "key": "Find a character's chart, continue a mod or adjust animation speed.",
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 93,
+          "line": 119,
           "sink": "setToolTip"
         }
       ]
@@ -76074,6 +76094,11 @@
     {
       "key": "Folder",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 38,
+          "sink": "setHeaderLabels"
+        },
         {
           "path": "cdmw/ui/archive_browser/actions.py",
           "line": 344,
@@ -100556,7 +100581,17 @@
       "origins": [
         {
           "path": "cdmw/services/action_chart_edit_service.py",
-          "line": 1101,
+          "line": 1121,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/action_chart_edit_service.py",
+          "line": 1131,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/action_chart_edit_service.py",
+          "line": 1150,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -111875,6 +111910,11 @@
       "key": "Missing",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
+          "line": 127,
+          "sink": "setText"
+        },
+        {
           "path": "cdmw/ui/archive_browser/asset_family_panel.py",
           "line": 266,
           "sink": "python-return:_archive_texture_reference_status_text"
@@ -112915,8 +112955,13 @@
       "key": "Mod: {value_0}, {value_1} chart(s)",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 25,
+          "sink": "QLabel"
+        },
+        {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1681,
+          "line": 1744,
           "sink": "setText"
         }
       ]
@@ -115836,7 +115881,12 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 942,
+          "line": 944,
+          "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 944,
           "sink": "python-return:_build_placement_texture_sections"
         }
       ]
@@ -115878,26 +115928,6 @@
           "path": "tools/placement_studio/window.py",
           "line": 677,
           "sink": "setText"
-        }
-      ]
-    },
-    {
-      "key": "Moves & Speed > Speed",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 942,
-          "sink": "python-return:_build_placement_texture_sections"
-        }
-      ]
-    },
-    {
-      "key": "Moves & Speed lists no set for {value_0}.",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_browser/speed_tuning_actions.py",
-          "line": 227,
-          "sink": "set_status_message"
         }
       ]
     },
@@ -119635,6 +119665,11 @@
       "key": "No action charts found in the current archives.",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
+          "line": 100,
+          "sink": "setText"
+        },
+        {
           "path": "tools/placement_studio/window_combat.py",
           "line": 1147,
           "sink": "setText"
@@ -121730,6 +121765,11 @@
       "key": "No matches",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 50,
+          "sink": "QLabel"
+        },
+        {
           "path": "cdmw/ui/npc_finder/dialog.py",
           "line": 438,
           "sink": "setText"
@@ -123330,6 +123370,11 @@
       "key": "No results match the current filters.",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
+          "line": 190,
+          "sink": "setText"
+        },
+        {
           "path": "cdmw/ui/model_library/controller.py",
           "line": 127,
           "sink": "setText"
@@ -123531,7 +123576,17 @@
       "origins": [
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1772,
+          "line": 93,
+          "sink": "translate_active_ui_text"
+        },
+        {
+          "path": "cdmw/ui/speed_prefabs/workspace.py",
+          "line": 695,
+          "sink": "_hint"
+        },
+        {
+          "path": "cdmw/ui/speed_prefabs/workspace.py",
+          "line": 1839,
           "sink": "setToolTip"
         }
       ]
@@ -123881,22 +123936,17 @@
       "origins": [
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 581,
-          "sink": "setText"
-        },
-        {
-          "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 943,
+          "line": 973,
           "sink": "_hint"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1713,
+          "line": 1778,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1729,
+          "line": 1794,
           "sink": "setText"
         }
       ]
@@ -125424,6 +125474,11 @@
     {
       "key": "Not editable",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
+          "line": 130,
+          "sink": "setText"
+        },
         {
           "path": "tools/format_explorer/workflows.py",
           "line": 25,
@@ -128110,9 +128165,9 @@
       "key": "Open Action Chart Mod",
       "origins": [
         {
-          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
-          "line": 375,
-          "sink": "getItem"
+          "path": "cdmw/ui/archive_browser/action_chart_mod_dialog.py",
+          "line": 22,
+          "sink": "setWindowTitle"
         }
       ]
     },
@@ -139310,8 +139365,13 @@
       "key": "Pick a character and weapon slot to open the chart it uses.",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 123,
+          "sink": "setToolTip"
+        },
+        {
           "path": "cdmw/ui/archive_browser/actions.py",
-          "line": 602,
+          "line": 603,
           "sink": "setToolTip"
         }
       ]
@@ -144523,6 +144583,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 942,
           "sink": "python-return:_build_placement_texture_sections"
+        }
+      ]
+    },
+    {
+      "key": "Press Ctrl+F to search by character, slot and chart together, or paste a .paac path.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -152096,12 +152166,17 @@
       "origins": [
         {
           "path": "cdmw/services/action_chart_edit_service.py",
-          "line": 962,
+          "line": 975,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/action_chart_edit_service.py",
-          "line": 986,
+          "line": 983,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/action_chart_edit_service.py",
+          "line": 1015,
           "sink": "raise_if_cancelled"
         },
         {
@@ -152117,6 +152192,11 @@
         {
           "path": "cdmw/services/game_table_edits.py",
           "line": 392,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 197,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -159278,6 +159358,16 @@
           "path": "cdmw/ui/archive_browser/action_chart_link_dialog.py",
           "line": 56,
           "sink": "QLabel"
+        }
+      ]
+    },
+    {
+      "key": "Replace {value_0} and remove all charts outside this export?",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 325,
+          "sink": "question"
         }
       ]
     },
@@ -172457,7 +172547,7 @@
       ]
     },
     {
-      "key": "See this chart's combat events and play its moves on its own skeleton (Moves & Speed > All charts).",
+      "key": "See this chart's combat events and play its moves on its own skeleton (Moves & Animation > Moves).",
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/actions.py",
@@ -179895,8 +179985,13 @@
       "key": "Set the game folder in Archive Browser first.",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 62,
+          "sink": "set_status_message"
+        },
+        {
           "path": "cdmw/ui/archive_browser/speed_tuning_actions.py",
-          "line": 1288,
+          "line": 1302,
           "sink": "python-return:reason"
         }
       ]
@@ -190395,6 +190490,11 @@
       "key": "Status",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
+          "line": 73,
+          "sink": "setHeaderLabels"
+        },
+        {
           "path": "cdmw/ui/archive_browser/asset_family_dialog.py",
           "line": 338,
           "sink": "setHeaderLabels"
@@ -200026,12 +200126,17 @@
       "origins": [
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 460,
+          "line": 475,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 504,
+          "line": 503,
+          "sink": "setText"
+        },
+        {
+          "path": "cdmw/ui/speed_prefabs/workspace.py",
+          "line": 518,
           "sink": "show_loading"
         }
       ]
@@ -200188,6 +200293,16 @@
           "path": "tools/placement_studio/glossary.py",
           "line": 92,
           "sink": "Term"
+        }
+      ]
+    },
+    {
+      "key": "The game folder changed. Open the chart again.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_actions.py",
+          "line": 64,
+          "sink": "set_status_message"
         }
       ]
     },
@@ -238386,8 +238501,8 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_finder_dialog.py",
-          "line": 110,
-          "sink": "QTreeWidgetItem"
+          "line": 152,
+          "sink": "_chart_item"
         }
       ]
     },
@@ -253042,7 +253157,7 @@
       ]
     },
     {
-      "key": "under Authoring. Click Action Charts and choose Animation Speed in Motion & Combat (Experimental)..., or right-click an action chart (.paac), to open Moves & Speed > Speed on that chart's set. Open in Motion & Combat shows the chart's combat events and combos.",
+      "key": "under Authoring. Click Action Charts and choose Animation Speed in Motion & Combat (Experimental)..., or right-click an action chart (.paac), to open Moves & Animation > Set Speed on that chart's set. Open in Motion & Combat shows the chart's combat events and combos.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -257352,6 +257467,16 @@
       ]
     },
     {
+      "key": "{value_0} [{value_1}]  {value_2} -> {value_3}",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
+          "line": 1081,
+          "sink": "appendPlainText"
+        }
+      ]
+    },
+    {
       "key": "{value_0} [{value_1}] -> {value_2} aimed by {value_3}{value_4}",
       "origins": [
         {
@@ -259501,7 +259626,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
-          "line": 1327,
+          "line": 1283,
+          "sink": "_set_status"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
+          "line": 1384,
           "sink": "_set_status"
         },
         {
@@ -263681,17 +263811,22 @@
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 784,
+          "line": 814,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 830,
+          "line": 860,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/speed_prefabs/workspace.py",
-          "line": 1472,
+          "line": 1391,
+          "sink": "setText"
+        },
+        {
+          "path": "cdmw/ui/speed_prefabs/workspace.py",
+          "line": 1535,
           "sink": "setText"
         },
         {
@@ -265163,16 +265298,6 @@
           "path": "cdmw/services/independent_item_references.py",
           "line": 188,
           "sink": "add"
-        }
-      ]
-    },
-    {
-      "key": "{value_0}: {value_1} is not a number; it was left as it is.",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
-          "line": 1239,
-          "sink": "setText"
         }
       ]
     },

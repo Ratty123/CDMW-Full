@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import time
 from math import log10
-from typing import Callable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Mapping, Optional, Sequence
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.animation_speed_service import (
     KIND_LABELS,
     MAX_FACTOR,
@@ -73,12 +74,23 @@ from cdmw.services.prefab_speed_service import MAX_SCALE, MIN_SCALE
 from cdmw.ui.table_coherence import fit_resizable_columns
 from cdmw.ui.wrapping_layout import WrappingLayout
 
+if TYPE_CHECKING:
+    from cdmw.services.motion_mod_draft import SpeedDraftEntry
+
 TOOL_TITLE = "Speed & Prefabs"
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 _SCALABLE_ROLE = Qt.ItemDataRole.UserRole + 2
 _EDGE = 4
 _BOX_MARGINS = (_EDGE, 4, _EDGE, 4)
 _MOVE_COLUMNS = ("Move", "Kind", "Seconds", "Windows", "Factor")
+
+
+def _set_key(path: str) -> str:
+    return str(path or "").replace("\\", "/").strip().strip("/").casefold()
+
+
+def unlisted_set_message(path: str) -> str:
+    return translate_active_ui_text("No set is listed.") + " " + path
 
 
 def _spin(name: str, value: float = 1.0) -> QDoubleSpinBox:
@@ -221,6 +233,7 @@ class SpeedPrefabsWorkspace(QWidget):
         confirm_discard: Optional[Callable[[str], bool]] = None,
         export_text: str = "",
         is_queued: Optional[Callable[[str], bool]] = None,
+        queued_set: Optional[Callable[[str], Optional[SpeedDraftEntry]]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
@@ -232,6 +245,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._page = ""
         self._last_preview: tuple[str, str, float] = ("", "", 1.0)
         self._is_queued = is_queued
+        self._queued_set = queued_set
         self._characters = tuple(characters)
         self._load_set = load_set
         self._plan = plan
@@ -276,6 +290,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self.prefab_inspector: Optional[QWidget] = None
         self.game_table_panel = game_table_panel
         self.last_plans: tuple[SpeedPlan, ...] = ()
+        self._review_error = ""
         self._wheel_guard = _WheelOnlyWhenFocused(self)
         self._review_timer = QTimer(self)
         self._review_timer.setSingleShot(True)
@@ -485,8 +500,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self.loading_title.setText("Reading the game's action charts…")
         self.loading_bar.setVisible(True)
         self.retry_button.setVisible(False)
-        if detail:
-            self.loading_detail.setText(detail)
+        self.loading_detail.setText(detail or "The first time takes a few seconds.")
         self.stack.setCurrentIndex(0)
         self._sync_buttons()
 
@@ -513,7 +527,9 @@ class SpeedPrefabsWorkspace(QWidget):
         self.stack.setCurrentIndex(1)
         self._sync_buttons()
         pending, self._pending_set = self._pending_set, ""
-        if pending and self.select_set(pending):
+        if pending:
+            if not self.select_set(pending):
+                self._show_unlisted_set(pending)
             return
         if self.set_list.currentItem() is None:
             visible = [row for row in range(self.set_list.count()) if not self.set_list.item(row).isHidden()]
@@ -548,38 +564,45 @@ class SpeedPrefabsWorkspace(QWidget):
             if preferred >= 0:
                 self.set_list.setCurrentRow(preferred)
 
-    def open_set(self, path: str) -> bool:
+    def open_set(self, path: str, *, single: bool = False) -> bool:
         """Show the animation page on ``path``; while loading, select it once the sets are read.
 
         False when the sets are read and none of them is ``path``.
         """
 
         self.show_page("animation")
-        if not path:
-            return True
         if self.loading:
+            if single and path:
+                self.set_scope("set")
             self._pending_set = path
             return True
+        self._set_notice.hide()
+        if not path:
+            return True
+        if not self.has_set(path):
+            self._show_unlisted_set(path)
+            return False
+        if single:
+            self.move_filter_edit.clear()
+        if single and self.scope() == "listed":
+            # Opening one archive chart must not queue edits to every listed set.
+            self.set_scope("set")
+            self.set_list.setCurrentRow(-1)
         return self.select_set(path)
+
+    def _show_unlisted_set(self, path: str) -> None:
+        self._set_notice.setText(unlisted_set_message(path))
+        self._set_notice.show()
 
     def clear_sets(self) -> None:
         """Forget the sets, the open set and the prefab results; the owner reads another game folder."""
 
-        self._chart = None
-        self._linked = ()
-        self._move_factors = {}
-        self.last_plans = ()
         self._batch = False
         self.scope_combo.setCurrentIndex(0)
         self.set_mod("", {}, reload=False)
+        self.set_filter_edit.clear()
+        self.move_filter_edit.clear()
         self.set_characters(())
-        self.set_title_label.setText("Choose a set.")
-        self.set_path_label.setText("")
-        self.served_label.setVisible(False)
-        self.move_table.setRowCount(0)
-        self.review_text.setPlainText("")
-        self.impact_summary_label.setText("No speed values changed")
-        self.linked_label.setText("")
         self.prefab_table.setRowCount(0)
         self._prefab_scalable = ()
         self._prefab_scaling = False
@@ -669,6 +692,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.set_list.currentItemChanged.connect(lambda _current, _previous: self._open_selected_set())
         left_layout.addWidget(self.set_list, 1)
+        self._empty_set_list = _hint("No set is listed.")
+        left_layout.addWidget(self._empty_set_list)
         self.mod_label = _hint("")
         self.mod_label.setObjectName("speedModLabel")
         self.mod_label.setVisible(False)
@@ -688,7 +713,12 @@ class SpeedPrefabsWorkspace(QWidget):
         heading = QVBoxLayout(heading_box)
         heading.setContentsMargins(2, 0, 2, 0)
         heading.setSpacing(2)
+        self._set_notice = _hint("")
+        self._set_notice.setTextFormat(Qt.TextFormat.PlainText)
+        self._set_notice.hide()
+        heading.addWidget(self._set_notice)
         self.set_title_label = QLabel("Choose a set.")
+        self.set_title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.set_title_label.setObjectName("speedSetTitleLabel")
         from cdmw.ui.shell.theme_controller import apply_relative_font
 
@@ -1167,6 +1197,7 @@ class SpeedPrefabsWorkspace(QWidget):
         return self._characters[index] if 0 <= index < len(self._characters) else None
 
     def _fill_sets(self) -> None:
+        self._clear_chart()
         self.set_list.blockSignals(True)
         self.set_list.clear()
         character = self._current_character()
@@ -1225,6 +1256,7 @@ class SpeedPrefabsWorkspace(QWidget):
             return
         character = self._current_character()
         count = len(self.listed_sets())
+        self._empty_set_list.setVisible(count == 0)
         self.scope_combo.setItemText(1, f"All {count} listed sets of {character.name}" if character
                                      else "All listed sets")
         if self.scope() == "listed":
@@ -1293,7 +1325,7 @@ class SpeedPrefabsWorkspace(QWidget):
         if self._factors_card.layout() is not None:
             self._factors_card.layout().invalidate()
         self._factors_card.updateGeometry()
-        self.linked_checkbox.setEnabled(not listed and bool(self._linked))
+        self.linked_checkbox.setEnabled(not listed and any(inside for _, inside in self._linked))
         self._refresh_net_labels()
 
     def _refresh_net_labels(self) -> None:
@@ -1314,15 +1346,17 @@ class SpeedPrefabsWorkspace(QWidget):
         return self._pending_set
 
     def has_set(self, path: str) -> bool:
-        wanted = str(path or "").replace("\\", "/").lower()
-        return any(item.path.lower() == wanted for character in self._characters for item in character.sets)
+        wanted = _set_key(path)
+        return any(_set_key(item.path) == wanted for character in self._characters for item in character.sets)
 
     def select_set(self, path: str) -> bool:
         """Select a set by chart path in any character; False when none has it."""
 
-        wanted = str(path or "").replace("\\", "/").lower()
-        for number, character in enumerate(self._characters):
-            if any(item.path.lower() == wanted for item in character.sets):
+        wanted = _set_key(path)
+        # A shared chart can belong to several characters. Keep the current one when possible.
+        current = self.character_combo.currentIndex()
+        for number in sorted(range(len(self._characters)), key=lambda index: index != current):
+            if any(_set_key(item.path) == wanted for item in self._characters[number].sets):
                 self.character_combo.setCurrentIndex(number)
                 if self.set_filter_edit.text():
                     self.set_filter_edit.clear()
@@ -1331,23 +1365,49 @@ class SpeedPrefabsWorkspace(QWidget):
                     timer.stop()
                 self._filter_sets()
                 for row in range(self.set_list.count()):
-                    if str(self.set_list.item(row).data(_PATH_ROLE)).lower() == wanted:
-                        self.set_list.setCurrentRow(row)
+                    if _set_key(self.set_list.item(row).data(_PATH_ROLE)) == wanted:
+                        self._set_notice.hide()
+                        if self.set_list.currentRow() == row and self._chart is None:
+                            self._open_selected_set()  # retry a previously unreadable chart
+                        else:
+                            self.set_list.setCurrentRow(row)
                         return True
         return False
+
+    def _clear_chart(self, message: str = "Choose a set.") -> None:
+        """A previous set's moves, factors and review never belong to an empty or failed selection."""
+
+        self._set_notice.hide()
+        self._chart = None
+        self._linked = ()
+        self._move_factors.clear()
+        self.set_title_label.setText(message)
+        self.set_path_label.clear()
+        self.served_label.hide()
+        self.linked_label.clear()
+        self.linked_label.setToolTip("")
+        self.linked_checkbox.setChecked(False)
+        for kind, label in self.kind_labels.items():
+            label.setText(KIND_LABELS[kind] + ":")
+        if self.scope() == "set":
+            self.reset_factors()
+        else:
+            self._fill_moves()
+            self._refresh_named_label()
+        self._apply_scope()
+        self.refresh_review()
+        self._sync_buttons()
 
     def _open_selected_set(self) -> None:
         item = self.set_list.currentItem()
         if item is None:
+            self._clear_chart()
             return
         path = str(item.data(_PATH_ROLE))
         try:
             chart = self._load_set(path)
         except Exception as exc:  # noqa: BLE001 - shown to the user
-            self.set_title_label.setText(f"Could not read {path}: {exc}")
-            self.set_path_label.setText("")
-            self._chart = None
-            self._sync_buttons()
+            self._clear_chart(f"Could not read {path}: {exc}")
             return
         linked: tuple[tuple[str, bool], ...] = ()
         if self._linked_of is not None:
@@ -1358,10 +1418,14 @@ class SpeedPrefabsWorkspace(QWidget):
         self.show_chart(chart, linked)
 
     def show_chart(self, chart: SpeedChart, linked: Sequence[tuple[str, bool]] = ()) -> None:
+        self._set_notice.hide()
         self._chart = chart
         self._linked = tuple(linked)
         self._filling = True
         try:
+            listed = self.scope() == "listed"
+            queued = self._queued_set(chart.path) if self._queued_set and not listed and not chart.mod else None
+            factors = queued.factors if queued else chart.factors
             self.set_title_label.setText(chart.label)
             if chart.mod:
                 self.set_path_label.setText(f"{chart.path} · whole set rate {chart.rate:g} · factors from the mod {chart.mod}")
@@ -1371,17 +1435,16 @@ class SpeedPrefabsWorkspace(QWidget):
                 f"The mounted DMM mod {chart.served_by} already serves this chart. A mod exported here competes "
                 "with it in DMM's load order." if chart.served_by else "")
             self.served_label.setVisible(bool(chart.served_by))
-            listed = self.scope() == "listed"
             counts = {kind: count for kind, _label, count in chart.kinds()}
             for kind in self.kind_spins:
                 self.kind_labels[kind].setText(f"{KIND_LABELS[kind]} ({counts.get(kind, 0)}):")
             if not listed:
-                self.set_factor_spin.setValue(float(chart.factors.set))
+                self.set_factor_spin.setValue(float(factors.set))
                 for kind, spin in self.kind_spins.items():
-                    spin.setValue(float(chart.factors.kinds.get(kind, 1.0)))
-                self.named_edit.setText(", ".join(chart.factors.named))
-                self.named_spin.setValue(float(chart.factors.named_factor))
-                self._move_factors = {clip.lower(): float(value) for clip, value in chart.factors.moves.items()}
+                    spin.setValue(float(factors.kinds.get(kind, 1.0)))
+                self.named_edit.setText(", ".join(factors.named))
+                self.named_spin.setValue(float(factors.named_factor))
+                self._move_factors = {clip.lower(): float(value) for clip, value in factors.moves.items()}
             else:
                 # A move factor typed on the set shown before stays only for the moves this set shows too;
                 # the rest would go to every listed set with no row left to show or reset it.
@@ -1391,7 +1454,7 @@ class SpeedPrefabsWorkspace(QWidget):
             self._refresh_named_label()
             included = [path for path, inside in self._linked if inside]
             others = [path for path, inside in self._linked if not inside]
-            self.linked_checkbox.setChecked(bool(included) and not listed)
+            self.linked_checkbox.setChecked(bool(included) and not listed and (not queued or bool(queued.linked)))
             self._apply_scope()
             if self._linked:
                 if included:
@@ -1693,6 +1756,7 @@ class SpeedPrefabsWorkspace(QWidget):
     def _changed(self) -> None:
         if self._filling:
             return
+        self._review_error = ""
         self._refresh_net_labels()
         self._sync_buttons()
         self._review_timer.start()
@@ -1708,6 +1772,7 @@ class SpeedPrefabsWorkspace(QWidget):
                 flush()
         if self._batch:
             return
+        self._review_error = ""
         if self._chart is None:
             self.review_text.setPlainText("")
             self.impact_summary_label.setText("No speed values changed")
@@ -1729,7 +1794,8 @@ class SpeedPrefabsWorkspace(QWidget):
                 self.impact_summary_label.setText("No speed values changed")
         except Exception as exc:  # noqa: BLE001 - shown to the user
             self.last_plans = ()
-            self.review_text.setPlainText(f"These factors cannot be applied: {exc}")
+            self._review_error = f"These factors cannot be applied: {exc}"
+            self.review_text.setPlainText(self._review_error)
             self.impact_summary_label.setText("Factors cannot be applied")
         self._sync_buttons()
 
@@ -1760,6 +1826,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
     def _sync_buttons(self) -> None:
         chart_open = self._chart is not None
+        self._factors_card.setEnabled(chart_open)
         if self.scope() == "listed":
             listed_sets = self.listed_sets()
             listed = bool(listed_sets)
@@ -1781,6 +1848,9 @@ class SpeedPrefabsWorkspace(QWidget):
             )
             self.export_button.setToolTip("" if self.export_button.isEnabled()
                                           else "Set a factor other than 1x first.")
+        if self._review_error:
+            self.export_button.setEnabled(False)
+            self.export_button.setToolTip(self._review_error)
         self.reset_button.setEnabled(chart_open)
         self.open_chart_button.setEnabled(chart_open and self._open_chart is not None)
         if hasattr(self, "prefab_search_button"):
@@ -1803,12 +1873,17 @@ class SpeedPrefabsWorkspace(QWidget):
                      "item package. Prefab speed edits have not been tested in game.")
 
     def _export_clicked(self) -> None:
+        # A click can beat the review timer, especially after editing a named filter.
+        self.refresh_review()
+        if self._review_error:
+            self.review_toggle_button.setChecked(True)
+        if not self.export_button.isEnabled():
+            return
         if self.scope() == "listed":
             paths = self.listed_sets()
             if paths and self._export_sets is not None:
                 self._export_sets(paths, self.factors())
         elif self._chart is not None and self._export is not None:
-            self.refresh_review()
             self._export(self._chart.path, self.factors(), self.linked_paths())
 
     def _open_in_editor(self) -> None:
@@ -2112,4 +2187,4 @@ def _short_member(member: str) -> str:
     return f"{owner}.{field.lstrip('_')}" if field else owner
 
 
-__all__ = ["SpeedPrefabsWorkspace", "TOOL_TITLE", "plan_summary"]
+__all__ = ["SpeedPrefabsWorkspace", "TOOL_TITLE", "plan_summary", "unlisted_set_message"]

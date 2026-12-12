@@ -17,6 +17,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Topology changes** can apply directly from Review when the parts match. Direct Apply and the Blender replacement handoff transfer compatible PAC cloth bindings at every stored LOD. Unsafe transfers stop before publication.
 
 ### Fixed
+- **Action Charts** lets you search by character, slot or chart path and filter charts in a mod by name or folder. **Set Speed** opens on the selected chart when listed, restores queued factors and previews changes faster on large charts. The editor keeps edits on visible rows, preserves earlier changes during linked exports and checks for conflicting saves. Tested with installed game archives and temporary mods. In-game behavior remains unverified.
 - **Blender Bridge** keeps the chosen Send Target when other links close. Archive imports wait for the latest search. **Check** selects vertices only on the matching piece. Blender export works on Python 3.13.
 - **Mesh Editor** keeps paint Undo and Redo on the active stack. A failed part change closes that stack. The compact toolbar explains why editing is unavailable, and Build Mod shows what needs fixing before export.
 - **Morph & Refit** protects slider names and presets, skips unfinished captures in drafts and clears stale Fit references. Restore clears incomplete jiggle selections.

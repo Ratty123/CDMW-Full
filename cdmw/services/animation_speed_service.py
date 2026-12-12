@@ -32,13 +32,13 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
-from cdmw.core.action_chart_binary import ANIMATION_TABLE, ActionChart, ActionChartError, ChartValueEdit
+from cdmw.core.action_chart_binary import ANIMATION_TABLE, ActionChart, ActionChartError, ChartValueEdit, read_chart_value
 from cdmw.models import ArchiveEntry
 from cdmw.services.action_chart_edit_service import (
     ACTION_CHART_EXTENSION,
     ActionChartEditRequest,
     ChartArchiveIndex,
-    animation_value_rows,
+    ChartValueRow,
     chart_rate_row,
     chart_scan,
     character_rows_from_index,
@@ -426,8 +426,13 @@ def _clip_names(chart: ActionChart, data: bytes) -> dict[int, str]:
     return {row.index: row.value for row in string_rows(chart, data, ANIMATION_TABLE)}
 
 
-def _speed_rows(chart: ActionChart, data: bytes, index: int):
-    return [row for row in animation_value_rows(chart, data, index) if row.field == "speed.rate"]
+def _speed_rows(chart: ActionChart, data: bytes, index: int) -> list[ChartValueRow]:
+    # Changing a speed factor needs only the rate, never the move's frame events.
+    rows = []
+    for item in range(chart.animations[index].array("animationSpeedInfoArray").count):
+        edit = ChartValueEdit("speed.rate", 0.0, index, item)
+        rows.append(ChartValueRow(edit.field, index, item, read_chart_value(chart, data, edit)))
+    return rows
 
 
 def _moves(chart: ActionChart, data: bytes) -> dict[str, dict]:
@@ -437,12 +442,12 @@ def _moves(chart: ActionChart, data: bytes) -> dict[str, dict]:
         clip = names.get(animation.clip_index)
         if not clip:
             continue
-        rows = _speed_rows(chart, data, animation.index)
+        windows = animation.array("animationSpeedInfoArray").count
         move = moves.setdefault(clip.lower(), {
             "clip": clip, "label": PurePosixPath(clip).name.removesuffix(".paa"), "kind": kind_of(clip),
             "entries": 0, "windows": 0, "seconds": 0.0, "animations": []})
         move["entries"] += 1
-        move["windows"] += len(rows)
+        move["windows"] += windows
         move["seconds"] = max(move["seconds"], round(float(animation.end_time) - float(animation.start_time), 3))
         move["animations"].append(animation.index)
     return moves

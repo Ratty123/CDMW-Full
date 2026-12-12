@@ -53,6 +53,7 @@ from __future__ import annotations
 import math
 import struct
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping, Optional, Sequence
 
@@ -428,6 +429,12 @@ class ActionChart:
     counts: Mapping[str, int] = field(default_factory=dict)
     #: Which game's AnimationInfo / ShareValue layout the chart was read with ("2.07", "2.06", "2.05", or "2.04").
     array_layout: str = "2.07"
+    _record_spans: tuple[ChartSpan, ...] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        # A chart has thousands of animation spans. Only the chart-wide record
+        # spans are needed for branch fields, which are read once per cell.
+        object.__setattr__(self, "_record_spans", tuple(s for s in self.spans if s.name in CHART_RECORD_ARRAYS))
 
     @property
     def explained_bytes(self) -> int:
@@ -693,6 +700,15 @@ def _decode_common_action_info_serialized(data: bytes) -> ActionChart:
 # --- frame events -------------------------------------------------------------------
 
 
+@lru_cache(maxsize=2)
+def _variable_event_size(data: bytes, buffer: ChartSpan) -> int:
+    """Resolve the layout once per immutable chart copy during a before/after comparison."""
+    try:
+        return _event_sizes_for_buffer(data, buffer)[0].get(_PROJECTILE_KIND, 0)
+    except ActionChartError:
+        return 0
+
+
 def frame_event_at(chart: ActionChart, data: bytes, ref: FrameEventRef) -> FrameEvent:
     buffer = chart.frame_event_buffer
     if buffer is None:
@@ -701,10 +717,7 @@ def frame_event_at(chart: ActionChart, data: bytes, ref: FrameEventRef) -> Frame
     kind, _, _, flags = struct.unpack_from("<4H", data, at)
     size = 0
     if kind == _PROJECTILE_KIND and buffer.size:
-        try:
-            size = _event_sizes_for_buffer(data, buffer)[0].get(kind, 0)
-        except ActionChartError:
-            size = 0
+        size = _variable_event_size(bytes(data), buffer)
     return FrameEvent(at, kind, flags, size)
 
 
@@ -1599,7 +1612,7 @@ def _edit_offset(chart: ActionChart, edit: ChartValueEdit) -> tuple[int, str, in
 def chart_record_span(chart: ActionChart, record: str) -> ChartSpan:
     """The section holding a chart-wide record array (`CHART_RECORD_ARRAYS`)."""
 
-    found = [span for span in chart.spans if span.name == record]
+    found = [span for span in chart._record_spans if span.name == record]
     if len(found) != 1 or found[0].size % CHART_RECORD_ARRAYS[record]:
         raise ActionChartError(f"the chart has no readable {record}")
     return found[0]
@@ -1608,7 +1621,7 @@ def chart_record_span(chart: ActionChart, record: str) -> ChartSpan:
 def chart_record_count(chart: ActionChart, record: str) -> int:
     """Records in a chart-wide array; 0 when the chart stores none (an empty section has no span)."""
 
-    if not any(span.name == record for span in chart.spans):
+    if not any(span.name == record for span in chart._record_spans):
         return 0
     return chart_record_span(chart, record).size // CHART_RECORD_ARRAYS[record]
 

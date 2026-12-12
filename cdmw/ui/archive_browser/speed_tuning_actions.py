@@ -1,7 +1,7 @@
 """Archive Browser actions behind the speed pages (experimental): read on a worker, export.
 
 Speed & Prefabs was an Authoring tab; since Motion & Combat (2026-11) its three pages live in
-Motion & Combat > Moves & Speed, Prefabs & World and Game Tables (`cdmw/ui/speed_prefabs/
+Motion & Combat > Moves & Animation, Prefabs & World and Game Tables (`cdmw/ui/speed_prefabs/
 hosting.py`). The Archive Browser builds the one workspace behind them (it owns the archive
 reads and the workers) and still opens Animation speed from the Action Charts button's menu,
 from the right-click menu of a `.paac` file and as the registry command `browse.speed_tuning`.
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from shiboken6 import isValid
 
 from cdmw.core.action_chart_binary import ActionChartError
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.core.prefab_binary import decode_prefab_binary, walk_is_determined
 from cdmw.domain.archives.prefab_speed import CATEGORIES
 from cdmw.models import ArchiveEntry
@@ -69,16 +70,16 @@ _RETAINED_SPEED_PREFAB_THREADS: set[QThread] = set()
 
 
 def _read_cache_key(entry: object) -> Optional[tuple]:
-    package_path = getattr(entry, "package_path", None)
-    offset = getattr(entry, "offset", None)
-    if package_path is None or offset is None:
+    # Prepared files need their own size and checksum checks on every read.
+    if not isinstance(entry, ArchiveEntry) or entry.prepared_path is not None:
         return None
-    return (
-        str(package_path),
-        int(offset),
-        int(getattr(entry, "compressed_size", -1)),
-        str(getattr(entry, "path", "")),
-    )
+    try:
+        stamp = entry.paz_file.stat()
+    except OSError:
+        return None
+    revision = (stamp.st_ino, stamp.st_mtime_ns, stamp.st_size)
+    return (entry.paz_file, revision, entry.path, entry.offset,
+            entry.comp_size, entry.orig_size, entry.flags)
 
 
 def _read(entry: ArchiveEntry) -> bytes:
@@ -163,14 +164,20 @@ class PreparedSpeedTuning:
     includes: Optional[Mapping[str, Sequence[str]]] = None
 
 
-def prepare_speed_tuning(root: str, log: Callable[[str], None] = lambda _text: None) -> PreparedSpeedTuning:
+def _speed_source(browser, root: str) -> Optional[ResidentArchiveSource]:
+    return ResidentArchiveSource.capture(getattr(browser, "archive_catalogue_service", None), root) if root else None
+
+
+def prepare_speed_tuning(root: str, log: Callable[[str], None] = lambda _text: None, *,
+                         resident_source: Optional[ResidentArchiveSource] = None,
+                         stop_event: Optional[threading.Event] = None) -> PreparedSpeedTuning:
     """The chart index, the chart scan and every character's sets; seconds the first time."""
 
     log("Indexing the game's action charts and clips (the first time takes a few seconds)")
-    index = chart_archive_index(root)
+    index = chart_archive_index(root, resident_source=resident_source, stop_event=stop_event)
     log("Finding which charts each set includes (the first time takes a few seconds)")
     try:
-        includes = dict(chart_scan(index, _read).includes)
+        includes = dict(chart_scan(index, _read, stop_event=stop_event).includes)
     except (ActionChartError, OSError, ValueError):
         includes = None
     characters = list_characters(index, _read, includes=includes)
@@ -212,19 +219,20 @@ class ArchiveSpeedTuningActionsMixin:
             show(container)
 
     def _open_speed_tuning(self, chart_path: str = "") -> None:
-        """Show Motion & Combat > Moves & Speed > Speed, on ``chart_path``'s set when one is given."""
+        """Show Motion & Combat > Moves & Animation > Set Speed, on the given chart when possible."""
 
         def _show(workspace) -> None:
             if workspace.load_failed:
                 self._load_speed_workspace(workspace)
-            if not workspace.open_set(chart_path):
+            if not workspace.open_set(chart_path, single=True):
                 self._report_unlisted_speed_set(chart_path)
 
         self._with_speed_workspace(_show)
 
     def _report_unlisted_speed_set(self, chart_path: str) -> None:
-        # Only the charts of playable characters are sets; say so instead of showing another set unexplained.
-        self.shell.set_status_message(f"Moves & Speed lists no set for {chart_path}.", error=True)
+        from cdmw.ui.speed_prefabs.workspace import unlisted_set_message
+
+        self.shell.set_status_message(unlisted_set_message(chart_path), error=True)
 
     def _open_current_archive_speed_tuning(self) -> None:
         entry = self._current_archive_action_chart_entry()
@@ -259,11 +267,11 @@ class ArchiveSpeedTuningActionsMixin:
         self._attach_game_table_panel(panel)
         from cdmw.ui.speed_prefabs.hosting import route_speed_page
 
-        def _is_queued(path: str) -> bool:
+        def _queued_set(path: str):
             from cdmw.services.motion_mod_draft import motion_mod_draft
 
             norm = str(path or "").replace("\\", "/").strip("/").lower()
-            return bool(norm and norm in motion_mod_draft().speed)
+            return motion_mod_draft().speed.get(norm)
 
         workspace = SpeedPrefabsWorkspace(
             (),
@@ -288,7 +296,8 @@ class ArchiveSpeedTuningActionsMixin:
             retry_load=lambda: self._load_speed_workspace(workspace),
             on_show=lambda: self._refresh_speed_workspace(workspace),
             export_text=ADD_TO_YOUR_MOD,
-            is_queued=_is_queued,
+            is_queued=lambda path: _queued_set(path) is not None,
+            queued_set=_queued_set,
         )
         workspace.setObjectName(TOOL_KEY)
         # Active hosted pages are shown by their host tabs; keep unhosted pages attached.
@@ -314,16 +323,12 @@ class ArchiveSpeedTuningActionsMixin:
     def motion_services(self):
         """What Motion & Combat needs from CDMW: the Animation speed page, shipped charts and the draft."""
 
-        from cdmw.core.archive_resident_index import ResidentArchiveSource
         from cdmw.services.motion_mod_compose import shipped_chart_reader
         from cdmw.services.motion_mod_draft import motion_mod_draft
         from tools.placement_studio.motion_services import MotionServices
 
         def _capture_resident(root: str):
-            service = getattr(self, "archive_catalogue_service", None)
-            if not root or service is None:
-                return None
-            return ResidentArchiveSource.capture(service, root)
+            return _speed_source(self, root)
 
         def _capture_mapping():
             raw = getattr(self, "archive_entries_by_normalized_path", None)
@@ -564,17 +569,7 @@ class ArchiveSpeedTuningActionsMixin:
         if state.get("reading") or not isValid(workspace):
             return
         root = self._action_chart_root()
-        if not root and "root" not in state:
-            self._load_speed_workspace(workspace)  # never tried: say the game folder is missing
-            return
-        if root and root != state.get("root"):
-            # Sets read for another game folder are cleared; an index read only for a prefab
-            # search of this folder keeps its results.
-            if state.get("index") is not None and (state.get("root") or state.get("index_root") != root):
-                holder = getattr(self, "_speed_holder", None)
-                if holder is not None:
-                    holder.pop("mod_folder", None)  # the open mod belongs to the other folder's sets
-                workspace.clear_sets()  # sets and prefabs of the other game folder
+        if root != state.get("root") or _speed_source(self, root) != state.get("source"):
             self._load_speed_workspace(workspace)
 
     def _load_speed_workspace(self, workspace) -> None:
@@ -586,8 +581,18 @@ class ArchiveSpeedTuningActionsMixin:
         if state.get("reading"):
             return
         root = self._action_chart_root()
+        source = _speed_source(self, root)
+        if state.get("index") is not None and (
+            state.get("root", state.get("index_root")) != root or state.get("source") != source
+        ):
+            holder = getattr(self, "_speed_holder", None)
+            if holder is not None:
+                holder.clear()  # a previous mod and its destination belong to the old folder
+            workspace.clear_sets()
         state["root"] = root
+        state["source"] = source
         state.pop("index", None)
+        state.pop("index_root", None)
         if not root:
             workspace.show_load_error("Set the game folder in Browse Archives first.")
             return
@@ -596,26 +601,34 @@ class ArchiveSpeedTuningActionsMixin:
         relay = _LoadingRelay(self)
         relay.message.connect(lambda text: isValid(workspace) and workspace.loading and workspace.show_loading(text))
 
-        def _task(log: Callable[[str], None]) -> PreparedSpeedTuning:
+        def _task(log: Callable[[str], None], stop=None) -> PreparedSpeedTuning:
             def _log(text: str) -> None:
                 log(text)
                 relay.message.emit(text)
-            return prepare_speed_tuning(root, _log)
+            return prepare_speed_tuning(root, _log, resident_source=source, stop_event=stop)
 
-        def _failed(message: str) -> None:
-            state["reading"] = False
-            relay.deleteLater()
-            if isValid(workspace):
-                workspace.show_load_error(message)
-
-        def _done(result: object) -> None:
-            if not isinstance(result, PreparedSpeedTuning):
-                self.shell.set_status_message(f"Could not read the action charts: {result!r}", error=True)
-                _failed(str(result))
-                return
+        def _finish_read() -> bool:
             state["reading"] = False
             relay.deleteLater()
             if not isValid(workspace):
+                return False
+            # The root can change while waiting for the shell or while reading. Neither
+            # the stale index nor a stale failure should replace the latest request.
+            if self._action_chart_root() != root or _speed_source(self, root) != source:
+                self._refresh_speed_workspace(workspace)
+                return False
+            return True
+
+        def _failed(message: str) -> None:
+            if _finish_read():
+                workspace.show_load_error(message)
+
+        def _done(result: object) -> None:
+            if not _finish_read():
+                return
+            if not isinstance(result, PreparedSpeedTuning):
+                self.shell.set_status_message(f"Could not read the action charts: {result!r}", error=True)
+                workspace.show_load_error(str(result))
                 return
             state["index"] = result.index
             wanted = workspace.pending_set
@@ -637,6 +650,7 @@ class ArchiveSpeedTuningActionsMixin:
             on_error=_failed,
             on_waiting=lambda: workspace.show_loading("Waiting for the current background task to finish…"),
             show_archive_progress=True,
+            task_accepts_cancel=True,
         )
 
     def _ask_speed_export(self, dialog, holder: dict) -> Optional["_Plan"]:
@@ -1287,7 +1301,7 @@ def install_speed_tuning_command(browser):
     def reason() -> str:
         return "" if browser._action_chart_root() else "Set the game folder in Archive Browser first."
 
-    registry.register(Command(COMMAND_ID, COMMAND_LABEL, "browse", lambda: browser._open_speed_tuning(), reason,
+    registry.register(Command(COMMAND_ID, COMMAND_LABEL, "browse", lambda: browser._open_current_archive_speed_tuning(), reason,
                               keywords=("speed", "animation speed", "attack speed", "action chart"), effect=READ),
                       replace=True)
     return registry

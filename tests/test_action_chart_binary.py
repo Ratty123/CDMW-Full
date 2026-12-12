@@ -497,6 +497,32 @@ def test_frame_event_size_tables_cover_3840_3732_and_legacy(kind_sizes, expected
     assert len(walk_frame_events(edited, after.frame_event_buffer)) == len(expected_kinds) + 1
 
 
+def test_repeated_frame_lookups_reuse_layout_only_for_unchanged_bytes(monkeypatch):
+    from cdmw.core import action_chart_binary as binary
+
+    kind = binary._PROJECTILE_KIND
+    width = binary.FRAME_EVENT_SIZES[kind]
+    data = chart_bytes(events_data=struct.pack("<H", kind) + bytes(width - 2))
+    chart = decode_action_chart(data)
+    ref = chart.animations[0].events[0]
+    lookup = binary._event_sizes_for_buffer
+    calls = []
+
+    def counting_lookup(raw, span):
+        calls.append(span)
+        return lookup(raw, span)
+
+    monkeypatch.setattr(binary, "_event_sizes_for_buffer", counting_lookup)
+    binary._variable_event_size.cache_clear()
+    assert frame_event_at(chart, data, ref).size == width
+    assert frame_event_at(chart, data, ref).size == width
+    assert len(calls) == 1
+    modified = bytearray(data)
+    modified[chart.frame_event_buffer.offset + 6] = 1
+    assert frame_event_at(chart, modified, ref).size == width
+    assert len(calls) == 2
+
+
 @pytest.mark.real_game
 def test_every_shipped_chart_decodes_and_round_trips_a_rename():
     from tools.placement_studio import corpus

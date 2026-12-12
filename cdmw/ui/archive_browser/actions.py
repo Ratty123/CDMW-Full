@@ -583,6 +583,8 @@ class ArchiveBrowserActionMixin:
             import_pab_edit_json_action.triggered.connect(lambda _checked=False: self._import_current_archive_pab_edit_json())
 
         if entry.extension in {".paac", ".paacdesc"}:
+            from cdmw.ui.archive_browser.action_chart_actions import add_chart_speed_action
+
             _add_menu_section("data", "Action Chart")
             if is_editable_action_chart_path(entry.path):
                 edit_chart_action = menu.addAction(menu_icons["data"], "Edit Action Chart (Experimental)...")
@@ -590,12 +592,11 @@ class ArchiveBrowserActionMixin:
                     "Change the chart's clips, blend spaces, sockets, effects and timing, then export a DMM mod."
                 )
                 edit_chart_action.triggered.connect(lambda _checked=False: self._open_current_archive_action_chart_editor())
-                speed_action = menu.addAction(menu_icons["data"], "Animation Speed in Motion & Combat (Experimental)...")
-                speed_action.setToolTip("Change how fast this chart's moves play by factor and export a DMM mod.")
-                speed_action.triggered.connect(lambda _checked=False: self._open_current_archive_speed_tuning())
+                add_chart_speed_action(menu, self).setIcon(menu_icons["data"])
                 motion_action = menu.addAction(menu_icons["data"], "Open in Motion & Combat")
+                motion_action.setText(motion_action.text().replace("&", "&&"))
                 motion_action.setToolTip("See this chart's combat events and play its moves on its own skeleton "
-                                         "(Moves & Speed > All charts).")
+                                         "(Moves & Animation > Moves).")
                 motion_action.triggered.connect(
                     lambda _checked=False: self._open_current_archive_chart_in_motion_combat())
             find_chart_action = menu.addAction(menu_icons["data"], "Find Action Chart by Character...")

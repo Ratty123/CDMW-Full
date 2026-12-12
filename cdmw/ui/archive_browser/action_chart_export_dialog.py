@@ -63,6 +63,7 @@ class ActionChartExportDialog(QDialog):
         self.keep_checkbox.setChecked(True)
         layout.addWidget(self.keep_checkbox)
         self.error_label = QLabel()
+        self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet("color: #d9534f;")
         layout.addWidget(self.error_label)
         buttons = QHBoxLayout()
@@ -78,6 +79,15 @@ class ActionChartExportDialog(QDialog):
         buttons.addWidget(self.folder_button)
         buttons.addWidget(cancel)
         layout.addLayout(buttons)
+
+    def show_source_note(self, *, loose: bool) -> None:
+        note = QLabel()
+        note.setWordWrap(True)
+        if loose:
+            note.setText("Choose a new mod name. The original loose mod stays unchanged.")
+        else:
+            note.setText("A new mod includes only this chart and any linked edits. Keep the same name and folder to update the original mod.")
+        self.layout().insertWidget(1, note)
 
     @property
     def mod_title(self) -> str:

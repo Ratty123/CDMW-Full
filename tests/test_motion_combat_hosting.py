@@ -86,6 +86,44 @@ def test_add_to_your_mod_queues_the_set_instead_of_writing_a_mod(qt_app, draft):
     assert len(draft.speed_entries()) == 2
 
 
+def test_archive_speed_command_reopens_queued_factors_without_targeting_all_sets(qt_app, draft):
+    from cdmw.ui.archive_browser.speed_tuning_actions import PreparedSpeedTuning
+    from tests.test_speed_prefabs_workspace import LINKED, SECOND, _chart
+
+    browser = _browser()
+    workspace = browser.create_speed_workspace()
+    browser.shell.speed_prefabs_tab = workspace
+    workspace._load_set = _chart
+    workspace._linked_of = lambda path: ((LINKED, True),)
+    workspace._plan = lambda *args: ()
+    original = SpeedFactors(1.5, {"attack": 2.0})
+    draft.set_speed(PATH, "Sword", original, ())
+    browser._open_speed_tuning(PATH)
+    browser.shell.tasks[-1]["on_complete"](PreparedSpeedTuning(
+        object(), (SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"), SpeedSet(SECOND, "Dagger"))),)))
+    assert workspace.factors() == original and not workspace.linked_paths()
+    workspace.set_scope("listed")
+    workspace.kind_spins["attack"].setValue(3.0)
+    browser._open_speed_tuning(PATH)
+    assert workspace.scope() == "set" and workspace.factors() == original and not workspace.linked_paths()
+    workspace.export_button.click()
+    assert [entry.factors for entry in draft.speed_entries()] == [original]
+    workspace.reset_factors()
+    workspace.export_button.click()
+    assert draft.empty
+
+
+def test_latest_archive_command_wins_while_motion_and_combat_is_starting():
+    from tools.placement_studio.tab import PlacementStudioTab
+
+    pending = SimpleNamespace(_studio=None, _ensure_installed_for_handoff=lambda: None)
+    PlacementStudioTab.show_all_charts(pending, PATH)
+    PlacementStudioTab.show_speed_page(pending)
+    assert pending._speed_requested and pending._chart_requested is None
+    PlacementStudioTab.show_all_charts(pending, PATH)
+    assert not pending._speed_requested and pending._chart_requested == PATH
+
+
 def test_choosing_a_move_asks_for_it_at_its_factor(qt_app):
     dialog, _calls = _dialog()
     seen = []
