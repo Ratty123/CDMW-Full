@@ -47,6 +47,9 @@ The limit leaves the viewport, Texture Editor, raw extraction and Build Mod unch
 Use GLB when keeping PBR materials, multiple UV sets, vertex
 colors, a resolved rig or morph targets. It embeds textures and retains existing
 animation clips; animation editing is not supported.
+For a Free Edit return, Open Package carries supported GLB material edits and
+secondary UVs into the next export. Combine checks each copy of a shared DDS
+again before publishing. Review the inputs again if any copy changed.
 
 Keep the companion beside the edited mesh. It retains source hashes, LODs,
 unknown game data and protected channels. Re-import checks vertex and joint

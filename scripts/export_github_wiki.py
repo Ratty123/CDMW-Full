@@ -774,7 +774,7 @@ def build_pages() -> dict[str, str]:
                 source = sections["new_item_studio"]["html"]
                 paragraphs = re.findall(r"<p>(.*?)</p>", source, re.S)
                 selected = [text for text in paragraphs if text.startswith((
-                    "Item package · .cdmw writes", "Use the player-facing name", "Add to existing mod",
+                    "Item package · .cdmw writes", "Use the player-facing name", "After ticking Add to existing mod",
                 ))]
                 if len(selected) != 3:
                     raise ValueError("Independent package guide paragraphs are missing")

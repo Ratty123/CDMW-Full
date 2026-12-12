@@ -2492,6 +2492,10 @@ archive groups are readable as mod bases, so repeated exports carry earlier item
 forward. Tick **Add to existing mod**, select the mod folder itself (for example
 `Desktop/mods/heahea`), then rebuild the plan for each additional item. This keeps its
 existing items and adds the new one to the same mod.
+The output parent and the mod to extend have separate selections. Choose a single
+recognized mod folder. Keep unrelated work and sibling mods outside that folder.
+If a continued item package has changed on disk, reopen the newer version or save
+to a fresh name before exporting further edits.
 
 A DMM mod holds each item's shop stock, item groups and part registration only as
 operations in `CDMW items - shops and groups.json`, not as tables, so a plan built on

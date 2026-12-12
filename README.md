@@ -53,6 +53,8 @@ can also resize textures on selected meshes and restore the imported images.
 
 ## Safety and limitations
 
+- **Choose one mod to extend.** In Create New Item, select the mod folder itself after enabling **Add to existing mod**. In Translations, use a fresh name for an unrelated package. Confirming an update keeps the previous translation folder as a backup.
+- **Review changes before publishing.** Patch Health includes removals in the preview. If a project, package or mod changes during review, reopen or preview the current version before trying again.
 - **Never writes into the game folder.** Browsing, previewing, and extracting are read-only; outputs are written as DMM mod folders or `.cdmw` packages sent via **Mod Management**. **Browse Archives > Restore Backup...** and **Remove What an Older CDMW Installed...** ask first before undoing older CDMW installs.
 - **DMM-only mod output.** DMM (Definitive Mod Manager) is the supported mod manager after the October 2026 DLC; CDMW game overlays and direct archive patching are disabled.
 - **Experimental authoring needs in-game testing.** Hair Tools, generated cloth guides and weapon colliders, material/shader experiments, mesh texture editing, **Speed & Prefabs**, and item stats, perks, recipes, and rewards are experimental; previews approximate the game and do not guarantee in-game behavior.

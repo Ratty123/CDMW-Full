@@ -2016,7 +2016,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 273,
+          "line": 279,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_build_combine_service.py",
+          "line": 292,
           "sink": "ValueError"
         }
       ]
@@ -2027,16 +2032,6 @@
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
           "line": 169,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "\"{value_0}\" no longer lists {value_1}. Check the builds again.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 270,
           "sink": "ValueError"
         }
       ]
@@ -10437,16 +10432,6 @@
       ]
     },
     {
-      "key": "Add to existing mod extends a selected package. Review the included items and files before exporting.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 152,
-          "sink": "python-return:_build_start_sections"
-        }
-      ]
-    },
-    {
       "key": "Add to mod",
       "origins": [
         {
@@ -10761,7 +10746,12 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 345,
+          "line": 393,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_service.py",
+          "line": 553,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -11880,6 +11870,16 @@
       "key": "After the separately authorized save attempt, close the game, capture its copied result, then retain it.",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 152,
+          "sink": "python-return:_build_start_sections"
+        }
+      ]
     },
     {
       "key": "After unavailable",
@@ -15097,6 +15097,16 @@
         {
           "path": "cdmw/services/mesh_collision_volumes.py",
           "line": 145,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Another item package has replaced this file. Remove it from the list and add the current file again to edit it.",
+      "origins": [
+        {
+          "path": "cdmw/services/item_package_saved_work.py",
+          "line": 257,
           "sink": "ValueError"
         }
       ]
@@ -38467,6 +38477,21 @@
       ]
     },
     {
+      "key": "Choose a single existing mod folder. CDMW could not verify the contents of {value_0}.",
+      "origins": [
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
+          "line": 165,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
+          "line": 172,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Choose a slider before beginning its garment correction.",
       "origins": [
         {
@@ -40211,12 +40236,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 486,
+          "line": 490,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 492,
+          "line": 508,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 514,
           "sink": "getExistingDirectory"
         }
       ]
@@ -40226,7 +40256,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 551,
+          "line": 524,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 577,
           "sink": "information"
         }
       ]
@@ -40671,12 +40706,17 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 203,
+          "line": 204,
           "sink": "setPlaceholderText"
         },
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 486,
+          "line": 491,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 508,
           "sink": "tr"
         }
       ]
@@ -53378,16 +53418,6 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
-        }
-      ]
-    },
-    {
-      "key": "DMM was not found. Choose DMM's folder in Mod Management first.",
-      "origins": [
-        {
-          "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 703,
-          "sink": "tr"
         }
       ]
     },
@@ -68626,7 +68656,7 @@
       "origins": [
         {
           "path": "cdmw/ui/character_finder/dialog.py",
-          "line": 965,
+          "line": 968,
           "sink": "setText"
         },
         {
@@ -68641,7 +68671,12 @@
         },
         {
           "path": "tools/translation_studio/tab.py",
-          "line": 1132,
+          "line": 1130,
+          "sink": "setText"
+        },
+        {
+          "path": "tools/translation_studio/tab.py",
+          "line": 1151,
           "sink": "setText"
         }
       ]
@@ -69187,11 +69222,11 @@
       ]
     },
     {
-      "key": "Export writes the edited language as a mod for the selected supported manager. The shipped archive table is not changed by normal editing.",
+      "key": "Export writes a mod for the edited language. Choose a new name if another folder already uses that name. When CDMW recognizes a previous translation for the same language, you can confirm replacement and keep the previous folder as a backup.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1197,
+          "line": 1201,
           "sink": "python-return:_build_utility_sections"
         }
       ]
@@ -107282,6 +107317,16 @@
       ]
     },
     {
+      "key": "Merge Down needs two visible, unlocked layers that can be combined without changing the image.",
+      "origins": [
+        {
+          "path": "cdmw/ui/texture_workflow/editor_layer_ui.py",
+          "line": 334,
+          "sink": "_set_status"
+        }
+      ]
+    },
+    {
       "key": "Merge Ship-Part Mods",
       "origins": [
         {
@@ -118731,37 +118776,47 @@
       "origins": [
         {
           "path": "cdmw/services/dmm_mod_base.py",
+          "line": 133,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
           "line": 106,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 105,
+          "line": 120,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 119,
+          "line": 130,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 129,
+          "line": 150,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 149,
+          "line": 179,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 273,
+          "line": 187,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 283,
+          "line": 321,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
+          "line": 331,
           "sink": "raise_if_cancelled"
         },
         {
@@ -136843,6 +136898,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs",
           "line": 2556,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Part '{value_0}' needs one returned vertex per exported vertex.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_service_replacement.py",
+          "line": 145,
+          "sink": "ValueError"
         }
       ]
     },
@@ -159282,6 +159347,16 @@
       ]
     },
     {
+      "key": "Replace the entire translation folder at {value_0}? The previous folder will be kept as a backup.",
+      "origins": [
+        {
+          "path": "tools/translation_studio/tab.py",
+          "line": 1132,
+          "sink": "question"
+        }
+      ]
+    },
+    {
       "key": "Replace the material outright (force)",
       "origins": [
         {
@@ -159358,6 +159433,16 @@
           "path": "cdmw/ui/replace_assistant_tab.py",
           "line": 305,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Replace translation package?",
+      "origins": [
+        {
+          "path": "tools/translation_studio/tab.py",
+          "line": 1132,
+          "sink": "question"
         }
       ]
     },
@@ -179096,7 +179181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_export_dialog.py",
-          "line": 69,
+          "line": 70,
           "sink": "QPushButton"
         },
         {
@@ -179106,22 +179191,22 @@
         },
         {
           "path": "cdmw/ui/new_item/dmm_send_ui.py",
-          "line": 30,
+          "line": 41,
           "sink": "warning"
         },
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 311,
+          "line": 312,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 682,
+          "line": 708,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 714,
+          "line": 740,
           "sink": "tr"
         },
         {
@@ -179130,13 +179215,8 @@
           "sink": "tr"
         },
         {
-          "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 702,
-          "sink": "tr"
-        },
-        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 1197,
+          "line": 1201,
           "sink": "python-return:_build_utility_sections"
         },
         {
@@ -193051,7 +193131,12 @@
       "origins": [
         {
           "path": "cdmw/services/game_table_edits.py",
-          "line": 527,
+          "line": 528,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/game_table_edits.py",
+          "line": 532,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -199277,6 +199362,16 @@
       ]
     },
     {
+      "key": "The current game data lacks stat {value_0}. The package cannot be continued.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/controller_continue_mixin.py",
+          "line": 65,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "The current mesh UI does not expose a same-format glTF export action. Free Edit writes a separate non-exact OBJ package; text writability is not proof of complete glTF scene round-trip support.",
       "origins": [
         {
@@ -199313,6 +199408,16 @@
           "path": "cdmw/ui/mesh_editor/replace_from_archive_dialog.py",
           "line": 710,
           "sink": "setText"
+        }
+      ]
+    },
+    {
+      "key": "The current template lacks buy-price currency {value_0}. The package cannot be continued without losing its price edit.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/controller_continue_mixin.py",
+          "line": 58,
+          "sink": "ValueError"
         }
       ]
     },
@@ -200972,6 +201077,16 @@
       ]
     },
     {
+      "key": "The item package changed since you opened it. Reopen it to load the current version or write your changes to a new file.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/controller_task_mixin.py",
+          "line": 404,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "The item package no longer exists: {value_0}",
       "origins": [
         {
@@ -202341,7 +202456,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_output.py",
-          "line": 450,
+          "line": 459,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/new_item/panels_output.py",
+          "line": 470,
           "sink": "tr"
         }
       ]
@@ -202606,27 +202726,42 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 581,
+          "line": 584,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 681,
+          "line": 686,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 687,
+          "line": 696,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 765,
+          "line": 707,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 796,
+          "line": 788,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 820,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 825,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 837,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -202761,32 +202896,42 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 705,
+          "line": 426,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 719,
+          "line": 764,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 743,
+          "line": 778,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 770,
+          "line": 784,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 780,
+          "line": 806,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 790,
+          "line": 836,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 846,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 856,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208492,11 +208637,11 @@
       ]
     },
     {
-      "key": "Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase to list the files that would change. Click Apply Rebase to write them; if the game changed meanwhile, preview again.",
+      "key": "Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase. Review changes and removals before clicking Apply Rebase. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts & Mods.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 942,
+          "line": 945,
           "sink": "python-return:_build_placement_texture_sections"
         }
       ]
@@ -215113,6 +215258,16 @@
           "path": "tools/placement_studio/window_combat.py",
           "line": 166,
           "sink": "QPushButton"
+        }
+      ]
+    },
+    {
+      "key": "Update one translation package at a time.",
+      "origins": [
+        {
+          "path": "tools/translation_studio/catalogue.py",
+          "line": 436,
+          "sink": "ValueError"
         }
       ]
     },
@@ -226041,7 +226196,12 @@
       "origins": [
         {
           "path": "cdmw/services/atmosphere_service.py",
-          "line": 844,
+          "line": 845,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/atmosphere_service.py",
+          "line": 849,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -226156,7 +226316,12 @@
       "origins": [
         {
           "path": "cdmw/services/ship_parts_service.py",
-          "line": 1244,
+          "line": 1245,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/ship_parts_service.py",
+          "line": 1249,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -250987,6 +251152,16 @@
       ]
     },
     {
+      "key": "storeinfo",
+      "origins": [
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 695,
+          "sink": "table_layers"
+        }
+      ]
+    },
+    {
       "key": "stowed",
       "origins": [
         {
@@ -257467,6 +257642,26 @@
       ]
     },
     {
+      "key": "{value_0} Unrecognized file {value_1}.",
+      "origins": [
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
+          "line": 181,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} Unrecognized mod file {value_1}.",
+      "origins": [
+        {
+          "path": "cdmw/services/new_item_mod_base.py",
+          "line": 198,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "{value_0} Use Browse to select the folder manually.",
       "origins": [
         {
@@ -258127,6 +258322,16 @@
       ]
     },
     {
+      "key": "{value_0} changed since the preview. Preview the rebase again.",
+      "origins": [
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 437,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "{value_0} changed while it was being loaded. Try again.",
       "origins": [
         {
@@ -258392,6 +258597,16 @@
         {
           "path": "cdmw/services/mesh_service_morph_authoring.py",
           "line": 86,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} contains a link. Rebuild into a plain folder.",
+      "origins": [
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 428,
           "sink": "ValueError"
         }
       ]
@@ -259407,6 +259622,16 @@
         {
           "path": "cdmw/services/dmm_inventory_service.py",
           "line": 108,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} is a link. Rebuild into a plain folder.",
+      "origins": [
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 419,
           "sink": "ValueError"
         }
       ]

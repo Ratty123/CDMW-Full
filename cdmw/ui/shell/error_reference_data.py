@@ -8916,7 +8916,7 @@ MESSAGE_REFERENCE = [
     "message": "... {len(missing) - limit} more missing texture(s)",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 1043
+      "cdmw/core/archive_mesh_export.py": 1050
     }
   },
   {
@@ -9101,7 +9101,7 @@ MESSAGE_REFERENCE = [
     "message": "A reusable character package must preserve exact virtual paths. Run the export again and choose Overwrite Existing or Clear Root.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 434
+      "cdmw/ui/archive_browser/character_dependency_export.py": 437
     }
   },
   {
@@ -10895,7 +10895,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender FBX was skipped because one or more required companion files failed to extract.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 479
+      "cdmw/ui/archive_browser/character_dependency_export.py": 482
     }
   },
   {
@@ -11072,7 +11072,7 @@ MESSAGE_REFERENCE = [
     "message": "Cancelled {export_format.upper()} export for {entry.basename}.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 739
+      "cdmw/ui/archive_browser/mesh_import_export.py": 743
     }
   },
   {
@@ -11232,7 +11232,7 @@ MESSAGE_REFERENCE = [
     "message": "Character dependency export finished with {failed} failed file(s).",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/character_dependency_export.py": 530
+      "cdmw/ui/archive_browser/character_dependency_export.py": 534
     }
   },
   {
@@ -11917,7 +11917,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not scan supplemental folder: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 490
+      "cdmw/ui/archive_browser/mesh_import_export.py": 491
     }
   },
   {
@@ -13226,7 +13226,7 @@ MESSAGE_REFERENCE = [
     "message": "Matched skeleton {skeleton_entry.path} could not be parsed: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 884
+      "cdmw/core/archive_mesh_export.py": 889
     }
   },
   {
@@ -13426,7 +13426,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh export is unavailable: {exc}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 679
+      "cdmw/ui/archive_browser/mesh_import_export.py": 680
     }
   },
   {
@@ -13571,7 +13571,7 @@ MESSAGE_REFERENCE = [
     "message": "Model export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 796
+      "cdmw/ui/archive_browser/mesh_import_export.py": 802
     }
   },
   {
@@ -13836,7 +13836,7 @@ MESSAGE_REFERENCE = [
     "message": "No geometry could be recovered from the selected mesh.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 775
+      "cdmw/core/archive_mesh_export.py": 779
     }
   },
   {
@@ -13989,7 +13989,7 @@ MESSAGE_REFERENCE = [
     "message": "No unused output folder is available for this model.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 50
+      "cdmw/services/archive_mesh_batch_export.py": 51
     }
   },
   {
@@ -14013,7 +14013,7 @@ MESSAGE_REFERENCE = [
     "message": "No usable skeleton was found. Mesh-only export was not enabled.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 85
+      "cdmw/services/archive_mesh_batch_export.py": 87
     }
   },
   {
@@ -14077,7 +14077,7 @@ MESSAGE_REFERENCE = [
     "message": "OBJ retains source coordinates because the PAC bone palette is unresolved; neutral appearance is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 837
+      "cdmw/core/archive_mesh_export.py": 841
     }
   },
   {
@@ -15860,7 +15860,7 @@ MESSAGE_REFERENCE = [
     "message": "Select a PAC, PAM or PAMLOD model and GLB, FBX or OBJ output.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 59
+      "cdmw/services/archive_mesh_batch_export.py": 60
     }
   },
   {
@@ -16652,7 +16652,7 @@ MESSAGE_REFERENCE = [
     "message": "Textures not included: {len(missing)} (the model shows untextured where they apply)",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 1040
+      "cdmw/core/archive_mesh_export.py": 1047
     }
   },
   {
@@ -16868,7 +16868,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive list changed while the selected rows were read. Select the models again.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 630
+      "cdmw/ui/archive_browser/mesh_import_export.py": 631
     }
   },
   {
@@ -17044,7 +17044,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives could not be read: {failure}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_import_export.py": 635
+      "cdmw/ui/archive_browser/mesh_import_export.py": 636
     }
   },
   {
@@ -17430,7 +17430,7 @@ MESSAGE_REFERENCE = [
     "message": "The exporter did not produce any files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_mesh_batch_export.py": 87
+      "cdmw/services/archive_mesh_batch_export.py": 89
     }
   },
   {
@@ -17662,7 +17662,7 @@ MESSAGE_REFERENCE = [
     "message": "The model dependencies are incomplete or no longer match the selection.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/mesh_batch_export_controller.py": 305
+      "cdmw/ui/archive_browser/mesh_batch_export_controller.py": 308
     }
   },
   {
@@ -18420,7 +18420,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh export format: {export_format}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 769
+      "cdmw/core/archive_mesh_export.py": 773
     }
   },
   {
@@ -20833,7 +20833,7 @@ MESSAGE_REFERENCE = [
     "message": "{changed[0].relative_to(output_dir).as_posix()} already exists in {output_dir} with different contents. Choose an empty folder, so the earlier export, or an edit saved over it, is kept.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 491
+      "cdmw/core/archive_mesh_export.py": 493
     }
   },
   {
@@ -20913,7 +20913,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is not a supported mesh entry.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 771
+      "cdmw/core/archive_mesh_export.py": 775
     }
   },
   {
@@ -21193,7 +21193,7 @@ MESSAGE_REFERENCE = [
     "message": "{manifest_stage} failed for {entry.path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/archive_mesh_export.py": 715
+      "cdmw/core/archive_mesh_export.py": 717
     }
   },
   {
@@ -30443,7 +30443,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply the imported placement for {state.appearance.model_path} in step 3.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 647
+      "cdmw/ui/new_item/controller.py": 648
     }
   },
   {
@@ -30580,7 +30580,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW cannot find its record of the items in {folder.name}. Its files were changed after export, or it was exported on another computer. Export the new item to a new mod instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 300
+      "cdmw/services/new_item_mod_base.py": 348
     }
   },
   {
@@ -30717,6 +30717,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/new_item/effect_authoring.py": 157
+    }
+  },
+  {
+    "area": "items",
+    "message": "Choose a single existing mod folder. CDMW could not verify the contents of {root}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_mod_base.py": 165
     }
   },
   {
@@ -30868,7 +30876,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose the item's template before continuing it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_continue_mixin.py": 44
+      "cdmw/ui/new_item/controller_continue_mixin.py": 45
     }
   },
   {
@@ -31006,7 +31014,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM field JSON cannot be read as ordinary mod files. For a CDMW export, import cdmw-source/cdmw-semantic.cdmw instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 125
+      "cdmw/services/new_item_mod_base.py": 126
     }
   },
   {
@@ -31609,7 +31617,7 @@ MESSAGE_REFERENCE = [
     "message": "Incompatible mod base {folder}: {'legacy' if current else 'current'} item tables cannot extend the active {'current' if current else 'legacy'} generation. Rebuild the affected items; the folder is preserved. Items: {', '.join(affected) or 'see the base ItemInfo table'}. Paths: {', '.join(rejected)}",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 221
+      "cdmw/services/new_item_mod_base.py": 269
     }
   },
   {
@@ -31617,7 +31625,7 @@ MESSAGE_REFERENCE = [
     "message": "Incompatible mod base {folder}: {path} uses a different static-table format. Rebuild the affected items for this game version; the folder is preserved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 238
+      "cdmw/services/new_item_mod_base.py": 286
     }
   },
   {
@@ -31641,7 +31649,7 @@ MESSAGE_REFERENCE = [
     "message": "Incomplete table pair in mod base: {path}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 229
+      "cdmw/services/new_item_mod_base.py": 277
     }
   },
   {
@@ -31969,7 +31977,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid or oversized field JSON manifest.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 121
+      "cdmw/services/new_item_mod_base.py": 122
     }
   },
   {
@@ -32915,7 +32923,7 @@ MESSAGE_REFERENCE = [
     "message": "New Item manifest is too large: {manifest}",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 296
+      "cdmw/services/new_item_mod_base.py": 344
     }
   },
   {
@@ -33630,7 +33638,7 @@ MESSAGE_REFERENCE = [
     "message": "Source folder does not exist.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 81
+      "cdmw/services/new_item_mod_base.py": 82
     }
   },
   {
@@ -34302,6 +34310,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "The current game data lacks stat {key}. The package cannot be continued.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/controller_continue_mixin.py": 65
+    }
+  },
+  {
+    "area": "items",
+    "message": "The current template lacks buy-price currency {edit.item_key}. The package cannot be continued without losing its price edit.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/ui/new_item/controller_continue_mixin.py": 58
+    }
+  },
+  {
+    "area": "items",
     "message": "The curve produced a value that is not finite.",
     "recovery": "input",
     "sources": {
@@ -34774,6 +34798,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "The item package changed since you opened it. Reopen it to load the current version or write your changes to a new file.",
+    "recovery": "write",
+    "sources": {
+      "cdmw/ui/new_item/controller_task_mixin.py": 404
+    }
+  },
+  {
+    "area": "items",
     "message": "The item would be added to {root}, not to {folder}.",
     "recovery": "internal",
     "sources": {
@@ -34785,7 +34817,7 @@ MESSAGE_REFERENCE = [
     "message": "The kept settings belong to another template than the package. Remove the package from the list and add it again to continue from the package itself.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/new_item/continue_launch.py": 42
+      "cdmw/ui/new_item/continue_launch.py": 43
     }
   },
   {
@@ -34825,7 +34857,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 727
+      "cdmw/ui/new_item/panels_output.py": 753
     }
   },
   {
@@ -34882,7 +34914,7 @@ MESSAGE_REFERENCE = [
     "message": "The package is written, but Drafts & Mods could not list it: {type(exc).__name__}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller_continue_mixin.py": 133
+      "cdmw/ui/new_item/controller_continue_mixin.py": 145
     }
   },
   {
@@ -34938,7 +34970,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 654
+      "cdmw/ui/new_item/panels_output.py": 680
     }
   },
   {
@@ -35789,7 +35821,7 @@ MESSAGE_REFERENCE = [
     "message": "This mod's source data changed. Use Check mods for game updates and review or rebuild it before adding items. Changed files: {detail}",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 255
+      "cdmw/services/new_item_mod_base.py": 303
     }
   },
   {
@@ -35917,7 +35949,7 @@ MESSAGE_REFERENCE = [
     "message": "This semantic export retains required package intent. Import it through CDMW or select it in Merge; it cannot be used as an ordinary mod folder or a New Item base.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 112
+      "cdmw/services/new_item_mod_base.py": 113
     }
   },
   {
@@ -38076,6 +38108,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
+    "message": "{problem} Unrecognized file {path.relative_to(root)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_mod_base.py": 181
+    }
+  },
+  {
+    "area": "items",
+    "message": "{problem} Unrecognized mod file {item.path.relative_to(root)}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/new_item_mod_base.py": 198
+    }
+  },
+  {
+    "area": "items",
     "message": "{qualname} is not a setting type.",
     "recovery": "configuration",
     "sources": {
@@ -38183,7 +38231,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.model_import.label} is imported but its placement is not applied yet: step 3, Apply the placement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/controller.py": 639
+      "cdmw/ui/new_item/controller.py": 640
     }
   },
   {
@@ -38753,7 +38801,7 @@ MESSAGE_REFERENCE = [
     "message": "Companion texture path escapes the exported package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_interchange_materials.py": 864
+      "cdmw/modding/mesh_interchange_materials.py": 919
     }
   },
   {
@@ -40916,7 +40964,7 @@ MESSAGE_REFERENCE = [
     "message": "Separate material maps use different UV bindings; they cannot share a packed texture.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_interchange_materials.py": 932
+      "cdmw/modding/mesh_interchange_materials.py": 987
     }
   },
   {
@@ -42609,14 +42657,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "\"{label}\" changed since it was checked: {item.path}. Check the builds again.",
-    "recovery": "internal",
-    "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 273
-    }
-  },
-  {
-    "area": "mesh",
     "message": "\"{label}\" contains no mod files.",
     "recovery": "internal",
     "sources": {
@@ -42625,10 +42665,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "\"{label}\" no longer lists {item.path}. Check the builds again.",
-    "recovery": "internal",
+    "message": "\"{source.label}\" changed since it was checked: {item.path}. Check the builds again.",
+    "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 270
+      "cdmw/services/mesh_build_combine_service.py": 292
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "\"{source.label}\" changed since it was checked: {min(changed)}. Check the builds again.",
+    "recovery": "stale",
+    "sources": {
+      "cdmw/services/mesh_build_combine_service.py": 279
     }
   },
   {
@@ -42636,7 +42684,7 @@ MESSAGE_REFERENCE = [
     "message": "\"{source.label}\" lists {item.path} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/packages/mesh_build_combine.py": 172
+      "cdmw/domain/packages/mesh_build_combine.py": 176
     }
   },
   {
@@ -42838,7 +42886,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/mesh_editor/tab_reports.py": 310,
-      "cdmw/workers/mesh_editor_workers.py": 399
+      "cdmw/workers/mesh_editor_workers.py": 403
     }
   },
   {
@@ -42879,7 +42927,7 @@ MESSAGE_REFERENCE = [
     "message": "A body PAC must be non-empty and no larger than 256 MiB.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 186
+      "cdmw/services/mesh_refit_body_sources.py": 187
     }
   },
   {
@@ -43224,7 +43272,7 @@ MESSAGE_REFERENCE = [
     "message": "A sculpted slider definition is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10908
+      "cdmw/services/mesh_rust_authoring.py": 10910
     }
   },
   {
@@ -43312,7 +43360,7 @@ MESSAGE_REFERENCE = [
     "message": "A texture-only mod needs edited textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 538
+      "cdmw/workers/mesh_editor_workers.py": 542
     }
   },
   {
@@ -43553,7 +43601,7 @@ MESSAGE_REFERENCE = [
     "message": "An archive result needs a workspace output folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 578
+      "cdmw/workers/mesh_editor_workers.py": 582
     }
   },
   {
@@ -43690,7 +43738,7 @@ MESSAGE_REFERENCE = [
     "message": "Apply or Cancel Restore fitting shape before editing or finishing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10854
+      "cdmw/services/mesh_rust_authoring.py": 10856
     }
   },
   {
@@ -43738,7 +43786,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive Refit output has duplicate asset paths",
     "recovery": "conflict",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1389
+      "cdmw/workers/mesh_editor_workers.py": 1393
     }
   },
   {
@@ -43746,7 +43794,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive Refit output target no longer matches the loaded source",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 794
+      "cdmw/workers/mesh_editor_workers.py": 798
     }
   },
   {
@@ -43754,7 +43802,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive Refit preserves each source Part and topology; finish this refit before changing topology",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10659
+      "cdmw/services/mesh_rust_authoring.py": 10661
     }
   },
   {
@@ -43762,7 +43810,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive Refit saves the original game assets; undo the archive loads before switching output format",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2416
+      "cdmw/services/mesh_service.py": 2418
     }
   },
   {
@@ -43818,7 +43866,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive mesh path escapes the loose package",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1387
+      "cdmw/workers/mesh_editor_workers.py": 1391
     }
   },
   {
@@ -43890,7 +43938,7 @@ MESSAGE_REFERENCE = [
     "message": "Authored skeleton contains a parent cycle.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 77
+      "cdmw/modding/mesh_glb_assets.py": 78
     }
   },
   {
@@ -43898,7 +43946,7 @@ MESSAGE_REFERENCE = [
     "message": "Authored skeleton has a singular bind matrix.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 93
+      "cdmw/modding/mesh_glb_assets.py": 94
     }
   },
   {
@@ -44067,7 +44115,7 @@ MESSAGE_REFERENCE = [
     "message": "BMP dimensions require {expected_len} BGRA bytes, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11089
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11102
     }
   },
   {
@@ -44728,7 +44776,7 @@ MESSAGE_REFERENCE = [
     "message": "Body hiding requires a game archive mesh, not a standalone local file.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1246
+      "cdmw/workers/mesh_editor_workers.py": 1250
     }
   },
   {
@@ -45698,7 +45746,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot preserve animation target node {original}; export would lose a channel.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 190
+      "cdmw/modding/mesh_glb_assets.py": 193
     }
   },
   {
@@ -45730,7 +45778,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot prove edited vertex identity: the companion is from the {exported.upper()} export, and Blender does not carry its vertex IDs into {returned.upper()}. Return the edited mesh as {exported.upper()}, or move no vertices when switching formats.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 195
+      "cdmw/modding/mesh_glb_interchange.py": 220
     }
   },
   {
@@ -45738,7 +45786,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot prove edited vertex identity; retain the CDMW vertex attribute in GLB, or use the OBJ package.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 259
+      "cdmw/modding/mesh_glb_interchange.py": 284
     }
   },
   {
@@ -45755,7 +45803,7 @@ MESSAGE_REFERENCE = [
     "message": "Capture material owns no visible triangles",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 6677
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 6690
     }
   },
   {
@@ -46044,7 +46092,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a new or empty output folder. The selected builds are kept as they are.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 259
+      "cdmw/services/mesh_build_combine_service.py": 260
     }
   },
   {
@@ -46205,7 +46253,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an edited GLB, FBX, or OBJ mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 204
+      "cdmw/workers/mesh_editor_workers.py": 208
     }
   },
   {
@@ -46213,7 +46261,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing .pac body file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 183
+      "cdmw/services/mesh_refit_body_sources.py": 184
     }
   },
   {
@@ -46221,7 +46269,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing image or DDS file for the custom barber icon.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/mod_export_dialog.py": 476
+      "cdmw/ui/mesh_editor/mod_export_dialog.py": 473
     }
   },
   {
@@ -46263,7 +46311,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder separate from the game and every selected build.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 256
+      "cdmw/services/mesh_build_combine_service.py": 257
     }
   },
   {
@@ -46303,7 +46351,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose either Keep layers underneath or Body hiding; both change the same shrink tags.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 544
+      "cdmw/workers/mesh_editor_workers.py": 548
     }
   },
   {
@@ -46463,7 +46511,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose which character rig this body belongs to before loading it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 291
+      "cdmw/services/mesh_refit_body_sources.py": 292
     }
   },
   {
@@ -46887,7 +46935,7 @@ MESSAGE_REFERENCE = [
     "message": "Combining these builds into a DMM archive group needs the game folder. Load the game first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 425
+      "cdmw/services/mesh_build_combine_service.py": 449
     }
   },
   {
@@ -46935,7 +46983,7 @@ MESSAGE_REFERENCE = [
     "message": "Conflicting shader controls",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13435
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13448
     }
   },
   {
@@ -46959,7 +47007,7 @@ MESSAGE_REFERENCE = [
     "message": "Convert hair guides to ordinary geometry before using these mesh operations.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10631
+      "cdmw/services/mesh_rust_authoring.py": 10633
     }
   },
   {
@@ -47343,7 +47391,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS dimensions {}x{} exceed the selected device 2D texture limit of {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14887
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14901
     }
   },
   {
@@ -47351,7 +47399,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS format is not mapped directly to wgpu",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15021
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15035
     }
   },
   {
@@ -47359,7 +47407,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS format is not mapped to wgpu",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14739
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14753
     }
   },
   {
@@ -47367,7 +47415,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS format {format:?} has no sRGB wgpu sampling variant",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14971
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14985
     }
   },
   {
@@ -47375,7 +47423,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip count {} exceeds the {} mip levels available for {}x{}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14894
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14908
     }
   },
   {
@@ -47383,7 +47431,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip {} dimensions {}x{} do not match the expected {}x{}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14915
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14929
     }
   },
   {
@@ -47391,7 +47439,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS mip {} upload extent {}x{} exceeds the selected device 2D texture limit of {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14922
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14936
     }
   },
   {
@@ -47399,7 +47447,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS texture has no owning material range",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7363
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7376
     }
   },
   {
@@ -47407,7 +47455,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS texture upload failed: {0}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2860
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2874
     }
   },
   {
@@ -47415,7 +47463,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS upload plan contains out-of-range mip level {}",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14908
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14922
     }
   },
   {
@@ -47423,7 +47471,7 @@ MESSAGE_REFERENCE = [
     "message": "DDS upload plan contains {} mip levels for a declared count of {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14900
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14914
     }
   },
   {
@@ -47439,7 +47487,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM Mesh Editor output needs a package folder",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1460
+      "cdmw/workers/mesh_editor_workers.py": 1464
     }
   },
   {
@@ -47447,7 +47495,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM archive-group package is missing {relative}",
     "recovery": "missing",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1486
+      "cdmw/workers/mesh_editor_workers.py": 1490
     }
   },
   {
@@ -47455,7 +47503,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM package metadata changed archive-group payload {relative}",
     "recovery": "format",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1513
+      "cdmw/workers/mesh_editor_workers.py": 1517
     }
   },
   {
@@ -47463,7 +47511,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM was not found. Choose the folder containing DMM.exe.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 120
+      "cdmw/services/mesh_refit_body_sources.py": 121
     }
   },
   {
@@ -47871,7 +47919,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Mesh Finish was rejected and Morph profile rollback also failed: {type(rollback_error).__name__}: {rollback_error}",
     "recovery": "recovery",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11712
+      "cdmw/services/mesh_rust_authoring.py": 11714
     }
   },
   {
@@ -47895,7 +47943,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Mesh cannot run {command}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10666
+      "cdmw/services/mesh_rust_authoring.py": 10668
     }
   },
   {
@@ -47911,7 +47959,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Mesh closed before authoritative publication.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11477
+      "cdmw/services/mesh_rust_authoring.py": 11479
     }
   },
   {
@@ -48007,7 +48055,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited mesh contains invalid CDMW vertex identifiers.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 249
+      "cdmw/modding/mesh_glb_interchange.py": 274
     }
   },
   {
@@ -48015,7 +48063,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited mesh joint attributes have no skin binding.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 185
+      "cdmw/modding/mesh_glb_interchange.py": 200
     }
   },
   {
@@ -48047,7 +48095,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skeleton has duplicate joint names.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 314
+      "cdmw/modding/mesh_glb_interchange.py": 339
     }
   },
   {
@@ -48055,7 +48103,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skin has no verified source joint mapping; re-export with the resolved skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 310
+      "cdmw/modding/mesh_glb_interchange.py": 335
     }
   },
   {
@@ -48063,7 +48111,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited skin references a joint absent from the source palette.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 320
+      "cdmw/modding/mesh_glb_interchange.py": 345
     }
   },
   {
@@ -48071,7 +48119,7 @@ MESSAGE_REFERENCE = [
     "message": "Edited textures are written only by Build Mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 533
+      "cdmw/workers/mesh_editor_workers.py": 537
     }
   },
   {
@@ -48401,7 +48449,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset topology writer did not prove that fallback was disabled.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11175
+      "cdmw/services/mesh_rust_authoring.py": 11177
     }
   },
   {
@@ -48409,7 +48457,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer attempted to use a developer override.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11170
+      "cdmw/services/mesh_rust_authoring.py": 11172
     }
   },
   {
@@ -48417,7 +48465,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer did not return a passing validation report.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11166
+      "cdmw/services/mesh_rust_authoring.py": 11168
     }
   },
   {
@@ -48425,7 +48473,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer rebuilt hash does not match its output.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11197
+      "cdmw/services/mesh_rust_authoring.py": 11199
     }
   },
   {
@@ -48433,7 +48481,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer rebuilt-size evidence does not match its output.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11193
+      "cdmw/services/mesh_rust_authoring.py": 11195
     }
   },
   {
@@ -48441,7 +48489,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer rejected Edit Mesh Finish: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11159
+      "cdmw/services/mesh_rust_authoring.py": 11161
     }
   },
   {
@@ -48449,7 +48497,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer returned no rebuilt bytes.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11183
+      "cdmw/services/mesh_rust_authoring.py": 11185
     }
   },
   {
@@ -48457,7 +48505,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer source hash does not match the session snapshot.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11189
+      "cdmw/services/mesh_rust_authoring.py": 11191
     }
   },
   {
@@ -48465,7 +48513,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact game-asset writer source-size evidence does not match the session snapshot.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11185
+      "cdmw/services/mesh_rust_authoring.py": 11187
     }
   },
   {
@@ -48473,7 +48521,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact output keeps the source file's Parts. Delete the added geometry layers or undo the Part changes before choosing Exact.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2434
+      "cdmw/services/mesh_service.py": 2436
     }
   },
   {
@@ -48553,7 +48601,7 @@ MESSAGE_REFERENCE = [
     "message": "Export Mesh File cannot contain texture or material authoring changes",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 399
+      "cdmw/workers/mesh_editor_workers.py": 403
     }
   },
   {
@@ -48562,7 +48610,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/mesh_editor/tab_reports.py": 310,
-      "cdmw/workers/mesh_editor_workers.py": 380
+      "cdmw/workers/mesh_editor_workers.py": 384
     }
   },
   {
@@ -48602,7 +48650,7 @@ MESSAGE_REFERENCE = [
     "message": "Export presets outside the internal profile and edit-session folders",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10957
+      "cdmw/services/mesh_rust_authoring.py": 10959
     }
   },
   {
@@ -48626,7 +48674,7 @@ MESSAGE_REFERENCE = [
     "message": "Exported FBX has an invalid binary header.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 239
+      "cdmw/services/mesh_interchange_export.py": 240
     }
   },
   {
@@ -48674,7 +48722,7 @@ MESSAGE_REFERENCE = [
     "message": "FBX additional UV count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 973
+      "cdmw/modding/mesh_exporter.py": 1006
     }
   },
   {
@@ -48714,7 +48762,7 @@ MESSAGE_REFERENCE = [
     "message": "FBX color count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 989
+      "cdmw/modding/mesh_exporter.py": 1022
     }
   },
   {
@@ -48738,7 +48786,7 @@ MESSAGE_REFERENCE = [
     "message": "FBX export requires one shared skeleton; use GLB for a scene with different rigs.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 68
+      "cdmw/modding/mesh_glb_assets.py": 69
     }
   },
   {
@@ -48883,7 +48931,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_rust_authoring.py": 10285,
-      "cdmw/workers/mesh_editor_workers.py": 199
+      "cdmw/workers/mesh_editor_workers.py": 203
     }
   },
   {
@@ -48971,7 +49019,7 @@ MESSAGE_REFERENCE = [
     "message": "Field-JSON only describes DDS assets and cannot safely package a mesh payload",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1374
+      "cdmw/workers/mesh_editor_workers.py": 1378
     }
   },
   {
@@ -49019,7 +49067,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish or cancel neutral face editing before loading a different source mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10645
+      "cdmw/services/mesh_rust_authoring.py": 10647
     }
   },
   {
@@ -49075,7 +49123,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish this refit first, then edit the result in Blender.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10655
+      "cdmw/services/mesh_rust_authoring.py": 10657
     }
   },
   {
@@ -49667,7 +49715,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit OBJ face count changed during output validation",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 89
+      "cdmw/services/mesh_free_edit_output.py": 91
     }
   },
   {
@@ -49675,7 +49723,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit OBJ vertex count changed during output validation",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 87
+      "cdmw/services/mesh_free_edit_output.py": 89
     }
   },
   {
@@ -49683,7 +49731,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit export did not create its OBJ geometry",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 75
+      "cdmw/services/mesh_free_edit_output.py": 77
     }
   },
   {
@@ -49691,7 +49739,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output already exists: {target}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 47
+      "cdmw/services/mesh_free_edit_output.py": 48
     }
   },
   {
@@ -49699,8 +49747,8 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output cancelled",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 126,
-      "cdmw/workers/mesh_free_edit_output_worker.py": 33
+      "cdmw/services/mesh_free_edit_output.py": 128,
+      "cdmw/workers/mesh_free_edit_output_worker.py": 36
     }
   },
   {
@@ -49724,7 +49772,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output folder must be new",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service.py": 2462
+      "cdmw/services/mesh_service.py": 2464
     }
   },
   {
@@ -49732,7 +49780,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output folder must still be new; the selected destination now exists: {target}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11291
+      "cdmw/services/mesh_rust_authoring.py": 11293
     }
   },
   {
@@ -49740,7 +49788,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output is not active",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2306
+      "cdmw/services/mesh_service.py": 2307
     }
   },
   {
@@ -49748,8 +49796,8 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output must not overwrite the source asset",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 52,
-      "cdmw/services/mesh_service.py": 2458
+      "cdmw/services/mesh_free_edit_output.py": 53,
+      "cdmw/services/mesh_service.py": 2460
     }
   },
   {
@@ -49757,7 +49805,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output must not overwrite the source asset.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11283
+      "cdmw/services/mesh_rust_authoring.py": 11285
     }
   },
   {
@@ -49765,7 +49813,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output parent does not exist: {target.parent}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 49
+      "cdmw/services/mesh_free_edit_output.py": 50
     }
   },
   {
@@ -49773,7 +49821,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output parent folder does not exist",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service.py": 2460
+      "cdmw/services/mesh_service.py": 2462
     }
   },
   {
@@ -49781,7 +49829,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit output parent folder no longer exists: {target.parent}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11287
+      "cdmw/services/mesh_rust_authoring.py": 11289
     }
   },
   {
@@ -49797,7 +49845,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit requires a new output folder",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service.py": 2449
+      "cdmw/services/mesh_service.py": 2451
     }
   },
   {
@@ -49805,7 +49853,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit requires a valid new output folder before Finish.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11266
+      "cdmw/services/mesh_rust_authoring.py": 11268
     }
   },
   {
@@ -49813,7 +49861,7 @@ MESSAGE_REFERENCE = [
     "message": "Free Edit writer rejected Edit Mesh Finish: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11250
+      "cdmw/services/mesh_rust_authoring.py": 11252
     }
   },
   {
@@ -49829,7 +49877,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB UV count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 377
+      "cdmw/modding/mesh_glb_interchange.py": 402
     }
   },
   {
@@ -49837,7 +49885,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB editable export requires triangle geometry.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 362
+      "cdmw/modding/mesh_glb_interchange.py": 387
     }
   },
   {
@@ -49845,7 +49893,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB face references a missing vertex.",
     "recovery": "missing",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 364
+      "cdmw/modding/mesh_glb_interchange.py": 389
     }
   },
   {
@@ -49853,7 +49901,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB influence slot is outside its source palette.",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 405
+      "cdmw/modding/mesh_glb_interchange.py": 430
     }
   },
   {
@@ -49861,7 +49909,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB integer vertex attribute is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 617
+      "cdmw/modding/mesh_glb_interchange.py": 643
     }
   },
   {
@@ -49869,7 +49917,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB joint is unresolved against its skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 409
+      "cdmw/modding/mesh_glb_interchange.py": 434
     }
   },
   {
@@ -49877,7 +49925,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph normal count mismatch.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 473
+      "cdmw/modding/mesh_glb_interchange.py": 499
     }
   },
   {
@@ -49885,7 +49933,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph tangent count mismatch.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 478
+      "cdmw/modding/mesh_glb_interchange.py": 504
     }
   },
   {
@@ -49893,7 +49941,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB morph target count mismatch: {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 468
+      "cdmw/modding/mesh_glb_interchange.py": 494
     }
   },
   {
@@ -49901,7 +49949,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB sidecar is not a JSON object: {candidate}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 148
+      "cdmw/modding/mesh_glb_interchange.py": 162
     }
   },
   {
@@ -49909,7 +49957,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB sidecar is required for editable mesh package import.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 160
+      "cdmw/modding/mesh_glb_interchange.py": 174
     }
   },
   {
@@ -49917,7 +49965,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB skin contains invalid weights.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 397
+      "cdmw/modding/mesh_glb_interchange.py": 422
     }
   },
   {
@@ -49925,7 +49973,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB skin count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 393
+      "cdmw/modding/mesh_glb_interchange.py": 418
     }
   },
   {
@@ -49933,7 +49981,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB tangent count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 384
+      "cdmw/modding/mesh_glb_interchange.py": 409
     }
   },
   {
@@ -49941,7 +49989,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB texture was not converted to PNG/JPEG: {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 116
+      "cdmw/modding/mesh_glb_assets.py": 117
     }
   },
   {
@@ -49949,7 +49997,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB {key} count differs from vertex count.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 370
+      "cdmw/modding/mesh_glb_interchange.py": 395
     }
   },
   {
@@ -49957,7 +50005,7 @@ MESSAGE_REFERENCE = [
     "message": "GLB {type_name} contains incomplete or non-finite values.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 568
+      "cdmw/modding/mesh_glb_interchange.py": 594
     }
   },
   {
@@ -49981,7 +50029,7 @@ MESSAGE_REFERENCE = [
     "message": "GPU rendering stopped: {0}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2846
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2860
     }
   },
   {
@@ -50565,7 +50613,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair companion has no captured baseline: {file.path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 626
+      "cdmw/workers/mesh_editor_workers.py": 630
     }
   },
   {
@@ -51048,7 +51096,7 @@ MESSAGE_REFERENCE = [
     "message": "Hairstyles currently support only DMM output.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 587
+      "cdmw/workers/mesh_editor_workers.py": 591
     }
   },
   {
@@ -51056,7 +51104,7 @@ MESSAGE_REFERENCE = [
     "message": "Hairstyles require Build Mod → DMM Archive Group or DMM Loose Mod.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 683
+      "cdmw/workers/mesh_editor_workers.py": 687
     }
   },
   {
@@ -51064,7 +51112,7 @@ MESSAGE_REFERENCE = [
     "message": "Hairstyles require an output folder.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 753
+      "cdmw/workers/mesh_editor_workers.py": 757
     }
   },
   {
@@ -51177,7 +51225,7 @@ MESSAGE_REFERENCE = [
     "message": "Import a replacement or change part inclusion before choosing replacement output.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2420
+      "cdmw/services/mesh_service.py": 2422
     }
   },
   {
@@ -51578,7 +51626,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid experimental shader controls",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7471
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7484
     }
   },
   {
@@ -51618,7 +51666,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid game file path: {value}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/packages/mesh_build_combine.py": 39
+      "cdmw/domain/packages/mesh_build_combine.py": 42
     }
   },
   {
@@ -52657,7 +52705,7 @@ MESSAGE_REFERENCE = [
     "message": "Jiggle transfer and body hiding apply only to Build Mod outputs.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 542
+      "cdmw/workers/mesh_editor_workers.py": 546
     }
   },
   {
@@ -52988,7 +53036,7 @@ MESSAGE_REFERENCE = [
     "message": "Layers underneath apply only to Build Mod outputs.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 540
+      "cdmw/workers/mesh_editor_workers.py": 544
     }
   },
   {
@@ -52996,7 +53044,7 @@ MESSAGE_REFERENCE = [
     "message": "Layers underneath require a game archive mesh, not a standalone local file.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1211
+      "cdmw/workers/mesh_editor_workers.py": 1215
     }
   },
   {
@@ -53020,7 +53068,7 @@ MESSAGE_REFERENCE = [
     "message": "Linked files are not supported: {path.name}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 274
+      "cdmw/services/mesh_refit_body_sources.py": 275
     }
   },
   {
@@ -53176,7 +53224,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose Mesh Editor output needs a package folder",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1372
+      "cdmw/workers/mesh_editor_workers.py": 1376
     }
   },
   {
@@ -53513,7 +53561,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor Finish was cancelled before commit; authoritative geometry is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2067
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2074
     }
   },
   {
@@ -53585,7 +53633,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor cancelled; CDMW mesh unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1976,
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1983,
       "cdmw/ui/mesh_editor/tab_session_runtime.py": 983
     }
   },
@@ -53677,7 +53725,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor could not restart after its 3D view stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2651
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2658
     }
   },
   {
@@ -53693,7 +53741,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2419
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2426
     }
   },
   {
@@ -53701,7 +53749,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not finish preparing its renderer and textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2393
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2400
     }
   },
   {
@@ -53774,7 +53822,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor has unsaved geometry layers; retry saving or explicitly close without saving",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2355
+      "cdmw/services/mesh_service.py": 2357
     }
   },
   {
@@ -53848,7 +53896,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor process failed.{suffix}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2447
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2454
     }
   },
   {
@@ -53888,7 +53936,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor rejected the operation: {message}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2077
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2084
     }
   },
   {
@@ -53913,7 +53961,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor request failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2165
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2172
     }
   },
   {
@@ -54233,7 +54281,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh archive-group packages are supported only for the DMM manager profile",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 506
+      "cdmw/workers/mesh_editor_workers.py": 510
     }
   },
   {
@@ -54417,7 +54465,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} contains a boolean",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11862
+      "cdmw/services/mesh_rust_authoring.py": 11864
     }
   },
   {
@@ -54425,7 +54473,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} contains an invalid index",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11868
+      "cdmw/services/mesh_rust_authoring.py": 11870
     }
   },
   {
@@ -54433,7 +54481,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} contains non-finite values",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11851
+      "cdmw/services/mesh_rust_authoring.py": 11853
     }
   },
   {
@@ -54441,7 +54489,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} is not integral",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11866
+      "cdmw/services/mesh_rust_authoring.py": 11868
     }
   },
   {
@@ -54449,7 +54497,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} is not numeric",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11849
+      "cdmw/services/mesh_rust_authoring.py": 11851
     }
   },
   {
@@ -54457,7 +54505,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} must be an array",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11839
+      "cdmw/services/mesh_rust_authoring.py": 11841
     }
   },
   {
@@ -54465,7 +54513,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh candidate {label} rows must contain {width} values",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11843
+      "cdmw/services/mesh_rust_authoring.py": 11845
     }
   },
   {
@@ -54481,7 +54529,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh channel exceeds finite f32 range",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11831
+      "cdmw/services/mesh_rust_authoring.py": 11833
     }
   },
   {
@@ -54489,7 +54537,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh channel row width changed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11818
+      "cdmw/services/mesh_rust_authoring.py": 11820
     }
   },
   {
@@ -54569,7 +54617,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh export cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 29,
+      "cdmw/services/mesh_interchange_export.py": 30,
       "cdmw/services/mesh_service_rebuild.py": 43
     }
   },
@@ -54578,7 +54626,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh export requires a filename without directory components.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 394
+      "cdmw/services/mesh_interchange_export.py": 396
     }
   },
   {
@@ -54586,7 +54634,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh export supports GLB, FBX and OBJ.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 392
+      "cdmw/services/mesh_interchange_export.py": 394
     }
   },
   {
@@ -54850,7 +54898,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh mod output already exists: {root}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1377
+      "cdmw/workers/mesh_editor_workers.py": 1381
     }
   },
   {
@@ -55123,7 +55171,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh output cancelled",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 560
+      "cdmw/workers/mesh_editor_workers.py": 564
     }
   },
   {
@@ -55324,7 +55372,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh refit_fit_to_body received an invalid archive context",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11032
+      "cdmw/services/mesh_rust_authoring.py": 11034
     }
   },
   {
@@ -55332,7 +55380,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh refit_fit_to_body reference_body and body_weights must be boolean",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11028
+      "cdmw/services/mesh_rust_authoring.py": 11030
     }
   },
   {
@@ -55628,7 +55676,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh-only outputs cannot contain texture or material authoring changes",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 784
+      "cdmw/workers/mesh_editor_workers.py": 788
     }
   },
   {
@@ -56372,7 +56420,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile changes cannot be published because CDMW settings are unavailable.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11444
+      "cdmw/services/mesh_rust_authoring.py": 11446
     }
   },
   {
@@ -56404,7 +56452,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile limits were exceeded and rollback did not restore the prior shadow profile tree.",
     "recovery": "recovery",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10828
+      "cdmw/services/mesh_rust_authoring.py": 10830
     }
   },
   {
@@ -56412,7 +56460,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile limits were exceeded and rollback validation failed.",
     "recovery": "recovery",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10824
+      "cdmw/services/mesh_rust_authoring.py": 10826
     }
   },
   {
@@ -56420,7 +56468,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile limits were exceeded and the shadow transaction could not be rolled back safely.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10799
+      "cdmw/services/mesh_rust_authoring.py": 10801
     }
   },
   {
@@ -56484,7 +56532,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile staging cleanup is pending: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11397
+      "cdmw/services/mesh_rust_authoring.py": 11399
     }
   },
   {
@@ -56572,7 +56620,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profiles changed while the command result was being finalized.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10834
+      "cdmw/services/mesh_rust_authoring.py": 10836
     }
   },
   {
@@ -56596,7 +56644,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph runtime cleanup is pending: {type(exc).__name__}: {exc}; defer failed: {type(defer_exc).__name__}: {defer_exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11386
+      "cdmw/services/mesh_rust_authoring.py": 11388
     }
   },
   {
@@ -56716,7 +56764,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DDS export failed for resident texture {resource.resource_id}.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 99
+      "cdmw/services/mesh_interchange_export.py": 100
     }
   },
   {
@@ -56724,7 +56772,7 @@ MESSAGE_REFERENCE = [
     "message": "Native DirectXTex texture backend cd-texture-dx is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 65
+      "cdmw/services/mesh_interchange_export.py": 66
     }
   },
   {
@@ -56884,7 +56932,7 @@ MESSAGE_REFERENCE = [
     "message": "Native mesh core is required for skinned FBX export; refusing to drop skin binding.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 1404
+      "cdmw/modding/mesh_exporter.py": 1439
     }
   },
   {
@@ -57885,7 +57933,7 @@ MESSAGE_REFERENCE = [
     "message": "Only the body is left to write. Turn on Include the body to build it.",
     "recovery": "write",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 910
+      "cdmw/workers/mesh_editor_workers.py": 914
     }
   },
   {
@@ -57937,7 +57985,7 @@ MESSAGE_REFERENCE = [
     "message": "Open one piece separately before importing a replacement",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10652
+      "cdmw/services/mesh_rust_authoring.py": 10654
     }
   },
   {
@@ -57945,7 +57993,7 @@ MESSAGE_REFERENCE = [
     "message": "Open one piece separately before loading a Refit source",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10651
+      "cdmw/services/mesh_rust_authoring.py": 10653
     }
   },
   {
@@ -57970,7 +58018,7 @@ MESSAGE_REFERENCE = [
     "message": "Operation cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 1890
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 1897
     }
   },
   {
@@ -58459,7 +58507,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC export requires a validated mesh snapshot.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 368
+      "cdmw/workers/mesh_editor_workers.py": 372
     }
   },
   {
@@ -58852,7 +58900,7 @@ MESSAGE_REFERENCE = [
     "message": "PAC shape transfer needs a mesh in Build Mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 519
+      "cdmw/workers/mesh_editor_workers.py": 523
     }
   },
   {
@@ -59556,7 +59604,7 @@ MESSAGE_REFERENCE = [
     "message": "PNG dimensions require {expected_len} BGRA bytes, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11150
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11163
     }
   },
   {
@@ -61676,7 +61724,7 @@ MESSAGE_REFERENCE = [
     "message": "Refit diagnostics could not identify the current Morph state.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10620
+      "cdmw/services/mesh_rust_authoring.py": 10622
     }
   },
   {
@@ -62013,7 +62061,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement companion has an invalid or duplicate package path",
     "recovery": "conflict",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1408
+      "cdmw/workers/mesh_editor_workers.py": 1412
     }
   },
   {
@@ -62021,7 +62069,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement companion has no captured baseline: {file.path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 844
+      "cdmw/workers/mesh_editor_workers.py": 848
     }
   },
   {
@@ -62077,7 +62125,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement output target no longer matches the captured archive identity.",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 828
+      "cdmw/workers/mesh_editor_workers.py": 832
     }
   },
   {
@@ -63069,7 +63117,7 @@ MESSAGE_REFERENCE = [
     "message": "Return to Edit comparison before changing the mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10633
+      "cdmw/services/mesh_rust_authoring.py": 10635
     }
   },
   {
@@ -63269,7 +63317,7 @@ MESSAGE_REFERENCE = [
     "message": "Save fitting setups outside the internal profile and edit-session folders",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10948
+      "cdmw/services/mesh_rust_authoring.py": 10950
     }
   },
   {
@@ -63285,7 +63333,7 @@ MESSAGE_REFERENCE = [
     "message": "Save or cancel the outfit correction before changing Morph & Refit or finishing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10857
+      "cdmw/services/mesh_rust_authoring.py": 10859
     }
   },
   {
@@ -63301,7 +63349,7 @@ MESSAGE_REFERENCE = [
     "message": "Save the sculpted slider or discard its captured base before changing Morph & Refit or finishing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10862
+      "cdmw/services/mesh_rust_authoring.py": 10864
     }
   },
   {
@@ -63485,7 +63533,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one mesh part to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 329
+      "cdmw/services/mesh_interchange_export.py": 330
     }
   },
   {
@@ -63501,7 +63549,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least two built mods to combine.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/packages/mesh_build_combine.py": 161
+      "cdmw/domain/packages/mesh_build_combine.py": 165
     }
   },
   {
@@ -63800,7 +63848,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_lod_output.py": 42,
-      "cdmw/workers/mesh_editor_workers.py": 574
+      "cdmw/workers/mesh_editor_workers.py": 578
     }
   },
   {
@@ -63864,7 +63912,7 @@ MESSAGE_REFERENCE = [
     "message": "Skeleton bind matrix is singular: {bone.name}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 44
+      "cdmw/modding/mesh_glb_assets.py": 45
     }
   },
   {
@@ -63872,7 +63920,7 @@ MESSAGE_REFERENCE = [
     "message": "Skeleton contains a parent cycle.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 27
+      "cdmw/modding/mesh_glb_assets.py": 28
     }
   },
   {
@@ -63888,7 +63936,7 @@ MESSAGE_REFERENCE = [
     "message": "Skeleton parent bind matrix is singular.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 49
+      "cdmw/modding/mesh_glb_assets.py": 50
     }
   },
   {
@@ -64288,7 +64336,7 @@ MESSAGE_REFERENCE = [
     "message": "Source influence slot is unresolved against its skeleton.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 277
+      "cdmw/modding/mesh_glb_interchange.py": 302
     }
   },
   {
@@ -64321,7 +64369,7 @@ MESSAGE_REFERENCE = [
     "message": "Source skeleton requires unique joint names for editable interchange.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 280
+      "cdmw/modding/mesh_glb_interchange.py": 305
     }
   },
   {
@@ -65117,7 +65165,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view of {name} stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2691
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2698
     }
   },
   {
@@ -65125,7 +65173,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2691
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2698
     }
   },
   {
@@ -65149,7 +65197,7 @@ MESSAGE_REFERENCE = [
     "message": "The CDMW Morph & Refit state changed while Edit Mesh was open; Finish was rejected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11512
+      "cdmw/services/mesh_rust_authoring.py": 11514
     }
   },
   {
@@ -65157,7 +65205,7 @@ MESSAGE_REFERENCE = [
     "message": "The CDMW geometry layers changed while Edit Mesh was open; Finish was rejected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11504
+      "cdmw/services/mesh_rust_authoring.py": 11506
     }
   },
   {
@@ -65165,7 +65213,7 @@ MESSAGE_REFERENCE = [
     "message": "The CDMW mesh changed while Edit Mesh was open; Finish was rejected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11582
+      "cdmw/services/mesh_rust_authoring.py": 11584
     }
   },
   {
@@ -65197,7 +65245,7 @@ MESSAGE_REFERENCE = [
     "message": "The Free Edit source asset changed while output was prepared",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_free_edit_output.py": 108
+      "cdmw/services/mesh_free_edit_output.py": 110
     }
   },
   {
@@ -65657,7 +65705,7 @@ MESSAGE_REFERENCE = [
     "message": "The body's bone palette does not match the skeleton of its rig folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 254
+      "cdmw/services/mesh_refit_body_sources.py": 255
     }
   },
   {
@@ -65673,7 +65721,7 @@ MESSAGE_REFERENCE = [
     "message": "The body's game path must be a character model PAC.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 191
+      "cdmw/services/mesh_refit_body_sources.py": 192
     }
   },
   {
@@ -65761,7 +65809,7 @@ MESSAGE_REFERENCE = [
     "message": "The chosen PAC has no geometry.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 245
+      "cdmw/services/mesh_refit_body_sources.py": 246
     }
   },
   {
@@ -65769,7 +65817,7 @@ MESSAGE_REFERENCE = [
     "message": "The chosen PAC has no skin weights, so it cannot drive a fit.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 248
+      "cdmw/services/mesh_refit_body_sources.py": 249
     }
   },
   {
@@ -65785,7 +65833,7 @@ MESSAGE_REFERENCE = [
     "message": "The chosen file is not a PAC mesh.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 241
+      "cdmw/services/mesh_refit_body_sources.py": 242
     }
   },
   {
@@ -66130,7 +66178,7 @@ MESSAGE_REFERENCE = [
     "message": "The included item set files have no changes to write",
     "recovery": "write",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 909
+      "cdmw/workers/mesh_editor_workers.py": 913
     }
   },
   {
@@ -66633,7 +66681,7 @@ MESSAGE_REFERENCE = [
     "message": "The same built mod is selected more than once.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/packages/mesh_build_combine.py": 164
+      "cdmw/domain/packages/mesh_build_combine.py": 168
     }
   },
   {
@@ -66665,7 +66713,7 @@ MESSAGE_REFERENCE = [
     "message": "The sculpted slider contains unsupported metadata.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10914
+      "cdmw/services/mesh_rust_authoring.py": 10916
     }
   },
   {
@@ -67049,8 +67097,8 @@ MESSAGE_REFERENCE = [
     "message": "These builds cannot be combined: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/packages/mesh_build_combine.py": 124,
-      "cdmw/services/mesh_build_combine_service.py": 433
+      "cdmw/domain/packages/mesh_build_combine.py": 128,
+      "cdmw/services/mesh_build_combine_service.py": 457
     }
   },
   {
@@ -67341,7 +67389,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/mesh_editor/tab_reports.py": 310,
-      "cdmw/workers/mesh_editor_workers.py": 382
+      "cdmw/workers/mesh_editor_workers.py": 386
     }
   },
   {
@@ -67350,7 +67398,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/mesh_editor/tab_reports.py": 310,
-      "cdmw/workers/mesh_editor_workers.py": 393
+      "cdmw/workers/mesh_editor_workers.py": 397
     }
   },
   {
@@ -67966,7 +68014,7 @@ MESSAGE_REFERENCE = [
     "message": "Turn outfit corrections back on before editing or finishing.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10844,
+      "cdmw/services/mesh_rust_authoring.py": 10846,
       "cdmw/services/mesh_service_morph_authoring.py": 295
     }
   },
@@ -67975,7 +68023,7 @@ MESSAGE_REFERENCE = [
     "message": "Turn outfit corrections back on before editing the mesh.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2674
+      "cdmw/services/mesh_service.py": 2676
     }
   },
   {
@@ -68047,7 +68095,7 @@ MESSAGE_REFERENCE = [
     "message": "Undo replacement operations before adding geometry layers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10641
+      "cdmw/services/mesh_rust_authoring.py": 10643
     }
   },
   {
@@ -68055,7 +68103,7 @@ MESSAGE_REFERENCE = [
     "message": "Undo the replacement operations before switching output policy.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2418
+      "cdmw/services/mesh_service.py": 2420
     }
   },
   {
@@ -68264,7 +68312,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown mesh edit session: {session_id}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2657,
+      "cdmw/services/mesh_service.py": 2659,
       "cdmw/services/mesh_service_history.py": 845
     }
   },
@@ -68402,7 +68450,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported FBX property type: {type(v)}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 855
+      "cdmw/modding/mesh_exporter.py": 888
     }
   },
   {
@@ -68410,7 +68458,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported GLB sidecar format: {payload_format}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 151
+      "cdmw/modding/mesh_glb_interchange.py": 165
     }
   },
   {
@@ -68418,7 +68466,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported GLB sidecar schema version: {schema_version}.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/modding/mesh_glb_interchange.py": 154
+      "cdmw/modding/mesh_glb_interchange.py": 168
     }
   },
   {
@@ -68490,7 +68538,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported Mesh Editor output kind: {self.kind}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1164
+      "cdmw/workers/mesh_editor_workers.py": 1168
     }
   },
   {
@@ -68498,7 +68546,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported Mesh Editor output policy: {output_policy}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_service.py": 2414
+      "cdmw/services/mesh_service.py": 2416
     }
   },
   {
@@ -68514,7 +68562,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported Mesh command: {command or '(empty)'}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10567
+      "cdmw/services/mesh_rust_authoring.py": 10569
     }
   },
   {
@@ -68522,7 +68570,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported Mesh morph command: {command}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11047
+      "cdmw/services/mesh_rust_authoring.py": 11049
     }
   },
   {
@@ -68674,7 +68722,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh edit action: {edit_command.action}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_service.py": 2678
+      "cdmw/services/mesh_service.py": 2680
     }
   },
   {
@@ -68682,7 +68730,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh edit action: {name}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_service.py": 2650
+      "cdmw/services/mesh_service.py": 2652
     }
   },
   {
@@ -68722,7 +68770,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mesh mod manager profile: {manager_profile}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 504
+      "cdmw/workers/mesh_editor_workers.py": 508
     }
   },
   {
@@ -68995,7 +69043,7 @@ MESSAGE_REFERENCE = [
     "message": "Verified coloured, clear and overlapping glass transmission and material diagnostic pixels.",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15940
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15954
     }
   },
   {
@@ -69107,7 +69155,7 @@ MESSAGE_REFERENCE = [
     "message": "Vertex inspection requires arguments.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 10581
+      "cdmw/services/mesh_rust_authoring.py": 10583
     }
   },
   {
@@ -69595,7 +69643,7 @@ MESSAGE_REFERENCE = [
     "message": "adapter requires CPU material composition",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4030
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4044
     }
   },
   {
@@ -69627,7 +69675,7 @@ MESSAGE_REFERENCE = [
     "message": "another DDS upload is still pending",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4172
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4186
     }
   },
   {
@@ -69907,7 +69955,7 @@ MESSAGE_REFERENCE = [
     "message": "blended material {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15852
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15866
     }
   },
   {
@@ -70443,7 +70491,7 @@ MESSAGE_REFERENCE = [
     "message": "compressed DDS dimensions {}x{} are not aligned to {}x{} blocks",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14931
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14945
     }
   },
   {
@@ -70467,7 +70515,7 @@ MESSAGE_REFERENCE = [
     "message": "confirmed local file became a directory",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 70
+      "cdmw/workers/model_library_delete.py": 71
     }
   },
   {
@@ -70475,7 +70523,7 @@ MESSAGE_REFERENCE = [
     "message": "confirmed local file no longer exists",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 68
+      "cdmw/workers/model_library_delete.py": 69
     }
   },
   {
@@ -70483,7 +70531,7 @@ MESSAGE_REFERENCE = [
     "message": "constant emissive factors without a texture did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9913
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9926
     }
   },
   {
@@ -70771,7 +70819,7 @@ MESSAGE_REFERENCE = [
     "message": "deformation positions must be finite",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3323
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3337
     }
   },
   {
@@ -70779,7 +70827,7 @@ MESSAGE_REFERENCE = [
     "message": "deformation reference contains a non-finite coordinate",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3269
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3283
     }
   },
   {
@@ -70787,7 +70835,7 @@ MESSAGE_REFERENCE = [
     "message": "deformation reference has {} positions for {} current vertices",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3307
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3321
     }
   },
   {
@@ -70859,7 +70907,7 @@ MESSAGE_REFERENCE = [
     "message": "download folder cannot be a symlink",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 77
+      "cdmw/workers/model_library_delete.py": 78
     }
   },
   {
@@ -70867,7 +70915,7 @@ MESSAGE_REFERENCE = [
     "message": "download folder ownership marker is missing",
     "recovery": "missing",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 83
+      "cdmw/workers/model_library_delete.py": 84
     }
   },
   {
@@ -70875,7 +70923,7 @@ MESSAGE_REFERENCE = [
     "message": "download folder resolves outside its approved root",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 81
+      "cdmw/workers/model_library_delete.py": 82
     }
   },
   {
@@ -70883,7 +70931,7 @@ MESSAGE_REFERENCE = [
     "message": "draw snapshot exceeds GPU index limits",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2854
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2868
     }
   },
   {
@@ -70891,7 +70939,7 @@ MESSAGE_REFERENCE = [
     "message": "draw snapshot material ownership is invalid: {0}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2856
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2870
     }
   },
   {
@@ -70907,7 +70955,7 @@ MESSAGE_REFERENCE = [
     "message": "duplicate material layer ownership",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8105
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8118
     }
   },
   {
@@ -71019,7 +71067,7 @@ MESSAGE_REFERENCE = [
     "message": "effect billboard instance is non-finite or names an unavailable texture",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5702
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5716
     }
   },
   {
@@ -71027,7 +71075,7 @@ MESSAGE_REFERENCE = [
     "message": "effect line-list positions and colours must be finite",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3045
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3059
     }
   },
   {
@@ -71035,7 +71083,7 @@ MESSAGE_REFERENCE = [
     "message": "effect line-list vertex count must be even",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3037
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3051
     }
   },
   {
@@ -71099,7 +71147,7 @@ MESSAGE_REFERENCE = [
     "message": "effect texture set names an unavailable companion",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5501
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5515
     }
   },
   {
@@ -71107,7 +71155,7 @@ MESSAGE_REFERENCE = [
     "message": "effect texture set names an unavailable sprite",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5491
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5505
     }
   },
   {
@@ -71332,7 +71380,7 @@ MESSAGE_REFERENCE = [
     "message": "exported texture binding did not resolve in its sidecar/MTL contract: {relative_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 251
+      "cdmw/services/mesh_interchange_export.py": 252
     }
   },
   {
@@ -71406,7 +71454,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/domain/mesh/operation_spec.py": 59,
       "cdmw/domain/mesh/ui_state.py": 18,
-      "cdmw/modding/mesh_exporter.py": 79
+      "cdmw/modding/mesh_exporter.py": 80
     }
   },
   {
@@ -71463,7 +71511,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to create headless capture PNG {}: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11160
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11173
     }
   },
   {
@@ -71623,7 +71671,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture BMP {}: {error}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11119
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11132
     }
   },
   {
@@ -71631,7 +71679,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture PNG header {}: {error}",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11171
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11184
     }
   },
   {
@@ -71639,7 +71687,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write headless capture PNG {}: {error}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11177
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11190
     }
   },
   {
@@ -71954,7 +72002,7 @@ MESSAGE_REFERENCE = [
     "message": "geometry update requires an existing GPU mesh",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4874
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4888
     }
   },
   {
@@ -71970,7 +72018,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF HDR lighting lost highlights, roughness, hue, or category independence: {samples:?}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 16063
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 16077
     }
   },
   {
@@ -71978,7 +72026,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF skeleton contains a node cycle.",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/mesh_glb_assets.py": 156
+      "cdmw/modding/mesh_glb_assets.py": 159
     }
   },
   {
@@ -72058,7 +72106,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Base Color view changed a mid-gray sRGB texture during GPU sampling or presentation",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9690
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9703
     }
   },
   {
@@ -72066,7 +72114,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Base Color view did not preserve any source sRGB texels through the GPU output path",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9675
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9688
     }
   },
   {
@@ -72074,7 +72122,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Bones overlay did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9617
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9630
     }
   },
   {
@@ -72082,7 +72130,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Flow texture changed a non-hair material",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10001
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10014
     }
   },
   {
@@ -72090,7 +72138,7 @@ MESSAGE_REFERENCE = [
     "message": "headless GPU frame contained only the clear color",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9812
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9825
     }
   },
   {
@@ -72098,7 +72146,7 @@ MESSAGE_REFERENCE = [
     "message": "headless GPU validation failed: {error}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9525
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9538
     }
   },
   {
@@ -72106,7 +72154,7 @@ MESSAGE_REFERENCE = [
     "message": "headless GPU wait failed: {error}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9522
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9535
     }
   },
   {
@@ -72114,7 +72162,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Game Outdoor lighting matched the standard Textured frame",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9799
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9812
     }
   },
   {
@@ -72194,7 +72242,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Part ID view rendered {} distinct owner colors for {} material ranges",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9852
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9865
     }
   },
   {
@@ -72202,7 +72250,7 @@ MESSAGE_REFERENCE = [
     "message": "headless Textured view had no source-color surface samples for readability proof",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9713
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9726
     }
   },
   {
@@ -72210,7 +72258,7 @@ MESSAGE_REFERENCE = [
     "message": "headless authored-colour effect overlay did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9624
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9637
     }
   },
   {
@@ -72218,7 +72266,7 @@ MESSAGE_REFERENCE = [
     "message": "headless bone overlay proof requires mesh bounds",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9172
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9185
     }
   },
   {
@@ -72226,7 +72274,7 @@ MESSAGE_REFERENCE = [
     "message": "headless capture camera must use finite yaw and pitch within -89..89 degrees",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10355
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10368
     }
   },
   {
@@ -72234,7 +72282,7 @@ MESSAGE_REFERENCE = [
     "message": "headless cloth proof is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9778
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9791
     }
   },
   {
@@ -72242,7 +72290,7 @@ MESSAGE_REFERENCE = [
     "message": "headless emissive color/intensity factors did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9905
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9918
     }
   },
   {
@@ -72250,7 +72298,7 @@ MESSAGE_REFERENCE = [
     "message": "headless frame has no complete BGRA pixels",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10160
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10173
     }
   },
   {
@@ -72258,7 +72306,7 @@ MESSAGE_REFERENCE = [
     "message": "headless front-facing textured readability was {front_lighting_luma_percent}% of Base Color; expected 35%..=175%",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9726
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9739
     }
   },
   {
@@ -72266,7 +72314,7 @@ MESSAGE_REFERENCE = [
     "message": "headless glass proof is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9786
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9799
     }
   },
   {
@@ -72274,7 +72322,7 @@ MESSAGE_REFERENCE = [
     "message": "headless glossiness texture did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9967
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9980
     }
   },
   {
@@ -72282,7 +72330,7 @@ MESSAGE_REFERENCE = [
     "message": "headless hair Flow texture did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10010
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10023
     }
   },
   {
@@ -72290,7 +72338,7 @@ MESSAGE_REFERENCE = [
     "message": "headless height texture changed pixels at an explicit zero scale",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9992
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10005
     }
   },
   {
@@ -72298,7 +72346,7 @@ MESSAGE_REFERENCE = [
     "message": "headless height texture did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9983
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9996
     }
   },
   {
@@ -72306,7 +72354,7 @@ MESSAGE_REFERENCE = [
     "message": "headless in-place geometry refresh did not advance the cached revision",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9152
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9165
     }
   },
   {
@@ -72314,7 +72362,7 @@ MESSAGE_REFERENCE = [
     "message": "headless layer-mask blue-channel probe is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9822
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9835
     }
   },
   {
@@ -72322,7 +72370,7 @@ MESSAGE_REFERENCE = [
     "message": "headless layer-mask channel selector did not change any rendered pixel",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9830
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9843
     }
   },
   {
@@ -72330,7 +72378,7 @@ MESSAGE_REFERENCE = [
     "message": "headless layer-mask fallback probe is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9816
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9829
     }
   },
   {
@@ -72338,7 +72386,7 @@ MESSAGE_REFERENCE = [
     "message": "headless layer-mask red-channel probe is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9819
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9832
     }
   },
   {
@@ -72346,7 +72394,7 @@ MESSAGE_REFERENCE = [
     "message": "headless leather proof is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9774
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9787
     }
   },
   {
@@ -72354,7 +72402,7 @@ MESSAGE_REFERENCE = [
     "message": "headless material capture batch has no requests",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7987
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8000
     }
   },
   {
@@ -72362,7 +72410,7 @@ MESSAGE_REFERENCE = [
     "message": "headless material categories distinguished {category_materials_distinguished} of {} non-generic responses",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9738
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9751
     }
   },
   {
@@ -72370,7 +72418,7 @@ MESSAGE_REFERENCE = [
     "message": "headless material categories preserved source chroma for {category_materials_preserving_chroma} of {} responses",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9761
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9774
     }
   },
   {
@@ -72378,7 +72426,7 @@ MESSAGE_REFERENCE = [
     "message": "headless material proof requires at least one triangle",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9073
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9086
     }
   },
   {
@@ -72386,7 +72434,7 @@ MESSAGE_REFERENCE = [
     "message": "headless material roles did not change any rendered pixel from the base-only pass",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9895
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9908
     }
   },
   {
@@ -72394,7 +72442,7 @@ MESSAGE_REFERENCE = [
     "message": "headless mesh cache did not choose an in-place same-topology refresh",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9138
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9151
     }
   },
   {
@@ -72402,7 +72450,7 @@ MESSAGE_REFERENCE = [
     "message": "headless mesh cache did not replace buffers after topology changed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9159
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9172
     }
   },
   {
@@ -72410,7 +72458,7 @@ MESSAGE_REFERENCE = [
     "message": "headless mesh cache rejected its current snapshot",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9120
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9133
     }
   },
   {
@@ -72418,7 +72466,7 @@ MESSAGE_REFERENCE = [
     "message": "headless mesh cache reused buffers for a different mesh with equal revisions",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9127
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9140
     }
   },
   {
@@ -72442,7 +72490,7 @@ MESSAGE_REFERENCE = [
     "message": "headless metal proof is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9770
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9783
     }
   },
   {
@@ -72450,7 +72498,7 @@ MESSAGE_REFERENCE = [
     "message": "headless metalness factor did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9931
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9944
     }
   },
   {
@@ -72458,7 +72506,7 @@ MESSAGE_REFERENCE = [
     "message": "headless opacity cutout removed {opacity_cutout_pixels_removed} of {opacity_cutout_pixels_changed} changed pixels (added={opacity_cutout_pixels_added}, non_monotone={partial_non_monotone}, non_boundary={partial_non_boundary})",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10092
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10105
     }
   },
   {
@@ -72466,7 +72514,7 @@ MESSAGE_REFERENCE = [
     "message": "headless opacity texture changed an explicitly opaque material",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10024
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10037
     }
   },
   {
@@ -72474,7 +72522,7 @@ MESSAGE_REFERENCE = [
     "message": "headless pixel comparison size mismatch: {} versus {} bytes",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11186
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11199
     }
   },
   {
@@ -72482,7 +72530,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback access failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10985
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10998
     }
   },
   {
@@ -72490,7 +72538,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback callback failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10979
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10992
     }
   },
   {
@@ -72498,7 +72546,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback mapping failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10982
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10995
     }
   },
   {
@@ -72506,7 +72554,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback size mismatch: expected {expected_len}, got {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10993
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11006
     }
   },
   {
@@ -72514,7 +72562,7 @@ MESSAGE_REFERENCE = [
     "message": "headless readback wait failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10975
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10988
     }
   },
   {
@@ -72530,7 +72578,7 @@ MESSAGE_REFERENCE = [
     "message": "headless reversed-winding surfaces were culled or rendered completely dark",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9610
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9623
     }
   },
   {
@@ -72538,7 +72586,7 @@ MESSAGE_REFERENCE = [
     "message": "headless roughness factor did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9923
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9936
     }
   },
   {
@@ -72546,7 +72594,7 @@ MESSAGE_REFERENCE = [
     "message": "headless skin proof is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9782
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9795
     }
   },
   {
@@ -72554,7 +72602,7 @@ MESSAGE_REFERENCE = [
     "message": "headless specular factor did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9940
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9953
     }
   },
   {
@@ -72562,7 +72610,7 @@ MESSAGE_REFERENCE = [
     "message": "headless specular texture changed a dielectric material",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9958
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9971
     }
   },
   {
@@ -72570,7 +72618,7 @@ MESSAGE_REFERENCE = [
     "message": "headless specular texture did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9949
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9962
     }
   },
   {
@@ -72578,7 +72626,7 @@ MESSAGE_REFERENCE = [
     "message": "headless unresolved material rendered no surface pixels",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9643
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9656
     }
   },
   {
@@ -72586,7 +72634,7 @@ MESSAGE_REFERENCE = [
     "message": "headless unresolved material rendered {non_neutral_pixels} non-neutral or translucent surface pixels",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9656
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9669
     }
   },
   {
@@ -72594,7 +72642,7 @@ MESSAGE_REFERENCE = [
     "message": "headless {label} probe is missing",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9631
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9644
     }
   },
   {
@@ -72602,7 +72650,7 @@ MESSAGE_REFERENCE = [
     "message": "headless {role} sampling did not change any rendered pixel",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9888
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9901
     }
   },
   {
@@ -73015,7 +73063,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid RGB glow reveal factors",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7482
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7495
     }
   },
   {
@@ -73127,7 +73175,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid emission animation factors",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7492
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7505
     }
   },
   {
@@ -73271,7 +73319,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid native FBX array payload size",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 836
+      "cdmw/modding/mesh_exporter.py": 869
     }
   },
   {
@@ -73647,7 +73695,7 @@ MESSAGE_REFERENCE = [
     "message": "line-list positions must be finite",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3023
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3037
     }
   },
   {
@@ -73655,7 +73703,7 @@ MESSAGE_REFERENCE = [
     "message": "line-list vertex count must be even",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3018
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3032
     }
   },
   {
@@ -73671,7 +73719,7 @@ MESSAGE_REFERENCE = [
     "message": "local file resolves outside its approved root",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 72
+      "cdmw/workers/model_library_delete.py": 73
     }
   },
   {
@@ -73767,7 +73815,7 @@ MESSAGE_REFERENCE = [
     "message": "material capture contained only the clear color",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8396
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8409
     }
   },
   {
@@ -73775,7 +73823,7 @@ MESSAGE_REFERENCE = [
     "message": "material capture frame sizes do not match",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10240
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10253
     }
   },
   {
@@ -73783,7 +73831,7 @@ MESSAGE_REFERENCE = [
     "message": "material capture setup validation failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8188
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8201
     }
   },
   {
@@ -73791,7 +73839,7 @@ MESSAGE_REFERENCE = [
     "message": "material capture validation failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8305
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8318
     }
   },
   {
@@ -73799,7 +73847,7 @@ MESSAGE_REFERENCE = [
     "message": "material category code is outside the shared CDMW contract",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7516
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7529
     }
   },
   {
@@ -73839,7 +73887,7 @@ MESSAGE_REFERENCE = [
     "message": "material factor set contains no sampled value",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7411
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7424
     }
   },
   {
@@ -73847,7 +73895,7 @@ MESSAGE_REFERENCE = [
     "message": "material factors contain a non-finite or out-of-range value",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7444
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7457
     }
   },
   {
@@ -73855,7 +73903,7 @@ MESSAGE_REFERENCE = [
     "message": "material factors have no owning material range",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7380
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7393
     }
   },
   {
@@ -73863,7 +73911,7 @@ MESSAGE_REFERENCE = [
     "message": "material isolation requires aligned positions, normals, UVs, and triangle owners",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10400
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10413
     }
   },
   {
@@ -73935,7 +73983,7 @@ MESSAGE_REFERENCE = [
     "message": "material proof panel dimensions do not match the readback dimensions",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11040
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11053
     }
   },
   {
@@ -73943,7 +73991,7 @@ MESSAGE_REFERENCE = [
     "message": "material proof requires six panels, received {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11027
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 11040
     }
   },
   {
@@ -73951,7 +73999,7 @@ MESSAGE_REFERENCE = [
     "message": "material response {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15992
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 16006
     }
   },
   {
@@ -73991,7 +74039,7 @@ MESSAGE_REFERENCE = [
     "message": "material texture format {:?} is not writable RGBA8",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13144
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13157
     }
   },
   {
@@ -74015,7 +74063,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material_index} owns no triangles in the capture snapshot",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10447
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 10460
     }
   },
   {
@@ -74023,7 +74071,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting RGB glow reveal",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13446
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13459
     }
   },
   {
@@ -74031,7 +74079,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting alpha blend modes in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13534
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13547
     }
   },
   {
@@ -74039,7 +74087,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting alpha cutoffs in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13523
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13536
     }
   },
   {
@@ -74047,7 +74095,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting base tint strengths in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13413
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13426
     }
   },
   {
@@ -74055,7 +74103,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting category codes in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13600
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13613
     }
   },
   {
@@ -74063,7 +74111,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting category confidence in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13611
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13624
     }
   },
   {
@@ -74071,7 +74119,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emission animations",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13457
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13470
     }
   },
   {
@@ -74079,7 +74127,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emissive colors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13389
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13402
     }
   },
   {
@@ -74087,7 +74135,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting emissive intensities in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13468
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13481
     }
   },
   {
@@ -74095,7 +74143,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting glTF PBR workflows in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13578
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13591
     }
   },
   {
@@ -74103,7 +74151,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting glow surface colors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13424
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13437
     }
   },
   {
@@ -74111,7 +74159,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting hair anisotropy policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13589
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13602
     }
   },
   {
@@ -74119,7 +74167,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting height scales in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13512
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13525
     }
   },
   {
@@ -74127,7 +74175,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting layer-mask channels in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13671
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13684
     }
   },
   {
@@ -74135,7 +74183,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting metalness factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13490
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13503
     }
   },
   {
@@ -74143,7 +74191,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting normal-Y policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13622
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13635
     }
   },
   {
@@ -74151,7 +74199,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting opacity factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13567
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13580
     }
   },
   {
@@ -74159,7 +74207,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting roughness factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13479
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13492
     }
   },
   {
@@ -74167,7 +74215,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting skin detail opacities in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13655
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13668
     }
   },
   {
@@ -74175,7 +74223,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting skin detail scales in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13644
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13657
     }
   },
   {
@@ -74183,7 +74231,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting specular factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13501
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13514
     }
   },
   {
@@ -74191,7 +74239,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting texture V-flip policies in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13633
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13646
     }
   },
   {
@@ -74199,7 +74247,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting texture tints in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13402
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13415
     }
   },
   {
@@ -74207,7 +74255,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting translucency factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13545
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13558
     }
   },
   {
@@ -74215,7 +74263,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has conflicting translucent surface factors in LOD {lod_index}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13556
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13569
     }
   },
   {
@@ -74223,7 +74271,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has invalid layer-mask channel {layer_mask_channel} in LOD {lod_index}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13663
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13676
     }
   },
   {
@@ -74231,7 +74279,7 @@ MESSAGE_REFERENCE = [
     "message": "material {material} has more than one {role:?} texture in LOD {lod_index}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13258
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13271
     }
   },
   {
@@ -74498,7 +74546,7 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/services/mesh_service_rebuild.py": 744,
-      "cdmw/workers/mesh_editor_workers.py": 397
+      "cdmw/workers/mesh_editor_workers.py": 401
     }
   },
   {
@@ -75619,7 +75667,7 @@ MESSAGE_REFERENCE = [
     "message": "motion changed topology",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8227
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8240
     }
   },
   {
@@ -75627,7 +75675,7 @@ MESSAGE_REFERENCE = [
     "message": "motion frame contains only background",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8264
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8277
     }
   },
   {
@@ -75659,7 +75707,7 @@ MESSAGE_REFERENCE = [
     "message": "native FBX export failed and Python export fallback was blocked",
     "recovery": "write",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 1227
+      "cdmw/modding/mesh_exporter.py": 1261
     }
   },
   {
@@ -75667,7 +75715,7 @@ MESSAGE_REFERENCE = [
     "message": "native FBX skeleton export failed and Python export fallback was blocked",
     "recovery": "write",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 1407
+      "cdmw/modding/mesh_exporter.py": 1442
     }
   },
   {
@@ -75723,7 +75771,7 @@ MESSAGE_REFERENCE = [
     "message": "native OBJ export failed and Python export fallback was blocked",
     "recovery": "write",
     "sources": {
-      "cdmw/modding/mesh_exporter.py": 577
+      "cdmw/modding/mesh_exporter.py": 608
     }
   },
   {
@@ -76083,7 +76131,7 @@ MESSAGE_REFERENCE = [
     "message": "native live edit did not provide undo history delta",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 3244
+      "cdmw/services/mesh_service.py": 3246
     }
   },
   {
@@ -76139,7 +76187,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor history is unavailable for this session",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service.py": 3533
+      "cdmw/services/mesh_service.py": 3535
     }
   },
   {
@@ -76147,7 +76195,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor pose preview normals unavailable; Python pose preview fallback is disabled",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service.py": 2602
+      "cdmw/services/mesh_service.py": 2604
     }
   },
   {
@@ -76155,7 +76203,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor pose preview unavailable; Python mesh state is stale",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service.py": 2579
+      "cdmw/services/mesh_service.py": 2581
     }
   },
   {
@@ -76163,7 +76211,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor pose preview unavailable; Python pose preview fallback is disabled",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service.py": 2591
+      "cdmw/services/mesh_service.py": 2593
     }
   },
   {
@@ -76187,7 +76235,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor session export failed; Python mesh state is stale",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service.py": 2559,
+      "cdmw/services/mesh_service.py": 2561,
       "cdmw/services/mesh_service_rebuild.py": 590
     }
   },
@@ -76196,7 +76244,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor session failed for {execution.action}; Python mesh-edit fallback is disabled",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 3123
+      "cdmw/services/mesh_service.py": 3125
     }
   },
   {
@@ -76204,7 +76252,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor session view requires native submesh counts; Python mesh state is stale",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service.py": 2487
+      "cdmw/services/mesh_service.py": 2489
     }
   },
   {
@@ -76252,7 +76300,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor unavailable for {action}; Python mesh-edit fallback is disabled",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service.py": 2905
+      "cdmw/services/mesh_service.py": 2907
     }
   },
   {
@@ -76276,7 +76324,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor {command} did not return dirty submesh counts",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 3580
+      "cdmw/services/mesh_service.py": 3582
     }
   },
   {
@@ -76284,7 +76332,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor {command} failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 3559
+      "cdmw/services/mesh_service.py": 3561
     }
   },
   {
@@ -76300,7 +76348,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh history snapshot capture failed and Python fallback was blocked",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service.py": 3434
+      "cdmw/services/mesh_service.py": 3436
     }
   },
   {
@@ -76308,7 +76356,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh history snapshot restore failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 3715
+      "cdmw/services/mesh_service.py": 3717
     }
   },
   {
@@ -76908,7 +76956,7 @@ MESSAGE_REFERENCE = [
     "message": "no Direct3D 12 adapter is available",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2842
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2856
     }
   },
   {
@@ -77236,7 +77284,7 @@ MESSAGE_REFERENCE = [
     "message": "overlay line geometry is invalid: {0}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2858
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2872
     }
   },
   {
@@ -77332,7 +77380,7 @@ MESSAGE_REFERENCE = [
     "message": "particle GPU validation failed: {validation}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8954
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 8967
     }
   },
   {
@@ -77452,7 +77500,7 @@ MESSAGE_REFERENCE = [
     "message": "portable OBJ diffuse texture is missing: {relative_path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 259
+      "cdmw/services/mesh_interchange_export.py": 260
     }
   },
   {
@@ -78191,7 +78239,7 @@ MESSAGE_REFERENCE = [
     "message": "recreate: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 6949
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 6962
     }
   },
   {
@@ -78433,7 +78481,7 @@ MESSAGE_REFERENCE = [
       "cdmw/services/blender_bridge/preview.py": 609,
       "cdmw/services/effect_preview_model.py": 103,
       "cdmw/services/mesh_export_support.py": 25,
-      "cdmw/services/mesh_interchange_export.py": 242,
+      "cdmw/services/mesh_interchange_export.py": 243,
       "cdmw/services/mesh_service_payloads.py": 360,
       "cdmw/services/mesh_service_rebuild.py": 111,
       "cdmw/services/model_library_preview.py": 209,
@@ -78607,7 +78655,7 @@ MESSAGE_REFERENCE = [
     "message": "resident texture DDS readback failed for {resource.resource_id}: {info.reason or 'invalid dimensions or mip count'}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 123
+      "cdmw/services/mesh_interchange_export.py": 124
     }
   },
   {
@@ -78703,7 +78751,7 @@ MESSAGE_REFERENCE = [
     "message": "resident texture snapshot has an invalid BGRA8 layout: {resource.resource_id}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 63
+      "cdmw/services/mesh_interchange_export.py": 64
     }
   },
   {
@@ -78711,7 +78759,7 @@ MESSAGE_REFERENCE = [
     "message": "resident texture snapshot is incomplete: {resource.resource_id}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 60
+      "cdmw/services/mesh_interchange_export.py": 61
     }
   },
   {
@@ -78719,7 +78767,7 @@ MESSAGE_REFERENCE = [
     "message": "resident texture updates did not become idle before export",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_interchange_export.py": 44
+      "cdmw/services/mesh_interchange_export.py": 45
     }
   },
   {
@@ -78935,7 +78983,7 @@ MESSAGE_REFERENCE = [
     "message": "same-topology geometry refresh changed a GPU buffer length",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3552
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3566
     }
   },
   {
@@ -78952,7 +79000,7 @@ MESSAGE_REFERENCE = [
     "message": "scene role list has {} entries for {vertex_count} vertices",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3284
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3298
     }
   },
   {
@@ -78960,7 +79008,7 @@ MESSAGE_REFERENCE = [
     "message": "scene role list has {} entries for {} positions",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3375
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3389
     }
   },
   {
@@ -78968,7 +79016,7 @@ MESSAGE_REFERENCE = [
     "message": "scene transform must be finite and invertible",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4913
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4927
     }
   },
   {
@@ -79056,7 +79104,7 @@ MESSAGE_REFERENCE = [
     "message": "selected adapter does not support BC texture upload",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14859
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14873
     }
   },
   {
@@ -79064,7 +79112,7 @@ MESSAGE_REFERENCE = [
     "message": "selected adapter does not support {label} texture upload",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14875
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 14889
     }
   },
   {
@@ -79240,7 +79288,7 @@ MESSAGE_REFERENCE = [
     "message": "shadow-session cleanup is pending: {type(exc).__name__}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_authoring.py": 11408
+      "cdmw/services/mesh_rust_authoring.py": 11410
     }
   },
   {
@@ -79280,7 +79328,7 @@ MESSAGE_REFERENCE = [
     "message": "skin detail opacity is outside 0..=1",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7532
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7545
     }
   },
   {
@@ -79288,7 +79336,7 @@ MESSAGE_REFERENCE = [
     "message": "skin detail scale is outside 0.001..=1",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7524
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7537
     }
   },
   {
@@ -79616,7 +79664,7 @@ MESSAGE_REFERENCE = [
     "message": "surface frame failed: {0}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2852
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2866
     }
   },
   {
@@ -79728,7 +79776,7 @@ MESSAGE_REFERENCE = [
     "message": "target identity changed after confirmation",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 65
+      "cdmw/workers/model_library_delete.py": 66
     }
   },
   {
@@ -79736,7 +79784,7 @@ MESSAGE_REFERENCE = [
     "message": "target is outside its approved local root",
     "recovery": "internal",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 63
+      "cdmw/workers/model_library_delete.py": 64
     }
   },
   {
@@ -79753,7 +79801,7 @@ MESSAGE_REFERENCE = [
     "message": "temperature LUT cannot be empty",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5350
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 5364
     }
   },
   {
@@ -79866,7 +79914,7 @@ MESSAGE_REFERENCE = [
     "message": "the archives have no {effect_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/effect_preview_model.py": 1540
+      "cdmw/services/effect_preview_model.py": 1553
     }
   },
   {
@@ -80026,7 +80074,7 @@ MESSAGE_REFERENCE = [
     "message": "the shared adapter cannot present to this window",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4432
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 4446
     }
   },
   {
@@ -80042,7 +80090,7 @@ MESSAGE_REFERENCE = [
     "message": "the {role:?} role is classified but is not sampled by the current material approximation",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7368
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7381
     }
   },
   {
@@ -80050,7 +80098,7 @@ MESSAGE_REFERENCE = [
     "message": "the {role:?} role is not sampled by the current material approximation",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13252
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13265
     }
   },
   {
@@ -80234,7 +80282,7 @@ MESSAGE_REFERENCE = [
     "message": "translucency factors must be in 0..=1",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7501
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7514
     }
   },
   {
@@ -80242,7 +80290,7 @@ MESSAGE_REFERENCE = [
     "message": "translucent surface factors must be in 0..=1",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7511
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 7524
     }
   },
   {
@@ -80250,7 +80298,7 @@ MESSAGE_REFERENCE = [
     "message": "transmission {case}: BGRA pixel {actual:?}, expected {expected:?}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15935
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 15949
     }
   },
   {
@@ -80258,7 +80306,7 @@ MESSAGE_REFERENCE = [
     "message": "triangle index count is not divisible by three",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13756
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13769
     }
   },
   {
@@ -80274,7 +80322,7 @@ MESSAGE_REFERENCE = [
     "message": "triangle index {index} exceeds the normal count",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9095
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9108
     }
   },
   {
@@ -80282,7 +80330,7 @@ MESSAGE_REFERENCE = [
     "message": "triangle index {index} exceeds the texture-coordinate count",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9099
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9112
     }
   },
   {
@@ -80290,7 +80338,7 @@ MESSAGE_REFERENCE = [
     "message": "triangle index {index} exceeds the vertex count",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9091
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 9104
     }
   },
   {
@@ -80538,7 +80586,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported delete target type",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/workers/model_library_delete.py": 75
+      "cdmw/workers/model_library_delete.py": 76
     }
   },
   {
@@ -80634,7 +80682,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported non-native mesh edit action: {execution.action}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_service.py": 3088
+      "cdmw/services/mesh_service.py": 3090
     }
   },
   {
@@ -80764,7 +80812,7 @@ MESSAGE_REFERENCE = [
     "message": "vertex overlay colours must match the mesh and contain finite RGBA values in 0..1",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3234
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3248
     }
   },
   {
@@ -80844,7 +80892,7 @@ MESSAGE_REFERENCE = [
     "message": "wgpu device request failed: {0}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2844
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2858
     }
   },
   {
@@ -80868,7 +80916,7 @@ MESSAGE_REFERENCE = [
     "message": "window surface creation failed: {0}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2848
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2862
     }
   },
   {
@@ -80876,7 +80924,7 @@ MESSAGE_REFERENCE = [
     "message": "window surface has no supported format",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2850
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 2864
     }
   },
   {
@@ -80932,7 +80980,7 @@ MESSAGE_REFERENCE = [
     "message": "{action} cannot run while native mesh state is dirty; export/read the native mesh first",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service.py": 2707
+      "cdmw/services/mesh_service.py": 2709
     }
   },
   {
@@ -80941,7 +80989,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/mesh_editor/controller.py": 561,
-      "cdmw/workers/mesh_editor_workers.py": 257
+      "cdmw/workers/mesh_editor_workers.py": 261
     }
   },
   {
@@ -80949,7 +80997,7 @@ MESSAGE_REFERENCE = [
     "message": "{action} is legacy display-shape cleanup; pass allow_legacy_display_cleanup=True from an explicit legacy/archive path",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service.py": 2701
+      "cdmw/services/mesh_service.py": 2703
     }
   },
   {
@@ -80957,7 +81005,7 @@ MESSAGE_REFERENCE = [
     "message": "{candidate.file.name} changed while it was being loaded. Try again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 325
+      "cdmw/services/mesh_refit_body_sources.py": 326
     }
   },
   {
@@ -81006,7 +81054,7 @@ MESSAGE_REFERENCE = [
     "message": "{colour_entry.path} is already part of this mod; its colours cannot change it as well.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 860
+      "cdmw/workers/mesh_editor_workers.py": 864
     }
   },
   {
@@ -81070,7 +81118,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is already part of this mod; Body hiding cannot change it as well.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1261
+      "cdmw/workers/mesh_editor_workers.py": 1265
     }
   },
   {
@@ -81078,7 +81126,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is already part of this mod; Layers underneath cannot change it as well.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 1233
+      "cdmw/workers/mesh_editor_workers.py": 1237
     }
   },
   {
@@ -81559,7 +81607,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: simulation preset {simulation_name} is missing",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/effect_preview_model.py": 1448
+      "cdmw/services/effect_preview_model.py": 1461
     }
   },
   {
@@ -81567,7 +81615,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: spawn type {spawn_volume} requires a target mesh surface. An empty surface produces no particles; the preview requires an item or character surface selected in the Surface control. That preview selection does not verify the game target binding.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/effect_preview_model.py": 931
+      "cdmw/services/effect_preview_model.py": 934
     }
   },
   {
@@ -81575,7 +81623,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: this lightning material variant has unsupported deformation inputs; it is shown as a static mesh. Shader masks and emissive response remain approximate.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/effect_preview_model.py": 969
+      "cdmw/services/effect_preview_model.py": 976
     }
   },
   {
@@ -81712,7 +81760,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} changed after it was listed. Refresh the body list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 277
+      "cdmw/services/mesh_refit_body_sources.py": 278
     }
   },
   {
@@ -81720,7 +81768,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} changed while it was being read. Try again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 282
+      "cdmw/services/mesh_refit_body_sources.py": 283
     }
   },
   {
@@ -81744,7 +81792,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} is larger than 256 MiB.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_refit_body_sources.py": 279
+      "cdmw/services/mesh_refit_body_sources.py": 280
     }
   },
   {
@@ -81976,7 +82024,7 @@ MESSAGE_REFERENCE = [
     "message": "{session.mesh_format or 'unknown'} cannot use {requested.value}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service.py": 2473
+      "cdmw/services/mesh_service.py": 2475
     }
   },
   {
@@ -82048,7 +82096,7 @@ MESSAGE_REFERENCE = [
     "message": "{texture.entry.path} is already part of this mod; the edited texture cannot change it as well.",
     "recovery": "input",
     "sources": {
-      "cdmw/workers/mesh_editor_workers.py": 903
+      "cdmw/workers/mesh_editor_workers.py": 907
     }
   },
   {
@@ -82152,7 +82200,7 @@ MESSAGE_REFERENCE = [
     "message": "{} normals have {} cached tangents",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13712
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13725
     }
   },
   {
@@ -82160,7 +82208,7 @@ MESSAGE_REFERENCE = [
     "message": "{} positions have {} authored tangents",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13749
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13762
     }
   },
   {
@@ -82168,7 +82216,7 @@ MESSAGE_REFERENCE = [
     "message": "{} positions have {} normals and {} texture coordinates",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13741
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13754
     }
   },
   {
@@ -82176,7 +82224,7 @@ MESSAGE_REFERENCE = [
     "message": "{} positions have {} tangents",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3368
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 3382
     }
   },
   {
@@ -82184,7 +82232,7 @@ MESSAGE_REFERENCE = [
     "message": "{} triangles have {} material owners",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13848
+      "tools/rust_mesh_lab/crates/cdmw_render_wgpu/src/lib.rs": 13861
     }
   },
   {
@@ -82312,7 +82360,7 @@ MESSAGE_REFERENCE = [
     "message": "A DMM mod points outside its library.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 155
+      "cdmw/services/dmm_character_mods.py": 156
     }
   },
   {
@@ -82513,6 +82561,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/projects/project_schema.py": 330
+    }
+  },
+  {
+    "area": "other",
+    "message": "A component's source and destination folders overlap.",
+    "recovery": "conflict",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 390
     }
   },
   {
@@ -82745,7 +82801,7 @@ MESSAGE_REFERENCE = [
     "message": "A part operation cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 212
+      "cdmw/services/dmm_mod_base.py": 239
     }
   },
   {
@@ -82985,7 +83041,7 @@ MESSAGE_REFERENCE = [
     "message": "A shared project cannot hold linked components.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 876
+      "cdmw/services/cdmwproj_service.py": 913
     }
   },
   {
@@ -83009,7 +83065,7 @@ MESSAGE_REFERENCE = [
     "message": "A shop operation cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 173
+      "cdmw/services/dmm_mod_base.py": 200
     }
   },
   {
@@ -83057,7 +83113,7 @@ MESSAGE_REFERENCE = [
     "message": "A stock line for shop {row.name} cannot be read back.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 170
+      "cdmw/services/dmm_mod_base.py": 197
     }
   },
   {
@@ -83065,7 +83121,7 @@ MESSAGE_REFERENCE = [
     "message": "A stock line for shop {row.name} names another shop.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 154
+      "cdmw/services/dmm_mod_base.py": 181
     }
   },
   {
@@ -83225,7 +83281,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous character-mod source: {key}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 197
+      "cdmw/services/dmm_character_mods.py": 198
     }
   },
   {
@@ -83474,6 +83530,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/transport.py": 275
+    }
+  },
+  {
+    "area": "other",
+    "message": "Another item package has replaced this file. Remove it from the list and add the current file again to edit it.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/item_package_saved_work.py": 257
     }
   },
   {
@@ -83729,7 +83793,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender cannot start in {start_in}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 940
+      "cdmw/services/blender_bridge/controller.py": 944
     }
   },
   {
@@ -83777,7 +83841,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender has not sent anything to discard.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 762
+      "cdmw/services/blender_bridge/controller.py": 766
     }
   },
   {
@@ -83785,7 +83849,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender has not sent anything to review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 527
+      "cdmw/services/blender_bridge/controller.py": 531
     }
   },
   {
@@ -83793,7 +83857,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender is not connected.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 729
+      "cdmw/services/blender_bridge/controller.py": 733
     }
   },
   {
@@ -83833,7 +83897,7 @@ MESSAGE_REFERENCE = [
     "message": "Blender's return is for {pkg_source}, not the open Mesh Editor target ({orig_source}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 615
+      "cdmw/services/blender_bridge/controller.py": 619
     }
   },
   {
@@ -83899,7 +83963,7 @@ MESSAGE_REFERENCE = [
     "message": "Body & Face Finder requires an updated archive helper. Rebuild the archive worker or install a current CDMW build, then reopen the archives.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/character_finder/dialog.py": 1278
+      "cdmw/ui/character_finder/dialog.py": 1281
     }
   },
   {
@@ -84027,7 +84091,7 @@ MESSAGE_REFERENCE = [
     "message": "Both sides changed. Choose Update Blender instead, or Apply Blender's version.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 669
+      "cdmw/services/blender_bridge/controller.py": 673
     }
   },
   {
@@ -84035,7 +84099,7 @@ MESSAGE_REFERENCE = [
     "message": "Both sides changed; choose in the Review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 667
+      "cdmw/services/blender_bridge/controller.py": 671
     }
   },
   {
@@ -84262,7 +84326,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW could not tell whether {path} holds the game folder, so it did not remove it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/protected_roots.py": 287
+      "cdmw/core/protected_roots.py": 288
     }
   },
   {
@@ -84270,7 +84334,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW could not tell whether {path} lies in the game folder, so it did not write there.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/protected_roots.py": 212
+      "cdmw/core/protected_roots.py": 213
     }
   },
   {
@@ -84278,7 +84342,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {folder.name}; it is never replaced.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/patch_health_service.py": 681
+      "cdmw/services/patch_health_service.py": 740
     }
   },
   {
@@ -84286,7 +84350,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}, so it is only read; name another mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 613
+      "cdmw/services/cdpatch_integration.py": 614
     }
   },
   {
@@ -84294,7 +84358,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}; name the new mod its rebuild goes into.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 609
+      "cdmw/services/cdpatch_integration.py": 610
     }
   },
   {
@@ -84334,7 +84398,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW does not write into the game folder ({root}), or clear or replace anything in it; it refused {path}.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/protected_roots.py": 295
+      "cdmw/core/protected_roots.py": 296
     }
   },
   {
@@ -84342,7 +84406,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW does not write into the game folder ({root}); it refused {path}.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/protected_roots.py": 215
+      "cdmw/core/protected_roots.py": 216
     }
   },
   {
@@ -84720,7 +84784,7 @@ MESSAGE_REFERENCE = [
     "message": "Character export cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/workers/character_finder_export_worker.py": 86
+      "cdmw/workers/character_finder_export_worker.py": 87
     }
   },
   {
@@ -84728,7 +84792,7 @@ MESSAGE_REFERENCE = [
     "message": "Character export was cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/workers/character_finder_export_worker.py": 66
+      "cdmw/workers/character_finder_export_worker.py": 67
     }
   },
   {
@@ -84760,7 +84824,7 @@ MESSAGE_REFERENCE = [
     "message": "Character-mod library exceeds the file limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 179
+      "cdmw/services/dmm_character_mods.py": 180
     }
   },
   {
@@ -84792,7 +84856,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose Blender's program first (Install / Update Bridge in Blender).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 367
+      "cdmw/services/blender_bridge/controller.py": 371
     }
   },
   {
@@ -84801,7 +84865,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/blender_bridge/animation_controller.py": 77,
-      "cdmw/services/blender_bridge/controller.py": 859
+      "cdmw/services/blender_bridge/controller.py": 863
     }
   },
   {
@@ -84841,7 +84905,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a new or empty output folder. Existing mod packages are preserved.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 411
+      "cdmw/services/mod_merge_service.py": 415
     }
   },
   {
@@ -84914,7 +84978,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing .cdmw item package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 156
+      "cdmw/services/item_package_saved_work.py": 160
     }
   },
   {
@@ -84938,7 +85002,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder separate from the game and all selected mods.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 409
+      "cdmw/services/mod_merge_service.py": 413
     }
   },
   {
@@ -84994,7 +85058,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose where the unified mod goes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 723
+      "cdmw/services/cdmwproj_build.py": 743
     }
   },
   {
@@ -86058,7 +86122,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not compile the mod's recipes: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 831
+      "cdmw/services/game_table_edits.py": 835
     }
   },
   {
@@ -86210,7 +86274,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read any character components from {entry.path}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 983
+      "cdmw/services/blender_bridge/catalog.py": 1008
     }
   },
   {
@@ -86242,7 +86306,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {manifest_path.name}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/game_table_edits.py": 780
+      "cdmw/services/game_table_edits.py": 784
     }
   },
   {
@@ -86250,7 +86314,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {target.name}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 777
+      "cdmw/services/blender_bridge/catalog.py": 801
     }
   },
   {
@@ -86482,7 +86546,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM V3 requires retained .cdmw contributors. Use Export installed items or merge semantic exports.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 418
+      "cdmw/services/mod_merge_service.py": 422
     }
   },
   {
@@ -86823,18 +86887,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "DMM was not found. Choose DMM's folder in Mod Management first.",
-    "recovery": "missing",
-    "sources": {
-      "cdmw/ui/saved_work/project_panel.py": 702
-    }
-  },
-  {
-    "area": "other",
     "message": "DMM was not found. Choose the folder containing DMM.exe.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 131
+      "cdmw/services/dmm_character_mods.py": 132
     }
   },
   {
@@ -86890,7 +86946,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM's selected-mod list could not be read.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 144
+      "cdmw/services/dmm_character_mods.py": 145
     }
   },
   {
@@ -87704,7 +87760,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/character_finder/dialog.py": 965
+      "cdmw/ui/character_finder/dialog.py": 968
     }
   },
   {
@@ -88858,7 +88914,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid character-mod prefab name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 120
+      "cdmw/services/dmm_character_mods.py": 121
     }
   },
   {
@@ -88994,7 +89050,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field target {raw_target} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 803
+      "cdmw/services/game_table_edits.py": 807
     }
   },
   {
@@ -89002,7 +89058,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid field value {value} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 806
+      "cdmw/services/game_table_edits.py": 810
     }
   },
   {
@@ -89292,7 +89348,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid relative character-mod path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 37
+      "cdmw/services/dmm_character_mods.py": 38
     }
   },
   {
@@ -89316,7 +89372,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid row key {key} in table_edits.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 796
+      "cdmw/services/game_table_edits.py": 800
     }
   },
   {
@@ -89540,7 +89596,7 @@ MESSAGE_REFERENCE = [
     "message": "Item group {row.name} already lists item {item}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 190
+      "cdmw/services/dmm_mod_base.py": 217
     }
   },
   {
@@ -90125,7 +90181,7 @@ MESSAGE_REFERENCE = [
     "message": "Linked files in character mods are not supported.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 171
+      "cdmw/services/dmm_character_mods.py": 172
     }
   },
   {
@@ -90215,7 +90271,7 @@ MESSAGE_REFERENCE = [
     "message": "Load the game archives in CDMW first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 302,
+      "cdmw/services/blender_bridge/catalog.py": 323,
       "cdmw/services/blender_bridge/hub.py": 329
     }
   },
@@ -91042,7 +91098,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the mod before writing it.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 483,
+      "cdmw/services/game_table_edits.py": 484,
       "cdmw/services/game_table_speed.py": 102
     }
   },
@@ -91541,7 +91597,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching .pab skeleton was found for {entry.path}.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 1160
+      "cdmw/services/blender_bridge/catalog.py": 1187
     }
   },
   {
@@ -91549,7 +91605,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching .pab skeleton was found for {target.name}. Open a Reference Rig or load archives.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 802
+      "cdmw/services/blender_bridge/catalog.py": 826
     }
   },
   {
@@ -91725,7 +91781,7 @@ MESSAGE_REFERENCE = [
     "message": "No supported female armor replacements were found.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 123
+      "cdmw/services/dmm_character_mods.py": 124
     }
   },
   {
@@ -91894,7 +91950,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 306
+      "cdmw/services/ui_hud_export.py": 307
     }
   },
   {
@@ -92944,7 +93000,7 @@ MESSAGE_REFERENCE = [
     "message": "Part {record.stem} has no prefab in this mod; refusing to register another mod's part.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 215
+      "cdmw/services/dmm_mod_base.py": 242
     }
   },
   {
@@ -93352,7 +93408,7 @@ MESSAGE_REFERENCE = [
     "message": "Refusing unsafe loose output path: {game_path}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 863
+      "cdmw/services/game_table_edits.py": 867
     }
   },
   {
@@ -93488,7 +93544,7 @@ MESSAGE_REFERENCE = [
     "message": "Resolve the reported conflicts before writing a merged mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 404
+      "cdmw/services/mod_merge_service.py": 408
     }
   },
   {
@@ -93593,7 +93649,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {key} is missing from the table.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 131
+      "cdmw/services/dmm_mod_base.py": 158
     }
   },
   {
@@ -93827,7 +93883,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one piece to send to Blender.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 230
+      "cdmw/services/blender_bridge/controller.py": 232
     }
   },
   {
@@ -94187,7 +94243,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Archive Browser before opening Ship Parts.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1319
+      "cdmw/services/ship_parts_service.py": 1323
     }
   },
   {
@@ -94203,7 +94259,7 @@ MESSAGE_REFERENCE = [
     "message": "Set the game folder in Browse Archives before reopening .cdpatch mods.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 825
+      "cdmw/services/game_table_edits.py": 829
     }
   },
   {
@@ -94243,7 +94299,7 @@ MESSAGE_REFERENCE = [
     "message": "Several Character Creator installations were found. Keep one in the DMM library.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 91
+      "cdmw/services/dmm_character_mods.py": 92
     }
   },
   {
@@ -94307,7 +94363,15 @@ MESSAGE_REFERENCE = [
     "message": "Shop {row.name} already stocks item {item}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 156
+      "cdmw/services/dmm_mod_base.py": 183
+    }
+  },
+  {
+    "area": "other",
+    "message": "Shop {shop} has no valid stock index for the additions from {_label(owners, titles)}.",
+    "recovery": "empty",
+    "sources": {
+      "cdmw/domain/projects/project_composition.py": 255
     }
   },
   {
@@ -94411,7 +94475,7 @@ MESSAGE_REFERENCE = [
     "message": "Skipping embedded .cdpatch recipe: {len(edit_list)} changes exceed {MAX_RULES} rules.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 718
+      "cdmw/services/game_table_edits.py": 722
     }
   },
   {
@@ -94636,7 +94700,7 @@ MESSAGE_REFERENCE = [
     "message": "Table {table} in the mod is not supported by this build.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/game_table_edits.py": 793
+      "cdmw/services/game_table_edits.py": 797
     }
   },
   {
@@ -94860,7 +94924,7 @@ MESSAGE_REFERENCE = [
     "message": "That Drafts & Mods project no longer exists.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 649
+      "cdmw/services/cdmwproj_service.py": 686
     }
   },
   {
@@ -95020,7 +95084,7 @@ MESSAGE_REFERENCE = [
     "message": "The DMM library changed while it was being read. Refresh it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 52
+      "cdmw/services/dmm_character_mods.py": 53
     }
   },
   {
@@ -95372,7 +95436,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 870
+      "cdmw/services/cdmwproj_service.py": 907
     }
   },
   {
@@ -95380,7 +95444,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 862
+      "cdmw/services/cdmwproj_service.py": 899
     }
   },
   {
@@ -95388,7 +95452,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name}, which is not a path inside a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 816
+      "cdmw/services/cdmwproj_service.py": 853
     }
   },
   {
@@ -95436,7 +95500,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive's {PROJECT_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 874
+      "cdmw/services/cdmwproj_service.py": 911
     }
   },
   {
@@ -95628,7 +95692,7 @@ MESSAGE_REFERENCE = [
     "message": "The bone to paint must be a bone name.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 943
+      "cdmw/services/blender_bridge/controller.py": 947
     }
   },
   {
@@ -95657,10 +95721,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The build destination changed. Check it and build again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 836
+    }
+  },
+  {
+    "area": "other",
     "message": "The build is blocked: {count} problem(s). Disable a component or choose a priority winner.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/saved_work/project_panel.py": 801
+      "cdmw/ui/saved_work/project_panel.py": 804
     }
   },
   {
@@ -95948,7 +96020,7 @@ MESSAGE_REFERENCE = [
     "message": "The edits change nothing; there is no mod to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 802
+      "cdmw/services/atmosphere_service.py": 803
     }
   },
   {
@@ -96060,7 +96132,7 @@ MESSAGE_REFERENCE = [
     "message": "The files of {row.display_name} are missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 611
+      "cdmw/services/cdmwproj_service.py": 648
     }
   },
   {
@@ -96180,7 +96252,7 @@ MESSAGE_REFERENCE = [
     "message": "The game changed since the preview. Preview the rebase again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 740
+      "cdmw/services/patch_health_service.py": 803
     }
   },
   {
@@ -96389,7 +96461,7 @@ MESSAGE_REFERENCE = [
     "message": "The installed armor mod has no supported replacement descriptor.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 202
+      "cdmw/services/dmm_character_mods.py": 203
     }
   },
   {
@@ -96397,7 +96469,7 @@ MESSAGE_REFERENCE = [
     "message": "The installed armor mod has unsupported replacement conditions.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 117
+      "cdmw/services/dmm_character_mods.py": 118
     }
   },
   {
@@ -96405,7 +96477,7 @@ MESSAGE_REFERENCE = [
     "message": "The installed armor mod uses an unrecognized body-selection format.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 108
+      "cdmw/services/dmm_character_mods.py": 109
     }
   },
   {
@@ -96413,7 +96485,7 @@ MESSAGE_REFERENCE = [
     "message": "The interactive preview could not load this package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/character_finder/dialog.py": 1022
+      "cdmw/ui/character_finder/dialog.py": 1025
     }
   },
   {
@@ -96445,7 +96517,7 @@ MESSAGE_REFERENCE = [
     "message": "The item package no longer exists: {package_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 256
+      "cdmw/services/item_package_saved_work.py": 275
     }
   },
   {
@@ -96485,7 +96557,7 @@ MESSAGE_REFERENCE = [
     "message": "The linked Blender package has changed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 731
+      "cdmw/services/blender_bridge/controller.py": 735
     }
   },
   {
@@ -96686,7 +96758,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest contains an invalid table_edits entry.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 790
+      "cdmw/services/game_table_edits.py": 794
     }
   },
   {
@@ -96696,7 +96768,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/cdpatch_integration.py": 361,
       "cdmw/services/cdpatch_service.py": 368,
-      "cdmw/services/game_table_edits.py": 782
+      "cdmw/services/game_table_edits.py": 786
     }
   },
   {
@@ -96717,10 +96789,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The mod was written to {folder}, but its project record was not saved. {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_build.py": 847
+    }
+  },
+  {
+    "area": "other",
     "message": "The mod's part operations cannot be read back: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 221
+      "cdmw/services/dmm_mod_base.py": 248
     }
   },
   {
@@ -96728,7 +96808,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} adds to {name} row {intent['key']}, which this game does not have.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 112
+      "cdmw/services/dmm_mod_base.py": 139
     }
   },
   {
@@ -96744,7 +96824,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 56
+      "cdmw/services/dmm_mod_base.py": 83
     }
   },
   {
@@ -96752,7 +96832,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} changes {target['file']}, which CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 65
+      "cdmw/services/dmm_mod_base.py": 92
     }
   },
   {
@@ -96760,7 +96840,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} has a part operation CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 204
+      "cdmw/services/dmm_mod_base.py": 231
     }
   },
   {
@@ -96768,7 +96848,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} has a target CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 63
+      "cdmw/services/dmm_mod_base.py": 90
     }
   },
   {
@@ -96776,7 +96856,15 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} has a {name} operation CDMW does not write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 109
+      "cdmw/services/dmm_mod_base.py": 136
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {OPERATIONS_FILE} has invalid mod information.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 57
     }
   },
   {
@@ -96784,7 +96872,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} is a link or too large to read.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 52
+      "cdmw/services/dmm_mod_base.py": 79
     }
   },
   {
@@ -96792,7 +96880,23 @@ MESSAGE_REFERENCE = [
     "message": "The mod's {OPERATIONS_FILE} is not a DMM V3 operations file written by CDMW.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 59
+      "cdmw/services/dmm_mod_base.py": 86
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {name} cannot be read: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 68
+    }
+  },
+  {
+    "area": "other",
+    "message": "The mod's {name} is a link or too large to read.",
+    "recovery": "limits",
+    "sources": {
+      "cdmw/services/dmm_mod_base.py": 64
     }
   },
   {
@@ -97074,7 +97178,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive holds too many files.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 854
+      "cdmw/services/cdmwproj_service.py": 891
     }
   },
   {
@@ -97082,7 +97186,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 868
+      "cdmw/services/cdmwproj_service.py": 905
     }
   },
   {
@@ -97090,7 +97194,7 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot adopt a folder that holds the project itself.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 502
+      "cdmw/services/cdmwproj_service.py": 540
     }
   },
   {
@@ -97098,7 +97202,15 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot be built: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 747
+      "cdmw/services/cdmwproj_build.py": 771
+    }
+  },
+  {
+    "area": "other",
+    "message": "The project changed. Reopen it and try again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 191
     }
   },
   {
@@ -97130,7 +97242,7 @@ MESSAGE_REFERENCE = [
     "message": "The project names a path on this PC ({leaked[0][:80]}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 793
+      "cdmw/services/cdmwproj_service.py": 830
     }
   },
   {
@@ -97138,7 +97250,7 @@ MESSAGE_REFERENCE = [
     "message": "The project would record a path on this PC ({leaked[0]}); it was not saved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 187
+      "cdmw/services/cdmwproj_service.py": 205
     }
   },
   {
@@ -97202,7 +97314,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipe changes nothing; there is no mod to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1187
+      "cdmw/services/ship_parts_service.py": 1188
     }
   },
   {
@@ -97250,7 +97362,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes cannot be exported: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 457
+      "cdmw/services/cdpatch_service.py": 458
     }
   },
   {
@@ -97258,7 +97370,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes change no value of the current game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 459
+      "cdmw/services/cdpatch_service.py": 460
     }
   },
   {
@@ -97466,7 +97578,7 @@ MESSAGE_REFERENCE = [
     "message": "The selection has no prepared model to export.",
     "recovery": "empty",
     "sources": {
-      "cdmw/workers/character_finder_export_worker.py": 82
+      "cdmw/workers/character_finder_export_worker.py": 83
     }
   },
   {
@@ -97843,7 +97955,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 824
+      "cdmw/services/atmosphere_service.py": 825
     }
   },
   {
@@ -97851,7 +97963,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the edited tables.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 502
+      "cdmw/services/game_table_edits.py": 503
     }
   },
   {
@@ -97867,7 +97979,7 @@ MESSAGE_REFERENCE = [
     "message": "The written mod archive does not read back as the planned files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1216
+      "cdmw/services/ship_parts_service.py": 1217
     }
   },
   {
@@ -97996,7 +98108,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no table edits to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_edits.py": 485
+      "cdmw/services/game_table_edits.py": 486
     }
   },
   {
@@ -98188,7 +98300,7 @@ MESSAGE_REFERENCE = [
     "message": "This DMM configuration format is not supported.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 136
+      "cdmw/services/dmm_character_mods.py": 137
     }
   },
   {
@@ -98380,7 +98492,7 @@ MESSAGE_REFERENCE = [
     "message": "This folder does not contain game table edits CDMW can reopen.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 836
+      "cdmw/services/game_table_edits.py": 840
     }
   },
   {
@@ -98460,7 +98572,7 @@ MESSAGE_REFERENCE = [
     "message": "This item package is already in the list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 159
+      "cdmw/services/item_package_saved_work.py": 163
     }
   },
   {
@@ -98468,7 +98580,7 @@ MESSAGE_REFERENCE = [
     "message": "This item package is no longer in the list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 243
+      "cdmw/services/item_package_saved_work.py": 198
     }
   },
   {
@@ -98508,7 +98620,7 @@ MESSAGE_REFERENCE = [
     "message": "This plan left the item packages out; build again to compose them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 750
+      "cdmw/services/cdmwproj_build.py": 773
     }
   },
   {
@@ -98532,7 +98644,7 @@ MESSAGE_REFERENCE = [
     "message": "This replacement review is out of date. Review Blender's return again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 782
+      "cdmw/services/blender_bridge/controller.py": 786
     }
   },
   {
@@ -98548,7 +98660,7 @@ MESSAGE_REFERENCE = [
     "message": "This review is out of date. Review Blender's return again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 653
+      "cdmw/services/blender_bridge/controller.py": 657
     }
   },
   {
@@ -98772,7 +98884,7 @@ MESSAGE_REFERENCE = [
     "message": "Topology changed: continue in Import Replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 672
+      "cdmw/services/blender_bridge/controller.py": 676
     }
   },
   {
@@ -98916,7 +99028,7 @@ MESSAGE_REFERENCE = [
     "message": "Type yes or no.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 906
+      "cdmw/services/atmosphere_service.py": 910
     }
   },
   {
@@ -98964,7 +99076,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown Blender Bridge command {command}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 986
+      "cdmw/services/blender_bridge/controller.py": 990
     }
   },
   {
@@ -99262,7 +99374,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/blender_addon/cdmw_blender_bridge/core/protocol.py": 156,
-      "cdmw/services/blender_bridge/controller.py": 738
+      "cdmw/services/blender_bridge/controller.py": 742
     }
   },
   {
@@ -99366,7 +99478,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsafe zip member path: {member}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 749
+      "cdmw/services/blender_bridge/catalog.py": 773
     }
   },
   {
@@ -99478,7 +99590,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported character-mod XML declaration.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 101
+      "cdmw/services/dmm_character_mods.py": 102
     }
   },
   {
@@ -99712,7 +99824,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported local file format: {ext or target.name}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 836
+      "cdmw/services/blender_bridge/catalog.py": 861
     }
   },
   {
@@ -99776,7 +99888,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or oversized character-mod file: {path.name}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/dmm_character_mods.py": 49
+      "cdmw/services/dmm_character_mods.py": 50
     }
   },
   {
@@ -100153,7 +100265,7 @@ MESSAGE_REFERENCE = [
     "message": "Written loose file {target.name} did not read back as expected.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_edits.py": 869
+      "cdmw/services/game_table_edits.py": 873
     }
   },
   {
@@ -100209,7 +100321,7 @@ MESSAGE_REFERENCE = [
     "message": "Zip member escapes extract folder: {member}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 761
+      "cdmw/services/blender_bridge/catalog.py": 785
     }
   },
   {
@@ -100217,7 +100329,7 @@ MESSAGE_REFERENCE = [
     "message": "Zip member exceeds size limit: {member}",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 758
+      "cdmw/services/blender_bridge/catalog.py": 782
     }
   },
   {
@@ -100489,7 +100601,7 @@ MESSAGE_REFERENCE = [
     "message": "a folder CDMW could not look into ({current}: {error.strerror or error})",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/protected_roots.py": 250
+      "cdmw/core/protected_roots.py": 251
     }
   },
   {
@@ -101619,7 +101731,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF JOINTS_0/WEIGHTS_0 contain invalid skin rows; export one complete skin row per vertex.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_import.py": 1231
+      "cdmw/modding/scene_gltf_import.py": 1233
     }
   },
   {
@@ -101947,7 +102059,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF WEIGHTS_0 contains an invalid zero-sum skin row at vertex {vertex_index}; export normalized non-zero weights for every skinned vertex.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_import.py": 1235
+      "cdmw/modding/scene_gltf_import.py": 1237
     }
   },
   {
@@ -102032,10 +102144,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "glTF image {image_index} dimensions {width}x{height} exceed the {_GLTF_IMAGE_MAX_DIMENSION}px/{_GLTF_IMAGE_MAX_PIXELS}-pixel limit. {_GLTF_TEXTURE_REMEDY}",
+    "message": "glTF image {image_index} dimensions {width}x{height} exceed the {_GLTF_IMAGE_MAX_DIMENSION}px/{max_pixels}-pixel limit. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "limits",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 217
+      "cdmw/modding/scene_gltf_uv.py": 222
     }
   },
   {
@@ -102075,7 +102187,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF image {image_index} has invalid bufferView {buffer_view_index} bounds. Embed one complete supported image payload and export again.",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/scene_gltf_import.py": 1059
+      "cdmw/modding/scene_gltf_import.py": 1061
     }
   },
   {
@@ -102091,7 +102203,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF image {image_index} is declared as {expected_suffix or '<unknown>'} but contains {image_format or 'unknown'} data. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 223
+      "cdmw/modding/scene_gltf_uv.py": 228
     }
   },
   {
@@ -102171,7 +102283,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF material {material_name} has an invalid {slot_key} normal scale.",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 269
+      "cdmw/modding/scene_gltf_uv.py": 274
     }
   },
   {
@@ -102179,7 +102291,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF material {material_name} slot {invalid_slot} has invalid texture metadata. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 297
+      "cdmw/modding/scene_gltf_uv.py": 302
     }
   },
   {
@@ -102203,7 +102315,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF material {material_name} slot {slot_key} references invalid texture index {texture_index}. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 240
+      "cdmw/modding/scene_gltf_uv.py": 245
     }
   },
   {
@@ -102211,7 +102323,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF material {material_name} slot {slot_key} uses unsupported texture extension source {', '.join(extension_sources)}. Decode it first. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 252
+      "cdmw/modding/scene_gltf_uv.py": 257
     }
   },
   {
@@ -102315,7 +102427,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF primitive {primitive_label} material {plan.material_name} has incomplete {texcoord_name}; expected one VEC2 row for each of {position_count} positions. {_GLTF_UV_ACCESSOR_REMEDY}",
     "recovery": "format",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 366
+      "cdmw/modding/scene_gltf_uv.py": 371
     }
   },
   {
@@ -102323,7 +102435,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF primitive {primitive_label} material {plan.material_name} references invalid {texcoord_name} accessor {accessor_index}. {_GLTF_UV_ACCESSOR_REMEDY}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 353
+      "cdmw/modding/scene_gltf_uv.py": 358
     }
   },
   {
@@ -102331,7 +102443,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF primitive {primitive_label} material {plan.material_name} references sparse {texcoord_name} accessor {accessor_index}, which this import path cannot safely expand. {_GLTF_UV_ACCESSOR_REMEDY}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 358
+      "cdmw/modding/scene_gltf_uv.py": 363
     }
   },
   {
@@ -102339,7 +102451,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF primitive {primitive_label} material {plan.material_name} references {texcoord_name}, but the primitive does not provide it. {_GLTF_UV_ACCESSOR_REMEDY}",
     "recovery": "internal",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 345
+      "cdmw/modding/scene_gltf_uv.py": 350
     }
   },
   {
@@ -102411,7 +102523,7 @@ MESSAGE_REFERENCE = [
     "message": "glTF texture {texture_index} has invalid extensions metadata. {_GLTF_TEXTURE_REMEDY}",
     "recovery": "input",
     "sources": {
-      "cdmw/modding/scene_gltf_uv.py": 245
+      "cdmw/modding/scene_gltf_uv.py": 250
     }
   },
   {
@@ -102520,7 +102632,7 @@ MESSAGE_REFERENCE = [
       "cdmw/core/item_index.py": 493,
       "cdmw/core/pat_decoder.py": 616,
       "cdmw/domain/xml_text.py": 70,
-      "cdmw/modding/scene_gltf_embedded_images.py": 61,
+      "cdmw/modding/scene_gltf_embedded_images.py": 63,
       "cdmw/ui/replace_assistant/workers.py": 315,
       "cdmw/workers/appearance_workers.py": 85,
       "cdmw/workers/attachment_loose_workers.py": 252
@@ -103629,9 +103741,9 @@ MESSAGE_REFERENCE = [
       "cdmw/modding/working_mod_recipe.py": 123,
       "cdmw/services/animation_speed_service.py": 551,
       "cdmw/services/audio_studio_service.py": 442,
-      "cdmw/services/blender_bridge/catalog.py": 954,
+      "cdmw/services/blender_bridge/catalog.py": 979,
       "cdmw/services/blender_bridge/item_names.py": 231,
-      "cdmw/services/cdmwproj_service.py": 769,
+      "cdmw/services/cdmwproj_service.py": 806,
       "cdmw/services/diagnostic_bundle_service.py": 109,
       "cdmw/services/diagnostics_service.py": 233,
       "cdmw/services/effect_spline_track.py": 121,
@@ -104972,7 +105084,7 @@ MESSAGE_REFERENCE = [
     "message": "{LOCAL_DIRNAME} is a link; CDMW keeps it as a plain folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 126
+      "cdmw/services/cdmwproj_service.py": 128
     }
   },
   {
@@ -104980,7 +105092,7 @@ MESSAGE_REFERENCE = [
     "message": "{PROJECT_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 174
+      "cdmw/services/cdmwproj_service.py": 176
     }
   },
   {
@@ -104988,7 +105100,7 @@ MESSAGE_REFERENCE = [
     "message": "{Path(folder).name} is not an atmosphere mod CDMW wrote.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 875
+      "cdmw/services/atmosphere_service.py": 879
     }
   },
   {
@@ -104996,7 +105108,7 @@ MESSAGE_REFERENCE = [
     "message": "{Path(folder).name} was not written by the UI & HUD Editor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 369
+      "cdmw/services/ui_hud_export.py": 373
     }
   },
   {
@@ -105124,7 +105236,7 @@ MESSAGE_REFERENCE = [
     "message": "{bone} is not a bone of this mesh's rig.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/blender_bridge/controller.py": 947
+      "cdmw/services/blender_bridge/controller.py": 951
     }
   },
   {
@@ -105236,7 +105348,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its files are not on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 308
+      "cdmw/services/cdmwproj_build.py": 311
     }
   },
   {
@@ -105244,7 +105356,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its layer folder is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 303
+      "cdmw/services/cdmwproj_build.py": 306
     }
   },
   {
@@ -105252,7 +105364,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: missing {', '.join(loaded.missing)}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 291
+      "cdmw/services/cdmwproj_build.py": 294
     }
   },
   {
@@ -105292,7 +105404,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {item.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 238
+      "cdmw/services/cdmwproj_build.py": 241
     }
   },
   {
@@ -105300,7 +105412,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} is a link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 730
+      "cdmw/services/cdmwproj_service.py": 767
     }
   },
   {
@@ -105308,7 +105420,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} names a path on this PC ({leaked[0][:80]}); it cannot be shared as it is.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 772
+      "cdmw/services/cdmwproj_service.py": 809
     }
   },
   {
@@ -105316,7 +105428,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {swap.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 268
+      "cdmw/services/cdmwproj_build.py": 271
     }
   },
   {
@@ -105332,7 +105444,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id} is not a linked component.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 623
+      "cdmw/services/cdmwproj_service.py": 660
     }
   },
   {
@@ -105540,7 +105652,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.path} is empty or could not be read.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 578
+      "cdmw/services/blender_bridge/catalog.py": 599
     }
   },
   {
@@ -105780,7 +105892,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} already exists and CDMW did not write it. Choose another folder or rename the mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 727
+      "cdmw/services/cdmwproj_build.py": 747
     }
   },
   {
@@ -105788,7 +105900,15 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} changed owner during the rebase; nothing was written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 721
+      "cdmw/services/patch_health_service.py": 780
+    }
+  },
+  {
+    "area": "other",
+    "message": "{folder.name} contains a link. Rebuild into a plain folder.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/patch_health_service.py": 428
     }
   },
   {
@@ -105820,7 +105940,15 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} holds no stylesheet changes CDMW can read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/ui_hud_export.py": 394
+      "cdmw/services/ui_hud_export.py": 398
+    }
+  },
+  {
+    "area": "other",
+    "message": "{folder.name} is a link. Rebuild into a plain folder.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/patch_health_service.py": 419
     }
   },
   {
@@ -105853,7 +105981,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder} has no readable manifest.json: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 873
+      "cdmw/services/atmosphere_service.py": 877
     }
   },
   {
@@ -105893,7 +106021,7 @@ MESSAGE_REFERENCE = [
     "message": "{holder} may not write into the game folder.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/protected_roots.py": 308
+      "cdmw/core/protected_roots.py": 309
     }
   },
   {
@@ -106134,7 +106262,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} is not a component made of mod files.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 504
+      "cdmw/services/cdmwproj_service.py": 542
     }
   },
   {
@@ -106422,7 +106550,7 @@ MESSAGE_REFERENCE = [
     "message": "{label}: the changes of {_label(owners, titles)} cannot be merged. {why} Disable one component or choose a priority winner.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_composition.py": 216
+      "cdmw/domain/projects/project_composition.py": 218
     }
   },
   {
@@ -106502,7 +106630,7 @@ MESSAGE_REFERENCE = [
     "message": "{label}: {_label(owners, titles)} write different bytes to this file. Disable one component or choose a priority winner.",
     "recovery": "write",
     "sources": {
-      "cdmw/domain/projects/project_composition.py": 216
+      "cdmw/domain/projects/project_composition.py": 218
     }
   },
   {
@@ -106718,7 +106846,7 @@ MESSAGE_REFERENCE = [
     "message": "{manifest_path.name} is too large to read.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/game_table_edits.py": 776
+      "cdmw/services/game_table_edits.py": 780
     }
   },
   {
@@ -106750,7 +106878,7 @@ MESSAGE_REFERENCE = [
     "message": "{message} Everything CDMW keeps for itself lives in the CDMW folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/protected_roots.py": 201
+      "cdmw/core/protected_roots.py": 202
     }
   },
   {
@@ -106806,7 +106934,7 @@ MESSAGE_REFERENCE = [
     "message": "{mode} is not link or adopt.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 646
+      "cdmw/services/cdmwproj_service.py": 683
     }
   },
   {
@@ -106878,7 +107006,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is a link; a project archive holds plain files only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 810
+      "cdmw/services/cdmwproj_service.py": 847
     }
   },
   {
@@ -106950,7 +107078,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 864
+      "cdmw/services/cdmwproj_service.py": 901
     }
   },
   {
@@ -107374,7 +107502,7 @@ MESSAGE_REFERENCE = [
     "message": "{package_path.name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 266
+      "cdmw/services/item_package_saved_work.py": 285
     }
   },
   {
@@ -107382,7 +107510,7 @@ MESSAGE_REFERENCE = [
     "message": "{package_path.name} was not written by Create New Item ({extra}), so it cannot be continued there. Edit it with the tool that made it.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/item_package_saved_work.py": 261
+      "cdmw/services/item_package_saved_work.py": 280
     }
   },
   {
@@ -107551,7 +107679,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} is a link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 143,
+      "cdmw/services/cdmwproj_service.py": 145,
       "cdmw/services/dmm_inventory_service.py": 108
     }
   },
@@ -107584,7 +107712,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 145
+      "cdmw/services/cdmwproj_service.py": 147
     }
   },
   {
@@ -107624,8 +107752,8 @@ MESSAGE_REFERENCE = [
     "message": "{path} did not read back as written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 771,
-      "cdmw/services/ui_hud_export.py": 324
+      "cdmw/services/cdmwproj_build.py": 794,
+      "cdmw/services/ui_hud_export.py": 325
     }
   },
   {
@@ -107673,7 +107801,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not a shipped game file, so the changes cannot be merged.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_composition.py": 139
+      "cdmw/domain/projects/project_composition.py": 140
     }
   },
   {
@@ -107706,7 +107834,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 150,
+      "cdmw/services/cdmwproj_build.py": 152,
       "cdmw/services/ui_hud_layout.py": 157
     }
   },
@@ -107774,7 +107902,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} was not found in the loaded archives.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/blender_bridge/catalog.py": 575
+      "cdmw/services/blender_bridge/catalog.py": 596
     }
   },
   {
@@ -107975,7 +108103,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} is a link; CDMW copies plain files only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 350
+      "cdmw/services/cdmwproj_service.py": 398
     }
   },
   {
@@ -107983,7 +108111,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} is outside the component's folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 429
+      "cdmw/services/cdmwproj_service.py": 473
     }
   },
   {
@@ -108024,7 +108152,7 @@ MESSAGE_REFERENCE = [
     "message": "{root.name} does not contain a readable manifest.json.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_edits.py": 774
+      "cdmw/services/game_table_edits.py": 778
     }
   },
   {
@@ -108032,7 +108160,7 @@ MESSAGE_REFERENCE = [
     "message": "{root.name} is not a ship-part mod CDMW wrote.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/ship_parts_service.py": 1260
+      "cdmw/services/ship_parts_service.py": 1264
     }
   },
   {
@@ -108040,7 +108168,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 170
+      "cdmw/services/cdmwproj_service.py": 172
     }
   },
   {
@@ -108048,7 +108176,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is a file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 155
+      "cdmw/services/cdmwproj_service.py": 157
     }
   },
   {
@@ -108056,7 +108184,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is a link; choose the project folder itself.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 96
+      "cdmw/services/cdmwproj_service.py": 98
     }
   },
   {
@@ -108081,7 +108209,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is not empty; choose an empty folder for the new project.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 157
+      "cdmw/services/cdmwproj_service.py": 159
     }
   },
   {
@@ -108089,7 +108217,7 @@ MESSAGE_REFERENCE = [
     "message": "{row.display_name} cannot be added to a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 584
+      "cdmw/services/cdmwproj_service.py": 621
     }
   },
   {
@@ -108170,6 +108298,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/ship_parts/recipe.py": 155
+    }
+  },
+  {
+    "area": "other",
+    "message": "{self.folder.name} changed since the preview. Preview the rebase again.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/patch_health_service.py": 437
     }
   },
   {
@@ -108393,7 +108529,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is a link; CDMW copies plain folders only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 342
+      "cdmw/services/cdmwproj_service.py": 387
     }
   },
   {
@@ -108409,7 +108545,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a folder.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 500
+      "cdmw/services/cdmwproj_service.py": 538
     }
   },
   {
@@ -108417,7 +108553,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a plain file.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 553
+      "cdmw/services/cdmwproj_service.py": 593
     }
   },
   {
@@ -108514,7 +108650,7 @@ MESSAGE_REFERENCE = [
     "message": "{target.name} already exists and CDMW did not write it; nothing was written.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/patch_health_service.py": 684
+      "cdmw/services/patch_health_service.py": 743
     }
   },
   {
@@ -108578,7 +108714,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is not empty; choose an empty folder to import into.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 850
+      "cdmw/services/cdmwproj_service.py": 887
     }
   },
   {
@@ -108650,7 +108786,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} goes through a link; a project keeps its own files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 113
+      "cdmw/services/cdmwproj_service.py": 115
     }
   },
   {
@@ -108682,7 +108818,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is not a number.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/atmosphere_service.py": 916
+      "cdmw/services/atmosphere_service.py": 920
     }
   },
   {
@@ -108714,7 +108850,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is outside the project.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 117
+      "cdmw/services/cdmwproj_service.py": 119
     }
   },
   {
@@ -109274,7 +109410,7 @@ MESSAGE_REFERENCE = [
     "message": "{where} adds item {item}, which is not one of the mod's own new items. CDMW only reads back the {OPERATIONS_FILE} it wrote itself.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/dmm_mod_base.py": 75
+      "cdmw/services/dmm_mod_base.py": 102
     }
   },
   {
@@ -111360,7 +111496,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its result cannot fit the configured reversible history memory limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 716
+      "cdmw/services/mesh_service_replacement.py": 817
     }
   },
   {
@@ -111368,7 +111504,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its reversible history entry would be evicted immediately.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 850
+      "cdmw/services/mesh_service_replacement.py": 951
     }
   },
   {
@@ -111376,7 +111512,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Session cannot be committed because its reversible history snapshot exceeds the configured history memory limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 644
+      "cdmw/services/mesh_service_replacement.py": 745
     }
   },
   {
@@ -111400,7 +111536,7 @@ MESSAGE_REFERENCE = [
     "message": "Effect preview sprite textures exceed the aggregate size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/effect_placement_preview.py": 576
+      "cdmw/services/effect_placement_preview.py": 579
     }
   },
   {
@@ -111408,7 +111544,7 @@ MESSAGE_REFERENCE = [
     "message": "Effect surface preparation cancelled",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/effect_placement_preview.py": 778
+      "cdmw/services/effect_placement_preview.py": 781
     }
   },
   {
@@ -113106,7 +113242,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod name must be a valid folder name, without paths or reserved characters.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 356
+      "tools/placement_studio/packaging.py": 357
     }
   },
   {
@@ -113114,7 +113250,7 @@ MESSAGE_REFERENCE = [
     "message": "Morph profile history requires the prior tree and expected fingerprint",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 601
+      "cdmw/services/mesh_service_replacement.py": 702
     }
   },
   {
@@ -113506,7 +113642,7 @@ MESSAGE_REFERENCE = [
     "message": "No operation selected, so there is nothing to package",
     "recovery": "empty",
     "sources": {
-      "tools/placement_studio/packaging.py": 709
+      "tools/placement_studio/packaging.py": 712
     }
   },
   {
@@ -113746,7 +113882,7 @@ MESSAGE_REFERENCE = [
     "message": "Not a package destination: {root}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 373
+      "tools/placement_studio/packaging.py": 374
     }
   },
   {
@@ -113819,7 +113955,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to package: no edited files",
     "recovery": "empty",
     "sources": {
-      "tools/placement_studio/packaging.py": 456
+      "tools/placement_studio/packaging.py": 457
     }
   },
   {
@@ -113971,7 +114107,7 @@ MESSAGE_REFERENCE = [
     "message": "Package destination already exists: {root}",
     "recovery": "conflict",
     "sources": {
-      "tools/placement_studio/packaging.py": 552
+      "tools/placement_studio/packaging.py": 553
     }
   },
   {
@@ -113979,7 +114115,7 @@ MESSAGE_REFERENCE = [
     "message": "Package destination already exists; confirm replacement or choose another name: {root}",
     "recovery": "conflict",
     "sources": {
-      "tools/placement_studio/packaging.py": 378
+      "tools/placement_studio/packaging.py": 379
     }
   },
   {
@@ -113987,7 +114123,7 @@ MESSAGE_REFERENCE = [
     "message": "Package destination is not a folder: {root}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 376
+      "tools/placement_studio/packaging.py": 377
     }
   },
   {
@@ -113995,7 +114131,7 @@ MESSAGE_REFERENCE = [
     "message": "Package destination must stay inside the selected folder: {destination}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 366
+      "tools/placement_studio/packaging.py": 367
     }
   },
   {
@@ -114003,7 +114139,7 @@ MESSAGE_REFERENCE = [
     "message": "Package manager destinations must be unique",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 361
+      "tools/placement_studio/packaging.py": 362
     }
   },
   {
@@ -114052,6 +114188,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "tools/placement_studio/motionblending.py": 100
+    }
+  },
+  {
+    "area": "placement",
+    "message": "Part '{part.name}' needs one returned vertex per exported vertex.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/mesh_service_replacement.py": 145
     }
   },
   {
@@ -114213,7 +114357,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement Morph & Refit state is stale: expected revision {int(expected_morph_session_revision)}, current revision {session.morph_session_revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 779
+      "cdmw/services/mesh_service_replacement.py": 880
     }
   },
   {
@@ -114221,7 +114365,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement could not capture the authoritative resident geometry for reversible history.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 574
+      "cdmw/services/mesh_service_replacement.py": 675
     }
   },
   {
@@ -114229,7 +114373,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement failed and its authoritative rollback also failed.",
     "recovery": "recovery",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 547
+      "cdmw/services/mesh_service_replacement.py": 648
     }
   },
   {
@@ -114237,7 +114381,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement geometry layers are stale: expected revision {int(expected_geometry_layer_revision)}, current revision {session.geometry_layer_revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 769
+      "cdmw/services/mesh_service_replacement.py": 870
     }
   },
   {
@@ -114245,7 +114389,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared mesh replacement is stale: expected revision {prepared.expected_revision}, current revision {session.revision}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 760
+      "cdmw/services/mesh_service_replacement.py": 861
     }
   },
   {
@@ -114525,7 +114669,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement cannot be combined with active Morph & Refit bindings.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 256
+      "cdmw/services/mesh_service_replacement.py": 351
     }
   },
   {
@@ -114789,7 +114933,7 @@ MESSAGE_REFERENCE = [
     "message": "Reversible Morph profile history requires the committed tree state",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 608
+      "cdmw/services/mesh_service_replacement.py": 709
     }
   },
   {
@@ -115628,7 +115772,7 @@ MESSAGE_REFERENCE = [
     "message": "The package has no readable manifest.json to record the chart edits in: {exc}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/packaging.py": 631
+      "tools/placement_studio/packaging.py": 634
     }
   },
   {
@@ -115636,7 +115780,7 @@ MESSAGE_REFERENCE = [
     "message": "The package's manifest.json is not an object",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 633
+      "tools/placement_studio/packaging.py": 636
     }
   },
   {
@@ -115684,7 +115828,7 @@ MESSAGE_REFERENCE = [
     "message": "The requested Mesh Editor output policy is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 390
+      "cdmw/services/mesh_service_replacement.py": 491
     }
   },
   {
@@ -115700,7 +115844,7 @@ MESSAGE_REFERENCE = [
     "message": "The selected operation changes no file, so there is nothing to package",
     "recovery": "empty",
     "sources": {
-      "tools/placement_studio/packaging.py": 745
+      "tools/placement_studio/packaging.py": 748
     }
   },
   {
@@ -116044,7 +116188,7 @@ MESSAGE_REFERENCE = [
     "message": "Two kinds of change edit the same file, so they cannot share one mod: {detail}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/packaging.py": 729
+      "tools/placement_studio/packaging.py": 732
     }
   },
   {
@@ -116084,7 +116228,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown manager profile",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/packaging.py": 359
+      "tools/placement_studio/packaging.py": 360
     }
   },
   {
@@ -116092,7 +116236,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown manager profile: {manager}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/packaging.py": 454
+      "tools/placement_studio/packaging.py": 455
     }
   },
   {
@@ -116100,7 +116244,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown mesh edit session: {prepared.session_id}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 758
+      "cdmw/services/mesh_service_replacement.py": 859
     }
   },
   {
@@ -116108,7 +116252,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown mesh edit session: {session_id}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 222
+      "cdmw/services/mesh_service_replacement.py": 317
     }
   },
   {
@@ -116540,7 +116684,7 @@ MESSAGE_REFERENCE = [
     "message": "hair_state must be a validated HairAuthoringState",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 228
+      "cdmw/services/mesh_service_replacement.py": 323
     }
   },
   {
@@ -116604,7 +116748,7 @@ MESSAGE_REFERENCE = [
     "message": "manifest.json already has {detail}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/packaging.py": 636
+      "tools/placement_studio/packaging.py": 639
     }
   },
   {
@@ -116652,7 +116796,7 @@ MESSAGE_REFERENCE = [
     "message": "mesh must be a ParsedMesh",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 224
+      "cdmw/services/mesh_service_replacement.py": 319
     }
   },
   {
@@ -116676,7 +116820,7 @@ MESSAGE_REFERENCE = [
     "message": "morph_session_state must be a captured Mesh Morph session state",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 789
+      "cdmw/services/mesh_service_replacement.py": 890
     }
   },
   {
@@ -116717,7 +116861,7 @@ MESSAGE_REFERENCE = [
     "message": "native mesh editor replacement preparation failed; authoritative resident state was not changed",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 244
+      "cdmw/services/mesh_service_replacement.py": 339
     }
   },
   {
@@ -116797,7 +116941,7 @@ MESSAGE_REFERENCE = [
     "message": "object_transform must be MeshObjectTransformState",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 455
+      "cdmw/services/mesh_service_replacement.py": 556
     }
   },
   {
@@ -116869,7 +117013,7 @@ MESSAGE_REFERENCE = [
     "message": "prepared must be a MeshPreparedWorkingMeshReplacement",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_service_replacement.py": 754
+      "cdmw/services/mesh_service_replacement.py": 855
     }
   },
   {
@@ -117243,7 +117387,7 @@ MESSAGE_REFERENCE = [
     "message": "{exc}. DMM merges a full copy of this file with other mods' copies by position, which breaks next to Character Creator, so the mod is not saved this way.",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/packaging.py": 399
+      "tools/placement_studio/packaging.py": 400
     }
   },
   {
@@ -118611,7 +118755,7 @@ MESSAGE_REFERENCE = [
     "message": "Settings could not be saved.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/settings_service.py": 49
+      "cdmw/services/settings_service.py": 57
     }
   },
   {
@@ -119084,7 +119228,7 @@ MESSAGE_REFERENCE = [
     "message": "A texture export is already running.",
     "recovery": "locked",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 90
+      "cdmw/ui/texture_workflow/job_operations.py": 92
     }
   },
   {
@@ -120300,7 +120444,7 @@ MESSAGE_REFERENCE = [
     "message": "Image {getattr(image, 'name', '')} has zero size.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 287
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 392
     }
   },
   {
@@ -121213,7 +121357,7 @@ MESSAGE_REFERENCE = [
     "message": "Pixel data is not a whole number of pixels.",
     "recovery": "input",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/textures.py": 26
+      "cdmw/blender_addon/cdmw_blender_bridge/core/textures.py": 44
     }
   },
   {
@@ -121581,7 +121725,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an unlocked raster layer first.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/textures/editor_layers.py": 227
+      "cdmw/domain/textures/editor_layers.py": 228
     }
   },
   {
@@ -122165,7 +122309,7 @@ MESSAGE_REFERENCE = [
     "message": "The PNG extends outside the texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/editor_layers.py": 220
+      "cdmw/domain/textures/editor_layers.py": 221
     }
   },
   {
@@ -122551,7 +122695,7 @@ MESSAGE_REFERENCE = [
     "message": "The region extends outside the active layer.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/textures/editor_layers.py": 231
+      "cdmw/domain/textures/editor_layers.py": 232
     }
   },
   {
@@ -122967,7 +123111,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown normal-map space {source_space} -> {target_space}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/core/textures.py": 38
+      "cdmw/blender_addon/cdmw_blender_bridge/core/textures.py": 56
     }
   },
   {
@@ -123216,7 +123360,7 @@ MESSAGE_REFERENCE = [
     "message": "Wait for the current background operation before exporting.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/job_operations.py": 92
+      "cdmw/ui/texture_workflow/job_operations.py": 94
     }
   },
   {
@@ -123384,7 +123528,7 @@ MESSAGE_REFERENCE = [
     "message": "asset",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 240
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 243
     }
   },
   {
@@ -124476,7 +124620,7 @@ MESSAGE_REFERENCE = [
     "message": "{obj.name}: painted over a baked layered preview ({baked_role}); importing this flattens the game's layered dyeable shader.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 242
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 245
     }
   },
   {
@@ -124484,7 +124628,7 @@ MESSAGE_REFERENCE = [
     "message": "{obj.name}: painted over a baked layered preview ({role}); importing this overwrites the game's layered dyeable shader with a flat texture.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 366
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 471
     }
   },
   {
@@ -124492,7 +124636,7 @@ MESSAGE_REFERENCE = [
     "message": "{obj.name}: skipped unmodified baked preview ({role}) to preserve native layered shader and dye masks.",
     "recovery": "internal",
     "sources": {
-      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 360
+      "cdmw/blender_addon/cdmw_blender_bridge/textures.py": 465
     }
   },
   {
@@ -124585,10 +124729,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "translations",
+    "message": "Choose another mod name or folder to keep the existing output at {destination}.",
+    "recovery": "internal",
+    "sources": {
+      "tools/translation_studio/catalogue.py": 439
+    }
+  },
+  {
+    "area": "translations",
+    "message": "Choose another mod name or folder to keep the existing output at {root}.",
+    "recovery": "internal",
+    "sources": {
+      "tools/translation_studio/catalogue.py": 388
+    }
+  },
+  {
+    "area": "translations",
     "message": "Could not list languages: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/tab.py": 604
+      "tools/translation_studio/tab.py": 607
     }
   },
   {
@@ -124612,7 +124772,7 @@ MESSAGE_REFERENCE = [
     "message": "Export cancelled",
     "recovery": "cancelled",
     "sources": {
-      "tools/translation_studio/catalogue.py": 390
+      "tools/translation_studio/catalogue.py": 413
     }
   },
   {
@@ -124620,7 +124780,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {error}",
     "recovery": "write",
     "sources": {
-      "tools/translation_studio/tab.py": 1109
+      "tools/translation_studio/tab.py": 1112
     }
   },
   {
@@ -124628,7 +124788,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid game language code. Use a code such as eng, rus, or zho-cn.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 721
+      "tools/translation_studio/tab.py": 724
     }
   },
   {
@@ -124636,7 +124796,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid table path. Choose a .paloc path under gamedata/stringtable/binary__.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 714
+      "tools/translation_studio/tab.py": 717
     }
   },
   {
@@ -124660,7 +124820,7 @@ MESSAGE_REFERENCE = [
     "message": "Load failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/tab.py": 760
+      "tools/translation_studio/tab.py": 763
     }
   },
   {
@@ -124668,7 +124828,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export: no lines have been changed.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1099
+      "tools/translation_studio/tab.py": 1102
     }
   },
   {
@@ -124676,7 +124836,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to translate: no lines are in view.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1067
+      "tools/translation_studio/tab.py": 1070
     }
   },
   {
@@ -124705,10 +124865,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "translations",
+    "message": "The translation folder changed. Review it again before replacing {target}.",
+    "recovery": "internal",
+    "sources": {
+      "tools/translation_studio/catalogue.py": 460
+    }
+  },
+  {
+    "area": "translations",
+    "message": "Update one translation package at a time.",
+    "recovery": "internal",
+    "sources": {
+      "tools/translation_studio/catalogue.py": 436
+    }
+  },
+  {
+    "area": "translations",
     "message": "Use a mod name without folder separators or reserved filename characters.",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/catalogue.py": 386
+      "tools/translation_studio/catalogue.py": 409
     }
   },
   {
@@ -125974,7 +126150,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/blender_addon/cdmw_blender_bridge/textures.py": {
     "finding": 6,
-    "raise": 1
+    "raise": 2
   },
   "cdmw/blender_addon/cdmw_blender_bridge/ui.py": {
     "diagnostic_field": 1
@@ -126979,6 +127155,7 @@ SOURCE_COVERAGE = {
   "cdmw/core/weapon_swap_templates.py": {
     "raise": 3
   },
+  "cdmw/core/windows_paths.py": {},
   "cdmw/domain/__init__.py": {},
   "cdmw/domain/archives/__init__.py": {},
   "cdmw/domain/archives/association_vocabulary.py": {},
@@ -127411,7 +127588,7 @@ SOURCE_COVERAGE = {
   "cdmw/domain/preview_view_modes.py": {},
   "cdmw/domain/projects/__init__.py": {},
   "cdmw/domain/projects/project_composition.py": {
-    "report": 2,
+    "report": 3,
     "validation": 1
   },
   "cdmw/domain/projects/project_schema.py": {
@@ -128542,12 +128719,12 @@ SOURCE_COVERAGE = {
   "cdmw/services/cache_service.py": {},
   "cdmw/services/cancellable_file_service.py": {},
   "cdmw/services/cdmwproj_build.py": {
-    "finding": 20,
-    "raise": 16
+    "finding": 21,
+    "raise": 18
   },
   "cdmw/services/cdmwproj_service.py": {
     "diagnostic_field": 1,
-    "raise": 41
+    "raise": 43
   },
   "cdmw/services/cdpatch_integration.py": {
     "diagnostic_field": 3,
@@ -128593,7 +128770,7 @@ SOURCE_COVERAGE = {
     "raise": 35
   },
   "cdmw/services/dmm_mod_base.py": {
-    "raise": 18
+    "raise": 21
   },
   "cdmw/services/dmm_mount_overlaps.py": {},
   "cdmw/services/dmm_part_table.py": {
@@ -128760,7 +128937,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/item_icon_service.py": {},
   "cdmw/services/item_package_saved_work.py": {
-    "raise": 9
+    "raise": 10
   },
   "cdmw/services/iteminfo_dependency_graph.py": {
     "raise": 12
@@ -129124,7 +129301,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/services/mesh_service_replacement.py": {
     "finding": 2,
-    "raise": 25
+    "raise": 26
   },
   "cdmw/services/mesh_service_reports.py": {
     "raise": 4
@@ -129276,7 +129453,7 @@ SOURCE_COVERAGE = {
     "raise": 21
   },
   "cdmw/services/new_item_mod_base.py": {
-    "raise": 10
+    "raise": 14
   },
   "cdmw/services/new_item_overlay_export.py": {
     "diagnostic_field": 2,
@@ -129404,7 +129581,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/package_service.py": {},
   "cdmw/services/patch_health_service.py": {
     "finding": 1,
-    "raise": 4
+    "raise": 7
   },
   "cdmw/services/prefab_speed_service.py": {
     "raise": 16
@@ -131083,7 +131260,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/new_item/controller_continue_mixin.py": {
     "display": 1,
-    "raise": 1
+    "raise": 3
   },
   "cdmw/ui/new_item/controller_model_mixin.py": {
     "failure": 1,
@@ -131096,6 +131273,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/new_item/controller_task_mixin.py": {
     "failure": 3,
     "finding": 10,
+    "raise": 1,
     "signal": 3
   },
   "cdmw/ui/new_item/controller_variant_mixin.py": {
@@ -131425,7 +131603,6 @@ SOURCE_COVERAGE = {
   "cdmw/ui/saved_work/__init__.py": {},
   "cdmw/ui/saved_work/add_to_project.py": {},
   "cdmw/ui/saved_work/project_panel.py": {
-    "dialog": 1,
     "display": 2,
     "report": 2
   },
@@ -133512,14 +133689,14 @@ SOURCE_COVERAGE = {
     "raise": 1
   },
   "tools/translation_studio/catalogue.py": {
-    "raise": 9
+    "raise": 13
   },
   "tools/translation_studio/language_index.py": {
     "finding": 1,
     "raise": 2
   },
   "tools/translation_studio/tab.py": {
-    "display": 5,
+    "display": 6,
     "raise": 1,
     "validation": 2
   },

@@ -4028,7 +4028,9 @@ the record named. Every other file (meshes, textures, prefabs, action charts) th
 components write differently blocks the build until one is unticked or a priority winner is
 named for the path; the winner field is read and honoured, but no interface sets it yet. The
 result is one loose DMM mod, published atomically, with a compatibility record in CDMW's
-history store and shipped-file hashes in the mod's manifest. Established on fixtures: the
+history store and shipped-file hashes in the mod's manifest. Fixture builds retain DLC
+requirements from enabled components and allocate distinct stock indices per shop in
+the top-level StockData field. The nested item value is preserved. Established on fixtures: the
 decisions above, cancellation before and after the publish, and that an audio component built
 in a project gives the same bytes as the studio's own loose mod (`e19e96dea`, `c125ed1bd`,
 `abe4ef5ab`). **Open:** the composed table, string, part-table, stylesheet, preset and
@@ -4068,9 +4070,9 @@ executable); an unknown baseline or a build that cannot be compared is never Ver
 Projects are judged by the shipped-file hashes recorded at their last build, the owners' own
 verdicts for recipes and audio, and a dry build; CDMW mods by the `.cdpatch`
 contract, the hashes in their manifest (UI & HUD, atmosphere, project-built) or their recorded
-baseline and the 3-way comparison used for mod updates. A review-first rebase previews every
-file off the UI thread, publishes only CDMW-written, Auto-Rebasable entries, refuses if the
-game changed after the preview, rebuilds a packed mod beside the original, and never plans or
+baseline and the 3-way comparison used for mod updates. A rebase previews changes and
+removals off the UI thread, publishes only CDMW-written, Auto-Rebasable entries, refuses if
+the game, reviewed project or mod changed, rebuilds a packed mod beside the original, and never plans or
 writes a third-party mod (`dba286a65`, `c125ed1bd`, `abe4ef5ab`). Established on fixtures: a
 simulated game build bump and patched shipped files move mods between tiers as described, and
 a third-party mod's bytes and times stay untouched. **Not established:** that the tiers

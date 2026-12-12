@@ -91,7 +91,7 @@ CREATE_NEW_ITEM_SECTION = {
     <p>Mod folder · DMM writes a mod folder for DMM (Definitive Mod Manager), with an optional ZIP. Add the folder in DMM and mount it there.</p>
     <p>DMM exports include the texture files inside the mod archive. They omit meta/0.pathc because DMM registers the textures when mounting.</p>
     <p>Send to DMM writes the same mod straight into DMM's mods folder. The first time, choose DMM's folder, the one that contains DMM.exe, if CDMW does not find it. Then enable the mod in DMM and click Mount.</p>
-    <p>Add to existing mod extends a selected package. Review the included items and files before exporting.</p>
+    <p>After ticking Add to existing mod, choose the individual mod folder. CDMW remembers the output parent separately. Review the included items and files before exporting.</p>
     <p>Item package · .cdmw writes a portable package that keeps the item's identity. Add it on Mod Management's Mods page and choose Send to DMM; DMM loads it into the game.</p>
     <h4>Troubleshooting</h4>
     <p>Game 1.0.0.3663's updated shop data is supported. Older compact layouts remain readable, and exports retain the new shop and reward fields. Use a DMM version compatible with this game update. New-item mods still need in-game testing.</p>
@@ -1085,7 +1085,7 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>Open Mod Management &gt; Patch Health and click Audit Loadout. Every project and DMM mod gets a tier: Verified Healthy, Auto-Rebasable, Stale / Review Needed, Incompatible or Unverified Third-Party.</li>
                   <li>A mod CDMW did not write is always Unverified Third-Party. It shows notes labelled as heuristics, cannot be ticked and is never changed.</li>
-                  <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase to list the files that would change. Click Apply Rebase to write them; if the game changed meanwhile, preview again.</li>
+                  <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase. Review changes and removals before clicking Apply Rebase. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts &amp; Mods.</li>
                 </ol>
                 <div class="doc-callout doc-warning"><b>Experimental:</b> projects, the Conflict Inspector and Patch Health have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. AI apps can read all three through experimental tools that change nothing.</div>
                 """,
@@ -1328,7 +1328,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Choose a language and optional reference, load them, then search keys and text or filter by group.</li>
                   <li>Double-click the Text column to edit. Highlighting, original-text tooltips, <b>Revert line</b>, <b>Edited only</b>, and <b>Reset all</b> keep the change set explicit.</li>
                   <li>Optional bring-your-own-key AI translation is available from its own settings; ordinary manual editing does not require it.</li>
-                  <li>Export writes the edited language as a mod for the selected supported manager. The shipped archive table is not changed by normal editing.</li>
+                  <li>Export writes a mod for the edited language. Choose a new name if another folder already uses that name. When CDMW recognizes a previous translation for the same language, you can confirm replacement and keep the previous folder as a backup.</li>
                 </ul>
                 """,
             },

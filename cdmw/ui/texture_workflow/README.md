@@ -129,6 +129,11 @@ rendering, visual parity and live-game behavior require separate game evidence.
 
 ## Worker snapshots and publication
 
+Only the original DDS checkpoint may reuse source bytes in a batch conversion.
+Reopened projects and edited checkpoints supply their current layers, including
+after Clear History. Crop keeps a fully cropped adjustment mask transparent.
+Merge Down leaves the layers separate when merging would change the composite.
+
 Workers receive immutable snapshots. Revisions, original DDS identity, exact target
 matches, and cancellation are checked before accepting results. Batch output is
 staged and transactionally published; a failed or cancelled job keeps prior output.

@@ -18,6 +18,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Topology changes** can apply directly from Review when the parts match. Direct Apply and the Blender replacement handoff transfer compatible PAC cloth bindings at every stored LOD. Unsafe transfers stop before publication.
 
 ### Fixed
+- **Drafts & Mods** keeps retained components separate when you add a folder again. Unified builds check for newer project saves, keep DLC requirements and assign distinct stock indices per shop. Send to DMM uses the selected installation.
+- **Patch Health** lists removals in the preview, checks for changed files before applying and flags projects whose item packages need a separate build.
+- **Create New Item** keeps the output parent separate from the mod you choose to extend. Continued packages check for newer edits and match saved prices by currency. Effect previews keep parent particles in their own layers.
+- **Mesh Editor** keeps secondary UVs and supported GLB material edits on Free Edit returns. Combine checks game build identity and every copy of a shared texture. GLB export processes normal and packed maps independently.
+- **Textures** uses the edited canvas for batch jobs after reopening a project or clearing history. Crop preserves empty adjustment masks. Merge Down declines layer combinations that would change the composite.
+- **Translations** protects unrelated folders, asks before replacing a previous translation and keeps a backup. Packages include language-specific instructions.
+- **Windows source builds** can publish folders and scan DMM libraries on Python 3.11 while retaining junction and reserved-name checks.
 - **Action Charts** lets you search by character, slot or chart path and filter charts in a mod by name or folder. **Set Speed** opens on the selected chart when listed, restores queued factors and previews changes faster on large charts. The editor keeps edits on visible rows, preserves earlier changes during linked exports and checks for conflicting saves. Tested with installed game archives and temporary mods. In-game behavior remains unverified.
 - **Blender Bridge** keeps the chosen Send Target when other links close. Archive imports wait for the latest search. **Check** selects vertices only on the matching piece. Blender export works on Python 3.13.
 - **Mesh Editor** keeps paint Undo and Redo on the active stack. A failed part change closes that stack. The compact toolbar explains why editing is unavailable, and Build Mod shows what needs fixing before export.
