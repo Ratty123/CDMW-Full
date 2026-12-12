@@ -283,7 +283,7 @@ class MeshDocumentsView(QWidget):
         # reasons): a name this view does not own goes to the shown document.
         documents = self.__dict__.get("_documents")
         if name in _OWN or not documents or hasattr(type(self), name):
-            object.__setattr__(self, name, value)
+            super().__setattr__(name, value)
             return
         setattr(self.active, name, value)
 
