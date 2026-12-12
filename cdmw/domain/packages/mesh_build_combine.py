@@ -15,8 +15,11 @@ combined mod.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import PurePosixPath
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
+
+from cdmw.core.mod_compatibility import build_status
 
 #: Output layouts a combined mod can take.
 LAYOUT_LOOSE = "loose"
@@ -74,6 +77,7 @@ class MeshBuildSource:
     title: str = ""
     target_game_build: str = ""
     session_formats: tuple[str, ...] = ()
+    target_game: Mapping[str, str] = field(default_factory=dict, hash=False)
 
     @property
     def target_paths(self) -> tuple[str, ...]:
@@ -176,10 +180,16 @@ def plan_mesh_build_combine(sources: Sequence[MeshBuildSource]) -> MeshBuildComb
                 order.append(key)
             owners[key].append((source, item))
     conflicts: list[MeshBuildConflict] = []
-    games = {source.target_game_build for source in sources if source.target_game_build}
-    if len(games) > 1:
+    # Older builds can lack comparable evidence. An unknown first build must
+    # neither block a combination nor hide a mismatch between later builds.
+    identities = [source.target_game or {"build": source.target_game_build} for source in sources]
+    mismatched: set[int] = set()
+    for left, right in combinations(range(len(sources)), 2):
+        if build_status(identities[left], identities[right]) == "changed":
+            mismatched.update((left, right))
+    if mismatched:
         conflicts.append(MeshBuildConflict(CONFLICT_DIFFERENT_GAME, "",
-                                           tuple(source.label for source in sources if source.target_game_build)))
+                                           tuple(sources[i].label for i in sorted(mismatched))))
     files: list[tuple[MeshBuildFile, str]] = []
     shared: list[str] = []
     for key in order:

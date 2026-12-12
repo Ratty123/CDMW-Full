@@ -138,6 +138,155 @@ def test_export_rejects_unsupported_format_before_writing(source, tmp_path):
     assert not (tmp_path / "out").exists()
 
 
+def test_free_edit_return_keeps_glb_material_and_uv_changes_through_history_and_finish(source, tmp_path):
+    from types import SimpleNamespace
+    from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
+    from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
+    from tests.test_mesh_rust_authoring import _request
+
+    service, sid = source
+    host = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=service, active_session_id=sid), tmp_path / "session", process_generation=1,
+    )
+    shadow = host.shadow_service
+    shadow_id = host.shadow_session_id
+
+    def command(number, name, **args):
+        message = _request(host, "command_request", number)
+        message.update(command=name, arguments=args)
+        host.run_command(message)
+
+    def channels(mesh):
+        part = mesh.submeshes[0]
+        material = part.interchange_material
+        return (part.vertices[0][0], part.uvs[0][0], part.uv_sets[1][0][0],
+                material["pbrMetallicRoughness"]["metallicFactor"],
+                material["textures"]["baseColorTexture"].get("texCoord", 0))
+
+    try:
+        shadow.configure_output_policy(shadow_id, "free_edit_rebuild", output_destination=str(tmp_path / "free"))
+        first = tmp_path / "first" / "edited.glb"
+        command(1, "export_mesh", format="glb", path=str(first))
+        # Simulate another editor saving the GLB alone. Keep the original companion.
+        external = authored_mesh(tmp_path / "external")
+        part = external.submeshes[0]
+        part.vertices[0] = (0.0875, 0, 0)
+        part.uvs[0] = (0.3, 0.2)
+        part.uv_sets[1][0] = (0.6, 0.3)
+        part.interchange_material["pbrMetallicRoughness"]["metallicFactor"] = 0.24
+        part.interchange_material["textures"]["baseColorTexture"]["texCoord"] = 1
+        first.write_bytes(Path(export_glb(external, tmp_path / "external")[0]).read_bytes())
+        expected = pytest.approx((0.0875, 0.3, 0.6, 0.24, 1))
+        assert channels(import_glb_with_sidecar(first)) == expected
+        command(2, "import_editable_package", path=str(first))
+        assert channels(shadow.working_mesh(shadow_id)) == expected
+        command(3, "undo")
+        assert channels(shadow.working_mesh(shadow_id)) == pytest.approx((0, 0.1, 0.2, 0.72, 0))
+        command(4, "redo")
+        second = tmp_path / "second" / "edited.glb"
+        command(5, "export_mesh", format="glb", path=str(second))
+        assert channels(import_glb_with_sidecar(second)) == expected
+        host.finish(_request(host, "finish_request", 6))
+        assert channels(service.working_mesh(sid)) == expected
+    finally:
+        host.cancel()
+
+
+@pytest.mark.parametrize("painted", [False, True])
+def test_free_edit_reimport_recovers_untouched_capped_image_and_packs_opacity_once(source, tmp_path, painted):
+    from PIL import Image
+    from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
+
+    service, sid = source
+    service.configure_output_policy(sid, "free_edit_rebuild", output_destination=str(tmp_path / "free"))
+    mesh = service.working_mesh(sid)
+    textures = mesh.submeshes[0].interchange_material["textures"]
+    Image.new("RGBA", (1024, 512), (20, 40, 60, 180)).save(textures["baseColorTexture"]["path"])
+    textures["opacityTexture"] = dict(textures["metallicRoughnessTexture"])
+    path = export_glb(mesh, tmp_path / "first", texture_max_dimension=512)[0]
+    if painted:
+        external = authored_mesh(tmp_path / "external")
+        image = external.submeshes[0].interchange_material["textures"]["baseColorTexture"]["path"]
+        Image.new("RGBA", (512, 256), (255, 0, 0, 91)).save(image)
+        Path(path).write_bytes(Path(export_glb(external, tmp_path / "external")[0]).read_bytes())
+    service.replace_working_mesh(sid, import_glb_with_sidecar(path))
+    exported = export_editable_mesh(service, sid, tmp_path / "second", formats=("glb",))
+    result = import_glb_with_sidecar(exported["mesh_path"]).submeshes[0]
+    with Image.open(result.interchange_material["textures"]["baseColorTexture"]["path"]) as image:
+        assert image.size == ((512, 256) if painted else (1024, 512))
+        assert image.getpixel((0, 0)) == ((255, 0, 0, 91) if painted else (20, 40, 60, 180 * 180 // 255))
+
+
+def test_free_edit_return_aligns_reordered_rows_and_recovers_omitted_uvs_and_bindings(source, tmp_path):
+    from cdmw.modding.mesh_glb_interchange import _attach_glb_sidecar, _load_glb_roundtrip_sidecar
+    from cdmw.modding.scene_gltf_import import import_gltf
+
+    service, sid = source
+    service.configure_output_policy(sid, "free_edit_rebuild", output_destination=str(tmp_path / "free"))
+    original = service.working_mesh(sid).submeshes[0]
+    path = export_editable_mesh(service, sid, tmp_path / "package", formats=("glb",))["mesh_path"]
+    incoming = import_gltf(path, preserve_authoring=True).mesh
+    part = incoming.submeshes[0]
+    order = [2, 0, 1]
+    for attr in ("vertices", "normals", "uvs", "bone_indices", "bone_weights", "interchange_vertex_ids"):
+        setattr(part, attr, [getattr(part, attr)[i] for i in order])
+    part.faces = [(1, 2, 0)]
+    part.uv_sets = {0: list(part.uvs)}
+    part.interchange_material["textures"].pop("normalTexture")
+    _attach_glb_sidecar(incoming, _load_glb_roundtrip_sidecar(path), path.name)
+    service.replace_working_mesh(sid, incoming)
+    accepted = service.working_mesh(sid).submeshes[0]
+    assert accepted.vertices == original.vertices
+    assert accepted.uv_sets[1] == original.uv_sets[1]
+    assert accepted.interchange_material["textures"]["normalTexture"]["scale"] == 0.7
+    assert accepted.bone_indices == original.bone_indices and accepted.bone_weights == original.bone_weights
+
+
+def test_free_edit_recovers_separate_scalar_maps_from_unedited_capped_glb(source, tmp_path):
+    from PIL import Image
+    from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
+
+    service, sid = source
+    service.configure_output_policy(sid, "free_edit_rebuild", output_destination=str(tmp_path / "free"))
+    mesh = service.working_mesh(sid)
+    textures = mesh.submeshes[0].interchange_material["textures"]
+    scalar = textures.pop("metallicRoughnessTexture")
+    textures.pop("baseColorTexture")
+    Image.new("RGB", (1024, 512), (140, 0, 0)).save(scalar["path"])
+    for role in ("metallicTexture", "roughnessTexture", "opacityTexture"):
+        textures[role] = dict(scalar)
+    path = export_glb(mesh, tmp_path / "first", texture_max_dimension=512)[0]
+    service.replace_working_mesh(sid, import_glb_with_sidecar(path))
+    exported = export_editable_mesh(service, sid, tmp_path / "second", formats=("glb",))
+    result = import_glb_with_sidecar(exported["mesh_path"]).submeshes[0]
+    for role in ("metallicRoughnessTexture", "baseColorTexture"):
+        with Image.open(result.interchange_material["textures"][role]["path"]) as image:
+            assert image.size == (1024, 512)
+            assert image.getpixel((0, 0))[-1] == 140
+
+
+def test_exact_game_return_keeps_protected_material_and_secondary_uvs(tmp_path):
+    from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
+
+    _, service, host = _open_exact_session(tmp_path / "session", resolved_rig=True)
+    try:
+        shadow, sid = host.shadow_service, host.shadow_session_id
+        original = shadow.working_mesh(sid).submeshes[0]
+        path = export_editable_mesh(shadow, sid, tmp_path / "package", formats=("glb",))["mesh_path"]
+        incoming = import_glb_with_sidecar(path)
+        part = incoming.submeshes[0]
+        part.interchange_material["pbrMetallicRoughness"]["metallicFactor"] = 0.24
+        part.uv_sets[1] = [(0.8, 0.4)] * len(part.vertices)
+        prepared = shadow.prepare_working_mesh_replacement(sid, incoming)
+        accepted = prepared.working_mesh.submeshes[0]
+        assert accepted.interchange_material == original.interchange_material
+        assert accepted.uv_sets == original.uv_sets
+    finally:
+        host.cancel()
+        service.close_edit_session(host.authoritative_session_id, force_without_saving=True)
+
+
 def test_open_package_folder_takes_the_mesh_saved_after_the_export(tmp_path):
     # Export writes mesh.glb; Blender's result saved beside it is the return.
     import os

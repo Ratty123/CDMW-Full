@@ -804,7 +804,6 @@ def prepare_interchange_material(
     source_dir: Path | None = None,
     *,
     predecoded_dds: Mapping[_DdsRequest, Path] | None = None,
-    written_png_modes: dict[Path, bool] | None = None,
     resolved_material: dict | None = None,
     derive_orm_channels: bool = True,
     max_dimension: int = 0,
@@ -851,16 +850,12 @@ def prepare_interchange_material(
         info["original_path"] = target.relative_to(output_dir).as_posix()
         material["_cdmw_texture_sources"][reference] = info["original_path"]
         if not direct or resize_direct:
+            # One DDS can serve multiple slots. Even at Auto the normal map
+            # flips green, while a packed map must keep that channel intact.
             mode = "normal" if is_normal else "color" if color else "data"
-            png_target = (tex_dir / f"{target.stem}-{mode}-{max_dimension}.png" if max_dimension
-                          else target.with_suffix(".png"))
-            can_reuse = png_target.is_file() and (
-                written_png_modes is None or written_png_modes.get(png_target, is_normal) == is_normal
-            )
-            if not can_reuse:
+            png_target = tex_dir / f"{target.stem}-{mode}-{max_dimension}.png"
+            if not png_target.is_file():
                 _publish_working_png(source, raw, png_target, key, max_dimension, predecoded_dds)
-            if written_png_modes is not None:
-                written_png_modes[png_target] = is_normal
             target = png_target
             companions.append(str(target))
             if is_normal and suffix_low == ".dds":

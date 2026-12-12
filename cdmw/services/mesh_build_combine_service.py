@@ -211,6 +211,7 @@ def read_mesh_build(
         title=str(manifest.get("title") or manifest.get("name") or root.name),
         target_game_build=game_build,
         session_formats=formats,
+        target_game=dict(compatibility.target_game) if compatibility is not None else {},
     )
     return source, by_key
 
@@ -260,18 +261,35 @@ def _check_destination(prepared: PreparedMeshBuildCombine, root: Path, game_root
 
 
 def _verify_unchanged(prepared: PreparedMeshBuildCombine, stop_event) -> dict[tuple[str, str], bytes]:
-    """Re-read every planned file and refuse when a build changed since it was reviewed."""
+    """Recheck every reviewed claim. Only retain bytes needed by the loose writer."""
 
+    from cdmw.core.mod_compatibility import hash_file
+    from cdmw.services.new_item_mod_base import mod_folder_payloads
+
+    keep = {(label, item.key) for item, label in prepared.plan.files} if prepared.plan.layout == LAYOUT_LOOSE else set()
     current: dict[tuple[str, str], bytes] = {}
-    for item, label in prepared.plan.files:
-        key = (label, item.key)
-        payload = prepared.payloads.get(key)
-        if payload is None:
-            raise ValueError(f'"{label}" no longer lists {item.path}. Check the builds again.')
-        data = _payload_bytes(payload, stop_event)
-        if hashlib.sha256(data).hexdigest() != item.sha256:
-            raise ValueError(f'"{label}" changed since it was checked: {item.path}. Check the builds again.')
-        current[key] = data
+    for source in prepared.plan.sources:
+        # A new companion can conflict with another mod. Re-index before
+        # reading, including archive groups whose offsets may have moved.
+        payloads = {normalize_game_path(path): payload for path, payload in
+                    mod_folder_payloads(Path(source.folder), stop_event=stop_event).items()}
+        payloads.pop("meta/0.papgt", None)
+        changed = set(payloads).symmetric_difference(item.key for item in source.files)
+        if changed:
+            raise ValueError(f'"{source.label}" changed since it was checked: {min(changed)}. Check the builds again.')
+        for item in source.files:
+            key = (source.label, item.key)
+            payload = payloads[item.key]
+            if key not in keep and payload.path is not None:
+                # Stream duplicate DDS copies without retaining another image in memory.
+                digest = hash_file(payload.path, stop_event)
+            else:
+                data = _payload_bytes(payload, stop_event)
+                digest = hashlib.sha256(data).hexdigest()
+                if key in keep:
+                    current[key] = data
+            if digest != item.sha256:
+                raise ValueError(f'"{source.label}" changed since it was checked: {item.path}. Check the builds again.')
     return current
 
 
@@ -318,7 +336,9 @@ def merge_build_compatibility(folders: Iterable[Path | str], paths: Iterable[str
         if evidence is None:
             continue
         found = True
-        if not target_game and evidence.target_game:
+        # Prefer the most complete compatible record over an earlier build
+        # whose identity consists only of a display label or empty fields.
+        if _identity_rank(evidence.target_game) > _identity_rank(target_game):
             target_game = dict(evidence.target_game)
         for record in evidence.files:
             path = payload_path(record.get("path", ""))
@@ -332,6 +352,10 @@ def merge_build_compatibility(folders: Iterable[Path | str], paths: Iterable[str
         return None
     return ModCompatibility(target_game, tuple(records[path] for path in sorted(records)), originals,
                             tuple(dependencies[path] for path in sorted(dependencies)))
+
+
+def _identity_rank(identity: Mapping[str, str]) -> tuple[bool, ...]:
+    return tuple(bool(identity.get(key)) for key in ("paver_sha256", "executable_sha256", "build", "game"))
 
 
 def _write_loose(prepared: PreparedMeshBuildCombine, root: Path, data: Mapping[tuple[str, str], bytes], *,

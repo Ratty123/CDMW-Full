@@ -46,7 +46,8 @@ WING_TEXTURE = "character/texture/cd_phw_00_wing_0151_d.dds"
 
 @pytest.fixture(autouse=True)
 def _owned_history(tmp_path, monkeypatch):
-    # Build Mod and Combine keep authoring records in %LOCALAPPDATA%; keep them owned.
+    # Keep both the current workspace records and legacy history local to this case.
+    monkeypatch.setattr("cdmw.core.mod_export_history._history_root", lambda: tmp_path / "history")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
 
 
@@ -162,6 +163,55 @@ def test_a_shared_companion_is_kept_once_and_a_different_one_conflicts():
         plan_mesh_build_combine((source("a", b"t"),))
     with pytest.raises(ValueError, match="more than once"):
         plan_mesh_build_combine((source("a", b"t"), source("a", b"t")))
+
+
+@pytest.mark.parametrize(("other", "compatible"), [
+    ({"build": "1.02.03", "paver_sha256": "b" * 64}, False),
+    ({"build": "corrected label", "paver_sha256": "a" * 64}, True),
+    ({"build": "1.02.03", "executable_sha256": "d" * 64}, False),
+    ({"build": "1.02.03"}, True),
+    ({"build": "1.02.04"}, False),
+])
+def test_combine_compares_every_known_identity_even_after_an_unknown_build(tmp_path, other, compatible):
+    from cdmw.core.mod_compatibility import compatibility_from_payloads, read_compatibility, write_compatibility
+
+    identity = {"build": "1.02.03", "paver_sha256": "a" * 64, "executable_sha256": "c" * 64}
+    builds = []
+    for label, game in (("Unknown", {}), ("Other", other), ("Known", identity)):
+        path = f"character/{label.lower()}.pac"
+        folder = _build(tmp_path, label, {path: (b"new", "0001")})
+        write_compatibility(folder, compatibility_from_payloads(
+            {path: b"new"}, {path: b"old"}, target_game=game))
+        builds.append(folder)
+    reviewed = prepare_mesh_build_combine(builds)
+    assert reviewed.can_combine is compatible
+    if compatible:
+        combined = export_combined_mesh_builds(reviewed, tmp_path / "combined")
+        assert read_compatibility(combined.output_path).target_game == identity
+    else:
+        assert reviewed.plan.conflicts[0].builds == ("Other", "Known")
+
+
+@pytest.mark.parametrize("change", ["edit_first", "edit_second", "remove", "add_conflict", "add"])
+def test_combine_rechecks_all_source_files_before_deduplicating(tmp_path, change):
+    shared = {WING_TEXTURE: b"DDS shared"}
+    first = _build(tmp_path, "A", {UPPER: (b"a", "0001")}, companions=shared)
+    second = _build(tmp_path, "B", {SHOULDER: (b"b", "0002")}, companions=shared)
+    reviewed = prepare_mesh_build_combine((first, second))
+    assert reviewed.can_combine and reviewed.plan.shared_companions == (WING_TEXTURE,)
+    if change == "remove":
+        (second / WING_TEXTURE).unlink()
+    elif change == "add_conflict":
+        (second / UPPER).parent.mkdir(parents=True, exist_ok=True)
+        (second / UPPER).write_bytes(b"new mesh")
+    elif change == "add":
+        (second / "character/texture/extra.dds").write_bytes(b"new companion")
+    else:
+        folder = first if change == "edit_first" else second
+        (folder / WING_TEXTURE).write_bytes(b"edited")
+    with pytest.raises(ValueError, match="changed since it was checked"):
+        export_combined_mesh_builds(reviewed, tmp_path / "combined", create_zip=True)
+    assert not (tmp_path / "combined").exists() and not (tmp_path / "combined.zip").exists()
 
 
 def test_cdumm_builds_combine_into_a_cdumm_layout(tmp_path):

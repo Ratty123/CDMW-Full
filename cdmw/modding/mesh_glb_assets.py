@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 from pathlib import Path
 
 from .scene_geometry_utils import _identity_matrix, _invert_affine_matrix, _multiply_matrix
@@ -97,7 +98,7 @@ def authored_fbx_skeleton(mesh):
     return Skeleton(path=skin.get("name", "Skeleton"), bones=bones, bone_count=len(bones)), [slots[index] for index in skin["joints"]]
 
 
-def append_material(document, material, output_dir, append_view, image_cache=None):
+def append_material(document, material, output_dir, append_view, image_cache=None, image_digests=None):
     material = copy.deepcopy(material)
     material.pop("_cdmw_texture_sources", None)
     textures = material.pop("textures", {})
@@ -118,6 +119,8 @@ def append_material(document, material, output_dir, append_view, image_cache=Non
         image_index = image_cache.get(img_key) if image_cache is not None else None
         if image_index is None:
             raw = path.read_bytes()
+            if image_digests is not None and info.get("original_path") != info["path"]:
+                image_digests[info["path"]] = hashlib.sha256(raw).hexdigest()
             images = document.setdefault("images", [])
             image_index = len(images)
             images.append({"name": path.stem, "mimeType": mime, "bufferView": append_view(raw)})

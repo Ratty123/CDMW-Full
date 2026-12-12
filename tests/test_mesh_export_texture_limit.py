@@ -140,6 +140,33 @@ def test_shared_dds_uses_separate_color_and_packed_filters(tmp_path):
     assert any(image.getpixel((0, 0)) == (11, 42, 91, 0) for image in images)
 
 
+@pytest.mark.parametrize("cap", [0, 512])
+@pytest.mark.parametrize("normal_first", [False, True])
+def test_shared_dds_keeps_distinct_normal_and_packed_pixels_across_parts(tmp_path, cap, normal_first):
+    import copy
+    from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
+
+    mesh = authored_mesh(tmp_path / "source")
+    dds = tmp_path / "shared.dds"
+    Image.new("RGBA", (4, 4), (70, 35, 60, 255)).save(dds)
+    normal, packed = "normalTexture", "metallicRoughnessTexture"
+    slots = (normal, packed) if normal_first else (packed, normal)
+    part = mesh.submeshes[0]
+    part.interchange_material["textures"] = {key: {"path": str(dds)} for key in slots}
+    another = copy.deepcopy(part)
+    another.name, another.material = "Cloth", "ClothMat"
+    mesh.submeshes.append(another)
+    output = tmp_path / "out"
+    files = export_glb(mesh, output, texture_max_dimension=cap)
+    assert len(list(_embedded(files[0]))) == 2  # Each conversion is shared by both parts.
+    meta = json.loads(Path(files[1]).read_text(encoding="utf-8"))
+    assert (output / meta["interchange_texture_sources"][str(dds)]).read_bytes() == dds.read_bytes()
+    for imported in import_glb_with_sidecar(files[0]).submeshes:
+        for key, green in ((normal, 220), (packed, 35)):
+            with Image.open(imported.interchange_material["textures"][key]["path"]) as image:
+                assert image.getpixel((0, 0))[1] == green
+
+
 def _edit_export(mesh, tmp_path, cap, formats):
     service = MeshService()
     view = service.open_edit_session(mesh, session_id="texture-limit", mode="edit")

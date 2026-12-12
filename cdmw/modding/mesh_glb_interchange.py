@@ -90,14 +90,12 @@ def export_glb(
         resolved_materials=resolved_materials,
         max_dimension=limit,
     )
-    written_png_modes: dict[Path, bool] = {}
     for idx, submesh in enumerate(mesh.submeshes):
         material, files, absent = prepare_interchange_material(
             submesh,
             root,
             source_dir,
             predecoded_dds=predecoded_dds,
-            written_png_modes=written_png_modes,
             resolved_material=resolved_materials[idx],
             derive_orm_channels=False,
             max_dimension=limit,
@@ -105,8 +103,18 @@ def export_glb(
         materials.append(material)
         companions.extend(files)
         missing.extend(absent)
-    atomic_write_bytes(glb_path, _build_glb(mesh, materials=materials, output_dir=root, skeleton=skeleton, bone_palette=bone_palette))
+    image_digests = {}
+    atomic_write_bytes(glb_path, _build_glb(mesh, materials=materials, output_dir=root, skeleton=skeleton,
+                                           bone_palette=bone_palette, image_digests=image_digests))
     payload = dict(extra_payload or {})
+    # Distinguish an untouched resized or converted working image from one
+    # painted in another editor. Keep the protected input available on return.
+    if image_digests:
+        payload["interchange_working_sha256"] = [
+            {key: image_digests[info["path"]] for key, info in material.get("textures", {}).items()
+             if info.get("path") in image_digests}
+            for material in materials
+        ]
     payload["interchange_report"] = interchange_report(mesh, "glb", missing=missing, resolved_skeleton=bool(skeleton))
     payload["interchange_texture_sources"] = {reference: path for material in materials
                                               for reference, path in portable_texture_sources(material).items()}
@@ -182,6 +190,7 @@ def _attach_glb_sidecar(mesh: ParsedMesh, sidecar: dict[str, object], source_nam
     _attach_obj_sidecar_warnings(mesh, matched_entries, {})
     joint_slots = sidecar.get("interchange_joint_slots", [])
     source_skins = sidecar.get("interchange_source_skins", [])
+    working_images = sidecar.get("interchange_working_sha256", [])
     report = sidecar.get("interchange_report", {})
     exported = str(report.get("format", "") if isinstance(report, dict) else "").strip().lower()
     returned = {"gltf": "glb"}.get(Path(source_name).suffix.lstrip(".").lower(), Path(source_name).suffix.lstrip(".").lower())
@@ -190,6 +199,16 @@ def _attach_glb_sidecar(mesh: ParsedMesh, sidecar: dict[str, object], source_nam
         if has_incoming_weights and not submesh.interchange_skin:
             raise ValueError("Edited mesh joint attributes have no skin binding.")
         entry_index = int(entry.get("submesh_index", -1)) if isinstance(entry, dict) else -1
+        if isinstance(working_images, list) and 0 <= entry_index < len(working_images):
+            digests = working_images[entry_index]
+            protected = entry.get("interchange_material", {}).get("textures", {})
+            if isinstance(digests, dict):
+                submesh._cdmw_working_images = {
+                    key: (digest, protected.get(key, {}).get("path")) for key, digest in digests.items()
+                }
+        # A GLB embeds separate opacity in base alpha. On re-export do not
+        # multiply it again if the incoming base image remains in use.
+        submesh._cdmw_embedded_base = "baseColorTexture" in submesh.interchange_material.get("textures", {})
         source_skin = source_skins[entry_index] if 0 <= entry_index < len(source_skins) else None
         try:
             _attach_glb_submesh_sidecar(submesh, entry, source_skin=source_skin,
@@ -425,7 +444,8 @@ def _glb_skin_attributes(submesh, skin, bone_palette, vertices, attributes, floa
         attributes[f"WEIGHTS_{group}"] = floats(weights, "VEC4")
 
 
-def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=None, bone_palette=None) -> bytes:
+def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=None, bone_palette=None,
+               image_digests=None) -> bytes:
     buffer = bytearray()
     buffer_views: list[dict[str, object]] = []
     accessors: list[dict[str, object]] = []
@@ -461,7 +481,7 @@ def _build_glb(mesh: ParsedMesh, *, materials=None, output_dir=None, skeleton=No
         material = materials[index] if materials is not None else {"pbrMetallicRoughness": {"metallicFactor": 0.0}}
         material = append_material(document, material, Path(output_dir or "."),
                                    lambda raw: _append_buffer_view(buffer, buffer_views, raw, 0),
-                                   image_cache=image_cache)
+                                   image_cache=image_cache, image_digests=image_digests)
         material["name"] = str(submesh.material or submesh.name or f"material_{index}")
         material_index = len(document["materials"])
         document["materials"].append(material)

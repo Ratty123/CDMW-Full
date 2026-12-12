@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import sys
 from dataclasses import dataclass
 from collections.abc import Sequence
+from pathlib import Path
 
 from cdmw.services.mesh_morph_file_data import ProfileFileData
 
 from cdmw.domain.mesh import MeshObjectTransformState
 from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy, output_policy_state
 from cdmw.domain.mesh.replacement import MeshReplacementState, PART_ID_ATTRIBUTE
-from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_returned_vertex_splits
 from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.mesh_service_state import (
@@ -53,7 +55,6 @@ def _session_return_base(
     )
     from cdmw.modding.mesh_edit_ops import _MATERIAL_ROUTE_ATTRS
     from cdmw.modding.mesh_importer import _copy_operation_channel, _has_topology_contract
-    from cdmw.modding.mesh_interchange_identity import is_companion_return
 
     returned_operations = mesh_edit_operations_from_dicts(
         getattr(returned_mesh, "_cdmw_edit_operations", ()) or ()
@@ -124,6 +125,100 @@ def _session_return_base(
             *(operation.operation for operation in mesh_edit_operations_from_dicts(carried)),
         )))
     return session_base, merged
+
+
+def _ordered_free_edit_return(mesh: ParsedMesh, donor: ParsedMesh) -> ParsedMesh:
+    """Same-count replay addresses the exported rows, even if Blender reordered them."""
+
+    from cdmw.modding.mesh_importer import _has_topology_contract
+
+    if (not is_companion_return(mesh) or len(mesh.submeshes) != len(donor.submeshes)
+            or _has_topology_contract(mesh)):
+        return mesh
+    ordered = mesh
+    for index, (part, original) in enumerate(zip(mesh.submeshes, donor.submeshes)):
+        ids = getattr(part, "interchange_vertex_ids", None)
+        count = len(original.vertices)
+        if not ids or len(part.vertices) != count or (len(ids) == count and all(i == n for i, n in enumerate(ids))):
+            continue
+        if len(ids) != count or sorted(ids) != list(range(count)):
+            raise ValueError(f"Part '{part.name}' needs one returned vertex per exported vertex.")
+        if ordered is mesh:
+            ordered = copy.deepcopy(mesh)
+        target = ordered.submeshes[index]
+        from cdmw.modding.mesh_deformer import _remap_interchange_vertex_channels, _remap_vertex_aligned_list
+
+        mapping = dict(enumerate(ids))
+        for attr in ("vertices", "normals", "tangents", "tangent_signs", "bone_indices",
+                     "bone_weights", "source_vertex_map", "source_vertex_offsets"):
+            values = getattr(target, attr, ()) or ()
+            if len(values) == count:
+                setattr(target, attr, _remap_vertex_aligned_list(values, mapping, count))
+        _remap_interchange_vertex_channels(target, mapping, count)
+        target.faces = [tuple(ids[i] for i in face) for face in target.faces]
+    return ordered
+
+
+def _free_edit_material(part, digests: dict[Path, str]) -> dict:
+    """Keep edits to a binding but replace unedited working copies with their originals."""
+
+    material = copy.deepcopy(part.interchange_material)
+    textures = material.get("textures", {})
+    packed_alpha = bool(getattr(part, "_cdmw_embedded_base", False) and "opacityTexture" in textures)
+    for role, (expected, original) in getattr(part, "_cdmw_working_images", {}).items():
+        slot = textures.get(role)
+        if not slot or not slot.get("path") or (original and not Path(original).is_file()):
+            continue
+        image = Path(slot["path"])
+        if image not in digests:
+            with image.open("rb") as stream:
+                digests[image] = hashlib.file_digest(stream, "sha256").hexdigest()
+        if digests[image] != expected:
+            continue
+        # A packed slot may be entirely generated from separate source maps.
+        # Rebuild it at the next export's resolution if its binding also matches.
+        if (role == "baseColorTexture" and packed_alpha) or (role == "metallicRoughnessTexture" and not original):
+            names = ("opacityTexture",) if role == "baseColorTexture" else ("metallicTexture", "roughnessTexture")
+            sources = [textures[key] for key in names if key in textures]
+            if not sources or any(
+                slot.get("texCoord", 0) != source.get("texCoord", 0)
+                or slot.get("extensions", {}) != source.get("extensions", {})
+                or (not original and slot.get("sampler", {}) != source.get("sampler", {}))
+                or not Path(source.get("path", "")).is_file()
+                for source in sources
+            ):
+                continue
+            if role == "baseColorTexture":
+                packed_alpha = False
+            if not original:
+                textures.pop(role)
+        if original:
+            slot["path"] = original
+    if packed_alpha:
+        textures.pop("opacityTexture")
+    return material
+
+
+def _carry_free_edit_channels(edited: ParsedMesh, rebuilt: ParsedMesh) -> None:
+    """Keep authored interchange channels outside the protected game operation list.
+
+    The companion reader has already filled omitted UVs and material properties.
+    Finish replays the accepted shadow a second time, so it needs the same carry.
+    """
+
+    if edited is rebuilt or len(edited.submeshes) != len(rebuilt.submeshes):
+        return
+    digests: dict[Path, str] = {}
+    for source, target in zip(edited.submeshes, rebuilt.submeshes):
+        if len(source.vertices) != len(target.vertices):
+            continue
+        if source.interchange_material:
+            target.interchange_material = _free_edit_material(source, digests)
+        for channel, rows in source.uv_sets.items():
+            if channel > 0 and len(rows) == len(target.vertices):
+                target.uv_sets[channel] = list(rows)
+        if target.uvs:
+            target.uv_sets[0] = list(target.uvs)
 
 
 def _publish_prepared_replacement(
@@ -263,6 +358,8 @@ class MeshWorkingReplacementServiceMixin:
                 or (bool(mesh.submeshes) and all(getattr(part, PART_ID_ATTRIBUTE, None) for part in mesh.submeshes))
             )
             rebuild_base = session.base_mesh
+            free_edit = (validation_output_policy if validation_output_policy is not None
+                         else session.output_policy) == MeshOutputPolicy.FREE_EDIT.value
             base_levels = getattr(session.base_mesh, "lod_levels", None) or ()
             if (
                 refit_context is None
@@ -278,6 +375,8 @@ class MeshWorkingReplacementServiceMixin:
                 # A package return Blender split is collapsed, or refused, before its same-count
                 # channels are copied onto the source; an unnamed Part would keep the original.
                 mesh = recover_returned_vertex_splits(mesh, lod_base, lod_index=active_lod)
+                if free_edit:
+                    mesh = _ordered_free_edit_return(mesh, lod_base)
                 carried = _session_return_base(
                     session.base_mesh,
                     previous_working_mesh,
@@ -296,6 +395,8 @@ class MeshWorkingReplacementServiceMixin:
                 "_clone_mesh_for_service_native_snapshot", mesh,
                 "session.archive_refit_replacement", "Archive Refit snapshot failed",
             )
+            if free_edit and refit_context is None and not keep_bound_mesh:
+                _carry_free_edit_channels(mesh, working_mesh)
             if output_state is not None and not keep_bound_mesh and previous_working_mesh is not None:
                 prev_subs = getattr(previous_working_mesh, "submeshes", None) or ()
                 curr_subs = getattr(working_mesh, "submeshes", None) or ()
