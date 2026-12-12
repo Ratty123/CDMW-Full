@@ -5,7 +5,14 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.13] - 2026-12-12
+
+### Highlights
+
+- **Mesh exports & Blender Bridge: configurable texture size limits, reversible texture resizing, and safer returns.** Limit mesh export and Blender Bridge texture sizes to 512–8K (**Settings > Performance > Mesh export texture limit** or per-import override), switch between working copies and originals with **Resize Selected Textures...**, round-trip glTF roughness/metallic through packed ORM/ARM/RMA/MRA maps, apply geometry and matching textures in one Undo step, and preserve vertex order, selected-part UVs, secondary UVs, and zero-alpha normal channels across Blender returns.
+- **Mesh Editor & Hair Tools: experimental multi-LOD PAC reshape, direct topology replacement, and spline guide fixes.** Optionally propagate PAC reshapes across all stored LODs on export (experimental, off by default), apply matching topology changes directly from Review with multi-LOD cloth binding transfer, recognize ordered spline guides on dog meshes (including Great Dane), and retire Hair Tools' automatic preset styles in favor of game-hair edits, blank-scalp locks, and mesh imports.
+- **Action Charts & Create New Item: faster search/speed previews and safer package updates.** Search Action Charts by character, slot, or path, filter mod charts by name/folder, preview **Set Speed** changes faster on large charts (tested offline; in-game behavior unverified), and guard Create New Item package updates, continued packages, ZIP overwrites, and concurrent **Send to DMM** exports.
+- **Projects, Conflict Inspector, Game Tables, Textures, Audio & Translations: safer publishing and data preservation.** Protect source folders, ZIPs, existing artwork, and merged recipes across **Build Unified Mod**, **Combine Builds**, **Conflict Inspector**, **Merge Mods**, **Patch Health**, **Texture Editor**, **Translations**, and **HUD/Atmosphere/Ship Parts**; retain DLC requirements and multi-shop registrations; match Audio Studio previews to the selected language/archive; and restore Windows Python 3.11 source-build support.
 
 ### Added
 - **Mesh exports and Blender Bridge** can limit texture size to 512, 1K, 2K, 4K or 8K. Choose **Settings > Performance > Mesh export texture limit** or override it when importing in Blender. In Blender, **Resize Selected Textures...** switches between smaller working copies and the imported images without re-importing the mesh.
