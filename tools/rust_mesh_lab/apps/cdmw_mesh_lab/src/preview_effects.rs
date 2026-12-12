@@ -363,6 +363,7 @@ pub(crate) fn particle_material(
         .get("depth_offset_is_temp")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    mat.beam = emitter["kind"].as_str() == Some("beam");
     let Some(secondary) = emitter.get("secondary").filter(|value| value.is_object()) else {
         return mat;
     };
@@ -419,6 +420,7 @@ pub(crate) fn particle_material(
     // The shipped alpha test cuts the sprite's own coverage, not a noise field.
     mat.dissolve_by_coverage =
         secondary.get("dissolve_source").and_then(Value::as_str) == Some("alpha_test");
+    mat.mask_fourpack = secondary["mask_fourpack"].as_bool().unwrap_or(false);
     if let Some(offset) = secondary.get("mask_offset").and_then(Value::as_array)
         && offset.len() >= 2
     {
@@ -614,22 +616,28 @@ fn volume_transform_matrix(emitter: &Value) -> Option<Mat4> {
     Some(Mat4::from_cols_array(&cols))
 }
 
-fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
+fn fold_spawn_axes(emitter: &Value, mut v: Vec3) -> Vec3 {
+    let axes = emitter["spawn_volume_abs_axis"].as_u64().unwrap_or(0);
+    for axis in 0..3 {
+        if axes & (1 << axis) != 0 {
+            v[axis] = v[axis].abs();
+        }
+    }
+    v
+}
+
+fn sphere_direction(seed: f32) -> Vec3 {
+    let y = seed_signed(seed + 1.37);
+    let theta = seed_unit(seed + 4.11) * std::f32::consts::TAU;
+    let radial = (1.0 - y * y).max(0.0).sqrt();
+    Vec3::new(radial * theta.cos(), y, radial * theta.sin())
+}
+
+fn effect_spawn_position(emitter: &Value, volume: Mat4, seed: f32) -> Vec3 {
     let spawn_type = emitter["spawn_volume_type"].as_u64();
     if spawn_type == Some(0) {
         // Explicit point mode must not keep an inherited surface point cloud.
-        let transform = emitter["spawn_volume_transform"].as_array();
-        return transform
-            .filter(|v| v.len() == 16)
-            .map(|v| {
-                Vec3::new(
-                    v[12].as_f64().unwrap_or(0.) as f32,
-                    v[13].as_f64().unwrap_or(0.) as f32,
-                    v[14].as_f64().unwrap_or(0.) as f32,
-                )
-            })
-            .filter(|v| v.is_finite())
-            .unwrap_or(Vec3::ZERO);
+        return volume.w_axis.truncate();
     }
     if let Some(kind @ 1..=8) = spawn_type {
         let values = emitter.get("spawn_volume_data").and_then(Value::as_array);
@@ -652,15 +660,11 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
                     seed_signed(seed + 4.11) * d1,
                     seed_signed(seed + 7.93) * d2,
                 ),
-                // 2: Sphere / shell (`d0` = outer radius, `d1` = inner radius if `< outer`, `d2` = coverage flag)
+                // Sample uniformly by volume. Equal radii describe a shell.
                 2 => {
-                    let outer = d0.max(1.0e-4);
-                    let inner = if d1 < outer { d1 } else { 0.0 };
-                    let z = seed_signed(seed + 1.37).clamp(-1.0, 1.0);
-                    let theta = seed_unit(seed + 4.11) * tau;
-                    let xy = (1.0 - z * z).max(0.0).sqrt();
-                    let radius = inner + (outer - inner) * seed_unit(seed + 7.93).cbrt();
-                    Vec3::new(xy * theta.cos(), z, xy * theta.sin()) * radius
+                    let inner = d1.min(d0).powi(3);
+                    let radius = (inner + (d0.powi(3) - inner) * seed_unit(seed + 7.93)).cbrt();
+                    sphere_direction(seed) * radius
                 }
                 // 3: Cylinder / ring (radius=d0, height=d1, inner=d2)
                 3 => {
@@ -676,7 +680,7 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
                 // 4: BlackSpace Cylinder / annulus (`d0` = outer radius, `d1` = inner radius, `d2` = height)
                 4 => {
                     let outer = d0.max(1.0e-4);
-                    let inner = if d1 < outer { d1 } else { 0.0 };
+                    let inner = d1.min(outer);
                     let theta = seed_unit(seed + 4.11) * tau;
                     let radius = (inner * inner
                         + (outer * outer - inner * inner) * seed_unit(seed + 7.93))
@@ -693,7 +697,8 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
                 }
                 _ => Vec3::ZERO,
             };
-            return volume_transform_matrix(emitter).map_or(local, |m| m.transform_point3(local));
+            let local = fold_spawn_axes(emitter, local);
+            return volume.transform_point3(local);
         }
     }
     if emitter.get("spawn").and_then(Value::as_str) == Some("points")
@@ -704,11 +709,41 @@ fn effect_spawn_position(emitter: &Value, seed: f32) -> Vec3 {
         return vec3_value(points.get(index), Vec3::ZERO);
     }
     let spread = vec3_value(emitter.get("spread"), Vec3::ZERO).abs();
-    Vec3::new(
+    let offset = Vec3::new(
         seed_signed(seed + 1.37) * spread.x,
         seed_signed(seed + 4.11) * spread.y,
         seed_signed(seed + 7.93) * spread.z,
-    )
+    );
+    // A zero-size volume can still be translated away from the effect origin.
+    volume.transform_point3(offset)
+}
+
+fn initial_particle_velocity(
+    emitter: &Value,
+    volume: Mat4,
+    origin: Vec3,
+    surface_normal: Option<Vec3>,
+    seed: f32,
+) -> Vec3 {
+    let speed = effect_range(emitter.get("velocity"), seed + 11.1, Vec3::ZERO);
+    // Types 2/3 are approximated as normal/radial speeds. A per-axis
+    // Cartesian interpretation sends every spark to the same octant.
+    // Legacy manifests and explicitly directional emitters keep XYZ velocity.
+    let mode = emitter["velocity_type"].as_u64();
+    if speed == Vec3::ZERO || !matches!(mode, Some(2 | 3)) {
+        return speed;
+    }
+    if mode == Some(2)
+        && let Some(normal) = surface_normal
+    {
+        return normal * speed;
+    }
+    let radial = origin - volume.w_axis.truncate();
+    let direction = radial.try_normalize().unwrap_or_else(|| {
+        let fallback = fold_spawn_axes(emitter, sphere_direction(seed));
+        volume.transform_vector3(fallback).normalize_or(fallback)
+    });
+    direction * speed
 }
 
 fn effect_force(emitter: &Value, seed: f32) -> Vec3 {
@@ -771,43 +806,49 @@ fn flipbook_progress(
     age: f32,
     life: f32,
     progress: f32,
-    held: bool,
+    continuous: bool,
     sequence_play_speed: Option<f32>,
 ) -> f32 {
-    let (logical_cols, logical_rows) = logical_sequence_grid(emitter);
-    let cell_count = logical_cols.saturating_mul(logical_rows).max(1);
-    if held {
+    if continuous {
+        let (cols, rows) = logical_sequence_grid(emitter);
+        let cell_count = cols * rows;
         // Infinite-life ribbons/sprites advance across their full flipbook at up to 30 FPS
         // base rate instead of replaying a 128-cell atlas in a short particle lifetime.
         let effective_cycle = life.max(cell_count as f32 / 30.0).max(0.01);
         let rate = sequence_play_speed.unwrap_or(1.0);
         return (age.max(0.0) * rate / effective_cycle).fract();
     }
-    if let Some(speed) = sequence_play_speed {
-        let clamped = progress.clamp(0.0, 0.999_999);
-        if (speed - 1.0).abs() <= 1.0e-4 {
-            clamped
-        } else {
-            (clamped * speed).fract()
-        }
-    } else {
-        progress
-    }
+    // Keep the cycle number until we know whether the next frame may wrap.
+    progress.clamp(0.0, 1.0) * sequence_play_speed.unwrap_or(1.0)
 }
 
-fn effect_sequence_frames(emitter: &Value, progress: f32) -> ([f32; 4], [f32; 4], f32, bool) {
-    let uv_rect = effect_sequence_uv(emitter, progress);
+fn effect_sequence_frames(
+    emitter: &Value,
+    progress: f32,
+    finite_cycles: Option<f32>,
+) -> ([f32; 4], [f32; 4], f32, bool) {
     let (logical_cols, logical_rows) = logical_sequence_grid(emitter);
     let is_fourpack = emitter.get("texture_channels").and_then(Value::as_u64) == Some(4)
         && (logical_cols > 1 || logical_rows > 1);
     let cell_count = logical_cols.saturating_mul(logical_rows).max(1);
     if cell_count <= 1 {
-        return (uv_rect, [0.0; 4], 0.0, false);
+        return ([0., 0., 1., 1.], [0.0; 4], 0.0, false);
     }
-    let f_pos = progress.clamp(0.0, 0.999_999) * cell_count as f32;
-    let frame_a = (f_pos.floor() as u32).min(cell_count - 1);
-    let frame_b = (frame_a + 1) % cell_count;
-    let frame_blend = f_pos.fract();
+    let first = (emitter["initial_sequence_index"].as_u64().unwrap_or(0) % u64::from(cell_count)) as f32;
+    // A looping emitter may spawn one-shot particles. Do not crossfade a
+    // dissipating puff back into its ignition frame just before it dies.
+    let count = cell_count as f32;
+    let position = if let Some(rate) = finite_cycles {
+        let cycles = rate.ceil().max(1.0);
+        let frames = cycles * count - first;
+        first + (progress * frames / cycles).min(frames - 1.0)
+    } else {
+        first + progress * count
+    };
+    let frame_a = position.floor() as u32 % cell_count;
+    let frame_b = position.ceil() as u32 % cell_count;
+    let frame_blend = position.fract();
+    let uv_rect = effect_sequence_uv(emitter, frame_a, logical_cols);
     (
         uv_rect,
         [
@@ -821,7 +862,7 @@ fn effect_sequence_frames(emitter: &Value, progress: f32) -> ([f32; 4], [f32; 4]
     )
 }
 
-fn effect_sequence_uv(emitter: &Value, progress: f32) -> [f32; 4] {
+fn effect_sequence_uv(emitter: &Value, logical_frame: u32, logical_cols: u32) -> [f32; 4] {
     let values = emitter.get("sequence").and_then(Value::as_array);
     let columns = values
         .and_then(|items| items.first())
@@ -833,11 +874,9 @@ fn effect_sequence_uv(emitter: &Value, progress: f32) -> [f32; 4] {
         .and_then(Value::as_u64)
         .unwrap_or(1)
         .clamp(1, 64) as u32;
-    let cell_count = columns.saturating_mul(rows).max(1);
-    let frame =
-        ((progress.clamp(0.0, 0.999_999) * cell_count as f32).floor() as u32).min(cell_count - 1);
-    let column = frame % columns;
-    let row = frame / columns;
+    // Packed sequences reuse each physical cell once per RGBA quadrant.
+    let column = (logical_frame % logical_cols) % columns;
+    let row = (logical_frame / logical_cols) % rows;
     [
         column as f32 / columns as f32,
         row as f32 / rows as f32,
@@ -1342,16 +1381,28 @@ pub(crate) fn effect_emitter_particles_with_context(
     } else {
         simulation_time.min(spawn_time)
     };
+    // A short puff that fills its pool before any particle can expire keeps
+    // the first births. Re-sampling it resets one-particle flipbooks to frame zero.
+    let fill_once = infinite_life
+        || (!looping && spawn_time < life_low && authored_maximum <= max_particles_per_emitter);
+    let minimum_burst = emitter
+        .get("burst_min")
+        .and_then(Value::as_u64)
+        .unwrap_or(burst as u64)
+        .min(burst as u64) as usize;
     let mut newest_burst = (last_birth / interval).floor() as i64;
-    let burst_history = if infinite_life {
-        let capacity = if native_surface_birth {
-            authored_maximum
+    let burst_history = if fill_once {
+        // A variable burst can leave slots free. Include enough history to
+        // fill them, even if the first burst happens to be empty.
+        let limit = if native_surface_birth {
+            authored_maximum.div_ceil(burst)
+        } else if minimum_burst > 0 {
+            maximum.div_ceil(minimum_burst)
         } else {
-            maximum
+            max_particles_per_emitter
         };
-        let capacity_bursts = capacity.div_ceil(burst).max(1);
-        newest_burst = newest_burst.min(capacity_bursts.saturating_sub(1) as i64);
-        capacity_bursts
+        newest_burst = newest_burst.min(limit as i64 - 1);
+        newest_burst as usize + 1
     } else {
         (((longest_life + particle_delay_span) / interval).ceil() as usize + 1)
             .min(max_particles_per_emitter)
@@ -1388,6 +1439,7 @@ pub(crate) fn effect_emitter_particles_with_context(
         .and_then(Value::as_f64)
         .map(|v| v as f32)
         .filter(|v| v.is_finite() && *v > 1.0e-4);
+    let finite_cycles = (!infinite_life).then_some(sequence_play_speed.unwrap_or(1.0));
     let gpu_rendering_flags = emitter
         .get("gpu_rendering_flags")
         .and_then(Value::as_u64)
@@ -1469,6 +1521,12 @@ pub(crate) fn effect_emitter_particles_with_context(
         .get("force_type")
         .and_then(Value::as_u64)
         .unwrap_or(0);
+    let gravity = emitter["gravity"]
+        .as_f64()
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.);
+    let uniform_scale = emitter["use_uniform_scale_random"].as_bool().unwrap_or(true);
     let external_force = emitter
         .get("external_force")
         .and_then(Value::as_f64)
@@ -1486,6 +1544,7 @@ pub(crate) fn effect_emitter_particles_with_context(
     let mut mesh_instances = Vec::new();
     let mut ribbon_nodes = Vec::new();
     let mut carrier_anchors = Vec::new();
+    let volume = volume_transform_matrix(emitter).unwrap_or(Mat4::IDENTITY);
     let anchored_infinite_ribbon = kind == "ribbon" && infinite_life && !surface_spawn;
     if anchored_infinite_ribbon {
         let node_count = burst.clamp(2, 64);
@@ -1494,8 +1553,7 @@ pub(crate) fn effect_emitter_particles_with_context(
         } else {
             model_matrix
         };
-        let base_offset = volume_transform_matrix(emitter)
-            .map_or(Vec3::ZERO, |m| m.transform_point3(Vec3::ZERO));
+        let base_offset = volume.w_axis.truncate();
         let step_len = if average_distance.length() > 1.0e-4 {
             average_distance.length()
         } else {
@@ -1564,14 +1622,14 @@ pub(crate) fn effect_emitter_particles_with_context(
         }
         let rep_seq_progress = flipbook_progress(
             emitter,
-            ctx.world_time * simulation_speed,
+            simulation_time,
             rep_life,
             0.0,
             true,
             sequence_play_speed,
         );
         let (ribbon_uv_rect, ribbon_seq_info, ribbon_frame_blend, ribbon_fourpack) =
-            effect_sequence_frames(emitter, rep_seq_progress);
+            effect_sequence_frames(emitter, rep_seq_progress, None);
         let (ribbon_channel, ribbon_fourpack) = resolve_texture_channel(
             emitter,
             texture_index,
@@ -1622,31 +1680,45 @@ pub(crate) fn effect_emitter_particles_with_context(
             return None;
         }
         let age = simulation_time - birth;
-        (age >= 0.0 && (infinite_life || age <= longest_life + particle_delay_span))
+        (age >= 0.0 && (fill_once || age <= longest_life + particle_delay_span))
             .then_some((burst_index, age))
     };
-    let candidates = burst
-        .saturating_mul(
-            (0..burst_history)
-                .filter(|history| live_burst(*history).is_some())
-                .count(),
-        )
-        .max(1);
-    let keep_fraction = (maximum as f64 / candidates as f64).min(1.0);
+    let burst_count = |index: i64| {
+        let range = burst - minimum_burst;
+        if range == 0 {
+            return burst;
+        }
+        let random = seed_unit(emitter_index as f32 * 173.17 + index as f32 * 19.91);
+        minimum_burst + ((random * (range + 1) as f32) as usize).min(range)
+    };
+    let candidates = if surface_spawn || fill_once {
+        0
+    } else {
+        (0..burst_history)
+            .filter_map(live_burst)
+            .map(|(index, _)| burst_count(index))
+            .sum::<usize>()
+    };
+    // Thin actual births, never empty slots between variable-sized bursts.
+    // Use integer arithmetic so a pool of one always gets a sample.
+    let mut rank = None;
+    let mut free_slots = maximum;
     'bursts: for history in (0..burst_history).rev() {
+        if free_slots == 0 {
+            break;
+        }
         let Some((burst_index, age)) = live_burst(history) else {
             continue;
         };
-        let minimum_burst = emitter
-            .get("burst_min")
-            .and_then(Value::as_u64)
-            .unwrap_or(burst as u64)
-            .min(burst as u64) as usize;
-        let actual_burst = minimum_burst
-            + (seed_unit(emitter_index as f32 * 173.17 + burst_index as f32 * 19.91)
-                * (burst - minimum_burst + 1) as f32)
-                .floor() as usize;
-        for particle in 0..actual_burst.min(burst) {
+        let mut actual_burst = burst_count(burst_index);
+        if fill_once && !native_surface_birth {
+            actual_burst = actual_burst.min(free_slots);
+            free_slots -= actual_burst;
+            if age > longest_life && !infinite_life {
+                continue;
+            }
+        }
+        for particle in 0..actual_burst {
             if emitted >= maximum || instances.len() >= max_instances_per_emitter {
                 break 'bursts;
             }
@@ -1663,11 +1735,13 @@ pub(crate) fn effect_emitter_particles_with_context(
             }
             let birth_samples =
                 native_surface_birth.then(|| BirthSamples::new(emitter, slot, native_seed));
-            let order = burst_index as f64 * burst as f64 + particle as f64;
-            if !surface_spawn
-                && ((order + 1.0) * keep_fraction).floor() <= (order * keep_fraction).floor()
-            {
-                continue;
+            if candidates > maximum {
+                let order = rank.get_or_insert(u64::from(slot) % candidates as u64);
+                let keep = (*order * maximum as u64) % (candidates as u64) < maximum as u64;
+                *order += 1;
+                if !keep {
+                    continue;
+                }
             }
             let life = (life_low
                 + (life_high - life_low)
@@ -1705,7 +1779,7 @@ pub(crate) fn effect_emitter_particles_with_context(
             } else {
                 base_particle_model
             };
-            let (origin, surface_scale, spawn_normal) = if surface_spawn {
+            let (origin, surface_scale, local_normal) = if surface_spawn {
                 let (surface, world_space) = spawn_surface.expect("surface admitted above");
                 let Some(sample) = surface.sample(
                     emitter,
@@ -1717,23 +1791,23 @@ pub(crate) fn effect_emitter_particles_with_context(
                 ) else {
                     continue;
                 };
-                (
-                    sample.position,
-                    sample.scale,
-                    Some(
-                        particle_model
-                            .transform_vector3(sample.normal)
-                            .normalize_or(Vec3::Y),
-                    ),
-                )
+                (sample.position, sample.scale, Some(sample.normal))
             } else {
-                (effect_spawn_position(emitter, seed), 1., None)
+                (effect_spawn_position(emitter, volume, seed), 1., None)
             };
+            let spawn_normal = local_normal.map(|n| particle_model.transform_vector3(n).normalize_or(Vec3::Y));
             let mut acceleration = effect_force(emitter, seed);
-            if force_type == 1 && !surface_spawn && particle_model.determinant().abs() > 1.0e-6 {
-                acceleration = particle_model.inverse().transform_vector3(acceleration);
+            let world_force = force_type == 1 && !surface_spawn;
+            if (world_force || gravity != 0.) && particle_model.determinant().abs() > 1.0e-6 {
+                let inverse = particle_model.inverse();
+                if world_force {
+                    acceleration = inverse.transform_vector3(acceleration);
+                }
+                // Gravity stays vertical when the item (or the effect layer) turns.
+                acceleration -= inverse.transform_vector3(Vec3::Y).normalize_or(Vec3::Y) * gravity;
             }
-            let initial_velocity = effect_range(emitter.get("velocity"), seed + 11.1, Vec3::ZERO);
+            let initial_velocity =
+                initial_particle_velocity(emitter, volume, origin, local_normal, seed);
             let held = infinite_life && !repeat_curves && age > life;
             let sim_age = if held { life } else { age };
             let (local_center, mut velocity) = limited_particle_kinematics(
@@ -1821,12 +1895,14 @@ pub(crate) fn effect_emitter_particles_with_context(
             let scales = emitter.get("scale").and_then(Value::as_array);
             let scale_low = vec3_value(scales.and_then(|v| v.first()), Vec3::splat(0.04)).abs();
             let scale_high = vec3_value(scales.and_then(|v| v.get(1)), scale_low).abs();
-            let initial_scale = (scale_low
-                + (scale_high - scale_low)
-                    * birth_samples
-                        .as_ref()
-                        .map_or_else(|| Vec3::splat(seed_unit(seed + 0.91)), |v| v.scale))
-                * surface_scale;
+            let scale_sample = if let Some(samples) = &birth_samples {
+                samples.scale
+            } else if uniform_scale {
+                Vec3::splat(seed_unit(seed + 0.91))
+            } else {
+                Vec3::new(seed_unit(seed + 0.91), seed_unit(seed + 2.71), seed_unit(seed + 6.37))
+            };
+            let initial_scale = (scale_low + (scale_high - scale_low) * scale_sample) * surface_scale;
             let size = if native_surface_birth {
                 Vec3::from_array(initial_scale.to_array().map(half_precision)) * axes_curve
             } else {
@@ -1837,10 +1913,11 @@ pub(crate) fn effect_emitter_particles_with_context(
             }
             let radius = size.max_element();
             let colour = effect_billboard_colour(emitter, progress, alpha, brightness);
-            let sequence_progress =
-                flipbook_progress(emitter, age, life, progress, held, sequence_play_speed);
+            let sequence_progress = flipbook_progress(
+                emitter, age, life, progress, infinite_life && !repeat_curves, sequence_play_speed,
+            );
             let (uv_rect, sequence_info, frame_blend, fourpack_quad) =
-                effect_sequence_frames(emitter, sequence_progress);
+                effect_sequence_frames(emitter, sequence_progress, finite_cycles);
             let is_mesh_untextured = kind == "mesh"
                 && emitter
                     .get("texture")
@@ -1899,8 +1976,7 @@ pub(crate) fn effect_emitter_particles_with_context(
                 if let Some(mesh_index) = mesh_index {
                     let mat_pair = material.gpu_with_flags(false, false, 0);
                     let mat_ext = material.gpu_extended();
-                    let extra2_flags = (u32::from(material.depth_offset_is_temp) << 3)
-                        | (u32::from(fourpack_quad) << 4);
+                    let extra2_flags = material.gpu_frame_flags(fourpack_quad);
                     mesh_instances.push(cdmw_render_wgpu::EffectMeshInstance {
                         mesh_index,
                         texture_index,
@@ -2229,11 +2305,11 @@ pub(crate) fn effect_emitter_particles_with_context(
             rep_age,
             rep_life,
             (rep_age / rep_life).clamp(0.0, 1.0),
-            infinite_life && !repeat_curves && rep_age > rep_life,
+            infinite_life && !repeat_curves,
             sequence_play_speed,
         );
         let (ribbon_uv_rect, ribbon_seq_info, ribbon_frame_blend, ribbon_fourpack) =
-            effect_sequence_frames(emitter, rep_seq_progress);
+            effect_sequence_frames(emitter, rep_seq_progress, finite_cycles);
         let (ribbon_channel, ribbon_fourpack) = resolve_texture_channel(
             emitter,
             texture_index,
@@ -2581,6 +2657,59 @@ mod tests {
     }
 
     #[test]
+    fn short_variable_bursts_keep_the_first_birth_until_it_expires() {
+        let mut e = emitter();
+        e["burst_min"] = json!(1);
+        e["burst"] = json!(2);
+        e["max_particles"] = json!(1);
+        e["bursts_per_second"] = json!(60.);
+        e["spawn_time"] = json!(0.100002);
+        e["velocity"] = json!([[1., 0., 0.], [1., 0., 0.]]);
+        for time in [0.08, 0.21, 0.44] {
+            let particles = draw(&e, time);
+            assert_eq!(particles.len(), 1);
+            assert!((particles[0].center[0] - time).abs() < 1e-5);
+        }
+        assert!(draw(&e, 2.05).is_empty());
+
+        e["burst_min"] = json!(0);
+        e["burst"] = json!(1);
+        e["loop"] = json!(true);
+        e["infinite_life"] = json!(true);
+        assert!(draw(&e, 0.).is_empty());
+        assert_eq!(draw(&e, 0.5).len(), 1);
+    }
+
+    #[test]
+    fn radial_sparks_follow_the_translated_shell_and_gravity() {
+        let mut e = emitter();
+        e["burst"] = json!(32);
+        e["spawn_volume_type"] = json!(2);
+        e["spawn_volume_data"] = json!([0.5, 0.5, 1., 1.]);
+        e["spawn_volume_abs_axis"] = json!(2);
+        e["spawn_volume_transform"] = json!(Mat4::from_translation(Vec3::X).to_cols_array());
+        e["velocity_type"] = json!(2);
+        e["velocity"] = json!([[2., 2., 2.], [2., 2., 2.]]);
+        e["gravity"] = json!(2.);
+        let particles = draw(&e, 0.5);
+        assert_eq!(particles.len(), 32);
+        assert!(particles.iter().any(|p| p.center[0] < 1.));
+        assert!(particles.iter().any(|p| p.center[0] > 1.));
+        for p in particles {
+            let offset = Vec3::from_array(p.center) - Vec3::X + Vec3::Y * 0.25;
+            assert!(offset.y >= 0.);
+            assert!((offset.length() - 1.5).abs() < 1e-5);
+        }
+        e["spawn_volume_data"] = json!([0., 0., 0., 0.]);
+        assert_eq!(draw(&e, 0.)[0].center, [1., 0., 0.]);
+        e["velocity_type"] = json!(3);
+        e["velocity"] = json!([[-2., -2., -2.], [-2., -2., -2.]]);
+        let volume = volume_transform_matrix(&e).unwrap();
+        let inward = initial_particle_velocity(&e, volume, Vec3::X + Vec3::Z, None, 0.);
+        assert_eq!(inward, -2. * Vec3::Z);
+    }
+
+    #[test]
     fn quality_is_bounded_and_seeded_particle_comparisons_are_repeatable() {
         let e = json!({"loop":true,"burst":32,"bursts_per_second":30.,"life":[10.,10.],"max_particles":10000,"spread":[1.,1.,1.],"scale":[[0.1,0.1,0.1],[0.1,0.1,0.1]],"alpha_over_life":[1.]});
         let render = |budget, seed| {
@@ -2903,8 +3032,8 @@ mod tests {
             let mut e = emitter();
             e["spawn_volume_type"] = json!(kind);
             e["spawn_volume_data"] = data;
-            let p1 = effect_spawn_position(&e, 1.25);
-            let p2 = effect_spawn_position(&e, 7.75);
+            let p1 = effect_spawn_position(&e, Mat4::IDENTITY, 1.25);
+            let p2 = effect_spawn_position(&e, Mat4::IDENTITY, 7.75);
             assert!(
                 p1.length() > 1.0e-4 && p1 != p2,
                 "kind {kind} should distribute particles"
@@ -3173,8 +3302,9 @@ mod tests {
             0.0, 0.0, 1.0, 0.0,
             0.0, 0.2, 0.0, 1.0
         ]);
+        let volume = volume_transform_matrix(&cyl).unwrap();
         for i in 0..16 {
-            let p = effect_spawn_position(&cyl, i as f32 * 13.7 + 1.0);
+            let p = effect_spawn_position(&cyl, volume, i as f32 * 13.7 + 1.0);
             let radial = (p.x * p.x + p.z * p.z).sqrt();
             assert!(radial <= 0.1001, "cylinder radius must fit d0=0.1: {radial}");
             assert!((p.y - 0.2).abs() <= 0.0051, "cylinder height must fit d2=0.01 around y=0.2: {}", p.y);
@@ -3297,6 +3427,29 @@ mod tests {
         let lc = effect_billboard_colour(&lightning, 0.5, 1.0, 1.0);
         assert!(lc[2] > 2.5, "1000-nit lightning arc must scale into HDR glow > 2.5: {lc:?}");
         assert!(lc[2] > lc[1] * 3.0 && lc[1] > lc[0] * 10.0, "soft-knee HDR scaling must preserve blue hue: {lc:?}");
+    }
+
+    #[test]
+    fn only_a_continuing_flipbook_blends_the_last_frame_into_the_first() {
+        let mut e = emitter();
+        e["sequence"] = json!([4, 1]);
+        e["loop"] = json!(true);
+        let last = draw(&e, 1.75)[0];
+        assert_eq!(last.sequence_info, [4., 1., 3., 3.]);
+        assert_eq!(last.frame_blend, 0.);
+        e["sequence_play_speed"] = json!(2.);
+        let midway = draw(&e, 0.875)[0];
+        assert_eq!(midway.sequence_info, [4., 1., 3., 0.]);
+        assert_eq!(midway.frame_blend, 0.5);
+        assert_eq!(draw(&e, 1.875)[0].sequence_info, last.sequence_info);
+        e["infinite_life"] = json!(true);
+        assert_eq!(draw(&e, 1.875)[0].sequence_info, midway.sequence_info);
+        e["initial_sequence_index"] = json!(2);
+        assert_eq!(draw(&e, 0.)[0].sequence_info[2], 2.);
+        e["logical_sequence"] = json!([4, 4]);
+        e["sequence"] = json!([2, 2]);
+        e["texture_channels"] = json!(4);
+        assert_eq!(draw(&e, 0.)[0].uv_rect, [0., 0., 0.5, 0.5]);
     }
 
     #[test]
@@ -3438,6 +3591,7 @@ mod tests {
         assert!(!beam_res.billboards.is_empty());
         let tri = &beam_res.billboards[0];
         assert!(tri.triangle_flipbook);
+        assert!(tri.material.beam);
         assert_eq!(tri.sequence_info[0], 8.0);
         assert!(
             tri.colour[2] > 2.0,

@@ -252,6 +252,10 @@ class EmitterPreview:
     #: ParticleSimulationBeamExtension arc height (metres) and curve exponent
     beam_curve_height: float = 0.0
     beam_curve_power: float = 1.0
+    velocity_type: int = 0
+    spawn_volume_abs_axis: int = 0
+    gravity: float = 0.0
+    initial_sequence_index: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -839,9 +843,8 @@ def _emitter_preview(
             emissive_light_preset = str(val.value).strip()
             break
     logical_sequence = sequence
-    # Average distance is a measured render statistic, not a spawn volume.
-    # Procedural volume encodings are shape-dependent, not XYZ box extents.
-    # Until those shapes are decoded, use the placed origin or a sampled mesh.
+    # The renderer samples procedural volumes from their own shape data.
+    # Only legacy descriptors use the generic box spread.
     spread = (0.0, 0.0, 0.0)
     velocity = (
         _read(sources, "_emitterDynamicData", "_velocityMin", (0.0, 0.0, 0.0), _vec3),
@@ -929,7 +932,7 @@ def _emitter_preview(
     spawn_volume = int(_read(sources, "_spawnData", "_spawnVolumeType", 2, _number))
     if spawn_volume in (5, 6) and not points:
         notes.append(f"{name}: spawn type {spawn_volume} requires a target mesh surface. An empty surface produces no particles; the preview requires an item or character surface selected in the Surface control. That preview selection does not verify the game target binding.")
-    elif spawn_volume and not points:
+    elif spawn_volume not in range(9) and not points:
         notes.append(f"{name}: spawn volume type {spawn_volume} is not simulated; the preview uses the placed origin, so particle distribution can differ in game.")
     shader_material = _shader_material(sources)
     material_name = str(shader_material.get("name", "") or "")
@@ -946,6 +949,10 @@ def _emitter_preview(
         mask_texture = ""
     distortion_only = ("distortion" in material_name.lower()) and not has_emissive_tex and not has_base_tex
     secondary, unmodelled_secondary = secondary_layer(shader_material)
+    if "4pack" in mask_texture.lower():
+        # A separate animated opacity sheet follows the same logical frames
+        # as the primary. Ordinary masks (including those on flames) stay static.
+        secondary["mask_fourpack"] = True
     if distortion_only and "scene_distortion" not in secondary:
         secondary["scene_distortion"] = 0.25
     secondary_status = secondary_note(name, secondary, unmodelled_secondary)
@@ -1089,6 +1096,7 @@ def _emitter_preview(
         infinite_life=infinite_life,
         repeat_curves=bool(_read(sources, "_spawnData", "_useCureveRepeat", 0, _number)),
         spawn_volume_type=spawn_volume,
+        spawn_volume_abs_axis=int(_read(sources, "_spawnData", "_spawnVolumeAbsAxis", 0, _number)) & 7,
         spawn_mesh=mesh_name,
         spawn_volume_data=_read(sources, "_emitterDynamicData", "_spawnVolumeData", (0.0,) * 4, _float_tuple),
         spawn_volume_transform=_read(sources, "_emitterDynamicData", "_spawnVolumeTransform", (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0), _float_tuple),
@@ -1110,6 +1118,7 @@ def _emitter_preview(
         companion_mode=companion_mode,
         lit_smoke=lit_smoke,
         sequence_play_speed=sequence_play_speed,
+        initial_sequence_index=max(0, int(_read(sources, "_renderData", "_initialSequenceIndex", 0, _number))),
         gpu_rendering_flags=gpu_flags,
         segment_count=segment_count,
         particle_average_distance=particle_average_distance,
@@ -1139,6 +1148,10 @@ def _emitter_preview(
         pivot_offset=_read(sources, "_simulationData", "_pivotOffset", (0.0, 0.0, 0.0), _vec3),
         emissive_light_preset=emissive_light_preset,
         force_type=force_type,
+        # The shipped masters store types 0, 1, 3 and 4 explicitly. Their
+        # omitted mode (e.g. spherical spark bursts) is inferred to be 2.
+        velocity_type=int(_read(sources, "_emitterDynamicData", "_velocityType", 2, _number)),
+        gravity=float(_read(sources, "_simulationData", "_gravity", 0.0, _number)),
         external_force=external_force,
         optical_flow_texture=optical_flow_texture,
         optical_flow_strength=optical_flow_strength,

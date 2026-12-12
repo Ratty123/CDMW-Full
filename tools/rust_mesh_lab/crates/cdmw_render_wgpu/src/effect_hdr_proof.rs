@@ -189,6 +189,7 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
         [0, 255, 0, 0],
         [0, 255, 0, 0],
     )?;
+    let (mask_g, mask_format) = upload_quadrants([0, 128, 0, 0], [0; 4], [0; 4], [0; 4])?;
     let lut_tex = Arc::new(device.create_texture(&wgpu::TextureDescriptor {
         label: Some("proof temp LUT"),
         size: wgpu::Extent3d {
@@ -313,6 +314,20 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             None,
             None,
             Some((lut_tex, wgpu::TextureFormat::Rgba16Float)),
+        ),
+        // The separate opacity sheet has a half-strength frame only at G, top left.
+        effect_texture_set_binding(
+            device,
+            &effect_layout,
+            &sampler,
+            &repeat_sampler,
+            Arc::clone(&white),
+            white_format,
+            "white+packed_mask".to_owned(),
+            None,
+            Some((mask_g, mask_format)),
+            None,
+            0,
         ),
     ];
     let srgb_flag = if textures[0].srgb { 0.0 } else { 1.0 };
@@ -1422,6 +1437,45 @@ fn verify(device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) -> Result<St
             ),
         )?;
     }
+    // Cross the R/G quadrant boundary. Sampling the whole mask, using the
+    // physical frame number or forgetting sRGB conversion each fails this.
+    let packed = EffectParticleMaterial {
+        mask_fourpack: true,
+        ..Default::default()
+    };
+    let flags = effect_texture_extra2_flags(&textures[7]) | packed.gpu_frame_flags(true);
+    for blend in [0., 0.5, 1.] {
+        let instance = GpuEffectBillboardInstance {
+            sequence_info: [4., 4., 1., 2.],
+            sprite_options: [0., blend, 0., srgb_flag],
+            material_extra: packed.gpu_with_flags(false, true, 0).1,
+            material_extra2: [0., 1., 0., flags as f32],
+            ..base
+        };
+        let frame = render(&[(&[instance], additive, 7)], black, 1.)?;
+        let red = frame.hdr_center()[0];
+        require(
+            (red - blend * 0.5).abs() < 0.025,
+            format!("packed opacity at blend {blend} gave red {red}"),
+        )?;
+    }
+    // Equal RGB/alpha on a filtered additive beam must attenuate only once.
+    let beam = EffectParticleMaterial {
+        beam: true,
+        ..Default::default()
+    };
+    let instance = GpuEffectBillboardInstance {
+        sequence_info: [2., 1., 0., 0.],
+        material_extra2: [0., 1., 0., beam.gpu_frame_flags(false) as f32],
+        ..base
+    };
+    let frame = render(&[(&[instance], additive, 5)], black, 1.)?;
+    let beam_red = frame.hdr_center()[0];
+    let expected = if textures[5].srgb { 0.216 } else { 0.502 };
+    require(
+        (beam_red - expected).abs() < 0.015,
+        format!("filtered beam intensity {beam_red}, expected {expected}"),
+    )?;
     Ok(format!(
         "{samples}x: tone-mapped red {:?}, HDR core {:.2}, overlap {:?}/{:?}, bloom {halo_bright:?}, dissolve {half_count}/{full}, scroll moved {moved}, Fresnel {facing}->{masked_negative}/{rim_negative}, alpha 0.5 {parity:?}, alpha test {kept}/{cut}, 2D warp {w_sample:?}",
         red.center(),

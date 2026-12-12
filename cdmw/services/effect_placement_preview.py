@@ -155,8 +155,11 @@ def reach_cage_mesh(box_min: Vec3, box_max: Vec3, *, name: str = EFFECT_REACH_SU
         if high[axis] - low[axis] < _MIN_EXTENT:
             centre = (high[axis] + low[axis]) / 2.0
             low[axis], high[axis] = centre - _MIN_EXTENT / 2.0, centre + _MIN_EXTENT / 2.0
-    span = max(high[axis] - low[axis] for axis in range(3))
-    thickness = max(0.003, span * 0.003)
+    # A torch's recorded reach can extend 500 m below a 5 m wide box.
+    # Size the corner marks by the median span so that one extreme axis
+    # cannot turn them into walls across the item.
+    median_span = sorted(high[axis] - low[axis] for axis in range(3))[1]
+    thickness = max(0.003, median_span * 0.003)
     vertices: list[Vec3] = []
     normals: list[Vec3] = []
     uvs: list[Tuple[float, float]] = []
@@ -168,7 +171,7 @@ def reach_cage_mesh(box_min: Vec3, box_max: Vec3, *, name: str = EFFECT_REACH_SU
         # is a cage the item sits inside and the reader looks through; the same box drawn
         # as eight corners says where it ends with a fraction of the ink, which is what
         # the frame is for. Short reaches keep more of each edge so the shape still reads.
-        bracket = max(_MIN_EXTENT, length * _REACH_CORNER_FRACTION)
+        bracket = max(_MIN_EXTENT, min(length, median_span) * _REACH_CORNER_FRACTION)
         for first in (low[other[0]], high[other[0]]):
             for second in (low[other[1]], high[other[1]]):
                 for span_low, span_high in (
@@ -847,6 +850,10 @@ def build_effect_placement_package(
         default_offset = unrotate_point(default_offset, rotation)
     from cdmw.services.mesh_rust_preview_package import semantic_initial_view
 
+    # Keep rising flames and falling sparks upright even when a wide item
+    # would make the general mesh preview choose X as the screen's up axis.
+    initial_view = semantic_initial_view((frame_low, frame_high), "z")
+    initial_view["screen_up_direction"] = [0.0, 1.0, 0.0]
     package = build_rust_preview_package(
         anchor,
         reference_mesh=reference,
@@ -859,7 +866,7 @@ def build_effect_placement_package(
         interaction_profile="static_replacement",
         interaction_mode="placement",
         framing_bounds=(frame_low, frame_high),
-        initial_view=semantic_initial_view((frame_low, frame_high), "z"),
+        initial_view=initial_view,
         effects_overlay=effect_payload,
         effect_texture_resources=effect_resources,
     )

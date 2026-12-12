@@ -228011,22 +228011,27 @@
       "origins": [
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 847,
+          "line": 850,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 848,
+          "line": 851,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1093,
+          "line": 1101,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1094,
+          "line": 1102,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1153,
           "sink": "_read"
         }
       ]
@@ -228046,37 +228051,27 @@
       "origins": [
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 665,
+          "line": 669,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 667,
+          "line": 671,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 806,
+          "line": 810,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 808,
+          "line": 812,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 809,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 828,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 831,
+          "line": 813,
           "sink": "_read"
         },
         {
@@ -228086,27 +228081,27 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 859,
+          "line": 835,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 860,
+          "line": 836,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 869,
+          "line": 862,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 870,
+          "line": 863,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 871,
+          "line": 872,
           "sink": "_read"
         },
         {
@@ -228121,17 +228116,32 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 987,
+          "line": 876,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 991,
+          "line": 877,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 992,
+          "line": 994,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 998,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 999,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1121,
           "sink": "_read"
         }
       ]
@@ -228151,27 +228161,12 @@
       "origins": [
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 804,
+          "line": 808,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 805,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 812,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 813,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 815,
+          "line": 809,
           "sink": "_read"
         },
         {
@@ -228186,7 +228181,7 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 818,
+          "line": 819,
           "sink": "_read"
         },
         {
@@ -228201,6 +228196,11 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
+          "line": 822,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
           "line": 824,
           "sink": "_read"
         },
@@ -228211,32 +228211,27 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 875,
+          "line": 828,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 892,
+          "line": 829,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 894,
+          "line": 878,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 896,
+          "line": 895,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
           "line": 897,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 898,
           "sink": "_read"
         },
         {
@@ -228256,32 +228251,52 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 910,
+          "line": 902,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 911,
+          "line": 903,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1103,
+          "line": 904,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1136,
+          "line": 913,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1137,
+          "line": 914,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1139,
+          "line": 1111,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1145,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1146,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1148,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1154,
           "sink": "_read"
         }
       ]
@@ -228291,17 +228306,7 @@
       "origins": [
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 791,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 792,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
-          "line": 793,
+          "line": 795,
           "sink": "_read"
         },
         {
@@ -228316,17 +228321,12 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 799,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
           "line": 800,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 802,
+          "line": 801,
           "sink": "_read"
         },
         {
@@ -228336,22 +228336,22 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 929,
+          "line": 804,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1090,
+          "line": 806,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1095,
+          "line": 807,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1096,
+          "line": 932,
           "sink": "_read"
         },
         {
@@ -228361,57 +228361,77 @@
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1098,
-          "sink": "_read"
-        },
-        {
-          "path": "cdmw/services/effect_preview_model.py",
           "line": 1099,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1100,
+          "line": 1103,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1101,
+          "line": 1104,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1102,
+          "line": 1105,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1121,
+          "line": 1106,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1122,
+          "line": 1107,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1122,
+          "line": 1108,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1189,
+          "line": 1109,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1193,
+          "line": 1110,
           "sink": "_read"
         },
         {
           "path": "cdmw/services/effect_preview_model.py",
-          "line": 1231,
+          "line": 1130,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1131,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1131,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1202,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1206,
+          "sink": "_read"
+        },
+        {
+          "path": "cdmw/services/effect_preview_model.py",
+          "line": 1244,
           "sink": "_read"
         }
       ]

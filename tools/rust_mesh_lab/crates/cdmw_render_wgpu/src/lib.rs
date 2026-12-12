@@ -2345,6 +2345,11 @@ pub struct EffectParticleMaterial {
     pub mask_offset: [f32; 2],
     /// Mask UV scale (xy).
     pub mask_scale: [f32; 2],
+    /// Dedicated opacity texture uses the same logical frames as the sprite,
+    /// packed into the four channels of a half-resolution atlas.
+    pub mask_fourpack: bool,
+    /// Beam sheets may store the same filtered line intensity in RGB and alpha.
+    pub beam: bool,
     /// Primary sprite UV tiling (xy) and offset (zw).
     pub uv_tiling_offset: [f32; 4],
     /// Power applied to sampled emissive channels (`_emissiveIntensityExponent`).
@@ -2377,6 +2382,8 @@ impl Default for EffectParticleMaterial {
             dissolve_by_coverage: false,
             mask_offset: [0.0, 0.0],
             mask_scale: [1.0, 1.0],
+            mask_fourpack: false,
+            beam: false,
             uv_tiling_offset: [1.0, 1.0, 0.0, 0.0],
             emissive_exponent: 1.0,
             fresnel_emissive: 0.0,
@@ -2391,6 +2398,13 @@ impl Default for EffectParticleMaterial {
 }
 
 impl EffectParticleMaterial {
+    pub fn gpu_frame_flags(&self, fourpack_quad: bool) -> u32 {
+        (u32::from(self.depth_offset_is_temp) << 3)
+            | (u32::from(fourpack_quad) << 4)
+            | (u32::from(self.mask_fourpack) << 10)
+            | (u32::from(self.beam) << 12)
+    }
+
     pub fn is_finite(&self) -> bool {
         self.secondary_offset
             .iter()
@@ -5753,8 +5767,7 @@ impl WindowRenderer {
                 let (material_mask, material_shading, material_uv) =
                     instance.material.gpu_extended();
                 let extra2_flags = effect_texture_extra2_flags(texture)
-                    | (u32::from(instance.material.depth_offset_is_temp) << 3)
-                    | (u32::from(instance.fourpack_quad) << 4)
+                    | instance.material.gpu_frame_flags(instance.fourpack_quad)
                     | (u32::from(instance.triangle_flipbook) << 5);
                 let texture_channel = if instance.texture_index != 0
                     && texture.single_channel
@@ -14702,6 +14715,7 @@ fn effect_texture_extra2_flags(texture: &GpuEffectTexture) -> u32 {
         | (u32::from(texture.opaque_bc1) << 7)
         | (u32::from(texture.companion_single_channel) << 8)
         | (u32::from(texture.companion_opaque_bc1) << 9)
+        | (u32::from(texture.mask.as_ref().is_some_and(|(_, fmt)| fmt.is_srgb())) << 11)
 }
 
 fn dds_format_is_signed_normal(format: &DdsFormat) -> bool {

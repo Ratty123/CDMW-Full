@@ -1830,6 +1830,21 @@ lit smoke in-scattering. `MeshParticles` accelerates all `_geometryType == 2` me
 128-sample `SplineObject3D` tracks, carrier sub-emitter anchors, `_alignMode` `0/1/3/4/5/6/7`,
 ground/surface decals (`_geometryType == 3/5`), and `_sequencePlaySpeed`.
 
+*Animated materials.* Colour, normal, depth and refraction samples share the current
+frame, next frame and blend. A separate `4pack` opacity sheet follows the same logical
+frames across RGBA channels. When the primary sheet drives a temperature ramp, its
+value sets the heat and the opacity sheet controls coverage. Ordinary masks retain
+their own UV scale and offset. For additive beam animations, the preview uses the
+weaker of filtered colour intensity and alpha to keep fine lines visible.
+
+*Particle motion.* The opening front view keeps world Y upright even when the item
+is wider than it is tall. The preview applies `_spawnVolumeAbsAxis` in volume space and
+`_gravity` along world down. It approximates velocity mode 2 using the surface normal
+or an outward direction, and mode 3 using the direction from the volume centre.
+The decoder infers mode 2 when the installed emitter omits `_velocityType`. Other
+modes and older preview files keep their XYZ velocity. These interpretations are
+estimates based on the shipped emitter settings.
+
 *Emitter point light.* `set_effect_point_lights` accepts up to 4 clustered lights as an
 additive, depth-tested pass over opaque surfaces, in the resident and headless renderers.
 
@@ -1915,14 +1930,10 @@ creation and loose-package planning do not mutate game archives.
 
 ### Preview limitations
 
-The preview remains an approximation of the game renderer: unknown spawn-volume enums,
-vector fields and multi-texture shader graphs are not fully reproduced, scene refraction
-is reported rather than drawn, distortion is limited to the named `_textureDistortion`
-input, and the emitter light is an approximate point light rather than the game's
-injected lights (see [HDR effect pass and secondary
-layer](#hdr-effect-pass-and-secondary-layer) for the dissolve, Fresnel and ramp inputs
-that are drawn and the ones that are not). Custom graphs use verified typed fields and
-existing emitter templates; arbitrary game shader authoring is not provided. Binary readback and synthetic GPU tests
+The preview approximates the game renderer. Unknown spawn volumes, vector fields and
+multi-texture shader graphs can differ. The [HDR effect pass](#hdr-effect-pass-and-secondary-layer)
+uses screen-space refraction and point lights to approximate scene interactions.
+Custom graphs use verified typed fields and existing emitter templates. Binary readback and synthetic GPU tests
 do not establish in-game appearance or acceptance of a newly authored composition.
 Inherited curves and material parameters resolve by stable binary collection keys;
 removed parent curves are not restored by preview or recipe compilation.
@@ -1933,17 +1944,18 @@ stay visible in the preview instead of receiving an artificial fade-out, includi
 flame in **Torch 1 · Fire BG A**. Authored opacity curves still apply. Without curve
 repeat, an infinite particle also holds its position at the end of its authored life:
 Torch 4's flame (16 sprites, 0.32 s life, 2.5 m/s² lift) otherwise left the frame
-within a second. Its flipbook keeps cycling once per authored life, since shipped
-looping sequences have no fade-out frame. The game's rules after that point are not
-decoded, so both are preview choices, not game evidence; that flame is authored as a
-ribbon (geometry type 4), which the preview draws as sprites.
+within a second. Its flipbook continues at a steady rate from birth, with a base rate
+of up to 30 frames per second before `_sequencePlaySpeed` applies. This timing is a
+preview choice. Finite particles start at `_initialSequenceIndex` and hold their final
+frame through the end of the last cycle, even when the emitter loops.
 
 Playback's **Loop** (on by default) sends the viewer a replay period for effects that
 play once: `replay_seconds` is the longest start delay, spawning time over every
 repeat and life, at each emitter's simulation speed, plus a 0.5 s rest. An effect with
 a looping emitter or an infinite-life particle gets 0 and runs continuously. An
-emitter's authored particle cap thins only the particles still alive, by spawn order
-rather than at random, so a one- or two-particle pool stays visible. Effect stems may
+emitter that fills its pool before any particle can expire keeps the first births.
+When the preview must thin variable bursts, it counts only particles that actually
+spawned. Effect stems may
 contain a dot (`fx_fire_common_b__fire0.5m`); `split_effect_reference` reads the
 `.<kind>.effect` or `.pae` suffix from the end.
 Scalar brightness, including a declared omitted unit

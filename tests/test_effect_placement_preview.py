@@ -285,6 +285,11 @@ class PackageTests(unittest.TestCase):
             _manifest, scene = _rust_package_state(preview)
             self.assertEqual(scene["roles"]["original_reference"], [5])
             self.assertEqual(preview.body_submesh_index, -1)
+            # The item is wider than it is tall. Gravity must still run down
+            # the screen without a vertical character to guide the camera.
+            view = scene["framing"]["initial_view"]
+            self.assertEqual(view["view_direction"], [0., 0., 1.])
+            self.assertEqual(view["screen_up_direction"], [0., 1., 0.])
 
     def test_hidden_helpers_do_not_hide_item_or_character_parts_with_overlapping_source_indices(self) -> None:
         from copy import copy
@@ -338,6 +343,16 @@ class PackageTests(unittest.TestCase):
             self.assertAlmostEqual(scene["grid"]["spacing"], extent / 10.0, places=5)
             # the reach itself still travels, as the numbers the dialog reads
             self.assertEqual(preview.box_max, (11.0, 17.0, 11.0))
+
+    def test_tall_torch_reach_keeps_thin_corner_marks_away_from_the_flame(self) -> None:
+        from cdmw.services.effect_placement_preview import reach_cage_mesh
+
+        low, high = (-2.36, -501., -2.36), (2.34, 5.86, 2.34)
+        cage = reach_cage_mesh(low, high)
+        self.assertEqual((cage.bbox_min, cage.bbox_max), (low, high))
+        for x, y, z in cage.submeshes[0].vertices:
+            self.assertTrue(y < -500. or y > 4.86)
+            self.assertLessEqual(max(abs(x), abs(z)), 2.38)
 
 
 def _fire_preview():
@@ -514,6 +529,52 @@ class ReplayTests(unittest.TestCase):
 
 
 class Phase5PreviewMaterialAndSecondaryTests(unittest.TestCase):
+    def test_motion_and_separate_packed_opacity_reach_preview_json(self) -> None:
+        import struct
+        from cdmw.core.effect_binary import ReflectNode, ReflectValue
+        from cdmw.core.effect_edit import EmitterLayout
+        from cdmw.services.effect_preview_model import EffectPreview, _Source, _emitter_preview, effect_preview_json
+
+        def texture(label, path):
+            ref = ReflectNode("TextureRef", 0, values=[ReflectValue("_path", "String", 1, path, 0)])
+            return ReflectNode("MaterialParameterTexture", 0, children=[("_value", ref)],
+                               values=[ReflectValue("_name", "String", 1, label, 0)])
+
+        def preview(mask):
+            material = ReflectNode("EffectMaterialData2", 0, children=[("_parameters", (
+                texture(b"_textureEmissive", b"effect/fire_4pack.dds"),
+                texture(b"_textureMask", mask),
+            ))])
+            base = ReflectNode("EmitterData", 0, children=[
+                ("_effectMaterialData2", material),
+                ("_spawnData", ReflectNode("EmitterSpawnData", 0, values=[
+                    ReflectValue("_spawnVolumeAbsAxis", "int", 0, struct.pack("<i", 2), 0)])),
+                ("_simulationData", ReflectNode("EmitterSimulationData", 0, values=[
+                    ReflectValue("_gravity", "float", 0, struct.pack("<f", 3.5), 0)])),
+                ("_renderData", ReflectNode("EmitterRenderData", 0, values=[
+                    ReflectValue(key, "int", 0, struct.pack("<i", value), 0)
+                    for key, value in (("_sequenceCountX", 6), ("_sequenceCountY", 4), ("_initialSequenceIndex", 2))])),
+            ])
+            dynamic = ReflectNode("EmitterDynamicData", 0)
+            override = ReflectNode("EmitterData", 0, children=[("_emitterDynamicData", dynamic)])
+            sources = [_Source(node, EmitterLayout()) for node in (override, base)]
+            self.assertEqual(_emitter_preview("burst", sources, {}, []).velocity_type, 2)
+            dynamic.values.append(ReflectValue("_velocityType", "ParticleVelocityType", 2, b"\x00", 0))
+            emitter = _emitter_preview("burst", sources, {}, [])
+            result = EffectPreview("burst", (emitter,), (0., 0., 0.), (1., 1., 1.))
+            self.assertIn(mask.decode(), result.secondary_textures)
+            return json.loads(effect_preview_json(result))["emitters"][0]
+
+        packed = preview(b"effect/fire_alpha_4pack.dds")
+        self.assertTrue(packed["secondary"]["mask_fourpack"])
+        self.assertEqual(packed["logical_sequence"], [6, 4])
+        self.assertEqual(packed["initial_sequence_index"], 2)
+        self.assertEqual(packed["sequence"], [3, 2])
+        self.assertEqual(packed["velocity_type"], 0)
+        self.assertEqual(packed["gravity"], 3.5)
+        self.assertEqual(packed["spawn_volume_abs_axis"], 2)
+        self.assertNotIn("mask_fourpack", preview(b"effect/static_mask.dds")["secondary"])
+
     def test_animated_self_distortion_spline_and_alpha_test_normalization(self) -> None:
         from cdmw.services.effect_secondary_layer import secondary_layer
 

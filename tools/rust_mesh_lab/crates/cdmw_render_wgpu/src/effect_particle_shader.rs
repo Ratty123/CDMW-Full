@@ -124,7 +124,8 @@ struct EffectParticleOut {
     @location(12) world_normal: vec3<f32>,
     // [logical_cols, logical_rows, frame_a, frame_b] when x > 0.
     @location(13) @interpolate(flat) sequence_info: vec4<f32>,
-    // x: optical_flow_strength, y: temperature_brightness, z: depth_offset, w: extra2_flags.
+    // x: optical_flow_strength, y: temperature_brightness, z: depth_offset, w: extra2_flags
+    // Bits 10, 11 and 12 mark packed opacity, an sRGB opacity view and beam geometry.
     @location(14) @interpolate(flat) material_extra2: vec4<f32>,
 };
 
@@ -236,62 +237,37 @@ fn emitter_light_contribution(world_pos: vec3<f32>, normal: vec3<f32>, pos_rad: 
     return col_int.rgb * col_int.w * scatter * falloff * falloff;
 }
 
-fn cell_uv_full(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32, dims: vec2<f32>) -> vec2<f32> {
-    let safe_cols = max(cols, 1.0);
-    let safe_rows = max(rows, 1.0);
-    let cell = 1.0 / vec2<f32>(safe_cols, safe_rows);
-    let idx = floor(max(frame_idx, 0.0));
-    let col = idx % safe_cols;
-    let row = floor(idx / safe_cols);
-    let inset = min(0.5 / max(dims, vec2<f32>(1.0)), cell * 0.49);
-    let inner = clamp(local_uv * cell, inset, cell - inset);
-    return vec2<f32>(col, row) * cell + inner;
-}
-
-fn sample_sprite_cell_grad(
+fn sample_cell_grad(
+    atlas: texture_2d<f32>,
     local_uv: vec2<f32>,
     origin: vec2<f32>,
     cell: vec2<f32>,
     uv_dx: vec2<f32>,
     uv_dy: vec2<f32>,
 ) -> vec4<f32> {
-    let dims = max(vec2<f32>(textureDimensions(effect_sprite)), vec2<f32>(1.0));
+    let dims = max(vec2<f32>(textureDimensions(atlas)), vec2<f32>(1.0));
     let cell_dx = uv_dx * cell;
     let cell_dy = uv_dy * cell;
     let cell_texels = dims * cell;
-    let num_mips = max(f32(textureNumLevels(effect_sprite)) - 1.0, 0.0);
+    let num_mips = max(f32(textureNumLevels(atlas)) - 1.0, 0.0);
     let cell_max_lod = max(0.0, floor(log2(max(min(cell_texels.x, cell_texels.y), 1.0))) - 2.0);
     let max_lod = min(num_mips, cell_max_lod);
     let max_scale = exp2(max_lod);
     let rho = max(length(cell_dx * dims), length(cell_dy * dims));
-    let grad_scale = select(1.0, max_scale / rho, rho > max_scale);
+    let grad_scale = min(1.0, max_scale / max(rho, 1.0));
     let clamped_dx = cell_dx * grad_scale;
     let clamped_dy = cell_dy * grad_scale;
-    let lod_texel = clamp(rho, 1.0, max_scale);
+    // The coarser of the two trilinear samples must also stay inside the cell.
+    let lod_texel = exp2(ceil(log2(clamp(rho, 1.0, max_scale))));
     let inset = min(0.5 * lod_texel / dims, cell * 0.49);
     let inner = clamp(local_uv * cell, inset, cell - inset);
-    return textureSampleGrad(effect_sprite, effect_sampler, origin + inner, clamped_dx, clamped_dy);
+    return textureSampleGrad(atlas, effect_sampler, origin + inner, clamped_dx, clamped_dy);
 }
 
-fn sample_atlas_cell_grad(
-    local_uv: vec2<f32>,
-    frame_idx: f32,
-    cols: f32,
-    rows: f32,
-    uv_dx: vec2<f32>,
-    uv_dy: vec2<f32>,
-) -> vec4<f32> {
-    let safe_cols = max(cols, 1.0);
-    let safe_rows = max(rows, 1.0);
-    let cell = 1.0 / vec2<f32>(safe_cols, safe_rows);
-    let idx = floor(max(frame_idx, 0.0));
-    let col = idx % safe_cols;
-    let row = floor(idx / safe_cols);
-    let origin = vec2<f32>(col, row) * cell;
-    return sample_sprite_cell_grad(local_uv, origin, cell, uv_dx, uv_dy);
-}
-
-fn sample_4pack_frame(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32, is_srgb: bool) -> f32 {
+fn sample_4pack_frame(
+    atlas: texture_2d<f32>, local_uv: vec2<f32>, frame_idx: f32,
+    cols: f32, rows: f32, is_srgb: bool, uv_dx: vec2<f32>, uv_dy: vec2<f32>,
+) -> f32 {
     let safe_cols = max(cols, 1.0);
     let safe_rows = max(rows, 1.0);
     let phys_cols = max(1.0, ceil(safe_cols * 0.5));
@@ -304,76 +280,134 @@ fn sample_4pack_frame(local_uv: vec2<f32>, frame_idx: f32, cols: f32, rows: f32,
     let pcol = col - qx * phys_cols;
     let prow = row - qy * phys_rows;
     let pcell = 1.0 / vec2<f32>(phys_cols, phys_rows);
-    let dims = vec2<f32>(textureDimensions(effect_sprite));
-    let inset = min(0.5 / max(dims, vec2<f32>(1.0)), pcell * 0.49);
-    let uv = vec2<f32>(pcol, prow) * pcell + clamp(local_uv * pcell, inset, pcell - inset);
-    let raw = textureSampleLevel(effect_sprite, effect_sampler, uv, 0.0);
+    let raw = sample_cell_grad(atlas, local_uv, vec2<f32>(pcol, prow) * pcell, pcell, uv_dx, uv_dy);
     let masks = select(raw, vec4<f32>(linear_to_srgb(raw.rgb), raw.a), is_srgb);
     let ch = u32(clamp(qy * 2.0 + qx, 0.0, 3.0));
     return masks[ch];
 }
 
-fn companion_cell_uv(
-    uv: vec2<f32>,
-    frame_idx: f32,
-    uv_rect: vec4<f32>,
-    lcols: f32,
-    lrows: f32,
-    dims: vec2<f32>,
-) -> vec2<f32> {
-    if lcols > 0.5 {
-        return cell_uv_full(uv, frame_idx, lcols, lrows, dims);
-    }
-    if uv_rect.z < 0.999 || uv_rect.w < 0.999 {
-        let cell = uv_rect.zw;
-        let origin = uv_rect.xy;
-        let inset = min(0.5 / max(dims, vec2<f32>(1.0)), cell * 0.49);
-        let local_uv = clamp(uv * cell, inset, cell - inset);
-        return origin + local_uv;
-    }
-    return clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0));
-}
-
-fn sample_companion_atlas(
+// Resolve animated UVs once. Colour, opacity, normals, depth and refraction
+// must agree on both frames, even when the frames occupy different channels.
+struct SpriteFrames {
     uv_a: vec2<f32>,
     uv_b: vec2<f32>,
-    tiled_uv: vec2<f32>,
-    uv_rect: vec4<f32>,
-    sequence_info: vec4<f32>,
-    fblend: f32,
-) -> vec4<f32> {
-    let dims = vec2<f32>(textureDimensions(effect_companion));
-    let lcols = sequence_info.x;
-    let lrows = max(sequence_info.y, 1.0);
-    if lcols > 0.5 {
-        let a = textureSampleLevel(effect_companion, effect_sampler, cell_uv_full(uv_a, sequence_info.z, lcols, lrows, dims), 0.0);
-        let b = textureSampleLevel(effect_companion, effect_sampler, cell_uv_full(uv_b, sequence_info.w, lcols, lrows, dims), 0.0);
-        return mix(a, b, fblend);
+    dx: vec2<f32>,
+    dy: vec2<f32>,
+    origin_a: vec2<f32>,
+    origin_b: vec2<f32>,
+    cell: vec2<f32>,
+    blend: f32,
+};
+
+fn sprite_frames(input: EffectParticleOut, distorted_uv: vec2<f32>) -> SpriteFrames {
+    var f: SpriteFrames;
+    f.dx = dpdx(input.uv) * input.material_uv.xy;
+    f.dy = dpdy(input.uv) * input.material_uv.xy;
+    f.blend = clamp(input.sprite_options.y, 0.0, 1.0);
+    let raw_uv = distorted_uv * input.material_uv.xy + input.material_uv.zw;
+    let is_tiled = any(abs(input.material_uv - vec4<f32>(1.0, 1.0, 0.0, 0.0)) > vec4<f32>(1e-4));
+    let uv = select(clamp(raw_uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(raw_uv), is_tiled);
+    f.uv_a = uv;
+    f.uv_b = uv;
+    let seq = input.sequence_info;
+    if seq.x > 0.5 {
+        let grid = max(seq.xy, vec2<f32>(1.0));
+        f.cell = 1.0 / grid;
+        f.origin_a = vec2<f32>(seq.z % grid.x, floor(seq.z / grid.x)) * f.cell;
+        f.origin_b = vec2<f32>(seq.w % grid.x, floor(seq.w / grid.x)) * f.cell;
+        let flags = u32(round(max(input.material_extra2.w, 0.0)));
+        if (flags & 1u) != 0u && f.blend > 0.0 && input.material_extra2.x > 0.0 {
+            let flow_a = sample_cell_grad(effect_optical_flow, uv, f.origin_a, f.cell, f.dx, f.dy).rg;
+            let flow_b = sample_cell_grad(effect_optical_flow, uv, f.origin_b, f.cell, f.dx, f.dy).rg;
+            let scale = min(input.material_extra2.x * 0.035, 0.025);
+            let bias = vec2<f32>(254.0 / 255.0);
+            f.uv_a = uv - (flow_a * 2.0 - bias) * scale * f.blend;
+            f.uv_b = uv + (flow_b * 2.0 - bias) * scale * (1.0 - f.blend);
+        }
+    } else {
+        // Older descriptors encode the current cell as a UV rectangle.
+        f.cell = input.uv_rect.zw;
+        f.origin_a = input.uv_rect.xy;
+        let grid = max(vec2<f32>(1.0), round(1.0 / f.cell));
+        let frame = round(f.origin_a.y / f.cell.y) * grid.x + round(f.origin_a.x / f.cell.x);
+        let next = min(frame + 1.0, grid.x * grid.y - 1.0);
+        f.origin_b = vec2<f32>(next % grid.x, floor(next / grid.x)) * f.cell;
     }
-    if uv_rect.z < 0.999 || uv_rect.w < 0.999 {
-        let cell = uv_rect.zw;
-        let origin = uv_rect.xy;
-        let inset = min(0.5 / max(dims, vec2<f32>(1.0)), cell * 0.49);
-        let local_uv = clamp(tiled_uv * cell, inset, cell - inset);
-        let columns = max(1.0, round(1.0 / cell.x));
-        let rows = max(1.0, round(1.0 / cell.y));
-        let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
-        let next_frame = min(frame + 1.0, columns * rows - 1.0);
-        let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
-        return mix(
-            textureSampleLevel(effect_companion, effect_sampler, origin + local_uv, 0.0),
-            textureSampleLevel(effect_companion, effect_sampler, next_origin + local_uv, 0.0),
-            fblend,
-        );
+    return f;
+}
+
+fn sample_frames(atlas: texture_2d<f32>, f: SpriteFrames) -> vec4<f32> {
+    let a = sample_cell_grad(atlas, f.uv_a, f.origin_a, f.cell, f.dx, f.dy);
+    if f.blend <= 0.0 { return a; }
+    let b = sample_cell_grad(atlas, f.uv_b, f.origin_b, f.cell, f.dx, f.dy);
+    return mix(a, b, f.blend);
+}
+
+fn sample_packed_frames(atlas: texture_2d<f32>, f: SpriteFrames, seq: vec4<f32>, srgb: bool) -> f32 {
+    let a = sample_4pack_frame(atlas, f.uv_a, seq.z, seq.x, seq.y, srgb, f.dx, f.dy);
+    if f.blend <= 0.0 { return a; }
+    let b = sample_4pack_frame(atlas, f.uv_b, seq.w, seq.x, seq.y, srgb, f.dx, f.dy);
+    return mix(a, b, f.blend);
+}
+
+fn sprite_texel(input: EffectParticleOut, f: SpriteFrames, flags: u32) -> vec4<f32> {
+    if input.sprite_options.x < -1.5 { return vec4<f32>(1.0); }
+    let srgb = input.sprite_options.z < 0.5;
+    if (flags & 16u) != 0u && input.sequence_info.x > 0.5 {
+        let value = sample_packed_frames(effect_sprite, f, input.sequence_info, srgb);
+        return vec4<f32>(1.0, 1.0, 1.0, value);
     }
-    return textureSampleLevel(effect_companion, effect_sampler, clamp(tiled_uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
+    var sprite = sample_frames(effect_sprite, f);
+    if input.sprite_options.x >= 0.0 {
+        let masks = select(sprite, vec4<f32>(linear_to_srgb(sprite.rgb), sprite.a), srgb);
+        let ch = u32(round(input.sprite_options.x));
+        let value = select(masks[min(ch, 3u)], min(masks.r, masks.a), ch == 4u);
+        return vec4<f32>(1.0, 1.0, 1.0, value);
+    }
+    if (flags & 64u) != 0u { return vec4<f32>(1.0, 1.0, 1.0, sprite.r); }
+    if (flags & 128u) != 0u && !EFFECT_HDR_ADDITIVE {
+        sprite.a = max(sprite.r, max(sprite.g, sprite.b));
+    }
+    let exponent = input.material_shading.x;
+    if exponent > 0.0 && abs(exponent - 1.0) > 1e-4 {
+        let rgb = pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exponent));
+        sprite = vec4<f32>(rgb, sprite.a);
+    }
+    if EFFECT_HDR_ADDITIVE && (flags & 4096u) != 0u && input.sequence_info.x > 0.5 {
+        // Thin beam lines carry intensity in both RGB and alpha. Multiplying
+        // the two filtered values squares the falloff at small preview sizes.
+        // Keep the weaker intensity and the original hue, including black gaps.
+        let peak = max(sprite.r, max(sprite.g, sprite.b));
+        sprite = vec4<f32>(sprite.rgb / max(max(peak, sprite.a), 1e-5), sprite.a);
+    }
+    return sprite;
+}
+
+fn sprite_coverage(input: EffectParticleOut, uv: vec2<f32>, f: SpriteFrames, flags: u32, alpha: f32) -> f32 {
+    if (u32(round(input.material_extra.w)) & 2u) == 0u { return alpha; }
+    let srgb = (flags & 2048u) != 0u;
+    let scale = input.material_mask.zw;
+    if (flags & 1024u) != 0u && input.sequence_info.x > 0.5 {
+        var mask = f;
+        mask.uv_a = f.uv_a * scale + input.material_mask.xy;
+        mask.uv_b = f.uv_b * scale + input.material_mask.xy;
+        mask.dx *= scale;
+        mask.dy *= scale;
+        let opacity = sample_packed_frames(effect_mask, mask, input.sequence_info, srgb);
+        // With a packed temperature sheet, the primary channel measures heat.
+        let packed_heat = (flags & 16u) != 0u && (flags & 4u) != 0u;
+        return select(alpha * opacity, opacity, packed_heat);
+    }
+    let texel = textureSampleGrad(effect_mask, effect_repeat_sampler, uv * scale + input.material_mask.xy,
+        dpdx(input.uv) * scale, dpdy(input.uv) * scale);
+    return alpha * min(select(texel.r, linear_to_srgb_scalar(texel.r), srgb), texel.a);
 }
 
 fn shade_lit_smoke(
     rgb: vec3<f32>,
     world_pos: vec3<f32>,
     uv: vec2<f32>,
-    normal_uv: vec2<f32>,
+    frames: SpriteFrames,
     base_normal: vec3<f32>,
     facing: f32,
     companion_mode: u32,
@@ -388,7 +422,7 @@ fn shade_lit_smoke(
     }
     var n = base_normal;
     if companion_mode == 2u {
-        let raw_n = textureSampleLevel(effect_companion, effect_sampler, normal_uv, 0.0);
+        let raw_n = sample_frames(effect_companion, frames);
         let right = camera.camera_right.xyz;
         let up = camera.camera_up.xyz;
         let fwd = -camera.view_direction.xyz;
@@ -459,14 +493,10 @@ fn scene_depth_fade(input: EffectParticleOut, sample_index: u32) -> f32 {
 }
 
 fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f32> {
-    let sprite_uv_dx = dpdx(input.uv) * input.material_uv.xy;
-    let sprite_uv_dy = dpdy(input.uv) * input.material_uv.xy;
     let flags = u32(round(max(input.material_extra.w, 0.0)));
     let has_secondary = (flags & 1u) != 0u;
-    let has_mask = (flags & 2u) != 0u;
     let companion_mode = (flags >> 2u) & 3u;
     let extra2_flags = u32(round(max(input.material_extra2.w, 0.0)));
-    let has_optical_flow = (extra2_flags & 1u) != 0u;
     let has_depth_temp = (extra2_flags & 2u) != 0u;
     let has_temp_lut = (extra2_flags & 4u) != 0u;
     let depth_is_temp = (extra2_flags & 8u) != 0u;
@@ -487,114 +517,19 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
             distorted_uv = input.uv + vec2<f32>(noise - 0.5) * input.material_extra.x;
         }
     }
-    // Apply primary UV tiling and offset only when non-identity so untiled sprites keep crisp clamped edges.
-    let raw_uv = distorted_uv * input.material_uv.xy + input.material_uv.zw;
-    let is_tiled = abs(input.material_uv.x - 1.0) > 1e-4
-        || abs(input.material_uv.y - 1.0) > 1e-4
-        || abs(input.material_uv.z) > 1e-4
-        || abs(input.material_uv.w) > 1e-4;
-    let tiled_uv = select(clamp(raw_uv, vec2<f32>(0.0), vec2<f32>(1.0)), fract(raw_uv), is_tiled);
-    let is_srgb = input.sprite_options.z < 0.5;
-    let lcols = input.sequence_info.x;
-    let lrows = max(input.sequence_info.y, 1.0);
-    let fa = input.sequence_info.z;
-    let fb = input.sequence_info.w;
-    let fblend = clamp(input.sprite_options.y, 0.0, 1.0);
-    var uv_a = tiled_uv;
-    var uv_b = tiled_uv;
-    if has_optical_flow && lcols > 0.5 {
-        let op_dims = vec2<f32>(textureDimensions(effect_optical_flow));
-        let op_uv_a = cell_uv_full(tiled_uv, fa, lcols, lrows, op_dims);
-        let op_uv_b = cell_uv_full(tiled_uv, fb, lcols, lrows, op_dims);
-        let flow_a = textureSampleLevel(effect_optical_flow, effect_sampler, op_uv_a, 0.0).rg * 2.0 - vec2<f32>(254.0 / 255.0);
-        let flow_b = textureSampleLevel(effect_optical_flow, effect_sampler, op_uv_b, 0.0).rg * 2.0 - vec2<f32>(254.0 / 255.0);
-        let flow_scale = min(clamp(input.material_extra2.x, 0.0, 1.5) * 0.035, 0.025);
-        uv_a = clamp(tiled_uv - flow_a * flow_scale * fblend, vec2<f32>(0.002), vec2<f32>(0.998));
-        uv_b = clamp(tiled_uv + flow_b * flow_scale * (1.0 - fblend), vec2<f32>(0.002), vec2<f32>(0.998));
-    }
-    var sprite: vec4<f32>;
-    if input.sprite_options.x < -1.5 {
-        // Mesh-only materials have no sprite coverage. Sampling the procedural
-        // fallback at their UVs used to erase otherwise valid lightning triangles.
-        sprite = vec4<f32>(1.0);
-    } else if lcols > 0.5 {
-        if is_fourpack_quad {
-            let ma = sample_4pack_frame(uv_a, fa, lcols, lrows, is_srgb);
-            let mb = sample_4pack_frame(uv_b, fb, lcols, lrows, is_srgb);
-            sprite = vec4<f32>(1.0, 1.0, 1.0, mix(ma, mb, fblend));
-        } else {
-            let sa = sample_atlas_cell_grad(uv_a, fa, lcols, lrows, sprite_uv_dx, sprite_uv_dy);
-            let sb = sample_atlas_cell_grad(uv_b, fb, lcols, lrows, sprite_uv_dx, sprite_uv_dy);
-            sprite = mix(sa, sb, fblend);
-        }
-    } else {
-        let cell = input.uv_rect.zw;
-        let origin = input.uv_rect.xy;
-        let columns = max(1.0, round(1.0 / cell.x));
-        let rows = max(1.0, round(1.0 / cell.y));
-        let frame = round(origin.y / cell.y) * columns + round(origin.x / cell.x);
-        let next_frame = min(frame + 1.0, columns * rows - 1.0);
-        let next_origin = vec2<f32>(next_frame % columns, floor(next_frame / columns)) * cell;
-        sprite = mix(
-            sample_sprite_cell_grad(tiled_uv, origin, cell, sprite_uv_dx, sprite_uv_dy),
-            sample_sprite_cell_grad(tiled_uv, next_origin, cell, sprite_uv_dx, sprite_uv_dy),
-            input.sprite_options.y,
-        );
-    }
-    if input.sprite_options.x >= -1.5 && !(lcols > 0.5 && is_fourpack_quad) {
-        if input.sprite_options.x >= 0.0 {
-            // Only colour views applied an sRGB conversion. Scalar BC4/R8 masks
-            // already contain linear coverage, as does the alpha channel.
-            var masks = sprite;
-            if is_srgb {
-                masks = vec4<f32>(linear_to_srgb(sprite.rgb), sprite.a);
-            }
-            let ch = u32(round(input.sprite_options.x));
-            let mask_val = select(masks[min(ch, 3u)], min(masks.r, masks.a), ch == 4u);
-            sprite = vec4<f32>(1.0, 1.0, 1.0, mask_val);
-        } else {
-            if (extra2_flags & 64u) != 0u {
-                sprite = vec4<f32>(1.0, 1.0, 1.0, sprite.r);
-            } else if (extra2_flags & 128u) != 0u && !EFFECT_HDR_ADDITIVE {
-                sprite.a = max(sprite.r, max(sprite.g, sprite.b));
-            }
-            if input.material_shading.x > 0.0 && abs(input.material_shading.x - 1.0) > 1e-4 {
-                // Apply _emissiveIntensityExponent only to colour RGB (not 4pack channel masks or alpha).
-                let exp_val = input.material_shading.x;
-                sprite = vec4<f32>(
-                    pow(clamp(sprite.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(exp_val)),
-                    sprite.a,
-                );
-            }
-        }
-    }
+    let frames = sprite_frames(input, distorted_uv);
+    var sprite = sprite_texel(input, frames, extra2_flags);
+    // A separate opacity sheet controls coverage. It must not also cool
+    // the emissive texture before the temperature ramp is evaluated.
+    let primary_scalar = select(max(sprite.r, max(sprite.g, sprite.b)), sprite.a,
+        is_fourpack_quad || input.sprite_options.x >= 0.0);
     var depth_temp_val = 0.0;
     if has_depth_temp {
-        let dt_dims = vec2<f32>(textureDimensions(effect_depth_temp));
-        if lcols > 0.5 {
-            let da = textureSampleLevel(effect_depth_temp, effect_sampler, cell_uv_full(uv_a, fa, lcols, lrows, dt_dims), 0.0).r;
-            let db = textureSampleLevel(effect_depth_temp, effect_sampler, cell_uv_full(uv_b, fb, lcols, lrows, dt_dims), 0.0).r;
-            depth_temp_val = mix(da, db, fblend);
-        } else {
-            depth_temp_val = textureSampleLevel(effect_depth_temp, effect_sampler, clamp(distorted_uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).r;
-        }
-    }
-    if has_mask {
-        let mask_uv = distorted_uv * input.material_mask.zw + input.material_mask.xy;
-        let mask_sample = textureSampleLevel(effect_mask, effect_repeat_sampler, mask_uv, 0.0);
-        sprite.a *= min(mask_sample.r, mask_sample.a);
+        depth_temp_val = sample_frames(effect_depth_temp, frames).r;
     }
     var base_rgb = vec3<f32>(0.0);
     if companion_mode == 1u {
-        // Coexisting _textureBase behind _textureEmissive (fire+smoke / dual-layer).
-        let base_sample = sample_companion_atlas(
-            uv_a,
-            uv_b,
-            tiled_uv,
-            input.uv_rect,
-            input.sequence_info,
-            fblend,
-        );
+        let base_sample = sample_frames(effect_companion, frames);
         var base_a = base_sample.a;
         if (extra2_flags & 256u) != 0u {
             base_rgb = vec3<f32>(0.0);
@@ -609,7 +544,6 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     }
     var rgb: vec3<f32>;
     if has_temp_lut {
-        let primary_scalar = select(max(sprite.r, max(sprite.g, sprite.b)), sprite.a, is_fourpack_quad || input.sprite_options.x >= 0.0);
         let lifted_primary = pow(clamp(primary_scalar, 0.0, 1.0), 0.58);
         let heat = select(
             lifted_primary,
@@ -626,23 +560,15 @@ fn shade_effect_particle(input: EffectParticleOut, sample_index: u32) -> vec4<f3
     } else {
         rgb = max(base_rgb + sprite.rgb * input.colour.rgb, vec3<f32>(0.0));
     }
+    sprite.a = sprite_coverage(input, distorted_uv, frames, extra2_flags, sprite.a);
     let smoke_gx = dpdx(depth_temp_val);
     let smoke_gy = dpdy(depth_temp_val);
     if input.material_shading.w > 0.0 && !EFFECT_HDR_ADDITIVE {
-        let companion_dims = vec2<f32>(textureDimensions(effect_companion));
-        let normal_uv = companion_cell_uv(
-            select(tiled_uv, uv_a, lcols > 0.5),
-            fa,
-            input.uv_rect,
-            lcols,
-            lrows,
-            companion_dims,
-        );
         rgb = shade_lit_smoke(
             rgb,
             input.world,
             distorted_uv,
-            normal_uv,
+            frames,
             input.world_normal,
             input.facing,
             companion_mode,
@@ -719,32 +645,12 @@ fn fs_effect_distortion(input: EffectParticleOut, @builtin(sample_index) sample_
     let has_secondary = (flags & 1u) != 0u;
     let d = effect_secondary_sample(input.uv, input.material, input.material_extra);
     let fade = scene_depth_fade(input, sample_index);
-    var sprite_alpha = 1.0;
-    if input.sprite_options.x >= -1.5 {
-        let raw_uv = input.uv * input.material_uv.xy + input.material_uv.zw;
-        let clamped_uv = clamp(raw_uv, vec2<f32>(0.0), vec2<f32>(1.0));
-        let cell = input.uv_rect.zw;
-        let origin = input.uv_rect.xy;
-        let inset = min(0.5 / vec2<f32>(textureDimensions(effect_sprite)), cell * 0.49);
-        let local_uv = clamp(clamped_uv * cell, inset, cell - inset);
-        let s = textureSampleLevel(effect_sprite, effect_sampler, origin + local_uv, 0.0);
-        if input.sprite_options.x >= 0.0 {
-            var masks = s;
-            if input.sprite_options.z < 0.5 {
-                masks = vec4<f32>(linear_to_srgb(s.rgb), s.a);
-            }
-            let ch = u32(round(input.sprite_options.x));
-            sprite_alpha = select(masks[min(ch, 3u)], min(masks.r, masks.a), ch == 4u);
-        } else if (extra2_flags & 64u) != 0u {
-            sprite_alpha = s.r;
-        } else if (extra2_flags & 128u) != 0u {
-            sprite_alpha = max(s.r, max(s.g, s.b));
-        } else {
-            sprite_alpha = s.a;
-        }
-    } else {
-        sprite_alpha = smoothstep(1.0, 0.25, length(input.uv * 2.0 - vec2<f32>(1.0)));
+    let frames = sprite_frames(input, input.uv);
+    var sprite_alpha = sprite_texel(input, frames, extra2_flags).a;
+    if input.sprite_options.x < -1.5 {
+        sprite_alpha = 1.0 - smoothstep(0.25, 1.0, length(input.uv * 2.0 - vec2<f32>(1.0)));
     }
+    sprite_alpha = sprite_coverage(input, input.uv, frames, extra2_flags, sprite_alpha);
     let mask_alpha = input.colour.a * fade * sprite_alpha * select(1.0, d.a, has_secondary);
     let offset = (d.rg * 2.0 - vec2<f32>(254.0 / 255.0)) * input.material_extra.x * mask_alpha;
     return vec4<f32>(offset, 0.0, mask_alpha);
