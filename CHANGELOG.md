@@ -5,6 +5,11 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Fixed
+- **Mesh Editor → Import Replacement** now preserves roughness and metallic texture detail on compatible Standard and Ver2 equipment, including the Crude Devil Mask. **Plain PBR materials** is on by default under **Imported Materials & Textures** when supported. Leave both sliders untouched to keep the maps, or uncheck Plain PBR to keep the original shaders.
+
 ## [0.12.0-alpha.13] - 2026-12-12
 
 ### Highlights

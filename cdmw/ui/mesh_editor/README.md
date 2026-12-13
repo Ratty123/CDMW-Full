@@ -1258,6 +1258,21 @@ playback, lower-LOD deformation, packaged behavior and game acceptance remain un
 
 ### Materials and diagnostics
 
+For a model with its own textures, choose **Imported Materials & Textures**.
+Leave **Plain PBR materials** checked and both sliders untouched to keep the
+variation in shine and metalness across the surface. This works for a single
+part or multiple pieces sharing a texture. Uncheck the option to keep the
+target shaders. To preserve native dye layers, use **Keep Original Materials**
+or **Existing Game Materials** with a matching UV layout.
+
+The checkbox appears for compatible mappings with imported roughness or
+metallic maps. It defaults on. For each eligible opaque part with a generated
+colour texture and a `SkinnedMeshStandard` or `SkinnedMeshStandard_Ver2` target,
+CDMW uses the same Plain PBR writer as Create New Item. It binds the imported
+colour, normal when available, and a packed material texture to the mesh UVs.
+Changing either slider still sets a uniform finish. Specialized shaders and
+other parts keep their existing material handling.
+
 **Keep Original Materials** is the default. Missing or stale imported MTL and
 texture references do not block this geometry-only mode. Source geometry and
 external geometry buffers in both glTF and GLB must still exist and remain
@@ -1289,7 +1304,7 @@ to change.
 
 Imported materials drop the target's detail, grime, colour-blend and height layers
 and replace its normal map with a flat one when the import has none. On the Ver2
-equipment shaders that leaves roughness and metalness at 0: their G-buffer pixel
+equipment shaders retained without Plain PBR, that leaves roughness and metalness at 0. Their G-buffer pixel
 shaders read roughness (G) and metalness (B) only from the layer material textures,
 never from `_materialTexture`, and an unbound texture samples as zero. **Roughness**
 and **Metallic** under **Imported Materials & Textures** restore a surface: Apply
@@ -1315,14 +1330,14 @@ every layer weight is 0: their G-buffer shader branches on the largest layer
 weight being above 0, so the removed `_heightTexture` does not matter.
 
 Without a slider choice Apply still writes a surface, so an import is never a
-mirror by default (`_apply_default_surface`). Per wrapper and per channel it uses
+mirror by default (`_apply_replacement_surfaces`). Per wrapper and per channel it uses
 the import's own map (OBJ `map_Pr`/`map_Pm`, glTF roughness, metalness or packed
 metallic-roughness), else its `Pr`/`Pm` value, else the mean of the game part's
 own `_materialTexture` (Ver2: `_detailMaterialMaskR`) read from the captured game
 files, else 0.5 roughness and no metal. The game texture itself is not kept: it is
 painted for the original UVs. Standard-technique wrappers take the maps per pixel,
 packed as R 255, G roughness, B metal in the game `_sp` format (BC1, full mips);
-Ver2 wrappers take their mean as layer R. The stock wyvern body `_sp` averages
+wrappers that remain Ver2 take their mean as layer R. The stock wyvern body `_sp` averages
 G 0.47 and B 0.22 (B is a flat 57 on body, head and wings).
 
 An OBJ cannot name a channel, so Blender's exporter writes the image a node chain

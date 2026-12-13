@@ -33,7 +33,7 @@ def entry(root, path, data):
     return ArchiveEntry(path, root / "0009/0.pamt", source, 0, len(data), len(data), 0, 0)
 
 
-def material_fixture(root, snapshot, *, layered=False, normal=False, shader="", surface=None,
+def material_fixture(root, snapshot, *, layered=False, normal=False, shader="", surface=None, colour="_diffuseTexture",
                      surface_parameter="_materialTexture", untextured=(), stray_space=False):
     source = root / "color.dds"
     Image.new("RGBA", (4, 4), (210, 30, 60, 255)).save(source)
@@ -64,7 +64,7 @@ def material_fixture(root, snapshot, *, layered=False, normal=False, shader="", 
         # A part in `untextured` is drawn by a material with an empty parameter list, as the game writes it (a mold).
         + ('<Vector Name="_permutations"/><Vector Name="_parameters"/>' if i in untextured else
            '<Vector Name="_parameters">'
-           f'<MaterialParameterTexture _name="_diffuseTexture" Index="0"><ResourceReferencePath_ITexture '
+           f'<MaterialParameterTexture _name="{colour}" Index="0"><ResourceReferencePath_ITexture '
            f'_path="character/texture/original{i}.dds"/></MaterialParameterTexture>{layer(i)}</Vector>')
         + '</Material></SkinnedMeshMaterialWrapper>' for i in range(2)) + '</Root>')
     target = entry(root, snapshot.mesh.path, snapshot.original_data)
@@ -376,6 +376,110 @@ def test_ver2_imports_get_a_default_layer_r(editor, tmp_path, fixture, mtl, expe
     pending, key = _surface_pending(editor, tmp_path, shader="SkinnedMeshCloth_Ver2", mtl=mtl, **fixture)
     files = prepare_imported_materials(pending, (key,), tmp_path)
     assert _surface_binding(files, "_detailMaterialMaskR")[2] == expected
+
+
+def _pbr_replacement(editor, tmp_path, *, alpha="OPAQUE", second=None):
+    """A two-tone packed GLB map shared by one or two pieces of equipment."""
+    import json
+    from tests.test_scene_import_normalization import _write_gltf
+    from tests.test_scene_importer_gltf import _write_glb
+
+    service, session_id = editor
+    snapshot = service.capture_export_snapshot(session_id)
+    shaders = ("SkinnedMeshStandard_Ver2", second or "SkinnedMeshStandard_Ver2")
+    target, context, _ = material_fixture(tmp_path, snapshot, shader=shaders, normal=True, colour="_overlayColorTexture")
+    deps = capture_replacement_dependencies(target, context)
+    gltf = _write_gltf(tmp_path, positions=[(0, 0, 0), (1, 0, 0), (0, 1, 0)], indices=[0, 1, 2],
+                       uvs=[(0, 0), (1, 0), (0, 1)], material={
+                           "name": "finish", "alphaMode": alpha, "normalTexture": {"index": 1},
+                           "pbrMetallicRoughness": {"baseColorTexture": {"index": 0},
+                                                    "metallicRoughnessTexture": {"index": 2},
+                                                    "roughnessFactor": 0.5}})
+    doc = json.loads(gltf.read_text())
+    if second:
+        doc["nodes"].append({"name": "other", "mesh": 0, "translation": [2, 0, 0]})
+        doc["scenes"][0]["nodes"].append(1)
+    data = bytearray((tmp_path / "mesh.bin").read_bytes())
+    packed = Image.new("RGB", (8, 8), (255, 40, 0))
+    packed.paste((255, 200, 255), (0, 4, 8, 8))
+    doc["images"], doc["textures"] = [], []
+    for image in (Image.new("RGB", (8, 8), "red"), Image.new("RGB", (8, 8), (128, 128, 255)), packed):
+        blob = io.BytesIO()
+        image.save(blob, format="PNG")
+        data.extend(bytes(-len(data) % 4))
+        doc["textures"].append({"source": len(doc["images"])})
+        doc["images"].append({"bufferView": len(doc["bufferViews"]), "mimeType": "image/png"})
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(data), "byteLength": blob.tell()})
+        data.extend(blob.getvalue())
+    doc["buffers"] = [{"byteLength": len(data)}]
+    model = tmp_path / "pbr.glb"
+    _write_glb(model, doc, bytes(data))
+    keys = tuple(part.part_id for part in initial_replacement_state(snapshot).parts)
+    return prepare_import(snapshot, model, target_part_ids=keys if second else keys[:1], entry=target, dependencies=deps)
+
+
+def test_plain_pbr_shares_packed_glb_map_across_standard_and_ver2(editor, tmp_path, monkeypatch):
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers
+    from cdmw.services import mesh_replacement_materials as materials
+    from cdmw.services.mesh_rust_replacement import imported_material_status
+    from unittest.mock import Mock
+
+    pending = _pbr_replacement(editor, tmp_path, second="SkinnedMeshStandard")
+    status = imported_material_status(pending)["surface"]
+    assert status["plain_pbr_sources"] == [True, True]
+    assert set(status["plain_pbr_targets"]) == set(pending.target_part_ids)
+    encode = Mock(wraps=materials._packed_material_dds)
+    monkeypatch.setattr(materials, "_packed_material_dds", encode)
+    files = prepare_imported_materials(pending, pending.target_part_ids, tmp_path)
+    encode.assert_called_once()
+    xml = next(f.data.decode() for f in files if f.path.endswith(".pac_xml"))
+    first, second = find_material_wrappers(xml)
+    assert first.shader == second.shader == "SkinnedMeshStandard"
+    assert first.textures == second.textures
+    assert set(first.textures) == {"_baseColorTexture", "_normalTexture", "_materialTexture"}
+    assert set(first.textures.values()) == {f.path for f in files if f.path.endswith(".dds")}
+    packed = next(f.data for f in files if f.path == first.textures["_materialTexture"])
+    with Image.open(io.BytesIO(packed)) as image:
+        assert image.size == (8, 8)
+        assert image.convert("RGB").getpixel((0, 0)) == pytest.approx((255, 20, 0), abs=4)
+        assert image.convert("RGB").getpixel((0, 7)) == pytest.approx((255, 100, 255), abs=4)
+
+
+@pytest.mark.parametrize("alpha, enabled", [("OPAQUE", False), ("MASK", True), ("BLEND", True)])
+def test_plain_pbr_respects_opt_out_and_alpha_materials(editor, tmp_path, alpha, enabled):
+    from cdmw.services.mesh_rust_replacement import imported_material_status
+
+    pending = _pbr_replacement(editor, tmp_path, alpha=alpha)
+    assert imported_material_status(pending)["surface"]["plain_pbr_sources"] == [alpha == "OPAQUE"]
+    files = prepare_imported_materials(pending, pending.target_part_ids, tmp_path, plain_pbr=enabled)
+    assert _surface_binding(files, "_detailMaterialMaskR")[1] == (4, 4)
+
+
+def test_plain_pbr_preserves_specialized_shader_in_mixed_replacement(editor, tmp_path):
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers
+    from cdmw.services.mesh_rust_replacement import imported_material_status
+
+    pending = _pbr_replacement(editor, tmp_path, second="SkinnedMeshCloth_Ver2")
+    assert imported_material_status(pending)["surface"]["plain_pbr_targets"] == [pending.target_part_ids[0]]
+    files = prepare_imported_materials(pending, pending.target_part_ids, tmp_path)
+    xml = next(f.data.decode() for f in files if f.path.endswith(".pac_xml"))
+    first, second = find_material_wrappers(xml)
+    assert first.shader == "SkinnedMeshStandard"
+    assert second.shader == "SkinnedMeshCloth_Ver2"
+    textures = {f.path: f.data for f in files if f.path.endswith(".dds")}
+    with Image.open(io.BytesIO(textures[first.textures["_materialTexture"]])) as packed:
+        assert packed.size == (8, 8)
+    with Image.open(io.BytesIO(textures[second.textures["_detailMaterialMaskR"]])) as layer:
+        assert layer.size == (4, 4)
+
+
+def test_plain_pbr_honors_zero_slider_and_leaves_unselected_part_alone(editor, tmp_path):
+    pending = _pbr_replacement(editor, tmp_path)
+    files = prepare_imported_materials(pending, pending.target_part_ids, tmp_path, surface=(0.0, 1.0))
+    assert _surface_binding(files, "_materialTexture")[2] == (255, 0, 255, 255)
+    before, after = [next(f.data for f in group if f.path.endswith(".pac_xml"))
+                     for group in (pending.state.dependencies, files)]
+    assert after.split(b'_subMeshName="target1"')[1] == before.split(b'_subMeshName="target1"')[1]
 
 
 def _two_shader_variant_pending(editor, tmp_path, layer_shader="SkinnedMeshStandard_Ver2",

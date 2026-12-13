@@ -138,6 +138,19 @@ def material_source_details(text):
     return details
 
 
+def material_parameter_values(block):
+    """Read one material block, including texture rows without a StringItemID."""
+    values, textures = {}, {}
+    for key, element in _parameter_rows(block).items():
+        value = element.get("_value", element.get("Value", ""))
+        if element.tag == "MaterialParameterTexture":
+            child = element.find("ResourceReferencePath_ITexture")
+            textures[key] = child.get("_path", "") if child is not None else value
+        else:
+            values[key] = value
+    return values, textures
+
+
 def control_material_sources(text, *, static=False):
     """Read material identity and authored inputs without rewriting the document."""
     if static:
@@ -150,14 +163,7 @@ def control_material_sources(text, *, static=False):
         blocks = [(w.submesh_name, w.shader, text[w.start:w.end]) for w in find_material_wrappers(text)]
     result = {}
     for name, shader, block in blocks:
-        values, textures = {}, {}
-        for key, element in _parameter_rows(block).items():
-            value = element.get("_value", element.get("Value", ""))
-            if element.tag == "MaterialParameterTexture":
-                child = element.find("ResourceReferencePath_ITexture")
-                textures[key] = child.get("_path", "") if child is not None else value
-            else:
-                values[key] = value
+        values, textures = material_parameter_values(block)
         key = wrapper_key(name)
         if key in result:
             raise ValueError(f"Ambiguous material binding: {name}")

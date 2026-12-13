@@ -2004,6 +2004,8 @@
   "Place the weapon in model space. In-game sockets and weapon animation are not loaded.",
   "Place weapon preview",
   "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.",
+  "Plain PBR materials",
+  "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.",
   "Planar Project",
   "Play",
   "Play an extracted game animation (.paa) on this rig to test the weights in motion.",

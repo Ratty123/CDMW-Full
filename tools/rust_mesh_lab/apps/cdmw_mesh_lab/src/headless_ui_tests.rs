@@ -6506,6 +6506,38 @@ fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reache
 const REPLACEMENT_SURFACE_HINT: &str = "Roughness and Metallic start from the imported model's own maps or values, or from the game part's surface. Move one to set a single surface for the whole import.";
 
 #[test]
+fn integrated_replacement_plain_pbr_follows_mapped_materials() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    ui.application.cdmw_state["replacement"] = replacement_pending_with_materials(json!({
+        "error": "", "textures": 3,
+        "surface": {"roughness": 0.3, "metallic": 0.85, "reason": "",
+                    "plain_pbr_sources": [true], "plain_pbr_targets": ["stable:0"]},
+    }));
+    ui.settle_layout();
+    assert!(ui.label_rect("Plain PBR materials").is_none());
+    ui.click("Imported Materials & Textures")?;
+    for enabled in [true, false] {
+        if !enabled {
+            ui.click("Plain PBR materials")?;
+        }
+        let apply = ui.actions_from_click("Apply Replacement")?;
+        assert!(apply.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                if arguments["plain_pbr"] == json!(enabled) && arguments.get("roughness").is_none()
+        )), "{apply:?}");
+    }
+    ui.click("Keep Original Materials")?;
+    assert!(ui.actions_from_click("Apply Replacement")?.iter().any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments.get("plain_pbr").is_none()
+    )));
+    Ok(())
+}
+
+#[test]
 fn integrated_replacement_imported_materials_send_roughness_and_metallic() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,

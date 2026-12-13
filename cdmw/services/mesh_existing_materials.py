@@ -290,6 +290,7 @@ def prepare_existing_and_mixed_materials(
     archive_source=None,
     surface=None,
     skin_policy=None,
+    plain_pbr=True,
 ) -> tuple[ReplacementFile, ...]:
     """Prepare transplanted `.pac_xml` companion files and any mixed `"imported"` parts."""
 
@@ -419,6 +420,7 @@ def prepare_existing_and_mixed_materials(
             stop_event,
             surface=surface,
             skin_policy=skin_policy,
+            plain_pbr=plain_pbr,
         )
 
     return tuple(files_map.values())

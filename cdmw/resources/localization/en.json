@@ -12027,6 +12027,7 @@
     "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.": "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.",
     "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.": "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.",
     "Plain PBR materials": "Plain PBR materials",
+    "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.": "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.",
     "Plain meaning: {value_0}": "Plain meaning: {value_0}",
     "Plain text": "Plain text",
     "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ": "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ",

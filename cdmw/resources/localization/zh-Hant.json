@@ -12027,6 +12027,7 @@
     "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.": "置放、材質審閱、輸出規劃以及任何封存檔變更決策均保留在 建立新物品 中。",
     "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.": "以目前視角為基準放置預覽燈光;之後旋轉相機時燈光保持不動。逆光輝光和光澤在燈光位於布料後方或側面時才會顯現。僅供預覽。",
     "Plain PBR materials": "基本 PBR 材質",
+    "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.": "基本 PBR 材質可在相容的 Standard 和 Ver2 部件上保留粗糙度和金屬度細節。若要保留原始著色器，請取消勾選此選項。",
     "Plain meaning: {value_0}": "簡單意義：{value_0}",
     "Plain text": "純文字",
     "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ": "簡單語文效果：\n如果增加：\n如果減少：\n安全編輯提示：\n編輯風險：\n值約束：\n編輯說明： ",

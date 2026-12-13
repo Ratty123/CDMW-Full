@@ -140738,6 +140738,26 @@
           "path": "cdmw/ui/new_item/panels_model.py",
           "line": 1361,
           "sink": "QCheckBox"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 6183,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 6184,
+          "sink": "rust-presentation"
         }
       ]
     },

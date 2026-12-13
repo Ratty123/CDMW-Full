@@ -6172,6 +6172,21 @@ impl LabApplication {
                     // Only a moved slider is sent, as one uniform surface, so an
                     // untouched import keeps its per-pixel maps.
                     let surface = &pending["materials"]["surface"];
+                    let plain_pbr = if imported && choices.iter().enumerate().any(|(index, target)| {
+                        surface["plain_pbr_sources"][index].as_bool() == Some(true)
+                            && surface["plain_pbr_targets"].as_array().is_some_and(|ids| {
+                                ids.iter().any(|id| id.as_str() == Some(target.as_str()))
+                            })
+                    }) {
+                        let id = egui::Id::new(("replacement_plain_pbr", token));
+                        let mut enabled = ui.ctx().data_mut(|data| data.get_temp::<bool>(id)).unwrap_or(true);
+                        ui.checkbox(&mut enabled, crate::localization::tr("Plain PBR materials"))
+                            .on_hover_text(crate::localization::tr("Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders."));
+                        ui.ctx().data_mut(|data| data.insert_temp(id, enabled));
+                        Some(enabled)
+                    } else {
+                        None
+                    };
                     // Parts whose shader keeps its own surface (a creature's eye)
                     // only refuse the sliders when every mapped part is one.
                     let unsupported = surface["unsupported"].as_array().cloned().unwrap_or_default();
@@ -6312,6 +6327,9 @@ impl LabApplication {
                             && weights.as_ref().is_none_or(|policy| !policy.is_empty());
                         if ui.add_enabled(ready, Button::new(crate::localization::tr("Apply Replacement"))).clicked() {
                             let mut arguments = json!({"token": token, "targets": choices, "materials": selected_mode});
+                            if let Some(enabled) = plain_pbr {
+                                arguments["plain_pbr"] = json!(enabled);
+                            }
                             if surface_ready {
                                 arguments["roughness"] = json!(surface_values[0].clamp(0.0, 100.0) / 100.0);
                                 arguments["metallic"] = json!(surface_values[1].clamp(0.0, 100.0) / 100.0);

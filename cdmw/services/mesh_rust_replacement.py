@@ -207,17 +207,27 @@ def _build_imported_material_status(pending):
     status = {"error": pending.material_error, "textures": len(files)}
     if not pending.material_error:
         from cdmw.services.mesh_replacement_materials import (
-            helper_material_targets, imported_surface_shared_maps, imported_surface_start,
-            untextured_material_targets)
+            PLAIN_PBR_SHADERS, helper_material_targets, imported_surface_shared_maps, imported_surface_start,
+            plain_pbr_materials, untextured_material_targets)
+        shaders = _target_surface_shaders(pending, pending.target_part_ids)
+        from cdmw.core.pac_xml_surface_layer import SURFACE_SHADERS
         status["surface"] = {**imported_surface_start(pending), "reason": imported_surface_support(pending),
                              # Target parts whose shader keeps its own surface (an eye);
                              # the mapping step names the ones a source is mapped to.
-                             "unsupported": imported_surface_unsupported(pending),
+                             "unsupported": sorted(key for key, found in shaders.items() if not found & SURFACE_SHADERS),
                              # Imported materials whose roughness and metallic name one
                              # texture (often a mask from an OBJ export); the step warns.
                              "shared_maps": imported_surface_shared_maps(pending)}
         # The mapping step warns before Apply when a part goes to one of these.
         status["helper_targets"] = sorted(helper_material_targets(pending))
+        pbr_targets = sorted(key for key, found in shaders.items()
+                             if found & PLAIN_PBR_SHADERS and key not in status["helper_targets"])
+        if pbr_targets:
+            eligible = plain_pbr_materials(pending)
+            status["surface"]["plain_pbr_sources"] = [
+                (part.material or part.name or "").strip().casefold() in eligible
+                for part in pending.source.mesh.submeshes]
+            status["surface"]["plain_pbr_targets"] = pbr_targets
         # Parts whose game material has no texture slot at all (a ghost accessory, a mold).
         try:
             status["untextured_targets"] = sorted(untextured_material_targets(pending))
@@ -257,13 +267,6 @@ def _target_surface_shaders(pending, part_ids):
              for part in pending.state.parts if part.part_id in set(part_ids)}
     shaders = wrapper_shader_sets(_sidecar_text(sidecar.data), set(names.values()))
     return {part_id: shaders[name] for part_id, name in names.items() if name in shaders}
-
-
-def imported_surface_unsupported(pending):
-    """Target part ids whose material shader does not take Roughness/Metallic."""
-    from cdmw.core.pac_xml_surface_layer import SURFACE_SHADERS
-    return sorted(part_id for part_id, shaders in _target_surface_shaders(pending, pending.target_part_ids).items()
-                  if not shaders & SURFACE_SHADERS)
 
 
 def check_imported_surface_support(pending, targets=None):
@@ -459,6 +462,7 @@ def run_replacement_command(authoring, command, args, stop_event):
 
         files = None
         weights = str(args.get("weights", "") or "") or None
+        plain_pbr = args.get("plain_pbr", True) is True
         uses_existing = choice == "existing" or "existing" in part_choices_by_target.values()
         uses_imported = choice == "imported" or "imported" in part_choices_by_target.values()
         if uses_existing:
@@ -497,6 +501,7 @@ def run_replacement_command(authoring, command, args, stop_event):
                 archive_source=args.get("_archive_source"),
                 surface=surface,
                 skin_policy=weights,
+                plain_pbr=plain_pbr,
             )
         elif uses_imported:
             from cdmw.services.mesh_replacement_materials import prepare_imported_materials
@@ -504,7 +509,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             if surface is not None:
                 check_imported_surface_support(pending, targets)
             files = prepare_imported_materials(pending, targets, authoring.root, stop_event, surface=surface,
-                                               skin_policy=weights)
+                                               skin_policy=weights, plain_pbr=plain_pbr)
         skin_notes = []
         from_bridge = getattr(getattr(authoring, "blender_bridge", None), "handoff_token", None) == pending.token
         preserve_cloth = args.get("preserve_cloth", False)
