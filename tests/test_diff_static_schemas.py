@@ -33,9 +33,20 @@ def test_the_current_layouts_match_labels_that_name_the_same_fields():
 
     (table,) = differ.diff_tables(labels, ["detectinfo"])
 
-    assert table.generation == "3732" and not table.differs
+    assert table.generation == "3999" and not table.differs
     detect = next(owner for owner in table.owners if owner.owner == "DetectInfo")
     assert detect.labelled and not detect.added and not detect.removed
+
+
+@pytest.mark.parametrize("kind, owner, field", [
+    ("inventory", "InventoryMoveData", "_keyGuideText"),
+    ("factionnode", "FactionScheduleInfo", "_operationName"),
+])
+def test_key_references_keep_their_nested_field_labels(kind, owner, field):
+    names = differ.schema_fields(kind)[owner]
+    assert field in names
+    (table,) = differ.diff_tables(differ.scan_labels(blob(owner, names)), [kind])
+    assert table.generation == "4084" and not table.differs
 
 
 def test_an_added_field_is_reported_with_its_neighbours():

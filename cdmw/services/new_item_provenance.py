@@ -18,8 +18,14 @@ class StaleNewItemSource(ValueError):
     pass
 
 
+def _archive_path(path) -> Path:
+    # The parser shares a few hundred immutable paths across millions of entries.
+    # Rebuilding each Path also discards its cached hash during set comparisons.
+    return path if isinstance(path, Path) else Path(path)
+
+
 def _entry_coordinates(entry):
-    return (str(entry.path).replace('\\', '/'), Path(entry.pamt_path), Path(entry.paz_file),
+    return (str(entry.path).replace('\\', '/'), _archive_path(entry.pamt_path), _archive_path(entry.paz_file),
             entry.offset, entry.comp_size, entry.orig_size, entry.flags, entry.paz_index)
 
 
@@ -173,7 +179,7 @@ class SourceTracker:
         requested = defaultdict(set)
         for entry in frozen:
             raise_if_cancelled(stop_event, "Archive catalogue validation cancelled.")
-            requested[Path(entry.pamt_path)].add(_entry_coordinates(entry))
+            requested[_archive_path(entry.pamt_path)].add(_entry_coordinates(entry))
         for path, coordinates in requested.items():
             # A later digest alone cannot witness an earlier listing. Check every
             # supplied location/flag/path against the exact bytes parsed now.

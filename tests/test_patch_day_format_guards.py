@@ -485,6 +485,54 @@ def test_static_table_decodes(static_pairs, table):
         assert len(result.refused) <= CLOSED_REFUSALS.get(table, 0), (stem, len(result.records), result.refused[:3])
 
 
+def test_nested_local_string_keys(static_pairs):
+    """2.07.02 inventory moves and faction operations refer to LocalStringInfo rows (P-53, P-54)."""
+    from cdmw.core.compact_static import read_compact_layout
+    from cdmw.core.static_table_records import apply_field_edits
+    from cdmw.core.structured_binary_editor import parse_pabgh_table
+
+    def layer(stem):
+        pair = static_pairs[stem]
+        header, body = pair["staticinfoheader"], pair["staticinfobody"]
+        return header, body, parse_pabgh_table(header, payload=body)
+
+    strings = set()
+    for suffix in ("", ".dlc_01"):
+        _, body, table = layer("localstringinfo" + suffix)
+        strings.update(row.row_id for row, _, _ in table.row_spans(len(body)))
+
+    for kind, owner, names in (
+        ("inventory", "InventoryMoveData", {"_keyGuideText", "_moveAllkeyGuideText", "_modalText", "_conditionFailText"}),
+        ("factionnode", "FactionScheduleInfo", {"_operationName"}),
+    ):
+        resolved = set()
+        for suffix in ("", ".dlc_01"):
+            header, body, table = layer(kind + suffix)
+            bag_limit = None
+            for row, start, end in table.row_spans(len(body)):
+                raw = body[start:end]
+                layout = read_compact_layout(raw, kind, key_layout=table.key_layout)
+                if kind == "inventory" and row.row_id == 2:
+                    bag_limit = layout.integer("_maxSlotCount", width=2)
+                for member in layout.members:
+                    if member.owner != owner or member.name not in names:
+                        continue
+                    span = member.span
+                    assert span.size == 4, (kind, suffix, row.row_id, member.name)
+                    key = int.from_bytes(raw[span.start:span.end], "little")
+                    if key:
+                        assert key in strings, (kind, suffix, row.row_id, member.name, key)
+                        resolved.add(member.name)
+
+            if kind == "inventory":
+                slot = (2, "_maxSlotCount")  # Character bag, present in both layers.
+                assert bag_limit is not None
+                edit = apply_field_edits(kind, header, body, {slot: bag_limit + 1})
+                assert edit.body != body
+                assert apply_field_edits(kind, header, edit.body, {slot: bag_limit}).body == body
+        assert resolved == names
+
+
 def test_equipment_visibility_descriptors_parse(game):
     """Both shipped equipment visibility XML descriptors parse and preserve </> closers."""
 

@@ -417,11 +417,8 @@ def test_the_version_4_header_identifier_survives_an_edit() -> None:
     assert result.data[6:14] == before
 
 
-def test_rewrite_ignores_coincidental_float_bytes_at_0x3f7c() -> None:
+def _build_with_coincidental_pointer() -> bytes:
     """Scale floats `1.0, 1.0` at offset 0x3f7a encode 0x00003f80 == 0x3f7c + 4."""
-    from cdmw.core.prefab_binary import pointer_sites
-    from cdmw.domain.archives.prefab_values import read_placement
-
     types = bytearray()
     types += _text("SceneObject") + struct.pack("<H", 3)
     types += _member("_socketName", "IndexedStringA", KIND_STRING, 1)
@@ -469,10 +466,17 @@ def test_rewrite_ignores_coincidental_float_bytes_at_0x3f7c() -> None:
     data_header = struct.pack("<III", 1, blob_offset + len(blob), 0)
     data_header += struct.pack("<Q", 0xFFFFFFFFFFFFFFFF)
     data_header += struct.pack("<II", blob_offset, len(blob))
-    payload = bytes(header + pool + data_header + blob)
+    return bytes(header + pool + data_header + blob)
 
+
+def test_rewrite_ignores_coincidental_float_bytes_at_0x3f7c() -> None:
+    from cdmw.core.prefab_binary import pointer_sites
+    from cdmw.domain.archives.prefab_values import read_placement
+
+    payload = _build_with_coincidental_pointer()
     assert struct.unpack_from("<I", payload, 0x3F7C)[0] == 0x3F80
-    raw_sites = pointer_sites(payload, blob_offset, len(blob))
+    before = decode_prefab_binary(payload)
+    raw_sites = pointer_sites(payload, before.blob_offset, before.blob_length)
     assert 0x3F7C in raw_sites
 
     result = rewrite_prefab_paths(payload, {PATH: PATH + "_longer.pac"})
@@ -481,3 +485,24 @@ def test_rewrite_ignores_coincidental_float_bytes_at_0x3f7c() -> None:
     placement = read_placement(_first_placement(after).raw)
     assert placement is not None
     assert placement.scale == (1.0, 1.0, 1.0)
+
+
+def test_edit_oracle_checks_coincidental_pointer_bytes_as_values() -> None:
+    from scripts import prefab_edit_oracle as oracle
+
+    original = _build_with_coincidental_pointer()
+    longer = PATH + "_longer.pac"
+    moved = rewrite_prefab_paths(original, {PATH: longer}).data
+    before = decode_prefab_binary(moved)
+    assert before.pointers
+    assert oracle.oracle_pointer_sites(moved, before) == [p.site for p in before.pointers]
+    restored = rewrite_prefab_paths(moved, {longer: PATH})
+    assert restored.data == original
+    mapping = oracle.path_mapping(moved, restored.edits)
+    encloses = oracle.path_encloses(restored.edits)
+    assert oracle.judge(moved, before, original, mapping, encloses) == []
+
+    corrupted = bytearray(original)
+    corrupted[0x3F7C] ^= 1
+    problems = oracle.judge(moved, before, bytes(corrupted), mapping, encloses)
+    assert any("unexplained byte change" in problem for problem in problems)

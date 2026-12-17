@@ -74,6 +74,9 @@ AREAS: Mapping[str, tuple[str, str]] = {
     "test_patch_day_format_guards::test_dds": ("Textures", "-"),
     "test_static_table_records": ("Gameplay tables", "P-08 P-31"),
     "test_patch_day_format_guards::test_static_table_decodes": ("Gameplay tables", "P-08 P-09 P-31"),
+    "test_patch_day_format_guards::test_static_table_decodes[inventory]": ("Gameplay tables", "P-31 P-53"),
+    "test_patch_day_format_guards::test_static_table_decodes[factionnode]": ("Gameplay tables", "P-31 P-54"),
+    "test_patch_day_format_guards::test_nested_local_string_keys": ("Gameplay tables", "P-53 P-54"),
     "test_patch_day_format_guards::test_multi_layer_static_and_split_paloc_layout": ("Gameplay tables", "P-16"),
     "test_patch_day_format_guards::test_store_stock_value_round_trips_on_base_and_dlc_3840": ("Gameplay tables", "P-43"),
     "test_patch_day_format_guards::test_cross_layer_static_info_indices_sit_past_dlc": ("Gameplay tables", "P-44"),
@@ -104,6 +107,10 @@ AREAS: Mapping[str, tuple[str, str]] = {
     "test_patch_day_format_guards::test_morph_target_pamt_sets_parse_and_preserve_case_distinct_hashes": ("Meshes and skeletons", "P-27"),
     "test_mesh_refit_cross_body_real_game": ("Meshes and skeletons", "-"),
     "test_mesh_refit_slice1_real_game": ("Meshes and skeletons", "-"),
+    "test_hair_card_orientation": ("Meshes and skeletons", "-"),
+    "test_mesh_verification_appearance": ("Meshes and skeletons", "-"),
+    "test_mesh_verification_existing": ("Meshes and skeletons", "-"),
+    "test_mesh_verification_refit": ("Meshes and skeletons", "-"),
     "test_real_external_sword_import": ("Meshes and skeletons", "-"),
     "test_patch_day_format_guards::test_hkx": ("Physics", "-"),
     "test_papr_format": ("Physics", "-"),
@@ -122,7 +129,7 @@ AREAS: Mapping[str, tuple[str, str]] = {
     "test_patch_day_format_guards::test_sound": ("Effects and sound", "-"),
     "test_archive_wwise_pasound": ("Effects and sound", "-"),
     "test_audio_studio_domain": ("Effects and sound", "-"),
-    "test_audio_voiceover": ("Effects and sound", "-"),
+    "test_audio_voiceover": ("Effects and sound", "S-6"),
     "test_action_chart_binary": ("Animation and Placement", "P-14"),
     "test_branch_graph": ("Animation and Placement", "P-14 P-36"),
     "test_combat_payload_codecs": ("Animation and Placement", "P-14 P-36"),
@@ -221,12 +228,17 @@ def inventory_diff(current: Mapping[str, int], stored: Mapping[str, int]) -> dic
 # --------------------------------------------------------------------------- sweep
 
 
-def run_sweep(output: Path, basetemp: Path, extra: Sequence[str] = ()) -> tuple[int, Path]:
+def run_sweep(output: Path, basetemp: Path, extra: Sequence[str] = (), *, game: Path) -> tuple[int, Path]:
     junit = output / "real_game.xml"
-    command = [sys.executable, "-m", "pytest", "tests", "-m", "real_game", "-o", "addopts=", "-p", "no:cacheprovider",
+    # Corpus checks attach per-test measurements with pytest's record_property.
+    command = [sys.executable, "-m", "pytest", "tests", "-m", "real_game", "-o", "addopts=",
+               "-o", "junit_family=xunit1", "-p", "no:cacheprovider",
                "-rs", "-q", "--basetemp", str(basetemp), "--junitxml", str(junit), *extra]
+    # The mesh tests and Placement Studio read different environment variables.
+    root = str(game.resolve())
+    env = dict(os.environ, CDMW_GAME_ROOT=root, CDMW_PS_GAME_ROOT=root)
     with (output / "real_game.txt").open("w", encoding="utf-8") as log:
-        result = subprocess.run(command, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, check=False)
+        result = subprocess.run(command, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, check=False, env=env)
     return result.returncode, junit
 
 
@@ -463,7 +475,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.no_sweep:
         print("Running the real_game sweep (read-only; several minutes)...")
         code, junit = run_sweep(output, Path(os.environ.get("TEMP", output)) / f"cdmw-patch-sweep-{build_label}",
-                                args.pytest_args)
+                                args.pytest_args, game=game)
         report["pytest_exit"] = code
         report["tests"] = classify(read_junit(junit), baseline) if junit.is_file() else []
 

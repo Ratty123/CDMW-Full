@@ -5,6 +5,12 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Fixed
+- **Game Tables** shows the Character bag and other missing inventories again on Crimson Desert 2.07.02. Faction nodes also load correctly, including DLC overrides.
+- **Create New Item** reuses archive paths when validating a full file list, reducing the time and memory needed to build a snapshot.
+
 ## [0.12.0-alpha.13] - 2026-12-12
 
 ### Highlights

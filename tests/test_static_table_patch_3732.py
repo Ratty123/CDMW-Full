@@ -291,6 +291,29 @@ def test_a_curated_value_of_a_repaired_table_edits_in_place():
     assert changed == [span.start] and decode_static_table("statusinfo", header, edit.body).refused == ()
 
 
+@pytest.mark.parametrize("kind, reader, names", [
+    ("inventory", 188, ("_keyGuideText", "_moveAllkeyGuideText", "_modalText", "_conditionFailText")),
+    ("factionnode", 128, ("_operationName",)),
+])
+def test_4084_local_string_keys_and_earlier_inline_values(kind, reader, names):
+    from cdmw.core.static_table_records import proven_scalar_rules
+
+    # Supply the field bytes independently of the schema under test. Older references
+    # have a category, a 64-bit id and a counted string. A zero key still takes four bytes.
+    inline = {name: struct.pack("<BQ", 1, i) + text(str(i)) for i, name in enumerate(names, 1)}
+    keys = {name: struct.pack("<I", 0 if i == 1 else 0xDEAD0000 + i) for i, name in enumerate(names)}
+    for values, expected in ((inline, ["3840", "3999"]), (keys, ["4084"])):
+        raw = row(kind, 7, "3999", target=reader, values=values)
+        layout = cs.read_compact_layout(raw, kind, key_layout="indexed")
+        assert {m.name: raw[m.span.start:m.span.end] for m in layout.members if m.name in names} == values
+        assert generations_reading(kind, raw) == expected
+        with pytest.raises((RecordError, UnicodeError)):
+            cs.read_compact_layout(raw[:-1], kind, key_layout="indexed")
+
+    _, editable = proven_scalar_rules(kind)
+    assert not any(name in names for owner, name in editable)
+
+
 def test_3999_schema_deltas_and_condition_shift():
     from cdmw.core.structured_binary_editor import encode_staticinfo_3840_header
 

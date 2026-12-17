@@ -37,6 +37,23 @@ def test_area_prefers_the_most_specific_key():
     assert pdc.area_of("test_something_new::test_x")[0] == "UNMAPPED"
 
 
+def test_sweep_uses_the_selected_install_for_both_game_roots(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    def run(command, *, env, **kwargs):
+        assert "junit_family=xunit1" in command
+        assert env["CDMW_GAME_ROOT"] == env["CDMW_PS_GAME_ROOT"] == str(tmp_path.resolve())
+        assert env["CDMW_TEST_BLENDER_EXE"] == "chosen-blender"
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setenv("CDMW_PS_GAME_ROOT", "other-install")
+    monkeypatch.setenv("CDMW_TEST_BLENDER_EXE", "chosen-blender")
+    monkeypatch.setattr(pdc.subprocess, "run", run)
+    code, _ = pdc.run_sweep(tmp_path, tmp_path / "pytest", game=tmp_path)
+    assert code == 0
+    assert pdc.os.environ["CDMW_PS_GAME_ROOT"] == "other-install"
+
+
 JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="pytest">
 <testcase classname="tests.test_a" name="test_still_ok"/>

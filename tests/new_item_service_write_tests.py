@@ -349,6 +349,7 @@ class _VanillaNewItemTestsMixin:
         started = time.perf_counter()
         snapshot = service.build_snapshot(entries)
         elapsed = time.perf_counter() - started
+        print(f"New Item snapshot took {elapsed:.1f}s")
         self.assertGreater(len(snapshot.rows), 6000)
         self.assertEqual(len(snapshot.languages), 15)
         self.assertIn("ara", snapshot.languages, "game 2.00.00 adds Arabic localization")

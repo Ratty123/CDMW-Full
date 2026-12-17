@@ -380,6 +380,17 @@ executable-label evidence; no changed table has been loaded by the game.
 
 **10 December 2026 game 2.07 (`1.0.0.3999`, Steam build `27279318`) updates:** `ConditionData` inserts type `91` (shifting `91..503` to `92..504`) and adds leaf type `505`, while 18 decoded static tables update schemas (`PageData` adds `_leftPageSubOpacityCondition` and `_rightPageSubOpacityCondition` before `_uiTextureRotationType`, `ItemUseInfo` `READERS[1147]` switches to variable-length inline condition entries, and `ConditionInfo`/`FailMessageInfo`/`InteractionInfo` account for `25` closed virtualized-condition refusals out of `479,304` shipped rows across `140` decoded tables). Two new unmodelled tables ship (`dyeingcolorpalleteinfo` and `dyeingcolorpalleteinfo.dlc_01`), and `dlc/dlc_01/meta/0.paver` (`28` bytes) ships an all-zero build tuple (`0.00.00`), requiring fallback to base `meta/0.paver` (`2.07.00`) when tagging DLC archive metadata. Evidence scope: read-only corpus inspection and offline codec/round-trip checks only; no edited `1.0.0.3999` asset has been tested in game.
 
+**17 December 2026, game 2.07.02 (`1.0.0.4084`, Steam build `27464221`).**
+Inventory move prompts and faction operation names now store four-byte
+little-endian keys into `LocalStringInfo`. Their field names did not change.
+Other inventory text still uses inline records, as do the earlier layouts of
+these five fields. Across base and DLC data, all 216 nonzero prompt keys and
+1,294 operation names resolve. The two tables decode all 30 inventory and
+1,881 faction rows, yielding 24 inventories and 1,262 faction nodes after
+overrides. Changing the Character bag limit from 240 to 241 and back restored
+both original table bodies byte for byte. The new references remain read-only.
+The edited data has not been tested in game.
+
 Numbered archive groups pair a `.pamt` index with numbered `.paz` payloads.
 The index records paths, payload locations, stored/original sizes and flags.
 `meta/0.papgt` describes mounted archive groups and their ordering. Correct

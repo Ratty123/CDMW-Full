@@ -58,6 +58,21 @@ def spec(name="First"):
     return NewItemSpec(template_key=TEMPLATE, internal_name=name, display_names={"eng": name, "ara": "سيف جديد"})
 
 
+def test_catalogue_reuses_parsed_paths_and_still_verifies_coordinates(tmp_path):
+    from cdmw.services.new_item_provenance import SourceTracker, _entry_coordinates
+
+    entry = parse_archive_pamt(build_package(tmp_path, synthetic_files()))[0]
+    coordinates = _entry_coordinates(entry)
+    assert coordinates[1] is entry.pamt_path
+    assert coordinates[2] is entry.paz_file
+    text_paths = replace(entry, pamt_path=str(entry.pamt_path), paz_file=str(entry.paz_file))
+    assert _entry_coordinates(text_paths) == coordinates
+    tracker = SourceTracker(_read)
+    assert tracker.bind_catalogue([text_paths]) == (text_paths,)
+    with pytest.raises(StaleNewItemSource, match="Source index no longer matches"):
+        tracker.bind_catalogue([entry, replace(entry, offset=entry.offset + 1)])
+
+
 def test_current_generation_and_arabic_export(tmp_path):
     service, snapshot, _ = setup_game(tmp_path)
     plan = service.plan(spec(), snapshot)

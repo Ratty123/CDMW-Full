@@ -95,7 +95,7 @@ _CONDITION_SWITCH_3999 = (*_CONDITION_SWITCH[:-1], MappingProxyType({
     **{tag + 1: case for tag, case in _CONDITION_SWITCH_3663[-1].items() if tag >= _NEW_CONDITION_TYPE_3999},
     505: ("seq", ("call", 1), ("call", 942)),
 }))
-INDEXED_GENERATIONS = frozenset({"3840", "3999"})
+INDEXED_GENERATIONS = frozenset({"3840", "3999", "4084"})
 
 
 def _reader_of(owner, name):
@@ -591,6 +591,24 @@ def _table_3999_spec(kind):
     return root, MappingProxyType(overrides)
 
 
+# 2.07.02 replaced these nested LocalStringInfo values with u32 keys.
+# Other uses of reader 5, including the inventory name and alert, remain inline.
+_LOCAL_STRING_KEYS_4084 = {
+    "inventory": ("InventoryMoveData", ("_keyGuideText", "_moveAllkeyGuideText", "_modalText", "_conditionFailText")),
+    "factionnode": ("FactionScheduleInfo", ("_operationName",)),
+}
+
+
+def _overrides_4084(kind, previous):
+    owner, fields = _LOCAL_STRING_KEYS_4084[kind]
+    reader = _reader_of(owner, fields[0])
+    program = previous.get(reader, READERS[reader])
+    targets = {("field", owner, name, ("call", 5)) for name in fields}
+    assert targets.issubset(program[1:])
+    updated = ("seq", *(op[:3] + (("raw", 4),) if op in targets else op for op in program[1:]))
+    return MappingProxyType({**previous, reader: updated})
+
+
 def _build_table_generations():
     gens = {}
     for kind in TABLE_READERS:
@@ -617,6 +635,8 @@ def _build_table_generations():
         entries.append(("3840", root_3840, over_3840))
         root_3999, over_3999 = _table_3999_spec(kind)
         entries.append(("3999", root_3999, over_3999))
+        if kind in _LOCAL_STRING_KEYS_4084:
+            entries.append(("4084", root_3999, _overrides_4084(kind, over_3999)))
         gens[kind] = tuple(entries)
     return MappingProxyType(gens)
 
@@ -657,7 +677,7 @@ def _select_compact_layout(raw, kind, programs, candidates, errors, failures, *,
             if enchant_width == 3 and not drop_seen and kind != "dropsetinfo":
                 break
             condition_seen = set()
-            cond_flags = (False,) if label == "3999" else (False, True)
+            cond_flags = (False,) if overrides.get(_CONDITION_TYPES) is _CONDITION_SWITCH_3999 else (False, True)
             for conditions_3663 in cond_flags:
                 if conditions_3663 and not condition_seen:
                     break

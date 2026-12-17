@@ -75,13 +75,26 @@ def u32_array(data: bytes) -> np.ndarray:
     return raw[:n] | (raw[1 : n + 1] << 8) | (raw[2 : n + 2] << 16) | (raw[3 : n + 3] << 24)
 
 
-def oracle_pointer_sites(data: bytes, blob_offset: int, blob_length: int) -> list[int]:
+def oracle_pointer_sites(data: bytes, document) -> list[int]:
+    blob_offset, blob_length = document.blob_offset, document.blob_length
     values = u32_array(data)
     positions = np.arange(len(data), dtype=np.int64)
     end = min(len(data) - 3, blob_offset + blob_length - 3)
     window = slice(blob_offset, max(blob_offset, end))
     hits = np.nonzero(values[window] == positions[window] + 4)[0] + blob_offset
-    return hits.tolist()
+    if not document.walk_complete or not len(hits):
+        return hits.tolist()
+
+    # Moving a transform can make four unchanged float bytes equal their new
+    # address + 4. Keep raw hits outside decoded values and all known pointers.
+    # The byte comparison in judge still checks the entire value for changes.
+    in_value = string_mask(data, document)
+    for numbers in (document.root_numbers, *(obj.numbers for obj in document.objects)):
+        for number in numbers:
+            in_value[number.offset : number.offset + len(number.raw)] = True
+    known = {pointer.site for pointer in document.pointers}
+    known.update(site for site, _ in document.pointee_length_fields)
+    return [site for site in hits.tolist() if site in known or not in_value[site : site + 4].all()]
 
 
 def string_mask(data: bytes, document) -> np.ndarray:
@@ -147,9 +160,9 @@ def judge(
     if not after.walk_complete:
         problems.append(f"result walk incomplete: {after.walk_note}")
 
-    sites = oracle_pointer_sites(original, before.blob_offset, before.blob_length)
+    sites = oracle_pointer_sites(original, before)
     expected_sites = sorted(image for site in sites for image in mapping.images_span(site, 4))
-    actual_sites = oracle_pointer_sites(result, after.blob_offset, after.blob_length)
+    actual_sites = oracle_pointer_sites(result, after)
     if expected_sites != actual_sites:
         missing = sorted(set(expected_sites) - set(actual_sites))[:5]
         extra = sorted(set(actual_sites) - set(expected_sites))[:5]
