@@ -551,6 +551,49 @@ restrictions; collision-table authoring is not implemented. Arrays, cubes,
 volumes, unknown formats and incomplete payloads require their own supported
 route rather than being accepted as ordinary 2D textures.
 
+**Engine dimension limits and streaming mip selection (checked on game
+`1.0.0.4014`, 2026-12-11):** A read-only census of all 311,942 entries (666
+headers) in base `meta/0.pathc` and 77,993 entries (89 headers) in
+`dlc/dlc_01/meta/0.pathc` found two base worldmap textures at `8192 x 8192`
+(`ui/texture/image/worldmap/cd_worldmap_blur_height.dds` and
+`ui/texture/image/worldmap/cd_worldmap_road_sdf_32768x32768.dds`, 14 mips,
+uncompressed 8-bit) and 26 base textures at `4096 px` (8 character hair maps
+`character/texture/phm_00_hair_0001..0004.dds` plus `_f.dds`, 17
+environment/boss/decal maps and 1 worldmap bitmap); every remaining base entry
+is at most `3488 px`, DLC entries max at `2048 px`, and no shipped armour,
+outfit, body or weapon DDS exceeds `2048 x 2048`.
+
+Static disassembly of unobfuscated `.sdata` paths in `CrimsonDesert.exe`
+(`1.0.0.4014`) found no hardcoded `2048`, `4096` or `8192` cap in DDS parsing
+(`0x143d97320`, `0x143d96310`), `decompressDDSLOD` (`0x1429cd090`),
+`TextureResourceInfo` upload, `TextureStreaming` or GPU texture creation. Both
+concrete D3D12 texture validators (`0x143e111e0`, `0x14439b760`) enforce the
+standard Direct3D 12 limits: `width <= 16384`, `height <= 16384` (`0x4000`) and
+`arraySize <= 2048` (`0x800`) for 2D textures, and `<= 2048` per axis for 3D
+textures. DDS parsing clamps `dwMipMapCount <= floor(log2(max(width, height))) + 1`,
+enforces a `32 px` minimum mip-skip floor (`0x143d97e10`), and logs a warning
+for uncompressed 32-bit RGBA textures above `512 px`; none of the 31
+`TextureStreaming` CVars (`0x14709cbf8..0x14709d558`) cap pixel dimensions
+(`500` at `0x14709ce28` is a 500 us per-frame `QueryPerformanceCounter`
+time-slice at `0x1442188b0`, while `1024` at `0x14709ce78` and the two `16`
+values at `0x14709cec8`/`0x14709cf68` are streaming scan/queue batch sizes at
+`0x14421fba0` and `0x1442208d0`). Streamable 2D textures (`>= 6` mips,
+`0x143d98170`) select `start_mip` from screen-projected texel density
+(`0x144222d80`), clamped to `[max(0, min_mip), min(total_mips - 5, max_mip)]`
+and `<= 10`, with a global mip offset `CVar[28]` (`0x14709d4b8`) set by the
+`textureQualityLevel` switch (`0x143779500`, cases `0..5`) to `1` on levels
+`0..1` (skipping mip 0 and halving streamed resolution) and `0` on levels
+`2..5` while scaling LOD/texel-density multipliers (`0.5/0.5`, `0.5/1.0`,
+`0.75/1.0`, `1.0/1.0`, `1.5/3.0`); hardware/tier checks (`0x1442238e0`) can
+also raise `CVar[28]` to `1` or `3`. Upscaling a streamable character or armour
+texture to `8192` therefore still requires matching `meta/0.pathc` header and
+mip-size updates and will ordinarily stream mip 1 (`4096`) or mip 2 (`2048`) at
+normal gameplay framing unless the surface fills thousands of screen pixels.
+Evidence boundary: this rests on read-only `0.pathc` inspection and static
+`.sdata` disassembly; Denuvo-obfuscated `.ecode` (`0x14790d000`) functions were
+not statically read, and live in-game loading, DXGI VRAM eviction and visual
+behaviour with patched 4K/8K textures are untested.
+
 **Conclusion:** A replacement must satisfy both the DDS layout and the registry
 contract. Preserve source headers and unknown fields when a workflow promises
 layout compatibility. Changing compression, mip count or dimensions is a
