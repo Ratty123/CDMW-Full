@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cdmw.core.common import raise_if_cancelled
+from cdmw.core.pac_xml_standard_material import LAYERED_SHADER, STANDARD_SHADER
 from cdmw.domain.mesh.replacement import ReplacementFile
 from cdmw.services.mesh_replacement_import import archive_entry, archive_location
 
@@ -443,14 +444,56 @@ def _supplement_later_variant_texture_references(state, names, by_path, by_name)
         state.texture_references = (*tuple(state.texture_references), *added)
 
 
-def prepare_imported_materials(pending, targets, resource_root, stop_event=None, *, surface=None, skin_policy=None):
+PLAIN_PBR_SHADERS = frozenset({LAYERED_SHADER, STANDARD_SHADER})
+
+
+def _finite_unit_param(parameter):
+    import math
+
+    raw = getattr(parameter, "numeric_value", None)
+    if raw is None:
+        raw = getattr(parameter, "value", None)
+    if raw is None or raw == "":
+        return None
+    try:
+        num = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return max(0.0, min(1.0, num)) if math.isfinite(num) else None
+
+
+def plain_pbr_materials(pending, inputs=None):
+    """Source materials with authored surface maps usable by the opaque Standard shader."""
+    if inputs is None:
+        try:
+            inputs = _source_surface_inputs(pending)
+        except (OSError, ValueError):
+            return set()
+    excluded = {
+        _folded(binding.material_name)
+        for binding in getattr(pending.source, "material_bindings", ())
+        if _folded(getattr(binding, "alpha_mode", "")) in {"mask", "blend"}
+        or any(_folded(role) in {"opacity", "emissive", "emission", "transmission"}
+               for role, _path in binding.texture_slots)
+    }
+    for part in pending.source.mesh.submeshes:
+        if (_folded(getattr(part, "preview_alpha_mode", "")) in {"mask", "blend"}
+                or any(p.parameter_name == "_transmissionFactor" and _finite_unit_param(p)
+                       for p in getattr(part, "preview_material_parameters", ()))):
+            excluded.add(_folded(part.material or part.name))
+    return {name for name, channels in inputs.items() if name not in excluded
+            and any(value and value[0] == "map" for value in channels.values())}
+
+
+def prepare_imported_materials(pending, targets, resource_root, stop_event=None, *, surface=None, skin_policy=None,
+                               plain_pbr=True):
     """Use retained routing/conversion, but refuse every unresolved result.
 
     Only explicitly mapped target materials enter the retained generator.
     Global donor resets and pruning are disabled, including selected-part use.
     ``surface`` is an optional (roughness, metallic) pair in 0..1 that the
     replaced wrappers get as one uniform surface. Without it each gets its
-    default surface (see ``_apply_default_surface``), never roughness 0.
+    default surface. Plain PBR preserves authored maps on compatible Standard wrappers.
     ``skin_policy`` is the weights choice Apply will use. The materials are built
     over the same composed model, and a rig that cannot be kept has no default.
     """
@@ -602,10 +645,8 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
                 merged_keys.append(key)
         if not merged:
             raise ValueError("Imported materials have no proven target sidecar wrapper mapping.")
-        if surface is not None:
-            _apply_imported_surface(files, merged_keys, names, pending.state.target_path, surface)
-        else:
-            _apply_default_surface(pending, targets, files, merged_keys, names, directory)
+        _apply_replacement_surfaces(pending, targets, files, merged_keys, names, directory,
+                                    uniform=surface, generated=set(renames.values()) if plain_pbr else set())
         _restore_own_surfaces(pending, files, merged_keys, names)
         preserve = {_normalized_path(file.path) for file in pending.state.dependencies if _normalized_path(file.path).endswith(".dds")}
         return _prune_unreferenced_generated_files(files, preserve_keys=preserve)
@@ -615,37 +656,6 @@ def _surface_folder(target_path):
     model = target_path.replace("\\", "/")
     folder = "character/texture" if "/character/" in f"/{model.lower()}" else str(Path(model).parent).replace("\\", "/")
     return folder, Path(model).stem
-
-
-def _apply_imported_surface(files, sidecar_keys, names, target_path, surface):
-    """Write the chosen roughness/metalness where each replaced wrapper's shader reads it.
-
-    Ver2 wrappers get it as layer R, Standard-technique wrappers (most creatures)
-    as their _materialTexture. A texture no wrapper names is pruned afterwards.
-    """
-    from cdmw.core.pac_xml_surface_layer import (
-        apply_surface_layer, surface_byte, surface_layer_dds, surface_material_dds)
-
-    roughness, metallic = (surface_byte(value) for value in surface)
-    folder, stem = _surface_folder(target_path)
-    path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}.dds"
-    material_path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}_sp.dds"
-    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
-
-    applied = 0
-    for key in sidecar_keys:
-        if not key.endswith(".pac_xml"):
-            continue
-        file = files[key]
-        raw_text, source_format = decode_pac_xml_payload(file.data)
-        text, changed = apply_surface_layer(raw_text, names, path, material_path)
-        if changed:
-            files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
-            applied += changed
-    if not applied:
-        raise ValueError("Roughness and Metallic found no replaced equipment material to apply to.")
-    files[_normalized_path(path)] = ReplacementFile(path, surface_layer_dds(roughness / 255, metallic / 255))
-    files[_normalized_path(material_path)] = ReplacementFile(material_path, surface_material_dds(roughness / 255, metallic / 255))
 
 
 #: Used when neither the import nor the game part states a surface: matte, not metal.
@@ -700,49 +710,52 @@ def _restore_own_surfaces(pending, files, sidecar_keys, names):
         files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
 
 
-def _apply_default_surface(pending, targets, files, sidecar_keys, names, directory):
-    """Give every replaced wrapper a surface when the sliders were left alone.
+def _apply_replacement_surfaces(pending, targets, files, sidecar_keys, names, directory, *, uniform, generated):
+    """Write the imported surface on each mapped material in each model-property variant.
 
-    The import drops the game part's layers and ``_materialTexture``, which left
-    roughness at 0: a mirror, the "wet" creature. Each wrapper on a traced
-    shader now gets, channel by channel, the imported model's own roughness or
-    metallic map, else its ``Pr``/``Pm`` value, else the mean of the game part's
-    own surface texture, else 0.5 roughness and no metal.
-
-    The game part's texture itself is not kept: it is painted for the original
-    UV layout, which the imported model does not share. Standard-technique
-    wrappers take the maps per pixel as their ``_materialTexture`` (the import's
-    UVs, as its colour map); Ver2 wrappers rotate their layer UVs, so they get
-    the maps' mean as a uniform layer R.
-
-    Each model-property variant is done on its own, wrapper by wrapper: one part
-    can be Ver2 in one variant and Standard in another, each with its own game
-    texture (``cd_phm_00_ub_belt_0010_02`` in ``cd_m0001_00_so_phm_ub_33005``).
+    Standard_Ver2 rotates layer UVs. Reuse Create New Item's plain material writer
+    for mapped PBR imports so the surface follows the same UVs as colour and normal.
+    Only bind textures generated in this import. Other shaders keep their own surface
+    convention, including the uniform layer R fallback for rotated UVs.
     """
-    from cdmw.core.material_shader_controls import edit_material_variants_indexed
-    from cdmw.core.pac_xml_standard_material import find_material_wrappers
+    from cdmw.core.material_shader_controls import edit_material_variants_indexed, material_parameter_values
+    from cdmw.core.pac_xml_standard_material import PlainMaterial, find_material_wrappers, rewrite_materials
     from cdmw.core.pac_xml_surface_layer import (
         MATERIAL_TEXTURE_SURFACE_SHADERS, SURFACE_SHADERS, apply_surface_fragment, surface_byte,
-        surface_layer_dds, surface_material_dds)
+        surface_layer_dds, surface_material_dds, surface_material_names)
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
 
     sources = _wrapper_source_materials(pending, targets)
     inputs = _source_surface_inputs(pending)
-    originals = _original_surface_means(pending, names)
+    originals = _original_surface_means(pending, names) if uniform is None else ()
     folder, stem = _surface_folder(pending.state.target_path)
+    eligible = plain_pbr_materials(pending, inputs) if generated else set()
+    plain_names = {name for name, owners in sources.items() if len(owners) == 1 and owners <= eligible}
+    # Many pieces of one model can use the same 4K texture. Encode each distinct
+    # pair of channels only once, including factors and per-variant fallback values.
+    encoded = {}
 
-    def surface(name, material, original):
-        channels = _merged_surface_inputs(inputs, sources.get(name, ()))
-        values = {}
-        for kind in ("roughness", "metallic"):
-            value = channels[kind]
-            if value is None:
-                value = ("value", original.get(kind, _FALLBACK_SURFACE[kind]))
-            elif value[0] == "map" and not material:
-                value = ("value", _map_mean(value))
-            values[kind] = value
-        if material and any(value[0] == "map" for value in values.values()):
-            data = _packed_material_dds(values, original.get("format", ""), directory)
+    def surface(name, material, original, plain):
+        if uniform is not None:
+            values = {"roughness": ("value", uniform[0]), "metallic": ("value", uniform[1])}
+        else:
+            channels = _merged_surface_inputs(inputs, sources.get(name, ()))
+            values = {}
+            for kind in ("roughness", "metallic"):
+                value = channels[kind]
+                if value is None:
+                    value = ("value", original.get(kind, _FALLBACK_SURFACE[kind]))
+                elif value[0] != "value" and not material:
+                    value = ("value", _map_mean(value))
+                values[kind] = value
+        if material and any(value[0] != "value" for value in values.values()):
+            fmt = "BC1_UNORM" if plain else original.get("format") or "BC1_UNORM"
+            cache_key = (fmt, values["roughness"], values["metallic"])
+            if cache_key in encoded:
+                return encoded[cache_key]
+            data = _packed_material_dds(values, fmt, directory)
             path = f"{folder}/{stem}_cdmw_surface_{hashlib.sha256(data).hexdigest()[:12]}_sp.dds"
+            encoded[cache_key] = path
         else:
             roughness, metallic = (surface_byte(values[kind][1]) for kind in ("roughness", "metallic"))
             path = f"{folder}/{stem}_cdmw_surface_{roughness:03d}_{metallic:03d}{'_sp' if material else ''}.dds"
@@ -752,29 +765,44 @@ def _apply_default_surface(pending, targets, files, sidecar_keys, names, directo
 
     def edit(index, fragment):
         means = _variant_means(originals, index)
-        paths = {}
+        paths, replacements = {}, {}
         for wrapper in find_material_wrappers(fragment):
             name = _folded(wrapper.submesh_name)
             if name not in names or wrapper.shader not in SURFACE_SHADERS:
                 continue
             material = wrapper.shader in MATERIAL_TEXTURE_SURFACE_SHADERS
-            if (name, material) not in paths:
-                original = means.get(name, {}).get("_materialTexture" if material else "_detailMaterialMaskR", {})
-                paths[name, material] = surface(name, material, original)
+            original = means.get(name, {}).get("_materialTexture" if material else "_detailMaterialMaskR", {})
+            if name in plain_names and wrapper.shader in PLAIN_PBR_SHADERS:
+                _, textures = material_parameter_values(fragment[wrapper.start:wrapper.end])
+                base = next((textures.get(key) for key in ("_baseColorTexture", "_overlayColorTexture")
+                             if textures.get(key) in generated), None)
+                normal = textures.get("_normalTexture", "")
+                if base:
+                    replacements[name] = PlainMaterial(
+                        base=base, normal=normal if normal in generated else "",
+                        material=surface(name, True, original, plain=True))
+                    continue
+            paths[name, material] = surface(name, material, original, plain=False)
+        if replacements:
+            fragment = rewrite_materials(fragment, replacements).text
         for name in sorted({name for name, _material in paths}):
             fragment, _ = apply_surface_fragment(fragment, {name}, paths.get((name, False), ""),
                                                  paths.get((name, True), ""))
-        return fragment, None
+        return fragment, len(paths) + len(replacements)
 
-    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
-
+    applied = 0
     for key in sidecar_keys:
         if not key.endswith(".pac_xml"):
             continue
         file = files[key]
         raw_text, source_format = decode_pac_xml_payload(file.data)
-        text, _ = edit_material_variants_indexed(raw_text, edit)
+        if uniform is not None and not surface_material_names(raw_text, names):
+            continue
+        text, counts = edit_material_variants_indexed(raw_text, edit)
+        applied += sum(counts)
         files[key] = replace(file, data=encode_pac_xml_text(text, source_format))
+    if uniform is not None and not applied:
+        raise ValueError("Roughness and Metallic found no replaced equipment material to apply to.")
 
 
 def _wrapper_source_materials(pending, targets):
@@ -981,20 +1009,6 @@ def _source_surface_inputs(pending):
     OBJ/glTF texture map scaled by its factor; ``("value", v)`` for scalar
     factors; or None.
     """
-    import math
-
-    def _finite_unit_param(parameter):
-        raw = getattr(parameter, "numeric_value", None)
-        if raw is None:
-            raw = getattr(parameter, "value", None)
-        if raw is None or raw == "":
-            return None
-        try:
-            num = float(raw)
-        except (TypeError, ValueError, OverflowError):
-            return None
-        return max(0.0, min(1.0, num)) if math.isfinite(num) else None
-
     used = {_folded(part.material or part.name) for part in pending.source.mesh.submeshes}
     result = {}
     source = Path(pending.source_path)

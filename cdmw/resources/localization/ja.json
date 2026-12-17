@@ -12027,6 +12027,7 @@
     "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.": "配置、マテリアルレビュー、出力計画、およびアーカイブ変更の決定はすべて新規アイテムを作成で行われます。",
     "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.": "現在の視点を基準にプレビュー用ライトを配置します。その後はカメラを回してもライトは動きません。逆光の輝きとシーンは、ライトが布の後ろや横にあるときに現れます。プレビュー専用です。",
     "Plain PBR materials": "標準PBRマテリアル",
+    "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.": "標準PBRマテリアルでは、対応する Standard および Ver2 のパーツで粗さと金属度の細かな違いを保持します。元のシェーダーを使うには、このオプションのチェックを外してください。",
     "Plain meaning: {value_0}": "わかりやすい意味: {value_0}",
     "Plain text": "プレーンテキスト",
     "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ": "平易な言語効果: \n増加した場合: \n減少した場合: \n安全な編集のヒント: \nリスクを編集: \n値の制約: \n編集注: ",

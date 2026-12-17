@@ -12027,6 +12027,7 @@
     "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.": "Umieszczanie, przegląd materiałów, planowanie wyjścia i wszelkie decyzje dotyczące zmian w archiwum pozostają w Utwórz nowy przedmiot.",
     "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.": "Ustawia światło podglądu względem bieżącego widoku; potem pozostaje ono w miejscu podczas obracania kamery. Poświata pod światło i połysk są widoczne, gdy światło jest za tkaniną lub obok niej. Tylko podgląd.",
     "Plain PBR materials": "Proste materiały PBR",
+    "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.": "Proste materiały PBR zachowują szczegóły chropowatości i metaliczności na zgodnych częściach Standard i Ver2. Odznacz tę opcję, aby zachować oryginalne shadery.",
     "Plain meaning: {value_0}": "Zwykłe znaczenie: {value_0}",
     "Plain text": "Zwykły tekst",
     "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ": "Efekt prostego języka: \nJeśli zwiększone: \nJeśli zmniejszone: \nWskazówka dotycząca bezpiecznej edycji: \nEdytuj ryzyko: \nOgraniczenia wartości: \nUwaga dotycząca edycji: ",

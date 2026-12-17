@@ -38536,7 +38536,7 @@ MESSAGE_REFERENCE = [
     "recovery": "conflict",
     "sources": {
       "cdmw/core/material_colours.py": 50,
-      "cdmw/core/material_shader_controls.py": 260
+      "cdmw/core/material_shader_controls.py": 266
     }
   },
   {
@@ -38544,7 +38544,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous material binding: {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 163
+      "cdmw/core/material_shader_controls.py": 169
     }
   },
   {
@@ -38553,7 +38553,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/material_colours.py": 35,
-      "cdmw/core/material_shader_controls.py": 540
+      "cdmw/core/material_shader_controls.py": 546
     }
   },
   {
@@ -38737,7 +38737,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material shader.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 416
+      "cdmw/core/material_shader_controls.py": 422
     }
   },
   {
@@ -38745,7 +38745,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material's parameter block.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 459
+      "cdmw/core/material_shader_controls.py": 465
     }
   },
   {
@@ -38753,7 +38753,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot identify the material's permutation block.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 509
+      "cdmw/core/material_shader_controls.py": 515
     }
   },
   {
@@ -39265,7 +39265,7 @@ MESSAGE_REFERENCE = [
     "message": "Donor material sidecar {ref.sidecar_path} could not be read; pick the material from loaded archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 376
+      "cdmw/services/mesh_existing_materials.py": 377
     }
   },
   {
@@ -39345,7 +39345,7 @@ MESSAGE_REFERENCE = [
     "message": "Dye roughness is inactive because the source hair dye alpha is zero. This edit will not enable dye or change its colour.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 219
+      "cdmw/core/material_shader_controls.py": 225
     }
   },
   {
@@ -39369,7 +39369,7 @@ MESSAGE_REFERENCE = [
     "message": "Existing Game Materials require the target item's captured .pac_xml sidecar dependency.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 331
+      "cdmw/services/mesh_existing_materials.py": 332
     }
   },
   {
@@ -39385,7 +39385,7 @@ MESSAGE_REFERENCE = [
     "message": "EyeCover requires Create New Item texture preparation.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 352
+      "cdmw/core/material_shader_controls.py": 358
     }
   },
   {
@@ -39393,7 +39393,7 @@ MESSAGE_REFERENCE = [
     "message": "EyeCover requires an explicit {name} binding; its game default uses a face texture.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 406
+      "cdmw/core/material_shader_controls.py": 412
     }
   },
   {
@@ -39963,7 +39963,7 @@ MESSAGE_REFERENCE = [
     "recovery": "limits",
     "sources": {
       "cdmw/core/material_colours.py": 69,
-      "cdmw/core/material_shader_controls.py": 557
+      "cdmw/core/material_shader_controls.py": 563
     }
   },
   {
@@ -40492,7 +40492,7 @@ MESSAGE_REFERENCE = [
     "message": "Painted cutouts require owned mask texture preparation.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 409
+      "cdmw/core/material_shader_controls.py": 415
     }
   },
   {
@@ -40796,7 +40796,7 @@ MESSAGE_REFERENCE = [
     "message": "Rebuilding needs a source material with a base colour texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 463
+      "cdmw/core/material_shader_controls.py": 469
     }
   },
   {
@@ -40804,7 +40804,7 @@ MESSAGE_REFERENCE = [
     "message": "Rebuilding the parameter layout is supported on equipment models only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 426
+      "cdmw/core/material_shader_controls.py": 432
     }
   },
   {
@@ -40972,7 +40972,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an existing game material for {target_wrapper} (no provenance detected).",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 360
+      "cdmw/services/mesh_existing_materials.py": 361
     }
   },
   {
@@ -40996,7 +40996,7 @@ MESSAGE_REFERENCE = [
     "message": "Shader material bindings were not found: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 598
+      "cdmw/core/material_shader_controls.py": 604
     }
   },
   {
@@ -41716,7 +41716,7 @@ MESSAGE_REFERENCE = [
     "message": "The static material has no parameter block.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 284
+      "cdmw/core/material_shader_controls.py": 290
     }
   },
   {
@@ -41764,7 +41764,7 @@ MESSAGE_REFERENCE = [
     "message": "This shader has no known parameter layout to rebuild from.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 456
+      "cdmw/core/material_shader_controls.py": 462
     }
   },
   {
@@ -41852,7 +41852,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported material choice {chosen_mode}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 314
+      "cdmw/services/mesh_existing_materials.py": 315
     }
   },
   {
@@ -41932,7 +41932,7 @@ MESSAGE_REFERENCE = [
     "message": "World-object and equipment shaders use different vertex pipelines.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 196
+      "cdmw/core/material_shader_controls.py": 202
     }
   },
   {
@@ -42356,7 +42356,7 @@ MESSAGE_REFERENCE = [
     "message": "{family.label} requires {family.shader} or a compatible plain material with a base colour texture.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 214
+      "cdmw/core/material_shader_controls.py": 220
     }
   },
   {
@@ -42364,7 +42364,7 @@ MESSAGE_REFERENCE = [
     "message": "{field.label}: the owned texture override was not prepared.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 376
+      "cdmw/core/material_shader_controls.py": 382
     }
   },
   {
@@ -42484,7 +42484,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: source parameter type does not match the decoded shader.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 263
+      "cdmw/core/material_shader_controls.py": 269
     }
   },
   {
@@ -42492,7 +42492,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: the source texture binding is incomplete.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/material_shader_controls.py": 274
+      "cdmw/core/material_shader_controls.py": 280
     }
   },
   {
@@ -44220,7 +44220,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1421,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7145
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7163
     }
   },
   {
@@ -44237,7 +44237,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1403,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7132
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7150
     }
   },
   {
@@ -47727,7 +47727,7 @@ MESSAGE_REFERENCE = [
     "message": "Deleting whole parts requires Free Edit. To remove a part from the exported PAC, untick Include instead.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6656
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6674
     }
   },
   {
@@ -47879,7 +47879,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate and Delete require Free Edit output",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6471
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6489
     }
   },
   {
@@ -50205,7 +50205,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layer visibility cannot change in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7019
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7037
     }
   },
   {
@@ -50213,7 +50213,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layers cannot be activated in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7001
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7019
     }
   },
   {
@@ -63221,7 +63221,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6194
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6209
     }
   },
   {
@@ -67614,7 +67614,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6301
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6316
     }
   },
   {
@@ -67990,7 +67990,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7443
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 7461
     }
   },
   {
@@ -82120,7 +82120,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6285
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6300
     }
   },
   {
@@ -82128,7 +82128,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6263
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6278
     }
   },
   {
@@ -93681,7 +93681,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/pac_xml_surface_layer.py": 199
+      "cdmw/core/pac_xml_surface_layer.py": 192
     }
   },
   {
@@ -93689,7 +93689,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic found no material texture to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/pac_xml_surface_layer.py": 202
+      "cdmw/core/pac_xml_surface_layer.py": 208
     }
   },
   {
@@ -110955,7 +110955,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous original material dependency: {binding.texture_path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 344
+      "cdmw/services/mesh_replacement_materials.py": 345
     }
   },
   {
@@ -111238,7 +111238,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a replacement model first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 377
+      "cdmw/services/mesh_rust_replacement.py": 380
     }
   },
   {
@@ -111288,7 +111288,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/mesh_replacement_import.py": 399,
-      "cdmw/services/mesh_rust_replacement.py": 432
+      "cdmw/services/mesh_rust_replacement.py": 435
     }
   },
   {
@@ -112106,7 +112106,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated material sidecar has no captured target: {payload.target_path}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 580
+      "cdmw/services/mesh_replacement_materials.py": 623
     }
   },
   {
@@ -112282,7 +112282,7 @@ MESSAGE_REFERENCE = [
     "message": "Import a replacement or change output inclusion before previewing output.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 338
+      "cdmw/services/mesh_rust_replacement.py": 341
     }
   },
   {
@@ -112338,7 +112338,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported material conversion failed: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 542
+      "cdmw/services/mesh_replacement_materials.py": 585
     }
   },
   {
@@ -112354,7 +112354,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials have no proven target sidecar wrapper mapping.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 604
+      "cdmw/services/mesh_replacement_materials.py": 647
     }
   },
   {
@@ -112362,7 +112362,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials produced no output textures or sidecars; original-material fallback is disabled.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 555
+      "cdmw/services/mesh_replacement_materials.py": 598
     }
   },
   {
@@ -112370,7 +112370,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials require a captured archive target identity.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 504
+      "cdmw/services/mesh_replacement_materials.py": 547
     }
   },
   {
@@ -112386,7 +112386,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials require a readable target material sidecar (.pac_xml or .pami).",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 523
+      "cdmw/services/mesh_replacement_materials.py": 566
     }
   },
   {
@@ -112394,7 +112394,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials require one source material part per target part.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 229
+      "cdmw/services/mesh_replacement_materials.py": 230
     }
   },
   {
@@ -112410,7 +112410,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported materials require the original material sidecar and texture dependencies.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 470
+      "cdmw/services/mesh_replacement_materials.py": 513
     }
   },
   {
@@ -112538,7 +112538,7 @@ MESSAGE_REFERENCE = [
     "message": "Imported texture {path.name} could not be read ({reason}). Save it as BC7 or as PNG, then import again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 916
+      "cdmw/services/mesh_replacement_materials.py": 944
     }
   },
   {
@@ -113131,7 +113131,7 @@ MESSAGE_REFERENCE = [
     "message": "Material mapping changed the target model-property variants.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 74
+      "cdmw/services/mesh_replacement_materials.py": 75
     }
   },
   {
@@ -113139,7 +113139,7 @@ MESSAGE_REFERENCE = [
     "message": "Material mapping has an ambiguous model-property index.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 68
+      "cdmw/services/mesh_replacement_materials.py": 69
     }
   },
   {
@@ -113147,7 +113147,7 @@ MESSAGE_REFERENCE = [
     "message": "Material mapping is not an unambiguous target wrapper: {name}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 95
+      "cdmw/services/mesh_replacement_materials.py": 96
     }
   },
   {
@@ -113347,7 +113347,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing imported texture: {path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 527
+      "cdmw/services/mesh_replacement_materials.py": 570
     }
   },
   {
@@ -113387,7 +113387,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing required generated texture: {target_path or 'unresolved material slot'}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 560
+      "cdmw/services/mesh_replacement_materials.py": 603
     }
   },
   {
@@ -114574,7 +114574,7 @@ MESSAGE_REFERENCE = [
     "message": "Preserve cloth must be enabled or disabled.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 512
+      "cdmw/services/mesh_rust_replacement.py": 517
     }
   },
   {
@@ -114854,7 +114854,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement dependencies exceed the 512 MiB snapshot limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 374
+      "cdmw/services/mesh_replacement_materials.py": 375
     }
   },
   {
@@ -114942,7 +114942,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement material sidecar is not readable text.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 23
+      "cdmw/services/mesh_replacement_materials.py": 24
     }
   },
   {
@@ -115110,7 +115110,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 281
+      "cdmw/services/mesh_rust_replacement.py": 284
     }
   },
   {
@@ -115118,7 +115118,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic found no replaced equipment material to apply to.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 646
+      "cdmw/services/mesh_replacement_materials.py": 805
     }
   },
   {
@@ -115126,7 +115126,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic must be between 0% and 100%.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 296
+      "cdmw/services/mesh_rust_replacement.py": 299
     }
   },
   {
@@ -115134,7 +115134,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic need the item's equipment material file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 279
+      "cdmw/services/mesh_rust_replacement.py": 282
     }
   },
   {
@@ -115185,7 +115185,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least one target part before importing a replacement.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 363
+      "cdmw/services/mesh_rust_replacement.py": 366
     }
   },
   {
@@ -115201,7 +115201,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected parts share a material with an untouched part. Select all parts using that material.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 110
+      "cdmw/services/mesh_replacement_materials.py": 111
     }
   },
   {
@@ -115635,7 +115635,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive target and its dependency snapshot are required for replacement.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 330
+      "cdmw/services/mesh_replacement_materials.py": 331
     }
   },
   {
@@ -115789,7 +115789,7 @@ MESSAGE_REFERENCE = [
     "message": "The game's textures for {wrapper} were not loaded with this model, so the imported textures cannot be fitted to it. Select the model in Browse Archives again, open it in Mesh Editor as a new edit and import again. If that does not help, choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 274
+      "cdmw/services/mesh_replacement_materials.py": 275
     }
   },
   {
@@ -115813,7 +115813,7 @@ MESSAGE_REFERENCE = [
     "message": "The imported roughness and metallic maps could not be encoded as a game texture.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 964
+      "cdmw/services/mesh_replacement_materials.py": 992
     }
   },
   {
@@ -115861,7 +115861,7 @@ MESSAGE_REFERENCE = [
     "message": "The mesh changed after import preparation. Import again before applying.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 429
+      "cdmw/services/mesh_rust_replacement.py": 432
     }
   },
   {
@@ -116173,7 +116173,7 @@ MESSAGE_REFERENCE = [
     "message": "This replacement mapping belongs to an older import. Review the current import before applying.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 427
+      "cdmw/services/mesh_rust_replacement.py": 430
     }
   },
   {
@@ -116181,7 +116181,7 @@ MESSAGE_REFERENCE = [
     "message": "This replacement mapping belongs to an older import. Review the current import before resetting a material.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 413
+      "cdmw/services/mesh_rust_replacement.py": 416
     }
   },
   {
@@ -116189,7 +116189,7 @@ MESSAGE_REFERENCE = [
     "message": "This replacement mapping belongs to an older import. Review the current import before selecting a material.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 379
+      "cdmw/services/mesh_rust_replacement.py": 382
     }
   },
   {
@@ -116429,7 +116429,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown replacement comparison mode.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 334
+      "cdmw/services/mesh_rust_replacement.py": 337
     }
   },
   {
@@ -116517,7 +116517,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported replacement command: {command}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 585
+      "cdmw/services/mesh_rust_replacement.py": 590
     }
   },
   {
@@ -117460,7 +117460,7 @@ MESSAGE_REFERENCE = [
     "message": "{bare[target]} has no textures in the game's material, so it cannot take imported textures. Map {part.name or part.material} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 211
+      "cdmw/services/mesh_replacement_materials.py": 212
     }
   },
   {
@@ -117620,7 +117620,7 @@ MESSAGE_REFERENCE = [
     "message": "{first['target_name']} has multiple imported parts with different Existing Game Materials ({', '.join(first['donors'])}). Map each donor material to a separate game part (each .pac part holds one shader), or select one shared material for both.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_replacement.py": 477
+      "cdmw/services/mesh_rust_replacement.py": 481
     }
   },
   {
@@ -117660,7 +117660,7 @@ MESSAGE_REFERENCE = [
     "message": "{helpers[target]} is a helper material for the inside of the model and cannot take imported textures. Map {part.name or part.material} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 146
+      "cdmw/services/mesh_replacement_materials.py": 147
     }
   },
   {
@@ -118180,7 +118180,7 @@ MESSAGE_REFERENCE = [
     "message": "{targets.count(shared)} imported parts are mapped to {name}. With Imported Materials & Textures each game part takes one imported part. Join them before exporting, map them to different parts, or choose Keep Original Materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_replacement_materials.py": 225
+      "cdmw/services/mesh_replacement_materials.py": 226
     }
   },
   {

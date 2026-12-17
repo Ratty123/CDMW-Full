@@ -184,6 +184,15 @@ def _int_value(wrapper, name: str) -> int:
     return 0
 
 
+def surface_material_names(text: str, material_names) -> set[str]:
+    """Keep supported wrappers and refuse a selection made entirely of unsupported shaders."""
+    shaders = wrapper_shader_sets(text, material_names)
+    names = {name for name, found in shaders.items() if found & SURFACE_SHADERS}
+    if shaders and not names:
+        raise ValueError("Roughness and Metallic are not available for this item's material shader.")
+    return names
+
+
 def apply_surface_layer(text: str, material_names, texture_path: str, material_texture_path: str = "") -> tuple[str, int]:
     """Bind the uniform surface on every named wrapper, by the path its shader reads.
 
@@ -193,10 +202,7 @@ def apply_surface_layer(text: str, material_names, texture_path: str, material_t
     SURFACE_SHADERS (an eye, hair) keep their own surface; only when none of
     the named wrappers can take it is the surface refused.
     """
-    shaders = wrapper_shader_sets(text, material_names)
-    names = {name for name, found in shaders.items() if found & SURFACE_SHADERS}
-    if shaders and not names:
-        raise ValueError("Roughness and Metallic are not available for this item's material shader.")
+    names = surface_material_names(text, material_names)
     if ((not material_texture_path and material_texture_surface_needed(text, names))
             or (not texture_path and layer_surface_needed(text, names))):
         raise ValueError("Roughness and Metallic found no material texture to write.")

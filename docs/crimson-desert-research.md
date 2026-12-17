@@ -628,12 +628,22 @@ channel to the render targets shows:
   `byte * 2π/255 - π` from `_dyeingPropertyBlend`; no byte gives exactly zero
   (±0.7°), so only a uniform layer value reproduces exactly on the mesh UVs.
 
-Mesh Editor's imported materials use this to set Roughness and Metallic as a
+Mesh Editor's imported materials that retain Ver2 use this to set Roughness and Metallic as a
 uniform layer R and bind `texture/nonetexture0xff888888.dds` as `_detailDiffuseMaskR`.
 The neutral-grey `_detailDiffuseMaskR` fix was confirmed in game by a user on
 replaced `SkinnedMeshCloth_Ver2` / `SkinnedMeshStandard_Ver2` helmet
 `cd_phm_00_hel_00_0415` (26 November 2026); broader roughness/metallic slider
 values and other shader families remain unchecked in game.
+
+For compatible opaque imports with surface maps, **Plain PBR materials** uses
+Create New Item's `SkinnedMeshStandard` writer so the colour, normal and
+roughness/metallic maps use the same UVs. On game build `1.0.0.4014`, four of
+the Crude Devil Mask's five parts used Standard_Ver2 and received a uniform
+layer instead of the imported surface pattern. A tester reported the detail
+restored in game on 13 December 2026. Offline comparison against the test
+package matched the PAC and all three 4096² DDS files byte for byte, and the
+material XML after normalizing the generated surface filename. Other models
+and slider overrides still need in-game checks.
 
 Standard-technique surface response (static DXIL analysis, 17 November 2026, game
 1.0.0.3446). The `.material` files of `SkinnedMeshStandard`, `Cloth`, `Emissive`,

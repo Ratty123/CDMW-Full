@@ -12027,6 +12027,7 @@
     "Placement, material review, output planning, and any archive-changing decision remain in Create New Item.": "Yerleştirme, malzeme incelemesi, çıktı planlaması ve arşivi değiştiren herhangi bir karar Yeni Öğe Oluştur'de kalır.",
     "Places the preview light relative to the current view; it then stays put while you orbit. Backlight glow and sheen show with the light behind or beside the cloth. Preview only.": "Önizleme ışığını geçerli görünüme göre yerleştirir; sonra kamerayı döndürürken yerinde kalır. Ters ışık parıltısı ve parlaklık, ışık kumaşın arkasında veya yanındayken görünür. Yalnızca önizleme.",
     "Plain PBR materials": "Basit PBR malzemeleri",
+    "Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders.": "Basit PBR malzemeleri, uyumlu Standard ve Ver2 parçalarında pürüzlülük ve metaliklik ayrıntılarını korur. Orijinal gölgelendiricileri korumak için bu seçeneğin işaretini kaldırın.",
     "Plain meaning: {value_0}": "Açık anlam: {value_0}",
     "Plain text": "Düz metin",
     "Plain-language effect: \nIf increased: \nIf decreased: \nSafe edit hint: \nEdit risk: \nValue constraints: \nEdit note: ": "Sade dil efekti: \nArttırılırsa: \nAzaltılmışsa: \nGüvenli düzenleme ipucu: \nRiski düzenle: \nDeğer kısıtlamaları: \nNotu düzenleyin: ",

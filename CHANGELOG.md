@@ -8,6 +8,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ## [Unreleased]
 
 ### Fixed
+- **Mesh Editor → Import Replacement** now preserves roughness and metallic texture detail on compatible Standard and Ver2 equipment, including the Crude Devil Mask. **Plain PBR materials** is on by default under **Imported Materials & Textures** when supported. Leave both sliders untouched to keep the maps, or uncheck Plain PBR to keep the original shaders.
 - **Game Tables** shows the Character bag and other missing inventories again on Crimson Desert 2.07.02. Faction nodes also load correctly, including DLC overrides.
 - **Create New Item** reuses archive paths when validating a full file list, reducing the time and memory needed to build a snapshot.
 
