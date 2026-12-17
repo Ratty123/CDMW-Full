@@ -5,7 +5,13 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.14] - 2026-12-17
+
+### Highlights
+
+- **Crimson Desert `2.07.02` (`1.0.0.4084`) table compatibility.** **Game Tables** restores the Character bag and other missing inventories and loads faction nodes (including DLC overrides) on build `1.0.0.4084` while preserving earlier inline layouts; updated Format Explorer descriptions are localized across all 13 built-in languages (verified offline against the archive corpus; edited outputs have not been tested in game).
+- **Mesh Editor → Import Replacement: preserve imported PBR roughness and metallic detail.** **Plain PBR materials** is now enabled by default under **Imported Materials & Textures** on compatible opaque Standard and Ver2 equipment (including the Crude Devil Mask), keeping imported roughness and metallic texture detail when both sliders are left untouched, with an opt-out to keep the original shaders.
+- **Create New Item: faster, lighter snapshot validation.** Reuses shared archive paths when validating full file lists, cutting the time and memory required to build a snapshot.
 
 ### Fixed
 - **Mesh Editor → Import Replacement** now preserves roughness and metallic texture detail on compatible Standard and Ver2 equipment, including the Crude Devil Mask. **Plain PBR materials** is on by default under **Imported Materials & Textures** when supported. Leave both sliders untouched to keep the maps, or uncheck Plain PBR to keep the original shaders.
