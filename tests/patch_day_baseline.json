@@ -1,32 +1,32 @@
 {
   "note": "Patch-day baseline for tools/patch_day_check.py: the build it was taken on, its metadata, inventory and table names, and every real_game failure and skip already understood, each with its entry in the local register docs/patch-regressions.md. Refresh with --write-baseline only after the register is updated.",
-  "exe": "1.0.0.4084",
-  "steam_build": "27464221",
+  "exe": "1.0.0.4090",
+  "steam_build": "27471360",
   "recorded": "2026-12-17",
   "meta": {
     "meta/0.paver": {
       "size": 28,
-      "sha256": "a85e7a61dd2ef254b8c28f39479c52c0d70829dfc2a1e427f7dd11a07f5de7cd"
+      "sha256": "43b1c7ba3286357d67d226a6315a9b9073b38fe1594bec974e6b82c31eb2e8e0"
     },
     "meta/0.papgt": {
       "size": 735,
-      "sha256": "48da4983b320df927456132c12eea1964c202fb0d214df4a31e0d6cc35a2c4a7"
+      "sha256": "2b0c47a2e957170cb5d27edb071bc8a764c14c3ea83a74600d926be3740a89d9"
     },
     "meta/0.pathc": {
       "size": 7587333,
-      "sha256": "751aad6b265182dbcb6e228bf0d4deab5da8709338ba1ad36e43b37739f06a06"
+      "sha256": "abfa17e1598af698debcadba56aaa6d2c9b2e1bde12498de9acf20e48a05dcee"
     },
     "meta/0.papk": {
       "size": 32,
-      "sha256": "ef16e9f2dd59e1f09ae91bb9ddee2860199bb2e5a38dd60d8737175df39b187b"
+      "sha256": "e90da875c27b10c3e89438977ee4c57eda301e828f19362624b2ceda8471b9b9"
     },
     "dlc/dlc_01/meta/0.paver": {
       "size": 28,
-      "sha256": "a192ccdc291c8e75e61b2fb5dfed35fd90f2d7e645f1c5968a70d96b35e30d49"
+      "sha256": "5bbdeb0a97c71a4b659440c280d1884c3f6cc0bc947af08563b9063a7b2e4d15"
     },
     "dlc/dlc_01/meta/0.papgt": {
       "size": 735,
-      "sha256": "1e7a05a337833b8e045013faf48a67cdfc4e3fe6663ca5a40a2393a2a84078db"
+      "sha256": "befa844510d1f607b1ae020bce8982360740258a13999c2138a89f8016957105"
     },
     "dlc/dlc_01/meta/0.pathc": {
       "size": 1885223,
@@ -34,7 +34,7 @@
     },
     "dlc/dlc_01/meta/0.paeid": {
       "size": 75,
-      "sha256": "7aea72a85929e1f6d767af56021573e3fd91884eef1f7adeddb0d244117f90af"
+      "sha256": "c8e5a68f28366766dc3bce8fa6aeb1aa70fcff9e8971139ca710b179d2f9325d"
     }
   },
   "static_tables": [
