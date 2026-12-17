@@ -24347,7 +24347,7 @@
       ]
     },
     {
-      "key": "BitmapPosition keeps only row names and boundaries. Thirteen rows use readers in virtualized game code and stay refused. Character stats and quest rewards are not editable, rows only the DLC has cannot be changed through DMM, and the units and in-game effect of every editable field are unverified.",
+      "key": "BitmapPosition and DyeingColorPalleteInfo have no closed row schema. The reader refuses 25 rows with unqualified condition variants. The new text keys, character stats and quest rewards remain read-only. DMM edits require a base row. Field units and gameplay effects still need in-game verification.",
       "origins": [
         {
           "path": "schemas/archive_content_capabilities.v1.json",
@@ -91172,6 +91172,16 @@
       ]
     },
     {
+      "key": "Indexed row directories for gamedata/binarystaticinfo__ tables. On 1.0.0.4084 parse_pabgh_table resolves all 212 nonempty base and DLC directories against their bodies, including composite keys. The remaining 65 headers contain zero counts. Archive Browser lists the rows.",
+      "origins": [
+        {
+          "path": "schemas/archive_content_capabilities.v1.json",
+          "line": 1,
+          "sink": "json-presentation:evidence"
+        }
+      ]
+    },
+    {
       "key": "Indexed {value_0} effects; {value_1} have incomplete metadata.",
       "origins": [
         {
@@ -127438,6 +127448,16 @@
           "path": "cdmw/ui/texture_workflow/workflow_profiles_ui.py",
           "line": 284,
           "sink": "setHeaderLabels"
+        }
+      ]
+    },
+    {
+      "key": "On 1.0.0.4084 the closed schemas cover 138 shipped tables across 207 base and DLC pairs. They decode 480,105 of 480,130 rows, including all 30 inventory and 1,881 faction node rows. Inventory move prompts and faction operation names use LocalStringInfo keys. StringInfo has a separate reader. Archive Browser previews decoded fields. Supported fixed-width fields and nested members such as bag sizes, drop chances and level experience can be changed in place and exported as a DMM mod.",
+      "origins": [
+        {
+          "path": "schemas/archive_content_capabilities.v1.json",
+          "line": 1,
+          "sink": "json-presentation:evidence"
         }
       ]
     },
@@ -167613,26 +167633,6 @@
           "path": "tools/placement_studio/window_carry_guide.py",
           "line": 40,
           "sink": "translate_active_ui_text"
-        }
-      ]
-    },
-    {
-      "key": "Row data for the staticinfo tables; the header gives row boundaries and names for all 212 pairs. A closed schema taken from the game's table serializers decodes 139 of the 141 tables, including items, shops, skills, characters, quests, stages, gimmicks, conditions, knowledge and effects; StringInfo has its own reader. On the 1.0.0.3732 base and DLC data, 309,966 of the 309,979 rows in those tables decode exactly and the others are refused, none misread. Archive Browser previews show their fields. Whitelisted fixed-width fields and nested members, such as bag sizes, drop chances and level experience, can be changed in place and written as a DMM mod from Archive Browser, Create New Item or Game Tables.",
-      "origins": [
-        {
-          "path": "schemas/archive_content_capabilities.v1.json",
-          "line": 1,
-          "sink": "json-presentation:evidence"
-        }
-      ]
-    },
-    {
-      "key": "Row directory of the gamedata/binarystaticinfo__ tables that replace .pabgh in game 1.0.0.3446: a 1/2/4-byte count, then count x {1/2/4/8/12-byte key, uint32 body offset}. parse_pabgh_table resolves all 212 non-empty base and dlc_01 pairs against their bodies, every row in the name-before-key layout; the other 67 headers are 1/2/4-byte zero counts marking empty tables. Archive Browser lists the rows.",
-      "origins": [
-        {
-          "path": "schemas/archive_content_capabilities.v1.json",
-          "line": 1,
-          "sink": "json-presentation:evidence"
         }
       ]
     },
