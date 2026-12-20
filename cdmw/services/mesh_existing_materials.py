@@ -16,7 +16,7 @@ from cdmw.core.pac_xml_material_transplant import (
 )
 from cdmw.domain.mesh.replacement import ExistingGameMaterialRef, ReplacementFile
 from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
-from cdmw.services.mesh_export_materials import find_model_sidecar_entry
+from cdmw.services.mesh_export_materials import _ArchiveLookup, find_model_sidecar_entry
 
 
 def _norm_path(value: object) -> str:
@@ -115,13 +115,16 @@ def inspect_import_material_provenance(
     }
 
 
-def _open_archive_bodies(archive_source):
+def _open_archive_bodies(archive_source, stop_event=None):
+    from cdmw.core.archive_resident_index import ResidentArchiveSource
     from cdmw.services.blender_bridge.bodies import ArchiveBodies
 
     if archive_source is None:
         raise ValueError("Load game archives first to browse Existing Game Materials.")
     if hasattr(archive_source, "index") and hasattr(archive_source, "entry") and hasattr(archive_source, "read"):
         bodies = archive_source
+    elif isinstance(archive_source, ResidentArchiveSource):
+        bodies = ArchiveBodies(index=archive_source.open(stop_event))
     else:
         bodies = ArchiveBodies(archive_source)
     if bodies.index() is None:
@@ -271,11 +274,83 @@ def _target_sidecar_file(pending) -> ReplacementFile | None:
         if norm == expected:
             return source
     for source in (*pending.state.companion_files, *pending.state.dependencies):
-        if _norm_key(source.path).endswith((".pac_xml", ".pami")) and (
-            PurePosixPath(source.path).stem.casefold() == PurePosixPath(target_path).stem.casefold()
-        ):
+        norm = _norm_key(source.path)
+        if norm.endswith((".pac_xml", ".pami")) and PurePosixPath(norm).stem == PurePosixPath(target_path).stem:
             return source
     return None
+
+
+def capture_existing_material_textures(mesh, state, archive_source, stop_event=None):
+    """Keep the selected game maps for offline previews, separate from writable companions."""
+    from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
+    from cdmw.core.common import RunCancelled, raise_if_cancelled
+    from cdmw.core.dds_native import inspect_dds_native
+    from cdmw.modding.pac_xml_profiles import parse_pac_xml_profile
+    from cdmw.domain.mesh.replacement import ExistingMaterialTexture, bound_part_indices
+    from cdmw.services.archive_read_service import read_archive_entry_data
+    from cdmw.services.mesh_replacement_draft import MAX_REPLACEMENT_BYTES
+    from cdmw.services.mesh_replacement_import import archive_location
+    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
+
+    selected = [part for part in state.parts if part.material_choice == "existing"]
+    if not selected:
+        return replace(state, existing_material_textures=()) if state.existing_material_textures else state
+    raise_if_cancelled(stop_event)
+    indices = bound_part_indices(mesh, state)
+    names = material_binding_names(state)
+    owners = {material_binding_name(mesh.submeshes[indices[p.part_id]], names) for p in selected}
+    held = {_norm_key(file.path) for file in (*state.dependencies, *state.companion_files)}
+    previous = _ArchiveLookup(by_path={_norm_key(f.path): (f,) for f in state.existing_material_textures})
+    # Read the final target wrappers, including untouched donors from earlier replacements.
+    paths = {}
+    for file in state.companion_files:
+        if not _norm_key(file.path).endswith((".pac_xml", ".pami")):
+            continue
+        xml, _ = decode_pac_xml_payload(file.data)
+        for wrapper in parse_pac_xml_profile(xml, file.path).wrappers:
+            if wrapper.wrapper_name.strip().casefold() not in owners:
+                continue
+            for ref in wrapper.texture_refs:
+                path = _norm_key(ref.texture_path)
+                if (path.endswith(".dds") and path not in held and not ref.stock_runtime
+                        and not _is_placeholder_model_texture(path)):
+                    paths.setdefault(path, ref.role)
+
+    lookup = None
+    remaining = MAX_REPLACEMENT_BYTES - sum(len(f.data) for f in (*state.dependencies, *state.companion_files))
+    captured = []
+    # Preserve colour coverage first on a multi-part item near the draft limit.
+    for path in sorted(paths, key=lambda p: paths[p] != "base"):
+        raise_if_cancelled(stop_event)
+        texture = previous.texture_entry(path)
+        if texture is None and archive_source is not None:
+            try:
+                if lookup is None:
+                    lookup = _ArchiveLookup(bodies=_open_archive_bodies(archive_source, stop_event))
+                entry = lookup.texture_entry(path)
+                if entry is None or _norm_key(entry.path) in held:
+                    continue
+                size = entry.prepared_size if entry.prepared_size is not None else entry.orig_size
+                if size > remaining:
+                    continue
+                data = read_archive_entry_data(entry, stop_event=stop_event)[0]
+                if len(data) > remaining or not inspect_dds_native(data).mip_levels:
+                    continue
+                texture = ExistingMaterialTexture(entry.path, data, archive_location(entry))
+            except RunCancelled:
+                raise
+            except (OSError, ValueError, RuntimeError, KeyError):
+                # The XML still references the game resource. Do not retry opening
+                # an unavailable archive for every map in a multi-part replacement.
+                if lookup is None:
+                    archive_source = None
+                continue
+        if texture is not None and _norm_key(texture.path) not in held and len(texture.data) <= remaining:
+            captured.append(texture)
+            held.add(_norm_key(texture.path))
+            remaining -= len(texture.data)
+    raise_if_cancelled(stop_event)
+    return replace(state, existing_material_textures=tuple(captured))
 
 
 def prepare_existing_and_mixed_materials(
@@ -299,6 +374,7 @@ def prepare_existing_and_mixed_materials(
         material_binding_name,
         material_binding_names,
         prepare_imported_materials,
+        prune_replacement_textures,
         restore_original_materials,
     )
 
@@ -423,7 +499,7 @@ def prepare_existing_and_mixed_materials(
             plain_pbr=plain_pbr,
         )
 
-    return tuple(files_map.values())
+    return prune_replacement_textures(files_map, pending.state.dependencies)
 
 
 def assess_existing_ref_dye_status(

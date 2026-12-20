@@ -5532,6 +5532,9 @@ class RustMeshAuthoringTests(unittest.TestCase):
             source = temporary_root / "growing.dds"
             source.write_bytes(b"DDS " + b"G" * (2 * 1024 * 1024))
             limit = 1_500_000
+            # The copy worker uses extended Windows paths for both files. Match
+            # their logical paths so the probe actually exercises streaming growth.
+            from cdmw.core.filesystem import logical_path
             original_stat = Path.stat
             original_open = Path.open
             maximum_written = 0
@@ -5541,7 +5544,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
                 *args: object,
                 **kwargs: object,
             ) -> object:
-                if path == source:
+                if logical_path(path) == source:
                     return SimpleNamespace(st_size=4)
                 return original_stat(path, *args, **kwargs)
 
@@ -5573,7 +5576,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
                 **kwargs: object,
             ) -> object:
                 stream = original_open(path, *args, **kwargs)
-                if path.parent == session_root and "x" in str(args[0] if args else ""):
+                if logical_path(path.parent) == session_root and "x" in str(args[0] if args else ""):
                     return _TrackedWriter(stream)
                 return stream
 

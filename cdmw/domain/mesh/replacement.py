@@ -6,7 +6,8 @@ replacement writer; it has no relationship to viewport visibility.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import hashlib
 from typing import TYPE_CHECKING
 from .cloth import PacClothRule
 from .cloth_guides import PacClothGuideRule
@@ -70,6 +71,16 @@ class ReplacementFile:
 
 
 @dataclass(frozen=True, slots=True)
+class ExistingMaterialTexture(ReplacementFile):
+    # The editor asks for its material key on every command. Hash large game
+    # maps once as they enter the session, not on each geometry operation.
+    digest: bytes = field(init=False, repr=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, "digest", hashlib.sha256(self.data).digest())
+
+
+@dataclass(frozen=True, slots=True)
 class ReplacementPart:
     part_id: str
     target_index: int
@@ -119,6 +130,8 @@ class MeshReplacementState:
     # body/head PABV sets, one edit per source. A PABV's source bytes are kept in
     # dependencies under its archive path.
     collision_edits: tuple[CollisionVolumeEdit, ...] = ()
+    # Read-only game DDS used by the transplanted wrappers. Never package these as edits.
+    existing_material_textures: tuple[ExistingMaterialTexture, ...] = field(default=(), repr=False, compare=False)
 
     def __post_init__(self):
         if type(self.weapon_collisions) is not bool:

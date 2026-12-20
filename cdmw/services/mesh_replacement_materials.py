@@ -304,6 +304,12 @@ def _prune_unreferenced_generated_files(files, *, preserve_keys=()):
                  if Path(file.path).suffix.lower() != ".dds" or key in sidecars or key in preserve)
 
 
+def prune_replacement_textures(files, dependencies):
+    """Drop orphaned generated maps while retaining edits to existing game textures."""
+    existing = (file.path for file in dependencies if file.path.casefold().endswith(".dds"))
+    return _prune_unreferenced_generated_files(files, preserve_keys=existing)
+
+
 def restore_original_materials(pending, targets):
     files = {_normalized_path(file.path): file for file in pending.state.companion_files}
     if not files or not any(
@@ -322,8 +328,7 @@ def restore_original_materials(pending, targets):
                 del files[key]
             else:
                 files[key] = replace(files[key], data=text.encode("utf-8"))
-    preserve = {_normalized_path(file.path) for file in pending.state.dependencies if _normalized_path(file.path).endswith(".dds")}
-    return _prune_unreferenced_generated_files(files, preserve_keys=preserve)
+    return prune_replacement_textures(files, pending.state.dependencies)
 
 
 def capture_replacement_dependencies(entry, context, stop_event=None):
@@ -648,8 +653,7 @@ def prepare_imported_materials(pending, targets, resource_root, stop_event=None,
         _apply_replacement_surfaces(pending, targets, files, merged_keys, names, directory,
                                     uniform=surface, generated=set(renames.values()) if plain_pbr else set())
         _restore_own_surfaces(pending, files, merged_keys, names)
-        preserve = {_normalized_path(file.path) for file in pending.state.dependencies if _normalized_path(file.path).endswith(".dds")}
-        return _prune_unreferenced_generated_files(files, preserve_keys=preserve)
+        return prune_replacement_textures(files, pending.state.dependencies)
 
 
 def _surface_folder(target_path):

@@ -30,8 +30,12 @@ from tests.test_mesh_rust_replacement import command
 
 def _texture_colors(host, state, role="base_color", *, pixel=(0, 0)):
     key = state["archive_refit_materials"]["key"]
+    return _preview_colours(host, host.archive_refit_material_cache[key]["textures"], role, pixel)
+
+
+def _preview_colours(host, textures, role="base_color", pixel=(0, 0)):
     result = {}
-    for row in host.archive_refit_material_cache[key]["textures"]:
+    for row in textures:
         if row["role"] == role:
             with Image.open(host.root / row["file"]["path"]) as image:
                 for index in row["material_indices_by_lod"][0]:
@@ -353,3 +357,258 @@ def test_placeholder_engine_textures_are_skipped_while_real_textures_stay_requir
     with pytest.raises(ValueError, match="Imported material has no prepared texture binding: target0"):
         with prepared_replacement_material_mesh(mesh, (sidecar(neutral_row),), required=True):
             pytest.fail("Placeholder-only material binding was accepted")
+
+
+def _existing_material_import(tmp_path, snap, *, normal=False, adjacent=False):
+    from cdmw.domain.mesh.replacement import ExistingGameMaterialRef
+    from tests.test_mesh_editor_replacement_materials import entry
+    from tests.test_mesh_existing_materials import _pac_xml_doc
+
+    # Use the real modelproperty layout and a donor outside the target's prepared set.
+    target, context, model = material_fixture(tmp_path, snap, shader="SkinnedMeshStandard_Ver2")
+    old = next(path for path in context.entries_by_normalized_path if path.endswith(".pac_xml"))
+    original = context.entries_by_normalized_path.pop(old)[0]
+    path = r"character\model\replacement.pac_xml" if adjacent else "character/modelproperty/replacement.pac_xml"
+    xml = entry(tmp_path, path, original.paz_file.read_bytes())
+    context.entries_by_normalized_path[xml.path] = context.entries_by_basename[xml.basename] = [xml]
+    donor = entry(tmp_path, "character/texture/donor_d.dds", (tmp_path / "color.dds").read_bytes())
+    ref = ExistingGameMaterialRef(source_mesh_path="character/model/donor.pac",
+                                  sidecar_path="character/modelproperty/donor.pac_xml",
+                                  wrapper_name="Donor", shader="SkinnedMeshStandard_Ver2")
+    text = _pac_xml_doc([("Donor", ref.shader, donor.path, False)])
+    entries = [row[0] for row in context.entries_by_normalized_path.values()]
+    if normal:
+        path = tmp_path / "donor_n.dds"
+        Image.new("RGBA", (4, 4), (120, 134, 255, 255)).save(path)
+        normal_map = entry(tmp_path, "character/texture/donor_n.dds", path.read_bytes())
+        text = text.replace("</Material>", (
+            '<MaterialParameterTexture StringItemID="_normalTexture" _name="normalTexture" Index="1">'
+            f'<ResourceReferencePath_ITexture Name="_value" _path="{normal_map.path}"/>'
+            '</MaterialParameterTexture></Material>'))
+        entries.append(normal_map)
+    entries.extend((entry(tmp_path, ref.sidecar_path, text.encode()), donor))
+    index = SimpleNamespace(by_path={item.path: [item] for item in entries})
+    return target, context, model, ref, text, donor, SimpleNamespace(open=lambda: index)
+
+
+def _apply_existing(host, key, target, context, model, ref, text, source):
+    command(host, "replacement_choose", {"scope": "selected", "part_ids": [key], "source_path": str(model),
+                                          "_archive_entry": target, "_archive_dependencies": context})
+    command(host, "replacement_pick_existing_material", {
+        "token": host.pending_replacement.token, "source_index": 0, "_existing_material": ref,
+        "_existing_xml_text": text,
+    })
+    return command(host, "replacement_apply", {"targets": [key], "materials": "existing",
+                                               "_archive_source": source})["state"]
+
+
+def test_existing_game_material_survives_finish_draft_next_pass_and_build(editor, tmp_path):
+    from cdmw.services.mesh_archive_results import prepare_mesh_archive_result, SOURCE_DEPENDENCY_NOTE
+    from cdmw.services.mesh_rust_authoring import prime_rust_mesh_preview_context
+    from cdmw.ui.archive_browser.workflow_dependencies import archive_result_dependency_context
+    from cdmw.workers.mesh_editor_aux_workers import MeshArchiveMaterialContextWorker
+    from cdmw.workers.mesh_editor_workers import MeshDirectOutputWorker
+
+    service, sid = editor
+    original = service.capture_export_snapshot(sid)
+    src = tmp_path / "source"
+    src.mkdir()
+    target, context, model, ref, text, donor, source = _existing_material_import(src, original, normal=True)
+    key = initial_replacement_state(original).parts[0].part_id
+    draft = tmp_path / "draft" / "mesh_layers.json"
+    service._session(sid).mesh_layer_project_path = draft
+    for i, part in enumerate(original.mesh.submeshes):
+        part.source_submesh_index = i
+        part.preview_texture_dds_path = str(src / f"original{i}.dds")
+
+    with ExitStack() as stack:
+        def launch(current, session_id, name, generation, preview=None, **options):
+            ctrl = SimpleNamespace(mesh_service=current, active_session_id=session_id)
+            if preview is not None:
+                prime_rust_mesh_preview_context(ctrl, preview, **options)
+            host = RustMeshAuthoringSession.create(ctrl, tmp_path / name, process_generation=generation)
+            stack.callback(lambda: host.cancel() if not host.closed else None)
+            return host
+
+        def initial_colours(host):
+            manifest = json.loads(host.manifest_path.read_text())
+            assert _preview_colours(host, manifest["textures"], "normal") == expected_normal
+            return _preview_colours(host, manifest["textures"])
+
+        options = dict(target_entry=target, entries_by_basename=context.entries_by_basename)
+        first = launch(service, sid, "first", 1, original.mesh, **options)
+        applied = _apply_existing(first, key, target, context, model, ref, text, source)
+        expected = _texture_colors(first, applied)
+        expected_normal = _texture_colors(first, applied, "normal")
+        assert expected_normal == {0: (120, 134, 255, 255)}
+        assert expected == {0: (210, 30, 60, 255), 1: (20, 190, 90, 255)}
+        first.finish(_request(first, "finish_request", 61))
+        service.retry_mesh_layer_autosave(sid)
+        assert draft.exists()
+        accepted = service.capture_export_snapshot(sid)
+        assert accepted.replacement_state.parts[0].existing_material == ref
+        donor.paz_file.unlink()
+        (src / "donor_n.dds").unlink()
+        resume = launch(service, sid, "resume", 2, original.mesh, **options)
+        assert initial_colours(resume) == expected
+        restored, restored_sid = open_editor(stack, original.original_data, original.mesh.path, draft)
+        recovered = launch(restored, restored_sid, "recovered", 3)
+        assert initial_colours(recovered) == expected
+
+        # A game DDS must be available to another pass, but must never become a mod output.
+        worker = MeshDirectOutputWorker(1, restored, restored_sid, target, kind="loose_mod",
+                                        output_path=tmp_path / "mod", manager_profile="dmm")
+        errors, done = [], []
+        worker.error.connect(lambda _, error: errors.append(error))
+        worker.completed.connect(lambda _, result: done.append(result))
+        worker.run()
+        assert done and not errors, errors
+        xml = (tmp_path / "mod/character/modelproperty/replacement.pac_xml").read_bytes()
+        assert donor.path.encode() in xml and b"original1.dds" in xml
+        assert not list((tmp_path / "mod").rglob("*.dds"))
+        deps = tuple(replace(row[0], prepared_path=row[0].paz_file)
+                     for row in context.entries_by_normalized_path.values())
+        result = prepare_mesh_archive_result(service, accepted, target, ((target.identity, deps),), tmp_path / "result")
+        following = archive_result_dependency_context(result)
+        captured, = following.entries_by_normalized_path[donor.path]
+        assert captured.prepared_note == SOURCE_DEPENDENCY_NOTE
+        assert captured.prepared_path.read_bytes() == (src / "color.dds").read_bytes()
+        main = following.selected_entry
+        materials = MeshArchiveMaterialContextWorker(
+            2, main, entries_by_normalized_path=following.entries_by_normalized_path,
+            entries_by_basename=following.entries_by_basename, native_dependencies=following,
+            native_cache_root=tmp_path / "cache")
+        resolved = []
+        materials.context_resolved.connect(lambda _, value: resolved.append(value))
+        materials.error.connect(lambda _, error: errors.append(error))
+        materials.run()
+        assert resolved and not errors, errors
+        inputs = resolved[0]
+        if inputs.material_package_lease:
+            stack.callback(inputs.material_package_lease.release)
+        next_service, next_sid = open_editor(stack, main.prepared_path.read_bytes(), main.path)
+        next_host = launch(next_service, next_sid, "next", 4, inputs.preview_model, target_entry=main,
+                           material_package_path=inputs.material_package_path, entries_by_basename=following.entries_by_basename)
+        assert initial_colours(next_host) == expected
+
+
+@pytest.mark.parametrize("adjacent", [False, True])
+def test_existing_game_material_legacy_draft_recovers_on_prepare(editor, tmp_path, monkeypatch, adjacent):
+    from cdmw.ui.mesh_editor import replacement_flow
+    from tests.test_mesh_rust_editor_selection import _tab, _dispose
+
+    service, sid = editor
+    original = service.capture_export_snapshot(sid)
+    target, context, model, ref, text, donor, source = _existing_material_import(tmp_path, original, adjacent=adjacent)
+    key = initial_replacement_state(original).parts[0].part_id
+    draft = tmp_path / "draft" / "mesh_layers.json"
+    with ExitStack() as stack:
+        first = RustMeshAuthoringSession.create(SimpleNamespace(mesh_service=service, active_session_id=sid),
+                                                 tmp_path / "first", process_generation=1)
+        stack.callback(first.cancel)
+        _apply_existing(first, key, target, context, model, ref, text, None)
+        shadow = first.shadow_service._session(first.shadow_session_id)
+        assert not shadow.replacement_state.existing_material_textures
+        shadow.mesh_layer_project_path = draft
+        first.shadow_service.retry_mesh_layer_autosave(first.shadow_session_id)
+        loaded, session_id = open_editor(stack, original.original_data, original.mesh.path, draft)
+        ctrl = SimpleNamespace(mesh_service=loaded, active_session_id=session_id)
+        opened = []
+        def open_source():
+            opened.append(True)
+            return source.open()
+        monkeypatch.setattr(replacement_flow, "_resident_archive_source", lambda _: SimpleNamespace(open=open_source))
+        tab = _tab(tmp_path)
+        stack.callback(_dispose, tab)
+        tab._prime_rust_preview_material_context(ctrl)
+        assert not opened
+        host = RustMeshAuthoringSession.create(ctrl, tmp_path / "legacy", process_generation=2)
+        stack.callback(host.cancel)
+        assert opened == [True]
+        assert _texture_colors(host, host.state_payload())[0] == (210, 30, 60, 255)
+        assert not loaded._session(session_id).replacement_state.existing_material_textures
+
+
+def test_existing_game_material_shared_maps_and_partial_restore(editor, tmp_path):
+    service, sid = editor
+    original = service.capture_export_snapshot(sid)
+    target, context, model, ref, text, donor, source = _existing_material_import(tmp_path, original)
+    for mesh in (service._session(sid).base_mesh, service.working_mesh(sid, clone=False)):
+        for i, part in enumerate(mesh.submeshes):
+            part.preview_texture_dds_path = str(tmp_path / f"original{i}.dds")
+    keys = [part.part_id for part in initial_replacement_state(original).parts]
+    green, red = (20, 190, 90, 255), (210, 30, 60, 255)
+    host = RustMeshAuthoringSession.create(SimpleNamespace(mesh_service=service, active_session_id=sid),
+                                           tmp_path / "shared", process_generation=1)
+    try:
+        shadow = host.shadow_service._session(host.shadow_session_id)
+        _apply_existing(host, keys[0], target, context, model, ref, text, source)
+        command(host, "replacement_choose", {"scope": "selected", "part_ids": [keys[1]], "source_path": str(model),
+                                              "_archive_entry": target, "_archive_dependencies": context})
+        mixed = command(host, "replacement_apply", {"targets": [keys[1]], "materials": "imported"})
+        assert _texture_colors(host, mixed["state"])[0] == red
+        assert any(f.path.endswith(".dds") for f in shadow.replacement_state.companion_files)
+        _apply_existing(host, keys[1], target, context, model, ref, text, source)
+        assert not any(f.path.endswith(".dds") for f in shadow.replacement_state.companion_files)
+        texture, = shadow.replacement_state.existing_material_textures
+        assert texture.path == donor.path
+        assert _texture_colors(host, host.state_payload()) == {0: red, 1: red}
+        for index, key in enumerate(keys):
+            command(host, "replacement_choose", {"scope": "selected", "part_ids": [key], "source_path": str(model),
+                                                  "_archive_entry": target, "_archive_dependencies": context})
+            result = command(host, "replacement_apply", {"targets": [key], "materials": "original"})
+            expected = {0: green, 1: red if index == 0 else green}
+            assert _texture_colors(host, result["state"]) == expected
+            current = shadow.replacement_state
+            if index == 0:
+                assert current.existing_material_textures == (texture,)
+                xml, = current.companion_files
+                assert b"original0.dds" in xml.data and donor.path.encode() in xml.data
+                assert b"original1.dds" not in xml.data
+            else:
+                assert not current.existing_material_textures and not current.companion_files
+            assert _texture_colors(host, command(host, "undo")["state"])[index] == red
+            assert _texture_colors(host, command(host, "redo")["state"]) == expected
+    finally:
+        host.cancel()
+
+
+def test_existing_game_material_twenty_slots_share_preview_budget_and_cancel(tmp_path, monkeypatch):
+    from cdmw.domain.cancellation import RunCancelled
+    from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE, MeshReplacementState, ReplacementPart
+    from cdmw.services import mesh_replacement_draft
+    from cdmw.services.mesh_existing_materials import capture_existing_material_textures
+    from tests.test_mesh_editor_replacement_materials import entry
+    from tests.test_mesh_existing_materials import _pac_xml_doc
+
+    # Several different wrappers may share the same maps. Declare the normal
+    # first to check that a tight preview budget still retains the base colour.
+    parts = tuple(ReplacementPart(f"slot{i}", i, material_choice="existing") for i in range(20))
+    mesh = SimpleNamespace(submeshes=[
+        SimpleNamespace(name=p.part_id, material="", **{PART_ID_ATTRIBUTE: p.part_id}) for p in parts
+    ])
+    base = "character/texture/shared_d.dds"
+    normal = "character/texture/shared_n.dds"
+    text = _pac_xml_doc([(p.part_id, "SkinnedMeshStandard_Ver2", normal, False) for p in parts])
+    text = text.replace("diffuseTexture", "normalTexture").replace("</Material>", (
+        '<MaterialParameterTexture _name="_diffuseTexture" Index="1">'
+        f'<ResourceReferencePath_ITexture _path="texture/{base}"/></MaterialParameterTexture></Material>'))
+    sidecar = ReplacementFile("character/modelproperty/chest.pac_xml", text.encode())
+    state = MeshReplacementState("character/model/chest.pac", "0" * 64, parts, companion_files=(sidecar,))
+    dds = tmp_path / "source.dds"
+    Image.new("RGBA", (4, 4), (210, 30, 60, 255)).save(dds)
+    data = dds.read_bytes()
+    by_path = {path: [entry(tmp_path, path, data)] for path in (base, normal)}
+    source = SimpleNamespace(open=lambda: SimpleNamespace(by_path=by_path))
+    full = capture_existing_material_textures(mesh, state, source)
+    assert [f.path for f in full.existing_material_textures] == [base, normal]
+    monkeypatch.setattr(mesh_replacement_draft, "MAX_REPLACEMENT_BYTES", len(sidecar.data) + len(data))
+    limited = capture_existing_material_textures(mesh, state, source)
+    assert [f.path for f in limited.existing_material_textures] == [base]
+    offline = capture_existing_material_textures(mesh, full, None)
+    assert offline.existing_material_textures == limited.existing_material_textures
+    cancelled = threading.Event()
+    cancelled.set()
+    with pytest.raises(RunCancelled):
+        capture_existing_material_textures(mesh, state, source, cancelled)
+    assert not state.existing_material_textures and state.companion_files == (sidecar,)

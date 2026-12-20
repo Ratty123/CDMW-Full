@@ -166,7 +166,10 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
         # inherited output. An explicit exclusion also wins over a prior pass.
         entries[identity] = replace(candidate, reference_only=identity in references,
                                     prepared_note=_source_dependency_note(candidate.prepared_note))
+    from cdmw.services.mesh_replacement_import import archive_entry
+
     outputs = {}
+    preview_files = []
     deliverable = []
     changed_materials = False
     added = {identity for identity, candidate in entries.items() if candidate.prepared_note == ADDED_RESULT_NOTE}
@@ -184,8 +187,9 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
             continue
         deliverable.append(asset)
         outputs[asset.identity] = (asset, rebuilt.data)
+        if component.replacement_state is not None:
+            preview_files.extend(component.replacement_state.existing_material_textures)
         for companion in getattr(rebuilt, "companion_files", ()):
-            from cdmw.services.mesh_replacement_import import archive_entry
             candidate = archive_entry(companion)
             if candidate is None:
                 candidate = next((item for item in entries.values()
@@ -223,6 +227,17 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
     if not deliverable:
         raise ValueError("The included item set files have no changes to write")
     entries.update({identity: candidate for identity, (candidate, _data) in outputs.items()})
+    # Keep read-only donor maps out of inherited Build Mod outputs. Existing
+    # prepared entries (including any edited DDS) have priority on the next pass.
+    preview_dependencies = {}
+    if preview_files:
+        known_paths = {identity.normalized_path for identity in entries}
+        for texture in preview_files:
+            candidate = archive_entry(texture)
+            if candidate is not None and candidate.identity.normalized_path not in known_paths:
+                entries[candidate.identity] = candidate
+                preview_dependencies[candidate.identity] = texture.data
+                known_paths.add(candidate.identity.normalized_path)
     if len(entries) > MAX_RESULT_ENTRIES:
         raise ValueError("The edited result exceeds the 8,192-entry dependency limit.")
     total = 0
@@ -234,13 +249,14 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
         for index, (identity, candidate) in enumerate(entries.items()):
             raise_if_cancelled(stop_event)
             output = outputs.get(identity)
-            if output is None and candidate.prepared_path is None:
+            captured = output[1] if output is not None else preview_dependencies.get(identity)
+            if captured is None and candidate.prepared_path is None:
                 prepared.append(candidate)
                 continue
-            size = (len(output[1]) if output is not None else Path(candidate.prepared_path).stat().st_size)
+            size = len(captured) if captured is not None else Path(candidate.prepared_path).stat().st_size
             if size > MAX_RESULT_BYTES - total:
                 raise ValueError("The edited result exceeds the 1 GiB prepared-file limit.")
-            data = output[1] if output is not None else read_archive_entry_data(candidate, stop_event=stop_event)[0]
+            data = captured if captured is not None else read_archive_entry_data(candidate, stop_event=stop_event)[0]
             total += len(data)
             if total > MAX_RESULT_BYTES:
                 raise ValueError("The edited result exceeds the 1 GiB prepared-file limit.")

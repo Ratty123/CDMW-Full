@@ -13,7 +13,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
-- **Mesh Editor** now opens a single piece separately when its set is already open. **Import Replacement** also works when only one PAC is ticked in the Scene panel.
+- **Mesh Editor** now opens a single piece separately when its set is already open. **Import Replacement** also works when only one PAC is ticked in the Scene panel. The preview keeps textures chosen under **Existing Game Materials** when you resume an edit, reopen a draft or start the next edit pass.
 - **Mesh Editor** keeps excluded parts and fitting references out of later builds, protects the original loose mesh after reopening a draft, and keeps the document open if its final save fails. Build Mod checks geometry even when textures changed and applies baked paint to the matching file.
 - **Drafts & Mods** lists the files actually written, including inherited edits. Combining loose builds now streams large files. Texture drafts keep complete map sets together and preserve new strokes during a delayed restore.
 - **Browse Archives** refreshes changed item sets and edited results, ignores late Item Finder replies, and labels partial results. Remove from list releases session files when the last user of the result closes. Material, prefab, linked model and collision previews reflect edits again.

@@ -624,7 +624,6 @@ def test_search_resident_matching_restore_from_existing_and_mixed_skin_policy(tm
     assert any("orig0.dds" in f.data.decode("utf-8", errors="ignore") for f in out_files) or not out_files
 
     # 2) _stage_existing_archive_materials mirrors texture_slots onto preview_texture_path.
-    import cdmw.services.blender_bridge.bodies as _bb_bodies
     import cdmw.services.mesh_export_materials as _mem
     import cdmw.services.mesh_rust_authoring as _mra
     from cdmw.services.mesh_rust_replacement_materials import _stage_existing_archive_materials
@@ -636,31 +635,14 @@ def test_search_resident_matching_restore_from_existing_and_mixed_skin_policy(tm
         subset.submeshes[0].texture_slots = [("base", str(fake_dds))]
 
     captured_payloads: dict[str, object] = {}
-    monkeypatch.setattr(
-        _bb_bodies,
-        "ArchiveBodies",
-        lambda _src: SimpleNamespace(index=lambda: resident_index, entry=lambda _p: None),
-    )
     monkeypatch.setattr(_mem, "attach_pac_xml_fallback_textures", _fake_fallback)
-    monkeypatch.setattr(
-        _mra,
-        "_mesh_texture_payloads",
-        lambda _root, subset, **_kw: captured_payloads.setdefault(
-            "base", getattr(subset.submeshes[0], "preview_texture_path", ""),
-        ) or [],
-    )
+    def capture_slots(_root, subset, **_kw):
+        captured_payloads["base"] = getattr(subset.submeshes[0], "preview_texture_path", "")
+        return []
+
+    monkeypatch.setattr(_mra, "_mesh_texture_payloads", capture_slots)
     _stage_existing_archive_materials(
-        SimpleNamespace(root=tmp_path, root_identity=(0, 0)),
-        tgt_mesh,
-        SimpleNamespace(
-            target_path="character/model/1_pc/phm_00/arm/target.pac",
-            parts=[SimpleNamespace(target_index=0, material_choice="existing")],
-            dependencies=(),
-            companion_files=(ReplacementFile(target_xml_path, donor_xml.encode("utf-8")),),
-        ),
-        {},
-        [0],
-        archive_source=fake_source,
+        SimpleNamespace(root=tmp_path, root_identity=(0, 0)), tgt_mesh, state, {}, [0],
     )
     assert captured_payloads.get("base") == str(fake_dds)
 

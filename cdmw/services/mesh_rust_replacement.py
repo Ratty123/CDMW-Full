@@ -528,7 +528,9 @@ def run_replacement_command(authoring, command, args, stop_event):
         )
         authoring._preflight_mesh_document_capacity(mesh)
         from cdmw.services.mesh_rust_replacement_materials import stage_replacement_materials
-        stage_replacement_materials(authoring, mesh, state, stop_event, archive_source=args.get("_archive_source"))
+        from cdmw.services.mesh_existing_materials import capture_existing_material_textures
+        state = capture_existing_material_textures(mesh, state, args.get("_archive_source"), stop_event)
+        stage_replacement_materials(authoring, mesh, state, stop_event)
         hair_state, label = None, "Import replacement"
         if (authoring.pending_hair_import_token == pending.token and snapshot.hair_state is not None
                 and not snapshot.hair_state.payload.get("converted")):

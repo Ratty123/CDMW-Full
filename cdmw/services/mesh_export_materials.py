@@ -69,6 +69,15 @@ class _ArchiveLookup:
             return rows[0]
         return None
 
+    def texture_entry(self, tex_ref: str):
+        """Use the same archive aliases for donor capture and preview extraction."""
+        item = self.entry(tex_ref)
+        if item is None and tex_ref.startswith("texture/"):
+            item = self.entry(tex_ref[len("texture/"):])
+        if item is None:
+            item = self.entry_by_basename(PurePosixPath(tex_ref).name)
+        return item
+
     def read(self, entry) -> bytes:
         if self._read_entry is not None:
             return self._read_entry(entry)
@@ -391,20 +400,10 @@ def attach_pac_xml_fallback_textures(
     tex_dir.mkdir(parents=True, exist_ok=True)
     extracted: dict[str, Path] = {}
 
-    def _find_archive_texture_entry(tex_ref: str):
-        tex_entry = lookup.entry(tex_ref)
-        if tex_entry is None and tex_ref.startswith("texture/"):
-            tex_entry = lookup.entry(tex_ref[len("texture/"):])
-        if tex_entry is None:
-            basename = PurePosixPath(tex_ref).name
-            if basename:
-                tex_entry = lookup.entry_by_basename(basename)
-        return tex_entry
-
     def _extract_texture_ref(tex_ref: str) -> Path | None:
         if tex_ref in extracted:
             return extracted[tex_ref]
-        tex_entry = _find_archive_texture_entry(tex_ref)
+        tex_entry = lookup.texture_entry(tex_ref)
         if tex_entry is None:
             return None
         expected_size = int(getattr(tex_entry, "size", 0) or 0)

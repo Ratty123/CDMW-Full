@@ -845,7 +845,11 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
             if callable(current_target)
             else getattr(self, "current_archive_selection", None)
         )
+        from .host_archive_choice import _owner
+        from .replacement_flow import _resident_archive_source
+
         arguments = {
+            "archive_source": _resident_archive_source(_owner(self)),
             "material_package_path": getattr(self, "archive_material_context_package_path", ""),
             "unavailable_reason": self.standalone_rust_texture_unavailable_reason,
             "target_entry": target_entry,

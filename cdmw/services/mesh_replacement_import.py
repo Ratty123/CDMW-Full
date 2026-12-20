@@ -530,7 +530,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
             import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals),
             existing_material=existing_ref))
     refresh_mesh_totals(candidate)
-    if not uses_imported and not any(p.material_choice == "existing" for p in parts) and companion_files is None:
+    if companion_files is None:
         from cdmw.services.mesh_replacement_materials import restore_original_materials
         companion_files = restore_original_materials(pending, targets)
     state = replace(base_state, parts=tuple(parts), revision=base_state.revision + 1,

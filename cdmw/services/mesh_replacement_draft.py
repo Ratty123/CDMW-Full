@@ -9,7 +9,9 @@ from pathlib import Path
 import struct
 
 from cdmw.core.common import raise_if_cancelled
-from cdmw.domain.mesh.replacement import ExistingGameMaterialRef, MeshReplacementState, ReplacementFile, ReplacementPart
+from cdmw.domain.mesh.replacement import (
+    ExistingGameMaterialRef, ExistingMaterialTexture, MeshReplacementState, ReplacementFile, ReplacementPart,
+)
 from cdmw.domain.mesh.cloth import PacClothRule
 from cdmw.domain.mesh.cloth_guides import PacClothGuideRule
 from cdmw.domain.mesh.collision_volumes import CollisionVolumeEdit
@@ -46,6 +48,12 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
 
     def file_payload(file):
         return {"path": file.path, "data": blob(file.data), "archive_location": file.archive_location}
+
+    def preview_textures():
+        # Optional caches come last. They must never crowd out authored draft data.
+        for texture in state.existing_material_textures:
+            if len(texture.data) <= MAX_REPLACEMENT_BYTES - total:
+                yield file_payload(texture)
 
     relative_jiggle = any(part.jiggle is not None and part.jiggle.retained for part in state.parts)
     regional_jiggle = any(part.jiggle is not None and part.jiggle.bone_retained for part in state.parts)
@@ -99,6 +107,7 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
                   for part in state.parts],
         "dependencies": [file_payload(file) for file in state.dependencies],
         "companion_files": [file_payload(file) for file in state.companion_files],
+        **({"existing_material_textures": list(preview_textures())} if state.existing_material_textures else {}),
     }
 
 
@@ -151,8 +160,8 @@ def _load_replacement_state(payload, project_root):
             raise ValueError("Invalid replacement archive identity.")
         return (str(value[0]), str(value[1]), *(int(v) for v in value[2:]))
 
-    def file(value):
-        return ReplacementFile(str(value["path"]), blob(value["data"]), location(value.get("archive_location")))
+    def file(value, kind=ReplacementFile):
+        return kind(str(value["path"]), blob(value["data"]), location(value.get("archive_location")))
 
     parts = []
     island_face_count = 0
@@ -294,8 +303,12 @@ def _load_replacement_state(payload, project_root):
             raise ValueError("Invalid experimental replacement coordinate frame.")
     elif "neutral_coordinates" in payload:
         raise ValueError("Replacement coordinates require a saved appearance transform.")
+    textures = tuple(file(v, ExistingMaterialTexture) for v in payload.get("existing_material_textures", ()))
+    if textures and (payload["version"] < 19 or not any(p.material_choice == "existing" for p in parts)
+                     or any(not f.path.casefold().endswith(".dds") or f.archive_location is None for f in textures)):
+        raise ValueError("Invalid existing game material preview textures.")
     return MeshReplacementState(str(payload["target_path"]), str(payload["target_sha256"]),
         tuple(parts), int(payload["revision"]), location(payload.get("target_location")),
         tuple(file(v) for v in payload.get("dependencies", [])),
         tuple(file(v) for v in payload.get("companion_files", [])), appearance, neutral, weapon_collisions, extension,
-        collision_edits)
+        collision_edits, existing_material_textures=textures)

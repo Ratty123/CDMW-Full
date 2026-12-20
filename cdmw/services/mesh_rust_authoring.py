@@ -810,6 +810,7 @@ class _RustMeshPreviewMaterialContext:
     target_entry: ArchiveEntry | None = None
     texture_entries: tuple[ArchiveEntry, ...] = ()
     physics_profile_context: PbdProfileContext | None = None
+    archive_source: object | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1575,6 +1576,7 @@ def prime_rust_mesh_preview_context(
     target_entry: ArchiveEntry | None = None,
     entries_by_basename: Mapping[str, Sequence[ArchiveEntry]] | None = None,
     physics_profile_context: PbdProfileContext | None = None,
+    archive_source: object | None = None,
 ) -> int:
     """Attach Archive Browser material evidence for the isolated shadow clone."""
 
@@ -1630,6 +1632,7 @@ def prime_rust_mesh_preview_context(
             else None,
             texture_entries=texture_entries,
             physics_profile_context=physics_profiles,
+            archive_source=archive_source,
         ),
     )
     return binding_count
@@ -8441,7 +8444,14 @@ class RustMeshAuthoringSession:
                 pass
             raise
         try:
-            shadow_service._session(shadow_view.session_id).replacement_state = authoritative_session.replacement_state
+            # Older drafts retained the edited XML but had no frozen donor textures.
+            # Resolve missing maps on the prepare worker, never on the UI thread.
+            archive_source = getattr(preview_context, "archive_source", None)
+            if replacement_state is not None and archive_source is not None:
+                from cdmw.services.mesh_existing_materials import capture_existing_material_textures
+                replacement_state = capture_existing_material_textures(
+                    shadow_mesh, replacement_state, archive_source, stop_event)
+            shadow_service._session(shadow_view.session_id).replacement_state = replacement_state
             shadow_service._session(shadow_view.session_id).hair_state = authoritative_session.hair_state
             if replacement_state is not None and replacement_state.neutral_appearance is not None:
                 shadow_service._session(shadow_view.session_id).replacement_state = replace(replacement_state, neutral_coordinates=True)

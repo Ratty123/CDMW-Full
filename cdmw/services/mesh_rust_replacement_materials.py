@@ -8,8 +8,9 @@ from contextlib import contextmanager
 from dataclasses import fields, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Sequence
 
-from cdmw.core.common import raise_if_cancelled
+from cdmw.core.common import RunCancelled, raise_if_cancelled
 from cdmw.domain.mesh.replacement import bound_part_indices
 from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name
 from cdmw.services.mesh_rust_preview_package import conserve_preview_core_material_graph
@@ -39,6 +40,9 @@ def replacement_material_key(mesh, state):
     for file in sorted(state.companion_files, key=lambda item: str(item.path or "").replace("\\", "/").casefold()):
         digest.update(file.path.encode())
         digest.update(file.data)
+    for file in state.existing_material_textures:
+        digest.update(file.path.encode())
+        digest.update(file.digest)
     return digest.hexdigest()[:32]
 
 
@@ -484,15 +488,13 @@ def _stage_existing_archive_materials(
     payload: dict,
     existing_indices: Sequence[int],
     *,
-    archive_source=None,
     stop_event=None,
 ) -> None:
-    """Resolve and restage live textures/presentations for Existing Game Material parts."""
+    """Rebuild the transplanted wrappers from the same frozen files on Apply and reopen."""
 
-    if not existing_indices or archive_source is None:
+    if not existing_indices:
         return
     from types import SimpleNamespace
-    from cdmw.services.blender_bridge.bodies import ArchiveBodies
     from cdmw.services.mesh_export_materials import attach_pac_xml_fallback_textures
     from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
     from cdmw.services.mesh_rust_authoring import (
@@ -502,30 +504,12 @@ def _stage_existing_archive_materials(
         _RustMaterialSynthesisState,
     )
 
-    try:
-        bodies = ArchiveBodies(archive_source)
-        if bodies.index() is None:
-            return
-    except Exception:  # noqa: BLE001
-        return
-
     lods = _mesh_lods(mesh)
     if not lods or not lods[0]:
         return
     bindings = material_binding_names(state)
-    parts_by_idx = {part.target_index: part for part in state.parts}
-    sidecar_cache: dict[str, str] = {}
-    for file in state.companion_files:
-        norm = str(file.path or "").replace("\\", "/").strip("/")
-        if norm.lower().endswith((".pac_xml", ".pami")):
-            try:
-                decoded = _sidecar_text(file.data)
-                sidecar_cache[norm] = decoded
-                sidecar_cache[norm.lower()] = decoded
-            except ValueError:
-                pass
-    target_path = str(getattr(state, "target_path", "") or "").replace("\\", "/").strip("/")
-    target_entry = bodies.entry(target_path.lower()) or SimpleNamespace(path=target_path)
+    by_path = {f.path.replace("\\", "/").strip("/").casefold(): (f,)
+               for f in (*state.dependencies, *state.existing_material_textures, *state.companion_files)}
 
     with TemporaryDirectory(prefix="cdmw-existing-preview-") as tmp_dir:
         tex_dir = Path(tmp_dir) / "tex"
@@ -533,11 +517,11 @@ def _stage_existing_archive_materials(
         cloned_parts: list[object] = []
         for idx in existing_indices:
             part = copy.copy(lods[0][idx])
-            part_state = parts_by_idx.get(idx)
             part.material = material_binding_name(part, bindings)
             # Clear stale original texture overrides so donor wrapper textures win.
             part.preview_native_material_overrides = {}
             part.preview_material_texture_inputs = ()
+            part.preview_material_parameters = ()
             for attr in (
                 "preview_texture_path",
                 "preview_texture_dds_path",
@@ -564,12 +548,12 @@ def _stage_existing_archive_materials(
         subset.lod_levels = [cloned_parts]
         try:
             attach_pac_xml_fallback_textures(
-                target_entry,
+                SimpleNamespace(path=state.target_path),
                 subset,
                 tex_dir,
-                bodies=bodies,
+                by_path=by_path,
+                read_entry=lambda file: file.data,
                 stop_event=stop_event,
-                sidecar_cache=sidecar_cache,
             )
             _slot_attr_map = {
                 "base": ("preview_texture_dds_path", "preview_texture_path"),
@@ -609,11 +593,15 @@ def _stage_existing_archive_materials(
             )
             ordered = [(0, idx) for idx in existing_indices]
             _apply_restaged_textures_to_payload(payload, lods, ordered, added, added_presentations, set(ordered))
-        except Exception:  # noqa: BLE001 - preview fallback must not abort existing-material Apply
+        except RunCancelled:
+            raise
+        except (OSError, ValueError, RuntimeError):
+            # A missing optional preview must not prevent a valid wrapper transplant.
+            raise_if_cancelled(stop_event)
             return
 
 
-def stage_replacement_materials(authoring, mesh, state, stop_event=None, *, archive_source=None):
+def stage_replacement_materials(authoring, mesh, state, stop_event=None):
     from cdmw.services.mesh_rust_authoring import (
         _atomic_write_payload, _mesh_texture_payloads, _mesh_lods,
         _canonical_json_bytes, _RUST_PREVIEW_PACKAGE_MANIFEST_MAX_BYTES,
@@ -622,7 +610,7 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None, *, arch
     key = replacement_material_key(mesh, state)
     if key not in authoring.archive_refit_material_cache and any(_has_material_edit(part) for part in state.parts):
         source = replace(state, parts=tuple(_without_material_edits(part) for part in state.parts))
-        source_key = stage_replacement_materials(authoring, mesh, source, stop_event, archive_source=archive_source)
+        source_key = stage_replacement_materials(authoring, mesh, source, stop_event)
         payload = copy.deepcopy(authoring.archive_refit_material_cache[source_key])
         indices = bound_part_indices(mesh, state)
         rules = {indices[part.part_id]: (part.translucency, part.translucency_surface, part.emission, part.shader_controls)
@@ -719,7 +707,6 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None, *, arch
                 state,
                 authoring.archive_refit_material_cache[key],
                 selected_existing,
-                archive_source=archive_source,
                 stop_event=stop_event,
             )
             conserve_preview_core_material_graph(authoring.archive_refit_material_cache[key])
