@@ -858,6 +858,10 @@ inspectors before the readable-strings fallback:
   Moves & Animation > Set Speed** on the selected chart when listed. The worker uses
   the active catalogue when available and otherwise scans the game archive tables.
   The index follows game folder, catalogue generation and mount or table changes.
+  The Timing table reads each frame tag's unsigned type at +0x08. Known names accompany
+  the ID, which stays read-only. For a selected blended row, warnings compare its pending
+  end time with the last speed window and clip 0's final phase at 30 Hz. These are
+  playback estimates. The editor never writes related clips or blend spaces.
   The editor is not modal, so
   **Show in Archive Browser** can search for a clip while it stays open; **Use Clip
   Length** reads the clip on the dialog's worker. The worker also builds

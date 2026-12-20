@@ -380,6 +380,23 @@ class AnimationInfo:
         raise KeyError(name)
 
 
+_FRAME_TAG_NAMES = {12: "AttackCancel", 14: "Restart", 15: "MoveCancel", 16: "EvadeCancel", 25: "SitNormal"}
+
+
+def frame_tag_type(animation: AnimationInfo, data: bytes, item: int) -> int:
+    """Read the opaque ActionFrameTag ID without making it an editable timing field."""
+    array = animation.array("frameTag")
+    offset = array.offset + item * array.width
+    if not 0 <= item < array.count or array.width != 12 or not 0 <= offset <= len(data) - 12:
+        raise ActionChartError("Invalid frame tag record.")
+    return struct.unpack_from("<I", data, offset + 8)[0]
+
+
+def frame_tag_label(tag: int) -> str:
+    name = _FRAME_TAG_NAMES.get(tag)
+    return f"{name} ({tag})" if name else f"ID {tag}"
+
+
 @dataclass(frozen=True, slots=True)
 class ChartNode:
     index: int

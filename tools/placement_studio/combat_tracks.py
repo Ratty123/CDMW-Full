@@ -32,6 +32,8 @@ from cdmw.core.action_chart_binary import (
     event_users,
     event_values,
     frame_event_at,
+    frame_tag_label,
+    frame_tag_type,
     socket_event_payload,
 )
 
@@ -312,6 +314,8 @@ def animation_tracks(chart: ActionChart, data: bytes, animation: int, *, names=N
             elif record == "defenceInfoArray":
                 dtype, = struct.unpack_from("<I", data, at + 8)
                 label = f"guard ({dtype})"
+            elif record == "frameTag":
+                label = frame_tag_label(frame_tag_type(info, data, item))
             fields = _array_fields(record, data, at, begin_field, end_field)
             bars.append(Bar(
                 track,

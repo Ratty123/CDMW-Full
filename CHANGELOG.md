@@ -7,6 +7,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Action Chart Editor** and **Motion & Combat** show frame tag names and IDs, flag timing mismatches across blend phases, clips and speed windows, and identify related files after retiming a clip.
+
 ### Fixed
 
 - **Mesh Editor** now opens a single piece separately when its set is already open. **Import Replacement** also works when only one PAC is ticked in the Scene panel.

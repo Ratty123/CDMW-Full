@@ -825,6 +825,10 @@ class EditSession:
     def chart_bytes(self, game_path: str) -> Optional[bytes]:
         return self._charts.get(game_path)
 
+    def replacement_clips(self) -> Dict[str, bytes]:
+        """Snapshot queued clip bytes for a worker without serializing other edits."""
+        return {path.lower(): data for path, data in self._replacements.items() if path.lower().endswith(".paa")}
+
     def replace_clip(
         self, game_path: str, data: bytes, source: str = "", original: Optional[bytes] = None
     ) -> None:

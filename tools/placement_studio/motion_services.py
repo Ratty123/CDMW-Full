@@ -33,6 +33,8 @@ class MotionServices:
     audition: Optional[Callable[[int], Callable[[], object]]] = None
     #: () -> worker-safe job returning shipped chart reader (captures Qt state on UI thread).
     chart_reader_job: Optional[Callable[[], Callable[[], Callable[[str], Optional[bytes]]]]] = None
+    #: Target PAA -> cancellable job listing blend spaces and chart animation rows.
+    clip_blend_uses: Optional[Callable[[str], Callable]] = None
 
 
 __all__ = ["MotionServices"]

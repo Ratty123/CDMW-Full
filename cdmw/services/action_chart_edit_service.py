@@ -26,7 +26,7 @@ import re
 import struct
 import tempfile
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Iterator, Mapping, Optional, Sequence
 
@@ -47,6 +47,7 @@ from cdmw.core.action_chart_binary import (
     apply_chart_value_edits,
     apply_event_edits,
     chart_value_offset,
+    frame_tag_type,
     decode_action_chart,
     decode_action_package_description,
     COMBAT_EVENT_KINDS,
@@ -67,6 +68,7 @@ from cdmw.core.action_chart_binary import (
 from cdmw.domain.archives.mutation import ArchivePatchRequest
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.models import ArchiveEntry
+from cdmw.services.action_chart_timing import blend_path
 
 CLIP_ROOT = "character/motion/"
 ACTION_CHART_EXTENSION = ".paac"
@@ -174,6 +176,7 @@ class ChartValueRow:
     item: int
     value: float
     event_kind: str = ""
+    tag_type: Optional[int] = None
 
     @property
     def key(self) -> tuple[str, int, int]:
@@ -523,7 +526,9 @@ def animation_value_rows(chart: ActionChart, data: bytes, index: int) -> tuple[C
     ]
     for array_name, fields in _ARRAY_FIELDS:
         for item in range(animation.array(array_name).count):
-            rows.extend(ChartValueRow(field, index, item, _read_f32(data, chart, field, index, item)) for field in fields)
+            tag = frame_tag_type(animation, data, item) if array_name == "frameTag" else None
+            rows.extend(ChartValueRow(field, index, item, _read_f32(data, chart, field, index, item), tag_type=tag)
+                        for field in fields)
     for item, ref in enumerate(animation.events):
         kind = _event_fields(chart, data, ref)[1]
         rows.append(ChartValueRow("event.begin", index, item, ref.begin, kind))
@@ -1113,6 +1118,7 @@ class ChartScan:
 
     clip_uses: Mapping[str, tuple[ClipUse, ...]]
     includes: Mapping[str, tuple[str, ...]]
+    blend_rows: Mapping[str, tuple[tuple[str, int], ...]] = field(default_factory=dict)
 
 
 _USAGE_LOCK = threading.Lock()
@@ -1138,6 +1144,7 @@ def chart_scan(
     if cached is not None and cached[0] is index:
         return cached[1]
     uses: dict[str, list[ClipUse]] = {}
+    blend_rows: dict[str, list[tuple[str, int]]] = {}
     includes: dict[str, tuple[str, ...]] = {}
     for path in index.paths_by_extension.get(ACTION_CHART_EXTENSION, ()):
         if not is_editable_action_chart_path(path):
@@ -1154,6 +1161,10 @@ def chart_scan(
         for row in string_rows(chart, data, ANIMATION_TABLE):
             if row.uses:
                 uses.setdefault(row.value.lower(), []).append(ClipUse(path, int(row.uses)))
+        for animation in chart.animations:
+            name = chart.blend_name(animation)
+            if name:
+                blend_rows.setdefault(blend_path(name), []).append((path, animation.index))
         names = chart.tables[0]
         found = []
         for at in chart.include_names:
@@ -1162,7 +1173,8 @@ def chart_scan(
                 found.append(_normal(included.path))
         includes[path.lower()] = tuple(dict.fromkeys(found))
     raise_if_cancelled(stop_event, "Listing the charts that play a clip was cancelled.")
-    result = ChartScan({clip: tuple(items) for clip, items in uses.items()}, includes)
+    result = ChartScan({clip: tuple(items) for clip, items in uses.items()}, includes,
+                       {path: tuple(items) for path, items in blend_rows.items()})
     with _USAGE_LOCK:
         _USAGE_CACHE.clear()
         _USAGE_CACHE[id(index)] = (index, result)

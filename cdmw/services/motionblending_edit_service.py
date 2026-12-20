@@ -58,11 +58,14 @@ def _check_path(path: str) -> str:
 
 def blend_rows(data: bytes, path: str = "") -> tuple[BlendField, ...]:
     """Every editable stored value (refuses a file the writer would refuse)."""
+    return inspect_blend(data, path)[1]
 
+
+def inspect_blend(data: bytes, path: str):
+    """Keep the decoded clip references alongside the editable rows for timing checks."""
     _check_path(path or "x" + MOTIONBLENDING_EXTENSION)
     try:
-        _codec.decode(data, path=path)
-        return _codec.blend_fields(data)
+        return _codec.decode(data, path=path), _codec.blend_fields(data)
     except BlendError as exc:
         raise MotionBlendEditError(str(exc)) from None
 

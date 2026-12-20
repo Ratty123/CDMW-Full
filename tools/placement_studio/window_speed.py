@@ -66,6 +66,8 @@ class MovesSpeedMixin:
             and (blend_table is None or not blend_table.hasFocus())
         ):
             populate(blend_path, blend_data, blend_rows)
+        if "_combat_blend_timing" in self.__dict__:
+            self._refresh_combat_blend_timing(self._combat_current_animation())
         self._warm_chart_reader()
 
     def _warm_chart_reader(self) -> None:

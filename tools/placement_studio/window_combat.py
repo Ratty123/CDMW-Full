@@ -182,6 +182,11 @@ class MotionCombatMixin:
         self._duration_sync_bar.setVisible(False)
         col.addWidget(self._duration_sync_bar)
 
+        from .blend_advice import BlendTimingLabel
+
+        self._combat_blend_timing = BlendTimingLabel()
+        col.addWidget(self._combat_blend_timing)
+
         self._combat_timeline = CombatTimeline()
         self._combat_timeline.set_show_empty_lanes(False)
         self._combat_timeline.seek_requested.connect(self._on_combat_seek)
@@ -452,6 +457,7 @@ class MotionCombatMixin:
     def _show_combat_animation(self, animation: Optional[int]) -> None:
         self._stop_active_sound_effects()
         chart, data = self._combat_chart, self._combat_data
+        self._refresh_combat_blend_timing(animation)
         if chart is None or animation is None or not 0 <= animation < len(chart.animations):
             self._combat_timeline.set_tracks(None)
             if "_combat_field_box" in self.__dict__:
@@ -517,6 +523,21 @@ class MotionCombatMixin:
                     break
             playable_list.blockSignals(False)
         self._check_duration_sync()
+
+    def _refresh_combat_blend_timing(self, animation: Optional[int]) -> None:
+        from cdmw.services.action_chart_timing import blend_window
+
+        label = self.__dict__.get("_combat_blend_timing")
+        if label is None:
+            return
+        chart = self._combat_chart
+        window = (blend_window(chart, self._combat_data, animation)
+                  if chart and animation is not None and 0 <= animation < len(chart.animations) else None)
+        draft = self._motion_draft() if window else None
+        held = draft.blend.get(window.path) if draft is not None else None
+        label.set_window(window, getattr(self._services(), "read_file", None), held.edits if held else ())
+        if "_blend_table" in self.__dict__:
+            self._refresh_phase_durations(window)
 
     @staticmethod
     def _parse_speed_label(label: str) -> float:

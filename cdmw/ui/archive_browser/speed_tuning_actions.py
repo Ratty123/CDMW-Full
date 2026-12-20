@@ -387,6 +387,24 @@ class ArchiveSpeedTuningActionsMixin:
 
             return job
 
+        def clip_blend_uses(target):
+            root = self._action_chart_root()
+            source = _capture_resident(root)
+
+            def job(cancelled, _progress):
+                from types import SimpleNamespace
+                from cdmw.services.action_chart_edit_service import chart_archive_index
+                from cdmw.services.action_chart_timing import clip_blend_uses as find_uses
+                from cdmw.services.archive_read_service import read_archive_entry_data
+
+                if not root or cancelled():
+                    return ()
+                stop = SimpleNamespace(is_set=cancelled)
+                index = chart_archive_index(root, resident_source=source, stop_event=stop)
+                return find_uses(index, target, lambda entry: read_archive_entry_data(entry)[0], stop_event=stop)
+
+            return job
+
         def sound_names():
             root, mapping, resident_source = _captured()
 
@@ -461,7 +479,7 @@ class ArchiveSpeedTuningActionsMixin:
         return MotionServices(speed_page=lambda: self.speed_workspace_page("animation"),
                               chart_reader=chart_reader, draft=motion_mod_draft, sound_cues=sound_cues,
                               read_file=read_file, sound_names=sound_names, chart_catalog=chart_catalog,
-                              audition=audition, chart_reader_job=chart_reader_job)
+                              audition=audition, chart_reader_job=chart_reader_job, clip_blend_uses=clip_blend_uses)
 
     def _open_current_archive_chart_in_motion_combat(self) -> None:
         entry = self._current_archive_action_chart_entry()
