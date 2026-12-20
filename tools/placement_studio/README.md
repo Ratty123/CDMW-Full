@@ -188,6 +188,13 @@ fail closed. Rules:
 - `motionblending_edit_service` adds the path rule (`.motionblending` only) and a change list.
   The Blend spaces page reads the blend spaces the chart in the combat timeline names and
   queues changes with **Add to Your mod**.
+  The timeline and Action Chart Editor show the numeric frame tag type and its known name.
+  For a blended row they compare the chart end to clip 0's final phase at 30 Hz and to the
+  last speed window. An unset end or a missing phase table cannot establish a mismatch.
+  **Blend spaces** shows the duration at the last phase of each clip and checks it against
+  the readable clip. After adding or exporting a retimed clip, hover over the reference
+  note for the matching archive blend spaces and chart row numbers. These checks are
+  advisory. They never adjust related files or establish how the game will play an edit.
 
 1,699 of the 1,705 shipped blend spaces edit and revert in place; 6 are refused by the model.
 (An earlier commit message said 1,605; that was wrong.) Whether the game honours an edited

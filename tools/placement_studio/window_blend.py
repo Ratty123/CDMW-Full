@@ -8,7 +8,7 @@ the Motion & Combat draft, which Your mod writes into the same DMM loose mod as 
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from cdmw.services.action_chart_timing import TIME_EPSILON, blend_path, clip_durations, phase_end
+from cdmw.services.active_ui_translation import translate_active_ui_text
 
 _COLUMNS = ("Owner", "#", "Value name", "Element", "Value")
 
@@ -41,15 +44,24 @@ class BlendSpaceMixin:
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self._blend_box = QComboBox()
+        self._blend_box.activated.connect(self._blend_selection_changed)
         self._blend_box.setToolTip("The blend spaces the chart in the combat timeline names.")
         self._blend_read_button = QPushButton("Read")
         self._blend_read_button.clicked.connect(self._read_blend_space)
         row.addWidget(self._blend_box, 1)
         row.addWidget(self._blend_read_button)
         layout.addLayout(row)
-        self._blend_table = QTableWidget(0, len(_COLUMNS))
-        self._blend_table.setHorizontalHeaderLabels(list(_COLUMNS))
+        headers = [*_COLUMNS, translate_active_ui_text("Mapped duration (s)")]
+        self._blend_table = QTableWidget(0, len(headers))
+        self._blend_table.setHorizontalHeaderLabels(headers)
+        self._blend_table.resizeColumnToContents(5)
+        self._blend_table.cellChanged.connect(self._blend_cell_changed)
         layout.addWidget(self._blend_table, 1)
+        self._blend_advice = QLabel()
+        self._blend_advice.setTextFormat(Qt.TextFormat.PlainText)
+        self._blend_advice.setWordWrap(True)
+        self._blend_advice.hide()
+        layout.addWidget(self._blend_advice)
         footer = QHBoxLayout()
         footer.setContentsMargins(0, 0, 0, 0)
         footer.setSpacing(6)
@@ -64,6 +76,9 @@ class BlendSpaceMixin:
         self._blend_rows: tuple = ()
         self._blend_path = ""
         self._blend_data = None
+        self._blend_space = None
+        self._blend_durations = {}
+        self._blend_window = None
         self._fill_blend_choices()
         return page
 
@@ -74,12 +89,24 @@ class BlendSpaceMixin:
         chart = getattr(self, "_combat_chart", None)
         if box is None:
             return
+        previous = box.currentText()
         box.clear()
-        if chart is None:
-            return
-        for value in chart.tables[BLEND_TABLE].values:
-            key = value.replace("\\", "/").strip("/").lower()
-            box.addItem(key if key.startswith("character/") else "character/binary/motionblending/" + key)
+        if chart is not None:
+            box.addItems([blend_path(value) for value in chart.tables[BLEND_TABLE].values])
+            if box.findText(previous) >= 0:
+                box.setCurrentText(previous)
+        if self._blend_path and box.findText(self._blend_path) < 0:
+            self._clear_blend_table()
+        if "_combat_blend_timing" in self.__dict__:
+            self._refresh_combat_blend_timing(self._combat_current_animation())
+
+    def _blend_selection_changed(self) -> None:
+        task = self.__dict__.get("_blend_task")
+        if task is not None:
+            task.cancel()
+        if self._blend_path != self._blend_box.currentText():
+            self._clear_blend_table()
+            self._blend_status.clear()
 
     def _read_blend_space(self) -> None:
         reader = getattr(getattr(self, "_motion_services", None), "read_file", None)
@@ -88,36 +115,69 @@ class BlendSpaceMixin:
             self._blend_status.setText("Blend spaces need CDMW's game archives.")
             return
         job = reader(path)
+        factory = getattr(self._motion_services, "chart_reader_job", None)
+        open_reader = factory() if callable(factory) else None
+        replacements = self._edits.replacement_clips() if self._edits is not None else {}
         self._blend_status.setText(f"Reading {path}…")
 
         def work(cancelled, _progress):
+            from cdmw.services.motionblending_edit_service import inspect_blend
+
             data = job()
-            return None if cancelled() or data is None else (path, data)
+            if cancelled() or data is None:
+                return None
+            space, rows = inspect_blend(data, path)
+            if cancelled():
+                return None
+            try:
+                archive = open_reader() if open_reader else None
+            except (ValueError, RuntimeError, OSError):
+                archive = None  # The blend itself is still usable.
+
+            def read_clip(clip):
+                if clip in replacements:
+                    return replacements[clip]
+                return archive(clip) if archive else None
+
+            durations = clip_durations(space.clips, read_clip, cancelled)
+            return path, data, rows, space, durations
 
         self._run_combat_job("_blend_task", "blend_space", work, self._blend_ready)
+
+    def _clear_blend_table(self) -> None:
+        self._blend_path = ""
+        self._blend_data = self._blend_space = None
+        self._blend_rows = ()
+        self._blend_shipped = []
+        self._blend_table.setRowCount(0)
+        self._blend_advice.hide()
 
     def _blend_ready(self, result, error) -> None:
         from cdmw.services.motionblending_edit_service import MotionBlendEditError, blend_rows
 
         if error or result is None:
+            self._clear_blend_table()
             self._blend_status.setText(f"Could not read it: {error}" if error else "The game holds no such file.")
             return
-        path, data = result
+        path, data, *prepared = result
+        if prepared and path != self._blend_box.currentText():
+            return
         try:
-            rows = blend_rows(data, path)
+            rows, self._blend_space, self._blend_durations = prepared or (blend_rows(data, path), None, {})
         except MotionBlendEditError as exc:
             self._blend_status.setText(f"Not editable: {exc}")
-            self._blend_path = ""
-            self._blend_data = None
-            self._blend_rows = ()
-            self._blend_shipped = []
-            self._blend_table.setRowCount(0)
+            self._clear_blend_table()
             return
         self._populate_blend_table(path, data, rows)
         self._blend_status.setText(f"{len(rows)} stored value(s). Change a value, then Add to Your mod.")
 
     def _populate_blend_table(self, path: str, data: bytes, rows) -> None:
         self._blend_path, self._blend_data, self._blend_rows = path, data, rows
+        with QSignalBlocker(self._blend_table):
+            self._fill_blend_cells(path, rows)
+        self._refresh_phase_durations(self._blend_window)
+
+    def _fill_blend_cells(self, path: str, rows) -> None:
         self._blend_shipped = [row.value for row in rows]
         draft = self._motion_draft()
         held = draft.blend.get(path.lower()) if draft is not None else None
@@ -127,6 +187,8 @@ class BlendSpaceMixin:
         }
         self._blend_table.setRowCount(len(rows))
         for position, row in enumerate(rows):
+            self._blend_table.setItem(position, 5, QTableWidgetItem())
+            self._blend_table.item(position, 5).setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
             for column, text in enumerate((row.owner, str(row.index), row.member, str(row.element))):
                 item = QTableWidgetItem(text)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -134,6 +196,54 @@ class BlendSpaceMixin:
             value = queued_map.get((row.owner, row.member, int(row.index), int(row.element)), row.value)
             self._blend_table.setItem(position, 4, QTableWidgetItem(
                 str(value).lower() if isinstance(value, bool) else (f"{value:.9g}" if isinstance(value, float) else str(value))))
+
+    def _blend_cell_changed(self, row, column):
+        if column == 4 and self._blend_rows[row].member == "_phases":
+            self._refresh_phase_durations(self._blend_window)
+
+    def _refresh_phase_durations(self, window):
+        from .blend_advice import timing_advice
+
+        self._blend_window = window
+        # Phase objects are indexed by clip. Examples can share one clip or name alternatives.
+        groups = {}
+        for pos, row in enumerate(self._blend_rows):
+            if row.owner == "MotionPhaseInfo" and row.member == "_phases":
+                groups.setdefault(row.index, []).append(pos)
+        space = self._blend_space
+        lines = []
+        ends = {}
+        for index, positions in groups.items():
+            cell = self._blend_table.item(positions[-1], 5)
+            try:
+                end = phase_end([int(self._blend_table.item(p, 4).text(), 0) for p in positions])
+            except ValueError:
+                end = None
+            cell.setText("—" if end is None else f"{end:.4f}")
+            if end is None:
+                continue
+            ends[index] = end
+            if index == 0 and window and window.path == self._blend_path:
+                lines.append(timing_advice(window, end))
+            if space is None or index >= len(space.clips):
+                continue
+            clip = space.clips[index]
+            duration = self._blend_durations.get(clip)
+            cell.setToolTip(clip)
+            if duration is not None and end > duration + TIME_EPSILON:
+                text = translate_active_ui_text("The final phase exceeds the clip duration.")
+                lines.append(f"{clip.rsplit('/', 1)[-1]} [{index}] · {text} ({end:.4f} s / {duration:.4f} s)")
+        if space is not None:
+            for pos, row in enumerate(self._blend_rows):
+                if row.owner == "ParameterizedMotionExample" and row.member == "_animationDataProbability":
+                    clip = space.examples[row.index].clips[row.element]
+                    cell = self._blend_table.item(pos, 5)
+                    cell.setText(f"{ends[clip]:.4f}" if clip in ends else "—")
+                    cell.setToolTip(space.clips[clip])
+        lines = list(filter(None, lines))
+        self._blend_advice.setText("\n".join(lines[:3]) + (" …" if len(lines) > 3 else ""))
+        self._blend_advice.setToolTip("\n".join(lines))
+        self._blend_advice.setVisible(bool(lines))
 
     @staticmethod
     def _values_equal(left: object, right: object) -> bool:

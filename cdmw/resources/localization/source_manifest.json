@@ -35112,6 +35112,26 @@
       "manual": true
     },
     {
+      "key": "Chart end exceeds clip 0’s final phase. The move may stall.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/blend_advice.py",
+          "line": 18,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "Chart end precedes clip 0’s final phase. The move may end early.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/blend_advice.py",
+          "line": 20,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
       "key": "Chart events",
       "origins": [
         {
@@ -48788,6 +48808,26 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs",
           "line": 8767,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Could not check blend phases.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/blend_advice.py",
+          "line": 83,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "Could not check blend references.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_animation_editor.py",
+          "line": 2925,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -77826,8 +77866,8 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
-          "line": 132,
-          "sink": "QTableWidgetItem"
+          "line": 133,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -77836,8 +77876,8 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
-          "line": 130,
-          "sink": "QTableWidgetItem"
+          "line": 132,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -105013,6 +105053,16 @@
           "path": "cdmw/ui/new_item/item_definition_editor.py",
           "line": 28,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Mapped duration (s)",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_blend.py",
+          "line": 54,
+          "sink": "translate_active_ui_text"
         }
       ]
     },
@@ -164872,6 +164922,16 @@
       ]
     },
     {
+      "key": "Retimed clip. Check blend phases and chart end times.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_animation_editor.py",
+          "line": 2939,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
       "key": "Retouch",
       "origins": [
         {
@@ -188937,6 +188997,16 @@
       ]
     },
     {
+      "key": "Speed windows end before the chart. The tail may play at normal speed.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/blend_advice.py",
+          "line": 22,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
       "key": "Speed:",
       "origins": [
         {
@@ -197177,6 +197247,16 @@
       ]
     },
     {
+      "key": "The Action Chart Editor and timeline show frame tag IDs and known names. After retiming a clip, check the listed charts and blend spaces. Compare the chart end and speed windows with the final phase of clip 0 in Blend spaces. Warnings are estimates and never change other files.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 946,
+          "sink": "python-return:_build_placement_texture_sections"
+        }
+      ]
+    },
+    {
       "key": "The Apply edited DDS... button accepts a PNG, JPG, WEBP, BMP or DDS file and converts it to the original texture's size, format and mip count. The Apply hair color button recolours the texture; in game the barber's dye colours are applied on top of it.",
       "origins": [
         {
@@ -200332,6 +200412,16 @@
         {
           "path": "tools/placement_studio/window_animation_editor.py",
           "line": 128,
+          "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "The final phase exceeds the clip duration.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_blend.py",
+          "line": 234,
           "sink": "translate_active_ui_text"
         }
       ]
@@ -256277,6 +256367,16 @@
       ]
     },
     {
+      "key": "{value_0}  #{value_1}",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_animation_editor.py",
+          "line": 2941,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "{value_0}  (another prefab)",
       "origins": [
         {
@@ -256748,6 +256848,16 @@
           "path": "cdmw/ui/texture_workflow/setup_panel.py",
           "line": 577,
           "sink": "QTreeWidgetItem"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} ({value_1} s / {value_2} s)",
+      "origins": [
+        {
+          "path": "tools/placement_studio/blend_advice.py",
+          "line": 25,
+          "sink": "python-return:timing_advice"
         }
       ]
     },
@@ -257888,6 +257998,16 @@
           "path": "tools/placement_studio/move_operation.py",
           "line": 91,
           "sink": "python-return:describe"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} [{value_1}] · {value_2} ({value_3} s / {value_4} s)",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window_blend.py",
+          "line": 245,
+          "sink": "setToolTip"
         }
       ]
     },

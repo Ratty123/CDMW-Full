@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 
 from pathlib import PurePosixPath
 
-from cdmw.core.action_chart_binary import ANIMATION_TABLE, BLEND_TABLE, ActionChartError, ChartValueEdit
+from cdmw.core.action_chart_binary import ANIMATION_TABLE, BLEND_TABLE, ActionChartError, ChartValueEdit, frame_tag_label
 from cdmw.services.action_chart_edit_service import (
     DEFAULT_MASK_PART_NAMES,
     ActionChartChanges,
@@ -128,10 +128,14 @@ def _value_label_item(row: ChartValueRow) -> QTableWidgetItem:
         return QTableWidgetItem(f"Speed window {number} end (s)")
     if field == "speed.rate":
         return QTableWidgetItem(f"Speed window {number} rate")
-    if field == "frame_tag.start_time":
-        return QTableWidgetItem(f"Frame tag {number} start (s)")
-    if field == "frame_tag.end_time":
-        return QTableWidgetItem(f"Frame tag {number} end (s)")
+    if field in ("frame_tag.start_time", "frame_tag.end_time"):
+        caption = (translate_active_ui_text(f"Frame tag {number} start (s)") if field == "frame_tag.start_time"
+                   else translate_active_ui_text(f"Frame tag {number} end (s)"))
+        if row.tag_type is not None:
+            caption = " · ".join((caption, frame_tag_label(row.tag_type)))
+        item = QTableWidgetItem(caption)
+        item.setToolTip(caption)
+        return item
     if field == "just_time.start_time":
         return QTableWidgetItem(f"Just-time window {number} start (s)")
     if field == "just_time.end_time":
@@ -187,6 +191,7 @@ class ActionChartEditorDialog(QDialog):
         edited: Optional[bytes] = None,
         edited_changes: Optional[ActionChartChanges] = None,
         clip_info: Optional[Callable[[str], ClipInfo]] = None,
+        blend_reader: Optional[Callable[[str], Callable[[], Optional[bytes]]]] = None,
         show_in_browser: Optional[Callable[[str], None]] = None,
         clip_uses: Optional[Mapping[str, Sequence[ClipUse]]] = None,
         chart_users_of: Optional[Callable[[str], Sequence[str]]] = None,
@@ -213,6 +218,7 @@ class ActionChartEditorDialog(QDialog):
             self._changes = edited_changes or ActionChartChanges()
         self._opened_data = self._data
         self._clip_info = clip_info
+        self._blend_reader = blend_reader
         self._show_in_browser = show_in_browser
         self._clip_uses = clip_uses
         self._chart_users_of = chart_users_of
@@ -470,6 +476,11 @@ class ActionChartEditorDialog(QDialog):
         self.clip_info_label.setWordWrap(True)
         self.clip_info_label.setVisible(self._clip_uses is not None or self._clip_info is not None)
         grid.addWidget(self.clip_info_label, 5, 0, 1, 2)
+        from tools.placement_studio.blend_advice import BlendTimingLabel
+
+        self.blend_timing = BlendTimingLabel()
+        self.finished.connect(self.blend_timing.shutdown)
+        grid.addWidget(self.blend_timing, 6, 0, 1, 2)
         resource_hint = (
             "Clip paths are relative to character/motion/. If the new clip is longer or shorter, "
             "change Clip start and Clip end under Timing."
@@ -775,6 +786,19 @@ class ActionChartEditorDialog(QDialog):
         self._fill_resources(index)
         self._fill_values(index)
         self._fill_events(index)
+        self._refresh_blend_timing()
+
+    def _refresh_blend_timing(self) -> None:
+        from cdmw.services.action_chart_timing import blend_window
+
+        index = self._selected_animation()
+        if index is None:
+            self.blend_timing.set_window(None)
+            return
+        name = self._chart.blend_name(self._chart.animations[index])
+        blend = self._pending_resources.get(index, {}).get("blend", self._pending_retargets.get((BLEND_TABLE, name)))
+        window = blend_window(self._chart, self._data, index, pending=self._pending_values, blend=blend)
+        self.blend_timing.set_window(window, self._blend_reader)
 
     def _fill_resources(self, index: Optional[int]) -> None:
         enabled = index is not None
@@ -1005,6 +1029,7 @@ class ActionChartEditorDialog(QDialog):
         self._string_selected()
 
     def _fill_pending(self) -> None:
+        self._refresh_blend_timing()
         self.pending_list.clear()
         for (chart, old), new in self._linked.items():
             item = QListWidgetItem(f"At export, in {_file_name(chart)}: {_file_name(old)} -> {_file_name(new)}")

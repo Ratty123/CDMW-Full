@@ -475,6 +475,9 @@ class AnimationEditorMixin:
             stretch=False,
         ))
         footer_layout.addWidget(self._clip_edit_status)
+        self._clip_blend_note = kit.AutoHideHint("")
+        self._clip_blend_note.setTextFormat(Qt.TextFormat.PlainText)
+        footer_layout.addWidget(self._clip_blend_note)
         page.set_footer(footer)
         self._animation_editor_page = page
         self._refresh_clip_edit_controls()
@@ -2656,6 +2659,9 @@ class AnimationEditorMixin:
         self._clip_edit_syncing = False
 
     def _refresh_clip_edit_controls(self) -> None:
+        if (self.__dict__.get("_clip_blend_query") is not None
+                and self._clip_blend_query != (self._clip_edit_target, id(self._clip_edit))):
+            self._clear_clip_blend_note()
         edit = getattr(self, "_clip_edit", None)
         active = edit is not None
         self._clip_edit_body.setEnabled(active)
@@ -2882,6 +2888,57 @@ class AnimationEditorMixin:
             QMessageBox.warning(self, "Export animation", str(exc))
             return
         self.statusBar().showMessage(f"Wrote {path}")
+        self._check_clip_blend_uses()
+
+    def _clear_clip_blend_note(self):
+        task = self.__dict__.get("_clip_blend_task")
+        if task is not None:
+            task.cancel()
+        self._clip_blend_query = None
+        note = self.__dict__.get("_clip_blend_note")
+        if note is not None:
+            note.setText("")
+            note.setToolTip("")
+
+    def _check_clip_blend_uses(self):
+        from cdmw.services.action_chart_timing import TIME_EPSILON
+        from tools.paa_motion.timing import duration_seconds
+
+        self._clear_clip_blend_note()
+        factory = getattr(getattr(self, "_motion_services", None), "clip_blend_uses", None)
+        target = self._clip_edit_target
+        if not target or not callable(factory) or self._clip_edit_rendered is None:
+            return
+        try:
+            duration = duration_seconds(self._clip_edit_rendered)
+            if abs(duration - duration_seconds(self._clip_edit.base)) <= TIME_EPSILON:
+                return
+        except ValueError:
+            return
+        self._clip_blend_query = target, id(self._clip_edit)
+        self._run_combat_job("_clip_blend_task", "clip_blend_uses", factory(target), self._clip_blend_uses_ready)
+
+    def _clip_blend_uses_ready(self, result, error):
+        if self._clip_blend_query != (self._clip_edit_target, id(self._clip_edit)):
+            return
+        if error:
+            self._clip_blend_note.setText(translate_active_ui_text("Could not check blend references."))
+            return
+        if not result:
+            return
+        details = []
+        for space, rows in result:
+            details.append(space)
+            details.extend(f"{path}  #{animation}" for path, animation in rows)
+        first, rows = result[0]
+        preview = first.rsplit("/", 1)[-1]
+        if rows:
+            preview += f" → {rows[0][0].rsplit('/', 1)[-1]} #{rows[0][1]}"
+        if len(result) > 1 or len(rows) > 1:
+            preview += " …"
+        note = translate_active_ui_text("Retimed clip. Check blend phases and chart end times.")
+        self._clip_blend_note.setText(f"{note} {preview}")
+        self._clip_blend_note.setToolTip("\n".join(details))
 
     def _add_clip_edit_to_mod(self) -> None:
         if self._edits is not None and self._clip_edit_target:
@@ -2950,6 +3007,7 @@ class AnimationEditorMixin:
             self._refresh_clip_edit_controls()
             self._clip_edit_status.setText(translate_active_ui_text(
                 "Added custom .paa and repointed this move only in Your mod (experimental)."))
+            self._clear_clip_blend_note()
             return
         original = None
         entry = self._clip_edit_entry
@@ -2961,6 +3019,7 @@ class AnimationEditorMixin:
         if self._record_clip_replacement(target, data, self._clip_edit_label, original):
             self._clip_edit_saved_edit = self._clip_edit
             self._refresh_clip_edit_controls()
+            self._check_clip_blend_uses()
 
     def _record_clip_replacement(self, target, data, source, original=None) -> bool:
         from .editing import EditError, OP_EDIT_ANIMATION, OperationScope

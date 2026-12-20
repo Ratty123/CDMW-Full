@@ -110,6 +110,36 @@ def test_adding_to_the_mod_twice_keeps_one_version_and_saves_the_file(window, tm
     assert abs(written.duration - 1.0 / 1.5) < 2e-3
 
 
+def test_retimed_clip_note_lists_related_files_without_changing_them(window, tmp_path):
+    from tools.placement_studio.motion_services import MotionServices
+
+    reads = []
+    def lookup(target):
+        reads.append(target)
+        return lambda cancelled, progress: (("a.motionblending", (("first.paac", 3), ("second.paac", 7))),
+                                             ("b.motionblending", ()))
+
+    window._motion_services = MotionServices(clip_blend_uses=lookup)
+    window._start_clip_edit()
+    window._edit_mirror.setChecked(True)
+    window._add_clip_edit_to_mod()
+    _wait(lambda: len(window._edits.operations()) == 1)
+    assert not reads
+    window._edit_speed.setValue(2.0)
+    window._add_clip_edit_to_mod()
+    note = window._clip_blend_note
+    _wait(lambda: bool(note.text()))
+    assert "a.motionblending" in note.text() and "first.paac #3" in note.text()
+    assert "b.motionblending" in note.toolTip() and "second.paac  #7" in note.toolTip()
+    assert reads == [TARGET] and set(window._edits.modified_paths()) == {TARGET}
+    out = tmp_path / "retimed.paa"
+    window._write_clip_edit(str(out))
+    _wait(lambda: bool(note.text()))
+    assert reads == [TARGET, TARGET] and out.is_file()
+    window._set_clip_edit_target("other.paa")
+    assert not note.text() and not note.toolTip()
+
+
 def test_a_loaded_file_needs_a_target_before_it_can_be_added(window) -> None:
     window._playback_entry = ClipEntry("C:/clips/loose.paa", "", "", False, None)
     window._start_clip_edit()

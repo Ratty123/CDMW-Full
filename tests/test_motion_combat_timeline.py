@@ -829,6 +829,57 @@ def test_edit_session_record_rolls_back_on_edit_error():
     assert edits.command_count == count_before + 1
 
 
+def test_blend_phase_advice_follows_examples_selected_move_and_draft(studio, monkeypatch):
+    from tests.test_action_chart_editor import _clip_bytes
+    from tests.test_placement_studio_animation_editor import _wait
+    from tools.placement_studio import motionblending as mb
+
+    window, draft = studio
+    path = fixtures.TABLES[5][0]
+    chart = "actionchart/bin__/upperaction/1_pc/1_phm/sword_upper.paac"
+    services = window._motion_services
+    original = services.read_file
+    services.read_file = lambda p: (lambda: b"blend") if p == path else original(p)
+    services.chart_reader_job = lambda: lambda: lambda p: _clip_bytes(1.0 if p == "b.paa" else 2.0)
+    space = SimpleNamespace(clips=("a.paa", "b.paa"), phases=((0, 45), (0, 60)),
+                            examples=(SimpleNamespace(clips=(1, 0)),))
+    rows = tuple(mb.BlendField("MotionPhaseInfo", i, "_phases", j, "H", value, 0)
+                 for i, marks in enumerate(space.phases) for j, value in enumerate(marks)) + tuple(
+        mb.BlendField("ParameterizedMotionExample", 0, "_animationDataProbability", j, "H", 1, 0)
+        for j in (0, 1))
+    monkeypatch.setattr(mb, "decode", lambda *_a, **_kw: space)
+    monkeypatch.setattr("cdmw.services.motionblending_edit_service.inspect_blend", lambda data, p: (space, rows))
+    window._ensure_tab("animations")
+    window.load_combat_chart(chart, animation=0)
+    window._ensure_tab("advanced")
+    window._read_blend_space()
+    table = window._blend_table
+    assert [table.item(i, 5).text() for i in (1, 3, 4, 5)] == ["1.5000", "2.0000", "2.0000", "1.5000"]
+    assert not table.item(1, 5).flags() & Qt.ItemFlag.ItemIsEditable
+    assert "b.paa" in window._blend_advice.text() and "a.paa" not in window._blend_advice.text()
+    # A queued clip replacement wins over its shorter archive copy on the next Read.
+    monkeypatch.setattr(window._edits, "replacement_clips", lambda: {"b.paa": _clip_bytes(2.0)})
+    window._read_blend_space()
+    assert "b.paa" not in window._blend_advice.text()
+    table.item(1, 4).setText("30")
+    assert "stall" in window._blend_advice.text() and table.item(5, 5).text() == "1.0000"
+    assert not draft.blend_entries()
+    table.item(1, 4).setText("90")
+    assert "end early" in window._blend_advice.text() and "a.paa" in window._blend_advice.text()
+    table.item(1, 4).setText("bad")
+    assert table.item(5, 5).text() == "—" and "end early" not in window._blend_advice.text()
+    draft.add_blend_edit(path, "sword_move", dict(owner="MotionPhaseInfo", member="_phases",
+                                                index=0, element=1, value=30))
+    _wait(lambda: "stall" in window._combat_blend_timing.text())
+    window._show_combat_animation(1)
+    assert not window._combat_blend_timing.text() and "stall" not in window._blend_advice.text()
+    window._show_combat_animation(0)
+    draft.clear_blend()
+    _wait(lambda: not window._combat_blend_timing._task.busy)
+    assert "stall" not in window._combat_blend_timing.text()
+    assert "normal speed" in window._combat_blend_timing.text()
+
+
 def test_blend_space_ui_precision_overflow_error_cleanup_and_lazy_tab(studio, monkeypatch):
     import struct
     from cdmw.services.motionblending_edit_service import MotionBlendEditError

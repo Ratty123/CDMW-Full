@@ -987,6 +987,7 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>When <b>Moves &amp; Animation</b> is open, the full-width <b>Sequencer</b> spans the bottom of the window. Tracks are grouped into collapsible <b>Combat</b>, <b>Audio &amp; FX</b> and <b>Other Events</b> sections with a dedicated <b>Sounds</b> track, <b>Show all lanes</b> toggle, <b>Seconds / Frames</b> switch and zoom controls.</li>
                   <li>Click empty track space to seek, drag a bar's edge to retime it, drag a bar's body to slide it, double-click a sound bar to hear its Wwise audio, or click <b>+ Add at playhead</b> to insert a safe chart event or window.</li>
+                  <li>The Action Chart Editor and timeline show frame tag IDs and known names. After retiming a clip, check the listed charts and blend spaces. Compare the chart end and speed windows with the final phase of clip 0 in Blend spaces. Warnings are estimates and never change other files.</li>
                   <li>Clicking any bar switches to <b>Moves &amp; Animation &gt; Event</b>, showing friendly controls (Wwise sound picker with preview, chart reference pickers, sliders/hints), <b>Only this move</b> / <b>Apply to all</b> scope, <b>Duplicate</b> / <b>Delete</b> and an expandable <b>Advanced / Raw fields</b> drawer.</li>
                   <li>In the centre view, <b>Viewport / Combo Graph / Split</b> opens the chart's nodes and local branches; external-chart and shared-set leads are counted beside the graph.</li>
                 </ol>

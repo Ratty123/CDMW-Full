@@ -216,6 +216,13 @@ class ArchiveActionChartActionsMixin:
 
     def _show_action_chart_editor(self, prepared: _PreparedChart, mod: Optional[ChartMod] = None) -> None:
         index = prepared.index
+
+        def blend_reader(path):
+            def read():
+                entry = index.entry_for_path(path)
+                return _read(entry) if entry is not None else None
+            return read
+
         # Large charts hold thousands of animations; the tables fill before the window paints.
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -227,6 +234,7 @@ class ArchiveActionChartActionsMixin:
                 edited=prepared.edited,
                 edited_changes=prepared.changes,
                 clip_info=lambda clip: clip_info(index, clip, _read),
+                blend_reader=blend_reader,
                 show_in_browser=lambda clip: self._show_action_chart_clip_in_browser(clip, index),
                 clip_uses=prepared.clip_uses,
                 chart_users_of=lambda path: chart_users(prepared.character_rows, path, prepared.includes),
