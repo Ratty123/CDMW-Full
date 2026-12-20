@@ -5,6 +5,12 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Fixed
+
+- **Mesh Editor** now opens a single piece separately when its set is already open. **Import Replacement** also works when only one PAC is ticked in the Scene panel.
+
 ## [0.12.0-alpha.14] - 2026-12-17
 
 ### Highlights

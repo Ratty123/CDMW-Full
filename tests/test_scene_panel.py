@@ -81,7 +81,8 @@ def test_browse_shows_the_panel_for_a_file_that_is_not_a_set(tmp_path) -> None:
     preview.close()
 
 
-def test_open_ticked_parts_opens_the_ticked_files_only(monkeypatch) -> None:
+@pytest.mark.parametrize("only_boots", [False, True])
+def test_open_ticked_parts_opens_the_ticked_files_only(monkeypatch, only_boots) -> None:
     from cdmw.ui.mesh_editor import item_set_preparation
     from cdmw.ui.mesh_editor.item_set_preparation import open_ticked_parts
     from tests.test_mesh_item_set_preparation import _Service, _complete, _dto
@@ -94,6 +95,8 @@ def test_open_ticked_parts_opens_the_ticked_files_only(monkeypatch) -> None:
         "source_submesh_index": i, "source_local_submesh_index": 0, "source_model_path": p}}
         for i, p in enumerate(("upper.pac", "lower.pac", "boots.pac"))], ("upper.pac", "lower.pac", "boots.pac"))
     panel._groups["lower.pac"].setCheckState(0, Qt.Unchecked)
+    if only_boots:
+        panel._groups["upper.pac"].setCheckState(0, Qt.Unchecked)
     service, tab = _Service(), QObject()
     opened, statuses = [], []
     primary = SimpleNamespace(path="upper.pac")
@@ -106,10 +109,13 @@ def test_open_ticked_parts_opens_the_ticked_files_only(monkeypatch) -> None:
                                                   item_set_contains=lambda _entry: True)),
         _open_archive_mesh_editor_with_dependencies=lambda *args, **kwargs: opened.append(kwargs))
     assert open_ticked_parts(shell)
-    _complete(service, 1, upper)
-    _complete(service, 3, boots)
-    assert len(opened) == 1 and opened[0]["edit_item_set"] is True
-    assert [context.selected_entry.path for context in opened[0]["item_set_contexts"]] == ["upper.pac", "boots.pac"]
+    expected = (boots,) if only_boots else (upper, boots)
+    for index, member in enumerate(expected):
+        _complete(service, 2 * index + 1, member)
+    assert len(opened) == 1
+    assert [context.selected_entry.path for context in opened[0]["item_set_contexts"]] == [m.path for m in expected]
+    # A single PAC can use Import Replacement even when it came from a set.
+    assert opened[0].get("edit_item_set", False) == (len(expected) > 1)
     # Nothing ticked: nothing opens, and the user is told why.
     panel.set_hidden_indices((0, 1, 2))
     assert not open_ticked_parts(shell) and "Tick at least one part" in statuses[-1]

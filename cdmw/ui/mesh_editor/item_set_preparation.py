@@ -550,7 +550,8 @@ def _open_members(shell: object, members: tuple, files: tuple) -> bool:
     # This set's open takes the unticked parts, and no other open does (8.9).
     shell._mesh_editor_pending_hidden_parts = None
     preparation = _tab_preparation(shell)
-    preparation.edit_set = True
+    # One ticked file still needs its own archive context, but no set editing restrictions.
+    preparation.edit_set = len(members) > 1
     # Held by the preparation, not the shell: the files are read in the background,
     # and another open started meanwhile takes the shell's parts for itself (review
     # of 0359504f6). They are handed over when this set's open starts.

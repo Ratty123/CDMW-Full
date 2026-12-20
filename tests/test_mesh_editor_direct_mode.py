@@ -2849,7 +2849,7 @@ def test_a_set_open_over_its_first_file_open_alone_is_another_target(tmp_path: P
     harness = Harness()
     tab = harness.mesh_editor_tab
     # The set opens beside the finished edit; that edit's editor is not started again.
-    assert harness._prepare_mesh_editor_archive_launch(upper, item_set_contexts=the_set) is True
+    assert harness._prepare_mesh_editor_archive_launch(upper, item_set_contexts=the_set, edit_item_set=True) is True
     assert tab.launched == [] and harness.documents.opened == 1 and not tab.closed
     assert "Launching Mesh Editor..." not in harness.statuses
     # The file alone is still the same target: its idle editor starts again.
@@ -2857,9 +2857,10 @@ def test_a_set_open_over_its_first_file_open_alone_is_another_target(tmp_path: P
     assert tab.launched == [controller] and harness.documents.opened == 1
     # And the other way round: the file alone over its open set is another target.
     tab.item_set_contexts = the_set
+    tab.edit_item_set = True
     assert harness._prepare_mesh_editor_archive_launch(upper) is True
     assert harness.documents.opened == 2 and tab.launched == [controller]
-    assert harness._prepare_mesh_editor_archive_launch(upper, item_set_contexts=the_set) is False
+    assert harness._prepare_mesh_editor_archive_launch(upper, item_set_contexts=the_set, edit_item_set=True) is False
     assert tab.launched == [controller, controller]
 
 
@@ -2874,5 +2875,5 @@ def test_a_set_open_names_its_files_to_the_launch_check(tmp_path: Path) -> None:
             asked.append({"entry": entry, **options})
             return False
 
-    Harness()._open_archive_mesh_editor_with_dependencies(upper, None, item_set_contexts=the_set)
-    assert asked == [{"entry": upper, "item_set_contexts": the_set}]
+    Harness()._open_archive_mesh_editor_with_dependencies(upper, None, item_set_contexts=the_set, edit_item_set=True)
+    assert asked == [{"entry": upper, "item_set_contexts": the_set, "edit_item_set": True}]

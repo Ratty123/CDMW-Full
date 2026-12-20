@@ -50,7 +50,9 @@ def test_reference_package_keeps_authority_and_export_per_pac(tmp_path, monkeypa
             assert snapshot.mesh.path == "upper.pac"
             assert len(snapshot.mesh.submeshes) == 1
         assert contexts[1].selected_entry.prepared_path.read_bytes() == source
-        assert "reference_pieces" not in session.state_payload(include_document=False)
+        state = session.state_payload(include_document=False)
+        assert "reference_pieces" not in state
+        assert state["replacement"]["available"]
     finally:
         if session is not None:
             session.cancel()

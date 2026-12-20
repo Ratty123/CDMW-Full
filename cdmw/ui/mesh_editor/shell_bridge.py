@@ -177,18 +177,39 @@ def _exact_archive_identity_matches(declared_identity: object, entry, normalized
     return False
 
 
-def _open_target_files(entry: object, item_set_contexts: Sequence[object] = ()) -> tuple:
-    """The files an open edits or shows, in order: a set's, or ``entry`` alone.
+def _open_target_key(entry: object, item_set_contexts: Sequence[object], *, edit_item_set: bool) -> tuple:
+    """Match the editable scope as well as the ordered files shown in the viewport.
 
-    Two opens are of one target only when these match: a set whose first file is
-    already open alone is another target, and so is that file over its open set.
+    A single PAC with reference pieces and a fully editable set can show the
+    same files in the same order. Only the single PAC allows Import Replacement.
     """
 
     identities = tuple(getattr(getattr(context, "selected_entry", None), "identity", None)
                        for context in item_set_contexts or ())
-    if len(identities) > 1 and None not in identities:
-        return identities
-    return (getattr(entry, "identity", None),)
+    if len(identities) <= 1 or None in identities:
+        identities = (getattr(entry, "identity", None),)
+    return edit_item_set, identities
+
+
+def _document_target_key(document: object, entry: ArchiveEntry) -> tuple:
+    from cdmw.services.mesh_asset_context import is_item_set
+
+    contexts = getattr(document, "item_set_contexts", ())
+    edit_set = bool(getattr(document, "edit_item_set", False))
+    if not edit_set:
+        # A draft can restore the entire set from an open of its first PAC.
+        # Read the live edit (or the finished session) without waiting on a session view.
+        authoring = getattr(document, "standalone_rust_authoring_session", None)
+        controller = getattr(document, "standalone_controller", None)
+        try:
+            if authoring is not None and not authoring.closed:
+                session = authoring.shadow_service._session(authoring.shadow_session_id)
+            else:
+                session = controller.mesh_service._session(controller.active_session_id)
+        except (AttributeError, KeyError):
+            session = None
+        edit_set = is_item_set(getattr(session, "archive_refit_context", None))
+    return _open_target_key(entry, contexts, edit_item_set=edit_set)
 
 
 class _UiThreadRelay(QObject):
@@ -1225,13 +1246,14 @@ class MeshEditorShellBridgeMixin:
         return True
 
     def _prepare_mesh_editor_archive_launch(self, entry: ArchiveEntry, *, replace_same: bool = False,
-                                            item_set_contexts: Sequence[object] = ()) -> bool:
-        """``item_set_contexts``: the open is of these files, ``entry`` first (a set open)."""
+                                            item_set_contexts: Sequence[object] = (),
+                                            edit_item_set: bool = False) -> bool:
+        """Reuse a document only when it edits the requested piece or set."""
         if not isinstance(entry, ArchiveEntry):
             return False
         if not hasattr(self, "mesh_editor_tab"):
             return True
-        wanted = _open_target_files(entry, item_set_contexts)
+        wanted = _open_target_key(entry, item_set_contexts, edit_item_set=edit_item_set)
         active_builder = self._mesh_editor_active_builder()
         has_standalone = bool(self.mesh_editor_tab.has_active_standalone_session())
         # P15: a document already editing this file is shown; another file opens
@@ -1247,10 +1269,7 @@ class MeshEditorShellBridgeMixin:
             current_target = self.mesh_editor_tab._current_target_entry()
             same_source = (isinstance(current_target, ArchiveEntry) and current_target.identity == entry.identity
                            and current_target.prepared_sha256 == entry.prepared_sha256
-                           # A set whose first file is open alone is another target, and so
-                           # is that file over its open set (2026-11-16 review).
-                           and _open_target_files(current_target, getattr(self.mesh_editor_tab, "item_set_contexts", ()))
-                           == wanted)
+                           and _document_target_key(self.mesh_editor_tab, current_target) == wanted)
             if same_source and "Mesh Editor edited result" in (current_target.prepared_note, entry.prepared_note):
                 same_source = current_target.prepared_path == entry.prepared_path
             if not replace_same and same_source:
@@ -1310,8 +1329,8 @@ class MeshEditorShellBridgeMixin:
             return None
         return view if callable(getattr(view, "open_new_document", None)) else None
 
-    def _show_document_editing(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple = ()) -> bool:
-        """Another document already edits ``entry`` (with the same set files, ``wanted``): show it (P15)."""
+    def _show_document_editing(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple) -> bool:
+        """Show another document already editing the requested target (P15)."""
 
         from cdmw.services.local_mesh_source import is_local_mesh_entry
 
@@ -1328,15 +1347,14 @@ class MeshEditorShellBridgeMixin:
                     and current.identity == entry.identity and current.prepared_sha256 == entry.prepared_sha256
                     and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current))
                          or current.prepared_path == entry.prepared_path)
-                    and _open_target_files(current, getattr(document, "item_set_contexts", ()))
-                    == (wanted or _open_target_files(entry, ()))):
+                    and _document_target_key(document, current) == wanted):
                 view.set_active(view.index_of(document))
                 self._activate_tool_widget(self.mesh_editor_tab)
                 self.set_status_message("Mesh Editor is already open for this target.")
                 return True
         return False
 
-    def _open_in_other_document(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple = ()) -> bool:
+    def _open_in_other_document(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple) -> bool:
         """The shown document has an unfinished edit of another target: open ``entry`` beside it (P15)."""
 
         from cdmw.services.local_mesh_source import is_local_mesh_entry
@@ -1354,8 +1372,7 @@ class MeshEditorShellBridgeMixin:
                 and current_entry.identity == entry.identity
                 and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current_entry))
                      or current_entry.prepared_path == entry.prepared_path)
-                and _open_target_files(current_entry, getattr(current, "item_set_contexts", ()))
-                == (wanted or _open_target_files(entry, ()))):
+                and _document_target_key(current, current_entry) == wanted):
             return False
         if not has_pending_edit(current):
             return False  # nothing to keep: the shown document takes the new mesh
@@ -1514,7 +1531,8 @@ class MeshEditorShellBridgeMixin:
         """Open ``entry`` with the Archive Browser's matching materials, if any."""
         item_set_contexts = tuple(session_options.get("item_set_contexts") or ())
         if not self._prepare_mesh_editor_archive_launch(
-                entry, item_set_contexts=item_set_contexts):
+            entry, item_set_contexts=item_set_contexts, edit_item_set=bool(session_options.get("edit_item_set"))
+        ):
             cancel_preload = getattr(self, "_cancel_preloaded_mesh_editor_session", None)
             if callable(cancel_preload):
                 cancel_preload()

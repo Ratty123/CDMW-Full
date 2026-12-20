@@ -35,6 +35,12 @@ class _Document(QWidget):
         self.revision = 3 if edited else 0
         self.status_message_requested.emit(f"Opened {name}", False)
 
+    def open_archive_session(self, entry, **options):
+        self.entry = entry
+        self.item_set_contexts = options["item_set_contexts"]
+        self.edit_item_set = options.get("edit_item_set", False)
+        self.revision = 0
+
     def has_active_standalone_session(self) -> bool:
         return self.entry is not None
 
@@ -101,6 +107,80 @@ def test_each_document_keeps_its_own_edit_and_the_shell_talks_to_the_shown_one(v
     # Theme changes reach every document.
     view.set_theme("graphite")
     assert first.themes == second.themes == ["graphite"]
+
+
+@pytest.fixture
+def archive_shell(view):
+    from cdmw.ui.mesh_editor.shell_bridge import MeshEditorShellBridgeMixin
+
+    class Shell(MeshEditorShellBridgeMixin):
+        mesh_editor_tab = view
+        archive = SimpleNamespace(_strip_archive_preview_heavy_payloads_for_mesh_editor=lambda entry: None)
+
+        def _mesh_editor_active_builder(self):
+            return None
+
+        def _activate_tool_widget(self, widget):
+            assert widget is view
+
+        def set_status_message(self, *args, **kwargs):
+            pass
+
+    return Shell()
+
+
+@pytest.mark.parametrize("first_is_set", [True, False])
+def test_set_and_first_piece_with_references_keep_separate_edits(view, archive_shell, tmp_path, first_is_set):
+    from cdmw.ui.mesh_editor.item_set_preparation import open_prepared_item_piece
+    from tests.test_mesh_rust_archive_texture_launch import _entry
+
+    cloak = _entry(tmp_path, "cloak.pac")
+    shoulders = _entry(tmp_path, "shoulders.pac", offset=8)
+    contexts = tuple(SimpleNamespace(selected_entry=entry) for entry in (cloak, shoulders))
+    shell = archive_shell
+    # Even with no unfinished steps, the same files need a new session when the scope changes.
+    open_prepared_item_piece(shell, contexts, edit_set=not first_is_set)
+    open_prepared_item_piece(shell, contexts, edit_set=first_is_set)
+    first = view.active
+    assert first.edit_item_set is first_is_set
+    # An unfinished edit stays open in its own document.
+    first.revision = 3
+    open_prepared_item_piece(shell, contexts, edit_set=not first_is_set)
+    second = view.active
+    assert second is not first
+    assert second.edit_item_set is not first_is_set
+    assert first.item_set_contexts == second.item_set_contexts == contexts
+    second.revision = 2
+    # Reuse only the matching document, whether active or in the background.
+    open_prepared_item_piece(shell, contexts, edit_set=not first_is_set)
+    assert view.active is second
+    open_prepared_item_piece(shell, contexts, edit_set=first_is_set)
+    assert view.active is first and len(view.documents) == 2
+    assert (first.revision, second.revision) == (3, 2)
+
+
+@pytest.mark.parametrize("unfinished", [True, False])
+def test_restored_set_does_not_capture_an_open_of_its_first_pac(view, archive_shell, tmp_path, unfinished):
+    from tests.test_mesh_item_set_editing import _set
+
+    _, service, key, context = _set(tmp_path)
+    try:
+        # A draft can restore the set from its saved edits with only one PAC at launch.
+        document = view.active
+        document.entry = context.assets[0].entry
+        document.edit_item_set = False
+        document.item_set_contexts = ()
+        document.revision = 2
+        if unfinished:
+            document.standalone_rust_authoring_session = SimpleNamespace(
+                shadow_service=service, shadow_session_id=key, closed=False)
+        else:
+            document.standalone_controller.mesh_service = service
+            document.standalone_controller.active_session_id = key
+        assert archive_shell._prepare_mesh_editor_archive_launch(document.entry)
+        assert view.active is not document and not document.closed
+    finally:
+        service.close_edit_session(key, force_without_saving=True)
 
 
 def test_an_empty_document_is_reused_and_past_the_budget_the_oldest_is_parked(view) -> None:
