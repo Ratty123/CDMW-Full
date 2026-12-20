@@ -35,6 +35,9 @@ class ArchiveWorkflowDependencyContext:
     #: find a technique's default texture that the bounded entries cannot list.
     archive_index_path: str = ""
     archive_package_root: str = ""
+    selection_scope: tuple = ()
+    selection_members: tuple = ()
+    secondary_index_pending: bool = False
 
     def material_context_for(self, entry: ArchiveEntry) -> MeshArchiveMaterialContext | None:
         return next((context for context in self.material_contexts

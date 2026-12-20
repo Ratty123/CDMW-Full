@@ -4560,6 +4560,7 @@ def _atomic_copy_texture_payload(
 ) -> dict[str, object]:
     _session_root_identity(root, expected_root_identity)
     _raise_if_texture_copy_cancelled(stop_event)
+    source = filesystem_path(source)
     try:
         source_size = source.stat().st_size
     except OSError as exc:
@@ -4576,7 +4577,7 @@ def _atomic_copy_texture_payload(
             "Mesh texture payload exceeds the 768 MiB aggregate limit"
         )
     _raise_if_texture_copy_cancelled(stop_event)
-    temporary = root / f".texture-{file_index:04d}-{uuid4().hex}.tmp"
+    temporary = filesystem_path(root / f".texture-{file_index:04d}-{uuid4().hex}.tmp")
     digest = hashlib.sha256()
     byte_length = 0
     try:
@@ -4664,7 +4665,7 @@ def _atomic_copy_texture_payload(
         if known_sha256 is None:
             remember_verified_preview_file(source_before, sha256, verified_at_ns)
         name = f"texture-{file_index:04d}-{sha256[:12].lower()}.dds"
-        destination = root / name
+        destination = filesystem_path(root / name)
         _raise_if_texture_copy_cancelled(stop_event)
         _session_root_identity(root, expected_root_identity)
         os.replace(temporary, destination)
@@ -5793,7 +5794,7 @@ def _publish_rust_texture_resources(root, bindings, sources, stop_event, expecte
     # Refit adds material generations to an existing session. Never overwrite
     # payloads still referenced by the initial scene or an Undo generation.
     first_file_index = 1 + max(
-        (int(path.name.split("-", 2)[1]) for path in root.iterdir()
+        (int(path.name.split("-", 2)[1]) for path in filesystem_path(root).iterdir()
          if _TEXTURE_FILE_RE.fullmatch(path.name)),
         default=-1,
     )
@@ -5808,7 +5809,7 @@ def _publish_rust_texture_resources(root, bindings, sources, stop_event, expecte
             )
         source = sources[path_text]
         try:
-            source_stat = source.stat()
+            source_stat = filesystem_path(source).stat()
         except OSError as exc:
             raise RustMeshProtocolError(
                 f"Mesh could not inspect resolved texture {source.name}: {exc}"

@@ -131,7 +131,7 @@ def saved_work_game_file_text(row: SavedWorkRow) -> str:
     files = row.game_files
     if len(files) > 1:
         return game_file_label(files, max_chars=1 << 16, more_template=_more_template()).text
-    return row.source_archive_path
+    return files[0] if files else row.source_archive_path
 
 
 def _more_template() -> str:
@@ -617,13 +617,13 @@ class SavedWorkPage(QWidget):
             self._sources_resolved(self._token, None)
             return
         token = self._token
-        resolve([row.source_archive_path for row in rows],
+        resolve([row.for_continuation().source_archive_path for row in rows],
                 lambda sources, target=token: self._sources_resolved(target, sources))
 
     def _sources_resolved(self, token: int, sources: object) -> None:
         if int(token) != self._token:
             return
-        rows = self._rows
+        rows = tuple(row.for_continuation() for row in self._rows)
         if sources is None:
             loose_rows = [
                 row for row in rows
@@ -797,7 +797,6 @@ class SavedWorkPage(QWidget):
         rows = tuple(row for row in self._rows if self._row_in_selected_project(row) and (
             not wanted
             or wanted in row.display_name.casefold()
-            or wanted in row.source_archive_path.replace("\\", "/").casefold()
             or any(wanted in path.replace("\\", "/").casefold() for path in row.game_files)
             or wanted in saved_work_game_file_text(row).casefold()
             or wanted in row.notes.casefold()))

@@ -98,6 +98,7 @@ class MeshEditorSavedWorkBridgeMixin:
         if not isinstance(row, SavedWorkRow):
             return
         self._cancel_mesh_saved_work_source_wait()
+        row = row.for_continuation()
         if row.is_item_package:
             self._continue_item_package_saved_work(row)
             return

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.core.material_sidecar_editor import apply_material_sidecar_edits
 from cdmw.services.archive_read_service import read_archive_entry_data
 from cdmw.services.archive_workflow_service import set_model_texture_display_preview_max_dimension
 from cdmw.services.material_sidecar_service import (

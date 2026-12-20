@@ -299,8 +299,9 @@ class BlenderBridgeHub:
                 if callable(handler):
                     try:
                         handler(dict(event["body"]))
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as exc:
+                        out.append({"kind": "config_failed", "text": str(exc) or type(exc).__name__})
+                        continue
                 out.append({"kind": "config_updated"})
             elif kind == "return_ready":
                 with self._lock:

@@ -40,8 +40,7 @@ class ArchiveBodies:
 
         with self._lock:
             self.source = source
-            if read_entry is not None:
-                self._read_entry = read_entry
+            self._read_entry = read_entry
             self._index = None
             self._skeleton_cache.clear()
             self._pose_cache.clear()
@@ -57,7 +56,7 @@ class ArchiveBodies:
         with self._lock:
             if self._index is None and self.source == source:
                 self._index = opened
-            return self._index if self._index is not None else opened
+            return self._index
 
     def status_summary(self) -> tuple[bool, int]:
         """Return ``(archives_loaded, entry_count)`` without opening the mmap index."""

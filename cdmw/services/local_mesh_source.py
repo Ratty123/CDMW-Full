@@ -48,7 +48,13 @@ def is_local_mesh_entry(entry: object) -> bool:
     """True when ``entry`` represents a loose mesh opened directly from disk."""
 
     note = str(getattr(entry, "prepared_note", "") or "").strip()
-    return note.startswith(LOCAL_MESH_NOTE_PREFIX)
+    return bool(getattr(entry, "local_source_path", None)) or note.startswith(LOCAL_MESH_NOTE_PREFIX)
+
+
+def local_mesh_original(entry: object) -> Path | None:
+    if not is_local_mesh_entry(entry):
+        return None
+    return getattr(entry, "local_source_path", None) or getattr(entry, "prepared_path", None)
 
 
 def has_inferred_game_path(entry: object) -> bool:
@@ -198,6 +204,18 @@ def _index_local_folder(
 ) -> tuple[dict[str, Path], dict[str, Path]]:
     by_rel: dict[str, Path] = {}
     by_name: dict[str, Path] = {}
+    duplicate_names: set[str] = set()
+    duplicate_paths: set[str] = set()
+
+    def add_unique(index, duplicates, key, candidate):
+        if key in duplicates:
+            return
+        if key in index:
+            duplicates.add(key)
+            del index[key]
+        else:
+            index[key] = candidate
+
     if not root.is_dir():
         return by_rel, by_name
     visited = 0
@@ -218,9 +236,10 @@ def _index_local_folder(
             except ValueError:
                 continue
             stripped = _strip_mod_container_prefix(rel)
+            physical = candidate.resolve()
             if stripped:
-                by_rel.setdefault(stripped.casefold(), candidate.resolve())
-            by_name.setdefault(name.casefold(), candidate.resolve())
+                add_unique(by_rel, duplicate_paths, stripped.casefold(), physical)
+            add_unique(by_name, duplicate_names, name.casefold(), physical)
     return by_rel, by_name
 
 
@@ -272,7 +291,7 @@ def prepare_local_mesh_source(
         orig_size=size,
         flags=0,
         paz_index=0,
-        prepared_path=resolved,
+        prepared_path=resolved, local_source_path=resolved,
         prepared_sha256=digest,
         prepared_note=note,
         prepared_size=size,
@@ -392,6 +411,8 @@ def prepare_local_mesh_source(
                     found_local_pab = True
         if not found_local_pab:
             for pab_rel, pab_path in sorted(pab_by_rel.items())[:8]:
+                if pab_path.name.casefold() not in pab_by_name:
+                    continue
                 if _add_local_entry(pab_path, pab_rel) is not None:
                     found_local_pab = True
         if not found_local_pab:

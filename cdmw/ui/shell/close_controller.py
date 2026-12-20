@@ -650,6 +650,13 @@ class CloseControllerMixin:
                     set_status("Finishing the edit. Close CDMW again when it has finished.")
             if answer not in (DISCARD, NONE):
                 return False
+        # A final draft write can still fail after the edit prompt. Keep the
+        # window alive until each document has persisted its latest revision.
+        for document in getattr(tab, "documents", (tab,)):
+            waiting = getattr(document, "_wait_for_mesh_close_save", None)
+            if callable(waiting) and waiting():
+                document._after_mesh_draft_save = self.close
+                return False
         return True
 
     def closeEvent(self, event) -> None:  # type: ignore[override]

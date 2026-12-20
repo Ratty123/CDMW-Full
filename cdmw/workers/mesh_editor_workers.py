@@ -315,6 +315,7 @@ class MeshRebuildReportWorker(QObject):
         expected_mesh_revision: int | None = None,
         texture_updates_waiter: Callable[[float], bool] | None = None,
         pac_only: bool = False,
+        local_source_path: Path | None = None,
         transfer_pac_shape: bool = False,
     ) -> None:
         super().__init__()
@@ -328,6 +329,7 @@ class MeshRebuildReportWorker(QObject):
         self.expected_mesh_revision = expected_mesh_revision
         self.texture_updates_waiter = texture_updates_waiter
         self.pac_only = bool(pac_only)
+        self.local_source_path = local_source_path
         self.transfer_pac_shape = bool(transfer_pac_shape)
         self.stop_event = threading.Event()
 
@@ -341,6 +343,9 @@ class MeshRebuildReportWorker(QObject):
                 self.cancelled.emit(self.request_id, f"Cancelled {self.action_text}.")
                 return
             self.progress_changed.emit(self.request_id, 0, f"Running {self.action_text}...")
+            if self.output_path is not None and self.local_source_path is not None:
+                if self.output_path.resolve() == Path(self.local_source_path).resolve():
+                    raise RuntimeError("mesh rebuild output must not overwrite the original source asset")
             capture = getattr(self.service, "capture_export_snapshot", None)
             if not callable(capture):
                 report = self._run_legacy_service()
@@ -352,7 +357,8 @@ class MeshRebuildReportWorker(QObject):
                     expected_mesh_revision=self.expected_mesh_revision,
                 )
                 report = self._run_snapshot_export(snapshot)
-            if self.stop_event.is_set():
+            # Once the atomic output commit succeeds it is too late to cancel.
+            if self.output_path is None and self.stop_event.is_set():
                 self.cancelled.emit(self.request_id, f"Cancelled {self.action_text}.")
                 return
             self.progress_changed.emit(self.request_id, 100, f"Finished {self.action_text}.")
@@ -452,6 +458,13 @@ class MeshDirectOutputResult:
     saved_work_error: str = ""
     # Warnings the user needs beside the built mod, such as experimental options.
     notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class _TextureBuildRevision:
+    mesh_revision: int
+    geometry_layer_revision: int
+    mesh_asset_source_hash: str
 
 
 class MeshDirectOutputWorker(QObject):
@@ -559,11 +572,34 @@ class MeshDirectOutputWorker(QObject):
     @Slot()
     def run(self) -> None:
         replacement_baselines = None
+        texture_workspace = None
         try:
+            if self.texture_work_root is not None and (self.texture_outputs or self.baked_pbr_plan is not None):
+                # Multiple documents can encode the same revision number concurrently.
+                self.texture_work_root.mkdir(parents=True, exist_ok=True)
+                texture_workspace = tempfile.TemporaryDirectory(prefix="build-", dir=self.texture_work_root,
+                                                               ignore_cleanup_errors=True)
+                self.texture_work_root = Path(texture_workspace.name)
             if self.stop_event.is_set():
                 raise RunCancelled("Mesh output cancelled")
             if self.textures_only:
-                self.completed.emit(self.request_id, self._write_textures_only())
+                from cdmw.services.mesh_live_texture_output import can_build_textures_alone
+
+                if self.inherited_archive_outputs or self.keep_layers or self.jiggle_transfer or self.body_hiding:
+                    raise ValueError("Validate this mesh before building the mod.")
+                revision = None
+                if self.service is not None:
+                    _wait_for_texture_updates(self.texture_updates_waiter, self.stop_event)
+                    session = self.service._session(self.session_id)
+                    with session.export_lock:
+                        if session.closed or not can_build_textures_alone(self.service, self.session_id, session):
+                            raise ValueError("The mesh changed. Validate it before building the mod.")
+                        revision = _TextureBuildRevision(session.revision, session.geometry_layer_revision,
+                                                         session.mesh_asset_source_hash)
+                result = self._write_textures_only()
+                if revision is not None:
+                    result = self._register_saved_work(revision, result)
+                self.completed.emit(self.request_id, result)
                 return
             self.progress_changed.emit(self.request_id, 0, "Capturing the validated Mesh Editor revision...")
             _wait_for_texture_updates(self.texture_updates_waiter, self.stop_event)
@@ -645,6 +681,7 @@ class MeshDirectOutputWorker(QObject):
                                                  "cannot change it as well.")
                             requests.append(texture)
                     baked_metadata = self._merge_baked_pbr_outputs(requests, additions)
+                    self._record_output_paths(requests, additions)
                     metadata = self._metadata(snapshot, report)
                     if self.texture_outputs or baked_metadata:
                         from cdmw.services.mesh_live_texture_output import live_texture_metadata
@@ -860,6 +897,8 @@ class MeshDirectOutputWorker(QObject):
                 taken = {str(request.entry.path).replace("\\", "/").casefold() for request in requests}
                 for owner, colour_entry, _original, data, extras in item_set_material_files(
                         snapshot.archive_refit_context, self.stop_event):
+                    if owner.entry.identity in omitted:
+                        continue
                     if str(colour_entry.path).replace("\\", "/").casefold() in taken:
                         raise ValueError(f"{colour_entry.path} is already part of this mod; its colours cannot change it as well.")
                     requests.append(ArchivePatchRequest(colour_entry, data))
@@ -881,8 +920,9 @@ class MeshDirectOutputWorker(QObject):
                 included.update(normalize(request.path) for request in additions)
                 # An earlier pass's copy of a body left out of this mod stays out too.
                 included.update(normalize(path) for path in omitted_paths)
+                from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
                 for inherited in self.inherited_archive_outputs:
-                    if normalize(inherited.path) in included:
+                    if is_reference_body_entry(inherited) or normalize(inherited.path) in included:
                         continue
                     if inherited.prepared_note == BODY_RESULT_NOTE and not self.include_refit_body:
                         omitted_paths.append(inherited.path)
@@ -912,8 +952,6 @@ class MeshDirectOutputWorker(QObject):
                 if editing_set:
                     raise ValueError("The included item set files have no changes to write")
                 raise ValueError("Only the body is left to write. Turn on Include the body to build it.")
-            # Saved work lists every game file this build writes, not only the primary.
-            self._built_target_paths = tuple(str(entry.path) for entry, _component in written)
             jiggle_report = None
             if self.jiggle_transfer is not None:
                 from cdmw.services.mesh_service_morph_jiggle import transfer_jiggle_for_build
@@ -951,6 +989,7 @@ class MeshDirectOutputWorker(QObject):
             hiding = self._body_hiding_patches(requests, additions, written) if self.body_hiding is not None else None
             if self.stop_event.is_set():
                 raise RunCancelled("Mesh output cancelled")
+            self._record_output_paths(requests, additions)
             metadata = self._metadata(snapshot, report)
             if self.texture_outputs or baked_metadata:
                 from cdmw.services.mesh_live_texture_output import live_texture_metadata
@@ -977,7 +1016,7 @@ class MeshDirectOutputWorker(QObject):
                 if hiding is not None:
                     payload["body_hiding"] = hiding.record
                 metadata = (json.dumps(payload, indent=2, default=str) + "\n").encode("utf-8")
-            if len(written) > 1 or omitted_paths:
+            if len(written) > 1 or omitted_paths or (written and written[0][0].identity != self.entry.identity):
                 payload = json.loads(metadata)
                 payload["assets"] = [
                     {"path": entry.path, "source_sha256": component.mesh_asset_source_hash,
@@ -1040,6 +1079,8 @@ class MeshDirectOutputWorker(QObject):
                 else:
                     self.error.emit(self.request_id, f"{type(exc).__name__}: {exc}")
         finally:
+            if texture_workspace is not None:
+                texture_workspace.cleanup()
             if replacement_baselines is not None:
                 replacement_baselines.cleanup()
             self.archive_material_sources = ()
@@ -1049,6 +1090,12 @@ class MeshDirectOutputWorker(QObject):
 
     def _merge_baked_pbr_outputs(self, requests: list, additions: list) -> list[dict[str, object]]:
         plan = self.baked_pbr_plan
+        if getattr(plan, "blocked", ()):
+            raise ValueError("\n".join(plan.blocked))
+        return [row for part in getattr(plan, "plans", (plan,))
+                for row in self._merge_baked_plan(part, requests, additions)]
+
+    def _merge_baked_plan(self, plan, requests, additions):
         if plan is None or not getattr(plan, "outputs", ()):
             return []
         from cdmw.services.mesh_pbr_paint_output import (
@@ -1061,33 +1108,48 @@ class MeshDirectOutputWorker(QObject):
             self.texture_work_root,
             stop_event=self.stop_event,
         )
-        xml_norm = str(getattr(getattr(plan, "xml_entry", None), "path", "") or "").replace("\\", "/").casefold()
+
+        def baked_output_path_key(path):
+            return str(path).replace("\\", "/").casefold()
+
+        def material_output_conflict(path):
+            return ValueError(f"Cannot combine material edits for {path}")
+
+        # A previous pass can have created the sidecar or its maps. Each
+        # virtual path must still have only one writer, with its original role.
+        existing = {baked_output_path_key(row.entry.path): (requests, i) for i, row in enumerate(requests)}
+        existing.update({baked_output_path_key(row.path): (additions, i) for i, row in enumerate(additions)})
+        inherited = {baked_output_path_key(row.path) for row in self.inherited_archive_outputs}
+        xml_norm = baked_output_path_key(plan.xml_entry.path)
         for patch in baked_patches:
-            norm = str(patch.entry.path).replace("\\", "/").casefold()
-            replaced = False
-            for idx, existing in enumerate(requests):
-                if str(existing.entry.path).replace("\\", "/").casefold() == norm:
-                    if xml_norm and norm == xml_norm:
-                        try:
-                            composed = apply_baked_pbr_xml_patch(
-                                existing.payload_data.decode("utf-8"),
-                                plan,
-                            )
-                            requests[idx] = ArchivePatchRequest(existing.entry, composed)
-                        except (UnicodeDecodeError, ValueError):
-                            requests[idx] = patch
-                    else:
-                        requests[idx] = patch
-                    replaced = True
-                    break
-            if not replaced:
+            norm = baked_output_path_key(patch.entry.path)
+            if norm not in existing:
                 requests.append(patch)
-        seen_additions = {str(item.path).replace("\\", "/").casefold() for item in additions}
+                continue
+            rows, index = existing[norm]
+            payload = patch.payload_data
+            if norm == xml_norm:
+                try:
+                    payload = apply_baked_pbr_xml_patch(rows[index].payload_data.decode("utf-8"), plan)
+                except (UnicodeDecodeError, ValueError) as exc:
+                    raise material_output_conflict(norm) from exc
+            rows[index] = replace(rows[index], payload_data=payload)
+
         for addition in baked_additions:
-            norm_add = str(addition.path).replace("\\", "/").casefold()
-            if norm_add not in seen_additions:
-                seen_additions.add(norm_add)
+            norm = baked_output_path_key(addition.path)
+            if norm not in existing:
                 additions.append(addition)
+                continue
+            rows, index = existing[norm]
+            previous = rows[index]
+            if norm not in inherited:
+                if previous.payload_data != addition.payload_data:
+                    raise material_output_conflict(norm)
+                continue
+            if rows is additions:
+                additions[index] = addition
+            else:
+                requests[index] = replace(previous, payload_data=addition.payload_data)
         return [
             {
                 "part": out.wrapper_submesh_name,
@@ -1113,11 +1175,13 @@ class MeshDirectOutputWorker(QObject):
         )
         additions: list = []
         baked_metadata = self._merge_baked_pbr_outputs(requests, additions)
+        self._record_output_paths(requests, additions)
         _raise_export_cancelled(self.stop_event)
         payload = {
             "format": "cdmw_mesh_editor_output_v1",
             "source_path": str(getattr(self.entry, "path", "") or ""),
             "manager_profile": self.manager_profile,
+            "target_paths": list(self._built_target_paths),
             "contents": ["edited_textures"],
             "textures": live_texture_metadata(self.texture_outputs) if self.texture_outputs else [],
         }
@@ -1166,7 +1230,7 @@ class MeshDirectOutputWorker(QObject):
             )
         else:
             raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-        self.progress_changed.emit(self.request_id, 100, "Mesh-only output is ready.")
+        self.progress_changed.emit(self.request_id, 100, "Texture output is ready.")
         return result
 
     def _layer_visibility(
@@ -1276,19 +1340,24 @@ class MeshDirectOutputWorker(QObject):
         from cdmw.services.mesh_archive_refit import archive_refit_body_assets
         from cdmw.services.mesh_archive_results import BODY_RESULT_NOTE
 
+        from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
         if self.include_refit_body:
-            # A DMM or local body is a staged reference copy: never shipped.
-            from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
-
             return tuple(is_reference_body_entry(entry) for entry, _component in components)
         context = getattr(snapshot, "archive_refit_context", None)
         if context is None:
-            return (getattr(self.entry, "prepared_note", "") == BODY_RESULT_NOTE,)
+            return (is_reference_body_entry(self.entry) or getattr(self.entry, "prepared_note", "") == BODY_RESULT_NOTE,)
         body = {asset.entry.identity for asset in archive_refit_body_assets(
             context, self.service.cached_morph_state(self.session_id))}
-        return tuple(entry.identity in body for entry, _component in components)
+        return tuple(entry.identity in body or is_reference_body_entry(entry) for entry, _component in components)
 
-    def _register_saved_work(self, snapshot: MeshExportSnapshot, result: MeshDirectOutputResult) -> MeshDirectOutputResult:
+    def _record_output_paths(self, requests, additions):
+        from cdmw.services.mesh_saved_work_service import target_paths_from_record
+
+        paths = [str(request.entry.path) for request in requests]
+        paths.extend(str(item.path) for item in additions)
+        self._built_target_paths = target_paths_from_record({"target_paths": paths})
+
+    def _register_saved_work(self, snapshot: MeshExportSnapshot | _TextureBuildRevision, result: MeshDirectOutputResult) -> MeshDirectOutputResult:
         """Keep the built mod and its editing state for Continue Earlier Work.
 
         The mod is already published, so a failure here is reported beside it
@@ -1333,6 +1402,7 @@ class MeshDirectOutputWorker(QObject):
             "format": "cdmw_mesh_editor_output_v1",
             "source_path": str(getattr(self.entry, "path", "") or ""),
             "source_sha256": snapshot.mesh_asset_source_hash,
+            "target_paths": list(getattr(self, "_built_target_paths", ())),
             "mesh_revision": snapshot.mesh_revision,
             "native_edit_revision": snapshot.native_edit_revision,
             "manager_profile": self.manager_profile if self.kind in {"loose_mod", "overlay_package"} else "",

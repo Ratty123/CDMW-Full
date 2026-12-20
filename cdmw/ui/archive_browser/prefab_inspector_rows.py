@@ -27,6 +27,7 @@ from cdmw.domain.archives.prefab_values import (
 )
 from cdmw.services.prefab_structure_service import recover_pointee_strings
 from cdmw.ui.archive_browser.prefab_inspector_editing import (
+    _count,
     EDIT_ROLE,
     OBJECT_ROLE,
     OFFSET_ROLE,
@@ -34,12 +35,6 @@ from cdmw.ui.archive_browser.prefab_inspector_editing import (
     USED_ROLE,
     VALUE_ROLE,
 )
-
-
-def _count(number: int, noun: str, plural: str = "") -> str:
-    """``1 object`` / ``2 objects`` -- never ``1 object(s)``."""
-    word = noun if number == 1 else (plural or f"{noun}s")
-    return f"{number:,} {word}"
 
 
 class PrefabRowsMixin:

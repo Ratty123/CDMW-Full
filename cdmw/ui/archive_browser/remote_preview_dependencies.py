@@ -142,6 +142,7 @@ class _PendingPreviewDependencies:
     operation: str
     ui_request_id: int
     selected: ArchiveEntryDto
+    overlay_token: tuple | None = None
     preferred_prefab_stems: tuple[str, ...] = ()
     scope_entry_ids: tuple[int, ...] = ()
     requested_component_entries: tuple[ArchiveEntryDto, ...] = ()
@@ -326,6 +327,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         if (
             reuse_prepared
             and pending is not None
+            and pending.overlay_token == self._current_dmm_token()
             and pending.selected == selected
             and pending.preferred_prefab_stems == normalized_prefab_stems
             and pending.scope_entry_ids == bounded_scope_entry_ids
@@ -406,6 +408,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         components: tuple[ArchiveEntryDto, ...],
         enabled_prefab_component_paths: tuple[str, ...] = (),
     ) -> bool:
+        overlay_token = self._current_dmm_token()
         operation = "find_association_candidates"
         try:
             if normalized_prefab_stems and bounded_scope_entry_ids:
@@ -433,6 +436,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
             self.failed.emit(int(ui_request_id), str(exc))
             return False
         self._pending = _PendingPreviewDependencies(
+            overlay_token=overlay_token,
             request_id=str(request_id),
             operation=operation,
             ui_request_id=int(ui_request_id),
@@ -545,7 +549,11 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         self._publish_snapshot(pending, snapshot)
 
     def _publish_snapshot(self, pending: _PendingPreviewDependencies, snapshot: ArchivePreviewDependencySet) -> None:
-        self._dmm_token = self._current_dmm_token()
+        if pending.overlay_token != self._current_dmm_token():
+            self.cancel(clear_snapshot=True)
+            self.failed.emit(pending.ui_request_id, "The archive catalogue changed while preparing the item set.")
+            return
+        self._dmm_token = pending.overlay_token
         self._snapshot = snapshot
         self._snapshot_ui_request_id = pending.ui_request_id
         self._snapshot_reuse_key = (
@@ -629,6 +637,17 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
 
         return bool(self._stamp_jobs)
 
+    def record_stamps(self, snapshot, then) -> None:
+        """Share a pending initial read, otherwise take fresh stamps for an independent owner."""
+        if self._recording_snapshot is snapshot:
+            self._record_waiters.append(then)
+        else:
+            self._stamp_off_thread(snapshot, then)
+
+    def verify_stamps(self, entries, then) -> None:
+        from types import SimpleNamespace
+        self._stamp_off_thread(SimpleNamespace(entries=entries), then)
+
     def _stamp_off_thread(self, snapshot: ArchivePreviewDependencySet, then) -> None:
         """Take ``snapshot``'s file stamps on a worker; ``then(stamps)`` runs on the UI
         thread unless a newer snapshot, request or cancel came first."""
@@ -683,6 +702,10 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
         ):
             return
         self._queued_snapshot_request_id = -1
+        if self._dmm_state_changed():
+            self.cancel(clear_snapshot=True)
+            self.failed.emit(ui_request_id, "The archive catalogue changed while preparing the item set.")
+            return
         self.ready.emit(ui_request_id, snapshot)
 
     def _remember_snapshot(self, snapshot: ArchivePreviewDependencySet) -> None:

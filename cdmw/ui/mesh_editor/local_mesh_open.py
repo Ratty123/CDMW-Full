@@ -56,9 +56,18 @@ def _ensure_relay(shell: object) -> _Relay:
     return relay
 
 
+def cancel_folder_scan(shell: object) -> None:
+    scan = getattr(shell, "_mesh_folder_scan", None)
+    if scan is not None:
+        scan.stop.set()
+        shell._mesh_folder_scan = None
+        scan.deleteLater()
+
+
 def cancel_pending_local_mesh_open(shell: object) -> None:
     """Cancel any in-flight local-mesh read or optional archive enrichment."""
 
+    cancel_folder_scan(shell)
     generation = int(getattr(shell, _GENERATION_ATTR, 0) or 0) + 1
     setattr(shell, _GENERATION_ATTR, generation)
     setattr(shell, _IN_FLIGHT_ATTR, False)
@@ -432,6 +441,8 @@ def open_local_mesh_file(
     if callable(blocked) and blocked():
         return False
 
+    if supersede_pending:
+        cancel_pending_local_mesh_open(shell)
     raw_path = Path(mesh_path).expanduser()
     try:
         resolved_candidate = raw_path.resolve()
@@ -448,9 +459,6 @@ def open_local_mesh_file(
         if callable(set_status):
             set_status(f"Mesh Editor is already open for {resolved_candidate.name}.")
         return True
-
-    if supersede_pending:
-        cancel_pending_local_mesh_open(shell)
 
     item = {
         "raw_path": raw_path,

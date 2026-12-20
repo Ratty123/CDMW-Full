@@ -153,26 +153,9 @@ class MeshEditorDirectOutputMixin:
             session = mesh_service._session(session_id)
         except (AttributeError, KeyError, RuntimeError, TypeError):
             return False
-        if (
-            int(getattr(session, "revision", 0) or 0) != 0
-            or int(getattr(session, "material_generation", 0) or 0) != 0
-            or int(getattr(session, "geometry_layer_revision", 0) or 0) != 0
-            or int(getattr(session, "morph_session_revision", 0) or 0) != 0
-            or int(getattr(session, "topology_operation_revision", 0) or 0) != 0
-            or getattr(session, "replacement_state", None) is not None
-            or getattr(session, "hair_state", None) is not None
-            or getattr(session, "archive_refit_context", None) is not None
-            or bool(getattr(session, "edit_operations", ()) or ())
-            or bool(getattr(session, "native_editor_mesh_dirty", False))
-        ):
-            return False
-        morph_cache = (getattr(mesh_service, "_morph_sessions", None) or {}).get(session_id)
-        if morph_cache is not None and getattr(morph_cache, "profile", None) is not None:
-            return False
-        transform = getattr(session, "object_transform", None)
-        if transform is not None and not bool(getattr(transform, "is_identity", True)):
-            return False
-        return True
+        from cdmw.services.mesh_live_texture_output import can_build_textures_alone
+
+        return can_build_textures_alone(mesh_service, session_id, session)
 
     def _start_mesh_mod_build_requested(self) -> None:
         entry = self._mesh_output_target()
@@ -210,9 +193,17 @@ class MeshEditorDirectOutputMixin:
 
             plan = self._live_texture_plan() if hasattr(self, "_live_texture_plan") else None
             baked_check = self._baked_pbr_plan(entry) if hasattr(self, "_baked_pbr_plan") else None
+            if self._edited_textures_blocked(plan):
+                return
             has_texture_outputs = bool(plan is not None and plan.outputs)
             has_baked_outputs = bool(baked_check is not None and (baked_check.outputs or baked_check.blocked))
-            textures_only = bool((has_texture_outputs or has_baked_outputs) and not unfinished_editor_steps(self))
+            controller = self.standalone_controller
+            textures_only = bool(
+                (has_texture_outputs or has_baked_outputs)
+                and not unfinished_editor_steps(self)
+                and controller is not None
+                and self._session_has_no_mesh_changes(controller, controller.active_session_id)
+            )
             if not textures_only:
                 self.status_message_requested.emit("Run validation successfully before building a mesh mod.", True)
                 _tab.QMessageBox.warning(self, "Build Mod", "Run validation successfully before building a mesh mod.")
@@ -424,6 +415,12 @@ class MeshEditorDirectOutputMixin:
             (texture_plan is not None and texture_plan.outputs)
             or (baked_plan is not None and baked_plan.outputs)
         )
+        if textures_only and not self._session_has_no_mesh_changes(
+            controller, session_id, keep_layers=keep_layers,
+            jiggle_transfer=jiggle_transfer, body_hiding=body_hiding,
+        ):
+            self.status_message_requested.emit("Run validation successfully before building a mesh mod.", True)
+            return
         if not textures_only and has_texture_or_baked_outputs and self._session_has_no_mesh_changes(
             controller,
             session_id,

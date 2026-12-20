@@ -108,6 +108,8 @@ class MeshLiveStrokeDispatcher(QObject):
     completed = Signal(object)
     failed = Signal(object)
     coalesced = Signal(object)
+    close_save_done = Signal(object, str)
+    retirement_failed = Signal(object, str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -117,6 +119,7 @@ class MeshLiveStrokeDispatcher(QObject):
         self._active: MeshLiveStrokeRequest | None = None
         self._retired_controllers: deque[MeshEditorController] = deque()
         self._retiring_controller: MeshEditorController | None = None
+        self._save_before_close: set[int] = set()
         self._stopping = False
         self._sequence = 0
         self._coalesced = 0
@@ -374,6 +377,12 @@ class MeshLiveStrokeDispatcher(QObject):
                 self._condition.wait(remaining)
             return True
 
+    def save_before_close(self, controller: MeshEditorController) -> None:
+        """Serialize the last draft write behind active strokes, leaving the document attached."""
+        with self._condition:
+            self._save_before_close.add(id(controller))
+            self.retire_controller(controller)
+
     def retire_controller(self, controller: MeshEditorController) -> None:
         """Close a detached controller after its active request releases it."""
 
@@ -443,10 +452,31 @@ class MeshLiveStrokeDispatcher(QObject):
             if request is None:
                 return
             if isinstance(request, _RetireControllerRequest):
+                controller = request.controller
+                with self._condition:
+                    saving = id(controller) in self._save_before_close
+                    self._save_before_close.discard(id(controller))
                 try:
-                    request.controller.close_active_session()
-                except Exception:
-                    pass
+                    if saving:
+                        error = ""
+                        try:
+                            if controller.needs_draft_save():
+                                controller.mesh_service.retry_mesh_layer_autosave(controller.active_session_id)
+                        except Exception as exc:
+                            error = str(exc) or type(exc).__name__
+                        self.close_save_done.emit(controller, error)
+                    else:
+                        try:
+                            if getattr(controller, "_discard_draft_on_close", False):
+                                controller.close_active_session(force_without_saving=True)
+                            else:
+                                controller.close_active_session()
+                        except Exception as exc:
+                            self.retirement_failed.emit(controller, str(exc) or type(exc).__name__)
+                except RuntimeError:
+                    # Qt can destroy the receiver after requesting worker shutdown.
+                    if not self._stopping:
+                        raise
                 finally:
                     with self._condition:
                         self._retiring_controller = None

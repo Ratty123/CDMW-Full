@@ -26,6 +26,7 @@ from cdmw.domain.textures.original_output import (
     check_texture_editable,
 )
 from cdmw.models import ArchiveEntry
+from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
 
 ENCODE_DIRNAME = "texture_encode"
 
@@ -77,6 +78,8 @@ class LiveTextureOutput:
     users: tuple[str, ...] = ()
     #: Other game files that use the texture, as the reference search found them.
     other_files: tuple[str, ...] = ()
+    # Own the immutable external storage behind a borrowed array until encoding finishes.
+    pixel_owner: object | None = None
 
     @property
     def plan_line(self) -> str:
@@ -117,6 +120,7 @@ class LiveTextureEdit:
     original: OriginalTextureOutput | None = None
     original_path: str = ""
     other_files: tuple[str, ...] = ()
+    pixel_owner: object | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,10 +240,14 @@ def parts_in_build(mesh, archive_refit_context=None, replacement_state=None, *,
             asset = by_asset.get(str(getattr(part, ASSET_ATTRIBUTE, "")))
             if asset is None:
                 return None
+            if getattr(asset, "role", "") == "body" or is_reference_body_entry(asset.entry):
+                kept[index] = False
             files[index] = _file_name(asset.entry)
     else:
         for asset in assets:
             for index in asset.part_indices:
+                if is_reference_body_entry(asset.entry) and 0 <= index < len(kept):
+                    kept[index] = False
                 files.setdefault(int(index), _file_name(asset.entry))
         if replacement_state is not None:
             from cdmw.domain.mesh.replacement import bound_part_indices
@@ -262,6 +270,30 @@ def parts_in_build(mesh, archive_refit_context=None, replacement_state=None, *,
 
 def _file_name(entry) -> str:
     return str(getattr(entry, "path", "") or "").replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def can_build_textures_alone(mesh_service, session_id: str, session) -> bool:
+    """Shared by the Build Mod dialog and worker so neither can skip pending geometry."""
+    if (
+        int(getattr(session, "revision", 0) or 0) != 0
+        or int(getattr(session, "material_generation", 0) or 0) != 0
+        or int(getattr(session, "geometry_layer_revision", 0) or 0) != 0
+        or int(getattr(session, "morph_session_revision", 0) or 0) != 0
+        or int(getattr(session, "topology_operation_revision", 0) or 0) != 0
+        or getattr(session, "replacement_state", None) is not None
+        or getattr(session, "hair_state", None) is not None
+        or getattr(session, "archive_refit_context", None) is not None
+        or bool(getattr(session, "edit_operations", ()) or ())
+        or bool(getattr(session, "native_editor_mesh_dirty", False))
+    ):
+        return False
+    morph_cache = (getattr(mesh_service, "_morph_sessions", None) or {}).get(session_id)
+    if morph_cache is not None and getattr(morph_cache, "profile", None) is not None:
+        return False
+    transform = getattr(session, "object_transform", None)
+    if transform is not None and not bool(getattr(transform, "is_identity", True)):
+        return False
+    return True
 
 
 def plan_live_texture_outputs(
@@ -301,6 +333,9 @@ def plan_live_texture_outputs(
         if entry is None:
             blocked(edit, NOT_IN_ARCHIVES_REASON)
             continue
+        if is_reference_body_entry(entry):
+            statuses.append(LiveTextureStatus(edit.game_path, LEFT_OUT, parts=tuple(edit.users)))
+            continue
         original = edit.original
         if original is None:
             try:
@@ -313,7 +348,8 @@ def plan_live_texture_outputs(
             blocked(edit, WRONG_SIZE_REASON)
             continue
         output = LiveTextureOutput(entry=entry, game_path=edit.game_path, original=original,
-                                   rgba=rgba, users=tuple(edit.users), other_files=tuple(edit.other_files))
+                                   rgba=rgba, users=tuple(edit.users), other_files=tuple(edit.other_files),
+                                   pixel_owner=edit.pixel_owner)
         statuses.append(LiveTextureStatus(edit.game_path, WRITES, output=output))
     return LiveTexturePlan(statuses=tuple(statuses))
 

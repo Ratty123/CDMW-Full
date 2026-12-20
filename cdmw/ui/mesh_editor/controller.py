@@ -116,6 +116,7 @@ class MeshEditorController:
         self.context = context
         self.mesh_service = mesh_service or MeshService()
         self.active_session_id = ""
+        self._discard_draft_on_close = False
         self.active_action_key = ""
         # Two fields because they are two things. The gesture is how the reader
         # is dragging; the element type is what a tool operates on. One field
@@ -126,6 +127,7 @@ class MeshEditorController:
     def open_mesh(self, mesh: ParsedMesh, *, session_id: str | None = None, mode: str = "object") -> MeshEditSessionView:
         view = self.mesh_service.open_edit_session(mesh, session_id=session_id, mode=mode)
         self.active_session_id = view.session_id
+        self._discard_draft_on_close = False
         return view
 
     def open_mesh_file(self, path: Path | str, *, session_id: str | None = None, mode: str = "object") -> MeshEditSessionView:
@@ -135,7 +137,19 @@ class MeshEditorController:
     def attach_session(self, session_id: str) -> MeshEditSessionView:
         view = self.mesh_service.session_view(session_id)
         self.active_session_id = view.session_id
+        self._discard_draft_on_close = False
         return view
+
+    def needs_draft_save(self) -> bool:
+        """A nonblocking hint. The final save always rechecks under the session lock."""
+        if not self.active_session_id or not hasattr(self.mesh_service, "_session"):
+            return False
+        try:
+            session = self.mesh_service._session(self.active_session_id)
+        except (KeyError, RuntimeError):
+            return False
+        return (getattr(session, "mesh_layer_project_path", None) is not None
+                and session.mesh_layer_autosave_saved_key != (session.revision, session.geometry_layer_revision))
 
     def close_active_session(self, *, force_without_saving: bool = False) -> None:
         if self.active_session_id:

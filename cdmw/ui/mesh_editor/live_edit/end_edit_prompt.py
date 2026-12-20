@@ -197,6 +197,9 @@ def mark_discarded(tab: object) -> None:
     the Discard, and the session the open prepares is disposed as discarded.
     """
 
+    controller = getattr(tab, "standalone_controller", None)
+    if callable(getattr(controller, "needs_draft_save", None)):
+        controller._discard_draft_on_close = True
     if getattr(tab, "standalone_rust_prepare_thread", None) is not None:
         try:
             tab.standalone_rust_discard_requested = True

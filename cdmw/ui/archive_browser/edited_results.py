@@ -29,6 +29,11 @@ class ArchiveEditedResultsMixin:
         button.clicked.connect(self._open_archive_edited_result)
         self.archive_edited_results_list.itemDoubleClicked.connect(lambda _item: self._open_archive_edited_result())
         layout.addWidget(button)
+        remove = QPushButton("Remove from list")
+        remove.setObjectName("ArchiveRemoveEditedResult")
+        remove.setToolTip("Remove this session result. Open documents, saved drafts and mods are kept.")
+        remove.clicked.connect(self._remove_archive_edited_result)
+        layout.addWidget(remove)
         self.archive_edited_results_group = group
         self._archive_edited_contexts = {}
         self._archive_edited_draft_requests = {}
@@ -67,6 +72,17 @@ class ArchiveEditedResultsMixin:
             self.archive_edited_results_list.setCurrentItem(item)
         self.archive_edited_results_group.show()
         self.shell._activate_tool_widget(self)
+
+    def _remove_archive_edited_result(self):
+        results = self.archive_edited_results_list
+        if results.currentRow() < 0:
+            return
+        item = results.takeItem(results.currentRow())
+        key = item.data(Qt.ItemDataRole.UserRole)
+        self._archive_edited_draft_requests.pop(key, None)
+        self._archive_edited_contexts.pop(key, None)
+        if not results.count():
+            self.archive_edited_results_group.hide()
 
     def _open_archive_edited_result(self):
         item = self.archive_edited_results_list.currentItem()

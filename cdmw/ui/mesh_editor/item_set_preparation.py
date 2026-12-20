@@ -59,6 +59,14 @@ def _prepared_context_cache_key(
     )
 
 
+def _selected_stamp(context):
+    try:
+        info = Path(context.selected_entry.prepared_path).stat()
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+    except (OSError, TypeError, ValueError):
+        return None
+
+
 def _cached_context_still_valid(
     context: ArchiveWorkflowDependencyContext,
     expected_identity: object | None = None,
@@ -114,6 +122,11 @@ class ItemSetEditorPreparation(QObject):
             for _ in range(slot_count)
         )
         self._provider = self._providers[0]
+        self._overlay_token = self._provider._current_dmm_token()
+        self._file_stamps = {}
+        self._selected_stamps = {}
+        self._index_retries = {}
+
         self._slot_member_index: list[int | None] = [None] * len(self._providers)
         for slot_index, provider in enumerate(self._providers):
             provider.ready.connect(
@@ -146,6 +159,14 @@ class ItemSetEditorPreparation(QObject):
         key: tuple[str, int, tuple[str, ...], tuple[int, ...]],
         context: ArchiveWorkflowDependencyContext,
     ) -> None:
+        if context.secondary_index_pending:
+            return
+        if key in self._context_cache and self._context_cache[key] is not context:
+            self._file_stamps.pop(key, None)
+        # Re-seeding an emitted context must not certify a later replacement
+        # of its prepared file as the file that originally produced it.
+        if self._context_cache.get(key) is not context:
+            self._selected_stamps[key] = _selected_stamp(context)
         self._context_cache[key] = context
         self._context_cache.move_to_end(key)
         selected = getattr(context, "selected_entry", None)
@@ -153,6 +174,8 @@ class ItemSetEditorPreparation(QObject):
             self._identity_cache_keys[selected.identity] = key
         while len(self._context_cache) > MAX_PREPARED_CONTEXT_CACHE:
             evicted_key, evicted_context = self._context_cache.popitem(last=False)
+            self._file_stamps.pop(evicted_key, None)
+            self._selected_stamps.pop(evicted_key, None)
             evicted_entry = getattr(evicted_context, "selected_entry", None)
             if (
                 isinstance(evicted_entry, ArchiveEntry)
@@ -172,17 +195,32 @@ class ItemSetEditorPreparation(QObject):
             preferred_prefab_stems,
             scope_entry_ids,
         )
+        self._refresh_overlay()
         cached = self._context_cache.get(key)
         if cached is None:
             return None
         expected_identity = ArchiveCatalogueService.compatibility_entry(member).identity
-        if not _cached_context_still_valid(cached, expected_identity=expected_identity):
+        if (cached.secondary_index_pending
+                or (len(cached.entries) > 1 or cached.archive_index_path) and not self._file_stamps.get(key)
+                or getattr(cached.selected_entry, "identity", None) != expected_identity
+                or self._selected_stamps.get(key) is None
+                or _selected_stamp(cached) != self._selected_stamps[key]):
+            self._selected_stamps.pop(key, None)
+            self._file_stamps.pop(key, None)
             self._context_cache.pop(key, None)
             if self._identity_cache_keys.get(expected_identity) == key:
                 self._identity_cache_keys.pop(expected_identity, None)
             return None
         self._context_cache.move_to_end(key)
         return cached
+
+    def _refresh_overlay(self) -> bool:
+        token = self._provider._current_dmm_token()
+        if token == self._overlay_token:
+            return False
+        self._overlay_token = token
+        self._reset_cache()
+        return True
 
     def _remember_emitted_scope(self, contexts: tuple[object, ...]) -> None:
         self._emitted_scopes.append((contexts, (self._preferred_prefab_stems, self._scope_entry_ids)))
@@ -212,6 +250,7 @@ class ItemSetEditorPreparation(QObject):
         asked for now: another variant of the same files picks other prefabs and must
         be resolved again.
         """
+        self._refresh_overlay()
         emitted_scope = self._scope_of_emitted(contexts)
         if emitted_scope is None:
             return 0
@@ -228,7 +267,7 @@ class ItemSetEditorPreparation(QObject):
         for context in contexts or ():
             if not isinstance(context, ArchiveWorkflowDependencyContext):
                 continue
-            if not _cached_context_still_valid(context):
+            if context.secondary_index_pending or not _cached_context_still_valid(context):
                 continue
             identity = context.selected_entry.identity
             member = members_by_identity.get(identity)
@@ -244,6 +283,8 @@ class ItemSetEditorPreparation(QObject):
                 if remembered is None or (session_id and remembered[0] != session_id):
                     continue
                 key = remembered
+            if context.selection_scope and self._context_cache.get(key) is not context:
+                continue  # Its original verification stamps were evicted.
             self._remember_cached_context(key, context)
             stored += 1
         return stored
@@ -253,6 +294,8 @@ class ItemSetEditorPreparation(QObject):
         """``preferred_prefab_stems``/``scope_entry_ids``: the scoped item's prefabs, as Browse
         asks for them, so each file's context leads with the prefab that picks its variant."""
         self.cancel()
+        self._refresh_overlay()
+        self._index_retries.clear()
         self._preferred_prefab_stems = tuple(preferred_prefab_stems)
         self._scope_entry_ids = tuple(scope_entry_ids)
         session = self._service.current_session
@@ -275,6 +318,38 @@ class ItemSetEditorPreparation(QObject):
             )
             if cached is not None:
                 self._resolved_contexts[index] = cached
+        # A cache hit for a prepared set must cover the PAC, all prepared
+        # companions and their original archives. Batch the filesystem work.
+        check = {}
+        for index, context in self._resolved_contexts.items():
+            member = self._members[index]
+            key = _prepared_context_cache_key(member.session_id, member.entry_id,
+                                               self._preferred_prefab_stems, self._scope_entry_ids)
+            if stamps := self._file_stamps.get(key):
+                check[index] = (key, stamps)
+        if check:
+            generation = self._generation
+            entries = tuple(entry for idx in check for entry in self._resolved_contexts[idx].entries)
+
+            def verified(actual):
+                if generation != self._generation or not self._members:
+                    return
+                if self._refresh_overlay():
+                    self._failed(0, generation, "The archive catalogue changed while preparing the item set.")
+                    return
+                for index, (key, stamps) in check.items():
+                    if not actual or any(actual.get(path) != value for path, value in stamps.items()):
+                        self._resolved_contexts.pop(index, None)
+                        self._file_stamps.pop(key, None)
+                        self._selected_stamps.pop(key, None)
+                        self._context_cache.pop(key, None)
+                self._dispatch_remaining()
+
+            self._provider.verify_stamps(entries, verified)
+            return True
+        return self._dispatch_remaining()
+
+    def _dispatch_remaining(self) -> bool:
         if len(self._resolved_contexts) == len(self._members):
             generation = self._generation
             self._queued_ready_generation = generation
@@ -298,6 +373,9 @@ class ItemSetEditorPreparation(QObject):
             or generation != self._queued_ready_generation
             or not self._members
         ):
+            return
+        if self._refresh_overlay():
+            self._failed(0, generation, "The archive catalogue changed while preparing the item set.")
             return
         self._queued_ready_generation = -1
         contexts = tuple(self._resolved_contexts[i] for i in range(len(self._members)))
@@ -344,11 +422,32 @@ class ItemSetEditorPreparation(QObject):
                 or snapshot.session_id != member.session_id or snapshot.entry_id != member.entry_id):
             self._failed(slot_index, generation, "This choice has incomplete or ambiguous dependencies.")
             return
+        if self._refresh_overlay():
+            self._failed(slot_index, generation, "The archive catalogue changed while preparing the item set.")
+            return
+        if snapshot.secondary_index_pending:
+            # Retry a bounded number of times without publishing an incomplete set.
+            attempt = self._index_retries.get(member_index, 0) + 1
+            self._index_retries[member_index] = attempt
+            if attempt > 3:
+                self._failed(slot_index, generation, "This choice has incomplete or ambiguous dependencies.")
+                return
+            self._slot_member_index[slot_index] = member_index
+
+            def retry():
+                if self._generation == generation and self._members:
+                    self._providers[slot_index].request(
+                        member, ui_request_id=generation, preferred_prefab_stems=self._preferred_prefab_stems,
+                        scope_entry_ids=self._scope_entry_ids)
+            QTimer.singleShot(250 * attempt, self, retry)
+            return
         session = getattr(self._service, "current_session", None)
         same_session = getattr(session, "session_id", None) == snapshot.session_id
         context = ArchiveWorkflowDependencyContext(
             snapshot.selected_entry, snapshot.entries, snapshot.entries_by_normalized_path,
             snapshot.entries_by_basename, True,
+            selection_scope=(self._preferred_prefab_stems, self._scope_entry_ids, self._overlay_token),
+            selection_members=self._members,
             archive_index_path=str(getattr(session, "index_path", "") or "") if same_session else "",
             archive_package_root=str(getattr(session, "package_root", "") or "") if same_session else "",
         )
@@ -360,6 +459,11 @@ class ItemSetEditorPreparation(QObject):
             self._scope_entry_ids,
         )
         self._remember_cached_context(key, context)
+        if len(context.entries) > 1 or context.archive_index_path:
+            def remember(stamps):
+                if stamps and self._context_cache.get(key) is context:
+                    self._file_stamps[key] = stamps
+            self._providers[slot_index].record_stamps(snapshot, remember)
         if len(self._resolved_contexts) < len(self._members):
             self._dispatch_available_slots()
             return
@@ -376,10 +480,15 @@ class ItemSetEditorPreparation(QObject):
         self.cancel()
         self.failed.emit(message)
 
-    def _session_changed(self, _session: object) -> None:
+    def _reset_cache(self):
+        self._file_stamps.clear()
+        self._selected_stamps.clear()
         self._context_cache.clear()
         self._identity_cache_keys.clear()
         self._emitted_scopes.clear()
+
+    def _session_changed(self, _session: object) -> None:
+        self._reset_cache()
         if self.pending:
             self.cancel()
             self.failed.emit("The archive catalogue changed while preparing the item set.")
@@ -448,10 +557,20 @@ def switch_item_piece(shell: object, index: int) -> None:
         preparation = getattr(tab, "item_set_preparation", None)
         cache_contexts = getattr(preparation, "cache_contexts", None)
         if callable(cache_contexts):
-            archive = getattr(shell, "archive", None)
-            bridge = getattr(archive, "archive_remote_bridge", None)
-            members = tuple(getattr(bridge, "item_set_members", ()) or ())
-            cache_contexts(contexts, members=members, **_item_scope(bridge))
+            context = contexts[index]
+            members = getattr(context, "selection_members", ())
+            scope = getattr(context, "selection_scope", ())
+            if members and scope:
+                # The browser may have moved to another item. Revalidate the
+                # captured membership and scope, never silently adopt that item.
+                preparation.edit_set = False
+                preparation.hidden_parts = None
+                preparation.start(context.selected_entry, members,
+                                  preferred_prefab_stems=scope[0], scope_entry_ids=scope[1])
+                return
+            bridge = getattr(getattr(shell, "archive", None), "archive_remote_bridge", None)
+            cache_contexts(contexts, members=tuple(getattr(bridge, "item_set_members", ()) or ()),
+                           **_item_scope(bridge))
         open_prepared_item_piece(shell, (contexts[index], *contexts[:index], *contexts[index + 1:]))
 
 

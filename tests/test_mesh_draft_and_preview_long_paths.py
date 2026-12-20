@@ -141,6 +141,17 @@ def _probe(root: Path) -> None:
         legacy_stat_failed = True
     assert legacy_stat_failed
 
+    # The source and the destination of a texture transfer can both exceed MAX_PATH.
+    from cdmw.services.mesh_rust_authoring import _atomic_copy_texture_payload, _session_root_identity
+
+    texture_root = deep_file.parent / "session"
+    filesystem_path(texture_root).mkdir()
+    texture = _atomic_copy_texture_payload(
+        texture_root, deep_file, 1, expected_root_identity=_session_root_identity(texture_root)
+    )
+    assert Path(texture["path"]).name == texture["path"]
+    assert filesystem_path(texture_root / texture["path"]).read_bytes() == b"payload"
+
     # 2. Live texture drafts on a realistic alpha.8 session path (staging PNG > 260 chars even from short roots).
     drafts_root = root / "CrimsonDesertModWorkbench-0.12.0-alpha.8" / "workspace" / "modify_original_sessions"
     mesh_bytes = b"PAR test mesh payload"

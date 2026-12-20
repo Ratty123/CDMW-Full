@@ -175,9 +175,12 @@ public sealed class ArchiveItemCatalogScopeService(
         }
 
         var selected = new List<ArchiveItemCatalogRecord>();
+        var truncated = false;
         if (request.ItemIds is { Count: > 0 })
         {
-            foreach (var itemId in request.ItemIds.Distinct().Take(4096))
+            var itemIds = request.ItemIds.Distinct().Take(4097).ToArray();
+            truncated = itemIds.Length > 4096;
+            foreach (var itemId in itemIds.Take(4096))
             {
                 if (catalog.TryGet(itemId, out var item) && item is not null && (!request.OnlyDlc || item.IsDlc)) selected.Add(item);
             }
@@ -190,19 +193,21 @@ public sealed class ArchiveItemCatalogScopeService(
                 var page = catalog.Search(request.Query, request.Category, request.Group, start, 256, request.OnlyDlc);
                 selected.AddRange(page.Items);
                 start += page.Items.Count;
-                if (page.Items.Count == 0 || start >= page.TotalMatches) break;
+                truncated = start < page.TotalMatches;
+                if (page.Items.Count == 0 || !truncated) break;
             }
         }
 
         var resolved = new HashSet<long>();
-        var truncated = selected.Count >= 4096;
+        // Keep one extra distinct result as evidence of overflow. A repeated
+        // basename or an exact fit at the limit is still a complete result.
         foreach (var item in selected)
         {
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var path in item.PacFiles.Concat(item.IconPaths))
             {
                 truncated |= AddPath(session, path, resolved, maximum, cancellationToken);
-                if (resolved.Count >= maximum) break;
+                if (resolved.Count > maximum) break;
             }
             foreach (var stem in item.ModelStems)
             {
@@ -210,38 +215,37 @@ public sealed class ArchiveItemCatalogScopeService(
                 foreach (var extension in ModelExtensions)
                 {
                     truncated |= AddPath(session, name + extension, resolved, maximum, cancellationToken);
-                    if (resolved.Count >= maximum) break;
+                    if (resolved.Count > maximum) break;
                 }
-                if (resolved.Count >= maximum) break;
+                if (resolved.Count > maximum) break;
             }
-            if (resolved.Count >= maximum) break;
+            if (resolved.Count > maximum) break;
         }
-        var directCount = resolved.Count;
-        if (request.IncludeRelated && resolved.Count < maximum)
+        var directCount = Math.Min(resolved.Count, maximum);
+        if (request.IncludeRelated && resolved.Count <= maximum)
         {
+            truncated |= directCount > 12;
             foreach (var sourceId in resolved.Take(12).ToArray())
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var related = await lookups.ResolveAssociationEntryIdsAsync(session.Id, sourceId, cancellationToken, publishProgress).ConfigureAwait(false);
                 foreach (var entryId in related)
                 {
-                    if (resolved.Count >= maximum)
-                    {
-                        truncated = true;
-                        break;
-                    }
                     resolved.Add(entryId);
+                    if (resolved.Count > maximum) break;
                 }
-                if (resolved.Count >= maximum) break;
+                if (resolved.Count > maximum) break;
             }
         }
+        truncated |= resolved.Count > maximum;
+        var entries = resolved.Take(maximum).Order().ToArray();
         if (publishProgress is not null)
         {
-            await publishProgress(new ProgressUpdate(resolved.Count, resolved.Count, "item_scope_ready")).ConfigureAwait(false);
+            await publishProgress(new ProgressUpdate(entries.Length, entries.Length, "item_scope_ready")).ConfigureAwait(false);
         }
         return new ItemCatalogScopeResult(
             session.Id,
-            resolved.Order().ToArray(),
+            entries,
             directCount,
             selected.Count,
             truncated);
@@ -254,13 +258,13 @@ public sealed class ArchiveItemCatalogScopeService(
         int maximum,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(candidate) || resolved.Count >= maximum) return false;
+        if (string.IsNullOrWhiteSpace(candidate) || resolved.Count > maximum) return false;
         var normalized = candidate.Replace('\\', '/').Trim('/');
         var exact = session.Index.FindEntriesByPath(normalized, 33);
         foreach (var entry in exact.Take(32))
         {
             resolved.Add(entry.EntryId);
-            if (resolved.Count >= maximum) return exact.Count > 32;
+            if (resolved.Count > maximum) return exact.Count > 32;
         }
         var basename = Path.GetFileName(normalized);
         if (basename.Length == 0) return exact.Count > 32;
@@ -268,8 +272,8 @@ public sealed class ArchiveItemCatalogScopeService(
         foreach (var entryId in matches.EntryIds.Take(32))
         {
             resolved.Add(entryId);
-            if (resolved.Count >= maximum) break;
+            if (resolved.Count > maximum) break;
         }
-        return exact.Count > 32 || matches.Truncated || resolved.Count >= maximum;
+        return exact.Count > 32 || matches.Truncated || matches.EntryIds.Count > 32;
     }
 }

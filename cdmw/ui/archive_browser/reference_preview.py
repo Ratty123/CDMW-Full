@@ -698,7 +698,7 @@ class ArchiveReferencePreviewMixin:
             if result.preferred_view == "model" and result.preview_model is not None:
                 dotnet_package = build_or_lookup_dotnet_preview_package_from_model(
                     result.preview_model,
-                    cache_root=preview_cache_root,
+                    cache_root=model_preview_cache_root,
                     archive_identity=preview_archive_identity,
                     sidecar_generation=preview_sidecar_generation,
                     cache_mode=preview_cache_mode,

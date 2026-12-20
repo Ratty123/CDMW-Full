@@ -112,7 +112,8 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
 
     def _mesh_session_load_is_retiring(self) -> bool:
         return bool(
-            self.archive_session_load_thread is not None
+            getattr(self, "_mesh_close_save_controller", None) is not None
+            or self.archive_session_load_thread is not None
             or self.standalone_file_load_thread is not None
             or self._rust_editor_task_active()
             or self.standalone_rust_terminal_close_pending
@@ -507,7 +508,11 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
             from cdmw.services.mesh_pbr_paint_output import restore_baked_pbr_overrides
 
             self._live_texture_keeper().restore(draft_root)
-            self._baked_pbr_overrides = restore_baked_pbr_overrides(draft_root)
+            try:
+                self._baked_pbr_overrides = restore_baked_pbr_overrides(draft_root)
+            except (OSError, ValueError) as exc:
+                self._live_texture_keeper().restore_failures["Baked materials"] = str(exc)
+                self.status_message_requested.emit(str(exc), True)
         if result.resumed_manifest_path is not None:
             self.status_message_requested.emit(
                 f"Mesh Editor resumed draft for {entry.basename}.",
@@ -895,6 +900,60 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         self.status_message_requested.emit(f"Mesh Editor loaded standalone mesh: {Path(self.standalone_mesh_label).name}", False)
         if str(_tab.QApplication.platformName() or "").strip().lower() != "offscreen":
             self._start_selected_mesh_editor(self.standalone_controller)
+
+    def _mesh_retirement_failed(self, controller, error: str) -> None:
+        # A concurrent action can dirty the session again after preflight.
+        self.status_message_requested.emit(str(error), True)
+        if getattr(controller, "active_session_id", "") and getattr(controller, "needs_draft_save", lambda: False)():
+            self._ensure_standalone_live_stroke_dispatcher().save_before_close(controller)
+
+    def _mesh_close_save_finished(self, controller, error: str) -> None:
+        awaited = controller is getattr(self, "_mesh_close_save_controller", None)
+        resume = None
+        if awaited:
+            self._mesh_close_save_controller = None
+            resume = getattr(self, "_after_mesh_draft_save", None)
+            self._after_mesh_draft_save = None
+        if error or controller.needs_draft_save():
+            if controller is not self.standalone_controller:
+                # A detached session may have received a final stroke after
+                # preflight. Keep its handle until the next close retries it.
+                failed = getattr(self, "_failed_mesh_retirements", {})
+                failed[id(controller)] = controller
+                self._failed_mesh_retirements = failed
+            if awaited:
+                self._discard_queued_archive_session_open()
+            self.status_message_requested.emit(
+                f"Mesh Editor could not finish saving. Retry closing to save again. {error}", True)
+            return
+        if controller is not self.standalone_controller:
+            self._ensure_standalone_live_stroke_dispatcher().retire_controller(controller)
+            if not awaited:
+                return
+        if callable(resume):
+            resume()
+        elif self.archive_session_open_pending is not None:
+            self._resume_queued_archive_session_open()
+        else:
+            self.show_empty_state()
+
+    def _wait_for_mesh_close_save(self) -> bool:
+        if getattr(self, "_mesh_close_save_controller", None) is not None:
+            return True
+        failed = getattr(self, "_failed_mesh_retirements", {})
+        if failed:
+            _, controller = failed.popitem()
+            self._mesh_close_save_controller = controller
+            self._ensure_standalone_live_stroke_dispatcher().save_before_close(controller)
+            return True
+        controller = self.standalone_controller
+        if (getattr(controller, "_discard_draft_on_close", False)
+                or not getattr(controller, "needs_draft_save", lambda: False)()):
+            return False
+        self._mesh_close_save_controller = controller
+        self._ensure_standalone_live_stroke_dispatcher().save_before_close(controller)
+        return True
+
     def close_standalone_session(self) -> bool:
         defer_for_rust_finish = getattr(
             self,
@@ -902,6 +961,8 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
             None,
         )
         if callable(defer_for_rust_finish) and defer_for_rust_finish():
+            return False
+        if self._wait_for_mesh_close_save():
             return False
         # The Texture Editor panel closes with the mesh; a panel left showing the last
         # mesh's texture would edit nothing. Its edits were kept or asked about before.
@@ -1026,9 +1087,12 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         self._stop_standalone_dotnet_editor_process()
         if controller is not None and dispatcher is None:
             try:
-                controller.close_active_session()
-            except (KeyError, RuntimeError):
-                pass
+                if getattr(controller, "_discard_draft_on_close", False):
+                    controller.close_active_session(force_without_saving=True)
+                else:
+                    controller.close_active_session()
+            except (KeyError, RuntimeError) as exc:
+                self._mesh_retirement_failed(controller, str(exc))
         self.standalone_mesh_label = ""
         self.standalone_source_skeleton = None
         self.standalone_last_export_validation_report = None

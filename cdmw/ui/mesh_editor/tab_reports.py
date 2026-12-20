@@ -229,6 +229,8 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         session_id = str(controller.active_session_id)
         self.standalone_rebuild_report_request_id += 1
         request_id = self.standalone_rebuild_report_request_id
+        from cdmw.services.local_mesh_source import local_mesh_original
+        original = local_mesh_original(getattr(self, "_current_target_entry", lambda: None)())
         worker = _tab.MeshRebuildReportWorker(
             request_id,
             controller.mesh_service,
@@ -240,6 +242,7 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
             expected_mesh_revision=revision if pac_only or transfer_pac_shape else None,
             texture_updates_waiter=self._wait_for_dotnet_export_updates,
             pac_only=pac_only,
+            **({"local_source_path": original} if original is not None else {}),
             **({"transfer_pac_shape": True} if transfer_pac_shape else {}),
         )
         thread = QThread(self)
@@ -334,12 +337,12 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         if path.suffix.lower() != ".pac":
             _tab.QMessageBox.warning(self, "Export PAC As…", "Export PAC As requires a PAC mesh and a .pac destination.")
             return
-        from cdmw.services.local_mesh_source import is_local_mesh_entry
+        from cdmw.services.local_mesh_source import local_mesh_original
 
-        current_target = self._current_target_entry()
-        if is_local_mesh_entry(current_target) and getattr(current_target, "prepared_path", None) is not None:
+        original = local_mesh_original(self._current_target_entry())
+        if original is not None:
             try:
-                if path.resolve() == Path(current_target.prepared_path).resolve():
+                if path.resolve() == Path(original).resolve():
                     _tab.QMessageBox.warning(
                         self,
                         "Export PAC As…",
@@ -383,12 +386,12 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         )
         if not target:
             return
-        from cdmw.services.local_mesh_source import is_local_mesh_entry
+        from cdmw.services.local_mesh_source import local_mesh_original
 
-        current_target = self._current_target_entry()
-        if is_local_mesh_entry(current_target) and getattr(current_target, "prepared_path", None) is not None:
+        original = local_mesh_original(self._current_target_entry())
+        if original is not None:
             try:
-                if Path(target).resolve() == Path(current_target.prepared_path).resolve():
+                if Path(target).resolve() == Path(original).resolve():
                     _tab.QMessageBox.warning(
                         self,
                         "Export Mesh File",

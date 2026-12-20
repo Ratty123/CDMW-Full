@@ -21,7 +21,7 @@ use cdmw_texture::{TextureRole, dds_mean_luminance_of_any_size};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 pub const NO_SUCH_TEXTURE: &str = "the session has no texture with that source";
 
@@ -39,7 +39,7 @@ struct LayerEdit {
 pub struct LayerTextureEdits {
     edits: BTreeMap<String, LayerEdit>,
     /// An edit's key back to the source it replaced.
-    sources: BTreeMap<String, String>,
+    sources: BTreeMap<String, (String, Weak<[u8]>)>,
     /// Each edited source's bytes as the session loaded them, before its first edit.
     originals: BTreeMap<String, Arc<[u8]>>,
     /// Direct material-slot texture edits preserved across renderer replacement (R-H11).
@@ -58,7 +58,7 @@ impl LayerTextureEdits {
     pub fn source_of(&self, key: &str) -> String {
         self.sources
             .get(&key.to_ascii_uppercase())
-            .cloned()
+            .map(|(original, _)| original.clone())
             .unwrap_or_else(|| key.to_ascii_lowercase())
     }
 
@@ -117,17 +117,27 @@ impl LayerTextureEdits {
                 self.originals.insert(source.clone(), loaded);
             }
         }
+        // Remapped layers can outlive a replacement. Keep an alias exactly
+        // while a live edit or a saved layer snapshot owns that version.
+        let bytes = self
+            .sources
+            .get(&key)
+            .and_then(|(_, data)| data.upgrade())
+            .unwrap_or_else(|| Arc::from(bytes));
+        self.sources
+            .insert(key.clone(), (source.clone(), Arc::downgrade(&bytes)));
         let edit = LayerEdit {
-            bytes: Arc::from(bytes),
+            bytes,
             key: key.clone(),
             mean,
         };
-        self.sources.insert(key, source.clone());
         self.edits.insert(source.clone(), edit);
         let edit = &self.edits[&source];
-        (0..layers.len())
+        let changed = (0..layers.len())
             .filter(|&index| put_edit(&mut layers[index], &self.sources, &source, edit))
-            .collect()
+            .collect();
+        self.sources.retain(|_, (_, bytes)| bytes.strong_count() > 0);
+        changed
     }
 
     /// Record an edited direct material texture so renderer rebuilds restore it (R-H11).
@@ -163,7 +173,7 @@ impl LayerTextureEdits {
 
 fn put_edit(
     set: &mut MaterialLayerSet,
-    sources: &BTreeMap<String, String>,
+    sources: &BTreeMap<String, (String, Weak<[u8]>)>,
     source: &str,
     edit: &LayerEdit,
 ) -> bool {
@@ -175,7 +185,7 @@ fn put_edit(
         };
         let known_as = sources
             .get(&texture.source_sha256.to_ascii_uppercase())
-            .cloned()
+            .map(|(original, _)| original.clone())
             .unwrap_or_else(|| texture.source_sha256.to_ascii_lowercase());
         if known_as != source || texture.source_sha256 == edit.key {
             continue;
@@ -359,6 +369,27 @@ mod tests {
     fn edit_bytes(pixel: [u8; 4]) -> Vec<u8> {
         // As CDMW writes a live edit: one uncompressed mip larger than 64px.
         encode_rgba8_dds(128, 128, &pixel.repeat(128 * 128), TextureRole::BaseColor).expect("dds")
+    }
+
+    #[test]
+    fn aliases_follow_live_layer_owners_across_reapply() {
+        let mask = texture([255, 0, 0, 255], TextureRole::LayerMask);
+        let colour = texture([128, 128, 128, 255], TextureRole::BaseColor);
+        let mut layers = vec![set(4, &mask, &colour)];
+        let mut edits = LayerTextureEdits::default();
+        let source = mask.source_sha256.to_ascii_lowercase();
+        edits.record(&mut layers, &source, edit_bytes([1, 0, 0, 255]));
+        let mut saved = layers.clone();
+        for n in 2..80 {
+            edits.record(&mut layers, &source, edit_bytes([n, 0, 0, 255]));
+            assert_eq!(edits.sources.len(), 2);
+        }
+        edits.reapply(&mut saved);
+        edits.record(&mut layers, &source, edit_bytes([80, 0, 0, 255]));
+        assert!(edits.uses(&saved, &source));
+        drop(saved);
+        edits.record(&mut layers, &source, edit_bytes([81, 0, 0, 255]));
+        assert_eq!(edits.sources.len(), 1);
     }
 
     #[test]

@@ -1,6 +1,13 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Optional
+    import xml.etree.ElementTree as ET
+    from PySide6.QtWidgets import QTreeWidgetItem
+
 
 def _populate_collision_tree_part_019(_state, _frame):
     _frame.root = _state._load_xml_root_from_editor()
@@ -374,7 +381,7 @@ def _handle_collision_item_changed_part_032(_state, _frame):
     _state._update_line_numbers()
     _state._update_cursor_status()
     _state._refresh_dirty_status()
-    _state._sync_hkx_edited_overlay_targets(refreshed_root)
+    _state._sync_hkx_edited_overlay_targets(_frame.root)
 
 def _dialog_step_0135(_state):
     def _handle_collision_item_changed(item: QTreeWidgetItem, column: int) -> None:

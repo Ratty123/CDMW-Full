@@ -61,6 +61,10 @@ class LiveTextureKeeper(QObject):
         self._again = False
         self._wait_tries = 0
         self._generation = 0
+        self._restore_counts: dict[str, int] = {}
+        self._restore_request = 0
+        self.restoring = False
+        self.restore_failures: dict[str, str] = {}
         #: Role and game path of edits restored from the draft, until their texture is opened.
         self.restored_info: dict[str, tuple[str, str]] = {}
 
@@ -68,6 +72,10 @@ class LiveTextureKeeper(QObject):
         """A new session starts (live_texture_reset): nothing pending is kept for the last one."""
 
         self._generation += 1
+        self._restore_request += 1
+        self._restore_counts.clear()
+        self.restore_failures.clear()
+        self.restoring = False
         self._timer.stop()
         self._again = False
         self._wait_tries = 0
@@ -181,7 +189,11 @@ class LiveTextureKeeper(QObject):
 
         if not filesystem_path(Path(root) / "textures" / "manifest.json").is_file():
             return False
-        generation, signals = self._generation, self._signals
+        self._restore_request += 1
+        generation, signals = self._restore_request, self._signals
+        self._restore_counts = self._live.edit_counts()
+        self.restoring = True
+        self.restore_failures.clear()
 
         def work() -> None:
             from cdmw.services.mesh_live_texture_drafts import restore_live_edits
@@ -199,16 +211,24 @@ class LiveTextureKeeper(QObject):
         return True
 
     def _on_restored(self, generation: int, root: object, restored: object) -> None:
-        if generation != self._generation or self._draft_root() != Path(root):
-            return  # another draft opened meanwhile
+        if generation != self._restore_request:
+            return
+        self.restoring = False
+        if self._draft_root() != Path(root):
+            return
         if isinstance(restored, Exception):
+            self.restore_failures["textures"] = str(restored)
             self.status.emit(f"The texture edits kept in this draft could not be read: {restored}", True)
             return
         from cdmw.ui.mesh_editor.texture_tools_dock import rgba_array_image
 
         shown = 0
+        current = self._live.edit_counts()
         for edit in restored:
+            if current.get(edit.live_key, 0) != self._restore_counts.get(edit.live_key, 0):
+                continue
             if edit.rgba is None:
+                self.restore_failures[edit.live_key] = edit.problem
                 self.status.emit(edit.problem, True)
                 continue
             self.restored_info[edit.live_key] = (edit.role, edit.game_path)

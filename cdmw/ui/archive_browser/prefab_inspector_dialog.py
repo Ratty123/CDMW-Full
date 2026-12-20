@@ -61,6 +61,7 @@ from cdmw.domain.archives.prefab_glossary import (
     value_kind_hint,
 )
 from cdmw.ui.archive_browser.prefab_inspector_editing import (
+    _count,
     CHANGED_COLOUR,
     EDIT_ROLE,
     OFFSET_ROLE,
@@ -101,12 +102,6 @@ _OFFSET_ROLE = OFFSET_ROLE
 _VALUE_ROLE = VALUE_ROLE
 _CHANGED_COLOUR = CHANGED_COLOUR
 _WARNING_COLOUR = WARNING_COLOUR
-
-
-def _count(number: int, noun: str, plural: str = "") -> str:
-    """``1 object`` / ``2 objects`` -- never ``1 object(s)``."""
-    word = noun if number == 1 else (plural or f"{noun}s")
-    return f"{number:,} {word}"
 
 
 def _retarget_warning(original: str, replacement: str) -> str:

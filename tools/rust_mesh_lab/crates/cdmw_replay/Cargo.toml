@@ -10,7 +10,6 @@ cdmw_interaction = { path = "../cdmw_interaction" }
 cdmw_mesh = { path = "../cdmw_mesh" }
 glam.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 thiserror.workspace = true
 
 [lints]

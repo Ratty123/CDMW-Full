@@ -1207,6 +1207,16 @@
       ]
     },
     {
+      "key": " (partial results)",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 1065,
+          "sink": "apply_entry_id_scope"
+        }
+      ]
+    },
+    {
       "key": " ({value_0} app settings restored)",
       "origins": [
         {
@@ -7228,6 +7238,16 @@
           "path": "tools/placement_studio/rig_behaviour.py",
           "line": 158,
           "sink": "Section"
+        }
+      ]
+    },
+    {
+      "key": "A selected file is missing. Check the builds again.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_build_combine_service.py",
+          "line": 311,
+          "sink": "ValueError"
         }
       ]
     },
@@ -24682,6 +24702,16 @@
       ]
     },
     {
+      "key": "Blender Bridge could not load {value_0}. {value_1}",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 664,
+          "sink": "_emit_hub_status"
+        }
+      ]
+    },
+    {
       "key": "Blender Bridge hub stopped: {value_0}",
       "origins": [
         {
@@ -24708,6 +24738,16 @@
           "path": "cdmw/ui/settings_helper_discovery.py",
           "line": 205,
           "sink": "setText"
+        }
+      ]
+    },
+    {
+      "key": "Blender Bridge loaded archives from {value_0}.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 671,
+          "sink": "_emit_hub_status"
         }
       ]
     },
@@ -24766,32 +24806,37 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 106,
+          "line": 107,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 218,
+          "line": 219,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 283,
+          "line": 284,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1114,
-          "sink": "emit"
-        },
-        {
-          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1209,
+          "line": 454,
           "sink": "_emit_hub_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
-          "line": 1241,
+          "line": 1158,
+          "sink": "emit"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 1253,
+          "sink": "_emit_hub_status"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 1285,
           "sink": "_emit_hub_status"
         }
       ]
@@ -32357,6 +32402,16 @@
       ]
     },
     {
+      "key": "Cannot combine material edits for {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 1116,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Cannot control archive verification: {value_0}",
       "origins": [
         {
@@ -32532,6 +32587,21 @@
         {
           "path": "cdmw/services/new_item_prices.py",
           "line": 33,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Cannot restore baked material draft: {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_pbr_paint_output.py",
+          "line": 738,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_pbr_paint_output.py",
+          "line": 777,
           "sink": "ValueError"
         }
       ]
@@ -44866,22 +44936,32 @@
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 178,
+          "line": 139,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 374,
+          "line": 151,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 476,
+          "line": 202,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 482,
+          "line": 393,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/mesh_build_combine_service.py",
+          "line": 490,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/mesh_build_combine_service.py",
+          "line": 496,
           "sink": "raise_if_cancelled"
         },
         {
@@ -49698,6 +49778,16 @@
           "path": "cdmw/ui/archive_browser/appearance_swap.py",
           "line": 361,
           "sink": "setPlainText"
+        }
+      ]
+    },
+    {
+      "key": "Could not remove the baked maps from the draft. {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
+          "line": 930,
+          "sink": "emit"
         }
       ]
     },
@@ -62443,6 +62533,16 @@
           "path": "cdmw/ui/archive_browser/edited_results.py",
           "line": 17,
           "sink": "QGroupBox"
+        }
+      ]
+    },
+    {
+      "key": "Edited results have reached their storage limit. Remove older results in Browse Archives and close any tabs still using them.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_result_storage.py",
+          "line": 47,
+          "sink": "ValueError"
         }
       ]
     },
@@ -79202,6 +79302,16 @@
       ]
     },
     {
+      "key": "Game folder not found: {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 643,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Game folder: {value_0}",
       "origins": [
         {
@@ -92957,6 +93067,36 @@
         {
           "path": "cdmw/services/archive_overlay_manager.py",
           "line": 237,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Invalid baked material draft manifest.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_pbr_paint_output.py",
+          "line": 740,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Invalid baked material generation.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_pbr_paint_output.py",
+          "line": 748,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Invalid baked material image path.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_pbr_paint_output.py",
+          "line": 751,
           "sink": "ValueError"
         }
       ]
@@ -108732,6 +108872,16 @@
       ]
     },
     {
+      "key": "Mesh Editor could not finish saving. Retry closing to save again. {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/tab_session_runtime.py",
+          "line": 926,
+          "sink": "emit"
+        }
+      ]
+    },
+    {
       "key": "Mesh Editor could not open this imported model: {value_0}",
       "origins": [
         {
@@ -111186,12 +111336,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 998,
-          "sink": "emit"
-        },
-        {
-          "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1165,
+          "line": 1041,
           "sink": "emit"
         }
       ]
@@ -136267,6 +136412,16 @@
       ]
     },
     {
+      "key": "Paint is still open. Could not save the baked maps. {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
+          "line": 1445,
+          "sink": "emit"
+        }
+      ]
+    },
+    {
       "key": "Paint lighter for more transparency and darker for less. White reduces absorption; black uses the selected absorption strength. Reflections can remain.",
       "origins": [
         {
@@ -157930,6 +158085,11 @@
       "key": "Remove from list",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/edited_results.py",
+          "line": 32,
+          "sink": "QPushButton"
+        },
+        {
           "path": "cdmw/ui/tools/dmm_packages_page.py",
           "line": 91,
           "sink": "tr"
@@ -158273,6 +158433,16 @@
           "path": "cdmw/ui/archive_browser/prefab_inspector_structure.py",
           "line": 107,
           "sink": "question"
+        }
+      ]
+    },
+    {
+      "key": "Remove this session result. Open documents, saved drafts and mods are kept.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/edited_results.py",
+          "line": 34,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -167956,13 +168126,18 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 217,
+          "line": 208,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
-          "line": 218,
+          "line": 209,
           "sink": "warning"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/tab_direct_output.py",
+          "line": 422,
+          "sink": "emit"
         }
       ]
     },
@@ -171192,12 +171367,42 @@
       ]
     },
     {
+      "key": "Scanning the mesh folder was cancelled.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1038,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1042,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1103,
+          "sink": "raise_if_cancelled"
+        }
+      ]
+    },
+    {
       "key": "Scanning {value_0}",
       "origins": [
         {
           "path": "cdmw/workers/mod_package_retrofit_workers.py",
           "line": 118,
           "sink": "progress"
+        }
+      ]
+    },
+    {
+      "key": "Scanning {value_0} for meshes...",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/local_mesh_drop.py",
+          "line": 131,
+          "sink": "_set_status"
         }
       ]
     },
@@ -196087,6 +196292,16 @@
       ]
     },
     {
+      "key": "Texture output is ready.",
+      "origins": [
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 1233,
+          "sink": "emit"
+        }
+      ]
+    },
+    {
       "key": "Texture override: {value_0} {value_1}",
       "origins": [
         {
@@ -197940,8 +198155,33 @@
       "key": "The archive catalogue changed while preparing the item set.",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/remote_preview_dependencies.py",
+          "line": 554,
+          "sink": "emit"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/remote_preview_dependencies.py",
+          "line": 707,
+          "sink": "emit"
+        },
+        {
           "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
-          "line": 385,
+          "line": 338,
+          "sink": "_failed"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
+          "line": 378,
+          "sink": "_failed"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
+          "line": 426,
+          "sink": "_failed"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
+          "line": 494,
           "sink": "emit"
         }
       ]
@@ -200517,6 +200757,16 @@
       ]
     },
     {
+      "key": "The folder contains no archive entries.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/blender_bridge_flow.py",
+          "line": 680,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "The frame decides the painting's size. Each is a frame a painting of the game uses; its mesh is shared, not copied.",
       "origins": [
         {
@@ -201205,8 +201455,13 @@
       "key": "The included item set files have no changes to write",
       "origins": [
         {
+          "path": "cdmw/services/mesh_archive_results.py",
+          "line": 224,
+          "sink": "ValueError"
+        },
+        {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 909,
+          "line": 953,
           "sink": "ValueError"
         }
       ]
@@ -201743,6 +201998,16 @@
           "path": "cdmw/services/mesh_archive_results.py",
           "line": 232,
           "sink": "RuntimeError"
+        }
+      ]
+    },
+    {
+      "key": "The mesh changed. Validate it before building the mod.",
+      "origins": [
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 596,
+          "sink": "ValueError"
         }
       ]
     },
@@ -203827,6 +204092,16 @@
       ]
     },
     {
+      "key": "The search reached its limit. Narrow the selection and try again.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 1058,
+          "sink": "setText"
+        }
+      ]
+    },
+    {
       "key": "The second starts that long before the first ends, and the character's pace eases from one into the other.",
       "origins": [
         {
@@ -204711,7 +204986,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_archive_results.py",
-          "line": 156,
+          "line": 163,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_archive_results.py",
+          "line": 176,
           "sink": "ValueError"
         }
       ]
@@ -206726,12 +207006,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/remote_preview_dependencies.py",
-          "line": 315,
+          "line": 316,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/archive_browser/remote_preview_dependencies.py",
-          "line": 515,
+          "line": 519,
           "sink": "_fail_pending"
         },
         {
@@ -206746,12 +207026,17 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
-          "line": 265,
+          "line": 308,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
-          "line": 345,
+          "line": 423,
+          "sink": "_failed"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/item_set_preparation.py",
+          "line": 433,
           "sink": "_failed"
         }
       ]
@@ -207162,6 +207447,16 @@
       ]
     },
     {
+      "key": "This folder contains too many models. Choose a smaller folder.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1109,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "This folder holds more models than one mod. Choose the ones to list; each opens with the folder's own material and textures, and the game's files for the rest.",
       "origins": [
         {
@@ -207176,7 +207471,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1065,
+          "line": 1106,
+          "sink": "ValueError"
+        },
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1131,
           "sink": "ValueError"
         }
       ]
@@ -218813,6 +219113,16 @@
           "path": "cdmw/ui/new_item/panels_output.py",
           "line": 128,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Validate this mesh before building the mod.",
+      "origins": [
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 589,
+          "sink": "ValueError"
         }
       ]
     },
@@ -241456,7 +241766,12 @@
         },
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 397,
+          "line": 348,
+          "sink": "RuntimeError"
+        },
+        {
+          "path": "cdmw/workers/mesh_editor_workers.py",
+          "line": 407,
           "sink": "RuntimeError"
         }
       ]

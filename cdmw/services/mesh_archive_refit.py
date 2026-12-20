@@ -283,11 +283,18 @@ def save_archive_refit_context(context, project_root, stop_event):
         elif path.stat().st_size != len(asset.source.original_data) or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError("Archive Refit draft source checksum failed")
         entry = asset.entry
+        reference = {}
+        if _is_reference_body(entry):
+            from cdmw.services.mesh_refit_body_sources import REFERENCE_NOTE_PREFIX
+            reference["reference_only"] = True
+            if str(entry.prepared_note or "").startswith(REFERENCE_NOTE_PREFIX):
+                reference["prepared_note"] = entry.prepared_note
         assets.append({
             "entry": {"path": entry.path, "pamt_path": str(entry.pamt_path), "paz_file": str(entry.paz_file),
                       "offset": entry.offset, "comp_size": entry.comp_size, "orig_size": entry.orig_size,
                       "flags": entry.flags, "paz_index": entry.paz_index,
-                      **({"prepared_note": entry.prepared_note} if _is_reference_body(entry) else {})},
+                      **reference,
+                      **({"local_source_path": str(entry.local_source_path)} if getattr(entry, "local_source_path", None) else {})},
             "source": relative, "sha256": digest, "size": len(asset.source.original_data),
             "parts": list(asset.part_indices), "role": asset.role,
             "skeleton_bone_count": asset.source.skeleton_bone_count,
@@ -380,9 +387,13 @@ def load_archive_refit_context(payload, project_root):
         raw_entry = dict(item["entry"])
         raw_entry["pamt_path"] = Path(raw_entry["pamt_path"])
         raw_entry["paz_file"] = Path(raw_entry["paz_file"])
-        if "prepared_note" in raw_entry and not _is_reference_body(
-                ArchiveEntry("", Path(), Path(), 0, 0, 0, 0, 0, prepared_note=str(raw_entry["prepared_note"]))):
-            raise ValueError("Archive Refit draft has an unknown source note")
+        if raw_entry.get("local_source_path"):
+            raw_entry["local_source_path"] = Path(raw_entry["local_source_path"])
+        if "prepared_note" in raw_entry:
+            from cdmw.services.mesh_refit_body_sources import REFERENCE_NOTE_PREFIX
+            if not str(raw_entry["prepared_note"]).startswith(REFERENCE_NOTE_PREFIX):
+                raise ValueError("Archive Refit draft has an unknown source note")
+            raw_entry["reference_only"] = True
         entry = ArchiveEntry(**raw_entry)
         mesh = service.load_mesh_bytes(data, entry.path, run_roundtrip=True)
         session_id = service.open_edit_session(mesh, load_layer_project=False).session_id

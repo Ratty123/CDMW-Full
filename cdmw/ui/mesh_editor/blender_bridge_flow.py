@@ -8,6 +8,7 @@ advertised it. All link I/O runs on the worker or the command worker.
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
@@ -346,6 +347,8 @@ class _Hub:
     """One per process: the always-on hub link, its poll worker, and handoffs into CDMW tabs."""
 
     def __init__(self) -> None:
+        self.archive_request = 0
+        self.archive_lock = threading.Lock()
         self.bodies = None
         self.catalog = None
         self.name_resolver = None
@@ -418,10 +421,16 @@ _HUB = _Hub()
 
 class _HubReceiver(QObject):
     mesh_handoff_ready = Signal(object, object, object)
+    archive_loaded = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
         self.mesh_handoff_ready.connect(self._on_mesh_handoff_ready)
+        self.archive_loaded.connect(self._publish_archive)
+
+    @Slot(object)
+    def _publish_archive(self, publish):
+        publish()
 
     @Slot(int, object)
     def changed(self, _generation, payload) -> None:
@@ -441,6 +450,8 @@ class _HubReceiver(QObject):
                 except Exception as exc:  # noqa: BLE001
                     problem = str(exc)
                 _HUB.hub.complete_live_preview(int(event.get("request_id", 0)), problem)
+            elif kind == "config_failed":
+                _emit_hub_status(f"Blender Bridge: {event['text']}", is_error=True)
             elif kind in {"rig_refused", "refused", "addon_version_mismatch"} and _HUB.tab is not None:
                 msg_text = str(event.get("text", "") or "")
                 prefix = "" if kind == "addon_version_mismatch" else "Blender Bridge: "
@@ -618,39 +629,70 @@ def _on_hub_config_update(body: Mapping[str, Any]) -> None:
         return
     new_game = str(body.get("game_root") or "").strip()
     new_dmm = str(body.get("dmm_mods_root") or "").strip()
-    prev_game = str(getattr(hub, "game_root", "") or "").strip()
-    changed = False
-    game_root_changed = False
     if new_dmm:
         hub.dmm_mods_root = new_dmm
-        changed = True
-    if new_game and Path(new_game).is_dir():
-        protected_roots.add_game_root(Path(new_game))
-        hub.game_root = new_game
-        if getattr(hub, "preview_renderer", None) is not None:
-            hub.preview_renderer.game_root = new_game
-        changed = True
-        game_root_changed = os.path.normcase(new_game) != os.path.normcase(prev_game)
-    bodies = _HUB.bodies
-    if game_root_changed and bodies is not None:
-        def _reload_archives() -> None:
-            from cdmw.services.blender_bridge import daemon
-
-            try:
-                index_obj, reader = daemon._default_archive_loader(Path(new_game))
-            except Exception:  # noqa: BLE001 - best-effort refresh
-                return
-            if _HUB.shutting_down or _HUB.hub is not hub:
-                return
-            if os.path.normcase(str(getattr(hub, "game_root", "") or "")) != os.path.normcase(new_game):
-                return
-            bodies.set_source(daemon._StaticArchiveSource(index_obj, reader), read_entry=reader)
-            hub.notify_archives_changed()
-
-        threading.Thread(target=_reload_archives, name="blender-bridge-archive-reload", daemon=True).start()
-        return
-    if changed:
         hub.notify_archives_changed()
+    if not new_game:
+        return
+    with _HUB.archive_lock:
+        _HUB.archive_request += 1
+        request = _HUB.archive_request
+        bodies = _HUB.bodies
+        previous = str(getattr(hub, "game_root", "") or "")
+    if not Path(new_game).is_dir():
+        raise ValueError(f"Game folder not found: {new_game}")
+    if os.path.normcase(new_game) == os.path.normcase(previous):
+        return
+    protected_roots.add_game_root(Path(new_game))
+    receiver = _HUB.receiver
+
+    def publish(source=None, reader=None, problem=""):
+        with _HUB.archive_lock:
+            if (_HUB.shutting_down or _HUB.hub is not hub or _HUB.bodies is not bodies
+                    or request != _HUB.archive_request):
+                return
+            if not problem:
+                if bodies is not None:
+                    bodies.set_source(source, read_entry=reader)
+                hub.game_root = new_game
+                if getattr(hub, "preview_renderer", None) is not None:
+                    hub.preview_renderer.game_root = new_game
+                if _HUB.name_resolver is not None:
+                    _HUB.name_resolver.game_root = new_game
+                    _HUB.name_resolver.invalidate()
+        if problem:
+            _emit_hub_status(f"Blender Bridge could not load {new_game}. {problem}", is_error=True)
+            return
+        if receiver is not None and callable(getattr(hub, "mark_archives_changed", None)):
+            hub.mark_archives_changed()
+        else:
+            hub.notify_archives_changed()
+        if receiver is not None:
+            _emit_hub_status(f"Blender Bridge loaded archives from {new_game}.")
+
+    def reload_archives():
+        from functools import partial
+        from cdmw.services.blender_bridge import daemon
+
+        try:
+            index, reader = daemon._default_archive_loader(Path(new_game))
+            if not index:
+                raise ValueError("The folder contains no archive entries.")
+            done = partial(publish, daemon._StaticArchiveSource(index, reader), reader)
+        except Exception as exc:
+            done = partial(publish, problem=str(exc) or type(exc).__name__)
+        if receiver is None:
+            done()
+        else:
+            try:
+                receiver.archive_loaded.emit(done)
+            except RuntimeError:
+                pass  # The window closed during the scan.
+
+    if bodies is None:
+        publish()
+    else:
+        threading.Thread(target=reload_archives, name="blender-bridge-archive-reload", daemon=True).start()
 
 
 def ensure_hub_for_window(window, *, workspace=None):
@@ -747,7 +789,9 @@ def refresh_hub_archive_source(window=None) -> None:
     _connect_window_item_names_signal(main)
     source = _archive_source_from_window(main)
     if _HUB.bodies.source != source:
-        _HUB.bodies.set_source(source)
+        with _HUB.archive_lock:
+            _HUB.archive_request += 1
+            _HUB.bodies.set_source(source)
         resolved_game = str(getattr(source, "package_root", "") or _HUB.hub.game_root or "")
         _HUB.hub.game_root = resolved_game
         if _HUB.name_resolver is not None:

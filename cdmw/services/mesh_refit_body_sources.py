@@ -305,7 +305,7 @@ def stage_refit_body(candidate: RefitBodyCandidate, staging_root: Path | str, *,
             os.replace(temporary, target)
         return ArchiveEntry(game_path, target, target, 0, len(payload), len(payload), 0, 0,
                             prepared_path=target, prepared_sha256=hashlib.sha256(payload).hexdigest(),
-                            prepared_note=note, prepared_size=len(payload))
+                            prepared_note=note, prepared_size=len(payload), reference_only=True)
 
     entry = staged_entry(candidate.game_path, data, PurePosixPath(candidate.game_path).name)
     companions = []
@@ -328,7 +328,8 @@ def stage_refit_body(candidate: RefitBodyCandidate, staging_root: Path | str, *,
 
 
 def is_reference_body_entry(entry: object) -> bool:
-    return str(getattr(entry, "prepared_note", "") or "").startswith(REFERENCE_NOTE_PREFIX)
+    return bool(getattr(entry, "reference_only", False)) or str(
+        getattr(entry, "prepared_note", "") or "").startswith(REFERENCE_NOTE_PREFIX)
 
 
 __all__ = [

@@ -6,12 +6,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 import hashlib
 from pathlib import Path
-import tempfile
-from uuid import uuid4
 
 from cdmw.core.atomic_file import atomic_publish_paths
 from cdmw.core.common import raise_if_cancelled
 from cdmw.services.mesh_asset_context import is_item_set
+from cdmw.services.mesh_result_storage import result_workspace
 from cdmw.models import ArchiveEntry, ArchiveEntryIdentity
 from cdmw.services.archive_read_service import read_archive_entry_data
 
@@ -30,7 +29,10 @@ SOURCE_DEPENDENCY_NOTE = "Mesh Editor source dependency"
 def _source_dependency_note(note: str) -> str:
     """The note of an unchanged source copy, keeping a ``DMM mod:`` part if it had one."""
     from cdmw.services.dmm_runtime_mount import DMM_NOTE_PREFIX
+    from cdmw.services.mesh_refit_body_sources import REFERENCE_NOTE_PREFIX
 
+    if str(note or "").startswith(REFERENCE_NOTE_PREFIX):
+        return note
     dmm = [part.strip() for part in str(note or "").split(",") if part.strip().startswith(DMM_NOTE_PREFIX)]
     return ",".join((SOURCE_DEPENDENCY_NOTE, *dmm[:1]))
 
@@ -115,6 +117,7 @@ class MeshArchiveResult:
     # The draft the result was made from (pass, name, project, game file), so a
     # later open of the result continues it instead of starting a new lineage.
     draft_lineage: Mapping[str, object] = field(default_factory=dict)
+    original_primary: object | None = None
 
 
 def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, output_root, *,
@@ -147,7 +150,24 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
             entries[candidate.identity] = replace(candidate)
             if len(entries) > MAX_RESULT_ENTRIES:
                 raise ValueError("The edited result exceeds the 8,192-entry dependency limit.")
+    from cdmw.services.mesh_item_set_editing import item_set_omitted_assets
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+    editing_set = is_item_set(snapshot.archive_refit_context)
+    omitted = item_set_omitted_assets(snapshot) if editing_set else set()
+    references = {asset.identity for asset, _ in components if is_reference_body_entry(asset)}
+    references.update(key for key, candidate in entries.items() if is_reference_body_entry(candidate))
+    omitted.update(references)
+    for identity in omitted:
+        if identity not in entries:
+            raise ValueError("The source dependency context does not contain its mesh.")
+        candidate = entries[identity]
+        # Keep the source available for display without promoting it to an
+        # inherited output. An explicit exclusion also wins over a prior pass.
+        entries[identity] = replace(candidate, reference_only=identity in references,
+                                    prepared_note=_source_dependency_note(candidate.prepared_note))
     outputs = {}
+    deliverable = []
     changed_materials = False
     added = {identity for identity, candidate in entries.items() if candidate.prepared_note == ADDED_RESULT_NOTE}
     for asset, component in components:
@@ -157,7 +177,12 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
         source_digest = entries[asset.identity].prepared_sha256
         if source_digest and source_digest.casefold() != hashlib.sha256(component.original_data).hexdigest():
             raise ValueError("The dependency context belongs to a different version of the mesh.")
+        if asset.identity in omitted:
+            continue
         rebuilt, _report = service.rebuild_result_from_snapshot(component)
+        if editing_set and rebuilt.data == component.original_data and asset.prepared_note not in RESULT_NOTES:
+            continue
+        deliverable.append(asset)
         outputs[asset.identity] = (asset, rebuilt.data)
         for companion in getattr(rebuilt, "companion_files", ()):
             from cdmw.services.mesh_replacement_import import archive_entry
@@ -177,10 +202,16 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
             if previous is not None and previous[1] != companion.data:
                 raise ValueError("Edited assets contain conflicting companion files.")
             outputs[candidate.identity] = (candidate, companion.data)
-    if is_item_set(snapshot.archive_refit_context) and (
+    if editing_set and (
             snapshot.archive_refit_context.material_colours or snapshot.archive_refit_context.emissions):
         from cdmw.services.mesh_material_colours import item_set_material_files
         for owner, candidate, _original, data, extras in item_set_material_files(snapshot.archive_refit_context, stop_event):
+            if owner.entry.identity in omitted:
+                continue
+            # A material-only change still needs a mesh to reopen. Its
+            # unchanged PAC stays a dependency, never an inherited patch.
+            if not any(item.identity == owner.entry.identity for item in deliverable):
+                deliverable.append(owner.entry)
             if candidate.identity in outputs:
                 raise ValueError(f"Edited assets contain conflicting companion files: {candidate.path}")
             outputs[candidate.identity] = (candidate, data)
@@ -189,16 +220,16 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
                 added_entry = replace(owner.entry, path=file.path, offset=0, comp_size=0, orig_size=len(file.data))
                 added.add(added_entry.identity)
                 outputs[added_entry.identity] = (added_entry, file.data)
+    if not deliverable:
+        raise ValueError("The included item set files have no changes to write")
     entries.update({identity: candidate for identity, (candidate, _data) in outputs.items()})
     if len(entries) > MAX_RESULT_ENTRIES:
         raise ValueError("The edited result exceeds the 8,192-entry dependency limit.")
-    root = Path(output_root)
-    root.mkdir(parents=True, exist_ok=True)
-    final = root / uuid4().hex
     total = 0
     prepared = []
-    with tempfile.TemporaryDirectory(prefix=".preparing-", dir=root) as temporary:
-        staging = Path(temporary) / "result"
+    with result_workspace(Path(output_root)) as lease:
+        final = lease.root / "files"
+        staging = lease.root / "preparing"
         staging.mkdir()
         for index, (identity, candidate) in enumerate(entries.items()):
             raise_if_cancelled(stop_event)
@@ -216,7 +247,7 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
             basename = Path(candidate.path.replace("\\", "/")).name
             name = f"{index:05d}-{basename}"
             (staging / name).write_bytes(data)
-            prepared.append(replace(candidate, prepared_path=final / name,
+            prepared.append(replace(candidate, prepared_path=final / name, result_lease=lease,
                 prepared_sha256=hashlib.sha256(data).hexdigest(), prepared_size=len(data),
                 content_analysis_json_path=None, content_analysis_text_path=None, content_analysis_version="",
                 prepared_note=(ADDED_RESULT_NOTE if identity in added else BODY_RESULT_NOTE if identity in body
@@ -224,6 +255,7 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
                 else (candidate.prepared_note if candidate.prepared_note in RESULT_NOTES
                       # Keeps saying DMM serves it, so a later Build Mod reads the game's own.
                       else _source_dependency_note(candidate.prepared_note))))
+        lease.reserve(total)
         session = service._session(snapshot.session_id)
         with session.export_lock:
             raise_if_cancelled(stop_event)
@@ -233,6 +265,7 @@ def prepare_mesh_archive_result(service, snapshot, entry, dependency_sources, ou
             atomic_publish_paths(((staging, final),), replace_existing=False)
     by_identity = {candidate.identity: candidate for candidate in prepared}
     return MeshArchiveResult(final, snapshot.session_id, snapshot.mesh_revision, snapshot.material_generation,
-        tuple(by_identity[asset.identity] for asset, _component in components), tuple(prepared),
+        tuple(by_identity[asset.identity] for asset in deliverable), tuple(prepared),
         tuple(context for context in material_contexts
-              if not changed_materials and context.source_identity in by_identity))
+              if not changed_materials and context.source_identity in by_identity),
+        original_primary=entry.identity)

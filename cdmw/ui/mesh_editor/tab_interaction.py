@@ -298,6 +298,8 @@ class MeshEditorInteractionMixin:
             self._handle_standalone_live_stroke_coalesced,
             Qt.ConnectionType.QueuedConnection,
         )
+        dispatcher.close_save_done.connect(self._mesh_close_save_finished, Qt.ConnectionType.QueuedConnection)
+        dispatcher.retirement_failed.connect(self._mesh_retirement_failed, Qt.ConnectionType.QueuedConnection)
         self.standalone_live_stroke_dispatcher = dispatcher
         return dispatcher
     def _handle_standalone_live_stroke_coalesced(self, notice: object) -> None:

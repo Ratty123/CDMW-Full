@@ -132,6 +132,30 @@ def _payload_bytes(payload, stop_event) -> bytes:
     return Path(payload.path).read_bytes()
 
 
+def _hash_payload(payload, stop_event, target: Path | None = None) -> tuple[str, int]:
+    """Hash the exact bytes staged for publication. Loose files need one buffer."""
+    from contextlib import nullcontext
+
+    raise_if_cancelled(stop_event, _CANCELLED)
+    if target is not None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    if getattr(payload, "entry", None) is not None:
+        data = _payload_bytes(payload, stop_event)
+        if target is not None:
+            with target.open("xb") as output:
+                output.write(data)
+        return hashlib.sha256(data).hexdigest(), len(data)
+    digest, size = hashlib.sha256(), 0
+    with Path(payload.path).open("rb") as source, (target.open("xb") if target else nullcontext()) as output:
+        while chunk := source.read(512 * 1024):
+            raise_if_cancelled(stop_event, _CANCELLED)
+            digest.update(chunk)
+            size += len(chunk)
+            if output is not None:
+                output.write(chunk)
+    return digest.hexdigest(), size
+
+
 def _original_case_path(payload, key: str, rows: Mapping[str, Mapping[str, object]]) -> str:
     row = rows.get(key)
     if row is not None:
@@ -179,14 +203,14 @@ def read_mesh_build(
         key = normalize_game_path(raw_key)
         if key == "meta/0.papgt":
             continue  # Each manager rebuilds its own mount list.
-        data = _payload_bytes(payload, stop_event)
+        digest, size = _hash_payload(payload, stop_event)
         row = rows.get(key) or {}
         path = _original_case_path(payload, key, rows)
         group = str(row.get("package_group") or "")
         files.append(MeshBuildFile(
             path=path,
-            sha256=hashlib.sha256(data).hexdigest(),
-            size=len(data),
+            sha256=digest,
+            size=size,
             package_group=group,
             format=str(row.get("format") or PurePosixPath(path).suffix.lstrip(".")).casefold(),
             note=str(row.get("note") or ""),
@@ -260,14 +284,14 @@ def _check_destination(prepared: PreparedMeshBuildCombine, root: Path, game_root
             raise ValueError("Choose a new or empty output folder. The selected builds are kept as they are.")
 
 
-def _verify_unchanged(prepared: PreparedMeshBuildCombine, stop_event) -> dict[tuple[str, str], bytes]:
-    """Recheck every reviewed claim. Only retain bytes needed by the loose writer."""
-
-    from cdmw.core.mod_compatibility import hash_file
+def _verify_unchanged(prepared: PreparedMeshBuildCombine, stop_event, staging: Path | None = None) -> None:
+    """Verify every reviewed claim and stream selected outputs into private staging."""
     from cdmw.services.new_item_mod_base import mod_folder_payloads
 
-    keep = {(label, item.key) for item, label in prepared.plan.files} if prepared.plan.layout == LAYOUT_LOOSE else set()
-    current: dict[tuple[str, str], bytes] = {}
+    targets = {} if staging is None else {
+        (label, item.key): staging.joinpath(*PurePosixPath(item.path).parts)
+        for item, label in prepared.plan.files
+    }
     for source in prepared.plan.sources:
         # A new companion can conflict with another mod. Re-index before
         # reading, including archive groups whose offsets may have moved.
@@ -280,17 +304,11 @@ def _verify_unchanged(prepared: PreparedMeshBuildCombine, stop_event) -> dict[tu
         for item in source.files:
             key = (source.label, item.key)
             payload = payloads[item.key]
-            if key not in keep and payload.path is not None:
-                # Stream duplicate DDS copies without retaining another image in memory.
-                digest = hash_file(payload.path, stop_event)
-            else:
-                data = _payload_bytes(payload, stop_event)
-                digest = hashlib.sha256(data).hexdigest()
-                if key in keep:
-                    current[key] = data
+            digest, _size = _hash_payload(payload, stop_event, targets.pop(key, None))
             if digest != item.sha256:
                 raise ValueError(f'"{source.label}" changed since it was checked: {item.path}. Check the builds again.')
-    return current
+    if targets:
+        raise ValueError("A selected file is missing. Check the builds again.")
 
 
 def _combined_metadata(prepared: PreparedMeshBuildCombine) -> bytes:
@@ -358,7 +376,7 @@ def _identity_rank(identity: Mapping[str, str]) -> tuple[bool, ...]:
     return tuple(bool(identity.get(key)) for key in ("paver_sha256", "executable_sha256", "build", "game"))
 
 
-def _write_loose(prepared: PreparedMeshBuildCombine, root: Path, data: Mapping[tuple[str, str], bytes], *,
+def _write_loose(prepared: PreparedMeshBuildCombine, root: Path, *,
                  package_info, create_zip: bool, stop_event) -> Path | None:
     from cdmw.core.atomic_file import atomic_write_bytes
     from cdmw.core.mod_package import MeshLooseModAsset, MeshLooseModFile, write_mesh_loose_mod_package_metadata
@@ -369,13 +387,10 @@ def _write_loose(prepared: PreparedMeshBuildCombine, root: Path, data: Mapping[t
     root.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{root.name}.staging-", dir=root.parent))
     try:
+        _verify_unchanged(prepared, stop_event, staging)
         assets, files = [], []
-        for item, label in plan.files:
+        for item, _label in plan.files:
             raise_if_cancelled(stop_event, _CANCELLED)
-            relative = PurePosixPath(item.path)
-            target = staging.joinpath(*relative.parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_bytes(target, data[(label, item.key)])
             note = item.note or ("Validated Mesh Editor replacement" if item.is_mesh_target else "Replacement companion")
             if item.is_mesh_target:
                 assets.append(MeshLooseModAsset(entry_path=item.path, package_group=item.package_group,
@@ -433,13 +448,12 @@ def export_combined_mesh_builds(
     info = package_info or ModPackageInfo(title=title, version="1.0", description=f"Combined from: {names}.")
     chosen_empty = root.is_dir()
     if plan.layout == LAYOUT_LOOSE:
-        data = _verify_unchanged(prepared, stop_event)
         if on_log:
             on_log(f"Writing {len(plan.files)} files from {len(plan.sources)} builds...")
         if chosen_empty:
             root.rmdir()  # An empty folder was chosen; publication needs the name free.
         try:
-            zip_path = _write_loose(prepared, root, data, package_info=info, create_zip=create_zip,
+            zip_path = _write_loose(prepared, root, package_info=info, create_zip=create_zip,
                                     stop_event=stop_event)
         except BaseException:
             # Publication is atomic, so nothing was published; give back the empty folder.

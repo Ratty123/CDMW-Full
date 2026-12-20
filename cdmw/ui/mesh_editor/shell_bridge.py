@@ -177,6 +177,15 @@ def _exact_archive_identity_matches(declared_identity: object, entry, normalized
     return False
 
 
+def _entry_version(entry):
+    from cdmw.services.local_mesh_source import is_local_mesh_entry
+    from cdmw.services.mesh_archive_results import RESULT_NOTES
+
+    versioned = getattr(entry, "prepared_note", "") in RESULT_NOTES or is_local_mesh_entry(entry)
+    return (getattr(entry, "identity", None), getattr(entry, "prepared_sha256", ""),
+            getattr(entry, "prepared_path", None) if versioned else None)
+
+
 def _open_target_key(entry: object, item_set_contexts: Sequence[object], *, edit_item_set: bool) -> tuple:
     """Match the editable scope as well as the ordered files shown in the viewport.
 
@@ -184,11 +193,15 @@ def _open_target_key(entry: object, item_set_contexts: Sequence[object], *, edit
     same files in the same order. Only the single PAC allows Import Replacement.
     """
 
-    identities = tuple(getattr(getattr(context, "selected_entry", None), "identity", None)
-                       for context in item_set_contexts or ())
-    if len(identities) <= 1 or None in identities:
-        identities = (getattr(entry, "identity", None),)
-    return edit_item_set, identities
+    identities = tuple(
+        (_entry_version(getattr(context, "selected_entry", None)),
+         tuple(_entry_version(item) for item in getattr(context, "entries", ())),
+         getattr(context, "selection_scope", ()))
+        for context in item_set_contexts or ()
+    )
+    if (len(identities) == 1 and not identities[0][2]) or any(part[0][0] is None for part in identities):
+        identities = ()
+    return edit_item_set, _entry_version(entry), identities
 
 
 def _document_target_key(document: object, entry: ArchiveEntry) -> tuple:
@@ -1267,11 +1280,8 @@ class MeshEditorShellBridgeMixin:
             return True
         if has_standalone:
             current_target = self.mesh_editor_tab._current_target_entry()
-            same_source = (isinstance(current_target, ArchiveEntry) and current_target.identity == entry.identity
-                           and current_target.prepared_sha256 == entry.prepared_sha256
+            same_source = (isinstance(current_target, ArchiveEntry)
                            and _document_target_key(self.mesh_editor_tab, current_target) == wanted)
-            if same_source and "Mesh Editor edited result" in (current_target.prepared_note, entry.prepared_note):
-                same_source = current_target.prepared_path == entry.prepared_path
             if not replace_same and same_source:
                 self._activate_tool_widget(self.mesh_editor_tab)
                 if self._relaunch_idle_rust_editor_for_active_session(entry):
@@ -1332,7 +1342,6 @@ class MeshEditorShellBridgeMixin:
     def _show_document_editing(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple) -> bool:
         """Show another document already editing the requested target (P15)."""
 
-        from cdmw.services.local_mesh_source import is_local_mesh_entry
 
         view = self._mesh_documents()
         if view is None or replace_same:
@@ -1344,9 +1353,6 @@ class MeshEditorShellBridgeMixin:
             current = target() if callable(target) else None
             has = getattr(document, "has_active_standalone_session", None)
             if (callable(has) and has() and isinstance(current, ArchiveEntry)
-                    and current.identity == entry.identity and current.prepared_sha256 == entry.prepared_sha256
-                    and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current))
-                         or current.prepared_path == entry.prepared_path)
                     and _document_target_key(document, current) == wanted):
                 view.set_active(view.index_of(document))
                 self._activate_tool_widget(self.mesh_editor_tab)
@@ -1357,7 +1363,6 @@ class MeshEditorShellBridgeMixin:
     def _open_in_other_document(self, entry: ArchiveEntry, *, replace_same: bool, wanted: tuple) -> bool:
         """The shown document has an unfinished edit of another target: open ``entry`` beside it (P15)."""
 
-        from cdmw.services.local_mesh_source import is_local_mesh_entry
         from cdmw.ui.mesh_editor.live_edit.end_edit_prompt import has_pending_edit
 
         view = self._mesh_documents()
@@ -1369,9 +1374,6 @@ class MeshEditorShellBridgeMixin:
         target = getattr(current, "_current_target_entry", None)
         current_entry = target() if callable(target) else None
         if (isinstance(current_entry, ArchiveEntry)
-                and current_entry.identity == entry.identity
-                and (not (is_local_mesh_entry(entry) or is_local_mesh_entry(current_entry))
-                     or current_entry.prepared_path == entry.prepared_path)
                 and _document_target_key(current, current_entry) == wanted):
             return False
         if not has_pending_edit(current):

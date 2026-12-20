@@ -69,6 +69,7 @@ internal static class FullArchiveTestRunner
             ("item_catalogue_compressed_localization", ItemCatalogTextTests.CompressedAsync),
             ("item_catalogue_invalid_localization_container", ItemCatalogTextTests.InvalidContainerAsync),
             ("item_catalogue_paging_and_bounded_scope", ItemCataloguePagingAndBoundedScopeAsync),
+            ("item_catalogue_truncation", ItemCatalogueTruncationAsync),
             ("item_catalogue_lite_category_parity", ItemCatalogueLiteCategoryParityAsync),
             ("character_catalogue_resolution_and_names", CharacterCatalogTests.CatalogueAsync),
             ("character_catalogue_compact_dlc", CharacterCatalogTests.CompactCatalogueAsync),
@@ -349,6 +350,48 @@ internal static class FullArchiveTestRunner
         finally
         {
             DeleteDirectory(cacheRoot);
+        }
+    }
+
+    private static async Task ItemCatalogueTruncationAsync()
+    {
+        static ArchiveItemCatalogRecord Gear(int id, string name, string[] paths) =>
+            new(id, $"kit_{id}", name, [], [], [], paths, []);
+
+        await using var fixture = await SyntheticArchiveFixture.CreateAsync();
+        var native = new NativeArchiveCore();
+        var cache = new ArchiveCacheStore(Path.Combine(fixture.Root, "cache"));
+        using var sessions = new ArchiveSessionManager(native, cache);
+        var handle = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None);
+        var builder = new ArchiveItemCatalogBuildService(sessions, native);
+        var scopes = new ArchiveItemCatalogScopeService(sessions, builder, new ArchiveLookupService(sessions, cache, native));
+        sessions.GetRequired(handle.SessionId).SetCatalogue(ArchiveNameIndex.Empty, ArchiveItemCatalog.FromRecords([
+            Gear(21, "First", ["binary/blob.bin", "binary/blob.bin"]),
+            Gear(22, "Second", ["text/hello.txt"])
+        ]));
+        var limited = new ItemCatalogScopeRequest(handle.SessionId, ItemIds: [21], MaximumResults: 1);
+        var exact = await scopes.ResolveAsync(limited, null, CancellationToken.None);
+        Require(!exact.Truncated && exact.DirectCount == 1, "Duplicate links at the exact limit are complete");
+        var capped = await scopes.ResolveAsync(limited with { ItemIds = [21, 22] }, null, CancellationToken.None);
+        Require(capped.Truncated && capped.DirectCount == 1 && capped.EntryIds.SequenceEqual(exact.EntryIds),
+            "An additional distinct file after a full direct scope must report truncation");
+        var skipped = await scopes.ResolveAsync(limited with { ItemIds = Enumerable.Range(100, 4097).ToArray() },
+            null, CancellationToken.None);
+        Require(skipped.Truncated && skipped.DirectCount == 0, "Capped input IDs must be reported even without matches");
+
+        await using (var links = await SyntheticArchiveFixture.CreateAssociatedAssetsAsync())
+        {
+            var linked = await sessions.OpenAsync(new OpenArchiveRequest(links.Root), CancellationToken.None);
+            var active = sessions.GetRequired(linked.SessionId);
+            var paths = Enumerable.Range(0, 13).Select(i => active.ReadEntry(i).Path).ToArray();
+            active.SetCatalogue(ArchiveNameIndex.Empty, ArchiveItemCatalog.FromRecords([
+                Gear(30, "Outfit", paths)
+            ]));
+            var many = new ItemCatalogScopeRequest(linked.SessionId, ItemIds: [30]);
+            var allLinks = await scopes.ResolveAsync(many, null, CancellationToken.None);
+            var related = await scopes.ResolveAsync(many with { IncludeRelated = true }, null, CancellationToken.None);
+            Require(!allLinks.Truncated && allLinks.DirectCount >= 13 && related.Truncated,
+                "Skipping related lookups after the twelfth direct link must be visible to the caller");
         }
     }
 

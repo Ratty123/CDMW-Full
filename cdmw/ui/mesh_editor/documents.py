@@ -135,8 +135,11 @@ class MeshDocumentsView(QWidget):
 
     def set_active(self, index: int) -> None:
         if 0 <= index < len(self._documents):
-            self.tab_bar.setCurrentIndex(index)
-            self._show_document(index)
+            if self.tab_bar.currentIndex() == index or self.tab_bar.signalsBlocked():
+                self.tab_bar.setCurrentIndex(index)
+                self._show_document(index)
+            else:
+                self.tab_bar.setCurrentIndex(index)
 
     def index_of(self, document: QWidget) -> int:
         return self._documents.index(document) if document in self._documents else -1
@@ -169,7 +172,10 @@ class MeshDocumentsView(QWidget):
             return False  # Finish runs first, or the user keeps editing
         close = getattr(document, "close_standalone_session", None)
         if callable(close) and _has_session(document):
-            close()
+            if close() is False:
+                if getattr(document, "_mesh_close_save_controller", None) is not None:
+                    document._after_mesh_draft_save = lambda: self.close_document(self.index_of(document))
+                return False
         if len(self._documents) == 1:
             show_empty = getattr(document, "show_empty_state", None)
             if callable(show_empty):

@@ -123,8 +123,20 @@ class SavedWorkRow:
     def game_files(self) -> tuple[str, ...]:
         """Every game file of the row; the single source path for older records."""
 
+        if self.is_built_mod and self.target_paths:
+            return self.target_paths
         return target_paths_from_record({"target_paths": list(self.target_paths),
                                          "source_archive_path": self.source_archive_path})
+
+    def for_continuation(self) -> SavedWorkRow:
+        """A frozen draft reopens its source. A loose build needs an actual emitted mesh."""
+        if not self.is_built_mod or self.manifest_path is not None:
+            return self
+        meshes = [path for path in self.game_files if path.casefold().endswith(_MESH_SUFFIXES)]
+        if not meshes or self.source_archive_path.casefold() in {path.casefold() for path in meshes}:
+            return self
+        # The recorded hashes belong to the opening file, not to this other piece.
+        return replace(self, source_archive_path=meshes[0], source_sha256="", game_source_sha256="")
 
     @property
     def is_built_mod(self) -> bool:
@@ -166,8 +178,8 @@ def target_paths_from_record(record: Mapping[str, object] | None) -> tuple[str, 
 
     if not record:
         return ()
-    values = [_clean_game_path(record.get("source_archive_path"))]
     raw = record.get("target_paths")
+    values = [] if record.get("targets_complete") and raw else [_clean_game_path(record.get("source_archive_path"))]
     if isinstance(raw, (list, tuple)):
         values.extend(_clean_game_path(value) for value in raw)
     seen: set[str] = set()
@@ -227,6 +239,7 @@ def default_display_name(archive_path: str) -> str:
 
 def entry_record(entry: ArchiveEntry) -> dict[str, object]:
     """JSON fields that rebuild an archive location without its prepared copy."""
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
 
     return {
         "path": str(entry.path),
@@ -237,10 +250,20 @@ def entry_record(entry: ArchiveEntry) -> dict[str, object]:
         "orig_size": int(entry.orig_size),
         "flags": int(entry.flags),
         "paz_index": int(entry.paz_index),
+        **({"local_source_path": str(entry.local_source_path)} if entry.local_source_path else {}),
+        **({"reference_only": True} if is_reference_body_entry(entry) else {}),
     }
 
 
 def entry_from_record(record: Mapping[str, object]) -> ArchiveEntry:
+    original = Path(record["local_source_path"]) if record.get("local_source_path") else None
+    if original is None:
+        # Legacy local entries used the model file itself as the data path
+        # and its parent as the package location. Real archives use a PAMT.
+        file = Path(str(record.get("paz_file") or ""))
+        if (file.is_absolute() and file.suffix.casefold() in _MESH_SUFFIXES
+                and file.parent == Path(str(record.get("pamt_path") or ""))):
+            original = file
     return ArchiveEntry(
         path=str(record.get("path") or ""),
         pamt_path=Path(str(record.get("pamt_path") or "")),
@@ -250,6 +273,8 @@ def entry_from_record(record: Mapping[str, object]) -> ArchiveEntry:
         orig_size=int(record.get("orig_size") or 0),
         flags=int(record.get("flags") or 0),
         paz_index=int(record.get("paz_index") or 0),
+        local_source_path=original,
+        reference_only=bool(record.get("reference_only")),
     )
 
 
@@ -443,6 +468,10 @@ def draft_baseline_entries(
         entry_from_record(record) if isinstance(record, Mapping) else None)
     if base_entry is None:
         raise ValueError("This draft does not record its game file location.")
+    if isinstance(record, Mapping):
+        saved_origin = entry_from_record(record)
+        base_entry = replace(base_entry, local_source_path=saved_origin.local_source_path or base_entry.local_source_path,
+                             reference_only=base_entry.reference_only or saved_origin.reference_only)
     # A later pass over a material-only mod still starts from the game's own mesh.
     mesh_note = edited_note if (_positive_int(manifest.get("edit_pass"), 1) > 1
                                 and mesh_sha != _clean_sha(manifest.get("game_source_sha256"))) else ""
@@ -840,6 +869,12 @@ def remove_built_mod_from_list(draft_root: Path | str, row: SavedWorkRow) -> Non
 def _copy_draft(source_workspace: Path, target_workspace: Path, stop_event) -> None:
     """Copy a draft with its baseline and newest generations only."""
 
+    from cdmw.services.mesh_pbr_paint_output import PBR_DRAFT_LOCK
+    with PBR_DRAFT_LOCK:
+        _copy_committed_draft(source_workspace, target_workspace, stop_event)
+
+
+def _copy_committed_draft(source_workspace: Path, target_workspace: Path, stop_event) -> None:
     source_workspace = Path(source_workspace)
     io_source = filesystem_path(source_workspace)
     project_dir = source_workspace / PurePosixPath(PROJECT_RELATIVE_PATH).parent
@@ -857,6 +892,8 @@ def _copy_draft(source_workspace: Path, target_workspace: Path, stop_event) -> N
     for io_path in sorted(io_source.rglob("*")):
         raise_if_cancelled(stop_event, "Saved work was cancelled.")
         relative = io_path.relative_to(io_source)
+        if relative.parts[0].startswith(".baking-"):
+            continue
         if io_path.is_symlink():
             raise ValueError("A draft cannot contain linked files.")
         if (relative.parts and project_dir.name == relative.parts[0] and len(relative.parts) > 1
@@ -887,8 +924,8 @@ def register_built_mod(
 ) -> dict[str, object]:
     """Index a finished mod and freeze the draft it was built from.
 
-    ``target_paths`` lists every game file the mod writes when that is more
-    than the primary ``entry`` (a set build); the primary always comes first.
+    The opening entry describes the draft. Explicit targets describe the
+    published files, even when the opening mesh was left unchanged.
     """
 
     root = Path(draft_root).expanduser().resolve()
@@ -932,7 +969,9 @@ def register_built_mod(
         "draft_dir": draft_dir,
         "project_id": str(lineage.get("project_id") or ""),
         "notes": "",
+        "targets_complete": bool(target_paths),
         "target_paths": list(target_paths_from_record({"source_archive_path": str(entry.path),
+                                                       "targets_complete": True,
                                                        "target_paths": list(target_paths)})),
     }
     with _INDEX_LOCK:
@@ -989,13 +1028,23 @@ def register_combined_mod(
     return record
 
 
-def _mesh_files(mod_root: Path, limit: int = 4096) -> list[Path]:
+def _mesh_files(mod_root: Path, limit: int = 4096, *, stop_event=None) -> list[Path]:
+    from cdmw.core.windows_paths import is_junction
+
     found: list[Path] = []
+    if mod_root.is_symlink() or is_junction(mod_root):
+        return found
     for current, dirs, files in os.walk(mod_root):
-        dirs[:] = [name for name in dirs if not name.startswith(".")]
-        for name in files:
+        raise_if_cancelled(stop_event, "Scanning the mesh folder was cancelled.")
+        dirs[:] = sorted(name for name in dirs if not name.startswith(".")
+                         and not (Path(current) / name).is_symlink() and not is_junction(Path(current) / name))
+        for name in sorted(files):
+            raise_if_cancelled(stop_event, "Scanning the mesh folder was cancelled.")
             if name.casefold().endswith(_MESH_SUFFIXES):
-                found.append(Path(current) / name)
+                file = Path(current) / name
+                if file.is_symlink() or not file.is_file():
+                    continue
+                found.append(file)
                 if len(found) >= limit:
                     return found
     return found
@@ -1044,6 +1093,23 @@ def mesh_path_for_material_sidecar(sidecar_archive_path: str) -> str:
         return ""
     at = path.casefold().index("/modelproperty/")
     return "/".join((path[:at], "model", path[at + len("/modelproperty/"):-len("_xml")]))
+
+
+def folder_model_files(mod_root: Path, *, limit: int = MAX_FOLDER_CATALOGUE, stop_event=None) -> dict[str, Path]:
+    """Pair each picker label with its source. Sidecars alone cannot be opened as a local mesh."""
+    paths: dict[str, Path] = {}
+    seen: set[str] = set()
+    for file in _mesh_files(mod_root, limit=limit + 1, stop_event=stop_event):
+        raise_if_cancelled(stop_event, "Scanning the mesh folder was cancelled.")
+        path = _archive_path_in_folder(mod_root, file)
+        if path.casefold() in seen:
+            raise ValueError("This folder holds more than one copy of the same game file. "
+                             "Choose the folder of a single mod or variant.")
+        if len(paths) >= limit:
+            raise ValueError("This folder contains too many models. Choose a smaller folder.")
+        seen.add(path.casefold())
+        paths[path] = file
+    return paths
 
 
 def folder_model_paths(mod_root: Path | str, *, limit: int = MAX_FOLDER_MODELS) -> list[str]:
@@ -1172,6 +1238,7 @@ def add_built_mod_folder(
         records = _read_index(root)
         listed = {str(record.get("source_archive_path") or "").casefold() for record in records
                   if Path(str(record.get("mod_root") or "")).resolve() == folder}
+        targets = target_paths_from_record({"target_paths": metadata.get("target_paths")})
         added = [{
             "id": uuid4().hex,
             "display_name": folder.name if len(source_paths) == 1 else f"{folder.name} - {PurePosixPath(path).stem}",
@@ -1189,7 +1256,8 @@ def add_built_mod_folder(
             "draft_dir": "",
             "project_id": str(project_id or ""),
             "notes": "",
-            "target_paths": list(target_paths_from_record({
+            "targets_complete": bool(targets and path == source_path),
+            "target_paths": list(targets) if targets and path == source_path else list(target_paths_from_record({
                 "source_archive_path": path,
                 "target_paths": [item.get("path") for item in metadata.get("assets") or ()
                                  if isinstance(item, Mapping)] if path == source_path else [],
@@ -1222,7 +1290,7 @@ def local_built_mod_mesh_path(row: SavedWorkRow) -> Path | None:
     folder = Path(row.mod_root)
     if not folder.is_dir():
         return None
-    wanted = str(row.source_archive_path or "").replace("\\", "/").strip("/").casefold()
+    wanted = str(row.for_continuation().source_archive_path or "").replace("\\", "/").strip("/").casefold()
     if not wanted:
         return None
     candidate = _FolderFiles(folder.resolve()).find(wanted)
@@ -1440,6 +1508,7 @@ def prepare_saved_work_launch(
 
     from cdmw.services.archive_read_service import read_archive_entry_data
 
+    row = row.for_continuation()
     current = hashlib.sha256(read_archive_entry_data(live_entry, stop_event=stop_event)[0]).hexdigest()
     game_updated = saved_work_status(row, found=True, current_sha256=current) == STATUS_GAME_UPDATED
     if row.is_built_mod and row.manifest_path is None:

@@ -26,6 +26,12 @@ from cdmw.domain.archives.prefab_glossary import describe_field
 from cdmw.ui.archive_browser.prefab_inspector_review import ChangeLine
 
 
+def _count(number: int, noun: str, plural: str = "") -> str:
+    """``1 object`` / ``2 objects`` -- never ``1 object(s)``."""
+    word = noun if number == 1 else (plural or f"{noun}s")
+    return f"{number:,} {word}"
+
+
 # Item-data roles live here rather than in the dialog, because the mixin needs
 # them and the dialog imports the mixin -- the other direction would be a cycle.
 EDIT_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -150,7 +156,8 @@ class PrefabEditingMixin:
                     if others:
                         # The edit is addressed by offset, so the copies stay
                         # put. Say so; the opposite is what a modder expects.
-                        note = f"{_count(others, 'other row')} still points at the old file"
+                        verb = "points" if others == 1 else "point"
+                        note = f"{_count(others, 'other row')} still {verb} at the old file"
                     # Every companion, not just the first. Retargeting a mesh
                     # does not carry its material and physics along -- the new
                     # mesh's own apply -- so what the modder is really choosing

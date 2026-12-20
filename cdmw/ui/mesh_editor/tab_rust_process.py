@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from importlib import import_module
 from pathlib import Path
 
@@ -909,13 +910,25 @@ class MeshEditorRustProcessMixin:
                 except (TypeError, ValueError):
                     part_index = -1
                 overrides = getattr(self, "_baked_pbr_overrides", None)
-                if isinstance(overrides, dict) and part_index in overrides:
-                    overrides.pop(part_index, None)
+                if isinstance(overrides, dict) and overrides:
+                    from cdmw.services.mesh_pbr_paint_output import baked_part_binding
+                    _, binding = baked_part_binding(getattr(self, "standalone_controller", None), part_index,
+                                                     authoring=getattr(self, "standalone_rust_authoring_session", None))
+                    slot = next((i for i, old in overrides.items() if old.owner_part == binding), None) if binding else part_index
+                    if slot not in overrides:
+                        self._pbr_paint_edit_keeper().removed(key)
+                        return
+                    prior = overrides.pop(slot)
                     draft_root = self._live_texture_draft_root()
                     if draft_root is not None:
                         from cdmw.services.mesh_pbr_paint_output import save_baked_pbr_overrides
 
-                        save_baked_pbr_overrides(draft_root, overrides)
+                        try:
+                            save_baked_pbr_overrides(draft_root, overrides)
+                        except (OSError, ValueError) as exc:
+                            overrides[slot] = prior
+                            self.status_message_requested.emit(f"Could not remove the baked maps from the draft. {exc}", True)
+                            return
                     sync_state = getattr(self, "_sync_state", None)
                     if callable(sync_state):
                         sync_state()
@@ -1254,19 +1267,39 @@ class MeshEditorRustProcessMixin:
 
         live = getattr(self, "_live_texture_updates", None)
         edited = live.edited_textures() if live is not None else {}
-        if not edited:
+        keeper = getattr(self, "_live_texture_keeping", None)
+        restoring = getattr(keeper, "restoring", False)
+        failures = getattr(keeper, "restore_failures", {})
+        if not edited and not restoring and not failures:
             return None
         import numpy as np
 
-        from cdmw.services.mesh_live_texture_output import LiveTextureEdit, plan_live_texture_outputs
-        from cdmw.ui.mesh_editor.live_texture_updates import image_rgba8
+        from PySide6.QtGui import QImage
+        from cdmw.services.mesh_live_texture_output import (
+            BLOCKED, UNKNOWN_GAME_FILE_REASON, LiveTextureEdit, LiveTexturePlan,
+            LiveTextureStatus, plan_live_texture_outputs,
+        )
 
         edits = []
+        unresolved = [LiveTextureStatus(path, BLOCKED, reason=problem)
+                      for path, problem in failures.items() if path not in edited]
+        if restoring:
+            unresolved.append(LiveTextureStatus("Textures", BLOCKED, reason="Wait for the draft textures to load."))
         for source_sha256, image in edited.items():
             source = live.sources.get(source_sha256) or self._restored_live_texture_source(source_sha256)
             if source is None:
+                _, path = getattr(keeper, "restored_info", {}).get(source_sha256, ("", ""))
+                unresolved.append(LiveTextureStatus(path or source_sha256, BLOCKED,
+                                                    reason=UNKNOWN_GAME_FILE_REASON))
                 continue
-            width, height, data = image_rgba8(image)
+            # QImage shares the immutable revision until modified. Keep its owner
+            # alive alongside the read-only array, including through worker handoff.
+            pixels = QImage(image)
+            if pixels.format() != QImage.Format.Format_RGBA8888:
+                pixels = pixels.convertToFormat(QImage.Format.Format_RGBA8888)
+            rgba = np.ndarray((pixels.height(), pixels.width(), 4), dtype=np.uint8,
+                              buffer=pixels.constBits(), strides=(pixels.bytesPerLine(), 4, 1))
+            rgba.setflags(write=False)
             check = getattr(self, "_shared_texture_checking", None)
             shared = check.texture_users_found(source.game_path) if check is not None else None
             edits.append(LiveTextureEdit(
@@ -1274,11 +1307,12 @@ class MeshEditorRustProcessMixin:
                 game_path=source.game_path,
                 other_files=shared.other_files if shared is not None else (),
                 original=source.original,
-                rgba=np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4).copy(),
+                rgba=rgba, pixel_owner=pixels,
                 users=source.users,
             ))
-        return plan_live_texture_outputs(edits, self._archive_texture_indexes()[0],
+        plan = plan_live_texture_outputs(edits, self._archive_texture_indexes()[0],
                                          parts_in_build=self._parts_in_build(include_body=include_body))
+        return LiveTexturePlan(plan.statuses + tuple(unresolved))
 
     def _handle_rust_pbr_paint_apply(self, payload: Mapping[str, object]) -> None:
         from PIL import Image
@@ -1374,8 +1408,11 @@ class MeshEditorRustProcessMixin:
                     except OSError:
                         pass
             part_index = int(payload.get("part_index", 0) or 0)
+            from cdmw.services.mesh_pbr_paint_output import baked_part_binding
+            owner, binding = baked_part_binding(getattr(self, "standalone_controller", None), part_index,
+                                                 authoring=session)
             override = BakedPbrMaterialOverride(
-                part_index=part_index,
+                part_index=part_index, owner_id=owner, owner_part=binding,
                 part_name=str(payload.get("part_name", "") or ""),
                 material_name=str(payload.get("material_name", "") or ""),
                 resolution=int(payload.get("resolution", base.shape[1]) or base.shape[1]),
@@ -1390,10 +1427,23 @@ class MeshEditorRustProcessMixin:
             if not isinstance(overrides, dict):
                 overrides = {}
                 self._baked_pbr_overrides = overrides
+            if binding:
+                # Reordering a set must not displace another file's paint.
+                for old_index, old in tuple(overrides.items()):
+                    if old.owner_part == binding:
+                        del overrides[old_index]
+                    elif old_index == part_index:
+                        slot = max(part_index, *overrides) + 1
+                        overrides[slot] = replace(overrides.pop(old_index), part_index=slot)
             overrides[part_index] = override
             draft_root = self._live_texture_draft_root()
             if draft_root is not None:
-                save_baked_pbr_overrides(draft_root, overrides)
+                try:
+                    save_baked_pbr_overrides(draft_root, overrides)
+                except (OSError, ValueError) as exc:
+                    if status_signal is not None:
+                        status_signal.emit(f"Paint is still open. Could not save the baked maps. {exc}", True)
+                    return
             if status_signal is not None:
                 part_label = override.part_name or override.material_name or f"Part {part_index + 1}"
                 status_signal.emit(f"Applied baked Plain PBR material for {part_label}.", False)
@@ -1421,6 +1471,11 @@ class MeshEditorRustProcessMixin:
         if sidecars:
             for key, items in sidecars.items():
                 combined.setdefault(key, items)
+        from cdmw.services.mesh_pbr_paint_output import plan_baked_set
+        batch = plan_baked_set(getattr(self, "standalone_controller", None), overrides, combined,
+                               include_body=include_body)
+        if batch is not None:
+            return batch
         return plan_baked_pbr_material_outputs(
             target,
             overrides,

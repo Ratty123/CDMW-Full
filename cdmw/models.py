@@ -441,6 +441,10 @@ class ArchiveEntry:
     content_analysis_text_path: Optional[Path] = None
     content_analysis_version: str = ""
     prepared_size: Optional[int] = None
+    # Stable provenance survives temporary prepared copies and draft round trips.
+    local_source_path: Optional[Path] = None
+    reference_only: bool = False
+    result_lease: object | None = field(default=None, repr=False, compare=False)
 
     @property
     def identity(self) -> ArchiveEntryIdentity:

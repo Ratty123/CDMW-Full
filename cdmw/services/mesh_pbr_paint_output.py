@@ -9,12 +9,14 @@ import re
 import shutil
 import tempfile
 import threading
+from uuid import uuid4
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 from PIL import Image
 
 from cdmw.core.atomic_file import atomic_write_text
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.core.pac_xml_standard_material import (
     MaterialWrapper,
     PacXmlMaterialError,
@@ -31,6 +33,9 @@ from cdmw.services.new_item_variants import xml_path as sidecar_xml_path_for_mod
 
 PBR_OVERRIDES_DIRNAME = "pbr_paint_overrides"
 _MANIFEST_FILENAME = "overrides.json"
+# The published manifest is the commit point. Serialize local readers and
+# frozen draft copies with the brief publish / previous-generation cleanup.
+PBR_DRAFT_LOCK = threading.RLock()
 
 
 def _normalized(path: str) -> str:
@@ -38,14 +43,14 @@ def _normalized(path: str) -> str:
 
 
 def _load_rgba_array(path: Path) -> np.ndarray:
-    with Image.open(path) as img:
+    with Image.open(filesystem_path(path)) as img:
         return np.asarray(img.convert("RGBA"), dtype=np.uint8).copy()
 
 
 def _save_rgba_png(path: Path, rgba: np.ndarray, *, rgb_only: bool = False) -> None:
     arr = np.asarray(rgba, dtype=np.uint8)
     image = Image.fromarray(arr[:, :, :3] if rgb_only else arr, mode="RGB" if rgb_only else "RGBA")
-    image.save(path, format="PNG")
+    image.save(filesystem_path(path), format="PNG")
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +67,8 @@ class BakedPbrMaterialOverride:
     emissive_rgba: np.ndarray | None = None
     has_cutout_alpha: bool = False
     normal_y_inverted: bool = False
+    owner_id: str = ""
+    owner_part: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +117,120 @@ class BakedPbrMaterialPlan:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class BakedPbrBatch:
+    plans: tuple[BakedPbrMaterialPlan, ...]
+
+    @property
+    def outputs(self):
+        return tuple(output for plan in self.plans for output in plan.outputs)
+
+    @property
+    def blocked(self):
+        return tuple(reason for plan in self.plans for reason in plan.blocked)
+
+    @property
+    def plan_lines(self):
+        return tuple(line for plan in self.plans for line in plan.plan_lines)
+
+
+def baked_part_binding(controller, part_index: int, *, authoring=None):
+    """Resolve the renderer slot against the current combined mesh before saving the stroke."""
+    from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, PART_ATTRIBUTE
+    if part_index < 0:
+        return "", ""
+    if getattr(authoring, "shadow_session_id", "") and not getattr(authoring, "closed", False):
+        service, sid = authoring.shadow_service, authoring.shadow_session_id
+    elif controller is not None:
+        service, sid = controller.mesh_service, controller.active_session_id
+    else:
+        return "", ""
+    try:
+        session = service._session(sid)
+    except (AttributeError, KeyError, RuntimeError):
+        return "", ""
+    with session.export_lock:
+        context = session.archive_refit_context
+        if not context or len(context.assets) < 2:
+            return "", ""
+        parts = session.working_mesh.submeshes
+        if part_index >= len(parts):
+            return "", ""
+        part = parts[part_index]
+        owner = getattr(part, ASSET_ATTRIBUTE, "")
+        for asset in context.assets:
+            if owner == asset.asset_id or (not owner and part_index in asset.part_indices):
+                binding = getattr(part, PART_ATTRIBUTE, "")
+                if not binding and part_index in asset.part_indices:
+                    binding = asset.source_part_id(asset.part_indices.index(part_index))
+                return asset.asset_id, binding
+    return "", ""
+
+
+def plan_baked_set(controller, overrides, entries, *, include_body):
+    from dataclasses import replace
+    from cdmw.services.mesh_archive_refit import archive_refit_body_assets
+    from cdmw.services.mesh_asset_context import ASSET_ATTRIBUTE, PART_ATTRIBUTE, is_item_set
+    from cdmw.services.mesh_refit_body_sources import is_reference_body_entry
+
+    def single_file_plan():
+        # A saved set may have been reopened without the other assets.
+        # Never route a formerly owned part to a namesake in the sole PAC.
+        missing = tuple(f"{ov.part_name}: repaint this part to identify its source file."
+                        for ov in overrides.values() if ov.owner_id or ov.owner_part)
+        if missing:
+            return BakedPbrBatch((BakedPbrMaterialPlan(None, "", "", (), missing),))
+        return None
+
+    if controller is None:
+        return single_file_plan()
+    service, sid = controller.mesh_service, controller.active_session_id
+    session = service._session(sid)
+    with session.export_lock:
+        context = session.archive_refit_context
+        if not context or len(context.assets) < 2:
+            return single_file_plan()
+        assets = {asset.asset_id: asset for asset in context.assets}
+        excluded = set(context.excluded_part_ids)
+        parts = session.working_mesh.submeshes
+        indices = {getattr(p, PART_ATTRIBUTE, ""): i for i, p in enumerate(parts)}
+        owners = {key: getattr(parts[index], ASSET_ATTRIBUTE, "") for key, index in indices.items()}
+    bodies = {asset.asset_id for asset in archive_refit_body_assets(context, service.cached_morph_state(sid))}
+    per_owner = {}
+    blocked = []
+    for ov in overrides.values():
+        asset = assets.get(ov.owner_id)
+        if not asset or not ov.owner_part.startswith(ov.owner_id + ":"):
+            blocked.append(f"{ov.part_name}: repaint this part to identify its source file.")
+            continue
+        if is_reference_body_entry(asset.entry) or asset.role == "body" and is_item_set(context):
+            continue
+        if ov.owner_part in excluded or (asset.asset_id in bodies and not include_body):
+            continue
+        if is_item_set(context):
+            if ov.owner_part not in indices:
+                continue  # the painted part was deleted
+            if owners[ov.owner_part] != ov.owner_id:
+                blocked.append(f"{ov.part_name}: the part now belongs to a different file.")
+                continue
+        local = ov.owner_part.removeprefix(ov.owner_id + ":")
+        if not local.isdecimal():
+            blocked.append(f"{ov.part_name}: no unambiguous original material slot.")
+            continue
+        per_owner.setdefault(ov.owner_id, []).append(replace(ov, part_index=int(local)))
+    plans = []
+    for owner, group in per_owner.items():
+        asset = assets[owner]
+        scoped = dict(entries)
+        deps = getattr(asset.dependency_context, "entries_by_normalized_path", None)
+        if deps:
+            scoped.update(deps)
+        plans.append(plan_baked_pbr_material_outputs(asset.entry, group, scoped))
+    if blocked:
+        plans.append(BakedPbrMaterialPlan(None, "", "", (), tuple(blocked)))
+    return BakedPbrBatch(tuple(plans))
+
+
 def _match_wrapper(
     override: BakedPbrMaterialOverride,
     wrappers: Sequence[MaterialWrapper],
@@ -123,21 +244,19 @@ def _match_wrapper(
         if not candidate:
             continue
         folded = candidate.casefold()
-        for idx, wrapper in enumerate(wrappers):
-            if idx not in claimed and wrapper.submesh_name.strip().casefold() == folded:
-                return idx, wrapper
-    # Fallback by normalized stem (stripping trailing _N dedupe suffix if any)
+        matches = [(idx, wrapper) for idx, wrapper in enumerate(wrappers)
+                   if wrapper.submesh_name.strip().casefold() == folded]
+        if matches:
+            return matches[0] if len(matches) == 1 and matches[0][0] not in claimed else None
+    # A deduplicated name is safe only when it has a single possible wrapper.
     for candidate in candidates:
-        if not candidate:
-            continue
         stem = re.sub(r"_\d+$", "", candidate.strip().casefold())
-        for idx, wrapper in enumerate(wrappers):
-            w_stem = re.sub(r"_\d+$", "", wrapper.submesh_name.strip().casefold())
-            if idx not in claimed and stem and w_stem == stem:
-                return idx, wrapper
-    if 0 <= int(override.part_index) < len(wrappers) and int(override.part_index) not in claimed:
-        idx = int(override.part_index)
-        return idx, wrappers[idx]
+        if not stem or stem == candidate.strip().casefold():
+            continue
+        matches = [(idx, wrapper) for idx, wrapper in enumerate(wrappers)
+                   if wrapper.submesh_name.strip().casefold() == stem]
+        if len(matches) == 1 and matches[0][0] not in claimed:
+            return matches[0]
     return None
 
 
@@ -256,7 +375,8 @@ def plan_baked_pbr_material_outputs(
     for override in items:
         if kept is not None and override.part_name.strip():
             pname = override.part_name.strip().casefold()
-            if pname not in kept and not any(k.startswith(f"{pname} (") for k in kept):
+            qualified = f"{pname} ({mesh_entry.basename.casefold()})"
+            if pname not in kept and qualified not in kept:
                 continue
         matched = _match_wrapper(override, wrappers, claimed)
         if matched is None:
@@ -534,7 +654,42 @@ def save_baked_pbr_overrides(
     if not overrides:
         clear_baked_pbr_overrides(draft_root)
         return None
-    folder.mkdir(parents=True, exist_ok=True)
+    filesystem_path(folder).mkdir(parents=True, exist_ok=True)
+    generation = uuid4().hex
+    with tempfile.TemporaryDirectory(dir=filesystem_path(folder.parent), prefix=".baking-") as work:
+        staging = Path(work)
+        records = _write_baked_images(staging, overrides)
+        for record in records:
+            for field in ("base_file", "material_file", "normal_file", "emissive_file"):
+                if record[field]:
+                    with Image.open(staging / record[field]) as encoded:
+                        encoded.verify()
+                    record[field] = f"{generation}/{record[field]}"
+        manifest = folder / _MANIFEST_FILENAME
+        with PBR_DRAFT_LOCK:
+            previous = ""
+            if filesystem_path(manifest).is_file():
+                try:
+                    previous = str(json.loads(filesystem_path(manifest).read_text(encoding="utf-8")).get("generation", ""))
+                except (OSError, ValueError, AttributeError):
+                    pass
+            published = filesystem_path(folder / generation)
+            staging.rename(published)
+            try:
+                atomic_write_text(manifest, json.dumps({
+                    "version": 2, "generation": generation, "overrides": records,
+                }, indent=2) + "\n")
+            except BaseException:
+                shutil.rmtree(published, ignore_errors=True)
+                raise
+            if re.fullmatch(r"[a-f0-9]{32}", previous) and previous != generation:
+                old = filesystem_path(folder / previous)
+                if old.is_dir() and not old.is_symlink() and resolve_logical_path(old).parent == resolve_logical_path(folder):
+                    shutil.rmtree(old, ignore_errors=True)
+        return manifest
+
+
+def _write_baked_images(folder: Path, overrides: Mapping[int, BakedPbrMaterialOverride]) -> list[dict]:
     records: list[dict[str, Any]] = []
     for part_index, ov in sorted(overrides.items()):
         prefix = f"part_{int(part_index)}"
@@ -552,6 +707,8 @@ def save_baked_pbr_overrides(
             _save_rgba_png(folder / em_file, ov.emissive_rgba)
         records.append({
             "part_index": int(ov.part_index),
+            "owner_id": ov.owner_id,
+            "owner_part": ov.owner_part,
             "part_name": ov.part_name,
             "material_name": ov.material_name,
             "resolution": int(ov.resolution),
@@ -562,32 +719,50 @@ def save_baked_pbr_overrides(
             "has_cutout_alpha": bool(ov.has_cutout_alpha),
             "normal_y_inverted": bool(ov.normal_y_inverted),
         })
-    manifest = folder / _MANIFEST_FILENAME
-    atomic_write_text(manifest, json.dumps({"version": 1, "overrides": records}, indent=2) + "\n")
-    return manifest
+    return records
 
 
 def restore_baked_pbr_overrides(draft_root: Path) -> dict[int, BakedPbrMaterialOverride]:
-    """Restore saved baked PBR overrides from a draft folder, if present."""
+    with PBR_DRAFT_LOCK:
+        return _read_baked_overrides(draft_root)
 
+
+def _read_baked_overrides(draft_root: Path) -> dict[int, BakedPbrMaterialOverride]:
     folder = Path(draft_root) / PBR_OVERRIDES_DIRNAME
     manifest = folder / _MANIFEST_FILENAME
-    if not manifest.is_file():
+    if not filesystem_path(manifest).is_file():
         return {}
     try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+        data = json.loads(filesystem_path(manifest).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot restore baked material draft: {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("overrides"), list):
+        raise ValueError("Invalid baked material draft manifest.")
+    generation = data.get("generation", "")
+
+    def image(name):
+        path = resolve_logical_path(folder / str(name))
+        expected = resolve_logical_path(folder)
+        if generation:
+            if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{32}", generation):
+                raise ValueError("Invalid baked material generation.")
+            expected = expected / generation
+        if path.parent != expected:
+            raise ValueError("Invalid baked material image path.")
+        return _load_rgba_array(path)
+
     restored: dict[int, BakedPbrMaterialOverride] = {}
     for row in data.get("overrides", ()):
         try:
             part_index = int(row["part_index"])
-            base = _load_rgba_array(folder / str(row["base_file"]))
-            mat = _load_rgba_array(folder / str(row["material_file"]))
-            norm = _load_rgba_array(folder / str(row["normal_file"])) if row.get("normal_file") else None
-            em = _load_rgba_array(folder / str(row["emissive_file"])) if row.get("emissive_file") else None
+            base = image(row["base_file"])
+            mat = image(row["material_file"])
+            norm = image(row["normal_file"]) if row.get("normal_file") else None
+            em = image(row["emissive_file"]) if row.get("emissive_file") else None
             restored[part_index] = BakedPbrMaterialOverride(
                 part_index=part_index,
+                owner_id=str(row.get("owner_id") or ""),
+                owner_part=str(row.get("owner_part") or ""),
                 part_name=str(row.get("part_name", "") or ""),
                 material_name=str(row.get("material_name", "") or ""),
                 resolution=int(row.get("resolution", base.shape[1])),
@@ -598,8 +773,8 @@ def restore_baked_pbr_overrides(draft_root: Path) -> dict[int, BakedPbrMaterialO
                 has_cutout_alpha=bool(row.get("has_cutout_alpha", False)),
                 normal_y_inverted=bool(row.get("normal_y_inverted", False)),
             )
-        except (KeyError, OSError, TypeError, ValueError):
-            continue
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            raise ValueError(f"Cannot restore baked material draft: {exc}") from exc
     return restored
 
 
@@ -607,8 +782,9 @@ def clear_baked_pbr_overrides(draft_root: Path | None) -> None:
     if draft_root is None:
         return
     folder = Path(draft_root) / PBR_OVERRIDES_DIRNAME
-    if folder.exists():
-        shutil.rmtree(folder, ignore_errors=True)
+    with PBR_DRAFT_LOCK:
+        if filesystem_path(folder).exists():
+            shutil.rmtree(filesystem_path(folder), ignore_errors=True)
 
 
 __all__ = [

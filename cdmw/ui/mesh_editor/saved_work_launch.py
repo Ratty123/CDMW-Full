@@ -55,7 +55,7 @@ def edited_result_draft_request(prepared: object, entry: ArchiveEntry) -> MeshDr
     assets = tuple(getattr(prepared, "assets", ()) or ())
     if not lineage or not assets:
         return None
-    if entry.identity == assets[0].identity:
+    if entry.identity == (getattr(prepared, "original_primary", None) or assets[0].identity):
         return next_pass_draft_request(lineage, prepared)
     return MeshDraftRequest(
         edit_pass=max(1, int(lineage.get("edit_pass") or 1)) + 1,
@@ -75,6 +75,9 @@ def next_pass_draft_request(
     if selected is None:
         selected = assets[0] if assets else None
     entries = tuple(getattr(prepared, "entries", ()) or ())
+    original = getattr(prepared, "original_primary", None)
+    if original is not None and selected is not None and selected.identity != original:
+        lineage = {"edit_pass": lineage.get("edit_pass")}
     return MeshDraftRequest(
         edit_pass=max(1, int(lineage.get("edit_pass") or 1)) + 1,
         display_name=str(lineage.get("display_name") or ""),

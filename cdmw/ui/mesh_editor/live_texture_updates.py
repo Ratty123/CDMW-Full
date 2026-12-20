@@ -146,6 +146,7 @@ class LiveTextureUpdates(QObject):
         self._send = send
         self._pool = pool or QThreadPool.globalInstance()
         self._textures: dict[str, _Texture] = {}
+        self._revision_floor = 0
         self._signals = _WriteSignals()
         self._signals.written.connect(self._on_written)
         self._unsent: dict[str, tuple[int, str]] = {}
@@ -159,7 +160,7 @@ class LiveTextureUpdates(QObject):
         when the edit was undone back to the texture as it was opened."""
 
         key = str(source_sha256).lower()
-        state = self._textures.setdefault(key, _Texture(written={}))
+        state = self._textures.setdefault(key, _Texture(revision=self._revision_floor, written={}))
         state.revision += 1
         state.edits += 1
         copy = image.copy()
@@ -212,6 +213,10 @@ class LiveTextureUpdates(QObject):
         if state.pending is not None:
             self._start(key, state)
 
+    def edit_counts(self) -> dict[str, int]:
+        """Include undo-to-original and already saved edits when guarding a late restore."""
+        return {key: state.edits for key, state in self._textures.items()}
+
     def edited_textures(self) -> dict[str, QImage]:
         """Every texture that differs from the one it was opened from, by source hash."""
 
@@ -243,6 +248,9 @@ class LiveTextureUpdates(QObject):
     def clear(self) -> None:
         """Forget everything (Discard, or the document closed)."""
 
+        # A stale write or renderer acknowledgement can arrive after this clear.
+        self._revision_floor = max((state.revision for state in self._textures.values()),
+                                   default=self._revision_floor)
         self._textures.clear()
         self._unsent.clear()
         self.sources.clear()

@@ -310,7 +310,8 @@ class RemoteArchiveFinderDialog(QDialog):
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
-        self._search_timer.setInterval(220)
+        self._search_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._search_timer.setInterval(180)
         self._visible_icon_timer = QTimer(self)
         self._visible_icon_timer.setSingleShot(True)
         self._visible_icon_timer.setInterval(100)
@@ -588,10 +589,19 @@ class RemoteArchiveFinderDialog(QDialog):
         self._failure_panel.retry_button.setEnabled(False)
         self._update_buttons()
 
+    def _invalidate_scope(self) -> None:
+        self._cancel_request("_scope_request_id")
+        if self._failed_request and self._failed_request[1] == "_scope_request_id":
+            self._clear_failure()
+        self._pending_scope_stems = ()
+
     def _queue_first_page(self) -> None:
+        self._invalidate_scope()
+        self._cancel_request("_search_request_id")
         self._restore_pending = False
         self._page_start = 0
         self._search_timer.start()
+        self._update_buttons()
 
     def _discard_browse_restore(self) -> None:
         self._restore_pending = False
@@ -631,6 +641,7 @@ class RemoteArchiveFinderDialog(QDialog):
     def _start_search(self) -> None:
         if self._closing:
             return
+        self._invalidate_scope()
         self._search_timer.stop()
         if not self._session_is_current():
             self._show_error("The archive was refreshed. Close and reopen this Finder for the new catalogue.")
@@ -1004,6 +1015,8 @@ class RemoteArchiveFinderDialog(QDialog):
         return (int(item_id),) if isinstance(item_id, int) else ()
 
     def _scope_selected(self, *, include_related: bool) -> None:
+        if self._search_timer.isActive() or self._search_request_id or self._closing:
+            return
         item_ids = self._selected_item_ids()
         if not item_ids:
             QMessageBox.information(self, self.windowTitle(), "Select at least one catalogue row first.")
@@ -1026,6 +1039,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self._cancel_request("_scope_request_id")
         self._clear_failure()
         self._pending_scope_label, self._pending_scope_item_ids = label, request.item_ids
+        self._pending_scope_stems = self._pending_scope_model_stems()
         self._status.setText("Resolving archive links for the selected scope...")
         try:
             self._scope_request_id = self._service.scope_item_catalog(
@@ -1041,14 +1055,17 @@ class RemoteArchiveFinderDialog(QDialog):
         if not self._session_is_current() or result.session_id != self._session_id:
             return
         if not result.entry_ids:
-            self._status.setText("The selected catalogue rows have no resolvable archive links.")
+            self._status.setText("The search reached its limit. Narrow the selection and try again."
+                                 if result.truncated else "The selected catalogue rows have no resolvable archive links.")
             self._update_buttons()
             return
         label = getattr(self, "_pending_scope_label", self.windowTitle())
+        if result.truncated:
+            label += " (partial results)"
         if self._bridge.apply_entry_id_scope(
             result.entry_ids,
             label=label,
-            preferred_prefab_stems=self._pending_scope_model_stems(),
+            preferred_prefab_stems=self._pending_scope_stems,
             worn_set=True,
         ):
             suffix = " (result capped)" if result.truncated else ""
@@ -1212,7 +1229,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self._release_if_finished()
 
     def _update_buttons(self) -> None:
-        busy = bool(self._search_request_id or self._scope_request_id)
+        busy = bool(self._search_request_id or self._scope_request_id or self._search_timer.isActive())
         self._previous_button.setEnabled(not busy and self._page_start > 0)
         self._next_button.setEnabled(not busy and self._page_start + self._page_size < self._total_matches)
         has_selection = bool(self._selected_item_ids())

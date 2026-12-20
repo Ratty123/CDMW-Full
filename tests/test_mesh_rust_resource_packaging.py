@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from cdmw.core.filesystem import logical_path
 from cdmw.domain.cancellation import RunCancelled
 from cdmw.services import mesh_rust_authoring as authoring
 from cdmw.services import mesh_rust_preview_package as preview
@@ -250,7 +251,9 @@ def test_texture_growth_during_copy_cannot_write_beyond_reserved_bytes(tmp_path,
 
     def tracked_open(path, *args, **kwargs):
         stream = original_open(path, *args, **kwargs)
-        return TrackedStream(stream) if path == source or path.parent == output else stream
+        # I/O can use Windows extended-length paths even for a short fixture.
+        target = logical_path(path)
+        return TrackedStream(stream) if target == source or target.parent == output else stream
 
     monkeypatch.setattr(Path, "open", tracked_open)
 

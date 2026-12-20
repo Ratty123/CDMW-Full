@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
 from PySide6.QtWidgets import QDialog, QWidget
 
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.modding.mesh_obj_importer import roundtrip_companion_path
 from cdmw.services.mesh_export_support import editable_package_mesh_in_folder
-from cdmw.services.mesh_saved_work_service import folder_model_paths
+from cdmw.services.mesh_saved_work_service import folder_model_files
 from cdmw.ui.mesh_editor.documents import MAX_OPEN_DOCUMENTS
-from cdmw.ui.mesh_editor.local_mesh_open import open_local_mesh_file
+from cdmw.ui.mesh_editor.local_mesh_open import (
+    cancel_folder_scan,
+    cancel_pending_local_mesh_open,
+    open_local_mesh_file,
+)
 
 NATIVE_MESH_SUFFIXES = frozenset(ARCHIVE_MESH_EXTENSIONS)
 INTERCHANGE_MESH_SUFFIXES = frozenset({".glb", ".gltf", ".fbx", ".obj", ".dae"})
@@ -80,36 +85,68 @@ def _send_rust_cdmw_command(doc: object, command: str, arguments: dict[str, obje
     return bool(sender(message))
 
 
-def _handle_dropped_folder(shell: object, tab: object, doc: object, folder: Path) -> bool:
-    package_mesh = editable_package_mesh_in_folder(folder)
-    if package_mesh is not None:
-        try:
-            companion = roundtrip_companion_path(package_mesh)
-        except ValueError as exc:
-            _set_status(shell, tab, str(exc), error=True)
-            return False
-        if companion is not None:
-            if _has_active_rust_session(doc):
-                if _send_rust_cdmw_command(doc, "import_editable_package", {"path": str(folder)}):
-                    _set_status(shell, tab, f"Importing edited package from {folder.name}...")
-                    return True
-            elif getattr(doc, "standalone_controller", None) is not None:
-                importer = getattr(doc, "_start_standalone_edited_package_import", None)
-                if callable(importer):
-                    return bool(importer(folder))
-            _set_status(
-                shell,
-                tab,
-                f"Open the target mesh first before dropping edited package '{folder.name}'.",
-                error=True,
-            )
-            return False
+class _FolderScan(QObject):
+    finished = Signal(object, str)
 
-    try:
-        model_rel_paths = folder_model_paths(folder, limit=MAX_OPEN_DOCUMENTS * 4)
-    except ValueError as exc:
-        _set_status(shell, tab, str(exc), error=True)
+    def __init__(self, shell, tab, doc, folder):
+        super().__init__(shell if isinstance(shell, QObject) else None)
+        self.shell, self.tab, self.doc, self.folder = shell, tab, doc, folder
+        self.stop = threading.Event()
+        self.finished.connect(self._publish)
+
+    def run(self):
+        try:
+            mesh = editable_package_mesh_in_folder(self.folder)
+            package = mesh is not None and roundtrip_companion_path(mesh) is not None
+            paths = None if package else folder_model_files(self.folder, stop_event=self.stop)
+            error = ""
+        except Exception as exc:
+            paths, error = {}, str(exc) or type(exc).__name__
+        if not self.stop.is_set():
+            try:
+                self.finished.emit(paths, error)
+            except RuntimeError:
+                pass  # The shell was destroyed.
+
+    @Slot(object, str)
+    def _publish(self, paths, error):
+        try:
+            if (self.stop.is_set() or getattr(self.shell, "_mesh_folder_scan", None) is not self
+                    or getattr(self.shell, "_shutting_down", False) or _active_document(self.tab) is not self.doc):
+                return
+            if error:
+                _set_status(self.shell, self.tab, error, error=True)
+                return
+            _open_folder_selection(self.shell, self.tab, self.doc, self.folder, paths, self.stop)
+        finally:
+            if getattr(self.shell, "_mesh_folder_scan", None) is self:
+                self.shell._mesh_folder_scan = None
+                self.deleteLater()
+
+
+def _handle_dropped_folder(shell, tab, doc, folder: Path) -> bool:
+    cancel_pending_local_mesh_open(shell)
+    scan = _FolderScan(shell, tab, doc, folder)
+    shell._mesh_folder_scan = scan
+    _set_status(shell, tab, f"Scanning {folder.name} for meshes...")
+    QThreadPool.globalInstance().start(scan.run)
+    return True
+
+
+def _open_folder_selection(shell, tab, doc, folder, paths, stop) -> bool:
+    if paths is None:
+        if _has_active_rust_session(doc):
+            if _send_rust_cdmw_command(doc, "import_editable_package", {"path": str(folder)}):
+                _set_status(shell, tab, f"Importing edited package from {folder.name}...")
+                return True
+        elif getattr(doc, "standalone_controller", None) is not None:
+            importer = getattr(doc, "_start_standalone_edited_package_import", None)
+            if callable(importer):
+                return bool(importer(folder))
+        _set_status(shell, tab, f"Open the target mesh first before dropping edited package '{folder.name}'.", error=True)
         return False
+
+    model_rel_paths = tuple(paths)
     if not model_rel_paths:
         _set_status(
             shell,
@@ -119,7 +156,7 @@ def _handle_dropped_folder(shell: object, tab: object, doc: object, folder: Path
         )
         return False
     if len(model_rel_paths) == 1:
-        target_file = _resolve_folder_model(folder, model_rel_paths[0])
+        target_file = paths[model_rel_paths[0]]
         if target_file is not None:
             open_local_mesh_file(shell, target_file, mod_root=folder)
             return True
@@ -133,9 +170,11 @@ def _handle_dropped_folder(shell: object, tab: object, doc: object, folder: Path
         chosen = picker.selected_paths()
     finally:
         picker.deleteLater()
+    if stop.is_set() or _active_document(tab) is not doc:
+        return False
     opened_any = False
     for index, rel_path in enumerate(chosen[:MAX_OPEN_DOCUMENTS]):
-        candidate = _resolve_folder_model(folder, rel_path)
+        candidate = paths.get(rel_path)
         if candidate is not None:
             open_local_mesh_file(
                 shell,
@@ -149,15 +188,12 @@ def _handle_dropped_folder(shell: object, tab: object, doc: object, folder: Path
 
 
 def _resolve_folder_model(folder: Path, virtual_rel: str) -> Path | None:
-    rel = Path(*[part for part in virtual_rel.replace("\\", "/").split("/") if part and part != ".."])
-    for root in (folder, folder / "files"):
-        candidate = root / rel
-        if candidate.is_file() and not candidate.is_symlink():
-            return candidate
-    for match in folder.rglob(rel.name):
-        if match.is_file() and not match.is_symlink():
-            return match
-    return None
+    """Compatibility lookup for a virtual path, never a basename guess."""
+    key = virtual_rel.replace("\\", "/").strip("/").casefold()
+    try:
+        return next((file for path, file in folder_model_files(folder).items() if path.casefold() == key), None)
+    except ValueError:
+        return None
 
 
 def _handle_dropped_interchange_mesh(shell: object, tab: object, doc: object, path: Path) -> bool:
@@ -261,6 +297,7 @@ def handle_mesh_editor_dropped_paths(
     if not paths:
         return False
 
+    cancel_folder_scan(shell)
     doc = _active_document(tab)
     native_meshes = [path for path in paths if path.is_file() and path.suffix.casefold() in NATIVE_MESH_SUFFIXES]
     if native_meshes:

@@ -953,7 +953,6 @@ def _packed_material_dds(values, dds_format, directory):
     is its constant. Encoded in the game texture's own format (BC1 for _sp).
     """
     from PIL import Image
-    from cdmw.core.texture_native import encode_dds_with_directxtex
     from cdmw.domain.textures.output import max_mips_for_size
 
     images = {}
