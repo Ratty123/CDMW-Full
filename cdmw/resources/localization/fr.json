@@ -8089,6 +8089,7 @@
     "Invalid effect reference: {value_0}": "Référence d’effet non valide : {value_0}",
     "Invalid effect source stem.": "Nom de base de l’effet source invalide.",
     "Invalid event playback clock": "Horloge de lecture des événements invalide",
+    "Invalid existing game material preview textures.": "Les textures d’aperçu des matériaux existants du jeu sont incorrectes.",
     "Invalid existing-texture replacement fields.": "Champs de remplacement de texture existante invalides.",
     "Invalid existing-texture replacement module.": "Module de remplacement de texture existante invalide.",
     "Invalid experimental replacement coordinate frame.": "Repère de coordonnées du remplacement expérimental invalide.",

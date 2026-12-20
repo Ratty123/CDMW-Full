@@ -8089,6 +8089,7 @@
     "Invalid effect reference: {value_0}": "Geçersiz efekt başvurusu: {value_0}",
     "Invalid effect source stem.": "Kaynak efektin temel adı geçersiz.",
     "Invalid event playback clock": "Geçersiz olay oynatma saati",
+    "Invalid existing game material preview textures.": "Mevcut oyun malzemelerinin önizleme dokuları geçersiz.",
     "Invalid existing-texture replacement fields.": "Mevcut doku değişimi alanları geçersiz.",
     "Invalid existing-texture replacement module.": "Mevcut doku değişimi modülü geçersiz.",
     "Invalid experimental replacement coordinate frame.": "Deneysel değiştirme koordinat sistemi geçersiz.",

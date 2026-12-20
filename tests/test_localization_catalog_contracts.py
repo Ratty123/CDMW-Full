@@ -1604,6 +1604,7 @@ def test_reviewed_navigation_and_authoring_labels_translate_at_runtime(
         "Fire", "Water", "Lightning",
         "Categories are inferred from names; preview the effect to check its appearance.",
         "Timing metadata is unavailable or incomplete.",
+        "Invalid existing game material preview textures.",
     ):
         assert localizer.translate_rendered(source) != source, (code, source)
 

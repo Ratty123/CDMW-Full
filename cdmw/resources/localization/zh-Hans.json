@@ -8089,6 +8089,7 @@
     "Invalid effect reference: {value_0}": "无效的效果引用：{value_0}",
     "Invalid effect source stem.": "源效果的基本名称无效。",
     "Invalid event playback clock": "事件播放时钟无效",
+    "Invalid existing game material preview textures.": "现有游戏材质的预览纹理无效。",
     "Invalid existing-texture replacement fields.": "现有纹理替换字段无效。",
     "Invalid existing-texture replacement module.": "现有纹理替换模块无效。",
     "Invalid experimental replacement coordinate frame.": "实验性替换的坐标系无效。",

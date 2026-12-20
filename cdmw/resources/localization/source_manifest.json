@@ -93277,6 +93277,16 @@
       ]
     },
     {
+      "key": "Invalid existing game material preview textures.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_replacement_draft.py",
+          "line": 309,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "Invalid existing-texture replacement fields.",
       "origins": [],
       "manual": true

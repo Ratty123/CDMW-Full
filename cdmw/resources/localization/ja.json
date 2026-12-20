@@ -8089,6 +8089,7 @@
     "Invalid effect reference: {value_0}": "無効なエフェクト参照：{value_0}",
     "Invalid effect source stem.": "元のエフェクトのベース名が無効です。",
     "Invalid event playback clock": "イベント再生クロックが無効です",
+    "Invalid existing game material preview textures.": "既存のゲームマテリアルのプレビュー用テクスチャが無効です。",
     "Invalid existing-texture replacement fields.": "既存テクスチャの置換フィールドが無効です。",
     "Invalid existing-texture replacement module.": "既存テクスチャの置換モジュールが無効です。",
     "Invalid experimental replacement coordinate frame.": "実験的な置換の座標系が無効です。",

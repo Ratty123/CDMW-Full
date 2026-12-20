@@ -8089,6 +8089,7 @@
     "Invalid effect reference: {value_0}": "잘못된 효과 참조: {value_0}",
     "Invalid effect source stem.": "원본 효과의 기본 이름이 잘못되었습니다.",
     "Invalid event playback clock": "잘못된 이벤트 재생 시계",
+    "Invalid existing game material preview textures.": "기존 게임 머티리얼의 미리 보기 텍스처가 올바르지 않습니다.",
     "Invalid existing-texture replacement fields.": "기존 텍스처 교체 필드가 유효하지 않습니다.",
     "Invalid existing-texture replacement module.": "기존 텍스처 교체 모듈이 유효하지 않습니다.",
     "Invalid experimental replacement coordinate frame.": "실험적 교체의 좌표계가 잘못되었습니다.",

@@ -49,7 +49,7 @@ def test_rust_localization_discovers_body_and_outfit_child_modules(tmp_path: Pat
 
 
 def test_manifest_harvests_finite_body_labels_for_native_translation(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(generator, "ROOT", tmp_path)
+    # Skip the Python source walk but keep the project root for required UI label tables.
     monkeypatch.setattr(generator, "PYTHON_SOURCE_ROOTS", ())
     monkeypatch.setattr(generator, "EXCLUSIONS_PATH", tmp_path / "missing-exclusions.json")
     monkeypatch.setattr(generator, "_load_existing_manual_sources", lambda: set())
