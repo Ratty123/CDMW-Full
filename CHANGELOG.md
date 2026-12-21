@@ -5,7 +5,15 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.15] - 2026-12-21
+
+### Highlights
+
+- **Mesh Editor: replacement mapping retention, existing game material preservation, and item-set isolation.** Single pieces now open separately when their set is already open; **Import Replacement** works with a single ticked PAC, keeps mapping choices across selection changes and retries, matches unique part names, allows swapping targets, shows cloth bindings and supports transferring them even after a rigid import, fills clear matches and flags shared-material conflicts in **Existing Game Materials**, keeps chosen game materials across Finish and reopen, keeps excluded parts and fitting references out of later builds, protects original loose meshes, and displays invalid draft preview texture errors in all 13 built-in languages.
+- **Item Finder: unequippable gear filter, Male/Female armor filters, and stricter gear lists.** Adds **Hide unequippable gear**, **Male armor**, and **Female armor** (shared armor appears in both; metadata-based filters cannot guarantee in-game compatibility) and uses game categories and equipment slots to keep chests, recipes, food, map pieces, and other unrelated items out of gear lists.
+- **Action Chart Editor & Motion & Combat: frame tag types and blended move timing warnings.** Displays frame tag names and IDs, flags timing mismatches across blend phases, clips, and speed windows, and identifies related files after retiming a clip.
+- **Drafts & Mods, Browse Archives, Local Folders & Blender Bridge reliability.** **Continue Editing** preserves layered textures on reopened item-set drafts, lists actually written files including inherited edits, streams large files when combining loose builds, and keeps texture map sets and new strokes intact; **Browse Archives** refreshes edited item sets and previews cleanly and ignores late Item Finder replies; **Local folders & Blender Bridge** open the exact selected mesh across folders with matching filenames and keep the previous archive source if a game folder change fails.
+- **Crimson Desert `2.07.03` (`1.0.0.4090`) offline corpus verified.** Read-only archive checks passed with no format breaks (in-game behavior of edited outputs remains untested).
 
 ### Added
 
