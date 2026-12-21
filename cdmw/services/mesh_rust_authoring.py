@@ -50,6 +50,7 @@ from cdmw.domain.mesh.export_validation import MeshExportValidationReport, descr
 from cdmw.domain.mesh.morph import MeshMorphDefinition, MeshRefitDriverRegion, MeshRefitGarmentSettings
 from cdmw.domain.mesh.authoring_capability import (
     MeshOutputPolicy,
+    ITEM_SET_REBUILD_ACTIONS,
     action_authoring_capability,
     geometry_layer_authoring_capability,
 )
@@ -8800,9 +8801,17 @@ class RustMeshAuthoringSession:
         params: Mapping[str, object],
     ) -> None:
         from cdmw.services.mesh_asset_context import is_item_set
+        capability_key = (
+            "uv_auto_unwrap"
+            if action == "uv_transform"
+            and _command_truthy(params.get("auto_uv", False))
+            else action
+        )
         if (is_item_set(self.shadow_service._session(self.shadow_session_id).archive_refit_context)
-                and action in {"separate", "split", "merge", "duplicate", "delete"}):
-            return  # The service checks file ownership; the exact writer checks lineage.
+                and capability_key in ITEM_SET_REBUILD_ACTIONS):
+            # The service keeps the edit inside one source file, and the writer
+            # rebuilds a part whose lineage the exact route cannot prove.
+            return
         view = self.shadow_service.session_view(self.shadow_session_id)
         if (
             action == "delete"
@@ -8815,12 +8824,6 @@ class RustMeshAuthoringSession:
                 "Deleting whole parts requires Free Edit. To remove a part from the exported "
                 "game file, untick Include instead."
             )
-        capability_key = (
-            "uv_auto_unwrap"
-            if action == "uv_transform"
-            and _command_truthy(params.get("auto_uv", False))
-            else action
-        )
         capability = action_authoring_capability(
             capability_key,
             mesh_format=view.mesh_format,
@@ -11171,7 +11174,8 @@ class RustMeshAuthoringSession:
                         shadow_revision=shadow_revision, stop_event=stop_event, snapshot=component,
                     )
                     assets.append({"path": entry.path, **evidence})
-                return {"status": "passed", "assets": assets, "fallback_used": False}
+                return {"status": "passed", "assets": assets,
+                        "fallback_used": any(asset["fallback_used"] for asset in assets)}
             result, report = self.shadow_service.rebuild_result_from_snapshot(snapshot)
         except Exception as exc:
             self._raise_if_cancelled(stop_event)
@@ -11190,7 +11194,10 @@ class RustMeshAuthoringSession:
                 "Exact game-asset writer attempted to use a developer override."
             )
         topology_report = dict(getattr(report, "topology_rebuild", {}) or {})
-        if topology_report and topology_report.get("fallback_used") is not False:
+        # An item set file may rebuild the parts its report names; nothing else may.
+        rebuilt_parts = (tuple(topology_report.get("rebuilt_part_names") or ())
+                         if snapshot.rebuild_refused_parts else ())
+        if topology_report and topology_report.get("fallback_used") is not False and not rebuilt_parts:
             raise RustMeshValidationError(
                 "Exact game-asset topology writer did not prove that fallback was disabled."
             )
@@ -11227,7 +11234,8 @@ class RustMeshAuthoringSession:
             "byte_identical": bool(getattr(report, "byte_identical", False)),
             "changed_range_count": int(getattr(report, "changed_range_count", 0)),
             "writer": str(topology_report.get("serializer") or "exact_same_count"),
-            "fallback_used": False,
+            "fallback_used": bool(rebuilt_parts),
+            "rebuilt_parts": list(rebuilt_parts),
         }
 
     def _validate_free_edit_output_writer(

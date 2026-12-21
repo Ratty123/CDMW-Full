@@ -5,13 +5,10 @@
 //! keeps one popup open per window, so a list or a number's increment menu
 //! inside an egui menu would close the menu around it.
 
+use super::menu_layout::*;
 use super::*;
 use crate::shortcuts::ShortcutAction as Shortcut;
 use egui::{Button, ComboBox, ScrollArea};
-use std::ops::Range;
-
-const MENU_MARGIN: f32 = 8.0;
-const COLUMN_GAP: f32 = 18.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CdmwTopMenu {
@@ -41,6 +38,14 @@ impl CdmwTopMenu {
             Self::View => "View",
             Self::Blender => "Blender",
             Self::Output => "Output",
+        }
+    }
+
+    /// What the title bar of the open menu says.
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Blender => "Blender Bridge",
+            _ => self.label(),
         }
     }
 
@@ -143,298 +148,34 @@ pub(crate) fn close_cdmw_top_menu(context: &egui::Context) {
     menus.store(context);
 }
 
-/// The columns of one menu. Rows fill their column, and a column is as wide as
-/// its widest row was on the previous pass; egui draws a new area once,
-/// unseen, to measure it.
-struct CdmwMenuColumns {
-    id: egui::Id,
-    widths: Vec<f32>,
-    available: f32,
+/// A set saves an edit into the file its Parts came from, so one edit changes one file.
+pub(super) const CDMW_ONE_SET_FILE: &str =
+    "Select parts from one .pac file. In a set, these commands change one file at a time.";
+
+/// What the Mesh menu's commands act on, read once each time the menu is drawn.
+#[derive(Clone, Copy)]
+struct CdmwMeshTargets {
+    counts: SelectedCounts,
+    /// Whole Parts are chosen in the Parts list.
+    parts: bool,
+    /// Why the output cannot save added or removed geometry.
+    output_refusal: Option<&'static str>,
 }
 
-impl CdmwMenuColumns {
-    fn new(ui: &mut egui::Ui, menu: CdmwTopMenu, count: usize, available: f32) -> Self {
-        let id = menu.area_id().with("columns");
-        let widths = ui.data(|data| {
-            (0..count)
-                .map(|index| data.get_temp::<f32>(id.with(index)).unwrap_or(0.0))
-                .collect()
-        });
-        let columns = Self {
-            id,
-            widths,
-            available,
-        };
-        // The texts and lines around the columns take their width. Left to
-        // themselves they fill the menu, which then never gets narrower again.
-        let width = columns
-            .lines()
-            .into_iter()
-            .map(|line| {
-                COLUMN_GAP * (line.len() - 1) as f32 + columns.widths[line].iter().sum::<f32>()
-            })
-            .fold(0.0, f32::max);
-        ui.set_max_width(width.min(available));
-        columns
+impl CdmwMeshTargets {
+    fn any(self) -> bool {
+        self.counts.total() > 0
     }
 
-    /// As many columns to a line as fit in the window, so a narrow one stacks
-    /// them instead of cutting them off.
-    fn lines(&self) -> Vec<Range<usize>> {
-        let mut lines: Vec<Range<usize>> = Vec::new();
-        let mut used = 0.0;
-        for (index, width) in self.widths.iter().enumerate() {
-            match lines.last_mut() {
-                Some(line) if used + COLUMN_GAP + width <= self.available => {
-                    line.end = index + 1;
-                    used += COLUMN_GAP + width;
-                }
-                _ => {
-                    lines.push(index..index + 1);
-                    used = *width;
-                }
-            }
-        }
-        lines
+    /// Picked faces, or every face of the chosen Parts.
+    fn faces(self) -> bool {
+        self.counts.faces > 0 || self.parts
     }
 
-    /// Draws every column; `content` fills the one whose index it is given.
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        titles: &[&str],
-        mut content: impl FnMut(&mut egui::Ui, usize, &mut CdmwMenuColumn),
-    ) {
-        let pin = cdmw_menu_pin_width(ui);
-        for (number, line) in self.lines().into_iter().enumerate() {
-            if number > 0 {
-                ui.add_space(4.0);
-                ui.separator();
-            }
-            let last = line.end - 1;
-            ui.horizontal_top(|ui| {
-                let spacing = ui.spacing().item_spacing.x;
-                ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-                for index in line {
-                    ui.push_id(index, |ui| {
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing = egui::vec2(spacing, 2.0);
-                            let width = self.widths[index];
-                            ui.set_width(width);
-                            let title = titles[index];
-                            let heading = cdmw_menu_heading(ui, title);
-                            let mut column = CdmwMenuColumn {
-                                id: self.id.with(index),
-                                width,
-                                // The pin takes the end of the first line of headings.
-                                natural: heading
-                                    + if number == 0 && index == last {
-                                        pin
-                                    } else {
-                                        0.0
-                                    },
-                            };
-                            content(ui, index, &mut column);
-                            if (column.natural - width).abs() > 0.5 {
-                                ui.data_mut(|data| data.insert_temp(column.id, column.natural));
-                                ui.ctx().request_repaint();
-                            }
-                        });
-                    });
-                }
-            });
-        }
+    /// Picked elements only: these commands would collapse or empty a whole Part.
+    fn elements(self) -> bool {
+        self.any() && !self.parts
     }
-}
-
-struct CdmwMenuColumn {
-    id: egui::Id,
-    width: f32,
-    natural: f32,
-}
-
-/// One command in a menu: a full-width row with its shortcut at the right end.
-struct CdmwMenuRow<'a> {
-    label: &'a str,
-    hint: Option<String>,
-    enabled: bool,
-    selected: bool,
-    danger: bool,
-}
-
-impl<'a> CdmwMenuRow<'a> {
-    fn new(label: &'a str, enabled: bool) -> Self {
-        Self {
-            label,
-            hint: None,
-            enabled,
-            selected: false,
-            danger: false,
-        }
-    }
-
-    fn hint(mut self, hint: Option<String>) -> Self {
-        self.hint = hint;
-        self
-    }
-
-    fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
-        self
-    }
-
-    fn danger(mut self) -> Self {
-        self.danger = true;
-        self
-    }
-
-    fn natural_width(&self, ui: &egui::Ui) -> f32 {
-        let text = cdmw_text_width(
-            ui,
-            crate::localization::tr(self.label),
-            egui::TextStyle::Button,
-        );
-        let hint = self.hint.as_ref().map_or(0.0, |hint| {
-            COLUMN_GAP + cdmw_text_width(ui, hint.clone(), egui::TextStyle::Small)
-        });
-        (text + hint + ui.spacing().button_padding.x * 2.0).ceil()
-    }
-
-    fn show(self, ui: &mut egui::Ui, width: f32) -> egui::Response {
-        let text = crate::localization::tr(self.label);
-        ui.add_enabled_ui(self.enabled, |ui| {
-            let size = egui::vec2(width, ui.spacing().interact_size.y);
-            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::WidgetType::Button,
-                    ui.is_enabled(),
-                    self.selected,
-                    &text,
-                )
-            });
-            if ui.is_rect_visible(rect) {
-                let visuals = ui.style().interact_selectable(&response, self.selected);
-                if self.selected || response.hovered() || response.has_focus() {
-                    ui.painter().rect(
-                        rect,
-                        visuals.corner_radius,
-                        visuals.weak_bg_fill,
-                        if response.has_focus() {
-                            visuals.bg_stroke
-                        } else {
-                            egui::Stroke::NONE
-                        },
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                let padding = ui.spacing().button_padding.x;
-                ui.painter().text(
-                    egui::pos2(rect.left() + padding, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &text,
-                    egui::TextStyle::Button.resolve(ui.style()),
-                    if self.danger {
-                        cdmw_danger_colour(ui.visuals())
-                    } else {
-                        visuals.text_color()
-                    },
-                );
-                if let Some(hint) = &self.hint {
-                    ui.painter().text(
-                        egui::pos2(rect.right() - padding, rect.center().y),
-                        egui::Align2::RIGHT_CENTER,
-                        hint,
-                        egui::TextStyle::Small.resolve(ui.style()),
-                        ui.visuals().weak_text_color(),
-                    );
-                }
-            }
-            response
-        })
-        .inner
-    }
-}
-
-impl CdmwMenuColumn {
-    /// Makes the column at least `width` wide on the next pass.
-    fn fit(&mut self, width: f32) {
-        self.natural = self.natural.max(width.ceil());
-    }
-
-    fn row(&mut self, ui: &mut egui::Ui, row: CdmwMenuRow<'_>) -> egui::Response {
-        let natural = row.natural_width(ui);
-        self.fit(natural);
-        row.show(ui, self.width.max(natural))
-    }
-
-    /// A command with its numbers beside it at the column's right edge.
-    fn row_with(
-        &mut self,
-        ui: &mut egui::Ui,
-        row: CdmwMenuRow<'_>,
-        numbers: impl FnOnce(&mut egui::Ui),
-    ) -> egui::Response {
-        let id = self.id.with(row.label);
-        let spacing = ui.spacing().item_spacing.x;
-        let room = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or_default();
-        let natural = row.natural_width(ui);
-        ui.horizontal(|ui| {
-            let response = row.show(ui, (self.width - room - spacing).max(natural));
-            let used = ui.horizontal(|ui| numbers(ui)).response.rect.width().ceil();
-            if (used - room).abs() > 0.5 {
-                ui.data_mut(|data| data.insert_temp(id, used));
-                ui.ctx().request_repaint();
-            }
-            self.fit(natural + spacing + used);
-            response
-        })
-        .inner
-    }
-
-    /// A caption with controls after it.
-    fn labelled(&mut self, ui: &mut egui::Ui, label: &str, controls: impl FnOnce(&mut egui::Ui)) {
-        let row = ui.horizontal(|ui| {
-            ui.add_space(ui.spacing().button_padding.x);
-            ui.label(crate::localization::tr(label));
-            controls(ui);
-        });
-        self.fit(row.response.rect.width());
-    }
-
-    fn checkbox(&mut self, ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
-        let response = ui
-            .scope(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                ui.checkbox(value, crate::localization::tr(label))
-            })
-            .inner;
-        self.fit(response.rect.width());
-        response
-    }
-}
-
-fn cdmw_menu_heading(ui: &mut egui::Ui, title: &str) -> f32 {
-    ui.horizontal(|ui| {
-        ui.set_min_height(ui.spacing().interact_size.y.max(24.0));
-        ui.add_space(ui.spacing().button_padding.x);
-        ui.add(
-            egui::Label::new(RichText::new(crate::localization::tr(title)).strong())
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .selectable(false),
-        );
-    });
-    ui.spacing().button_padding.x
-        + cdmw_text_width(ui, crate::localization::tr(title), egui::TextStyle::Body).ceil()
-}
-
-/// The room the pin and close buttons take at the end of a menu's first line.
-fn cdmw_menu_pin_width(ui: &egui::Ui) -> f32 {
-    (ui.spacing().interact_size.y.max(24.0) + 4.0) * 2.0 + 4.0
-}
-
-fn cdmw_menu_number_width(ui: &egui::Ui) -> f32 {
-    (ui.spacing().interact_size.y * 2.2).max(48.0)
 }
 
 /// A UV command that takes no numbers. Returns true once it runs.
@@ -464,6 +205,79 @@ fn cdmw_uv_command(
 impl LabApplication {
     pub(super) fn cdmw_free_edit(&self) -> bool {
         state_str(&self.cdmw_state, "output_policy") == Some("free_edit_rebuild")
+    }
+
+    /// How many of an opened set's files the selection touches; all of them when
+    /// nothing is selected, as the commands that need no selection then take every Part.
+    fn cdmw_selected_set_files(&self) -> usize {
+        let replacement = &self.cdmw_state["replacement"];
+        let groups = replacement["groups"].as_array().map_or(0, Vec::len);
+        let Some(mesh) = self.mesh.as_ref() else {
+            return groups;
+        };
+        let owner = |handle: &cdmw_mesh::VertexHandle| {
+            mesh.vertex(*handle)
+                .and_then(|vertex| match vertex.provenance {
+                    cdmw_mesh::Provenance::Source { submesh, .. } => Some(submesh),
+                    cdmw_mesh::Provenance::Generated { .. } => None,
+                })
+        };
+        let selection = &mesh.selection;
+        let mut parts = selection.submeshes.clone();
+        parts.extend(selection.vertices.iter().filter_map(owner));
+        parts.extend(
+            selection
+                .faces
+                .iter()
+                .filter_map(|handle| mesh.face(*handle).map(|face| face.submesh)),
+        );
+        parts.extend(
+            selection
+                .edges
+                .iter()
+                .filter_map(|handle| mesh.edge(*handle))
+                .filter_map(|edge| owner(&edge.vertices[0])),
+        );
+        if parts.is_empty() {
+            return groups;
+        }
+        replacement["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|part| {
+                part["index"]
+                    .as_u64()
+                    .is_some_and(|index| parts.contains(&(index as u32)))
+            })
+            .filter_map(|part| part["asset_id"].as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    }
+
+    /// Why the output cannot save added or removed geometry. Free Edit can, and so
+    /// can an opened set while the selection stays inside one of its files.
+    pub(super) fn cdmw_topology_output_refusal(
+        &self,
+        needs_free_edit: &'static str,
+    ) -> Option<&'static str> {
+        if self.cdmw_free_edit() {
+            None
+        } else if !self.cdmw_has_item_set() {
+            Some(needs_free_edit)
+        } else {
+            (self.cdmw_selected_set_files() != 1).then_some(CDMW_ONE_SET_FILE)
+        }
+    }
+
+    fn cdmw_mesh_targets(&self) -> CdmwMeshTargets {
+        CdmwMeshTargets {
+            counts: self.selected_counts(),
+            parts: !self.selected_part_indices().is_empty(),
+            output_refusal: self.cdmw_topology_output_refusal(
+                "Commands that add or remove geometry need Free Edit output",
+            ),
+        }
     }
 
     /// Mesh elements or whole Parts, which the cleanup, normals and UV commands take.
@@ -625,28 +439,32 @@ impl LabApplication {
                 // An area offers the room it used last time, which would add a
                 // scrollbar whenever a menu grows.
                 ui.set_max_height((bounds.bottom() - ui.cursor().top()).max(80.0));
-                let frame = egui::Frame::popup(ui.style()).inner_margin(MENU_MARGIN);
-                let margin = frame.total_margin().sum();
+                let frame = cdmw_menu_frame(ui);
+                let margin = frame.total_margin().sum().x + MENU_MARGIN * 2.0;
                 frame.show(ui, |ui| {
                     ui.spacing_mut().scroll.floating = false;
-                    ScrollArea::vertical()
-                        .id_salt("cdmw-top-menu-scroll")
+                    let title = CdmwMenuTitle::reserve(ui, menu.title());
+                    egui::Frame::NONE
+                        .inner_margin(cdmw_menu_margin())
                         .show(ui, |ui| {
-                            let scroll = ui.spacing().scroll.bar_width
-                                + ui.spacing().scroll.bar_inner_margin
-                                + ui.spacing().scroll.bar_outer_margin;
-                            let available = bounds.width() - margin.x - scroll;
-                            let content = ui.scope(|ui| {
-                                if self.draw_cdmw_top_menu_body(ui, menu, available, actions)
-                                    && !kept
-                                {
-                                    let mut menus = CdmwTopMenus::load(ui.ctx());
-                                    menus.close(menu);
-                                    menus.store(ui.ctx());
-                                }
-                            });
-                            Self::draw_cdmw_top_menu_pin(ui, menu, kept, content.response.rect);
+                            ScrollArea::vertical()
+                                .id_salt("cdmw-top-menu-scroll")
+                                .show(ui, |ui| {
+                                    let scroll = ui.spacing().scroll.bar_width
+                                        + ui.spacing().scroll.bar_inner_margin
+                                        + ui.spacing().scroll.bar_outer_margin;
+                                    let available = bounds.width() - margin - scroll;
+                                    if self.draw_cdmw_top_menu_body(ui, menu, available, actions)
+                                        && !kept
+                                    {
+                                        let mut menus = CdmwTopMenus::load(ui.ctx());
+                                        menus.close(menu);
+                                        menus.store(ui.ctx());
+                                    }
+                                });
                         });
+                    let rect = title.paint(ui);
+                    Self::draw_cdmw_top_menu_pin(ui, menu, kept, rect);
                 });
             })
             .response;
@@ -656,20 +474,11 @@ impl LabApplication {
         response.rect
     }
 
-    /// The pin at the end of the first line, and beside it Close once it is kept.
-    fn draw_cdmw_top_menu_pin(
-        ui: &mut egui::Ui,
-        menu: CdmwTopMenu,
-        kept: bool,
-        content: egui::Rect,
-    ) {
-        let side = ui.spacing().interact_size.y.max(24.0);
+    /// The pin at the end of the title bar, and beside it Close once it is kept.
+    fn draw_cdmw_top_menu_pin(ui: &mut egui::Ui, menu: CdmwTopMenu, kept: bool, title: egui::Rect) {
         let mut child = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(egui::Rect::from_min_max(
-                    egui::pos2(content.right() - cdmw_menu_pin_width(ui), content.top()),
-                    egui::pos2(content.right(), content.top() + side),
-                ))
+                .max_rect(title.shrink2(egui::vec2(6.0, 0.0)))
                 .layout(egui::Layout::right_to_left(egui::Align::Center)),
         );
         child.spacing_mut().item_spacing.x = 4.0;
@@ -720,7 +529,6 @@ impl LabApplication {
             CdmwTopMenu::View => self.draw_cdmw_view_menu(ui, available, actions),
             CdmwTopMenu::Blender => {
                 Self::set_cdmw_menu_panel_width(ui, available);
-                cdmw_menu_heading(ui, "Blender Bridge");
                 ui.add_enabled_ui(!self.cdmw_show_busy_controls(), |ui| {
                     self.draw_cdmw_blender_bridge_body(ui, actions);
                 });
@@ -728,7 +536,6 @@ impl LabApplication {
             }
             CdmwTopMenu::Output => {
                 Self::set_cdmw_menu_panel_width(ui, available);
-                cdmw_menu_heading(ui, "Output");
                 ui.add_enabled_ui(!self.cdmw_show_busy_controls(), |ui| {
                     self.draw_cdmw_output_menu(ui, actions)
                 })
@@ -739,8 +546,8 @@ impl LabApplication {
 
     /// Blender and Output hold wrapped text, so they take a fixed readable width.
     fn set_cdmw_menu_panel_width(ui: &mut egui::Ui, available: f32) {
-        let width = (ui.spacing().interact_size.y * 13.0)
-            .max(300.0)
+        let width = (ui.spacing().interact_size.y * 14.0)
+            .max(320.0)
             .min(available);
         ui.set_width(width);
         ui.spacing_mut().combo_width = (width * 0.45).clamp(64.0, 160.0);
@@ -752,9 +559,9 @@ impl LabApplication {
         if !self.cdmw_show_busy_controls()
             && let Some(reason) = self.rail_page_refusal(page)
         {
-            ui.add(egui::Label::new(
-                RichText::new(crate::localization::tr(reason)).color(ui.visuals().warn_fg_color),
-            ));
+            cdmw_menu_note(ui, CdmwMenuTone::Amber, |ui| {
+                ui.label(crate::localization::tr(reason));
+            });
         }
     }
 
@@ -779,16 +586,49 @@ impl LabApplication {
             selected.total() > 0
         };
         let wait = "Wait for the edit to finish.";
-        CdmwMenuColumns::new(ui, CdmwTopMenu::Select, 1, available).show(
+        // Hair Tools has no mesh elements to grow or cut a Part from.
+        let titles: &[&str] = if hair {
+            &["Selection"]
+        } else {
+            &["Selection", "From the selection"]
+        };
+        let output_refusal = self.cdmw_topology_output_refusal(
+            "Create Part requires selected faces and Free Edit output",
+        );
+        CdmwMenuColumns::new(ui, CdmwTopMenu::Select, titles.len(), available).show(
             ui,
-            &["Selection"],
-            |ui, _, column| {
+            titles,
+            |ui, index, column| {
+                let domain = self.selection_domain;
+                if index > 0 {
+                    self.draw_cdmw_selection_growth(ui, column, actions, busy, in_domain);
+                    column.group(ui, "New part");
+                    let ready = !busy
+                        && output_refusal.is_none()
+                        && !self.cdmw_morph_comparison_active()
+                        && selected.faces > 0;
+                    if column
+                        .row(ui, CdmwMenuRow::new("Create Part", ready))
+                        .on_disabled_hover_text(crate::localization::tr(if busy {
+                            wait
+                        } else {
+                            output_refusal.unwrap_or("Select faces first")
+                        }))
+                        .clicked()
+                    {
+                        actions.push(UiAction::CdmwTopology {
+                            action: "separate",
+                            label: "Create part from selection",
+                            params: json!({}),
+                        });
+                    }
+                    return;
+                }
                 let select_all = match self.selection_domain {
                     SelectionDomain::Vertex => UiAction::SelectAllVertices,
                     SelectionDomain::Edge => UiAction::SelectAllEdges,
                     SelectionDomain::Face => UiAction::SelectAllFaces,
                 };
-                let domain = self.selection_domain;
                 for (label, action, enabled, shortcut) in [
                     ("Select All", select_all, true, Shortcut::SelectAll),
                     (
@@ -818,64 +658,51 @@ impl LabApplication {
                         actions.push(action);
                     }
                 }
-                if hair {
-                    return;
-                }
-                ui.separator();
-                for (label, action, shortcut) in [
-                    (
-                        "Linked",
-                        UiAction::SelectLinked(domain),
-                        Shortcut::SelectLinked,
-                    ),
-                    (
-                        "Grow",
-                        UiAction::GrowSelection(domain),
-                        Shortcut::GrowSelection,
-                    ),
-                    (
-                        "Shrink",
-                        UiAction::ShrinkSelection(domain),
-                        Shortcut::ShrinkSelection,
-                    ),
-                ] {
-                    let row = CdmwMenuRow::new(label, !busy && in_domain)
-                        .hint(self.shortcut_keymap.hint(shortcut));
-                    if column
-                        .row(ui, row)
-                        .on_disabled_hover_text(crate::localization::tr(if busy {
-                            wait
-                        } else {
-                            "Select an element first"
-                        }))
-                        .clicked()
-                    {
-                        actions.push(action);
-                    }
-                }
-                ui.separator();
-                let ready = !busy
-                    && self.cdmw_free_edit()
-                    && !self.cdmw_morph_comparison_active()
-                    && selected.faces > 0;
-                if column
-                    .row(ui, CdmwMenuRow::new("Create Part", ready))
-                    .on_disabled_hover_text(crate::localization::tr(if busy {
-                        wait
-                    } else {
-                        "Create Part requires selected faces and Free Edit output"
-                    }))
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwTopology {
-                        action: "separate",
-                        label: "Create part from selection",
-                        params: json!({}),
-                    });
-                }
             },
         );
         actions.len() > before
+    }
+
+    fn draw_cdmw_selection_growth(
+        &self,
+        ui: &mut egui::Ui,
+        column: &mut CdmwMenuColumn,
+        actions: &mut Vec<UiAction>,
+        busy: bool,
+        in_domain: bool,
+    ) {
+        let domain = self.selection_domain;
+        for (label, action, shortcut) in [
+            (
+                "Linked",
+                UiAction::SelectLinked(domain),
+                Shortcut::SelectLinked,
+            ),
+            (
+                "Grow",
+                UiAction::GrowSelection(domain),
+                Shortcut::GrowSelection,
+            ),
+            (
+                "Shrink",
+                UiAction::ShrinkSelection(domain),
+                Shortcut::ShrinkSelection,
+            ),
+        ] {
+            let row = CdmwMenuRow::new(label, !busy && in_domain)
+                .hint(self.shortcut_keymap.hint(shortcut));
+            if column
+                .row(ui, row)
+                .on_disabled_hover_text(crate::localization::tr(if busy {
+                    "Wait for the edit to finish."
+                } else {
+                    "Select an element first"
+                }))
+                .clicked()
+            {
+                actions.push(action);
+            }
+        }
     }
 
     fn draw_cdmw_mesh_menu(
@@ -886,20 +713,31 @@ impl LabApplication {
     ) -> bool {
         let before = actions.len();
         let columns = CdmwMenuColumns::new(ui, CdmwTopMenu::Mesh, 4, available);
+        let targets = self.cdmw_mesh_targets();
         self.draw_cdmw_menu_refusal(ui, CdmwRailPage::Topology);
         columns.show(
             ui,
             &["Edit", "Refine", "Cleanup", "Normals & Tangents"],
             |ui, index, column| match index {
-                0 => self.draw_cdmw_mesh_edit_commands(ui, column, actions),
-                1 => self.draw_cdmw_mesh_refine_commands(ui, column, actions),
-                2 => self.draw_cdmw_cleanup_commands(ui, column, actions),
+                0 => self.draw_cdmw_mesh_edit_commands(ui, column, actions, targets),
+                1 => self.draw_cdmw_mesh_refine_commands(ui, column, actions, targets),
+                2 => self.draw_cdmw_cleanup_commands(ui, column, actions, targets),
                 _ => self.draw_cdmw_normals_commands(ui, column, actions),
             },
         );
-        if !self.cdmw_free_edit() {
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
+        if self.cdmw_has_item_set() {
+            let (tone, text) = match targets.output_refusal {
+                Some(reason) => (CdmwMenuTone::Amber, reason),
+                None => (
+                    CdmwMenuTone::Blue,
+                    "Changes are saved in the part's own .pac file. A rebuilt part uses the edited mesh at every detail level.",
+                ),
+            };
+            cdmw_menu_note(ui, tone, |ui| {
+                ui.label(crate::localization::tr(text));
+            });
+        } else if !self.cdmw_free_edit() {
+            cdmw_menu_note(ui, CdmwMenuTone::Amber, |ui| {
                 ui.label(crate::localization::tr(
                     "Greyed commands change the vertex count, so they need Free Edit output.",
                 ));
@@ -931,6 +769,7 @@ impl LabApplication {
         ui: &mut egui::Ui,
         column: &mut CdmwMenuColumn,
         actions: &mut Vec<UiAction>,
+        targets: CdmwMeshTargets,
         (label, action): (&'static str, &'static str),
         ready: bool,
         params: Value,
@@ -943,8 +782,12 @@ impl LabApplication {
             && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
             && !self.cdmw_has_item_set()
             && self.cdmw_static_model();
-        let needs_free_edit = action != "delete" && !self.cdmw_free_edit();
-        let enabled = refusal.is_none() && ready && !static_exact_delete && !needs_free_edit;
+        // Exact PAC output can store a deletion.
+        let output_refusal = targets
+            .output_refusal
+            .filter(|_| action != "delete" || self.cdmw_has_item_set());
+        let enabled =
+            refusal.is_none() && ready && !static_exact_delete && output_refusal.is_none();
         let row = if action == "delete" {
             CdmwMenuRow::new(label, enabled)
                 .danger()
@@ -961,10 +804,8 @@ impl LabApplication {
                 reason
             } else if static_exact_delete {
                 "Exact PAM and PAMLOD output keeps the source faces. Choose Free Edit to delete faces on this model."
-            } else if needs_free_edit {
-                "This topology action requires Free Edit output"
             } else {
-                "Select the required mesh elements first"
+                output_refusal.unwrap_or("Select the required mesh elements first")
             }))
             .clicked()
         {
@@ -987,15 +828,19 @@ impl LabApplication {
         ui: &mut egui::Ui,
         column: &mut CdmwMenuColumn,
         actions: &mut Vec<UiAction>,
+        targets: CdmwMeshTargets,
     ) {
-        let selected = self.selected_counts();
-        let any = selected.total() > 0;
-        for command in [
-            ("Delete Selection", "delete"),
+        column.group(ui, "Add");
+        self.draw_cdmw_topology_command(
+            ui,
+            column,
+            actions,
+            targets,
             ("Duplicate Selection", "duplicate"),
-        ] {
-            self.draw_cdmw_topology_command(ui, column, actions, command, any, json!({}), None);
-        }
+            targets.any(),
+            json!({}),
+            None,
+        );
         let width = cdmw_menu_number_width(ui);
         let mut distance = self.extrude_distance;
         let mut axis = self.cdmw_extrude_axis.clone();
@@ -1008,15 +853,16 @@ impl LabApplication {
             ui,
             column,
             actions,
+            targets,
             (
-                if selected.faces > 0 {
+                if targets.faces() {
                     "Extrude Faces"
                 } else {
                     "Extrude Edges"
                 },
                 "extrude",
             ),
-            selected.faces > 0 || selected.edges > 0,
+            targets.faces() || targets.counts.edges > 0,
             json!({"offset": offset}),
             Some(&mut |ui| {
                 ui.add(
@@ -1048,8 +894,9 @@ impl LabApplication {
             ui,
             column,
             actions,
+            targets,
             ("Inset", "inset"),
-            selected.faces > 0,
+            targets.faces(),
             json!({"amount": amount}),
             Some(&mut |ui| {
                 ui.add(
@@ -1062,15 +909,43 @@ impl LabApplication {
             }),
         );
         self.inset_amount = amount;
-        for (command, ready) in [
-            (("Bridge", "bridge"), selected.edges > 0),
-            (("Fill", "fill"), selected.edges > 0),
-            (("Split", "split"), any),
-            (("Edge Split", "edge_split"), selected.edges > 0),
-            (("Separate", "separate"), selected.faces > 0),
-            (("Dissolve", "dissolve"), any),
+        let edges = targets.counts.edges > 0;
+        for (caption, commands) in [
+            (
+                None,
+                &[(("Bridge", "bridge"), edges), (("Fill", "fill"), edges)][..],
+            ),
+            (
+                Some("Cut apart"),
+                &[
+                    (("Split", "split"), targets.elements()),
+                    (("Edge Split", "edge_split"), edges),
+                    (("Separate", "separate"), targets.counts.faces > 0),
+                ],
+            ),
+            (
+                Some("Remove"),
+                &[
+                    (("Dissolve", "dissolve"), targets.elements()),
+                    (("Delete Selection", "delete"), targets.any()),
+                ],
+            ),
         ] {
-            self.draw_cdmw_topology_command(ui, column, actions, command, ready, json!({}), None);
+            if let Some(caption) = caption {
+                column.group(ui, caption);
+            }
+            for (command, ready) in commands.iter().copied() {
+                self.draw_cdmw_topology_command(
+                    ui,
+                    column,
+                    actions,
+                    targets,
+                    command,
+                    ready,
+                    json!({}),
+                    None,
+                );
+            }
         }
     }
 
@@ -1079,15 +954,17 @@ impl LabApplication {
         ui: &mut egui::Ui,
         column: &mut CdmwMenuColumn,
         actions: &mut Vec<UiAction>,
+        targets: CdmwMeshTargets,
     ) {
-        let selected = self.selected_counts();
         let width = cdmw_menu_number_width(ui);
+        column.group(ui, "Add detail");
         self.draw_cdmw_topology_command(
             ui,
             column,
             actions,
+            targets,
             ("Subdivide", "subdivide"),
-            selected.faces > 0,
+            targets.faces(),
             json!({}),
             None,
         );
@@ -1096,8 +973,9 @@ impl LabApplication {
             ui,
             column,
             actions,
+            targets,
             ("Refine Smooth", "refine_smooth"),
-            selected.faces > 0,
+            targets.faces(),
             json!({"smooth_strength": strength, "smooth_iterations": passes}),
             Some(&mut |ui| {
                 ui.add(
@@ -1122,8 +1000,9 @@ impl LabApplication {
             ui,
             column,
             actions,
+            targets,
             ("Loop Cut", "loop_cut"),
-            selected.edges > 0,
+            targets.counts.edges > 0,
             json!({"cuts": cuts, "factor": factor}),
             Some(&mut |ui| {
                 ui.add(
@@ -1143,12 +1022,14 @@ impl LabApplication {
             }),
         );
         (self.cdmw_loop_cut_count, self.cdmw_loop_cut_factor) = (cuts, factor);
+        column.group(ui, "Join vertices");
         self.draw_cdmw_topology_command(
             ui,
             column,
             actions,
+            targets,
             ("Merge", "merge"),
-            selected.vertices > 1,
+            targets.elements() && targets.counts.vertices > 1,
             json!({}),
             None,
         );
@@ -1157,8 +1038,9 @@ impl LabApplication {
             ui,
             column,
             actions,
+            targets,
             ("Weld", "weld"),
-            selected.vertices > 1,
+            targets.counts.vertices > 1,
             json!({"threshold": threshold}),
             Some(&mut |ui| {
                 ui.add(
@@ -1178,15 +1060,17 @@ impl LabApplication {
         ui: &mut egui::Ui,
         column: &mut CdmwMenuColumn,
         actions: &mut Vec<UiAction>,
+        targets: CdmwMeshTargets,
     ) {
         let refusal = self.rail_page_refusal(CdmwRailPage::Cleanup);
-        let free_edit = self.cdmw_free_edit();
+        let set = self.cdmw_has_item_set();
         // Exact PAC output of the main LOD can store merged doubles.
-        let exact_pac = state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
+        let exact_pac = !set
+            && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset")
             && state_str(&self.cdmw_state, "mesh_format") == Some("pac")
             && self.cdmw_state.get("lod_index").and_then(Value::as_u64) == Some(0)
             && state_bool(&self.cdmw_state, "authoring_enabled");
-        let selected = self.cdmw_mesh_action_targets();
+        let selected = targets.any() || targets.parts;
         let width = cdmw_menu_number_width(ui) * 1.3;
         let mut distance = self.cdmw_cleanup_merge_distance;
         for (label, action, params) in [
@@ -1203,7 +1087,7 @@ impl LabApplication {
             let doubles = action == "remove_doubles";
             let row = CdmwMenuRow::new(
                 label,
-                refusal.is_none() && (free_edit || exact_pac && doubles),
+                refusal.is_none() && (targets.output_refusal.is_none() || exact_pac && doubles),
             );
             let response = if doubles {
                 column.row_with(ui, row, |ui| {
@@ -1224,9 +1108,12 @@ impl LabApplication {
                 } else {
                     "No selection: cleanup applies to every editable Part."
                 }))
-                .on_disabled_hover_text(crate::localization::tr(refusal.as_deref().unwrap_or(
-                    "Cleanup that changes topology requires Free Edit output",
-                )))
+                .on_disabled_hover_text(crate::localization::tr(
+                    refusal
+                        .as_deref()
+                        .or(targets.output_refusal)
+                        .unwrap_or_default(),
+                ))
                 .clicked()
             {
                 actions.push(UiAction::CdmwMeshAction {
@@ -1237,7 +1124,7 @@ impl LabApplication {
             }
         }
         self.cdmw_cleanup_merge_distance = distance;
-        ui.separator();
+        column.group(ui, "Mirror");
         column.labelled(ui, "Mirror Copy", |ui| {
             for (name, label, axis) in [
                 ("X", "Mirror X", "x"),
@@ -1246,18 +1133,15 @@ impl LabApplication {
             ] {
                 if ui
                     .add_enabled(
-                        refusal.is_none() && free_edit && selected,
+                        refusal.is_none() && targets.output_refusal.is_none() && selected,
                         Button::new(crate::localization::tr(name)),
                     )
                     .on_hover_text(crate::localization::tr(label))
                     .on_disabled_hover_text(crate::localization::tr(
-                        if let Some(reason) = &refusal {
-                            reason
-                        } else if !free_edit {
-                            "Mirrored geometry requires Free Edit output"
-                        } else {
-                            "Select mesh elements or Parts to mirror"
-                        },
+                        refusal
+                            .as_deref()
+                            .or(targets.output_refusal)
+                            .unwrap_or("Select mesh elements or Parts to mirror"),
                     ))
                     .clicked()
                 {
@@ -1284,18 +1168,23 @@ impl LabApplication {
         let static_exact = !self.cdmw_free_edit() && self.cdmw_static_model();
         for (label, action) in [
             ("Recalculate Normals", "recalculate_normals"),
-            ("Generate Tangents", "generate_tangents"),
             ("Flip Normals", "flip_normals"),
             ("Sharpen Normals", "sharpen_normals"),
             ("Soften Normals", "soften_normals"),
             ("Weighted Normals", "weighted_normals"),
             ("Copy Source Normals", "copy_normals"),
+            ("Generate Tangents", "generate_tangents"),
         ] {
+            if action == "generate_tangents" {
+                column.group(ui, "Tangents");
+            }
             // Create New Item's build keeps the template's tangent lanes, so a
             // generated tangent would be silently lost on the way back.
             let tangents_dropped = action == "generate_tangents" && self.cdmw_returns_to_new_item();
-            // Flip reverses face winding, which no exact writer can store.
+            // Flip reverses face winding, which no exact writer can store. A set
+            // rebuilds the Part instead.
             let flip_blocked = action == "flip_normals"
+                && !self.cdmw_has_item_set()
                 && state_str(&self.cdmw_state, "output_policy") == Some("exact_game_asset");
             let enabled = refusal.is_none()
                 && selected
@@ -1358,6 +1247,9 @@ impl LabApplication {
                 .as_deref()
                 .unwrap_or("Select mesh elements or Parts first"),
         );
+        let unwrap_refusal = self.cdmw_topology_output_refusal(
+            "Auto Unwrap may split vertices and requires Free Edit output",
+        );
         let columns = CdmwMenuColumns::new(ui, CdmwTopMenu::Uv, 4, available);
         self.draw_cdmw_menu_refusal(ui, CdmwRailPage::Uv);
         let width = cdmw_menu_number_width(ui);
@@ -1396,7 +1288,7 @@ impl LabApplication {
                         ] {
                             close |= cdmw_uv_command(ui, column, actions, label, params, enabled, &blocked);
                         }
-                        ui.separator();
+                        column.group(ui, "Move");
                         column.labelled(ui, "Move step", |ui| {
                             ui.add(
                                 numeric::value(&mut self.cdmw_uv_offset_step)
@@ -1446,16 +1338,15 @@ impl LabApplication {
                         ] {
                             close |= cdmw_uv_command(ui, column, actions, label, params, enabled, &blocked);
                         }
-                        let free_edit = self.cdmw_free_edit();
+                        column.group(ui, "New layout");
+                        let row = CdmwMenuRow::new("Auto Unwrap", enabled && unwrap_refusal.is_none());
                         if column
-                            .row(ui, CdmwMenuRow::new("Auto Unwrap", enabled && free_edit))
-                            .on_disabled_hover_text(if enabled {
-                                crate::localization::tr(
-                                    "Auto Unwrap may split vertices and requires Free Edit output",
-                                )
-                            } else {
-                                blocked.clone()
-                            })
+                            .row(ui, row)
+                            .on_disabled_hover_text(
+                                unwrap_refusal
+                                    .filter(|_| enabled)
+                                    .map_or_else(|| blocked.clone(), crate::localization::tr),
+                            )
                             .clicked()
                         {
                             actions.push(UiAction::CdmwMeshAction {
@@ -1524,7 +1415,7 @@ impl LabApplication {
                                 );
                             }
                         });
-                        ui.separator();
+                        column.group(ui, "Check the result");
                         let checker = self.view_mode == ViewMode::UvChecker;
                         if column
                             .row(
@@ -1543,7 +1434,9 @@ impl LabApplication {
             },
         );
         if let Some(feedback) = &self.cdmw_uv_feedback {
-            ui.label(RichText::new(crate::localization::tr(format!("Result: {feedback}"))).small());
+            cdmw_menu_note(ui, CdmwMenuTone::Green, |ui| {
+                ui.label(crate::localization::tr(format!("Result: {feedback}")));
+            });
         }
         close
     }
@@ -1573,8 +1466,7 @@ impl LabApplication {
                 _ => self.draw_cdmw_overlay_appearance(ui, column),
             },
         );
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        cdmw_menu_note(ui, CdmwMenuTone::Blue, |ui| {
             if ui
                 .button(crate::localization::tr("Keyboard Shortcuts..."))
                 .clicked()
@@ -1626,7 +1518,7 @@ impl LabApplication {
                 actions.push(action);
             }
         }
-        ui.separator();
+        column.group(ui, "Look from");
         for (label, view, shortcut) in [
             ("Front", StandardView::Front, Shortcut::ViewFront),
             ("Back", StandardView::Back, Shortcut::ViewBack),
@@ -1641,7 +1533,7 @@ impl LabApplication {
             }
         }
         let close = actions.len() > before;
-        ui.separator();
+        column.group(ui, "Turn");
         // Turning goes in steps, so the menu stays open for it.
         let turn = ui.horizontal(|ui| {
             for (label, degrees, shortcut) in [
@@ -1783,9 +1675,11 @@ impl LabApplication {
             ("Background", &mut self.viewport_background_colour, true),
             ("Screen grid", &mut self.viewport_grid_colour, grid),
         ] {
-            let row = ui.add_enabled_ui(enabled, |ui| colour_row(ui, label, colour));
-            column.fit(row.response.rect.width().min(260.0));
+            ui.add_enabled_ui(enabled, |ui| {
+                column.labelled_right(ui, label, |ui| colour_controls(ui, colour));
+            });
         }
+        column.group(ui, "Size");
         for (label, value, range) in [
             ("Wire width", &mut self.overlay_wire_width, 0.5..=6.0),
             ("Vertex size", &mut self.overlay_vertex_size, 0.5..=10.0),
@@ -1813,11 +1707,53 @@ impl LabApplication {
     /// folder dialog was asked for.
     fn draw_cdmw_output_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
         let comparing = self.cdmw_morph_comparison_active();
-        ui.add_enabled_ui(!comparing, |ui| {
-            self.draw_cdmw_output_policy(ui, actions, false);
+        cdmw_menu_card(ui, "How Finish saves", CdmwMenuTone::Blue, |ui| {
+            ui.add_enabled_ui(!comparing, |ui| {
+                self.draw_cdmw_output_policy(ui, actions, false);
+            });
         });
-        ui.separator();
-        ui.label(RichText::new(crate::localization::tr("Export…")).strong());
+        cdmw_menu_card(ui, "Export…", CdmwMenuTone::Green, |ui| {
+            self.draw_cdmw_export_buttons(ui, actions, comparing);
+        });
+        if !self.cdmw_returns_to_new_item() {
+            cdmw_menu_card(
+                ui,
+                "Continue an exported package",
+                CdmwMenuTone::Violet,
+                |ui| {
+                    if ui
+                        .add_enabled(
+                            state_bool(&self.cdmw_state, "authoring_enabled") && !comparing,
+                            Button::new(crate::localization::tr("Open Package in CDMW...")).wrap(),
+                        )
+                        .on_disabled_hover_text(crate::localization::tr(if comparing {
+                            "Turn outfit corrections back on to continue editing."
+                        } else {
+                            "This session is read-only; choose an editable output route first"
+                        }))
+                        .clicked()
+                    {
+                        actions.push(UiAction::ChooseCdmwImportPackage);
+                    }
+                },
+            );
+        }
+        actions.iter().any(|action| {
+            matches!(
+                action,
+                UiAction::ChooseCdmwExport(_)
+                    | UiAction::ChooseCdmwRigExport
+                    | UiAction::ChooseCdmwFreeEdit
+                    | UiAction::ChooseCdmwImportPackage
+            )
+        })
+    }
+    fn draw_cdmw_export_buttons(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        comparing: bool,
+    ) {
         ui.add_enabled_ui(!self.cdmw_busy() && !comparing, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (format, label) in [
@@ -1834,50 +1770,25 @@ impl LabApplication {
                 "Keep the companion files to import your edits back into CDMW.",
             ));
         });
-        if self.cdmw_state.get("replacement").is_some() {
-            let rig_export = &self.cdmw_state["replacement"]["rig_export"];
-            let ready = rig_export["available"].as_bool().unwrap_or(false);
-            let response = ui.add_enabled(
-                ready && !self.cdmw_busy(),
-                Button::new(crate::localization::tr("Export Rig GLB…")),
-            );
-            if response.clicked() {
-                actions.push(UiAction::ChooseCdmwRigExport);
-            }
-            if ready {
-                response.on_hover_text(crate::localization::tr("Save this model with its game skeleton as GLB. Weight your new model to that skeleton in Blender, keep the bones where they are, then choose Import Replacement… and Keep Imported Weights."));
-            } else if let Some(reason) = rig_export["reason"]
-                .as_str()
-                .filter(|reason| !reason.is_empty())
-            {
-                response.on_disabled_hover_text(crate::localization::tr(reason));
-            }
+        if self.cdmw_state.get("replacement").is_none() {
+            return;
         }
-        if !self.cdmw_returns_to_new_item() {
-            ui.separator();
-            if ui
-                .add_enabled(
-                    state_bool(&self.cdmw_state, "authoring_enabled") && !comparing,
-                    Button::new(crate::localization::tr("Open Package in CDMW...")).wrap(),
-                )
-                .on_disabled_hover_text(crate::localization::tr(if comparing {
-                    "Turn outfit corrections back on to continue editing."
-                } else {
-                    "This session is read-only; choose an editable output route first"
-                }))
-                .clicked()
-            {
-                actions.push(UiAction::ChooseCdmwImportPackage);
-            }
+        let rig_export = &self.cdmw_state["replacement"]["rig_export"];
+        let ready = rig_export["available"].as_bool().unwrap_or(false);
+        let response = ui.add_enabled(
+            ready && !self.cdmw_busy(),
+            Button::new(crate::localization::tr("Export Rig GLB…")),
+        );
+        if response.clicked() {
+            actions.push(UiAction::ChooseCdmwRigExport);
         }
-        actions.iter().any(|action| {
-            matches!(
-                action,
-                UiAction::ChooseCdmwExport(_)
-                    | UiAction::ChooseCdmwRigExport
-                    | UiAction::ChooseCdmwFreeEdit
-                    | UiAction::ChooseCdmwImportPackage
-            )
-        })
+        if ready {
+            response.on_hover_text(crate::localization::tr("Save this model with its game skeleton as GLB. Weight your new model to that skeleton in Blender, keep the bones where they are, then choose Import Replacement… and Keep Imported Weights."));
+        } else if let Some(reason) = rig_export["reason"]
+            .as_str()
+            .filter(|reason| !reason.is_empty())
+        {
+            response.on_disabled_hover_text(crate::localization::tr(reason));
+        }
     }
 }

@@ -1,4 +1,5 @@
 """Owned PACs exercise set ownership; no installed archives are written."""
+from contextlib import contextmanager
 from dataclasses import replace
 import copy
 import threading
@@ -419,8 +420,10 @@ def test_output_diagnostics_map_source_sections_after_deletion(tmp_path):
         service.close_edit_session(key, force_without_saving=True)
 
 
-def test_finish_accepts_set_topology_atomically_and_reopens(tmp_path, monkeypatch):
-    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session, _rig_command, _request
+@contextmanager
+def _set_editors(tmp_path, monkeypatch):
+    """Yields (authority, key, open_editor); every editor opened is cancelled at the end."""
+    from tests.test_mesh_rust_authoring_exact_output import _open_exact_session
     from tests.test_mesh_rust_authoring import _prepared_dds_entry
     from cdmw.ui.archive_browser.workflow_dependencies import ArchiveWorkflowDependencyContext
     from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
@@ -436,32 +439,82 @@ def test_finish_accepts_set_topology_atomically_and_reopens(tmp_path, monkeypatc
         {entry.basename: (entry,)}, True) for entry in entries)
     monkeypatch.setattr(mesh_archive_refit_worker, "prepare_archive_refit_source",
         lambda args, stop_event: {"_archive_snapshot": second})
-    editor = reopened = None
+    controller = SimpleNamespace(mesh_service=authority, active_session_id=key)
+    editors = []
+
+    def open_editor():
+        number = len(editors) + 2
+        editors.append(RustMeshAuthoringSession.create(controller, tmp_path / f"set-{number}",
+            process_generation=number, item_set_contexts=contexts, edit_item_set=True))
+        return editors[-1]
+
     try:
-        controller = SimpleNamespace(mesh_service=authority, active_session_id=key)
-        editor = RustMeshAuthoringSession.create(controller, tmp_path / "set", process_generation=2,
-            item_set_contexts=contexts, edit_item_set=True)
-        _rig_command(editor, 1, "topology", {"action": "separate", "selection": {
-            "source_indices": [], "vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {"1": [0]}}})
+        yield authority, key, open_editor
+    finally:
+        for editor in editors:
+            editor.cancel()
+        authority.close_edit_session(key, force_without_saving=True)
+
+
+def _explicit(**selection):
+    return {"source_indices": [], "vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, **selection}
+
+
+def test_finish_accepts_set_topology_atomically_and_reopens(tmp_path, monkeypatch):
+    from tests.test_mesh_rust_authoring_exact_output import _rig_command, _request
+    with _set_editors(tmp_path, monkeypatch) as (authority, key, open_editor):
+        editor = open_editor()
+        _rig_command(editor, 1, "topology", {"action": "separate", "selection": _explicit(faces_by_submesh={"1": [0]})})
         result = editor.finish(_request(editor, "finish_request", 2))
         assert all(asset["status"] == "passed" for asset in result["exact_output_validation"]["assets"])
+        assert result["exact_output_validation"]["fallback_used"] is False
         assert len(authority.working_mesh(key).submeshes) == 3
         assert authority._session(key).archive_refit_context.workflow == "item_set"
         assert authority.undo(key).ok
         assert len(authority.working_mesh(key).submeshes) == 1
         assert authority._session(key).archive_refit_context is None
         assert authority.redo(key).ok
-        reopened = RustMeshAuthoringSession.create(controller, tmp_path / "reopened", process_generation=3,
-            item_set_contexts=contexts, edit_item_set=True)
+        reopened = open_editor()
         assert len(reopened.shadow_service.working_mesh(reopened.shadow_session_id).submeshes) == 3
         import json
         assert not json.loads(reopened.manifest_path.read_text()).get("reference_pieces")
-    finally:
-        if editor is not None:
-            editor.cancel()
-        if reopened is not None:
-            reopened.cancel()
-        authority.close_edit_session(key, force_without_saving=True)
+
+
+@pytest.mark.parametrize("command,action,selection,params", [
+    ("topology", "extrude", _explicit(faces_by_submesh={"1": [0]}), {"offset": [0.0, 0.0, 0.01]}),
+    ("topology", "inset", _explicit(source_indices=[1]), {"amount": 0.2}),
+    ("topology", "subdivide", _explicit(source_indices=[1]), {}),
+    ("topology", "refine_smooth", _explicit(source_indices=[1]), {"smooth_strength": 0.5, "smooth_iterations": 2}),
+    ("topology", "loop_cut", _explicit(edges_by_submesh={"1": [[1, 2]]}), {"cuts": 1, "factor": 0.5}),
+    ("topology", "edge_split", _explicit(edges_by_submesh={"1": [[1, 2]]}), {}),
+    ("topology", "fill", _explicit(edges_by_submesh={"1": [[0, 1], [1, 3]]}), {}),
+    ("mesh_action", "mirror", _explicit(source_indices=[1]), {"axis": "x"}),
+    ("mesh_action", "fill_holes", _explicit(source_indices=[1]), {}),
+    ("mesh_action", "flip_normals", _explicit(source_indices=[1]), {}),
+    ("mesh_action", "uv_transform", _explicit(source_indices=[1]), {"auto_uv": True, "allow_topology_change": True}),
+])
+def test_finish_saves_mesh_commands_run_on_one_part_of_a_set(tmp_path, monkeypatch, command, action, selection, params):
+    from tests.test_mesh_rust_authoring_exact_output import _rig_command, _request
+    with _set_editors(tmp_path, monkeypatch) as (authority, key, open_editor):
+        editor = open_editor()
+        _rig_command(editor, 1, command, {"action": action, "selection": selection, "params": params})
+        result = editor.finish(_request(editor, "finish_request", 2))
+        first, second = result["exact_output_validation"]["assets"]
+        assert first["status"] == second["status"] == "passed"
+        assert first["byte_identical"] and not second["byte_identical"]
+        assert second["fallback_used"] is bool(second["rebuilt_parts"])
+        shape = [(len(part.vertices), len(part.faces)) for part in authority.working_mesh(key).submeshes]
+        reopened = open_editor()
+        assert [(len(part.vertices), len(part.faces)) for part in
+                reopened.shadow_service.working_mesh(reopened.shadow_session_id).submeshes] == shape
+
+
+def test_a_mesh_command_across_two_set_files_is_refused(tmp_path, monkeypatch):
+    from tests.test_mesh_rust_authoring_exact_output import _rig_command
+    with _set_editors(tmp_path, monkeypatch) as (_authority, _key, open_editor):
+        editor = open_editor()
+        with pytest.raises(ValueError, match="one source file"):
+            _rig_command(editor, 1, "topology", {"action": "subdivide", "selection": _explicit(source_indices=[0, 1])})
 
 
 def _set_preparation_stubs(tmp_path, monkeypatch, piece):

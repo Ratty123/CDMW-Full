@@ -725,7 +725,8 @@ mesh. Controls are listed in `control_contract.rs` (`refit.*` rows); the interac
 are `src/headless_ui_tests/refit_extensions.rs`.
 
 The session bar holds the Select, Mesh, UV, View, Blender and Output menus
-(`src/cdmw_ui/top_menus.rs`), the left rail groups Selection, Transform, Sculpt, Physics,
+(`src/cdmw_ui/top_menus.rs`, drawn with the cards, headings and rows in
+`src/cdmw_ui/menu_layout.rs`), the left rail groups Selection, Transform, Sculpt, Physics,
 Rig, and Morph & Refit tools, and the right panel keeps Parts above the Material, Vertex,
 Layers, History and Paint tabs (`src/cdmw_ui/inspector.rs`). CDMW supplies its semantic palette, light/dark variant, UI and data
 font sizes, scale, and density before reveal and on live appearance changes, so embedded

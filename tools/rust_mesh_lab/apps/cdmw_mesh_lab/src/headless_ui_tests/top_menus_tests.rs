@@ -86,7 +86,7 @@ fn escape_closes_a_list_then_its_menu_and_then_clears_the_selection() -> TestRes
     let mut ui = menu_ui()?;
     press_button(&mut ui, CdmwTopMenu::Mesh)?;
     let menu = ui.menu_rect(CdmwTopMenu::Mesh).ok_or("Mesh")?;
-    let row = ui.label_rect("Extrude Edges").ok_or("Extrude Edges")?;
+    let row = ui.label_rect("Extrude Faces").ok_or("Extrude Faces")?;
     let axis = ui
         .label_rect_where("Z", |rect| {
             menu.contains(rect.center()) && (rect.center().y - row.center().y).abs() < 8.0

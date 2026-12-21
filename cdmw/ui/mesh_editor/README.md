@@ -590,16 +590,26 @@ and uses the existing close/reopen confirmation, including unsaved edits.
 Selection, editing, drafts and output still belong to the selected PAC.
 
 **Open set in Mesh Editor** instead opens the worn pieces together for editing.
-The Parts list groups them by source file. **View** changes display; **Include**
-controls Build Mod output, independently, for a part or a complete file. Transform,
-sculpt, smooth, weight and normal edits can span files. Weight commands and their
-colours resolve each file's own bone palette. Topology changes, including Loop Cut,
-split, merge and Geometry Layers paste, must stay inside one source file.
+The Parts list groups them by source file. Each file has a filled row with its `.pac`
+name and number of parts, and its own parts are indented below it. Click the name to
+select every part of that file, or the arrow to fold them away. **View** changes
+display; **Include** controls Build Mod output, independently, for a part or a complete
+file. Transform, sculpt, smooth, weight and normal edits can span files. Weight
+commands and their colours resolve each file's own bone palette.
+
+A set accepts every command in the **Mesh** menu and **Auto Unwrap** without Free Edit,
+as long as the selection stays inside one source file. The menu says so when it does
+not. Topology changes, including Loop Cut, split, merge and Geometry Layers paste, are
+refused across files.
 
 Each asset retains its captured dependencies, original PAC bytes and stable part
 identities. Splits, deletions and reordered parts cannot redirect another file's
 output. Build Mod rebuilds each included changed asset through its own exact writer;
-unchanged files are omitted. Removed or excluded sections retain the existing
+unchanged files are omitted. That writer cannot store some new vertices or faces, such
+as an extrusion. Only a part it refuses is rebuilt from its own original vertex records
+(`mesh_item_set_rebuild.py`), and every other part keeps the exact route. A rebuilt part
+uses the edited mesh at every detail level, and the output report names it. A part holds
+at most 65,535 vertices. Removed or excluded sections retain the existing
 hidden-section representation. Deleting all geometry from a file, changing its rig,
 or pasting across file owners is refused. Turn off a file's Include checkbox to
 omit it. Hair Tools and replacement import still require opening one PAC separately.
@@ -726,9 +736,11 @@ Commands and settings that are not viewport tools are in the top bar's menus:
 | **Blender** | the [Blender Bridge](#blender-bridge) |
 | **Output** | **Exact** / **Free Edit**, the route status, the Free Edit package folder, exports and **Open Package in CDMW...** |
 
-A menu shows everything it holds at once, in columns that wrap to the window, and
-scrolls only when the window is too small. Clicking outside or pressing Escape closes
-it; a click outside does nothing else. Its pin keeps it open while you work in the
+A menu shows everything it holds at once under its own title bar. Each section is a
+card with a coloured heading, and small captions group the commands inside it. The
+cards wrap to the window, and the menu scrolls only when the window is too small.
+Clicking outside or pressing Escape closes
+it; a click outside does nothing else. The pin in its title bar keeps it open while you work in the
 viewport. A command closes an unpinned menu, except the steps that are usually
 repeated. Only one unpinned menu is open at a time.
 

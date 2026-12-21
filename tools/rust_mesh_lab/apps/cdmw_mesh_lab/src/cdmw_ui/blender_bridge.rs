@@ -5,6 +5,7 @@
 //! commands. Nothing here applies geometry: Apply asks CDMW, which applies
 //! the verified return as one Undo step.
 
+use super::menu_layout::cdmw_menu_card;
 use super::*;
 use egui::Button;
 
@@ -152,143 +153,149 @@ impl LabApplication {
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
     ) {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(crate::localization::tr(
-                    "Experimental: test edited meshes in game.",
-                ))
-                .small()
-                .color(ui.visuals().warn_fg_color),
-            )
-            .wrap(),
-        );
         let bridge = self.cdmw_blender_bridge.clone();
-        let link = state_str(&bridge, "link_label").unwrap_or("Not linked");
-        let sync = state_str(&bridge, "sync_label").unwrap_or("In sync");
-        ui.label(format!(
-            "{} · {}",
-            crate::localization::tr(link),
-            crate::localization::tr(sync)
-        ));
-        if let Some(version) = state_str(&bridge, "blender").filter(|text| !text.is_empty()) {
-            ui.small(format!("Blender {version}"));
-        }
-        for key in ["version_note", "message"] {
-            if let Some(text) = state_str(&bridge, key).filter(|text| !text.is_empty()) {
-                ui.small(crate::localization::tr(text));
-            }
-        }
-        let blocked = self.cdmw_blender_bridge_blocked_reason();
-        let (pieces_arg, piece_selection_empty) = self.draw_cdmw_blender_send_options(ui);
-        let edit_blocked_reason = blocked.clone().or_else(|| {
-            piece_selection_empty.then(|| {
-                crate::localization::tr("Select at least one piece to send to Blender.")
-            })
-        });
-        let edit = ui
-            .add_enabled(
-                edit_blocked_reason.is_none(),
-                Button::new(crate::localization::tr("Edit in Blender")).wrap(),
-            )
-            .on_hover_text(crate::localization::tr(
-                "Open this mesh in Blender, or send it to the Blender already linked.",
-            ));
-        let edit = match &edit_blocked_reason {
-            Some(reason) => edit.on_disabled_hover_text(reason.as_str()),
-            None => edit,
-        };
-        if edit.clicked() {
-            let mut arguments = json!({
-                "include_textures": self.cdmw_blender_include_textures,
-                "include_rig": self.cdmw_blender_include_rig,
-                "include_poses": self.cdmw_blender_include_poses && self.cdmw_blender_include_rig,
-                "rig_display": self.cdmw_blender_rig_display,
-                "material_preview": self.cdmw_blender_material_preview && self.cdmw_blender_include_textures,
-            });
-            if let Some(pieces) = pieces_arg {
-                arguments["pieces"] = Value::Array(pieces.into_iter().map(Value::String).collect());
-            }
-            actions.push(UiAction::CdmwCommand {
-                command: "blender_bridge_edit",
-                arguments,
-                label: "Edit in Blender",
-            });
-        }
-        if ui
-            .add_enabled(
-                !self.cdmw_busy(),
-                Button::new(crate::localization::tr("Install / Update Bridge in Blender")).wrap(),
-            )
-            .on_hover_text(crate::localization::tr(
-                "Installs the CDMW Bridge extension into your Blender. Nothing else in Blender changes.",
-            ))
-            .clicked()
-        {
-            actions.push(UiAction::CdmwCommand {
-                command: "blender_bridge_install",
-                arguments: json!({}),
-                label: "Install Blender Bridge",
-            });
-        }
-        let mut fast = state_bool(&bridge, "fast_apply");
-        if ui
-            .add_enabled(
-                !self.cdmw_busy(),
-                egui::Checkbox::new(&mut fast, crate::localization::tr("Fast Apply (clean edits)")),
-            )
-            .on_hover_text(crate::localization::tr(
-                "Apply clean same-topology edits without Review. A conflict, topology change, Fit bake or heavy cloth displacement opens the Review instead.",
-            ))
-            .changed()
-        {
-            actions.push(UiAction::CdmwCommand {
-                command: "blender_bridge_fast_apply",
-                arguments: json!({"enabled": fast}),
-                label: "Fast Apply",
-            });
-        }
-        let review = bridge
-            .get("review")
-            .filter(|value| !value.is_null())
-            .cloned();
-        let waiting = bridge
-            .get("return_waiting")
-            .filter(|value| !value.is_null());
-        if review.is_none()
-            && waiting.is_some()
-            && ui
-                .add_enabled(
-                    !self.cdmw_busy(),
-                    Button::new(crate::localization::tr("Review Blender's return")).wrap(),
+        cdmw_menu_card(ui, "Connection", CdmwMenuTone::Blue, |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(crate::localization::tr(
+                        "Experimental: test edited meshes in game.",
+                    ))
+                    .small()
+                    .color(ui.visuals().warn_fg_color),
                 )
-                .clicked()
-        {
-            actions.push(UiAction::CdmwCommand {
-                command: "blender_bridge_review",
-                arguments: json!({}),
-                label: "Review Blender return",
-            });
-        }
-        if let Some(review) = review {
-            self.draw_cdmw_blender_bridge_review(ui, actions, &review);
-        }
-        if state_bool(&bridge, "pending_cloth_drop")
-            && ui
+                .wrap(),
+            );
+            let link = state_str(&bridge, "link_label").unwrap_or("Not linked");
+            let sync = state_str(&bridge, "sync_label").unwrap_or("In sync");
+            ui.label(format!(
+                "{} · {}",
+                crate::localization::tr(link),
+                crate::localization::tr(sync)
+            ));
+            if let Some(version) = state_str(&bridge, "blender").filter(|text| !text.is_empty()) {
+                ui.small(format!("Blender {version}"));
+            }
+            for key in ["version_note", "message"] {
+                if let Some(text) = state_str(&bridge, key).filter(|text| !text.is_empty()) {
+                    ui.small(crate::localization::tr(text));
+                }
+            }
+            if ui
                 .add_enabled(
                     !self.cdmw_busy(),
-                    Button::new(crate::localization::tr("Drop old cloth binding")).wrap(),
+                    Button::new(crate::localization::tr("Install / Update Bridge in Blender")).wrap(),
                 )
                 .on_hover_text(crate::localization::tr(
-                    "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
+                    "Installs the CDMW Bridge extension into your Blender. Nothing else in Blender changes.",
                 ))
                 .clicked()
-        {
-            actions.push(UiAction::CdmwCommand {
-                command: "blender_bridge_drop_cloth",
-                arguments: json!({}),
-                label: "Drop cloth binding",
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_install",
+                    arguments: json!({}),
+                    label: "Install Blender Bridge",
+                });
+            }
+        });
+        cdmw_menu_card(ui, "Send options", CdmwMenuTone::Green, |ui| {
+            let blocked = self.cdmw_blender_bridge_blocked_reason();
+            let (pieces_arg, piece_selection_empty) = self.draw_cdmw_blender_send_options(ui);
+            let edit_blocked_reason = blocked.clone().or_else(|| {
+                piece_selection_empty.then(|| {
+                    crate::localization::tr("Select at least one piece to send to Blender.")
+                })
             });
-        }
+            let edit = ui
+                .add_enabled(
+                    edit_blocked_reason.is_none(),
+                    Button::new(crate::localization::tr("Edit in Blender")).wrap(),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Open this mesh in Blender, or send it to the Blender already linked.",
+                ));
+            let edit = match &edit_blocked_reason {
+                Some(reason) => edit.on_disabled_hover_text(reason.as_str()),
+                None => edit,
+            };
+            if edit.clicked() {
+                let mut arguments = json!({
+                    "include_textures": self.cdmw_blender_include_textures,
+                    "include_rig": self.cdmw_blender_include_rig,
+                    "include_poses": self.cdmw_blender_include_poses && self.cdmw_blender_include_rig,
+                    "rig_display": self.cdmw_blender_rig_display,
+                    "material_preview": self.cdmw_blender_material_preview && self.cdmw_blender_include_textures,
+                });
+                if let Some(pieces) = pieces_arg {
+                    arguments["pieces"] = Value::Array(pieces.into_iter().map(Value::String).collect());
+                }
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_edit",
+                    arguments,
+                    label: "Edit in Blender",
+                });
+            }
+        });
+        cdmw_menu_card(ui, "Edits from Blender", CdmwMenuTone::Violet, |ui| {
+            let mut fast = state_bool(&bridge, "fast_apply");
+            if ui
+                .add_enabled(
+                    !self.cdmw_busy(),
+                    egui::Checkbox::new(&mut fast, crate::localization::tr("Fast Apply (clean edits)")),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Apply clean same-topology edits without Review. A conflict, topology change, Fit bake or heavy cloth displacement opens the Review instead.",
+                ))
+                .changed()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_fast_apply",
+                    arguments: json!({"enabled": fast}),
+                    label: "Fast Apply",
+                });
+            }
+            let review = bridge
+                .get("review")
+                .filter(|value| !value.is_null())
+                .cloned();
+            let waiting = bridge
+                .get("return_waiting")
+                .filter(|value| !value.is_null());
+            if review.is_none()
+                && waiting.is_some()
+                && ui
+                    .add_enabled(
+                        !self.cdmw_busy(),
+                        Button::new(crate::localization::tr("Review Blender's return")).wrap(),
+                    )
+                    .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_review",
+                    arguments: json!({}),
+                    label: "Review Blender return",
+                });
+            }
+            if let Some(review) = review {
+                self.draw_cdmw_blender_bridge_review(ui, actions, &review);
+            }
+            if state_bool(&bridge, "pending_cloth_drop")
+                && ui
+                    .add_enabled(
+                        !self.cdmw_busy(),
+                        Button::new(crate::localization::tr("Drop old cloth binding")).wrap(),
+                    )
+                    .on_hover_text(crate::localization::tr(
+                        "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
+                    ))
+                    .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "blender_bridge_drop_cloth",
+                    arguments: json!({}),
+                    label: "Drop cloth binding",
+                });
+            }
+        });
     }
 
     fn draw_cdmw_blender_send_options(&mut self, ui: &mut egui::Ui) -> (Option<Vec<String>>, bool) {
@@ -351,7 +358,6 @@ impl LabApplication {
         let mut selected_pieces: Option<Vec<String>> = None;
         let mut selection_empty = false;
 
-        ui.label(RichText::new(crate::localization::tr("Send options")).strong());
         ui.horizontal_wrapped(|ui| {
             if ui
                 .small_button(crate::localization::tr("Full"))

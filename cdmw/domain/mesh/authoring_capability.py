@@ -265,6 +265,37 @@ FREE_EDIT_PROVEN_ACTIONS = frozenset(
     }
 )
 
+#: Changes an item set can write that one Exact file cannot: a part whose new
+#: vertices or faces the exact writer refuses is rebuilt from its own original
+#: records, inside its own PAC (``cdmw.services.mesh_item_set_rebuild``).
+ITEM_SET_REBUILD_ACTIONS = frozenset(
+    {
+        "delete",
+        "dissolve",
+        "subdivide",
+        "refine_smooth",
+        "split",
+        "separate",
+        "duplicate",
+        "mirror",
+        "extrude",
+        "inset",
+        "loop_cut",
+        "edge_split",
+        "merge",
+        "weld",
+        "bridge",
+        "fill",
+        "remove_doubles",
+        "delete_loose_vertices",
+        "compact_orphans",
+        "fix_winding",
+        "fill_holes",
+        "flip_normals",
+        "uv_auto_unwrap",
+    }
+)
+
 _NO_EXACT_ROUTE_DETAIL = (
     "The operation changes topology in ways the exact PAC LOD0 serializer cannot express, "
     "and the generic rebuild would lose protected bytes."

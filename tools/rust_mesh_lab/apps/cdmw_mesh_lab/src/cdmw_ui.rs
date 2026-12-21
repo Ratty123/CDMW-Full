@@ -11,6 +11,8 @@ mod morph_refit_extensions;
 pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
+mod menu_layout;
+use menu_layout::{CdmwMenuTone, cdmw_blue_tint};
 mod morph_authoring;
 mod morph_body_controls;
 mod morph_outfit_workflows;
@@ -1652,6 +1654,90 @@ pub(super) fn cdmw_part_visibility_menu(
         });
         ui.close();
     }
+}
+
+fn cdmw_font_width(ui: &egui::Ui, text: &str, font: &egui::FontId) -> f32 {
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER)
+        .size()
+        .x
+}
+
+/// `text`, or its two ends where it is too long: a set's files share their first
+/// letters and differ near the end of the name.
+fn cdmw_elide_middle(text: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(text) {
+        return text.to_owned();
+    }
+    let letters: Vec<char> = text.chars().collect();
+    (4..letters.len())
+        .rev()
+        .map(|kept| {
+            let end = kept * 2 / 3;
+            let start: String = letters[..kept - end].iter().collect();
+            let end: String = letters[letters.len() - end..].iter().collect();
+            format!("{start}…{end}")
+        })
+        .find(|shown| fits(shown))
+        .unwrap_or_else(|| text.to_owned())
+}
+
+/// Steps a Part in under its file, along a line that comes down from the file's row.
+fn cdmw_part_indent(ui: &mut egui::Ui) {
+    let side = ui.spacing().interact_size.y;
+    let left = ui.cursor().left() + side * 0.375;
+    let rect = ui.max_rect();
+    ui.painter().vline(
+        left,
+        (rect.top() - 2.0)..=rect.bottom(),
+        egui::Stroke::new(
+            1.0,
+            cdmw_mix(ui.visuals().text_color(), ui.visuals().panel_fill, 0.25),
+        ),
+    );
+    ui.add_space((side * 0.75 - ui.spacing().item_spacing.x).max(0.0));
+    ui.spacing_mut().item_spacing.x = 0.0;
+}
+
+fn cdmw_paint_file_arrow(ui: &egui::Ui, rect: egui::Rect, open: bool, colour: Color32) {
+    let size = rect.width() * 0.26;
+    let centre = rect.center();
+    let points = if open {
+        [[-1.0, -0.6], [1.0, -0.6], [0.0, 0.8]]
+    } else {
+        [[-0.6, -1.0], [0.8, 0.0], [-0.6, 1.0]]
+    };
+    ui.painter().add(egui::Shape::convex_polygon(
+        points
+            .iter()
+            .map(|[x, y]| centre + egui::vec2(*x, *y) * size)
+            .collect(),
+        colour,
+        egui::Stroke::NONE,
+    ));
+}
+
+/// A sheet of paper with a folded corner.
+fn cdmw_paint_file_icon(ui: &egui::Ui, rect: egui::Rect, colour: Color32) {
+    let half = egui::vec2(rect.height() * 0.23, rect.height() * 0.3);
+    let centre = rect.center();
+    let at = |x: f32, y: f32| centre + egui::vec2(x, y) * half;
+    let stroke = egui::Stroke::new(1.4, colour);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            at(-1.0, -1.0),
+            at(0.2, -1.0),
+            at(1.0, -0.35),
+            at(1.0, 1.0),
+            at(-1.0, 1.0),
+        ],
+        colour.gamma_multiply(0.22),
+        stroke,
+    ));
+    ui.painter().add(egui::Shape::line(
+        vec![at(0.2, -1.0), at(0.2, -0.35), at(1.0, -0.35)],
+        stroke,
+    ));
 }
 
 pub(super) fn cdmw_list_cell<R>(
@@ -5204,43 +5290,24 @@ impl LabApplication {
         ui.add_enabled_ui(!busy && editing, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let mut previous_group = None;
+            let mut file_open = true;
+            let all: Vec<u32> = parts.iter().map(|(part, _, _)| *part).collect();
             for (index, name, material) in &parts {
                 let group_index = group_for(*index);
                 if group_index != previous_group {
                     previous_group = group_index;
                     if let Some(group) = group_index.and_then(|index| groups.get(index)) {
-                        let rows: Vec<_> = set_parts.iter().filter(|row| row["asset_id"] == group["id"]).collect();
-                        let indices: Vec<_> = rows.iter().filter_map(|row| row["index"].as_u64().map(|i| i as u32)).collect();
-                        let mut shown = indices.iter().all(|index| !self.cdmw_hidden_parts.contains(index));
-                        let mut included = rows.iter().all(|row| row["included"] != false);
-                        ui.horizontal(|ui| {
-                            let all: Vec<u32> = parts.iter().map(|(part, _, _)| *part).collect();
-                            let any_hidden = !self.cdmw_hidden_parts.is_empty();
-                            cdmw_list_cell(ui, widths[0] + widths[1] + ui.spacing().item_spacing.x, |ui| {
-                                ui.strong(group["name"].as_str().unwrap_or_default())
-                                    .interact(egui::Sense::click())
-                                    .context_menu(|ui| cdmw_part_visibility_menu(ui, actions, &indices, &all, any_hidden));
-                            });
-                            // Centred in their cells exactly as the part rows' boxes are,
-                            // so every row's checkboxes line up under the headers.
-                            cdmw_list_cell(ui, widths[2], |ui| {
-                                ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                                    if ui.add(egui::Checkbox::without_text(&mut shown)).labelled_by(headers[0]).changed() {
-                                        actions.push(UiAction::SetPartVisibility { indices: indices.clone(), visible: shown });
-                                    }
-                                });
-                            });
-                            cdmw_list_cell(ui, widths[3], |ui| {
-                                ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                                if ui.add(egui::Checkbox::without_text(&mut included)).labelled_by(headers[1]).changed() {
-                                    actions.push(UiAction::CdmwCommand { command: "replacement_include",
-                                        arguments: json!({"part_ids": rows.iter().map(|row| &row["id"]).collect::<Vec<_>>(), "included": included}),
-                                        label: "Change output inclusion" });
-                                }
-                                });
-                            });
-                        });
+                        let rows: Vec<_> = set_parts
+                            .iter()
+                            .filter(|row| row["asset_id"] == group["id"])
+                            .collect();
+                        file_open = self.draw_cdmw_part_file_row(
+                            ui, actions, group, &rows, &all, &selected, widths, headers,
+                        );
                     }
+                }
+                if !file_open {
+                    continue;
                 }
                 ui.push_id(index, |ui| ui.horizontal(|ui| {
                     let in_visible_layer = layer_visible.as_ref().is_none_or(|visible| visible.contains(index));
@@ -5258,6 +5325,9 @@ impl LabApplication {
                         help.push_str(&evidence);
                     }
                     cdmw_list_cell(ui, widths[0], |ui| {
+                        if group_index.is_some() {
+                            cdmw_part_indent(ui);
+                        }
                         let row = ui.add_enabled_ui(shown && in_visible_layer, |ui| {
                             ui.add_sized([ui.available_width(), ui.spacing().interact_size.y],
                                 Button::selectable(active, self.cdmw_part_name_atoms(*index,
@@ -5277,7 +5347,6 @@ impl LabApplication {
                         // A hidden part's row is disabled and takes no click, so its menu
                         // (where Show All is) gets a click area of its own; a shown row
                         // keeps its own response, so its clicks still select.
-                        let all: Vec<u32> = parts.iter().map(|(part, _, _)| *part).collect();
                         let menu_target = if shown && in_visible_layer {
                             row
                         } else {
@@ -5328,6 +5397,162 @@ impl LabApplication {
         self.draw_cdmw_physics_detection(ui, &selected, false);
     }
 
+    /// The heading of one game file in an opened set's Parts list: a filled bar with
+    /// the file's name, above its own Parts. Returns whether those are listed.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_cdmw_part_file_row(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        group: &Value,
+        rows: &[&Value],
+        all: &[u32],
+        selected: &[u32],
+        widths: [f32; 4],
+        headers: [egui::Id; 2],
+    ) -> bool {
+        let file = group["name"].as_str().unwrap_or_default();
+        let indices: Vec<u32> = rows
+            .iter()
+            .filter_map(|row| row["index"].as_u64().map(|index| index as u32))
+            .collect();
+        let id = egui::Id::new(("cdmw-part-file-open", group["id"].as_str()));
+        let mut open = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(true);
+        let centred = egui::Layout::centered_and_justified(egui::Direction::LeftToRight);
+        ui.add_space(3.0);
+        let bar = ui.painter().add(egui::Shape::Noop);
+        let row = ui.horizontal(|ui| {
+            // The name may use the Physics column too; no file has a physics value.
+            let room = widths[0] + widths[1] + ui.spacing().item_spacing.x;
+            cdmw_list_cell(ui, room, |ui| {
+                let side = ui.spacing().interact_size.y;
+                ui.spacing_mut().item_spacing.x = 0.0;
+                let (arrow, toggle) =
+                    ui.allocate_exact_size(egui::vec2(side * 0.75, side), egui::Sense::click());
+                toggle.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::CollapsingHeader,
+                        ui.is_enabled(),
+                        open,
+                        file,
+                    )
+                });
+                let colour = ui.style().interact(&toggle).fg_stroke.color;
+                cdmw_paint_file_arrow(ui, arrow, open, colour);
+                let (icon, _) =
+                    ui.allocate_exact_size(egui::vec2(side * 0.8, side), egui::Sense::hover());
+                let tone = CdmwMenuTone::Blue.colour(ui.visuals());
+                cdmw_paint_file_icon(ui, icon, tone);
+                let count = crate::localization::tr(format!("Parts: {}", indices.len()));
+                let mut font = egui::TextStyle::Body.resolve(ui.style());
+                font.size *= 1.08;
+                let gap = side * 0.4;
+                let count_width =
+                    cdmw_text_width(ui, count.clone(), egui::TextStyle::Small) + gap * 2.0;
+                let full = cdmw_font_width(ui, file, &font);
+                // The count gives way to the name, which is what tells the files apart.
+                let counted = full + count_width <= ui.available_width();
+                let space = ui.available_width() - if counted { count_width } else { 0.0 };
+                let shown_name =
+                    cdmw_elide_middle(file, |text| cdmw_font_width(ui, text, &font) <= space);
+                let name = ui
+                    .add(
+                        egui::Label::new(RichText::new(shown_name).strong().font(font))
+                            .truncate()
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_text(format!(
+                        "{file} · {count}\n{}",
+                        crate::localization::tr("Click to select every part of this file")
+                    ));
+                if counted {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_space(gap);
+                        ui.label(RichText::new(&count).small());
+                    });
+                }
+                if toggle.clicked() {
+                    open = !open;
+                    ui.data_mut(|data| data.insert_temp(id, open));
+                }
+                if name.clicked() {
+                    let whole = indices.iter().all(|index| selected.contains(index));
+                    let mut updated: Vec<u32> = selected
+                        .iter()
+                        .copied()
+                        .filter(|index| !indices.contains(index))
+                        .collect();
+                    if !whole {
+                        updated.extend(
+                            indices
+                                .iter()
+                                .filter(|index| !self.cdmw_hidden_parts.contains(index)),
+                        );
+                    }
+                    updated.sort_unstable();
+                    actions.push(UiAction::SetPartSelection(updated));
+                }
+                name.context_menu(|ui| {
+                    cdmw_part_visibility_menu(
+                        ui,
+                        actions,
+                        &indices,
+                        all,
+                        !self.cdmw_hidden_parts.is_empty(),
+                    );
+                });
+            });
+            // Centred in their cells exactly as the part rows' boxes are, so every
+            // row's checkboxes line up under the headers.
+            let mut shown = indices
+                .iter()
+                .all(|index| !self.cdmw_hidden_parts.contains(index));
+            cdmw_list_cell(ui, widths[2], |ui| {
+                ui.with_layout(centred, |ui| {
+                    if ui
+                        .add(egui::Checkbox::without_text(&mut shown))
+                        .labelled_by(headers[0])
+                        .changed()
+                    {
+                        actions.push(UiAction::SetPartVisibility {
+                            indices: indices.clone(),
+                            visible: shown,
+                        });
+                    }
+                });
+            });
+            let mut included = rows.iter().all(|row| row["included"] != false);
+            cdmw_list_cell(ui, widths[3], |ui| {
+                ui.with_layout(centred, |ui| {
+                    if ui
+                        .add(egui::Checkbox::without_text(&mut included))
+                        .labelled_by(headers[1])
+                        .changed()
+                    {
+                        let ids: Vec<_> = rows.iter().map(|row| &row["id"]).collect();
+                        actions.push(UiAction::CdmwCommand {
+                            command: "replacement_include",
+                            arguments: json!({"part_ids": ids, "included": included}),
+                            label: "Change output inclusion",
+                        });
+                    }
+                });
+            });
+        });
+        let visuals = ui.visuals();
+        ui.painter().set(
+            bar,
+            egui::Shape::Rect(egui::epaint::RectShape::new(
+                row.response.rect.expand2(egui::vec2(2.0, 1.0)),
+                4.0,
+                cdmw_blue_tint(visuals, 0.45),
+                egui::Stroke::new(1.0, cdmw_blue_tint(visuals, 0.85)),
+                egui::StrokeKind::Inside,
+            )),
+        );
+        open
+    }
+
     fn cdmw_part_action_reason(&self, action: &str) -> Option<&'static str> {
         if self.cdmw_busy() {
             return Some("Wait for the selected parts to finish updating");
@@ -5359,6 +5584,11 @@ impl LabApplication {
         let selected = self.selected_part_indices();
         if selected.is_empty() {
             return Some("Select one or more parts first");
+        }
+        if self.cdmw_has_item_set()
+            && let Some(reason) = self.cdmw_topology_output_refusal("")
+        {
+            return Some(reason);
         }
         let count = self
             .document
@@ -6004,27 +6234,21 @@ impl SelectedCounts {
     }
 }
 
-fn colour_row(ui: &mut egui::Ui, label: &str, colour: &mut Color32) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(crate::localization::tr(label));
-        ui.color_edit_button_srgba(colour);
-        numeric::menu(ui, &crate::localization::tr("RGBA"), |ui| {
-            let mut channels = colour.to_srgba_unmultiplied();
-            let mut changed = false;
-            for (channel, label) in channels.iter_mut().zip(["R", "G", "B", "A"]) {
-                changed |= ui
-                    .add(numeric::value(channel).range(0..=255).text(label))
-                    .changed();
-            }
-            if changed {
-                *colour = Color32::from_rgba_unmultiplied(
-                    channels[0],
-                    channels[1],
-                    channels[2],
-                    channels[3],
-                );
-            }
-        });
+/// A colour's swatch and its numbers.
+fn colour_controls(ui: &mut egui::Ui, colour: &mut Color32) {
+    ui.color_edit_button_srgba(colour);
+    numeric::menu(ui, &crate::localization::tr("RGBA"), |ui| {
+        let mut channels = colour.to_srgba_unmultiplied();
+        let mut changed = false;
+        for (channel, label) in channels.iter_mut().zip(["R", "G", "B", "A"]) {
+            changed |= ui
+                .add(numeric::value(channel).range(0..=255).text(label))
+                .changed();
+        }
+        if changed {
+            *colour =
+                Color32::from_rgba_unmultiplied(channels[0], channels[1], channels[2], channels[3]);
+        }
     });
 }
 

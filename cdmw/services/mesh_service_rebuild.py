@@ -801,30 +801,41 @@ class MeshRebuildServiceMixin:
         )
         if folded_mesh is not snapshot.mesh:
             snapshot = replace(snapshot, mesh=folded_mesh, edit_operations=folded_operations)
-        validation = self.validate_export_snapshot(
-            snapshot,
-            available_textures=available_textures,
-            skeleton_bone_count=skeleton_bone_count,
-        )
+        validation = None
         overridden_blockers: tuple[str, ...] = ()
-        if not validation.ok:
-            overridden_blockers = _service_call("_developer_override_blocker_codes",
-                validation,
-                enabled=developer_override,
-                output_path=output_path,
+
+        def build_exact(current: MeshExportSnapshot):
+            nonlocal validation, overridden_blockers
+            validation = self.validate_export_snapshot(
+                current,
+                available_textures=available_textures,
+                skeleton_bone_count=skeleton_bone_count,
             )
-            if not overridden_blockers:
-                codes = ", ".join(issue.code for issue in validation.blockers[:6]) or "validation blocked rebuild"
-                raise RuntimeError(f"mesh rebuild blocked: {codes}")
-        if snapshot.edit_operations:
-            setattr(snapshot.mesh, "_cdmw_edit_operations", tuple(snapshot.edit_operations))
-        result = _service_call("rebuild_mesh_with_report",
-            snapshot.mesh,
-            snapshot.original_data,
-            validation_status="developer_override" if overridden_blockers else "passed",
-            output_path=output_path,
-            original_mesh=snapshot.base_mesh,
-        )
+            overridden_blockers = ()
+            if not validation.ok:
+                overridden_blockers = _service_call("_developer_override_blocker_codes",
+                    validation,
+                    enabled=developer_override,
+                    output_path=output_path,
+                )
+                if not overridden_blockers:
+                    codes = ", ".join(issue.code for issue in validation.blockers[:6]) or "validation blocked rebuild"
+                    raise RuntimeError(f"mesh rebuild blocked: {codes}")
+            if current.edit_operations:
+                setattr(current.mesh, "_cdmw_edit_operations", tuple(current.edit_operations))
+            return _service_call("rebuild_mesh_with_report",
+                current.mesh,
+                current.original_data,
+                validation_status="developer_override" if overridden_blockers else "passed",
+                output_path=output_path,
+                original_mesh=current.base_mesh,
+            )
+
+        if snapshot.rebuild_refused_parts:
+            from cdmw.services.mesh_item_set_rebuild import build_with_rebuilt_parts
+            result = build_with_rebuilt_parts(snapshot, build_exact)
+        else:
+            result = build_exact(snapshot)
         if snapshot.asset_part_inclusion:
             from cdmw.services.mesh_item_set_output import apply_part_inclusion
             result = apply_part_inclusion(result, snapshot)
