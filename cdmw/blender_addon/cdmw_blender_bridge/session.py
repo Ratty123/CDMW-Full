@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -22,6 +23,7 @@ import bpy
 
 from . import blender_io, originals, shared_rig
 from .core import checks, features, mailbox, protocol, registry
+from .core.names import body_of
 from .i18n import tr
 
 HEARTBEAT_SECONDS = 2.0
@@ -814,6 +816,9 @@ class BridgeSession:
             self.last_error = str(body["error"])
             self.state = "connected"
             return
+        if body.get("kind") == "outfit_pieces":
+            self._queue_outfit(body)
+            return
         self._loading_package = True
         try:
             with blender_io.paused_editing() as pause:
@@ -1409,6 +1414,8 @@ class BridgeSession:
                 number = self._next_copy(entry["path"])
                 if number:
                     options["copy"] = number
+            if entry["kind"] == "outfit":
+                options["body"] = self._scene_body()
             if options:
                 body["options"] = options
         try:
@@ -1424,6 +1431,29 @@ class BridgeSession:
         self.pull_pending = True
         self.last_error = ""
         return message
+
+    def _scene_body(self) -> str:
+        """The body code most of the game pieces in this scene were made for."""
+
+        found = Counter(body_of(str(obj.get("cdmw_source_path") or obj.get("cdmw_rig_target") or ""))
+                        for obj in bpy.data.objects if getattr(obj, "type", "") == "MESH")
+        found.pop("", None)
+        return found.most_common(1)[0][0] if found else ""
+
+    def _queue_outfit(self, body: Mapping[str, Any]) -> None:
+        """Ask for the models of an outfit next, with the choices made for the outfit itself."""
+
+        active = self._active_pull or {}
+        rows = [{"kind": "mesh", "path": str(row["path"]), "armature": str(active.get("armature") or ""),
+                 "label": str(row.get("item_name") or row.get("name") or row["path"]),
+                 "options": {**dict(active.get("options") or {}), "item_name": str(row.get("item_name") or "")}}
+                for row in body.get("pieces") or () if isinstance(row, Mapping) and row.get("path")]
+        waiting = {entry["path"] for entry in self._pull_queue}
+        rows = [row for row in rows if row["path"] not in waiting]
+        self._pull_queue[:0] = rows
+        # The outfit was counted as one import; its pieces take that place.
+        self.batch_total += len(rows) - 1
+        self.batch_done -= 1
 
     def cancel_batch_pull(self) -> int:
         """Stop importing: drop what has not started and ignore the answer still on its way."""

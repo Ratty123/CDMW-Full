@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Mapping
 
 from .item_names import ItemDisplayNameResolver, format_concise_item_name
+from .outfits import OutfitCatalog, WornItem
 from .package import normal_space_for_submesh, pac_part_facts, prepare_asset_glb, sync_normal_space_from_sidecar
 
 MESH_EXTENSIONS = (".pac", ".pam", ".pamlod")
@@ -63,6 +64,17 @@ def make_asset_id(archive_path: str) -> str:
     clean_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", stem).strip("._-") or "mesh"
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:6]
     return f"{clean_stem[:32]}-{digest}"
+
+
+#: Outfits shown above the files when a search covers everything.
+_OUTFITS_IN_FRONT = 6
+
+
+def _item_name(options: Mapping[str, Any]) -> str:
+    """The item Blender asked for this model as, when it came with an outfit."""
+
+    name = options.get("item_name")
+    return format_concise_item_name(name) if isinstance(name, str) else ""
 
 
 def copy_number(options: Mapping[str, Any] | None) -> int:
@@ -168,11 +180,15 @@ class ArchiveMeshCatalog:
         self._display_names = display_names
         self._search_aliases = search_aliases
         self._name_resolver = name_resolver
+        self.outfits = OutfitCatalog(bodies, self._worn_items)
         self._lock = threading.Lock()
         self._cached_index_id: int | None = None
         self._cached_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
         self._cached_character_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
         self._cached_animation_rows: tuple[tuple[str, str, str, str, str, str, int], ...] = ()
+
+    def _worn_items(self) -> tuple[WornItem, ...]:
+        return self._name_resolver.worn_items() if self._name_resolver is not None else ()
 
     def set_display_names(
         self,
@@ -496,6 +512,29 @@ class ArchiveMeshCatalog:
             limit=limit,
         )
 
+    def search_outfits(self, query: str = "", *, limit: int = 80) -> dict[str, Any]:
+        """Whole outfits and single worn items by their in-game name."""
+
+        if self.bodies.index() is None:
+            return {"kind": "outfit", "category": "sets", "query": str(query or ""), "ext": "all", "total": 0,
+                    "results": [], "error": "Load the game archives in CDMW first."}
+        return self.outfits.search(query, limit=limit)
+
+    def outfit_pieces(self, path: str, *, body: str = "") -> tuple[str, list[dict[str, str]]]:
+        """The outfit's name and the archive models Blender should pull for it."""
+
+        outfit, models = self.outfits.models(path, body=body)
+        return outfit.name, [{"kind": "mesh", "path": model, "name": PurePosixPath(model).name, "item_name": item.name}
+                             for model, item in models]
+
+    def _outfits_first(self, found: dict[str, Any], query: str) -> dict[str, Any]:
+        """Put the outfits a search names in front of the files it finds."""
+
+        if found.get("error") or not str(query or "").strip():
+            return found
+        outfits = [row for row in self.outfits.search(query)["results"] if len(row["slots"]) > 1][:_OUTFITS_IN_FRONT]
+        return {**found, "results": [*outfits, *found["results"]], "total": found["total"] + len(outfits)}
+
     def search_characters(self, query: str = "", *, limit: int = 80) -> dict[str, Any]:
         return self._search_rows(kind="character", rows=self._character_rows(), query=query, ext=".app_xml", limit=limit)
 
@@ -520,11 +559,14 @@ class ArchiveMeshCatalog:
         limit: int = 80,
     ) -> dict[str, Any]:
         cat = str(category or "all").strip().lower()
+        if kind == "outfit" or cat == "sets":
+            return self.search_outfits(query, limit=limit)
         if kind == "character" or cat == "characters":
             return self.search_characters(query, limit=limit)
         if kind == "animation" or cat == "animations":
             return self.search_animations(query, hide_lods=hide_lods, limit=limit)
-        return self.search_meshes(query, ext=ext, category=cat, hide_lods=hide_lods, limit=limit)
+        found = self.search_meshes(query, ext=ext, category=cat, hide_lods=hide_lods, limit=limit)
+        return self._outfits_first(found, query) if cat == "all" and str(ext or "all") == "all" else found
 
     def _resolve_skeleton(self, entry, index, raw_bytes: bytes):
         from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
@@ -619,6 +661,7 @@ class ArchiveMeshCatalog:
             load_skeleton=load_skeleton,
             load_poses=load_poses,
             copy=copy_number(opts),
+            item_name=_item_name(opts),
         )
 
     def _build_mesh_bridge_payload(
@@ -635,6 +678,7 @@ class ArchiveMeshCatalog:
         load_poses: bool = True,
         local_dir: Path | None = None,
         copy: int = 0,
+        item_name: str = "",
     ) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core.names import friendly_name
         from cdmw.modding.mesh_glb_interchange import export_glb
@@ -701,7 +745,7 @@ class ArchiveMeshCatalog:
 
         asset_id = make_asset_id(source_path)
         stem = PurePosixPath(norm).stem or "mesh"
-        display_name = self._resolve_display_name(source_path, stem)
+        display_name = item_name or self._resolve_display_name(source_path, stem)
         if copy:
             # Its own id keeps the copy apart from the first one in Blender and when it comes back.
             asset_id = f"{asset_id}-c{copy}"

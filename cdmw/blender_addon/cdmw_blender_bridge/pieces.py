@@ -7,14 +7,15 @@ shows, because Blender does not allow that while a panel is being drawn.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from typing import Any, Iterable, Mapping
 
 import bpy
 
 from . import blender_io, session
 from .core import checks
-from .core.names import friendly_name
+from .core.names import friendly_name, slot_name
 from .i18n import tr
 
 #: Seconds without a change before a piece is checked.
@@ -118,7 +119,15 @@ def _game_rows(current) -> list[Row]:
             frozenset(str(o.get("cdmw_piece") or o.get("cdmw_asset_id") or "") for o in parts),
             tuple(o.name for o in parts), tuple(o.name for o in extras), _is_hidden(parts),
         ))
-    return found
+    return _tell_apart(found)
+
+
+def _tell_apart(rows: list[Row]) -> list[Row]:
+    """One item can bring several models; those start with what each of them is."""
+
+    names = Counter(row.label for row in rows)
+    return [replace(row, label=f"{slot_name(row.source_path, tr)} ({row.label})")
+            if names[row.label] > 1 and slot_name(row.source_path, tr) else row for row in rows]
 
 
 def _animation_row(current) -> Row | None:

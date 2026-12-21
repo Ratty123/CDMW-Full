@@ -17,6 +17,8 @@ from typing import Any, Iterable, Mapping
 import bpy
 
 from .core import checks, features, glb_verify
+from .core.names import slot_name
+from .i18n import tr
 
 ID_ATTRIBUTE = glb_verify.VERTEX_ID_ATTRIBUTE
 TAG_KEYS = ("cdmw_link_id", "cdmw_generation", "cdmw_asset_id", "cdmw_part_index", "cdmw_role")
@@ -294,6 +296,20 @@ def _collection_name(prefix: str, label: str, fallback: str) -> str:
     return _truncate_id_name(f"{prefix}/{clean}")
 
 
+def _asset_collection(prefix: str, label: str, asset: Mapping[str, Any], parent):
+    """The collection of one asset. One item can bring several models, and each needs its own."""
+
+    asset_id = str(asset["asset_id"])
+    stem = str(asset.get("stem") or asset_id)
+    name = ""
+    for detail in ("", slot_name(stem, tr), stem, asset_id):
+        name = _collection_name(prefix, f"{label} · {detail}" if detail else label, asset_id)
+        there = bpy.data.collections.get(name)
+        if there is None or not any(str(obj.get("cdmw_asset_id") or asset_id) != asset_id for obj in there.objects):
+            break
+    return _collection(name, parent)
+
+
 def _piece_collection_labels(rows: Iterable[Mapping[str, Any]], fallback_asset_id: str) -> dict[str, str]:
     by_piece: dict[str, tuple[str, str]] = {}
     for row in rows:
@@ -371,7 +387,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     piece_labels = _piece_collection_labels(rows.values(), str(asset["asset_id"]))
     target = None
     if len(pieces) <= 1:
-        target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
+        target = _asset_collection(col_prefix, asset_label, asset, parent_col)
         _move_to(created, target)
     else:
         tagged_set = set(tagged)
@@ -1426,11 +1442,14 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             if col is not scene_col and col is not root_col:
                 keep_cols.append(col)
                 asset_col_ids.add(_id_key(col))
-    any_part_selected = any(
-        callable(getattr(obj, "select_get", None)) and obj.select_get()
-        for obj in parts_list
-    )
     target_asset_ids = {str(o.get("cdmw_asset_id") or "") for o in parts_list} - {""}
+    # A mesh selected together with one piece goes with it. With several selected it could be any of them.
+    selected_ids = {
+        str(o.get("cdmw_asset_id") or "") for o in getattr(bpy.data, "objects", ()) or ()
+        if getattr(o, "type", "") == "MESH" and "cdmw_part_index" in o.keys() and not o.get("cdmw_reference")
+        and callable(getattr(o, "select_get", None)) and o.select_get()
+    }
+    only_this_selected = bool(selected_ids) and selected_ids <= target_asset_ids
     target_char_stems = {str(o.get("cdmw_character_stem") or "") for o in parts_list} - {""}
 
     shared_by_others = shared_starter_rig and any(
@@ -1484,7 +1503,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             for mod in (getattr(obj, "modifiers", None) or ())
         )
         co_selected = bool(
-            any_part_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
+            only_this_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
         )
         if is_active and same_link:
             # Guard same-character siblings and standalone pulls sharing a CDMW Starter Rig from accidental

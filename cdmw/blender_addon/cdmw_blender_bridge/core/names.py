@@ -56,19 +56,36 @@ def _tokens(path_or_stem: str) -> list[str]:
     return [token for token in stem.lower().split("_") if token]
 
 
+def body_of(path_or_stem: str) -> str:
+    """The body code of the playable character a file was made for, or nothing."""
+
+    return next((token for token in _tokens(path_or_stem) if token in CHARACTERS), "")
+
+
 def character_of(path_or_stem: str) -> str:
     """The playable character a file was made for, or nothing."""
 
-    return next((CHARACTERS[token] for token in _tokens(path_or_stem) if token in CHARACTERS), "")
+    return CHARACTERS.get(body_of(path_or_stem), "")
 
 
 def friendly_name(path_or_stem: str, translate=None) -> str:
     """`cd_phm_00_ub_0239_01.pac` reads as "Upper Body 0239-01"; other names keep their own words."""
 
+    label, numbers = _label_and_numbers(path_or_stem, translate)
+    return f"{label} {numbers}".strip() or (_tokens(path_or_stem) or [""])[-1]
+
+
+def slot_name(path_or_stem: str, translate=None) -> str:
+    """What kind of piece a file is, such as "Upper Body", without its number."""
+
+    return _label_and_numbers(path_or_stem, translate)[0]
+
+
+def _label_and_numbers(path_or_stem: str, translate) -> tuple[str, str]:
     say = translate or (lambda text: text)
     tokens = _tokens(path_or_stem)
     if not tokens:
-        return ""
+        return "", ""
     rest = tokens[1:] if tokens[0] == "cd" else list(tokens)
     slots = SLOT_LABELS
     if len(rest) > 1 and _CODE.fullmatch(rest[0]) and rest[0] not in SLOT_LABELS:
@@ -95,8 +112,7 @@ def friendly_name(path_or_stem: str, translate=None) -> str:
             words.append(say(slots[token]))
         elif token not in _NOISE:
             words.append(token.capitalize())
-    label = " ".join(dict.fromkeys(words))
-    return f"{label} {'-'.join(numbers)}".strip() or tokens[-1]
+    return " ".join(dict.fromkeys(words)), "-".join(numbers)
 
 
-__all__ = ["CHARACTERS", "SLOT_LABELS", "character_of", "friendly_name"]
+__all__ = ["CHARACTERS", "SLOT_LABELS", "body_of", "character_of", "friendly_name", "slot_name"]

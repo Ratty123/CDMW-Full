@@ -337,7 +337,7 @@ class BlenderBridgeHub:
                 "results": [],
                 "error": "Load the game archives in CDMW first.",
             }
-        elif kind in {"mesh", "character", "animation"}:
+        elif kind in {"mesh", "character", "animation", "outfit"}:
             if hasattr(catalog, "search_assets") and (category != "all" or "hide_lods" in body):
                 payload = catalog.search_assets(
                     query, kind=kind, category=category, ext=ext, hide_lods=hide_lods, limit=limit,
@@ -403,6 +403,8 @@ class BlenderBridgeHub:
             return self._answer_character_pull(seq, generation, path, options=options)
         if kind == "animation":
             return self._answer_animation_pull(seq, generation, path, options=options)
+        if kind == "outfit":
+            return self._answer_outfit_pull(generation, path, options=options)
         if kind != "mesh":
             with self._lock:
                 return self._refuse_pull(generation, path or kind, f"Unknown asset kind: {kind}.")
@@ -414,6 +416,15 @@ class BlenderBridgeHub:
             with self._lock:
                 return self._refuse_pull(generation, path or "mesh", str(exc))
         return self._publish_pulled_mesh(seq, generation, path, resolved, options=options)
+
+    def _answer_outfit_pull(self, generation: int, path: str, *, options: Mapping[str, Any]) -> dict[str, Any]:
+        """Name the models of an outfit. Blender then asks for them one by one, as if each had been ticked."""
+
+        name, rows = self.catalog.outfit_pieces(path, body=str(options.get("body") or ""))
+        self.link.mailbox.send("package_ready", {"generation": generation, "files": [], "kind": "outfit_pieces",
+                                                 "path": path, "name": name, "pieces": rows})
+        self.message = f"Sent the {len(rows)} pieces of {name} to Blender."
+        return {"kind": "outfit_sent", "path": path, "name": name, "pieces": len(rows)}
 
     def _publish_pulled_mesh(
         self,

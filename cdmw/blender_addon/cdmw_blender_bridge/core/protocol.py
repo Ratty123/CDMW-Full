@@ -35,8 +35,8 @@ CDMW_TO_BLENDER_TYPES = frozenset({
 MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYPES}
 
 #: Asset kinds & smart browse categories supported by Hub search & pull.
-BROWSE_KINDS = frozenset({"mesh", "character", "animation"})
-BROWSE_CATEGORIES = ("all", "outfits", "weapons", "hair", "characters", "animations", "props", "npcs")
+BROWSE_KINDS = frozenset({"mesh", "character", "animation", "outfit"})
+BROWSE_CATEGORIES = ("all", "sets", "outfits", "weapons", "hair", "characters", "animations", "props", "npcs")
 EXPORT_MODES = frozenset({"dmm_mod", "game_file", "live_preview"})
 RIG_DISPLAY_MODES = ("stick", "hidden", "octahedral")
 

@@ -20,7 +20,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import autofix, blender_io, pieces, poses, previews, rig_tools, session
 from .core import checks, registry
-from .core.names import friendly_name
+from .core.names import SLOT_LABELS, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
 from .i18n import tr
 
@@ -40,7 +40,8 @@ _STARTER_TARGETS = {
 
 _CATEGORY_ITEMS = [
     ("all", "All", "Show all asset types"),
-    ("outfits", "Outfits", "Armor, clothing, and body parts (.pac)"),
+    ("sets", "Whole Outfits", "Complete outfits and single items by their in-game name"),
+    ("outfits", "Armor & Clothing", "Armor, clothing, and body parts (.pac)"),
     ("weapons", "Weapons", "Weapons and shields (.pac/.pam)"),
     ("hair", "Hair", "Hairstyles and facial hair (.pac)"),
     ("characters", "Characters", "Complete characters (.app_xml)"),
@@ -254,6 +255,8 @@ def _active_target_session(
 
 
 def _category_to_kind(category: str) -> str:
+    if category == "sets":
+        return "outfit"
     if category == "characters":
         return "character"
     if category == "animations":
@@ -299,6 +302,8 @@ def _row_to_kind(item) -> str:
         return "character"
     if ext == ".paa":
         return "animation"
+    if ext == ".outfit":
+        return "outfit"
     return "mesh"
 
 
@@ -495,7 +500,8 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
             item.name = path.rsplit("/", 1)[-1]
             item.display_name = str(row.get("name", "") or item.name)
             item.label = _readable(path, item.name, item.display_name)
-            item.ext = ".app_xml" if kind == "character" else (".paa" if kind == "animation" else Path(path).suffix.lower())
+            item.ext = {"character": ".app_xml", "animation": ".paa", "outfit": ".outfit"}.get(
+                kind, Path(path).suffix.lower())
             item.category = kind.title()
             item.selected = path in queued_paths
     finally:
@@ -523,7 +529,9 @@ def _sync_search_results(current: session.BridgeSession) -> None:
             item = state.search_results.add()
             path = str(row.get("path", "") or "")
             item.path = path
-            item.name = str(row.get("name", "") or "")
+            slots = row.get("slots") or ()
+            item.name = ", ".join(tr(SLOT_LABELS[slot]) for slot in slots if slot in SLOT_LABELS) if slots else str(
+                row.get("name", "") or "")
             item.display_name = str(row.get("display_name", "") or "")
             item.label = _readable(path, item.name, item.display_name)
             item.ext = str(row.get("ext", "") or "")
@@ -719,6 +727,8 @@ def _result_icon(item) -> str:
     cat = str(getattr(item, "category", "") or "").lower()
     if ext == ".app_xml" or cat == "characters":
         return "ARMATURE_DATA"
+    if ext == ".outfit":
+        return "OUTLINER_COLLECTION"
     if ext == ".paa" or cat == "animations":
         return "ACTION"
     if cat == "weapons":
@@ -1423,7 +1433,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             title.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
             path = layout.row()
             path.active = False
-            path.label(text=item.path)
+            path.label(text=item.name if item.ext == ".outfit" else item.path)
         sources = _scene_sources()
         clashes = [item for item in items if _is_in_scene(item["path"], sources)]
         if clashes:
