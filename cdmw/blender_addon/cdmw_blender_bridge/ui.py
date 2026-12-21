@@ -39,15 +39,15 @@ _STARTER_TARGETS = {
 }
 
 _CATEGORY_ITEMS = [
-    ("all", "All", "Show all asset types"),
-    ("sets", "Whole Outfits", "Complete outfits and single items by their in-game name"),
-    ("outfits", "Armor & Clothing", "Armor, clothing, and body parts (.pac)"),
-    ("weapons", "Weapons", "Weapons and shields (.pac/.pam)"),
-    ("hair", "Hair", "Hairstyles and facial hair (.pac)"),
-    ("characters", "Characters", "Complete characters (.app_xml)"),
-    ("animations", "Animations", "Character motion clips (.paa)"),
-    ("props", "Props", "Environment props and static meshes (.pam)"),
-    ("npcs", "NPCs", "Creatures and NPC meshes"),
+    ("all", tr("All"), tr("Show all asset types")),
+    ("sets", tr("Whole Outfits"), tr("Complete outfits and single items by their in-game name")),
+    ("outfits", tr("Armor & Clothing"), tr("Armor, clothing, and body parts (.pac)")),
+    ("weapons", tr("Weapons"), tr("Weapons and shields (.pac/.pam)")),
+    ("hair", tr("Hair"), tr("Hairstyles and facial hair (.pac)")),
+    ("characters", tr("Characters"), tr("Complete characters (.app_xml)")),
+    ("animations", tr("Animations"), tr("Character motion clips (.paa)")),
+    ("props", tr("Props"), tr("Environment props and static meshes (.pam)")),
+    ("npcs", tr("NPCs"), tr("Creatures and NPC meshes")),
 ]
 
 
@@ -630,8 +630,8 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
     auto_start_engine: BoolProperty(
-        name="Auto-start headless CDMW engine",
-        description="Start CDMW silently in the background when CDMW GUI is closed",
+        name=tr("Start CDMW in the background when it is closed"),
+        description="Lets you add game files without opening the CDMW window",
         default=True,
     )
     cdmw_folder: StringProperty(
@@ -762,32 +762,32 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         update=_on_search_typed,
     )
     hide_lods: BoolProperty(
-        name="Hide LODs",
+        name=tr("Hide LODs"),
         description="Hide _lod and .pamlod entries from search results",
         default=True,
         update=_on_search_filter_changed,
     )
-    load_textures: BoolProperty(name="Textures", default=False)
+    load_textures: BoolProperty(name=tr("Textures"), default=False)
     texture_max_dimension: EnumProperty(
         name="Texture limit",
         description="Longest edge of imported textures. CDMW uses the saved mesh export setting",
         items=[("0", "CDMW", "Use CDMW's mesh export texture limit"), *_TEXTURE_SIZES],
         default="0",
     )
-    load_skeleton: BoolProperty(name="Skeleton & Weights", default=True)
-    load_poses: BoolProperty(name="Test Poses", default=True)
+    load_skeleton: BoolProperty(name=tr("Skeleton & Weights"), default=True)
+    load_poses: BoolProperty(name=tr("Test Poses"), default=True)
     rig_display: EnumProperty(
         name="Rig Display",
         items=[
-            ("stick", "Stick", "Thin stick bones (recommended)"),
-            ("hidden", "Hidden", "Hide armature in viewport while keeping weights"),
-            ("octahedral", "Octahedral", "Blender default octahedral bones"),
+            ("stick", tr("Stick"), tr("Thin stick bones (recommended)")),
+            ("hidden", tr("Hidden"), tr("Hide armature in viewport while keeping weights")),
+            ("octahedral", tr("Octahedral"), tr("Blender default octahedral bones")),
         ],
         default="stick",
         update=_on_rig_display_changed,
     )
     share_rig: BoolProperty(
-        name="Share One Rig",
+        name=tr("Share One Rig"),
         description="Put pieces of the same character on one armature, so they pose together",
         default=True,
     )
@@ -795,15 +795,15 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         name="Already in the scene",
         description="What to do with a piece that is already in this scene",
         items=[
-            ("keep", "Keep Mine", "Leave the piece in the scene as it is"),
-            ("replace", "Replace", "Throw away the piece in the scene and add the untouched one"),
-            ("copy", "Add a Second Copy", "Add the untouched one beside the piece in the scene"),
+            ("keep", tr("Keep Mine"), tr("Leave the piece in the scene as it is")),
+            ("replace", tr("Replace"), tr("Throw away the piece in the scene and add the untouched one")),
+            ("copy", tr("Add a Second Copy"), tr("Add the untouched one beside the piece in the scene")),
         ],
         default="keep",
         options={"SKIP_SAVE"},
     )
     auto_material_preview: BoolProperty(
-        name="Material Preview",
+        name=tr("Material Preview"),
         description="Switch Solid viewport to Material Preview when textures are loaded",
         default=True,
     )
@@ -816,16 +816,16 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     preview_angle: EnumProperty(
         name="View",
         items=[
-            ("front", "Front", "Front view"),
-            ("back", "Back", "Back view"),
-            ("left", "Left", "Left side view"),
-            ("right", "Right", "Right side view"),
+            ("front", tr("Front"), "Front view"),
+            ("back", tr("Back"), "Back view"),
+            ("left", tr("Left"), "Left side view"),
+            ("right", tr("Right"), "Right side view"),
         ],
         default="front",
         update=_on_preview_angle_changed,
     )
     attach_selected_rig: BoolProperty(
-        name="Attach to Selected Rig",
+        name=tr("Attach to Selected Rig"),
         description="Bind imported mesh onto the active Armature instead of creating a new rig",
         default=False,
     )
@@ -1174,7 +1174,7 @@ def _draw_texture_limit(layout, state):
 
 class CDMW_OT_resize_textures(bpy.types.Operator):
     bl_idname = "cdmw.bridge_resize_textures"
-    bl_label = "Resize Selected Textures"
+    bl_label = tr("Resize Selected Textures")
     bl_description = "Use smaller working copies or restore the original import on selected meshes"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1314,7 +1314,7 @@ def _import_popup_metrics(
 
 class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
-    bl_label = "Add from Game"
+    bl_label = tr("Add from Game")
     bl_description = "Browse and import Crimson Desert outfits, weapons, characters, and animations"
 
     def invoke(self, context, event):
@@ -1670,7 +1670,7 @@ class CDMW_OT_check(bpy.types.Operator):
 
 class CDMW_OT_send(bpy.types.Operator):
     bl_idname = "cdmw.bridge_send"
-    bl_label = "Edit in CDMW"
+    bl_label = "Send to CDMW"
     bl_description = "Send the active asset back into CDMW's Mesh Editor, Create New Item, or Clip Editor"
     route: StringProperty(default="auto")
     include_textures: BoolProperty(name="Include modified textures", default=False)
@@ -1727,11 +1727,11 @@ class CDMW_OT_send(bpy.types.Operator):
 
 class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     bl_idname = "cdmw.bridge_export_dmm_mod"
-    bl_label = "Crimson Desert DMM Mod..."
+    bl_label = tr("Crimson Desert DMM Mod...")
     bl_description = "Build a ready-to-enable DMM mod folder directly from Blender"
 
-    mod_title: StringProperty(name="Mod Name", default="My_CrimsonDesert_Mod")
-    output_dir: StringProperty(name="DMM Mods Folder", subtype="DIR_PATH", default="")
+    mod_title: StringProperty(name=tr("Mod Name"), default="My_CrimsonDesert_Mod")
+    output_dir: StringProperty(name=tr("DMM Mods Folder"), subtype="DIR_PATH", default="")
     target_asset_id: StringProperty(default="__auto__")
     link_id: StringProperty(default="")
 
@@ -2001,7 +2001,7 @@ def _link_targets(link_id: str) -> list[str]:
 
 class CDMW_PT_settings_popover(bpy.types.Panel):
     bl_idname = "CDMW_PT_settings_popover"
-    bl_label = "CDMW Settings"
+    bl_label = tr("CDMW Settings")
     bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
 

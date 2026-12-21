@@ -216,7 +216,7 @@ class CDMW_OT_piece_add_meshes(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_piece_remove(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_remove"
-    bl_label = "Remove from Scene"
+    bl_label = tr("Remove from Scene")
     bl_description = "Take this game piece out of the scene. Your own meshes stay"
 
     def execute(self, context):
@@ -651,7 +651,7 @@ def _object_name(obj) -> str:
 
 class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_rig"
-    bl_label = "Rig & Weights"
+    bl_label = tr("Rig & Weights")
 
     def draw(self, context):
         layout = self.layout
@@ -707,7 +707,7 @@ class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
 
 class CDMW_PT_fit(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_fit"
-    bl_label = "Compare & Fit"
+    bl_label = tr("Compare & Fit")
 
     def draw(self, context):
         layout = self.layout
@@ -778,7 +778,7 @@ def _difference_text(row) -> str:
 
 class CDMW_PT_textures(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_textures"
-    bl_label = "Textures"
+    bl_label = tr("Textures")
 
     def draw(self, context):
         layout = self.layout
