@@ -599,6 +599,16 @@ class MeshEditorRustProcessMixin:
         if event == "live_textures":
             self._show_live_textures(payload.get("textures"))
             return
+        if event == "tattoo_export":
+            from cdmw.ui.mesh_editor.tattoo_flow import handle_tattoo_export
+
+            handle_tattoo_export(self, payload)
+            return
+        if event == "tattoo_state":
+            from cdmw.ui.mesh_editor.tattoo_flow import handle_tattoo_state
+
+            handle_tattoo_state(self, payload)
+            return
         if event == "pbr_paint_apply":
             self._handle_rust_pbr_paint_apply(payload)
             return
@@ -1606,6 +1616,9 @@ class MeshEditorRustProcessMixin:
         from cdmw.ui.mesh_editor.refit_extensions_flow import push_on_ready
 
         push_on_ready(self)  # a batch that kept running while the editor reopened
+        from cdmw.ui.mesh_editor.tattoo_flow import start_pending_tattoos
+
+        start_pending_tattoos(self)
         from cdmw.ui.mesh_editor.blender_bridge_flow import deliver_pending_hub_return_on_ready
 
         hub_handoff = deliver_pending_hub_return_on_ready(self)

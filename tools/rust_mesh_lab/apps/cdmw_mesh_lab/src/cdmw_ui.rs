@@ -2249,6 +2249,7 @@ impl LabApplication {
             && self.edit_gesture.is_none()
             && !self.cdmw_pbr_paint.stroke_in_flight
             && !self.cdmw_pbr_paint.uv_drag_active
+            && !self.cdmw_tattoo.gesture_active()
             && !self.egui_context.text_edit_focused()
             && !egui::Popup::is_any_open(&self.egui_context)
             && !self.cdmw_delete_guidance_open()
@@ -2494,10 +2495,14 @@ impl LabApplication {
         }
         ui.separator();
         ui.label(RichText::new(crate::localization::tr("History")).strong());
-        let paint = self.cdmw_pbr_paint.active_history_counts();
+        let paint = self
+            .cdmw_tattoo
+            .active_history_counts()
+            .or_else(|| self.cdmw_pbr_paint.active_history_counts());
         let (undo_count, redo_count) = paint.unwrap_or((undo_count, redo_count));
         let cursor = if paint.is_some() { undo_count } else { cursor };
-        let drawing = self.cdmw_pbr_paint.gesture_active();
+        let drawing =
+            self.cdmw_pbr_paint.gesture_active() || self.cdmw_tattoo.gesture_active();
         let can_step = !busy && !drawing && (paint.is_some() || authoring);
         if hinted(
             ui.add_enabled(
@@ -5816,6 +5821,28 @@ impl LabApplication {
                                 );
                                 *open |= pbr.openness > 0.0;
                             });
+                            if self.cdmw_tattoos_available() {
+                                ui.add_space(6.0);
+                                let show = std::mem::take(&mut self.cdmw_tattoo.show_panel);
+                                egui::Frame::group(ui.style()).show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    let tattoos = cdmw_section(
+                                        ui,
+                                        "cdmw-tattoos",
+                                        "Tattoos (experimental)",
+                                        show.then_some(true),
+                                        |ui| {
+                                            self.draw_cdmw_tattoos_section(ui);
+                                        },
+                                    );
+                                    if show {
+                                        tattoos
+                                            .header_response
+                                            .scroll_to_me(Some(egui::Align::TOP));
+                                    }
+                                    *open |= tattoos.openness > 0.0;
+                                });
+                            }
                             ui.add_space(6.0);
                             egui::Frame::group(ui.style()).show(ui, |ui| {
                                 ui.set_width(ui.available_width());
@@ -7191,7 +7218,11 @@ impl LabApplication {
             let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
             let busy = self.cdmw_busy();
             let edit_allowed = !busy && (self.viewport_tool == ViewportTool::Select || authoring);
-            if edit_allowed || busy || self.cdmw_pbr_paint.is_painting_active() {
+            if edit_allowed
+                || busy
+                || self.cdmw_pbr_paint.is_painting_active()
+                || self.cdmw_tattoo.is_active()
+            {
                 self.handle_viewport_input(ui, rectangle, &response);
             } else {
                 self.handle_viewport_camera_only_input(rectangle);
@@ -7199,6 +7230,7 @@ impl LabApplication {
             self.highlight_cdmw_part_names_from_viewport(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
             self.draw_pbr_paint_viewport_overlay(ui, rectangle);
+            self.draw_cdmw_tattoo_overlay(ui, rectangle);
             self.paint_rig_overlay(ui, rectangle);
             self.paint_hair_guides(ui, rectangle);
             let mode = if self.cdmw_orbit_mode {

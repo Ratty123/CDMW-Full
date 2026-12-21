@@ -1140,6 +1140,9 @@ class MeshEditorRustEditorMixin(MeshEditorRustProcessMixin):
         from cdmw.ui.mesh_editor.shared_history_routing import attach_shared_history
 
         attach_shared_history(self, session)
+        from cdmw.ui.mesh_editor.tattoo_flow import attach_kept_tattoos
+
+        attach_kept_tattoos(self, session)
         self._show_session_textures(session.root)
         self.standalone_rust_parked = False  # a new session is never parked (P15)
         self.standalone_rust_unpark_requested = False

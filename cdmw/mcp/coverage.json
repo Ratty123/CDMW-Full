@@ -854,6 +854,34 @@
       "tool": "mesh.pbr_paint_layers"
     },
     {
+      "id": "mesh.tattoo",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): add pictures, place, move, turn, size, wrap, mirror and remove them on the skin, start from a finished sheet, projects and the sheet as a PNG",
+      "class": "edit",
+      "tool": "mesh.tattoo"
+    },
+    {
+      "id": "mesh.tattoo_open",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): open Kliff's, Damiane's or Oongka's body or face with the tool on",
+      "class": "edit",
+      "tool": "mesh.tattoo_open"
+    },
+    {
+      "id": "mesh.tattoo_targets",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): the game's tattoos a mod may replace",
+      "class": "read",
+      "tool": "mesh.tattoo_targets"
+    },
+    {
+      "id": "mesh.tattoo_export",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): Build Tattoo Mod, which replaces one of the game's tattoos",
+      "class": "output",
+      "tool": "mesh.tattoo_export"
+    },
+    {
       "id": "mesh.uv_overlap",
       "area": "Mesh Editor",
       "what": "UV overlap and mirrored islands of each part, as 3D PBR Paint counts them",
@@ -3017,6 +3045,10 @@
       "tool": "mesh.session"
     },
     {
+      "key": "dialog:cdmw/ui/mesh_editor/tattoo_target_dialog.py|TattooTargetDialog",
+      "tool": "mesh.tattoo_export"
+    },
+    {
       "key": "dialog:cdmw/ui/model_preview_settings_dialog.py|ModelPreviewSettingsDialog",
       "tool": "view.settings"
     },
@@ -4565,6 +4597,10 @@
     {
       "key": "menu:cdmw/ui/mesh_editor/workspace_interaction.py|<label>",
       "tool": "mesh.select_parts"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/tattoo_flow.py|<model.label>",
+      "tool": "mesh.tattoo_open"
     },
     {
       "key": "menu:cdmw/ui/model_library/commands.py|<'Uncheck Row' if is_checked else 'Check Row'>",

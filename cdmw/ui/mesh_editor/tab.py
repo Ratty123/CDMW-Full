@@ -328,6 +328,10 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         )
         self.open_local_mesh_button.clicked.connect(lambda _checked=False: self.open_local_mesh_requested.emit())
         entry_layout.insertWidget(entry_layout.indexOf(self.saved_work_button), self.open_local_mesh_button)
+        from cdmw.ui.mesh_editor.tattoo_flow import build_tattoo_entry_button
+
+        self.tattoo_entry_button = build_tattoo_entry_button(self, entry_bar)
+        entry_layout.insertWidget(entry_layout.indexOf(self.hair_entry_button), self.tattoo_entry_button)
         if textures_dock is not None:
             # The clear option to show the Textures panel: off until it is clicked,
             # and the choice is remembered.

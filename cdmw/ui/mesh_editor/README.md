@@ -1098,6 +1098,52 @@ section static. Installed archives stay read-only. In-game barber
 selection, additive/loose loading, custom icons, save/load, headgear and motion
 remain unverified and not tested in game.
 
+## Tattoos
+
+**Tattoos (Experimental)** above the viewport opens the body or face of Kliff, Damiane
+or Oongka with the tool on. Any other body or head opened from Browse Archives has the
+**Tattoos** section in the right panel too. Only LOD 0 is used.
+
+A body in the game is several parts, each with its own texture coordinates, so a picture
+painted on one part stops at the shoulder, neck or wrist. The game draws a body tattoo
+through a second set of coordinates that all skin parts share: the neck, hands and feet
+lie in the corners of the body's sheet. The tool places designs in 3D and draws every
+piece into that sheet, so they continue across those seams and the ankles.
+
+1. **Add Design…** takes a PNG or DDS. A see-through background works best; **White is
+   see-through** turns a drawing or scan on white paper into ink.
+2. Press **Place on Body** and click the skin. Drag to move, Ctrl+Drag to resize and
+   Shift+Drag to turn, or type the numbers. **Mirror** also puts the tattoo on the other arm or
+   leg, **Wrap around the limb** lays it around like a sleeve, and **Fit Once Around** makes
+   its two ends meet.
+3. **Build Tattoo Mod…** hands the sheet to CDMW, which asks which barbershop tattoo to
+   replace. The texture is written with that tattoo's size, format and mip count. The
+   chooser says when men and women share a tattoo. Its barbershop picture can be changed too.
+
+In game, pick the replaced tattoo at the barber. Its colour, strength, place and size are
+set there. Everyone who wears that tattoo gets the new design.
+
+**Start From a Sheet…** puts a finished tattoo texture under the placed designs. **Save
+Tattoo Project…** keeps every design movable in one `.cdmwtattoo` file. CDMW also keeps
+the tattoos of each body in the `tattoos` folder of the workspace and brings them back the
+next time that body is opened. Undo and Redo step through the tattoos while the tool is on.
+
+Limits:
+
+- No tattoo mod has been tested in game. The tool replaces existing tattoos; it does not
+  add new entries to the barbershop.
+- **Keep picture colours** writes the design's own colours. The game's sheets hold one ink
+  colour and the barbershop colours it, so what the game does with other colours is unknown.
+- Hands and neck have fewer pixels in the sheet than the torso, so fine lines look softer there.
+- The layout belongs to the game's own body. After vertices are added or removed the tool
+  stays off until that edit is undone.
+
+The session folder holds `tattoo/layout.bin` (the shared coordinates per part, from
+`cdmw/services/mesh_tattoo_layout.py`), `project.json`, `sheet-N.png` and `icon-N.png`. The
+helper sends `tattoo_state` and `tattoo_export`; `cdmw/ui/mesh_editor/tattoo_flow.py`
+answers them. AI connections (experimental) use `mesh_tattoo_open`, `mesh_tattoo`,
+`mesh_tattoo_targets` and `mesh_tattoo_export`.
+
 ## Replacement workflow
 
 Open an archive mesh, choose **Import Replacement…**, and select **Entire Mesh**
