@@ -51,6 +51,7 @@ CAPABILITIES = (
     "hub_animations",
     "send_target_selector",
     "blender_studio_v3",
+    protocol.SCENE_CAPABILITY,
 )
 
 _sessions: dict[str, "BridgeSession"] = {}
@@ -759,6 +760,10 @@ class BridgeSession:
             from . import previews
 
             previews.on_preview_ready(self, body)
+        elif kind == "scene_command":
+            from . import remote
+
+            self.mailbox.send("scene_report", remote.run(self, body))
         elif kind == "return_result":
             from . import textures
 

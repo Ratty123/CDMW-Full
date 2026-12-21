@@ -281,7 +281,7 @@ class CDMW_OT_clipping(bpy.types.Operator):
         elif clipping.bodies():
             clipping.turn_on()
         else:
-            self.report({"WARNING"}, tr("Add Kliff, Damiane or Oongka first. The clothes are compared with their body."))
+            self.report({"WARNING"}, tr("Add Kliff, Damiane or Oongka to see where their body comes through."))
             return {"CANCELLED"}
         return {"FINISHED"}
 

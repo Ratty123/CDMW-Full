@@ -17,7 +17,7 @@ from typing import Any, Iterable, Mapping
 
 import bpy
 
-from . import originals, poses, session
+from . import originals, session
 
 #: How deep under the skin clothing still counts as the layer that should cover it, in metres.
 MAX_DEPTH = 0.03
@@ -182,6 +182,8 @@ def measure() -> Result:
 
 def check_poses(objects: Iterable, package: Mapping[str, Any]) -> dict[str, int]:
     """How many new points come through in every test pose. The current pose comes back afterwards."""
+
+    from . import poses
 
     parts = [*objects, *bodies()]
     before = poses.active_pose(parts)

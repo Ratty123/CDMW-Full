@@ -27,16 +27,20 @@ DIRECTIONS = (TO_BLENDER, TO_CDMW)
 BLENDER_TO_CDMW_TYPES = frozenset({
     "hello", "loaded", "status", "rig_pull_request", "search_request", "asset_pull_request",
     "local_import_request", "preview_request", "export_request", "config_update", "return_ready", "goodbye",
+    "scene_report",
 })
 CDMW_TO_BLENDER_TYPES = frozenset({
     "package_ready", "texture_update", "return_result", "cdmw_changed", "search_results",
-    "preview_ready", "hub_status", "export_result", "link_closing",
+    "preview_ready", "hub_status", "export_result", "link_closing", "scene_command",
 })
 MESSAGE_TYPES = {TO_CDMW: BLENDER_TO_CDMW_TYPES, TO_BLENDER: CDMW_TO_BLENDER_TYPES}
 
 #: Asset kinds & smart browse categories supported by Hub search & pull.
 BROWSE_KINDS = frozenset({"mesh", "character", "animation", "outfit"})
 BROWSE_CATEGORIES = ("all", "sets", "outfits", "weapons", "hair", "characters", "animations", "props", "npcs")
+#: What CDMW may ask of the Blender scene for an AI connection. Sent only to add-ons that list the capability.
+SCENE_ACTIONS = ("report", "fit", "add", "show", "restore")
+SCENE_CAPABILITY = "scene_commands_v1"
 EXPORT_MODES = frozenset({"dmm_mod", "game_file", "live_preview"})
 RIG_DISPLAY_MODES = ("stick", "hidden", "octahedral")
 
@@ -222,6 +226,11 @@ def _validate_body(message_type: str, body: Mapping[str, Any]) -> None:
     elif message_type == "export_result":
         if not isinstance(body.get("ok"), bool):
             raise ProtocolError("EXPORT_RESULT", "Export result must indicate ok status.")
+    elif message_type in ("scene_command", "scene_report"):
+        if body.get("action") not in SCENE_ACTIONS:
+            raise ProtocolError("SCENE_ACTION", f"Unknown scene action {body.get('action')!r}.")
+        if type(body.get("request_id")) is not int:
+            raise ProtocolError("SCENE_REQUEST", "A scene message carries the number of its request.")
     elif message_type == "search_results":
         results = body.get("results", ())
         if not isinstance(results, list):
@@ -314,7 +323,7 @@ __all__ = [
     "ADDON_VERSION", "BLENDER_TO_CDMW_TYPES", "BROWSE_CATEGORIES", "BROWSE_KINDS", "CDMW_TO_BLENDER_TYPES",
     "DIRECTIONS", "EXPORT_MODES", "HEARTBEAT_STALE_SECONDS", "HELLO_TIMEOUT_SECONDS", "LINK_STATES",
     "MAX_MESSAGE_BYTES", "MAX_PAYLOAD_BYTES", "MESSAGE_TYPES", "PROTOCOL_VERSION", "ProtocolError",
-    "RETURN_OUTCOMES", "RETURN_ROUTES", "RIG_DISPLAY_MODES", "SYNC_STATES", "TEXTURE_ROLES", "TO_BLENDER",
+    "RETURN_OUTCOMES", "RETURN_ROUTES", "RIG_DISPLAY_MODES", "SCENE_ACTIONS", "SCENE_CAPABILITY", "SYNC_STATES", "TEXTURE_ROLES", "TO_BLENDER",
     "TO_CDMW", "decode_message", "encode_message", "file_ref", "finite_numbers", "is_valid_link_id",
     "make_link_id", "make_message", "resolve_payload", "sha256_file", "validate_file_ref",
     "validate_message", "validate_relative_path",
