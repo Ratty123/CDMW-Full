@@ -306,6 +306,8 @@ class RemoteItemFinderWarmupController(QObject):
             page_start=page_start,
             page_size=_INITIAL_PAGE_SIZE,
             only_dlc=self._setting("ui/item_finder_only_dlc").lower() in ("true", "1"),
+            hide_unequippable=self._setting("ui/item_finder_hide_unequippable").lower() in ("true", "1"),
+            armor_fit=self._setting("ui/item_finder_armor_fit"),
         )
 
     def _setting(self, key: str) -> str:

@@ -8956,7 +8956,7 @@ MESSAGE_REFERENCE = [
     "message": "A Full archive session must be ready before opening a Finder.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/remote_finder_dialog.py": 188
+      "cdmw/ui/archive_browser/remote_finder_dialog.py": 192
     }
   },
   {
@@ -9125,7 +9125,7 @@ MESSAGE_REFERENCE = [
     "message": "A visible icon batch may contain at most {MaximumVisibleBatch} items.",
     "recovery": "internal",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogServices.cs": 89
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogServices.cs": 90
     }
   },
   {
@@ -11120,7 +11120,7 @@ MESSAGE_REFERENCE = [
     "message": "Catalogue error: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_finder_dialog.py": 750
+      "cdmw/ui/archive_browser/remote_finder_dialog.py": 790
     }
   },
   {
@@ -11128,7 +11128,7 @@ MESSAGE_REFERENCE = [
     "message": "Catalogue request cancelled. Retry when ready.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/remote_finder_dialog.py": 671
+      "cdmw/ui/archive_browser/remote_finder_dialog.py": 711
     }
   },
   {
@@ -11418,7 +11418,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact VFS offset is outside the name block",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 396,
+      "native/cdmw_archive_accelerator/src/main.cpp": 398,
       "native/cdmw_preview_core/src/owners/archive_index.cpp": 172
     }
   },
@@ -11483,7 +11483,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact VFS path is too deep",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 416,
+      "native/cdmw_archive_accelerator/src/main.cpp": 418,
       "native/cdmw_preview_core/src/owners/archive_index.cpp": 191
     }
   },
@@ -11997,7 +11997,7 @@ MESSAGE_REFERENCE = [
     "message": "DLC ItemInfo row directory is unsupported: {detail}",
     "recovery": "unsupported",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2123
+      "native/cdmw_archive_accelerator/src/main.cpp": 2228
     }
   },
   {
@@ -12470,7 +12470,7 @@ MESSAGE_REFERENCE = [
     "message": "Finder page size must be between 1 and 256.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalog.cs": 64
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalog.cs": 96
     }
   },
   {
@@ -12899,10 +12899,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "archive",
+    "message": "Item catalogue rules are empty.",
+    "recovery": "empty",
+    "sources": {
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ItemCatalogueRules.cs": 42
+    }
+  },
+  {
+    "area": "archive",
+    "message": "Item catalogue rules are missing.",
+    "recovery": "missing",
+    "sources": {
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ItemCatalogueRules.cs": 40
+    }
+  },
+  {
+    "area": "archive",
     "message": "Item icon size must be between 32 and 512 pixels.",
     "recovery": "input",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogServices.cs": 93
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogServices.cs": 94
     }
   },
   {
@@ -12975,7 +12991,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/archive_catalogue_service.py": 986,
-      "cdmw/ui/archive_browser/remote_finder_warmup.py": 529
+      "cdmw/ui/archive_browser/remote_finder_warmup.py": 531
     }
   },
   {
@@ -14366,7 +14382,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 length is out of bounds",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1137,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1144,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 407
     }
   },
@@ -14375,7 +14391,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 length is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1135,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1142,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 405
     }
   },
@@ -14384,7 +14400,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 literal run is outside its buffer",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1147,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1154,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 418
     }
   },
@@ -14393,7 +14409,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 match offset is invalid",
     "recovery": "input",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1157,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1164,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 426
     }
   },
@@ -14402,7 +14418,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 match offset is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1152,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1159,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 423
     }
   },
@@ -14411,7 +14427,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC LZ4 match run is outside its output buffer",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1160,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1167,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 428
     }
   },
@@ -14428,7 +14444,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC container compressed size does not match its bytes",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1122
+      "native/cdmw_archive_accelerator/src/main.cpp": 1129
     }
   },
   {
@@ -14436,7 +14452,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC container decoded size does not match its payload",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1165
+      "native/cdmw_archive_accelerator/src/main.cpp": 1172
     }
   },
   {
@@ -14444,7 +14460,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC container header is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1119,
+      "native/cdmw_archive_accelerator/src/main.cpp": 1126,
       "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveNameIndexBuilder.cs": 391
     }
   },
@@ -14453,7 +14469,7 @@ MESSAGE_REFERENCE = [
     "message": "PALOC container uncompressed size is out of bounds",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1125
+      "native/cdmw_archive_accelerator/src/main.cpp": 1132
     }
   },
   {
@@ -14689,7 +14705,7 @@ MESSAGE_REFERENCE = [
     "message": "PAMT has duplicate or invalid PAZ identifiers",
     "recovery": "conflict",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 669,
+      "native/cdmw_archive_accelerator/src/main.cpp": 671,
       "native/cdmw_full_archive_core/src/pamt_index.cpp": 165
     }
   },
@@ -14922,7 +14938,7 @@ MESSAGE_REFERENCE = [
     "message": "PAZ entry payload is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2374
+      "native/cdmw_archive_accelerator/src/main.cpp": 2484
     }
   },
   {
@@ -16404,7 +16420,7 @@ MESSAGE_REFERENCE = [
     "message": "StringInfo row directory is invalid",
     "recovery": "input",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1654
+      "native/cdmw_archive_accelerator/src/main.cpp": 1661
     }
   },
   {
@@ -16940,7 +16956,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive was refreshed. Close and reopen this Finder for the new catalogue.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/remote_finder_dialog.py": 636
+      "cdmw/ui/archive_browser/remote_finder_dialog.py": 674
     }
   },
   {
@@ -19061,7 +19077,7 @@ MESSAGE_REFERENCE = [
     "message": "cannot write path checksum result",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2286
+      "native/cdmw_archive_accelerator/src/main.cpp": 2396
     }
   },
   {
@@ -19085,7 +19101,7 @@ MESSAGE_REFERENCE = [
     "message": "cdmw-archive-accelerator.exe was not found. Rebuild CDMW Full or set CDMW_FULL_ARCHIVE_ITEM_INDEX_PATH.cdmw-archive-accelerator.exe",
     "recovery": "missing",
     "sources": {
-      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogBuildService.cs": 446
+      "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveItemCatalogBuildService.cs": 451
     }
   },
   {
@@ -19229,7 +19245,7 @@ MESSAGE_REFERENCE = [
     "message": "could not finish writing {detail}",
     "recovery": "write",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1085
+      "native/cdmw_archive_accelerator/src/main.cpp": 1087
     }
   },
   {
@@ -19269,7 +19285,7 @@ MESSAGE_REFERENCE = [
     "message": "could not open PAZ {detail}",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2370
+      "native/cdmw_archive_accelerator/src/main.cpp": 2480
     }
   },
   {
@@ -19277,7 +19293,7 @@ MESSAGE_REFERENCE = [
     "message": "could not open entries TSV",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 753
+      "native/cdmw_archive_accelerator/src/main.cpp": 755
     }
   },
   {
@@ -19285,7 +19301,7 @@ MESSAGE_REFERENCE = [
     "message": "could not open {detail}",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 170,
+      "native/cdmw_archive_accelerator/src/main.cpp": 172,
       "native/cdmw_full_archive_core/src/archive_core_internal.hpp": 140
     }
   },
@@ -19358,7 +19374,7 @@ MESSAGE_REFERENCE = [
     "message": "could not write entry output",
     "recovery": "write",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2377
+      "native/cdmw_archive_accelerator/src/main.cpp": 2487
     }
   },
   {
@@ -19366,7 +19382,7 @@ MESSAGE_REFERENCE = [
     "message": "could not write {detail}",
     "recovery": "write",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 190
+      "native/cdmw_archive_accelerator/src/main.cpp": 192
     }
   },
   {
@@ -19414,7 +19430,7 @@ MESSAGE_REFERENCE = [
     "message": "directory block is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 631
+      "native/cdmw_archive_accelerator/src/main.cpp": 633
     }
   },
   {
@@ -19439,7 +19455,7 @@ MESSAGE_REFERENCE = [
     "message": "entry has zero original size",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2368
+      "native/cdmw_archive_accelerator/src/main.cpp": 2478
     }
   },
   {
@@ -19464,7 +19480,7 @@ MESSAGE_REFERENCE = [
     "message": "entry_ids must contain only integers",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/archives/item_catalogue.py": 246
+      "cdmw/domain/archives/item_catalogue.py": 250
     }
   },
   {
@@ -19570,7 +19586,7 @@ MESSAGE_REFERENCE = [
     "message": "file table is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 649
+      "native/cdmw_archive_accelerator/src/main.cpp": 651
     }
   },
   {
@@ -19578,7 +19594,7 @@ MESSAGE_REFERENCE = [
     "message": "file table length is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 645
+      "native/cdmw_archive_accelerator/src/main.cpp": 647
     }
   },
   {
@@ -19586,7 +19602,7 @@ MESSAGE_REFERENCE = [
     "message": "file-name block is truncated",
     "recovery": "locked",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 637
+      "native/cdmw_archive_accelerator/src/main.cpp": 639
     }
   },
   {
@@ -19594,7 +19610,7 @@ MESSAGE_REFERENCE = [
     "message": "file-name block length is truncated",
     "recovery": "locked",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 634
+      "native/cdmw_archive_accelerator/src/main.cpp": 636
     }
   },
   {
@@ -19602,7 +19618,7 @@ MESSAGE_REFERENCE = [
     "message": "folder table length is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 640
+      "native/cdmw_archive_accelerator/src/main.cpp": 642
     }
   },
   {
@@ -19683,7 +19699,7 @@ MESSAGE_REFERENCE = [
     "message": "incomplete path checksum output",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2306
+      "native/cdmw_archive_accelerator/src/main.cpp": 2416
     }
   },
   {
@@ -19723,7 +19739,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid path checksum job header",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2275
+      "native/cdmw_archive_accelerator/src/main.cpp": 2385
     }
   },
   {
@@ -19731,7 +19747,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid paz index",
     "recovery": "input",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 689
+      "native/cdmw_archive_accelerator/src/main.cpp": 691
     }
   },
   {
@@ -19755,7 +19771,7 @@ MESSAGE_REFERENCE = [
     "message": "is too small",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 622
+      "native/cdmw_archive_accelerator/src/main.cpp": 624
     }
   },
   {
@@ -20060,7 +20076,7 @@ MESSAGE_REFERENCE = [
     "message": "no .pamt files were found under {detail}",
     "recovery": "internal",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 713
+      "native/cdmw_archive_accelerator/src/main.cpp": 715
     }
   },
   {
@@ -20213,7 +20229,7 @@ MESSAGE_REFERENCE = [
     "message": "path checksum count exceeds limit",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2284
+      "native/cdmw_archive_accelerator/src/main.cpp": 2394
     }
   },
   {
@@ -20221,7 +20237,7 @@ MESSAGE_REFERENCE = [
     "message": "path checksum input exceeds limit",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2299
+      "native/cdmw_archive_accelerator/src/main.cpp": 2409
     }
   },
   {
@@ -20269,7 +20285,7 @@ MESSAGE_REFERENCE = [
     "message": "paz table is truncated",
     "recovery": "format",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 628
+      "native/cdmw_archive_accelerator/src/main.cpp": 630
     }
   },
   {
@@ -20519,7 +20535,7 @@ MESSAGE_REFERENCE = [
     "message": "trailing path checksum input",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2304
+      "native/cdmw_archive_accelerator/src/main.cpp": 2414
     }
   },
   {
@@ -20535,7 +20551,7 @@ MESSAGE_REFERENCE = [
     "message": "truncated path checksum input",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2301
+      "native/cdmw_archive_accelerator/src/main.cpp": 2411
     }
   },
   {
@@ -20543,7 +20559,7 @@ MESSAGE_REFERENCE = [
     "message": "truncated path checksum job",
     "recovery": "integrity",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 2279
+      "native/cdmw_archive_accelerator/src/main.cpp": 2389
     }
   },
   {
@@ -20551,7 +20567,7 @@ MESSAGE_REFERENCE = [
     "message": "u16 read outside buffer",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 263
+      "native/cdmw_archive_accelerator/src/main.cpp": 265
     }
   },
   {
@@ -20559,7 +20575,7 @@ MESSAGE_REFERENCE = [
     "message": "u32 read outside buffer",
     "recovery": "limits",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 257
+      "native/cdmw_archive_accelerator/src/main.cpp": 259
     }
   },
   {
@@ -20607,7 +20623,7 @@ MESSAGE_REFERENCE = [
     "message": "unsupported PALOC container version",
     "recovery": "unsupported",
     "sources": {
-      "native/cdmw_archive_accelerator/src/main.cpp": 1120
+      "native/cdmw_archive_accelerator/src/main.cpp": 1127
     }
   },
   {
@@ -30483,7 +30499,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue omits an original index witness. Read the archives again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 168
+      "cdmw/services/new_item_provenance.py": 174
     }
   },
   {
@@ -31809,7 +31825,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid cached digest for {entry.path}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 276
+      "cdmw/services/new_item_provenance.py": 282
     }
   },
   {
@@ -32017,7 +32033,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid parsed archive index digest.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 143
+      "cdmw/services/new_item_provenance.py": 149
     }
   },
   {
@@ -32713,7 +32729,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing cached file stamp for {source_path}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 279
+      "cdmw/services/new_item_provenance.py": 285
     }
   },
   {
@@ -33598,7 +33614,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed during validation: {path}. Build the plan again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 96
+      "cdmw/services/new_item_provenance.py": 102
     }
   },
   {
@@ -33606,7 +33622,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed while reading: {entry.path}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 223
+      "cdmw/services/new_item_provenance.py": 229
     }
   },
   {
@@ -33614,7 +33630,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed while reading: {path}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 122
+      "cdmw/services/new_item_provenance.py": 128
     }
   },
   {
@@ -33622,7 +33638,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed while reading: {revision.entry.path}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 293
+      "cdmw/services/new_item_provenance.py": 299
     }
   },
   {
@@ -33630,7 +33646,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed: {path}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 265
+      "cdmw/services/new_item_provenance.py": 271
     }
   },
   {
@@ -33638,7 +33654,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed: {path}. Read the archives and build the plan again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 87
+      "cdmw/services/new_item_provenance.py": 93
     }
   },
   {
@@ -33646,7 +33662,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed: {source.entry.path}. Build the plan again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 92
+      "cdmw/services/new_item_provenance.py": 98
     }
   },
   {
@@ -33662,7 +33678,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index cannot be read: {path}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 57
+      "cdmw/services/new_item_provenance.py": 63
     }
   },
   {
@@ -33670,7 +33686,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index changed since parsing: {path}. Read the archives again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 59
+      "cdmw/services/new_item_provenance.py": 65
     }
   },
   {
@@ -33678,7 +33694,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index has conflicting parsed revisions: {path}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 147
+      "cdmw/services/new_item_provenance.py": 153
     }
   },
   {
@@ -33686,7 +33702,7 @@ MESSAGE_REFERENCE = [
     "message": "Source index no longer matches its catalogue: {path}. Read the archives again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_provenance.py": 182
+      "cdmw/services/new_item_provenance.py": 188
     }
   },
   {
@@ -83001,7 +83017,7 @@ MESSAGE_REFERENCE = [
     "message": "A required static field cannot be absent.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/compact_static.py": 897
+      "cdmw/core/compact_static.py": 917
     }
   },
   {
@@ -83337,7 +83353,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous compact static field.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 757
+      "cdmw/core/compact_static.py": 777
     }
   },
   {
@@ -85890,7 +85906,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact static list exceeds the supported bound at {path}.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/compact_static.py": 734
+      "cdmw/core/compact_static.py": 754
     }
   },
   {
@@ -85898,7 +85914,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact static list exceeds the supported bound.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/compact_static.py": 866
+      "cdmw/core/compact_static.py": 886
     }
   },
   {
@@ -85906,7 +85922,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact static record exceeds the layout limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/compact_static.py": 705
+      "cdmw/core/compact_static.py": 725
     }
   },
   {
@@ -89050,7 +89066,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid compact static presence flag.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/compact_static.py": 828
+      "cdmw/core/compact_static.py": 848
     }
   },
   {
@@ -89853,7 +89869,7 @@ MESSAGE_REFERENCE = [
     "message": "Item-name search: iteminfo.pabgh was not found beside iteminfo.pabgb; falling back to the marker scan, which finds fewer items.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_index.py": 1215
+      "cdmw/core/item_index.py": 1229
     }
   },
   {
@@ -89861,7 +89877,7 @@ MESSAGE_REFERENCE = [
     "message": "Item-name search: native catalog schema {catalog_schema} is not supported; falling back to Python.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/item_index.py": 2280
+      "cdmw/core/item_index.py": 2213
     }
   },
   {
@@ -89869,7 +89885,7 @@ MESSAGE_REFERENCE = [
     "message": "Item-name search: native item index unavailable; falling back to Python: {exc}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/item_index.py": 2273
+      "cdmw/core/item_index.py": 2206
     }
   },
   {
@@ -89877,7 +89893,7 @@ MESSAGE_REFERENCE = [
     "message": "Item-name search: the iteminfo.pabgh row directory could not be read ({exc}); falling back to the marker scan, which finds fewer items.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_index.py": 1210
+      "cdmw/core/item_index.py": 1224
     }
   },
   {
@@ -89933,7 +89949,7 @@ MESSAGE_REFERENCE = [
     "message": "ItemInfo.{name} at row offset 0x{start}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 750
+      "cdmw/core/compact_static.py": 770
     }
   },
   {
@@ -91203,7 +91219,7 @@ MESSAGE_REFERENCE = [
     "message": "Named table row does not repeat its directory key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/item_index.py": 954
+      "cdmw/core/item_index.py": 960
     }
   },
   {
@@ -98532,7 +98548,7 @@ MESSAGE_REFERENCE = [
     "message": "This compact static generation has no such field.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/compact_static.py": 806
+      "cdmw/core/compact_static.py": 826
     }
   },
   {
@@ -98540,7 +98556,7 @@ MESSAGE_REFERENCE = [
     "message": "This compact static variant has not been qualified.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 708
+      "cdmw/core/compact_static.py": 728
     }
   },
   {
@@ -99308,7 +99324,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown compact static layout operation.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/compact_static.py": 772
+      "cdmw/core/compact_static.py": 792
     }
   },
   {
@@ -99742,7 +99758,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported compact static discriminant.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 767
+      "cdmw/core/compact_static.py": 787
     }
   },
   {
@@ -99750,7 +99766,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported compact static record.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 696
+      "cdmw/core/compact_static.py": 716
     }
   },
   {
@@ -100008,7 +100024,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or ambiguous compact ItemInfo layout ({detail}).",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 686
+      "cdmw/core/compact_static.py": 706
     }
   },
   {
@@ -100016,7 +100032,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported or ambiguous compact static layout.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/compact_static.py": 684
+      "cdmw/core/compact_static.py": 704
     }
   },
   {
@@ -101722,7 +101738,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/conflicts/dmm_conflict_rules.py": 41,
-      "tools/patch_day_check.py": 250
+      "tools/patch_day_check.py": 262
     }
   },
   {
@@ -102773,7 +102789,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/core/final_package_builder.py": 214,
       "cdmw/core/final_package_pac_xml_preflight.py": 139,
-      "cdmw/core/item_index.py": 493,
+      "cdmw/core/item_index.py": 499,
       "cdmw/core/pat_decoder.py": 616,
       "cdmw/domain/xml_text.py": 70,
       "cdmw/modding/scene_gltf_embedded_images.py": 63,
@@ -103871,7 +103887,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/core/appearance_composite.py": 158,
       "cdmw/core/common.py": 459,
-      "cdmw/core/item_index.py": 960,
+      "cdmw/core/item_index.py": 966,
       "cdmw/core/pat_decoder.py": 115,
       "cdmw/core/recolor_variants.py": 1273,
       "cdmw/core/structured_binary_editor.py": 122,
@@ -103894,7 +103910,7 @@ MESSAGE_REFERENCE = [
       "cdmw/services/error_report_package.py": 157,
       "cdmw/services/old_install_removal.py": 596,
       "cdmw/services/problem_report_diagnostics.py": 61,
-      "tools/patch_day_check.py": 173
+      "tools/patch_day_check.py": 180
     }
   },
   {
@@ -125396,6 +125412,7 @@ DYNAMIC_REFERENCE = {
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ArchiveTextSearchService.cs",
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ExportPathPolicy.cs",
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/GameFolderPolicy.cs",
+    "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ItemCatalogueRules.cs",
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/NativeArchiveCore.cs",
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerRuntime.cs",
     "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Worker/WorkerServer.cs",
@@ -126842,7 +126859,7 @@ SOURCE_COVERAGE = {
     "raise": 8
   },
   "cdmw/core/compact_static.py": {
-    "assertion": 11,
+    "assertion": 12,
     "diagnostic_field": 1,
     "finding": 2,
     "raise": 23
@@ -133040,6 +133057,10 @@ SOURCE_COVERAGE = {
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/GameFolderPolicy.cs": {
     "native_handoff": 3,
     "native_message": 3
+  },
+  "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/ItemCatalogueRules.cs": {
+    "native_handoff": 2,
+    "native_message": 2
   },
   "tools/dotnet_archive_backend/src/Cdmw.FullArchive.Core/NativeArchiveCore.cs": {
     "native_handoff": 5,

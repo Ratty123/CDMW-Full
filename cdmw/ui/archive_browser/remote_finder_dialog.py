@@ -10,6 +10,7 @@ from PySide6.QtGui import QFontMetrics, QIcon, QImage, QPainter, QPalette, QPixm
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFrame,
     QHeaderView,
@@ -128,10 +129,13 @@ class _ItemFinderCategoryDelegate(QStyledItemDelegate):
         styled.font = tree.font()
         self.initStyleOption(styled, index)
         metrics = QFontMetrics(styled.font)
-        # Qt applies stylesheet padding outside the delegate's sizeHint call.
-        text_width = max(1, tree.columnWidth(0) - tree.indentation() * depth - 16)
+        # A vertical scrollbar can take the last few pixels needed by a label.
+        # Measure the same styled text area that paint() uses.
+        cell_width = max(1, tree.columnWidth(0) - tree.indentation() * depth)
+        styled.rect = QRect(0, 0, cell_width, size.height())
+        text_rect = tree.style().subElementRect(QStyle.SE_ItemViewItemText, styled, tree)
         text_height = metrics.boundingRect(
-            QRect(0, 0, text_width, 10000), Qt.TextWordWrap, styled.text
+            QRect(0, 0, max(1, text_rect.width()), 10000), Qt.TextWordWrap, styled.text
         ).height()
         padding = max(0, size.height() - metrics.height())
         return QSize(size.width(), text_height + padding)
@@ -318,6 +322,8 @@ class RemoteArchiveFinderDialog(QDialog):
         self._search_edit.textChanged.connect(self._queue_first_page)
         self._category_tree.currentItemChanged.connect(lambda _current, _previous: self._queue_first_page())
         self._only_dlc.toggled.connect(self._queue_first_page)
+        self._hide_unequippable.toggled.connect(self._queue_first_page)
+        self._armor_fit.currentIndexChanged.connect(self._armor_fit_changed)
         self._search_edit.returnPressed.connect(self._start_search)
         search_button.clicked.connect(self._start_search)
         clear_button.clicked.connect(self._clear_filters)
@@ -455,7 +461,6 @@ class RemoteArchiveFinderDialog(QDialog):
         splitter.addWidget(detail_panel)
         category_panel = QFrame()
         category_panel.setObjectName("ItemFinderCategoryPanel")
-        category_panel.setMinimumWidth(230)
         category_panel.setMaximumWidth(390)
         category_layout = QVBoxLayout(category_panel)
         category_layout.setContentsMargins(0, 0, 4, 0)
@@ -464,8 +469,27 @@ class RemoteArchiveFinderDialog(QDialog):
         self._only_dlc.setToolTip("Show items introduced by DLC in the selected category. Base-game items updated by DLC are excluded.")
         self._only_dlc.setChecked(self._read_setting("ui/item_finder_only_dlc").lower() in ("true", "1"))
         category_layout.addWidget(self._only_dlc)
+        self._hide_unequippable = QCheckBox("Hide unequippable gear")
+        self._hide_unequippable.setToolTip(
+            "Hide gear marked unequippable, hidden or for testing, and gear with only non-player models."
+        )
+        self._hide_unequippable.setChecked(
+            self._read_setting("ui/item_finder_hide_unequippable").lower() in ("true", "1")
+        )
+        category_layout.addWidget(self._hide_unequippable)
+        self._armor_fit = QComboBox()
+        self._armor_fit.addItem("All armor", "")
+        self._armor_fit.addItem("Male armor", "male")
+        self._armor_fit.addItem("Female armor", "female")
+        self._armor_fit.setToolTip(
+            "Filter Armor by player models. Shared armor appears in both lists. Other categories are unaffected."
+        )
+        self._armor_fit.setCurrentIndex(max(0, self._armor_fit.findData(self._read_setting("ui/item_finder_armor_fit"))))
+        category_layout.addWidget(self._armor_fit)
         self._category_tree = QTreeWidget()
         self._category_tree.setObjectName("ItemFinderCategoryList")
+        # Let the layout grow for translated checkbox labels and larger fonts.
+        self._category_tree.setMinimumWidth(226)
         self._category_tree.setHeaderLabels(["Category", "Items"])
         self._category_tree.setSelectionMode(QAbstractItemView.SingleSelection)
         self._category_tree.setUniformRowHeights(False)
@@ -589,6 +613,17 @@ class RemoteArchiveFinderDialog(QDialog):
         self._failure_panel.retry_button.setEnabled(False)
         self._update_buttons()
 
+    def _armor_fit_changed(self) -> None:
+        # Keep a selected slot. From another category, open Armor so the
+        # effect is immediately visible without hiding unrelated categories.
+        if self._armor_fit.currentData() and self._selected_filters()[0] != "Armor":
+            for index in range(self._category_tree.topLevelItemCount()):
+                item = self._category_tree.topLevelItem(index)
+                if item.data(0, Qt.UserRole) == ("Armor", None):
+                    self._category_tree.setCurrentItem(item)
+                    break
+        self._queue_first_page()
+
     def _invalidate_scope(self) -> None:
         self._cancel_request("_scope_request_id")
         if self._failed_request and self._failed_request[1] == "_scope_request_id":
@@ -608,14 +643,17 @@ class RemoteArchiveFinderDialog(QDialog):
 
     def _clear_filters(self) -> None:
         self._search_timer.stop()
-        for widget in (self._search_edit, self._category_tree, self._only_dlc):
+        controls = (self._search_edit, self._category_tree, self._only_dlc, self._hide_unequippable, self._armor_fit)
+        for widget in controls:
             widget.blockSignals(True)
         try:
             self._search_edit.clear()
             self._only_dlc.setChecked(False)
+            self._hide_unequippable.setChecked(False)
+            self._armor_fit.setCurrentIndex(0)
             self._category_tree.setCurrentItem(self._category_tree.topLevelItem(0))
         finally:
-            for widget in (self._search_edit, self._category_tree, self._only_dlc):
+            for widget in controls:
                 widget.blockSignals(False)
         # The saved filter is held here until the first facet response replaces it with
         # a real category selection. Clearing only the controls left the next search still
@@ -658,6 +696,8 @@ class RemoteArchiveFinderDialog(QDialog):
             page_start=self._page_start,
             page_size=self._page_size,
             only_dlc=self._only_dlc.isChecked(),
+            hide_unequippable=self._hide_unequippable.isChecked(),
+            armor_fit=self._armor_fit.currentData(),
         )
         self._status.setText("Loading catalogue..." if not self._facets_ready else "Searching catalogue...")
         self._retry_button.setVisible(False)
@@ -1031,6 +1071,8 @@ class RemoteArchiveFinderDialog(QDialog):
                 item_ids=item_ids,
                 include_related=include_related,
                 only_dlc=self._only_dlc.isChecked(),
+                hide_unequippable=self._hide_unequippable.isChecked(),
+                armor_fit=self._armor_fit.currentData(),
             ),
             label=f"{self.windowTitle()}: {label}",
         )
@@ -1280,6 +1322,8 @@ class RemoteArchiveFinderDialog(QDialog):
             self._settings.setValue("ui/item_finder_category", category or "")
             self._settings.setValue("ui/item_finder_group", group or "")
             self._settings.setValue("ui/item_finder_only_dlc", self._only_dlc.isChecked())
+            self._settings.setValue("ui/item_finder_hide_unequippable", self._hide_unequippable.isChecked())
+            self._settings.setValue("ui/item_finder_armor_fit", self._armor_fit.currentData())
             self._settings.setValue("ui/item_finder_page_start", self._page_start)
             if self._facets_ready:
                 self._expanded_categories = {

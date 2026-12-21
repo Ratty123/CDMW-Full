@@ -1211,7 +1211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1065,
+          "line": 1107,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -8087,6 +8087,11 @@
       ]
     },
     {
+      "key": "Accessory",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Acquisition index cancelled.",
       "origins": [
         {
@@ -12012,6 +12017,11 @@
       "manual": true
     },
     {
+      "key": "Alchemy Ingredients",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Alias 2H sword animation payload: {value_0} -> {value_1}; {value_2}",
       "origins": [
         {
@@ -12307,6 +12317,16 @@
         {
           "path": "tools/format_explorer/tab.py",
           "line": 333,
+          "sink": "addItem"
+        }
+      ]
+    },
+    {
+      "key": "All armor",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 480,
           "sink": "addItem"
         }
       ]
@@ -19677,6 +19697,11 @@
       ]
     },
     {
+      "key": "Armor",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Armor/helmet: rotate X +90",
       "origins": [],
       "manual": true
@@ -25365,6 +25390,11 @@
           "sink": "information"
         }
       ]
+    },
+    {
+      "key": "Body / Appearance",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Body Summary",
@@ -31487,6 +31517,11 @@
       ]
     },
     {
+      "key": "Camp Resources",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Can I edit a model in Blender and bring it back?",
       "origins": [
         {
@@ -32406,7 +32441,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1116,
+          "line": 1125,
           "sink": "ValueError"
         }
       ]
@@ -32596,12 +32631,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 738,
+          "line": 729,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 777,
+          "line": 768,
           "sink": "ValueError"
         }
       ]
@@ -46900,6 +46935,11 @@
           "sink": "_add_field"
         }
       ]
+    },
+    {
+      "key": "Container",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Content digest:",
@@ -72142,6 +72182,16 @@
       ]
     },
     {
+      "key": "Female armor",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 482,
+          "sink": "addItem"
+        }
+      ]
+    },
+    {
       "key": "Field",
       "origins": [
         {
@@ -72968,6 +73018,16 @@
           "path": "cdmw/ui/archive_browser/reference_preview.py",
           "line": 490,
           "sink": "_add_action"
+        }
+      ]
+    },
+    {
+      "key": "Filter Armor by player models. Shared armor appears in both lists. Other categories are unaffected.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 483,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -84957,6 +85017,16 @@
       ]
     },
     {
+      "key": "Hide gear marked unequippable, hidden or for testing, and gear with only non-player models.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 472,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Hide geometry layer",
       "origins": [
         {
@@ -85083,6 +85153,26 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_shader_controls.rs",
           "line": 554,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Hide unequippable gear",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 471,
+          "sink": "QCheckBox"
+        }
+      ]
+    },
+    {
+      "key": "Hide unequippable gear checks item warnings, test and hidden gear, and player models. Choose Male armor or Female armor to filter by player model. Shared pieces appear in both. All armor includes unknown fits. These filters cannot confirm in-game use. Clear resets them.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 433,
+          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -86002,6 +86092,11 @@
       ]
     },
     {
+      "key": "Horse Feed",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Horse gear",
       "origins": [
         {
@@ -86020,6 +86115,11 @@
           "sink": "translate_active_ui_text"
         }
       ]
+    },
+    {
+      "key": "Housing / Prop",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Housing only",
@@ -93081,7 +93181,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 740,
+          "line": 731,
           "sink": "ValueError"
         }
       ]
@@ -93091,7 +93191,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 748,
+          "line": 739,
           "sink": "ValueError"
         }
       ]
@@ -93101,7 +93201,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 751,
+          "line": 742,
           "sink": "ValueError"
         }
       ]
@@ -94190,6 +94290,11 @@
           "sink": "translate_active_ui_text"
         }
       ]
+    },
+    {
+      "key": "Inventory Expansion",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Inventory Icon",
@@ -104912,6 +105017,16 @@
       ]
     },
     {
+      "key": "Male armor",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 481,
+          "sink": "addItem"
+        }
+      ]
+    },
+    {
       "key": "Malformed replacement draft state.",
       "origins": [
         {
@@ -112247,6 +112362,11 @@
       ]
     },
     {
+      "key": "Miscellaneous",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Missing",
       "origins": [
         {
@@ -115488,6 +115608,11 @@
     },
     {
       "key": "Mount Gear",
+      "origins": [],
+      "manual": true
+    },
+    {
+      "key": "Mount Supplies",
       "origins": [],
       "manual": true
     },
@@ -133727,6 +133852,11 @@
       ]
     },
     {
+      "key": "Other Consumable",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Other Events",
       "origins": [
         {
@@ -149335,6 +149465,11 @@
           "sink": "setToolTip"
         }
       ]
+    },
+    {
+      "key": "Progression / Reward",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Project",
@@ -166297,6 +166432,11 @@
       ]
     },
     {
+      "key": "Reward",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Reward entry, quantity or enhancement is out of range.",
       "origins": [
         {
@@ -171386,17 +171526,17 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1038,
+          "line": 1037,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1042,
+          "line": 1041,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1103,
+          "line": 1102,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -173075,6 +173215,11 @@
           "sink": "setPrefix"
         }
       ]
+    },
+    {
+      "key": "Seeds",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Seek",
@@ -178441,7 +178586,7 @@
         },
         {
           "path": "cdmw/services/mesh_replacement_materials.py",
-          "line": 111,
+          "line": 110,
           "sink": "ValueError"
         }
       ]
@@ -186272,6 +186417,11 @@
       ]
     },
     {
+      "key": "Small Animals",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Small caps can stay attached to a larger rigid accessory in the same Part when their island settings match. Different settings, body regions or protection masks keep islands independent.",
       "origins": [
         {
@@ -186725,6 +186875,11 @@
           "sink": "warning"
         }
       ]
+    },
+    {
+      "key": "Socket Gear",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Socket Value Compare",
@@ -195182,6 +195337,11 @@
       ]
     },
     {
+      "key": "Test Items",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "Test Pose buttons in Blender preview Idle, Arms Raised, Crouch, Walk Stride and Weapon Swing. Some come from game clips and some are built-in turns. Send always uses Rest.",
       "origins": [
         {
@@ -196326,7 +196486,7 @@
       "origins": [
         {
           "path": "cdmw/workers/mesh_editor_workers.py",
-          "line": 1233,
+          "line": 1218,
           "sink": "emit"
         }
       ]
@@ -201486,7 +201646,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_archive_results.py",
-          "line": 224,
+          "line": 218,
           "sink": "ValueError"
         },
         {
@@ -204126,7 +204286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
-          "line": 1058,
+          "line": 1100,
           "sink": "setText"
         }
       ]
@@ -205016,12 +205176,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_archive_results.py",
-          "line": 163,
+          "line": 158,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_archive_results.py",
-          "line": 176,
+          "line": 170,
           "sink": "ValueError"
         }
       ]
@@ -207481,7 +207641,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1109,
+          "line": 1108,
           "sink": "ValueError"
         }
       ]
@@ -207501,12 +207661,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1106,
+          "line": 1105,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1131,
+          "line": 1130,
           "sink": "ValueError"
         }
       ]
@@ -237027,6 +237187,16 @@
       ]
     },
     {
+      "key": "female",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 482,
+          "sink": "addItem"
+        }
+      ]
+    },
+    {
       "key": "field",
       "origins": [
         {
@@ -240723,6 +240893,16 @@
           "path": "schemas/archive_content_capabilities.v1.json",
           "line": 1,
           "sink": "json-presentation:evidence"
+        }
+      ]
+    },
+    {
+      "key": "male",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_finder_dialog.py",
+          "line": 481,
+          "sink": "addItem"
         }
       ]
     },

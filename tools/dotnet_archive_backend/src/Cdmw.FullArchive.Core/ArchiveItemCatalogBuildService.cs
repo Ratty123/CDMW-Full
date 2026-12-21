@@ -10,8 +10,8 @@ public sealed class ArchiveItemCatalogBuildService(
     ArchiveSessionManager sessions,
     NativeArchiveCore native)
 {
-    private const int CacheSchemaVersion = 10;
-    private const int NativeCatalogSchemaVersion = 3;
+    private const int CacheSchemaVersion = 11;
+    private const int NativeCatalogSchemaVersion = 4;
     private const int MaximumDiagnosticCharacters = 64 * 1024;
     private static readonly TimeSpan IndexerTimeout = TimeSpan.FromMinutes(3);
     private static readonly JsonSerializerOptions CacheJsonOptions = new()
@@ -296,7 +296,12 @@ public sealed class ArchiveItemCatalogBuildService(
                 ReadStrings(row, "icon_paths"),
                 Description: ReadString(row, "description"),
                 EquipType: ReadString(row, "equip_type"),
-                IsDlc: row.GetProperty("is_dlc").GetBoolean()));
+                IsDlc: row.GetProperty("is_dlc").GetBoolean(),
+                GameCategory: row.GetProperty("game_category").GetInt32(),
+                ItemType: row.GetProperty("item_type").GetInt32(),
+                HousingOnly: row.GetProperty("housing_only").GetBoolean(),
+                TestMemo: row.GetProperty("test_memo").GetBoolean(),
+                WearerMask: row.GetProperty("wearer_mask").GetInt32()));
         }
         return result;
     }

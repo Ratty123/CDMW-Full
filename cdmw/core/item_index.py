@@ -7,6 +7,7 @@ import subprocess
 import struct
 import tempfile
 import threading
+from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -20,6 +21,8 @@ from cdmw.core.archive_model_references import (
 from cdmw.core.common import raise_if_cancelled
 from cdmw.core.paloc_format import parse_paloc
 from cdmw.core.item_sources import resolve_item_data_sources
+from cdmw.core.item_layout import read_item_layout
+from cdmw.core.new_item_record import RecordError
 from cdmw.core.item_prefab_names import archive_prefab_names as _archive_prefab_names
 from cdmw.core.structured_binary_editor import parse_pabgh_table
 from cdmw.core.table_catalog import (
@@ -54,6 +57,9 @@ class ArchiveItemRecord:
     icon_paths: List[str] = field(default_factory=list)
     material_tags: List[str] = field(default_factory=list)
     table_evidence: tuple[TableEvidenceRecord, ...] = ()
+    game_category: int = -1
+    item_type: int = -1
+    housing_only: bool = False
 
 
 @dataclass(slots=True)
@@ -1127,11 +1133,16 @@ def _parse_archive_iteminfo_rows(
                 ):
                     model_stems.append(model_stem)
 
-        equip_type = (
-            _iteminfo_row_equip_type(row_bytes, equip_type_names)
-            if equip_type_names
-            else ""
-        )
+        # For a fully decoded compact record, the equipment field is authoritative
+        # even when zero. A scan can pick up unrelated referenced equipment.
+        try:
+            layout = read_item_layout(row_bytes, key_layout=table.key_layout)
+        except RecordError:
+            layout = None
+        if layout is not None:
+            equip_type = (equip_type_names or {}).get(layout.integer("_equipTypeInfo"), "")
+        else:
+            equip_type = _iteminfo_row_equip_type(row_bytes, equip_type_names) if equip_type_names else ""
 
         table_evidence = build_item_table_evidence(
             item_id=item_id,
@@ -1149,6 +1160,9 @@ def _parse_archive_iteminfo_rows(
                 display_name=display_name,
                 description=description,
                 equip_type=equip_type,
+                game_category=layout.integer("_categoryInfo") if layout else -1,
+                item_type=layout.integer("_itemType") if layout else -1,
+                housing_only=bool(layout and layout.integer("_isHousingOnly")),
                 localized_names=tuple(localized_names),
                 prefab_hashes=prefab_hashes,
                 model_stems=model_stems,
@@ -1324,130 +1338,42 @@ def _catalog_text_matches_any(text: str, tokens: Sequence[str]) -> bool:
     return False
 
 
-def _classify_item_definition(internal_name: str, equip_type: str) -> Optional[Tuple[str, str]]:
-    """Prefer the item's own definition over translated names and linked assets.
+@lru_cache(maxsize=1)
+def _item_catalogue_rules():
+    """Same ordered rules as the Full worker. Only legacy rows need free text."""
+    path = Path(__file__).resolve().parents[1] / "resources" / "item_catalogue_rules.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for rule in data["rules"]:
+        for key in ("slot", "name", "display"):
+            if key in rule:
+                rule[key] = re.compile(rule[key], re.IGNORECASE)
+    groups = [(re.compile(row["pattern"], re.IGNORECASE), row["group"]) for row in data["housingGroups"]]
+    return data["rules"], groups
 
-    Keep these rules in sync with ArchiveItemCatalog.ClassifyDefinition in Full.
-    A recipe for a cannon, a ship ornament and a cannon occupy different groups.
-    """
-    name = internal_name.lower()
-    slot = equip_type.lower()
-    # Socket gear can carry an equipment-slot hint without being wearable armor.
-    if name.startswith("item_skill_abyssgear_"):
-        return "Progression / Reward", "Skill"
-    if name.startswith("item_stat_abyssgear_"):
-        return "Progression / Reward", "Stat"
-    ship_slots = {
-        "shipsail": "Sails", "shipfigurehead": "Figureheads", "shipstern": "Sterns",
-        "shipcannon": "Cannons", "shipbowcannon": "Cannons",
-        "turtleshipbowcannon": "Cannons", "ghostshipbowcannon": "Cannons",
-        "shipteleporter": "Teleporters",
-    }
-    if slot in ship_slots:
-        return "Ships", ship_slots[slot]
-    for category, group, slots in (
-        ("Armor", "Head", ("helm",)),
-        ("Armor", "Face", ("mask",)),
-        ("Armor", "Body", ("upperbody",)),
-        ("Armor", "Hands", ("hand", "gauntlet")),
-        ("Armor", "Feet", ("foot",)),
-        ("Armor", "Back / Cloak", ("cloak",)),
-        ("Accessory", "Ring", ("ring",)),
-        ("Accessory", "Earrings", ("earring",)),
-        ("Accessory", "Necklace", ("necklace",)),
-        ("Accessory", "Belt / Band", ("bracelet",)),
-        ("Accessory", "Other Accessory", ("glass",)),
-        ("Weapon", "Sword", ("onehandsword", "twohandsword", "twohandgiantsword")),
-        ("Weapon", "Shield", ("onehandshield", "onehandshieldright", "onehandtowershield")),
-        ("Weapon", "Dagger / Rapier", ("onehanddagger", "onehandrapier")),
-        ("Weapon", "Axe / Mace / Hammer", ("onehandaxe", "twohandaxe", "onehandmace", "twohandhammer", "twohandwarhammer")),
-        ("Weapon", "Polearm / Spear", ("twohandspear", "twohandhalberd", "twohandpike")),
-        ("Weapon", "Bow / Crossbow", ("onehandbow", "onehandcrossbow")),
-        ("Weapon", "Firearm", ("onehandcannon", "twohandcannon", "onehandmusket", "onehandpistol", "onehandshotgun", "onehandspeargun", "twohandblowpipe")),
-        ("Weapon", "Fist / Martial", ("onehandfist",)),
-        ("Weapon", "Wand / Fan", ("onehandfan", "toolpriestwandbig")),
-        ("Tool", "Backpack / Pack", ("backpack",)),
-        ("Tool", "Light / Lantern", ("lantern", "onehandtorch")),
-        ("Tool", "Fishing", ("toolfishingrod",)),
-        ("Tool", "Gathering Tool", ("onehanddrill", "onehandsaw", "toolaxe", "toolpickaxe", "toolhoe", "toolsaw", "toolshovel", "toolsythe", "toolhayfork")),
-        ("Mount / Pet", "Mount Gear", ("specialvehiclearmor", "dragonarmor")),
-    ):
-        if slot in slots:
-            return category, group
-    if slot.startswith("horse"):
-        return "Mount / Pet", "Horse Gear"
-    if slot.startswith("pet"):
-        return "Mount / Pet", "Pet Gear"
-    if slot.startswith(("robot", "wagon")):
-        return "Mount / Pet", "Vehicle Gear"
-    if slot.startswith("tool"):
-        return "Tool", "Hand Tool"
 
-    if name.startswith("recipe_"):
-        if name.startswith("recipe_riding_") and "ship" in name:
-            return "Ships", "Blueprint Parts" if re.search(r"_(?:i|ii|iii|iv)$", name) else "Ship Blueprints"
-        if re.match(r"recipe_item_(?:small|big|huge|turtle)?ship_", name):
-            return "Ships", "Equipment Blueprints"
-        return "Crafting / Recipe", "Recipe Book"
-    if name.startswith("essence_riding_") and "ship" in name:
-        return "Ships", "Ship Materials"
-    if name.startswith("trade_"):
-        return "Trade Goods", "Packaged Cargo" if name.endswith("_packedinvehicle") else "Trade Goods"
-    if name.startswith(("item_set_", "dropitem_", "item_abyssgear_recipe_box_")):
-        return "Progression / Reward", "Reward"
-    if name.startswith("capsule_riding_"):
-        return "Mount / Pet", "Vehicle"
-    if name.startswith("enhanced_handcannon_"):
-        return "Material", "Upgrade Material"
-    if name.startswith("item_skill_"):
-        return "Progression / Reward", "Skill"
-    if name.startswith("gimmick_cart_"):
-        return "Mount / Pet", "Vehicle"
-    if name.startswith("visione_chip_"):
-        return "Quest / Document", "Memory Fragment"
-    if name.startswith("management_reward_"):
-        return "Progression / Reward", "Reward"
-    if name.startswith(("book_", "quest_book_")):
-        return "Quest / Document", "Book / Diary"
-    if name.startswith(("paper_", "letter_", "noticepaper_", "quest_wantedpaper_", "demeniss_paper_")):
-        return "Quest / Document", "Document"
-    if name.startswith(("food_", "gimbap_", "abalone_porridge", "parboiled_seafood", "cheese_grilledclams", "grilledclams", "jellyfish_salad", "shortneckclam_noodlesoup", "mussel_soup", "seapineapple_bibimbap", "seastring_seasoned", "seaweed_soup", "item_chocolate_")):
-        return "Consumable", "Food / Drink"
-    if name.startswith("item_rare_collect_"):
-        if any(token in name for token in ("coral", "starfish")):
-            return "Material", "Sea Life"
-        if any(token in name for token in ("abalone", "conch", "mussel", "scallop", "seapineapple", "seaurchin", "sea_", "seacucumber", "seasquirt", "shortneckclam", "penshell")):
-            return "Consumable", "Food / Drink"
-    if name in ("item_mecoptera", "item_hercules_beetle", "item_eupatorus_beetle", "item_hydrothermal_snail"):
-        return "Material", "Sea Life" if "snail" in name else "Insects"
-    if name in ("malachite", "manganese", "hydrothermalmineral", "item_dropset_collect_manganese"):
-        return "Material", "Ore / Metal"
-    if name in ("obsidian", "item_natural_pearl"):
-        return "Material", "Crystal / Gem"
-    if name in ("ambergris", "giant_jellyfish_skin"):
-        return "Material", "Creature Part"
-    if name == "desert_shinystone_01":
-        return "Tool", "Light / Lantern"
-    if name == "item_festival_firework_01":
-        return "Tool", "Throwable / Utility"
-    if name == "destroyed_mechanism":
-        return "Gimmick / Interactive", "Machine Part"
-    if name == "snakerelic_0001":
-        return "Item", "Relic"
-
-    # These are placeable objects; their wood, stone, clothing or animal words
-    # describe the prop, not an inventory material or a wearable equip slot.
-    housing = name.startswith(("item_in_", "item_me_00_str_", "background_", "backgroundcd_", "collection_", "tent_", "item_tent_", "wood_tower_", "hellhound_wood_tower_", "gimmick_tower_", "gimmick_spot_wolfrider_watchtower_", "gimmick_tent_", "flag_graymane_", "item_lamp_", "lamp_", "troll_lamp_", "troll_academy_stand_lamp_", "item_straw_", "item_background_", "item_festival_", "item_cd_", "item_basecamp_", "item_carpenter_", "item_animal_feedstock_", "item_marnigolem_scarecrow_", "item_farm_fan_", "item_mantlet_", "item_barricade_", "item_product_prop_", "item_kusunsla_", "item_switch_firebellows_", "item_troll_academy_torchlight_", "item_gimmick_box_", "item_gimmick_breakable_", "item_gimmick_in_", "item_gimmick_craft_", "item_gimmick_graymane_wood_totem_", "item_gimmick_jail_", "item_gimmick_management_", "item_gimmick_lamp_", "item_gimmick_tool_windmill_", "item_gimmick_tower_", "item_gimmick_wood_bench_", "item_gimmick_island_warehouse_", "item_gimmick_tool_scarecrow_", "item_gimmick_tool_dryingstand_", "item_gimmick_tool_automata_", "item_gimmick_toilet_")) or "_housing" in name
-    if housing:
-        if any(token in name for token in ("tent", "shade", "stable", "gazebo", "cliff", "attachbuilding", "sawmill_000", "tower", "windmill")):
-            return "Housing / Prop", "Buildings / Tents"
-        if any(token in name for token in ("door", "window", "fence", "gate", "barricade", "mantlet")):
-            return "Housing / Prop", "Doors / Windows / Fences"
-        if any(token in name for token in ("bookcase", "cabinet", "closet", "chair", "table", "bed", "shelf", "bench", "desk", "carpenter")):
-            return "Housing / Prop", "Furniture"
-        if any(token in name for token in ("chest", "box", "barrel", "crate", "storage", "farm_attach_")):
-            return "Housing / Prop", "Container"
-        return "Housing / Prop", "Decor"
+def _classify_item_definition(
+    internal_name: str, equip_type: str, *, game_category: int = -1, item_type: int = -1,
+    housing_only: bool = False, display_name: str = "",
+) -> Optional[Tuple[str, str]]:
+    rules, housing_groups = _item_catalogue_rules()
+    for rule in rules:
+        if "ids" in rule and game_category not in rule["ids"]:
+            continue
+        if "types" in rule and item_type not in rule["types"]:
+            continue
+        if "housing" in rule and rule["housing"] != housing_only:
+            continue
+        if "slot" in rule and not rule["slot"].search(equip_type):
+            continue
+        if "name" in rule and not rule["name"].search(internal_name):
+            continue
+        if "display" in rule and not rule["display"].search(display_name):
+            continue
+        group = rule["group"]
+        if group == "*":
+            text = internal_name if game_category < 0 else f"{internal_name} {display_name}"
+            group = next((name for pattern, name in housing_groups if pattern.search(text)), "Decor")
+        return rule["category"], group
     return None
 
 
@@ -1459,7 +1385,10 @@ _AMMUNITION_MODEL_TOKENS = ("_arw_",)
 
 
 def _classify_archive_asset_catalog_category_group(item: ArchiveItemRecord) -> Tuple[str, str]:
-    definition = _classify_item_definition(item.internal_name, item.equip_type)
+    definition = _classify_item_definition(
+        item.internal_name, item.equip_type, game_category=item.game_category, item_type=item.item_type,
+        housing_only=item.housing_only, display_name=item.display_name,
+    )
     if definition is not None:
         return definition
     # The keyword rules below are English. The display name is the English
@@ -1590,7 +1519,6 @@ def _classify_archive_asset_catalog_category_group(item: ArchiveItemRecord) -> T
                 "mail",
                 "hauberk",
                 "jerkin",
-                "chest",
                 "costume",
                 "outfit",
                 "uniform",
@@ -1642,7 +1570,7 @@ def _classify_archive_asset_catalog_category_group(item: ArchiveItemRecord) -> T
                 ("Head", ("helmet", "helm", "_hel", "head", "hood", "hat", "cap", "crown", "circlet", "headdress")),
                 ("Face", ("face", "mask", "veil")),
                 ("Back / Cloak", ("cloak", "cape", "mantle", "shawl", "back")),
-                ("Body", ("armor", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin", "chest")),
+                ("Body", ("armor", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin")),
                 ("Hands", ("glove", "gloves", "hand", "gauntlet", "gauntlets", "bracer", "bracers", "vambrace", "wrist", "sleeve")),
                 ("Legs", ("pants", "trouser", "trousers", "skirt", "leg", "legs", "_lb")),
                 ("Feet", ("boot", "boots", "foot", "feet", "shoe", "shoes", "sandal", "sabaton", "greave", "greaves", "_sho")),
@@ -1775,6 +1703,8 @@ def _archive_asset_catalog_category_evidence(
     *,
     generated_display_name: bool = False,
 ) -> str:
+    if item.game_category >= 0:
+        return f"ItemInfo {item.game_category}/{item.item_type} -> {category} {group}"
     relation_text = " ".join(
         token.lower()
         for token in (
@@ -2164,6 +2094,9 @@ def _native_item_index_records(report: Mapping[str, object]) -> List[ArchiveItem
             display_name=str(row.get("display_name") or ""),
             description=str(row.get("description") or ""),
             equip_type=str(row.get("equip_type") or ""),
+            game_category=int(row.get("game_category", -1)),
+            item_type=int(row.get("item_type", -1)),
+            housing_only=bool(row.get("housing_only", False)),
             localized_names=localized_names,
             prefab_hashes=prefab_hashes,
             model_stems=model_stems,
@@ -2275,7 +2208,7 @@ def _try_build_archive_item_search_index_native(
     if not isinstance(report, Mapping) or report.get("status") != "ok":
         return None
     catalog_schema = report.get("catalog_schema")
-    if catalog_schema not in (2, 3):
+    if catalog_schema not in (2, 3, 4):
         if on_log is not None:
             on_log(f"Item-name search: native catalog schema {catalog_schema!r} is not supported; falling back to Python.")
         return None

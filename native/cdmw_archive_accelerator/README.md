@@ -25,3 +25,11 @@ as a Unicode replacement character, so recovered text cannot invalidate a report
 The synthetic `--item-catalogue` check in `tools/dotnet_archive_backend/tests/`
 exercises the rebuilt helper through the real catalogue builder and JSON reader;
 see `docs/test-matrix.md`. Other archive tests live under `tests/`.
+
+Item report schema 4 adds the ItemInfo category, item type, housing flag,
+a developer test marker and worn player selectors. The indexed reader checks
+the row's name and description references before trusting the fixed fields.
+The wearer mask uses bits 0 through 5 for player_1 through player_6, bit 6
+for an unrestricted worn variant, zero for non-player selectors only and
+-1 for unknown. Only a unique prefab list ending at the inventory destinations
+qualifies. The catalog owns filtering and category rules.

@@ -69,6 +69,7 @@ internal static class FullArchiveTestRunner
             ("item_catalogue_compressed_localization", ItemCatalogTextTests.CompressedAsync),
             ("item_catalogue_invalid_localization_container", ItemCatalogTextTests.InvalidContainerAsync),
             ("item_catalogue_paging_and_bounded_scope", ItemCataloguePagingAndBoundedScopeAsync),
+            ("item_catalogue_hide_unequippable", ItemCatalogueHideUnequippableAsync),
             ("item_catalogue_truncation", ItemCatalogueTruncationAsync),
             ("item_catalogue_lite_category_parity", ItemCatalogueLiteCategoryParityAsync),
             ("character_catalogue_resolution_and_names", CharacterCatalogTests.CatalogueAsync),
@@ -351,6 +352,81 @@ internal static class FullArchiveTestRunner
         {
             DeleteDirectory(cacheRoot);
         }
+    }
+
+    private static async Task ItemCatalogueHideUnequippableAsync()
+    {
+        static ArchiveItemCatalogRecord Gear(int id, string name, string description, bool dlc = false, string slot = "Helm") =>
+            new(id, $"kit_{id}", name, [], [], ["shared_model"], [], [], Description: description, EquipType: slot, IsDlc: dlc);
+        var catalog = ArchiveItemCatalog.FromRecords(
+        [
+            Gear(1, "A", "Though it cannot be equipped, it can be sold at a shop or donated to the camp."),
+            Gear(2, "B", "This cannot be equipped by Kliff.", dlc: true),
+            Gear(3, "C", "Cannot be equipped.", dlc: true),
+            Gear(4, "D Helm", "", slot: ""),
+            Gear(5, "E", "CANNOT BE EQUIPPED", dlc: true, slot: "Ring"),
+        ]);
+        await using var fixture = await SyntheticArchiveFixture.CreateAsync();
+        var native = new NativeArchiveCore();
+        var cache = new ArchiveCacheStore(Path.Combine(fixture.Root, "cache"));
+        using var sessions = new ArchiveSessionManager(native, cache);
+        var handle = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None);
+        sessions.GetRequired(handle.SessionId).SetCatalogue(ArchiveNameIndex.Empty, catalog);
+        var builder = new ArchiveItemCatalogBuildService(sessions, native);
+        var service = new ArchiveItemCatalogService(sessions, builder);
+        var request = new ItemCatalogSearchRequest(handle.SessionId, "kit", "Armor", "Head", PageSize: 1);
+        var all = await service.SearchAsync(request, null, CancellationToken.None);
+        Require(all.TotalMatches == 4 && all.Items.Single().ItemId == 1, "Unfiltered gear must include broken items");
+        var filtered = request with { HideUnequippable = true };
+        var page = await service.SearchAsync(filtered with { PageStart = 1 }, null, CancellationToken.None);
+        Require(page.TotalMatches == 2 && page.Items.Single().ItemId == 4,
+            "Filter before paging and keep armor with no detected equip slot or description");
+        Require(page.Categories.Contains(new ItemCatalogCategoryFacet("Armor", "Head", 2, 1))
+            && page.Categories.Contains(new ItemCatalogCategoryFacet("Accessory", "Ring", 0, 0)),
+            "Counts must follow the filter without losing empty groups");
+        var dlc = await service.SearchAsync(filtered with { OnlyDlc = true }, null, CancellationToken.None);
+        Require(dlc.TotalMatches == 1 && dlc.Items.Single().ItemId == 2, "A wearer restriction must not hide a DLC item");
+        var scopes = new ArchiveItemCatalogScopeService(sessions, builder, new ArchiveLookupService(sessions, cache, native));
+        var scope = new ItemCatalogScopeRequest(handle.SessionId, Query: "kit", HideUnequippable: true);
+        Require((await scopes.ResolveAsync(scope, null, CancellationToken.None)).ItemCount == 2,
+            "A query scope must skip unequippable gear");
+        Require((await scopes.ResolveAsync(scope with { ItemIds = [1, 2, 3, 4], OnlyDlc = true }, null, CancellationToken.None)).ItemCount == 1,
+            "An explicit scope must honor both filters");
+
+        var fitCatalog = ArchiveItemCatalog.FromRecords([
+            Gear(11, "Male", "") with { WearerMask = 1 },
+            Gear(12, "Female", "", dlc: true) with { WearerMask = 2 },
+            Gear(13, "Shared", "") with { WearerMask = 3 },
+            Gear(14, "No metadata", ""),
+            Gear(15, "NPC only", "") with { WearerMask = 0 },
+            Gear(16, "Broken", "Cannot be equipped.") with { WearerMask = 3 },
+            Gear(17, "Test", "") with { WearerMask = 1, TestMemo = true },
+            Gear(18, "Horse", "", slot: "HorseArmor") with { WearerMask = 0 },
+            Gear(19, "Witch", "") with { WearerMask = 32 },
+            Gear(20, "Unrestricted", "") with { WearerMask = 64 },
+            Gear(21, "Hidden", "", slot: "HiddenEquip") with { WearerMask = 4 },
+            Gear(22, "Yann", "") with { WearerMask = 8 },
+            Gear(23, "Naira", "") with { WearerMask = 16 },
+            Gear(24, "Test weapon", "", slot: "OneHandSword") with { InternalName = "TestSword" },
+        ]);
+        int[] Visible(string fit) => fitCatalog.Search("", "Armor", null, 0, 72, false, true, fit)
+            .Items.Select(item => item.ItemId).Order().ToArray();
+        Require(Visible("").SequenceEqual([11, 12, 13, 14, 19, 20, 22, 23]), "Hide NPC, hidden, test and broken gear");
+        Require(Visible("female").SequenceEqual([12, 13, 19, 20, 23]), "Female player selectors and shared armor");
+        Require(Visible("male").SequenceEqual([11, 13, 20, 22]), "Male player selectors and shared armor");
+        Require(fitCatalog.Facets(true, "female").Contains(new ItemCatalogCategoryFacet("Armor", "Head", 5, 1)),
+            "Armor fit must compose with hide and DLC counts");
+        Require(fitCatalog.Search("", "Mount / Pet", null, 0, 72, false, true, "female").TotalMatches == 1,
+            "Player selectors must never exclude mount equipment");
+        Require(fitCatalog.Search("", "Weapon", null, 0, 72, false, true).TotalMatches == 0,
+            "Developer test weapons stay out of filtered gear");
+        sessions.GetRequired(handle.SessionId).SetCatalogue(ArchiveNameIndex.Empty, fitCatalog);
+        var fitScope = new ItemCatalogScopeRequest(handle.SessionId, ItemIds: [11, 12, 13, 14, 15, 16],
+            HideUnequippable: true, ArmorFit: "female");
+        Require((await scopes.ResolveAsync(fitScope, null, CancellationToken.None)).ItemCount == 2,
+            "Selected scope uses armor fit");
+        Require((await scopes.ResolveAsync(fitScope with { ItemIds = null, Category = "Armor" }, null, CancellationToken.None)).ItemCount == 5,
+            "Query scope uses armor fit");
     }
 
     private static async Task ItemCatalogueTruncationAsync()

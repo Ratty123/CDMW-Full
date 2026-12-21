@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstring>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -1098,6 +1100,11 @@ struct NativeItemRecord {
     std::string display_name;
     std::string description;
     std::string equip_type;
+    int game_category = -1;
+    int item_type = -1;
+    bool housing_only = false;
+    bool test_memo = false;
+    int wearer_mask = -1;
     bool is_dlc = false;
     std::vector<std::string> localized_names;
     std::vector<std::uint32_t> prefab_hashes;
@@ -1677,6 +1684,95 @@ std::map<std::uint32_t, std::string> parse_asset_stringinfo(
 
 // Read item rows using the `.pabgh` row directory for exact boundaries. Recall
 // is the row count, where the marker scan below recovers 4,142 of 6,508.
+// The indexed ItemInfo root stores the equipment reference before the
+// localized strings. Check both local string headers against the directory
+// key before using the fixed prefix. A zero slot is meaningful (e.g. gems).
+bool has_indexed_item_prefix(const std::vector<char>& data, size_t start, size_t end, std::uint32_t key, bool& test_memo) {
+    if (end - start < 188 || read_u32(data, start) != key) return false;
+    for (size_t i = 21; i <= 50; ++i)
+        if (static_cast<unsigned char>(data[start + i]) > 1) return false;
+    size_t cursor = start + 162;
+    for (int tag : {0x70, 0x71}) {
+        if (end - cursor < 13 || data[cursor] != 7 || read_u32(data, cursor + 1) != tag
+            || read_u32(data, cursor + 5) != key) return false;
+        const auto length = read_u32(data, cursor + 9);
+        cursor += 13;
+        if (length > 64 || length > end - cursor) return false;
+        cursor += length;
+    }
+    // When the optional second description is absent the next field is the
+    // length-prefixed developer memo. Only retain its explicit test marker.
+    if (end - cursor >= 5 && data[cursor] == 0) {
+        const auto length = read_u32(data, cursor + 1);
+        if (length <= 4096 && length <= end - cursor - 5) {
+            const std::string memo(data.data() + cursor + 5, length);
+            test_memo = memo.find(u8"\uD14C\uC2A4\uD2B8") != std::string::npos;
+        }
+    }
+    return true;
+}
+
+// PrefabData is the final list before twelve u16 inventory destinations.
+// Accept only a unique, complete list ending at that boundary. Never count
+// selectors from dropped models, animations, unrelated fields or icons.
+int indexed_wearers(const std::vector<char>& data, size_t start, size_t end) {
+    constexpr size_t destinations = 24;
+    if (end - start < destinations + 39) return -1;
+    const size_t limit = end - destinations;
+    int result = -1;
+    bool matched = false;
+    for (size_t at = std::max(start, limit > 16384 ? limit - 16384 : size_t{0}); at + 39 <= limit; ++at) {
+        const auto count = read_u32(data, at);
+        if (!count || count > 64 || count > (limit - at - 4) / 35) continue;
+        size_t pos = at + 4;
+        auto list = [&](size_t width, size_t& values, std::uint32_t& length) {
+            if (limit - pos < 4) return false;
+            length = read_u32(data, pos);
+            pos += 4;
+            if (length > 128 || length > (limit - pos) / width) return false;
+            values = pos;
+            pos += width * length;
+            return true;
+        };
+        bool valid = true, worn = false;
+        int mask = 0;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            if (limit - pos < 35) { valid = false; break; }
+            float scale[3];
+            std::memcpy(scale, data.data() + pos, sizeof(scale));
+            for (float axis : scale)
+                if (!std::isfinite(axis) || std::abs(axis) < 0.0001f || std::abs(axis) > 1000.f) valid = false;
+            if (!valid) break;
+            pos += sizeof(scale);
+            size_t names, ignored, selectors;
+            std::uint32_t name_count, unused, selector_count;
+            if (!list(4, names, name_count) || !list(4, ignored, unused)
+                || !list(2, ignored, unused) || !list(4, selectors, selector_count)
+                || limit - pos < 7 || static_cast<unsigned char>(data[pos + 4]) > 1
+                || static_cast<unsigned char>(data[pos + 5]) > 1 || static_cast<unsigned char>(data[pos + 6]) > 3) {
+                valid = false;
+                break;
+            }
+            pos += 7; // docking switch, gimmick, material, prefab role
+            if (data[pos - 3] || data[pos - 2] || data[pos - 1] || !name_count || !read_u32(data, names)) continue;
+            worn = true;
+            if (!selector_count) mask |= 64; // unrestricted
+            for (std::uint32_t j = 0; j < selector_count; ++j) {
+                // StringInfo keys for player_1 through player_6, in order.
+                constexpr std::uint32_t players[] = {0xfc66d914u, 0x26be971fu, 0x87d08287u, 0x7fee75a8u, 0x232f55d4u, 0x1746a59fu};
+                const auto key = read_u32(data, selectors + 4 * j);
+                for (int p = 0; p < 6; ++p)
+                    if (key == players[p]) mask |= 1 << p;
+            }
+        }
+        if (!valid || pos != limit) continue;
+        if (matched) return -1;
+        matched = true;
+        result = worn ? mask : -1;
+    }
+    return result;
+}
+
 std::vector<NativeItemRecord> parse_iteminfo_rows(
     const std::vector<char>& data,
     const std::vector<char>& header,
@@ -1789,8 +1885,17 @@ std::vector<NativeItemRecord> parse_iteminfo_rows(
                 }
             }
         }
-        bool equip_field = false;
-        for (size_t cursor = row_start; cursor + 13 <= row_end; ++cursor) {
+        bool equip_field = rows[index].indexed_3840 && has_indexed_item_prefix(data, row_start, row_end, item_id, record.test_memo);
+        if (equip_field) {
+            record.game_category = read_u16(data, row_start + 111);
+            record.item_type = static_cast<unsigned char>(data[row_start + 51]);
+            record.housing_only = data[row_start + 26] != 0;
+            const auto slot = read_u32(data, row_start + 81);
+            auto found = equip_types.find(slot);
+            if (found != equip_types.end()) record.equip_type = found->second;
+            if (slot) record.wearer_mask = indexed_wearers(data, row_start + 188, row_end);
+        }
+        for (size_t cursor = row_start; !equip_field && cursor + 13 <= row_end; ++cursor) {
             if (static_cast<unsigned char>(data[cursor]) != 7 || static_cast<unsigned char>(data[cursor + 1]) != 0x70
                 || data[cursor + 2] || data[cursor + 3] || data[cursor + 4]) continue;
             const auto length = read_u32(data, cursor + 9);
@@ -2225,7 +2330,7 @@ int run_item_index_job(
 
         std::ostringstream out;
         out << "{\"status\":\"ok\",\"backend\":\"" << kBackend << "\",\"protocol\":" << kProtocol
-            << ",\"catalog_schema\":3,\"items\":[";
+            << ",\"catalog_schema\":4,\"items\":[";
         for (size_t i = 0; include_items && i < linked_items.size(); ++i) {
             const auto& item = linked_items[i];
             if (i) out << ",";
@@ -2235,7 +2340,12 @@ int run_item_index_job(
                 << "\",\"display_name\":\"" << json_escape(item.display_name)
                 << "\",\"description\":\"" << json_escape(item.description)
                 << "\",\"equip_type\":\"" << json_escape(item.equip_type)
-                << "\",\"localized_names\":" << json_string_array(item.localized_names)
+                << "\",\"game_category\":" << item.game_category
+                << ",\"item_type\":" << item.item_type
+                << ",\"housing_only\":" << (item.housing_only ? "true" : "false")
+                << ",\"test_memo\":" << (item.test_memo ? "true" : "false")
+                << ",\"wearer_mask\":" << item.wearer_mask
+                << ",\"localized_names\":" << json_string_array(item.localized_names)
                 << ",\"prefab_hashes\":" << json_u32_array(item.prefab_hashes)
                 << ",\"model_stems\":" << json_string_array(item.model_stems)
                 << ",\"pac_files\":" << json_string_array(item.pac_files)

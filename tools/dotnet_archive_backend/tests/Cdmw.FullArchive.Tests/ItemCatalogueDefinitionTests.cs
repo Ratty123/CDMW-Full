@@ -57,7 +57,9 @@ internal static class ItemCatalogueDefinitionTests
             var named = ArchiveItemCatalog.FromRecords([
                 new ArchiveItemCatalogRecord(id++, row.GetProperty("name").GetString()!, row.GetProperty("display").GetString()!,
                     row.GetProperty("localized").EnumerateArray().Select(static value => value.GetString()!).ToArray(), [],
-                    models, models.Select(static stem => stem + ".pac").ToArray(), [])
+                    models, models.Select(static stem => stem + ".pac").ToArray(), [],
+                    GameCategory: row.TryGetProperty("game_category", out var category) ? category.GetInt32() : -1,
+                    ItemType: row.TryGetProperty("item_type", out var type) ? type.GetInt32() : -1)
             ]).Items.Single();
             if (named.Category != row.GetProperty("category").GetString() || named.Group != row.GetProperty("group").GetString())
                 throw new InvalidOperationException($"{named.InternalName}: {named.Category}/{named.Group} was classified from the wrong evidence");

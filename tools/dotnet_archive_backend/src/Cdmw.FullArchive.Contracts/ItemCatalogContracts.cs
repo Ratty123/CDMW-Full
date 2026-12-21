@@ -18,7 +18,9 @@ public sealed record ItemCatalogSearchRequest(
     string? Group = null,
     int PageStart = 0,
     int PageSize = 72,
-    bool OnlyDlc = false);
+    bool OnlyDlc = false,
+    bool HideUnequippable = false,
+    string ArmorFit = "");
 
 public sealed record ItemCatalogSearchResult(
     string SessionId,
@@ -70,7 +72,9 @@ public sealed record ItemCatalogScopeRequest(
     string? Group = null,
     bool IncludeRelated = false,
     int MaximumResults = 4096,
-    bool OnlyDlc = false);
+    bool OnlyDlc = false,
+    bool HideUnequippable = false,
+    string ArmorFit = "");
 
 public sealed record ItemCatalogScopeResult(
     string SessionId,

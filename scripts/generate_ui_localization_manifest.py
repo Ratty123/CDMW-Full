@@ -292,6 +292,11 @@ MANUAL_SOURCE_KEYS = frozenset(
         "Trade Goods", "Packaged Cargo", "Mount Gear", "Vehicle Gear", "Memory Fragment",
         "Upgrade Material", "Sea Life", "Insects", "Buildings / Tents",
         "Doors / Windows / Fences", "Relic", "Recovered item definition / equip type",
+        "Armor", "Accessory", "Alchemy Ingredients", "Camp Resources",
+        "Horse Feed", "Inventory Expansion", "Mount Supplies", "Seeds",
+        "Small Animals", "Test Items", "Socket Gear", "Other Consumable",
+        "Miscellaneous", "Container", "Housing / Prop", "Progression / Reward",
+        "Reward", "Body / Appearance",
         # Body & Face Finder facets/statuses arrive through typed worker rows.
         "Whole character", "Head", "Facial detail", "Beard", "Unclassified",
         "Humanoids", "Player families", "Creatures", "NPCs", "Mounts", "Objects", "Towers",

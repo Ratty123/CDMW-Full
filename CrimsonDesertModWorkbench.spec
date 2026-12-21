@@ -198,6 +198,7 @@ _add_data_tree_if_exists(
 )
 # Settings > Shortcuts reads the Mesh Editor's commands from here while no editor runs.
 _add_data_if_exists(datas, "cdmw/resources/mesh_editor_commands.json", "cdmw/resources", required_release=True)
+_add_data_if_exists(datas, "cdmw/resources/item_catalogue_rules.json", "cdmw/resources", required_release=True)
 # The MCP server serves this as cdmw://coverage (resources/read).
 _add_data_if_exists(datas, "cdmw/mcp/coverage.json", "cdmw/mcp", required_release=True)
 _add_data_if_exists(datas, "THIRD_PARTY_NOTICES.md", ".")

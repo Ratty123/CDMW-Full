@@ -217,6 +217,19 @@ equipment items, four ship blueprints, six blueprint parts, 40 equipment bluepri
 and six ship-material entries. These are metadata/search observations, not a count
 of every playable vessel or an in-game grant test.
 
+The December Item Finder audit compared the indexed reader with the full
+ItemInfo layout on 7,073 base rows and 8,369 distinct rows after DLC overrides.
+The equipment key, category, item type, housing flag and worn player selectors
+agreed throughout. A whole-row slot scan had picked up 14 unrelated references
+on socket items and missed nine actual slots. All 49 slotless entries previously
+in Armor now have other categories, including storage, reward and quest items.
+CharacterInfo identifies male player selectors 1, 3 and 4 and female selectors
+2, 5 and 6. Only worn prefab entries count. Nine armor records with player
+selectors still carried the explicit cannot-equip warning, which takes priority.
+Missing or ambiguous lists are unknown. This is metadata evidence only.
+Actual equipping, progression restrictions and modded character shapes remain
+unverified.
+
 The subsequent icon/preview follow-up on `1d74aca4` plus the current fixes found
 that the old icon scanner missed current StringInfo keys and non-`cd_` ship icons.
 Validated StringInfo hashes now select the archived inventory DDS directly;

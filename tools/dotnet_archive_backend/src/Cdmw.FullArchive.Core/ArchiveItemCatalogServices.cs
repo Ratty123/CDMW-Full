@@ -38,14 +38,15 @@ public sealed class ArchiveItemCatalogService(
             request.Group,
             Math.Max(0, request.PageStart),
             pageSize,
-            request.OnlyDlc);
+            request.OnlyDlc,
+            request.HideUnequippable, request.ArmorFit);
         return new ItemCatalogSearchResult(
             request.SessionId,
             page.TotalMatches,
             Math.Max(0, request.PageStart),
             pageSize,
             page.Items.Select(ToContract).ToArray(),
-            catalog.CategoryFacets);
+            catalog.Facets(request.HideUnequippable, request.ArmorFit));
     }
 
     internal static ItemCatalogRow ToContract(ArchiveItemCatalogRecord item) => new(
@@ -182,7 +183,8 @@ public sealed class ArchiveItemCatalogScopeService(
             truncated = itemIds.Length > 4096;
             foreach (var itemId in itemIds.Take(4096))
             {
-                if (catalog.TryGet(itemId, out var item) && item is not null && (!request.OnlyDlc || item.IsDlc)) selected.Add(item);
+                if (catalog.TryGet(itemId, out var item) && item is not null
+                    && item.MatchesFilters(request.OnlyDlc, request.HideUnequippable, request.ArmorFit)) selected.Add(item);
             }
         }
         else
@@ -190,7 +192,8 @@ public sealed class ArchiveItemCatalogScopeService(
             var start = 0;
             while (selected.Count < 4096)
             {
-                var page = catalog.Search(request.Query, request.Category, request.Group, start, 256, request.OnlyDlc);
+                var page = catalog.Search(request.Query, request.Category, request.Group, start, 256,
+                    request.OnlyDlc, request.HideUnequippable, request.ArmorFit);
                 selected.AddRange(page.Items);
                 start += page.Items.Count;
                 truncated = start < page.TotalMatches;

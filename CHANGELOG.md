@@ -10,9 +10,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Added
 
 - **Action Chart Editor** and **Motion & Combat** show frame tag names and IDs, flag timing mismatches across blend phases, clips and speed windows, and identify related files after retiming a clip.
+- **Item Finder** adds **Hide unequippable gear**, **Male armor** and **Female armor**. Shared armor appears in both lists. Filters use item data and cannot guarantee in-game compatibility.
 
 ### Fixed
 
+- **Item Finder** uses game categories and equipment slots to keep chests, recipes, food, map pieces and other unrelated items out of gear lists.
 - **Mesh Editor** now opens a single piece separately when its set is already open. **Import Replacement** also works when only one PAC is ticked in the Scene panel. The preview keeps textures chosen under **Existing Game Materials** when you resume an edit, reopen a draft or start the next edit pass. If a draft contains invalid preview textures, the error appears in your selected language.
 - **Import Replacement** keeps your choices when you change the selection or retry the same unchanged model on the same parts. It matches unique part names and lets you swap assigned targets. **Existing Game Materials** fills in clear name matches and flags conflicting choices for a shared material. You can see which game parts have cloth bindings and transfer them even after a rigid import.
 - **Mesh Editor** keeps excluded parts and fitting references out of later builds, protects the original loose mesh after reopening a draft, and keeps the document open if its final save fails. Build Mod checks geometry even when textures changed and applies baked paint to the matching file.

@@ -270,8 +270,24 @@ left, with item counts. The item grid is in the middle and item details and asse
 actions are on the right. Select a category for all its groups, or a subcategory
 to narrow the results. **Only DLC items** limits every category, search and page
 to IDs introduced in mounted DLC tables, excluding IDs already in the base table
-even when DLC overrides them. Counts follow this checkbox; zero-count categories
-remain selectable. The checkbox is remembered on reopening and reset by **Clear**.
+even when DLC overrides them. **Hide unequippable gear** excludes explicit
+English warnings, hidden slots, identifiable test gear and player equipment
+whose worn models have only non-player selectors. It does not apply the
+player selector check to mounts, pets or ships. An unreadable selector list
+is unknown. A single character restriction does not exclude other wearers.
+
+**Male armor** and **Female armor** use the player selectors on worn models,
+including shared items in both lists. **All armor** includes unknown fits.
+Changing the filter opens Armor or keeps the current armor slot. Other
+categories are unaffected. These are metadata filters, not gameplay checks.
+Filters apply before paging and update category counts and link scopes. Empty
+groups remain selectable. Item Finder remembers the filters until **Clear**.
+
+For indexed tables the catalog reads the item's category, type, housing flag
+and equipment reference. Both catalog implementations apply the ordered rules
+in `cdmw/resources/item_catalogue_rules.json`. Storage chests are containers,
+reward chests are rewards, and recipes and map pieces keep their own groups.
+Older or unrecognized records can still fall back to name and model hints.
 **Ships** separates sails, figureheads, sterns, cannons, teleporters, ship blueprints,
 blueprint parts, equipment blueprints and ship materials. Equipment types and
 item-definition families take priority over translated names or linked models;

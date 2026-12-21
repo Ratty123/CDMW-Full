@@ -3,5 +3,22 @@
   {"name": "Pyeonjeon_Arrow", "display": "Stub Arrow", "localized": ["Flèche plate"], "models": ["cd_phm_04_arw_0020", "cd_phm_04_arwline_0020"], "category": "Weapon", "group": "Arrows / Ammo"},
   {"name": "Test_Flat_Thing", "display": "Flat Thing", "localized": ["Chose plate"], "models": [], "category": "Item", "group": "Unclassified"},
   {"name": "Test_Faction_Letter", "display": "Blinding Arrow's Letter", "localized": [], "models": [], "category": "Quest / Document", "group": "Document"},
-  {"name": "Test_Coded_Helm", "display": "Sentinel", "localized": [], "models": ["cd_phm_01_hel_0001"], "category": "Armor", "group": "Head"}
+  {"name": "Test_Coded_Helm", "display": "Sentinel", "localized": [], "models": ["cd_phm_01_hel_0001"], "category": "Armor", "group": "Head"},
+  {"name": "Item_AbyssArtifact_Chest_3", "display": "Small Artifact Chest", "game_category": 3001, "item_type": 31, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Progression / Reward", "group": "Reward"},
+  {"name": "Item_Ocean_Parrot_PetBox", "display": "Chitty-Chatty Companion Chest", "game_category": 4001, "item_type": 42, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Progression / Reward", "group": "Reward"},
+  {"name": "Item_gimmick_collectionstorage_0001", "display": "Collectibles Chest", "game_category": 3001, "item_type": 31, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Housing / Prop", "group": "Container"},
+  {"name": "Item_gimmick_resourcestorage_0001", "display": "Sturdy Gatherables Chest", "game_category": 3001, "item_type": 31, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Housing / Prop", "group": "Container"},
+  {"name": "FoodFish", "display": "Filling Grilled Fish", "game_category": 28001, "item_type": 19, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Consumable", "group": "Food / Drink"},
+  {"name": "FishDish", "display": "Plate of Fish", "game_category": 3601, "item_type": 16, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Consumable", "group": "Ingredients"},
+  {"name": "Note", "display": "Old Armor", "game_category": 4001, "item_type": 42, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Quest / Document", "group": "Quest"},
+  {"name": "TreasureMap_Legendary_Armor_II", "display": "Legendary Armor Map Piece 2", "game_category": 12501, "item_type": 63, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Quest / Document", "group": "Map / Treasure"},
+  {"name": "CraftingRecipe_Leather_Gloves_III", "display": "Plate Gloves Blueprint", "game_category": 4001, "item_type": 8, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Crafting / Recipe", "group": "Recipe Book"},
+  {"name": "Collect_Insect", "display": "Jewel Beetle", "game_category": 3701, "item_type": 26, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Material", "group": "Insects"},
+  {"name": "Companion_Lizard", "display": "Frilled-Neck Lizard", "game_category": 10501, "item_type": 2, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Mount / Pet", "group": "Small Animals"},
+  {"name": "Power_Cell", "display": "Power Core - Crown of Shadows", "game_category": 3001, "item_type": 102, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Gimmick / Interactive", "group": "Machine Part"},
+  {"name": "Box_Of_Ammo", "display": "Dark Ice Spear Magic Bullet", "game_category": 2402, "item_type": 0, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Weapon", "group": "Arrows / Ammo"},
+  {"name": "Test_Bomb", "display": "Fire Bomb", "game_category": 2402, "item_type": 23, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Tool", "group": "Throwable / Utility"},
+  {"name": "Test_Cargo", "display": "Packaged Arms", "game_category": 7001, "item_type": 61, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Trade Goods", "group": "Packaged Cargo"},
+  {"name": "Item_gimmick_dff_luxuryfurniture_table_02", "display": "Dark Lion Head Table", "game_category": 3001, "item_type": 31, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Housing / Prop", "group": "Furniture"},
+  {"name": "Chest_Of_Mystery", "display": "Mystery Chest", "game_category": -1, "item_type": -1, "localized": ["Armure"], "models": ["cd_phm_01_hel_0001"], "category": "Housing / Prop", "group": "Container"}
 ]

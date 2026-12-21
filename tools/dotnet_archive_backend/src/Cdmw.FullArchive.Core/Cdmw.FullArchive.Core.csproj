@@ -8,6 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../../../cdmw/resources/item_catalogue_rules.json" LogicalName="item_catalogue_rules.json" />
     <InternalsVisibleTo Include="Cdmw.FullArchive.Tests" />
     <ProjectReference Include="../Cdmw.Archive.Content/Cdmw.Archive.Content.csproj" />
     <ProjectReference Include="../Cdmw.FullArchive.Contracts/Cdmw.FullArchive.Contracts.csproj" />

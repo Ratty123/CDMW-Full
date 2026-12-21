@@ -183,7 +183,7 @@ def test_icon_updates_do_not_rebuild_details_or_republish_cached_icons() -> None
         _drain()
 
 
-def test_dlc_checkbox_composes_with_categories_pages_scope_and_saved_state(tmp_path) -> None:
+def test_gear_and_dlc_filters_compose_with_categories_pages_scope_and_saved_state(tmp_path) -> None:
     from cdmw.ui.archive_browser.remote_finder_warmup import RemoteItemFinderWarmupController
 
     _app()
@@ -192,8 +192,9 @@ def test_dlc_checkbox_composes_with_categories_pages_scope_and_saved_state(tmp_p
     dialog = RemoteArchiveFinderDialog(window)
     _drain()
     service = window.archive_catalogue_service
+    assert not dialog._hide_unequippable.isChecked() and not service.searches[-1].hide_unequippable
     facets = (ItemCatalogCategoryFacet("Ships", "Sails", 3, 2),
-              ItemCatalogCategoryFacet("Weapon", "Sword", 2, 1))
+              ItemCatalogCategoryFacet("Armor", "Head", 2, 1))
     ship = replace(_row(2), category="Ships", group="Sails")
     service.result_ready.emit("search-1", "search_item_catalog",
         ItemCatalogSearchResult("session-a", 5, 0, 72, (ship,), facets))
@@ -207,23 +208,80 @@ def test_dlc_checkbox_composes_with_categories_pages_scope_and_saved_state(tmp_p
         ItemCatalogSearchResult("session-a", 145, 0, 72, (ship,), facets))
     assert dialog._category_tree.topLevelItem(0).text(1) == "3"
     assert sails.text(1) == "2"
+    dialog._next_page()
+    assert service.searches[-1].page_start == 72
+    dialog._hide_unequippable.click()
+    QTest.qWait(250)
+    assert service.searches[-1] == replace(request, hide_unequippable=True)
+    filtered_facets = (facets[0], replace(facets[1], count=0, dlc_count=0))
+    service.result_ready.emit(dialog._search_request_id, "search_item_catalog",
+        ItemCatalogSearchResult("session-a", 145, 0, 72, (ship,), filtered_facets))
+    assert dialog._category_tree.topLevelItem(0).text(1) == "2"
+    assert dialog._category_tree.topLevelItem(2).child(0).text(1) == "0"
     dialog._item_grid.setCurrentRow(0)
     dialog._scope_selected(include_related=False)
-    assert service.scopes[-1].only_dlc and service.scopes[-1].item_ids == (2,)
+    assert service.scopes[-1].only_dlc and service.scopes[-1].hide_unequippable
+    assert service.scopes[-1].item_ids == (2,)
     dialog._next_page()
-    assert service.searches[-1].only_dlc and service.searches[-1].page_start == 72
+    assert service.searches[-1] == replace(request, hide_unequippable=True, page_start=72)
     dialog.close()
 
     warmup = RemoteItemFinderWarmupController(service, window.settings)
     saved = warmup._saved_search_request("session-a")
     assert (saved.only_dlc, saved.category, saved.group, saved.page_start) == (True, "Ships", "Sails", 72)
+    assert saved.hide_unequippable
     reopened = RemoteArchiveFinderDialog(window)
     _drain()
-    assert reopened._only_dlc.isChecked() and service.searches[-1] == saved
+    assert reopened._only_dlc.isChecked() and reopened._hide_unequippable.isChecked()
+    assert service.searches[-1] == saved
     reopened._clear_filters()
+    assert not reopened._hide_unequippable.isChecked() and not service.searches[-1].hide_unequippable
     assert not service.searches[-1].only_dlc and service.searches[-1].category is None
     reopened.close()
     warmup.request_shutdown()
+
+
+def test_armor_fit_opens_armor_keeps_the_slot_and_survives_reopen(tmp_path) -> None:
+    from cdmw.ui.archive_browser.remote_finder_warmup import RemoteItemFinderWarmupController
+
+    _app()
+    window = _Window()
+    window.settings = QSettings(str(tmp_path / "armor.ini"), QSettings.IniFormat)
+    dialog = RemoteArchiveFinderDialog(window)
+    _drain()
+    service = window.archive_catalogue_service
+    facets = (ItemCatalogCategoryFacet("Armor", "Head", 2, 1),)
+    result = ItemCatalogSearchResult("session-a", 2, 0, 72, (_row(2),), facets)
+    service.result_ready.emit("search-1", "search_item_catalog", result)
+    assert service.searches[-1].armor_fit == ""
+    dialog._armor_fit.setCurrentIndex(dialog._armor_fit.findData("male"))
+    QTest.qWait(250)
+    assert dialog._selected_filters() == ("Armor", None)
+    assert service.searches[-1].armor_fit == "male"
+    service.result_ready.emit(dialog._search_request_id, "search_item_catalog", result)
+    dialog._category_tree.setCurrentItem(dialog._category_tree.topLevelItem(1).child(0))
+    dialog._hide_unequippable.click()
+    dialog._only_dlc.click()
+    dialog._armor_fit.setCurrentIndex(dialog._armor_fit.findData("female"))
+    QTest.qWait(250)
+    request = service.searches[-1]
+    assert (request.category, request.group, request.armor_fit) == ("Armor", "Head", "female")
+    assert request.only_dlc and request.hide_unequippable and request.page_start == 0
+    service.result_ready.emit(dialog._search_request_id, "search_item_catalog", result)
+    dialog._item_grid.setCurrentRow(0)
+    dialog._scope_selected(include_related=False)
+    assert service.scopes[-1].armor_fit == "female"
+    dialog.close()
+    warmup = RemoteItemFinderWarmupController(service, window.settings)
+    assert warmup._saved_search_request("session-a") == request
+    reopened = RemoteArchiveFinderDialog(window)
+    _drain()
+    assert reopened._armor_fit.currentData() == "female" and service.searches[-1] == request
+    reopened._clear_filters()
+    assert reopened._armor_fit.currentData() == "" and service.searches[-1].armor_fit == ""
+    reopened.close()
+    warmup.request_shutdown()
+    window.close()
 
 
 def test_finder_scope_failure_keeps_typed_report_and_retries_the_scope_only() -> None:
@@ -839,6 +897,10 @@ def test_finder_layout_keeps_text_and_actions_visible(width, height, font_size, 
         assert dialog._detail_category.isHidden() and dialog._detail_summary.isHidden()
         assert dialog._item_splitter.sizes()[2] <= 330
 
+        for checkbox in (dialog._only_dlc, dialog._hide_unequippable):
+            assert checkbox.isVisible() and checkbox.width() >= checkbox.sizeHint().width()
+            assert checkbox.parentWidget().rect().contains(checkbox.geometry())
+
         for button in (dialog._exact_button, dialog._related_button, dialog._clone_button):
             assert button.width() >= button.sizeHint().width()
             assert button.parentWidget().rect().contains(button.geometry())
@@ -920,6 +982,9 @@ def test_late_category_rows_are_localized_without_changing_the_backend_filter(tm
     try:
         _drain()
         assert dialog._detail_title.text() == localizer.translate("Select an item") != "Select an item"
+        assert dialog._hide_unequippable.text() == localizer.translate("Hide unequippable gear") != "Hide unequippable gear"
+        assert dialog._armor_fit.itemText(2) == localizer.translate("Female armor") != "Female armor"
+        assert dialog._armor_fit.itemData(2) == "female"
         window.archive_catalogue_service.result_ready.emit("search-1", "search_item_catalog",
             ItemCatalogSearchResult("session-a", 5, 0, 72, (),
                 (ItemCatalogCategoryFacet("Weapon", "Shield", 5),)))

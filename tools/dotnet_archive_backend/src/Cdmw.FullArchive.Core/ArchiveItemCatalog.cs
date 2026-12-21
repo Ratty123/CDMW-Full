@@ -7,6 +7,26 @@ namespace Cdmw.FullArchive.Core;
 
 public sealed class ArchiveItemCatalog
 {
+    // The indexer supplies English descriptions regardless of UI language.
+    // A restriction like "cannot be equipped by Kliff" still allows other wearers.
+    private static readonly Regex UnequippableWarning = new(
+        @"\bcannot\s+be\s+equipped\s*(?:[.,!]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex TestEquipment = new(
+        @"^(?:dev_|test(?:_|armor|neck|shield|sword|twohand))|_test_|_qa$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool IsUnequippable(ArchiveItemCatalogRecord item, string category)
+    {
+        if (UnequippableWarning.IsMatch(item.Description)) return true;
+        // A missing list (-1) is unknown. A complete list with only non-player
+        // selectors (0) excludes player gear, never pet, vehicle or ship parts.
+        if (item.EquipType.Length == 0) return false;
+        if (item.LocalizedNames.Count == 0 && item.Description.Length == 0 && TestEquipment.IsMatch(item.InternalName))
+            return true;
+        if (category is not ("Armor" or "Accessory" or "Weapon" or "Tool")) return false;
+        if (item.WearerMask == 0 || item.EquipType.Equals("HiddenEquip", StringComparison.OrdinalIgnoreCase)) return true;
+        return item.TestMemo && item.LocalizedNames.Count == 0 && item.Description.Length == 0;
+    }
+
     private readonly IReadOnlyList<ArchiveItemCatalogRecord> _items;
     private readonly IReadOnlyDictionary<int, ArchiveItemCatalogRecord> _byItemId;
 
@@ -16,18 +36,28 @@ public sealed class ArchiveItemCatalog
         _byItemId = new ReadOnlyDictionary<int, ArchiveItemCatalogRecord>(
             items.GroupBy(static item => item.ItemId)
                 .ToDictionary(static group => group.Key, static group => group.First()));
-        CategoryFacets = items
+        var groups = items
             .GroupBy(static item => (item.Category, item.Group), CategoryGroupComparer.Instance)
-            .Select(static group => new ItemCatalogCategoryFacet(group.Key.Category, group.Key.Group,
-                group.LongCount(), group.LongCount(static item => item.IsDlc)))
-            .OrderBy(static facet => facet.Category, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static facet => facet.Group, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static group => group.Key.Category, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static group => group.Key.Group, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        // Keep the same tree even when a group has no visible items.
+        foreach (var fit in new[] { "", "male", "female" })
+        foreach (var hide in new[] { false, true })
+        {
+            _facets[(hide, fit)] = groups.Select(group => new ItemCatalogCategoryFacet(
+                group.Key.Category, group.Key.Group,
+                group.LongCount(item => item.MatchesFilters(false, hide, fit)),
+                group.LongCount(item => item.MatchesFilters(true, hide, fit)))).ToArray();
+        }
     }
 
+    private readonly Dictionary<(bool, string), ItemCatalogCategoryFacet[]> _facets = new();
     public long Count => _items.Count;
     public IReadOnlyList<ArchiveItemCatalogRecord> Items => _items;
-    public IReadOnlyList<ItemCatalogCategoryFacet> CategoryFacets { get; }
+    public IReadOnlyList<ItemCatalogCategoryFacet> CategoryFacets => Facets(false, "");
+    internal IReadOnlyList<ItemCatalogCategoryFacet> Facets(bool hide, string fit) =>
+        _facets[(hide, fit is "male" or "female" ? fit : "")];
 
     public static ArchiveItemCatalog FromRecords(IEnumerable<ArchiveItemCatalogRecord> records)
     {
@@ -53,7 +83,9 @@ public sealed class ArchiveItemCatalog
         string? group,
         int pageStart,
         int pageSize,
-        bool onlyDlc = false)
+        bool onlyDlc = false,
+        bool hideUnequippable = false,
+        string armorFit = "")
     {
         if (pageStart < 0)
         {
@@ -65,7 +97,8 @@ public sealed class ArchiveItemCatalog
         }
 
         IEnumerable<ArchiveItemCatalogRecord> matches = _items;
-        if (onlyDlc) matches = matches.Where(static item => item.IsDlc);
+        if (onlyDlc || hideUnequippable || !string.IsNullOrEmpty(armorFit))
+            matches = matches.Where(item => item.MatchesFilters(onlyDlc, hideUnequippable, armorFit));
         if (!string.IsNullOrWhiteSpace(category))
         {
             matches = matches.Where(item => item.Category.Equals(category.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -98,11 +131,10 @@ public sealed class ArchiveItemCatalog
         var (category, group, categoryEvidence) = Classify(
             internalName,
             displayName,
-            localizedNames,
             pacFiles,
             modelStems,
             iconPaths,
-            source.EquipType);
+            source);
         var evidence = string.Join(
             "; ",
             new[]
@@ -128,6 +160,7 @@ public sealed class ArchiveItemCatalog
             VariantCount = Math.Max(1, source.VariantCount),
             Evidence = evidence,
             Description = source.Description.Trim(),
+            IsUnequippable = IsUnequippable(source, category),
             EquipType = source.EquipType.Trim(),
             // The equip slot joins the search text so "helm" finds every helm.
             // The description deliberately does not: it is prose, and folding it
@@ -147,220 +180,17 @@ public sealed class ArchiveItemCatalog
         };
     }
 
-    // Definition rules precede multilingual name/model heuristics. Keep in sync
-    // with _classify_item_definition in cdmw/core/item_index.py.
-    private static (string Category, string Group)? ClassifyDefinition(string internal_name, string equip_type)
-    {
-        var name = internal_name.ToLowerInvariant();
-        var slot = equip_type.ToLowerInvariant();
-        // Socket gear can carry an equipment-slot hint without being wearable armor.
-        if (name.StartsWith("item_skill_abyssgear_", StringComparison.Ordinal))
-            return ("Progression / Reward", "Skill");
-        if (name.StartsWith("item_stat_abyssgear_", StringComparison.Ordinal))
-            return ("Progression / Reward", "Stat");
-        var ship_slots = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["shipsail"] = "Sails",
-            ["shipfigurehead"] = "Figureheads",
-            ["shipstern"] = "Sterns",
-            ["shipcannon"] = "Cannons",
-            ["shipbowcannon"] = "Cannons",
-            ["turtleshipbowcannon"] = "Cannons",
-            ["ghostshipbowcannon"] = "Cannons",
-            ["shipteleporter"] = "Teleporters",
-        };
-        if (ship_slots.ContainsKey(slot))
-        {
-            return ("Ships", ship_slots[slot]);
-        }
-        foreach (var (category, group, slots) in new (string, string, string[])[]
-        {
-            ("Armor", "Head", new[] { "helm" }),
-            ("Armor", "Face", new[] { "mask" }),
-            ("Armor", "Body", new[] { "upperbody" }),
-            ("Armor", "Hands", new[] { "hand", "gauntlet" }),
-            ("Armor", "Feet", new[] { "foot" }),
-            ("Armor", "Back / Cloak", new[] { "cloak" }),
-            ("Accessory", "Ring", new[] { "ring" }),
-            ("Accessory", "Earrings", new[] { "earring" }),
-            ("Accessory", "Necklace", new[] { "necklace" }),
-            ("Accessory", "Belt / Band", new[] { "bracelet" }),
-            ("Accessory", "Other Accessory", new[] { "glass" }),
-            ("Weapon", "Sword", new[] { "onehandsword", "twohandsword", "twohandgiantsword" }),
-            ("Weapon", "Shield", new[] { "onehandshield", "onehandshieldright", "onehandtowershield" }),
-            ("Weapon", "Dagger / Rapier", new[] { "onehanddagger", "onehandrapier" }),
-            ("Weapon", "Axe / Mace / Hammer", new[] { "onehandaxe", "twohandaxe", "onehandmace", "twohandhammer", "twohandwarhammer" }),
-            ("Weapon", "Polearm / Spear", new[] { "twohandspear", "twohandhalberd", "twohandpike" }),
-            ("Weapon", "Bow / Crossbow", new[] { "onehandbow", "onehandcrossbow" }),
-            ("Weapon", "Firearm", new[] { "onehandcannon", "twohandcannon", "onehandmusket", "onehandpistol", "onehandshotgun", "onehandspeargun", "twohandblowpipe" }),
-            ("Weapon", "Fist / Martial", new[] { "onehandfist" }),
-            ("Weapon", "Wand / Fan", new[] { "onehandfan", "toolpriestwandbig" }),
-            ("Tool", "Backpack / Pack", new[] { "backpack" }),
-            ("Tool", "Light / Lantern", new[] { "lantern", "onehandtorch" }),
-            ("Tool", "Fishing", new[] { "toolfishingrod" }),
-            ("Tool", "Gathering Tool", new[] { "onehanddrill", "onehandsaw", "toolaxe", "toolpickaxe", "toolhoe", "toolsaw", "toolshovel", "toolsythe", "toolhayfork" }),
-            ("Mount / Pet", "Mount Gear", new[] { "specialvehiclearmor", "dragonarmor" }),
-        })
-        {
-            if (slots.Contains(slot))
-            {
-                return (category, group);
-            }
-        }
-        if (slot.StartsWith("horse", StringComparison.Ordinal))
-        {
-            return ("Mount / Pet", "Horse Gear");
-        }
-        if (slot.StartsWith("pet", StringComparison.Ordinal))
-        {
-            return ("Mount / Pet", "Pet Gear");
-        }
-        if (new[] { "robot", "wagon" }.Any(prefix => slot.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            return ("Mount / Pet", "Vehicle Gear");
-        }
-        if (slot.StartsWith("tool", StringComparison.Ordinal))
-        {
-            return ("Tool", "Hand Tool");
-        }
-        if (name.StartsWith("recipe_", StringComparison.Ordinal))
-        {
-            if ((name.StartsWith("recipe_riding_", StringComparison.Ordinal) && name.Contains("ship")))
-            {
-                return ("Ships", Regex.IsMatch(name, "_(?:i|ii|iii|iv)$", RegexOptions.CultureInvariant) ? "Blueprint Parts" : "Ship Blueprints");
-            }
-            if (Regex.IsMatch(name, "^recipe_item_(?:small|big|huge|turtle)?ship_", RegexOptions.CultureInvariant))
-            {
-                return ("Ships", "Equipment Blueprints");
-            }
-            return ("Crafting / Recipe", "Recipe Book");
-        }
-        if ((name.StartsWith("essence_riding_", StringComparison.Ordinal) && name.Contains("ship")))
-        {
-            return ("Ships", "Ship Materials");
-        }
-        if (name.StartsWith("trade_", StringComparison.Ordinal))
-        {
-            return ("Trade Goods", name.EndsWith("_packedinvehicle", StringComparison.Ordinal) ? "Packaged Cargo" : "Trade Goods");
-        }
-        if (new[] { "item_set_", "dropitem_", "item_abyssgear_recipe_box_" }.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            return ("Progression / Reward", "Reward");
-        }
-        if (name.StartsWith("capsule_riding_", StringComparison.Ordinal))
-        {
-            return ("Mount / Pet", "Vehicle");
-        }
-        if (name.StartsWith("enhanced_handcannon_", StringComparison.Ordinal))
-        {
-            return ("Material", "Upgrade Material");
-        }
-        if (name.StartsWith("item_skill_", StringComparison.Ordinal))
-        {
-            return ("Progression / Reward", "Skill");
-        }
-        if (name.StartsWith("gimmick_cart_", StringComparison.Ordinal))
-        {
-            return ("Mount / Pet", "Vehicle");
-        }
-        if (name.StartsWith("visione_chip_", StringComparison.Ordinal))
-        {
-            return ("Quest / Document", "Memory Fragment");
-        }
-        if (name.StartsWith("management_reward_", StringComparison.Ordinal))
-        {
-            return ("Progression / Reward", "Reward");
-        }
-        if (new[] { "book_", "quest_book_" }.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            return ("Quest / Document", "Book / Diary");
-        }
-        if (new[] { "paper_", "letter_", "noticepaper_", "quest_wantedpaper_", "demeniss_paper_" }.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            return ("Quest / Document", "Document");
-        }
-        if (new[] { "food_", "gimbap_", "abalone_porridge", "parboiled_seafood", "cheese_grilledclams", "grilledclams", "jellyfish_salad", "shortneckclam_noodlesoup", "mussel_soup", "seapineapple_bibimbap", "seastring_seasoned", "seaweed_soup", "item_chocolate_" }.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)))
-        {
-            return ("Consumable", "Food / Drink");
-        }
-        if (name.StartsWith("item_rare_collect_", StringComparison.Ordinal))
-        {
-            if (new[] { "coral", "starfish" }.Any(token => name.Contains(token)))
-            {
-                return ("Material", "Sea Life");
-            }
-            if (new[] { "abalone", "conch", "mussel", "scallop", "seapineapple", "seaurchin", "sea_", "seacucumber", "seasquirt", "shortneckclam", "penshell" }.Any(token => name.Contains(token)))
-            {
-                return ("Consumable", "Food / Drink");
-            }
-        }
-        if (new[] { "item_mecoptera", "item_hercules_beetle", "item_eupatorus_beetle", "item_hydrothermal_snail" }.Contains(name))
-        {
-            return ("Material", name.Contains("snail") ? "Sea Life" : "Insects");
-        }
-        if (new[] { "malachite", "manganese", "hydrothermalmineral", "item_dropset_collect_manganese" }.Contains(name))
-        {
-            return ("Material", "Ore / Metal");
-        }
-        if (new[] { "obsidian", "item_natural_pearl" }.Contains(name))
-        {
-            return ("Material", "Crystal / Gem");
-        }
-        if (new[] { "ambergris", "giant_jellyfish_skin" }.Contains(name))
-        {
-            return ("Material", "Creature Part");
-        }
-        if (name == "desert_shinystone_01")
-        {
-            return ("Tool", "Light / Lantern");
-        }
-        if (name == "item_festival_firework_01")
-        {
-            return ("Tool", "Throwable / Utility");
-        }
-        if (name == "destroyed_mechanism")
-        {
-            return ("Gimmick / Interactive", "Machine Part");
-        }
-        if (name == "snakerelic_0001")
-        {
-            return ("Item", "Relic");
-        }
-        var housing = (new[] { "item_in_", "item_me_00_str_", "background_", "backgroundcd_", "collection_", "tent_", "item_tent_", "wood_tower_", "hellhound_wood_tower_", "gimmick_tower_", "gimmick_spot_wolfrider_watchtower_", "gimmick_tent_", "flag_graymane_", "item_lamp_", "lamp_", "troll_lamp_", "troll_academy_stand_lamp_", "item_straw_", "item_background_", "item_festival_", "item_cd_", "item_basecamp_", "item_carpenter_", "item_animal_feedstock_", "item_marnigolem_scarecrow_", "item_farm_fan_", "item_mantlet_", "item_barricade_", "item_product_prop_", "item_kusunsla_", "item_switch_firebellows_", "item_troll_academy_torchlight_", "item_gimmick_box_", "item_gimmick_breakable_", "item_gimmick_in_", "item_gimmick_craft_", "item_gimmick_graymane_wood_totem_", "item_gimmick_jail_", "item_gimmick_management_", "item_gimmick_lamp_", "item_gimmick_tool_windmill_", "item_gimmick_tower_", "item_gimmick_wood_bench_", "item_gimmick_island_warehouse_", "item_gimmick_tool_scarecrow_", "item_gimmick_tool_dryingstand_", "item_gimmick_tool_automata_", "item_gimmick_toilet_" }.Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal)) || name.Contains("_housing"));
-        if (housing)
-        {
-            if (new[] { "tent", "shade", "stable", "gazebo", "cliff", "attachbuilding", "sawmill_000", "tower", "windmill" }.Any(token => name.Contains(token)))
-            {
-                return ("Housing / Prop", "Buildings / Tents");
-            }
-            if (new[] { "door", "window", "fence", "gate", "barricade", "mantlet" }.Any(token => name.Contains(token)))
-            {
-                return ("Housing / Prop", "Doors / Windows / Fences");
-            }
-            if (new[] { "bookcase", "cabinet", "closet", "chair", "table", "bed", "shelf", "bench", "desk", "carpenter" }.Any(token => name.Contains(token)))
-            {
-                return ("Housing / Prop", "Furniture");
-            }
-            if (new[] { "chest", "box", "barrel", "crate", "storage", "farm_attach_" }.Any(token => name.Contains(token)))
-            {
-                return ("Housing / Prop", "Container");
-            }
-            return ("Housing / Prop", "Decor");
-        }
-        return null;
-    }
-
     private static (string Category, string Group, string Evidence) Classify(
         string internalName,
         string displayName,
-        IReadOnlyList<string> localizedNames,
         IReadOnlyList<string> pacFiles,
         IReadOnlyList<string> modelStems,
         IReadOnlyList<string> iconPaths,
-        string equipType)
+        ArchiveItemCatalogRecord source)
     {
-        if (ClassifyDefinition(internalName, equipType) is { } definition)
-            return (definition.Category, definition.Group, "Recovered item definition / equip type");
+        if (ItemCatalogueRules.Classify(source, displayName) is { } definition)
+            return (definition.Category, definition.Group, source.GameCategory >= 0
+                ? $"ItemInfo {source.GameCategory}/{source.ItemType}" : "Recovered item definition / equip type");
         // The keyword rules are English. The display name is the English name; the other
         // translations would only add false friends (French "Flèche plate" is a flat arrow).
         var primaryNames = new[] { internalName, displayName };
@@ -436,7 +266,7 @@ public sealed class ArchiveItemCatalog
             ("Armor", "Head", ["helmet", "helm", "_hel", "hood", "hat", "cap", "crown", "circlet", "headdress"]),
             ("Armor", "Face", ["face", "mask", "veil"]),
             ("Armor", "Back / Cloak", ["cloak", "cape", "mantle", "shawl"]),
-            ("Armor", "Body", ["armor", "armour", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin", "chest", "costume", "outfit", "uniform"]),
+            ("Armor", "Body", ["armor", "armour", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin", "costume", "outfit", "uniform"]),
             ("Armor", "Hands", ["glove", "gloves", "hand", "gauntlet", "gauntlets", "bracer", "bracers", "vambrace", "wrist", "sleeve"]),
             ("Armor", "Legs", ["pants", "trouser", "trousers", "skirt", "leg", "legs", "_lb"]),
             ("Armor", "Feet", ["boot", "boots", "foot", "feet", "shoe", "shoes", "sandal", "sabaton", "greave", "greaves", "_sho"]),
@@ -461,7 +291,7 @@ public sealed class ArchiveItemCatalog
             ("Armor", "Head", ["helmet", "helm", "_hel", "head", "hood", "hat", "cap", "crown", "circlet", "headdress"]),
             ("Armor", "Face", ["face", "mask", "veil"]),
             ("Armor", "Back / Cloak", ["cloak", "cape", "mantle", "shawl", "back"]),
-            ("Armor", "Body", ["armor", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin", "chest"]),
+            ("Armor", "Body", ["armor", "plate", "_ub", "body", "cuirass", "coat", "jacket", "vest", "shirt", "tunic", "robe", "dress", "gown", "mail", "hauberk", "jerkin"]),
             ("Armor", "Hands", ["glove", "gloves", "hand", "gauntlet", "gauntlets", "bracer", "bracers", "vambrace", "wrist", "sleeve"]),
             ("Armor", "Legs", ["pants", "trouser", "trousers", "skirt", "leg", "legs", "_lb"]),
             ("Armor", "Feet", ["boot", "boots", "foot", "feet", "shoe", "shoes", "sandal", "sabaton", "greave", "greaves", "_sho"]),
@@ -672,6 +502,29 @@ public sealed record ArchiveItemCatalogRecord(
     string SearchText = "",
     string Description = "",
     string EquipType = "",
-    bool IsDlc = false);
+    bool IsDlc = false,
+    int GameCategory = -1,
+    int ItemType = -1,
+    bool HousingOnly = false,
+    bool TestMemo = false,
+    int WearerMask = -1)
+{
+    internal bool IsUnequippable { get; init; }
+
+    // Only the worn models' player selectors count. Generic human, drop and
+    // NPC models can be present even on armor for a single playable character.
+    private const int Male = 1 | 4 | 8; // player_1, player_3, player_4
+    private const int Female = 2 | 16 | 32; // player_2, player_5, player_6
+    private const int Unrestricted = 64;
+
+    internal bool MatchesFilters(bool onlyDlc, bool hideUnequippable, string armorFit = "") =>
+        (!onlyDlc || IsDlc) && (!hideUnequippable || !IsUnequippable)
+        && (Category != "Armor" || armorFit switch
+        {
+            "male" => WearerMask >= 0 && (WearerMask & (Male | Unrestricted)) != 0,
+            "female" => WearerMask >= 0 && (WearerMask & (Female | Unrestricted)) != 0,
+            _ => true,
+        });
+}
 
 public sealed record ArchiveItemCatalogPage(long TotalMatches, IReadOnlyList<ArchiveItemCatalogRecord> Items);

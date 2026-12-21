@@ -459,6 +459,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Extract selected or filtered content to loose folders.</li>
                   <li>Use <b>Item Finder</b> when a name/category/icon is a better starting point than a raw path; armor and horse gear categories are inferred from item names, IDs, and game metadata where possible.</li>
                   <li>In Item Finder, select Ships to browse ship equipment, blueprints and materials. Tick Only DLC items to show newly introduced items in any category; existing base-game items updated by DLC are excluded. Category counts follow the checkbox, and the filter is remembered when you reopen the finder. Clear resets it.</li>
+                  <li>Hide unequippable gear checks item warnings, test and hidden gear, and player models. Choose Male armor or Female armor to filter by player model. Shared pieces appear in both. All armor includes unknown fits. These filters cannot confirm in-game use. Clear resets them.</li>
                   <li>Find socketable Abyss Gear under Progression / Reward, in Skill or Stat. Equipment-slot hints do not place these items in armor categories.</li>
                   <li>Use <b>Body &amp; Face Finder</b> to browse character models and appearance variants, including creatures and mounts, with thumbnails and an independent interactive preview.</li>
                   <li>Use <b>NPC Finder</b> to find an NPC by name or ID and list every piece its appearance file lists: armour, body, head and hair, each with its <code>.pac</code> file.</li>

@@ -82,6 +82,8 @@ class ItemCatalogSearchRequest:
     page_start: int = 0
     page_size: int = 72
     only_dlc: bool = False
+    hide_unequippable: bool = False
+    armor_fit: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,6 +230,8 @@ class ItemCatalogScopeRequest:
     include_related: bool = False
     maximum_results: int = 4096
     only_dlc: bool = False
+    hide_unequippable: bool = False
+    armor_fit: str = ""
 
 
 @dataclass(frozen=True, slots=True)
