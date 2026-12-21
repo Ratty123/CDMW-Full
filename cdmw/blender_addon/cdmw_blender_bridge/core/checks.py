@@ -54,9 +54,9 @@ RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
     "UNKNOWN_BONE": (BLOCK, frozenset({"edit"}), "remap_unknown_bones", "replacement"),
     "NON_FINITE": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "sanitize_non_finite", None),
     "LOOSE_VERTICES": (WARN, frozenset({"edit"}), "delete_loose_vertices", None),
-    "MODIFIER_NOT_SENT": (WARN, frozenset(), "apply_deforming_modifiers", None),
+    "MODIFIER_NOT_SENT": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "apply_deforming_modifiers", None),
     "TRANSFORM_CHANGED": (WARN, frozenset(), "apply_transforms", None),
-    "SHAPE_KEY_ACTIVE": (WARN, frozenset(), "bake_shape_keys", None),
+    "SHAPE_KEY_ACTIVE": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "bake_shape_keys", None),
     "NORMALS_EDITED": (INFO, frozenset(), None, None),
     "EXTRA_OBJECT": (INFO, frozenset(), None, None),
     "NOT_RETURNED": (INFO, frozenset(), None, None),
@@ -66,6 +66,7 @@ RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
 #: Auto-Fixer id -> the fixer that gives the edit up instead of keeping it.
 DISCARDING_FIXERS: dict[str, str] = {
     "apply_topology_modifiers": "remove_topology_modifiers",
+    "apply_deforming_modifiers": "remove_deforming_modifiers",
     "bake_shape_keys": "reset_shape_keys",
 }
 
@@ -467,7 +468,7 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "PART_MISSING": "A piece from the original asset was deleted or lost its CDMW tag; switch to Replacement mode.",
     "PART_DUPLICATED": "Duplicate piece tag detected; click Fix to keep it as an added part in Replacement mode.",
     "TOPOLOGY_CHANGED": "Vertices or faces changed; switch automatically to Replacement mode.",
-    "MODIFIER_TOPOLOGY": "Modifiers that change the shape are not applied yet. Fix applies them. Remove takes them off.",
+    "MODIFIER_TOPOLOGY": "Modifiers that change the shape are not applied yet.",
     "HARD_EDGE": "Hard edge splits on UV seams cannot fold back for Exact Edit; click Fix to smooth them.",
     "UV_SEAM_ADDED": "UV seam count changed; export as Replacement or undo the UV split.",
     "INFLUENCE_LIMIT": "Some vertices exceed the 6-bone (or 4-bone cloth) limit; click Clean & Limit Weights.",
@@ -475,9 +476,9 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "UNKNOWN_BONE": "Some vertex groups use bones outside this target's palette (Replacement in CDMW can transfer/extend them, or click Fix to remap).",
     "NON_FINITE": "Invalid NaN/Infinite coordinates detected; click Fix to repair.",
     "LOOSE_VERTICES": "Loose unattached vertices found; click Fix to delete them.",
-    "MODIFIER_NOT_SENT": "Deforming modifiers must be applied before export; click Fix to apply them.",
-    "TRANSFORM_CHANGED": "Object scale/rotation/location is unapplied; click Fix to Apply Transforms.",
-    "SHAPE_KEY_ACTIVE": "A shape key is on but is not part of the mesh yet. Fix bakes it in. Discard switches it off.",
+    "MODIFIER_NOT_SENT": "Modifiers that bend the shape are not applied yet, so CDMW would not get them.",
+    "TRANSFORM_CHANGED": "The object was moved, turned or scaled as a whole. Fix moves that into the mesh.",
+    "SHAPE_KEY_ACTIVE": "A shape key is on but not baked into the mesh, so CDMW would not get it.",
 }
 
 

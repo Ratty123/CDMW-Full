@@ -29,6 +29,8 @@ STATUS_SECONDS = 1.0
 AUTO_CONNECT_SECONDS = 1.0
 #: What to do when a piece that is asked for is already in the scene.
 ON_EXISTING = ("keep", "replace", "copy")
+#: Names the artist's own meshes where an asset id is expected.
+MODEL_TARGET = "__model__"
 #: Import choices Blender carries out itself; CDMW never needs them.
 _BLENDER_ONLY_OPTIONS = frozenset({"on_existing", "share_rig"})
 ACTIVE_PUMP_INTERVAL = 0.05
@@ -273,6 +275,10 @@ class BridgeSession:
         self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
+        #: Pieces changed since the panel last checked them.
+        self.unchecked: set[str] = set()
+        #: What that check found, by the row in the panel's list.
+        self.reports: dict[str, dict[str, Any]] = {}
         self._loading_package = False
         # Hub browse & multi-asset state
         self.archives_loaded = False
@@ -359,6 +365,8 @@ class BridgeSession:
         self.package = {}
         self.baseline = {}
         self.touched.clear()
+        self.unchecked.clear()
+        self.reports.clear()
         self.active_animation = {}
         self.last_export_result = {}
         self.last_result = {}
@@ -376,12 +384,6 @@ class BridgeSession:
         self.batch_errors.clear()
         self.batch_target_armature = ""
         self._checked_dead_edit_keys.clear()
-        try:
-            from . import ui as _ui
-
-            _ui._last_checks.pop(self.link_id, None)
-        except Exception:  # noqa: BLE001
-            pass
         self._adopt_orphaned_hub_assets()
 
     def _load_disk_package(self, old_link: str, generation: int) -> dict[str, Any] | None:
@@ -757,6 +759,7 @@ class BridgeSession:
                     self.baseline.update(sent.fingerprints)
                     self.touched.difference_update(pieces)
                     self.touched.update(self.dirty_assets(pieces=pieces))
+                    self.unchecked.update(pieces)
                     self._last_dirty = None
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
             elif body.get("outcome") == "superseded":
@@ -983,12 +986,17 @@ class BridgeSession:
             self._forget_pending_edits(loaded_pieces)
             self.baseline.update(self._fingerprints(image_hashes=image_hashes, pieces=loaded_pieces))
             self.touched.difference_update(loaded_pieces)
+            self.unchecked.difference_update(loaded_pieces)
             self.sync = "edited_in_blender" if self.touched else "in_sync"
         else:
             self._sent_edits.clear()
             self.baseline = self._fingerprints(image_hashes=image_hashes)
             self.touched = set()
+            self.unchecked.clear()
             self.sync = "in_sync"
+        for obj in loaded:
+            self.reports.pop(str(obj["cdmw_asset_id"]), None)
+            self.reports.pop(str(obj.get("cdmw_piece") or ""), None)
         if self._sent_edits:
             self.sync = "return_waiting"
         self.state = "connected"
@@ -999,6 +1007,19 @@ class BridgeSession:
         })
         label = str(package.get("display_name") or package.get("source") or Path(source_path).stem)
         return label or str(package["assets"][0].get("stem") or "CDMW")
+
+    def _next_copy(self, path: str) -> int:
+        """The number for another copy of a piece, or 0 while the scene has none."""
+
+        wanted = path.replace("\\", "/").strip("/").lower()
+        same = {aid for aid, info in self.pulled_assets.items()
+                if str(info.get("source_path") or "").replace("\\", "/").strip("/").lower() == wanted}
+        live = {str(obj.get("cdmw_asset_id") or "") for obj in blender_io.tagged_parts(self.link_id)}
+        if not same & live:
+            return 0
+        # Numbers of deleted copies stay taken, because an Undo can bring those back.
+        used = {int(aid.rsplit("-c", 1)[1]) for aid in same if aid.rsplit("-c", 1)[-1].isdigit() and "-c" in aid}
+        return next(number for number in range(2, len(used) + 3) if number not in used)
 
     def _pull_choice(self, name: str, default: Any) -> Any:
         return ((self._active_pull or {}).get("options") or {}).get(name, default)
@@ -1184,7 +1205,18 @@ class BridgeSession:
             digest.update(repr(sorted(tex_state.items())).encode())
         return {asset: value.hexdigest() for asset, value in rows.items()}
 
-    def dirty_assets(self, *, pieces: set[str] | None = None) -> list[str]:
+    def note_touched(self, piece: str) -> None:
+        self.touched.add(piece)
+        self.unchecked.add(piece)
+
+    def recheck_everything(self) -> None:
+        """After an Undo nothing remembered about the pieces can be trusted."""
+
+        for obj in blender_io.tagged_parts(self.link_id):
+            self.note_touched(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id") or ""))
+        self._last_dirty = None
+
+    def dirty_assets(self, *, pieces: set[str] | None = None, include_textures: bool = True) -> list[str]:
         if pieces is None:
             current = self._fingerprints()
             return sorted(
@@ -1195,7 +1227,7 @@ class BridgeSession:
         target_pieces = set(pieces)
         if not target_pieces:
             return []
-        current = self._fingerprints(pieces=target_pieces)
+        current = self._fingerprints(pieces=target_pieces, include_textures=include_textures)
         return sorted(
             asset
             for asset in target_pieces
@@ -1358,7 +1390,12 @@ class BridgeSession:
             body = {"path": entry["path"]}
             if request == "asset_pull_request":
                 body["kind"] = entry["kind"]
-            options = {k: v for k, v in (entry.get("options") or {}).items() if k not in _BLENDER_ONLY_OPTIONS}
+            choices = entry.get("options") or {}
+            options = {k: v for k, v in choices.items() if k not in _BLENDER_ONLY_OPTIONS}
+            if choices.get("on_existing") == "copy" and entry["kind"] == "mesh":
+                number = self._next_copy(entry["path"])
+                if number:
+                    options["copy"] = number
             if options:
                 body["options"] = options
         try:
@@ -1486,9 +1523,17 @@ class BridgeSession:
                     donors.append(Path(donor_src).stem or donor_src)
         return extras, sorted(dict.fromkeys(donors))
 
-    def detect_export_context(self, preferred_asset_id: str = "", *, inspect_mesh: bool = True) -> dict[str, Any]:
-        """Auto-detect what artist work is selected/edited and choose the safest route."""
+    def detect_export_context(
+        self, preferred_asset_id: str = "", *, inspect_mesh: bool = True, hash_textures: bool = True,
+    ) -> dict[str, Any]:
+        """Auto-detect what artist work is selected/edited and choose the safest route.
 
+        `hash_textures=False` trusts Blender's own note of which images were painted instead of
+        reading every pixel, for the checks that run while the artist works.
+        """
+
+        if preferred_asset_id == MODEL_TARGET:
+            return self._own_model_context(self.own_models(), inspect_mesh) or self._missing_export_target()
         explicit = self.link_kind == "hub" and preferred_asset_id not in ("", "__auto__")
         if self.package.get("kind") == "animation" or (self.active_animation and (
             preferred_asset_id == self.active_animation.get("asset_id")
@@ -1543,7 +1588,7 @@ class BridgeSession:
             from . import textures as _textures
 
             baked_warnings, _ = _textures.modified_baked_preview_warnings(
-                [*parts, *extras], fast_dirty_only=not inspect_mesh
+                [*parts, *extras], fast_dirty_only=not (inspect_mesh and hash_textures)
             )
             if not inspect_mesh:
                 return {
@@ -1662,25 +1707,9 @@ class BridgeSession:
                 "is_kitbash": is_kitbash,
             }
 
-        models = blender_io.user_models(self.link_id)
-        if models:
-            if inspect_mesh:
-                new_summary = self.check("new_item")
-                ready = not new_summary["blocked"]
-                issues = [f for f in new_summary.get("findings", ()) if f.get("severity") != checks.INFO]
-            else:
-                ready, issues = True, []
-            return {
-                "kind": "new_item",
-                "route": "new_item",
-                "label": str(models[0].name),
-                "mode_label": "Custom Model (Create New Item)",
-                "asset_id": "model",
-                "source_path": "",
-                "ready": ready,
-                "issues": issues,
-                "session_kind": self.link_kind,
-            }
+        own = self._own_model_context(blender_io.user_models(self.link_id), inspect_mesh)
+        if own is not None:
+            return own
 
         if self.active_animation:
             if inspect_mesh:
@@ -1703,6 +1732,38 @@ class BridgeSession:
             }
 
         return self._missing_export_target()
+
+    def own_models(self) -> list:
+        """The artist's own meshes that are not part of a game piece in this scene."""
+
+        by_asset: dict[str, list] = {}
+        for obj in blender_io.tagged_parts(self.link_id):
+            by_asset.setdefault(str(obj.get("cdmw_asset_id") or ""), []).append(obj)
+        claimed = {extra.name for parts in by_asset.values() for extra in self._associated_extras(parts)}
+        if not claimed:
+            return blender_io.user_models(self.link_id)
+        return blender_io.user_models(self.link_id, skip=claimed)
+
+    def _own_model_context(self, models: list, inspect_mesh: bool) -> dict[str, Any] | None:
+        if not models:
+            return None
+        if inspect_mesh:
+            summary = blender_io.run_new_item_checks(models, self.rig.get("bones", ()))
+            ready = not summary["blocked"]
+            issues = [f for f in summary.get("findings", ()) if f.get("severity") != checks.INFO]
+        else:
+            ready, issues = True, []
+        return {
+            "kind": "new_item",
+            "route": "new_item",
+            "label": str(models[0].name),
+            "mode_label": "Custom Model (Create New Item)",
+            "asset_id": "model",
+            "source_path": "",
+            "ready": ready,
+            "issues": issues,
+            "session_kind": self.link_kind,
+        }
 
     def _missing_export_target(self) -> dict[str, Any]:
         return {
@@ -1953,7 +2014,7 @@ class BridgeSession:
                 }
             return {"blocked": False, "blocking_codes": [], "findings": [], "route": "animation"}
         if route == "new_item":
-            return blender_io.run_new_item_checks(blender_io.user_models(self.link_id), self.rig.get("bones", ()))
+            return blender_io.run_new_item_checks(self.own_models(), self.rig.get("bones", ()))
         parts = blender_io.tagged_parts(self.link_id)
         target_id = self.active_pulled_asset_id(asset_id or "") if self.link_kind == "hub" else (
             asset_id if asset_id and asset_id != "__auto__" else None
@@ -2023,7 +2084,7 @@ class BridgeSession:
             self.sync = "return_waiting"
             return message
         if route == "new_item":
-            models = blender_io.user_models(self.link_id)
+            models = self.own_models()
             if not models:
                 raise SendRefused({"blocking_codes": ["PART_MISSING"], "findings": [], "route": route,
                                    "blocked": True})
@@ -2180,6 +2241,7 @@ def on_depsgraph_update(scene, depsgraph) -> None:
     obj_type = getattr(types, "Object", None)
     mesh_type = getattr(types, "Mesh", None)
     updated_meshes: set[Any] = set()
+    changed: set[str] = set()
     for update in depsgraph.updates:
         if not update.is_updated_geometry and not getattr(update, "is_updated_transform", False):
             continue
@@ -2192,7 +2254,8 @@ def on_depsgraph_update(scene, depsgraph) -> None:
                 and current.state == "connected"
                 and not getattr(current, "_loading_package", False)
             ):
-                current.touched.add(str(datablock.get("cdmw_piece") or datablock.get("cdmw_asset_id", "")))
+                current.note_touched(str(datablock.get("cdmw_piece") or datablock.get("cdmw_asset_id", "")))
+            changed.add(getattr(datablock, "name", ""))
         elif mesh_type is None or isinstance(datablock, mesh_type):
             updated_meshes.add(datablock)
     if updated_meshes:
@@ -2206,7 +2269,23 @@ def on_depsgraph_update(scene, depsgraph) -> None:
                 and current.state == "connected"
                 and not getattr(current, "_loading_package", False)
             ):
-                current.touched.add(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
+                current.note_touched(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
+            changed.add(getattr(obj, "name", ""))
+    if changed:
+        from . import pieces
+
+        pieces.note_changed(changed)
+
+
+@_persistent
+def on_undo(_dummy=None, _more=None) -> None:
+    """Undo and Redo swap whole datablocks, so every piece is looked at again afterwards."""
+
+    from . import pieces
+
+    for current in active_sessions():
+        current.recheck_everything()
+    pieces.note_changed(None)
 
 
 @_persistent
@@ -2323,6 +2402,12 @@ def pump_all() -> float | None:
         except Exception as exc:  # noqa: BLE001 - a broken link must not kill Blender's timers
             session.state = "faulted"
             session.last_error = f"{type(exc).__name__}: {exc}"
+    try:
+        from . import pieces
+
+        pieces.tick()
+    except Exception:  # noqa: BLE001 - the panel's list must not kill Blender's timers
+        pass
     if not busy:
         try:
             from . import previews
@@ -2359,8 +2444,8 @@ register_exit_handler()
 
 
 __all__ = [
-    "BridgeSession", "CAPABILITIES", "SendRefused", "active_sessions", "edit_session", "get_session",
-    "hub_session", "is_daemon_starting", "load_bookmarks", "on_load_post", "open_link", "pump_all",
+    "BridgeSession", "CAPABILITIES", "MODEL_TARGET", "SendRefused", "active_sessions", "edit_session", "get_session",
+    "hub_session", "is_daemon_starting", "load_bookmarks", "on_load_post", "on_undo", "open_link", "pump_all",
     "queue_send_when_gui_ready", "record_recent", "register_exit_handler", "register_search_callback",
     "set_user_disconnected", "toggle_favorite", "unregister_exit_handler", "unregister_search_callback",
 ]

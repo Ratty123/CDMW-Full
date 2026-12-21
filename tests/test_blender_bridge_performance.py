@@ -441,6 +441,7 @@ def test_ui_home_payload_and_link_targets_cache_by_mtime(tmp_path: Path, monkeyp
         AddonPreferences=_make_stub_class("AddonPreferences"),
         PropertyGroup=_make_stub_class("PropertyGroup"),
         UIList=_make_stub_class("UIList"),
+        Menu=_make_stub_class("Menu"),
         Operator=_make_stub_class("Operator"),
         Panel=_make_stub_class("Panel"),
         Scene=SimpleNamespace(),

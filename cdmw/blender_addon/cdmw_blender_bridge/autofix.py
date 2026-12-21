@@ -18,11 +18,11 @@ from .core import checks
 FIXERS = (
     "limit_weights", "assign_nearest_weight", "remap_unknown_bones", "smooth_seam_normals", "delete_loose_vertices",
     "apply_transforms", "bake_shape_keys", "reset_shape_keys", "apply_topology_modifiers",
-    "remove_topology_modifiers", "apply_deforming_modifiers",
+    "remove_topology_modifiers", "apply_deforming_modifiers", "remove_deforming_modifiers",
     "sanitize_non_finite", "detach_duplicate_tags",
 )
 #: Fixers that delete something and need the user's explicit confirmation first.
-CONFIRM_FIXERS = frozenset({"delete_loose_vertices", "remove_topology_modifiers"})
+CONFIRM_FIXERS = frozenset({"delete_loose_vertices", "remove_topology_modifiers", "remove_deforming_modifiers"})
 _IDENTITY_TAG_KEYS = (
     "cdmw_link_id",
     "cdmw_generation",
@@ -379,11 +379,19 @@ def apply_topology_modifiers(obj, package) -> int:
     return len(names)
 
 
-def remove_topology_modifiers(obj, package) -> int:
-    doomed = [m for m in obj.modifiers if m.type in checks.TOPOLOGY_MODIFIERS and (m.show_viewport or m.show_render)]
+def _remove_modifiers(obj, kinds: frozenset[str]) -> int:
+    doomed = [m for m in obj.modifiers if m.type in kinds and (m.show_viewport or m.show_render)]
     for modifier in doomed:
         obj.modifiers.remove(modifier)
     return len(doomed)
+
+
+def remove_topology_modifiers(obj, package) -> int:
+    return _remove_modifiers(obj, checks.TOPOLOGY_MODIFIERS)
+
+
+def remove_deforming_modifiers(obj, package) -> int:
+    return _remove_modifiers(obj, checks.DEFORM_MODIFIERS)
 
 
 def apply_deforming_modifiers(obj, package) -> int:

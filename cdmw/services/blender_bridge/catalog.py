@@ -65,6 +65,16 @@ def make_asset_id(archive_path: str) -> str:
     return f"{clean_stem[:32]}-{digest}"
 
 
+def copy_number(options: Mapping[str, Any] | None) -> int:
+    """Which copy of an archive mesh Blender asked for: 2 for a second one, 0 for the only one."""
+
+    try:
+        number = int((options or {}).get("copy") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return number if 2 <= number <= 99 else 0
+
+
 def _mesh_category(path: str) -> str:
     low = f"/{path.lower().strip('/')}/"
     if "_lod_" in low or low.rstrip("/").endswith(".pamlod"):
@@ -608,6 +618,7 @@ class ArchiveMeshCatalog:
             texture_max_dimension=_pull_texture_limit(opts),
             load_skeleton=load_skeleton,
             load_poses=load_poses,
+            copy=copy_number(opts),
         )
 
     def _build_mesh_bridge_payload(
@@ -623,7 +634,9 @@ class ArchiveMeshCatalog:
         load_skeleton: bool = True,
         load_poses: bool = True,
         local_dir: Path | None = None,
+        copy: int = 0,
     ) -> dict[str, Any]:
+        from cdmw.blender_addon.cdmw_blender_bridge.core.names import friendly_name
         from cdmw.modding.mesh_glb_interchange import export_glb
         from cdmw.modding.mesh_parser import resolve_pac_bone_palette
         from cdmw.modding.skeleton_parser import parse_pab
@@ -689,6 +702,10 @@ class ArchiveMeshCatalog:
         asset_id = make_asset_id(source_path)
         stem = PurePosixPath(norm).stem or "mesh"
         display_name = self._resolve_display_name(source_path, stem)
+        if copy:
+            # Its own id keeps the copy apart from the first one in Blender and when it comes back.
+            asset_id = f"{asset_id}-c{copy}"
+            display_name = f"{display_name or friendly_name(stem)} ({copy})"
         export_dir = Path(work_dir) / "pulled" / asset_id
         exported = export_glb(
             mesh,

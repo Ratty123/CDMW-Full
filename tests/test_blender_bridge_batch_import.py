@@ -78,6 +78,7 @@ def _install_fake_bpy(monkeypatch, *, scene_state=None, objects=None, active_obj
             Operator=_Operator,
             PropertyGroup=_PropertyGroup,
             UIList=_Operator,
+            Menu=_Operator,
             AddonPreferences=_Operator,
         ),
         utils=SimpleNamespace(previews=SimpleNamespace(new=lambda: {}, remove=lambda _c: None)),

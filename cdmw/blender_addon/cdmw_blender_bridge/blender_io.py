@@ -1200,12 +1200,16 @@ def _is_active_cdmw_part(obj, live_ids: set[str]) -> bool:
     return bool(lid and lid in live_ids)
 
 
-def user_models(link_id: str) -> list:
-    """Meshes the artist made: selected ones first, never an active CDMW Part or reference."""
+def user_models(link_id: str, *, skip: Iterable[str] = ()) -> list:
+    """Meshes the artist made: selected ones first, never an active CDMW Part or reference.
+
+    `skip` names meshes that already belong to something else, such as a part added to a piece.
+    """
 
     live_ids = _active_cdmw_link_ids(link_id)
     candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and not _is_active_cdmw_part(obj, live_ids)
-                  and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects]
+                  and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects
+                  and obj.name not in skip]
     selected = [obj for obj in candidates if obj.select_get()]
     return selected or candidates
 

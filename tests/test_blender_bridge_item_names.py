@@ -360,7 +360,7 @@ def _make_fake_bpy():
             object=SimpleNamespace(mode_set=lambda **_kw: None),
         ),
         props=SimpleNamespace(),
-        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, AddonPreferences=object),
+        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, Menu=object, AddonPreferences=object),
         utils=SimpleNamespace(),
     )
     # Give ops.import_scene.gltf callable behavior via a tiny class
@@ -771,6 +771,7 @@ def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(mo
         AddonPreferences=type("AddonPreferences", (), {}),
         PropertyGroup=type("PropertyGroup", (), {}),
         UIList=type("UIList", (), {}),
+        Menu=type("Menu", (), {}),
         Operator=type("Operator", (), {}),
         Panel=type("Panel", (), {}),
     )
