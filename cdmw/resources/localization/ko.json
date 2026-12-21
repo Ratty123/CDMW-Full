@@ -11225,7 +11225,7 @@
     "Open the Discord community in your browser.": "브라우저에서 Discord 커뮤니티를 엽니다.",
     "Open the Parts list when hovering a visible surface. Turn off to keep closed panels closed.": "보이는 표면에 마우스를 올리면 파트 목록을 엽니다. 닫힌 패널을 그대로 두려면 끄세요.",
     "Open the Patchable Catalog filtered to import-safe patch targets related to the selected area.": "선택한 영역과 관련된 가져오기 안전 패치 대상으로 필터링된 패치 가능한 카탈로그를 엽니다.",
-    "Open the Vertex tab below the Parts list and select vertices, edges, faces, or parts. Inspect Position, UV Coordinates, Normals, and Skin Weights, enter supported changes, then choose Apply to commit the batch as one Undo step. Discard clears pending inputs.": "파트 목록 아래의 정점 탭을 열고 정점, 모서리, 면 또는 파트를 선택하세요. 위치, UV 좌표, 노멀, 스킨 가중치를 확인하고 지원되는 변경 값을 입력한 다음 적용을 선택하면 일괄 변경이 하나의 실행 취소 단계로 커밋됩니다. 버리기는 대기 중인 입력을 지웁니다.",
+    "Open the Vertex tab, below the Parts list, and select vertices, edges, faces, or parts. Inspect Position, UV Coordinates, Normals, and Skin Weights, enter supported changes, then choose Apply to commit the batch as one Undo step. Discard clears pending inputs.": "파트 목록 아래의 정점 탭을 열고 정점, 모서리, 면 또는 파트를 선택하세요. 위치, UV 좌표, 노멀, 스킨 가중치를 확인하고 지원되는 변경 값을 입력한 다음 적용을 선택하면 일괄 변경이 하나의 실행 취소 단계로 커밋됩니다. 버리기는 대기 중인 입력을 지웁니다.",
     "Open the collapsed": "접혀 있는 섹션 열기:",
     "Open the dedicated workspace from Authoring. HKX physics files open in the HKX Physics Editor from the Tools menu or the file's context menu.": "전용 작업 공간은 제작에서 엽니다. HKX 물리 파일은 도구 메뉴나 파일의 컨텍스트 메뉴에서 HKX 물리 편집기로 열립니다.",
     "Open the documentation overview.": "문서 개요를 엽니다.",

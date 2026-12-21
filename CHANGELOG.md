@@ -5,6 +5,13 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Changed
+
+- **Mesh Editor** has one top bar with **Select**, **Mesh**, **UV**, **View**, **Blender** and **Output** menus. Each menu shows all its commands and settings at once instead of in nested sections, and can be pinned open. Nothing was removed: topology, cleanup and normals are under **Mesh**, display settings under **View**, and **Cloth** and **Jiggle** under **Physics** in the tool rail. **Select All**, **Clear**, **Invert** and the 15° turns now take one more click with the mouse; their shortcuts are unchanged.
+- **Mesh Editor** always shows the **Parts** list, with **Material**, **Vertex**, **Layers**, **History** and **Paint** as tabs below it. A waiting replacement adds an **Import** tab. Drag the divider to resize the list; its place is remembered. Status messages share one line at the bottom.
+
 ## [0.12.0-alpha.15] - 2026-12-21
 
 ### Highlights

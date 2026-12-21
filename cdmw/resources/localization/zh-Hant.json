@@ -11225,7 +11225,7 @@
     "Open the Discord community in your browser.": "在瀏覽器中開啟 Discord 社群。",
     "Open the Parts list when hovering a visible surface. Turn off to keep closed panels closed.": "將指標懸停在可見表面上時開啟部件清單。關閉此選項可讓已關閉的面板保持關閉。",
     "Open the Patchable Catalog filtered to import-safe patch targets related to the selected area.": "開啟篩選出的可修補目錄，以篩選與所選區域相關的匯入安全補丁目標。",
-    "Open the Vertex tab below the Parts list and select vertices, edges, faces, or parts. Inspect Position, UV Coordinates, Normals, and Skin Weights, enter supported changes, then choose Apply to commit the batch as one Undo step. Discard clears pending inputs.": "開啟部件清單下方的「頂點」分頁，選擇頂點、邊、面或部件。檢查位置、UV 座標、法線和蒙皮權重，輸入受支援的變更，然後選擇套用，將整批變更提交為一個復原步驟。捨棄會清除待套用輸入。",
+    "Open the Vertex tab, below the Parts list, and select vertices, edges, faces, or parts. Inspect Position, UV Coordinates, Normals, and Skin Weights, enter supported changes, then choose Apply to commit the batch as one Undo step. Discard clears pending inputs.": "開啟部件清單下方的「頂點」分頁，選擇頂點、邊、面或部件。檢查位置、UV 座標、法線和蒙皮權重，輸入受支援的變更，然後選擇套用，將整批變更提交為一個復原步驟。捨棄會清除待套用輸入。",
     "Open the collapsed": "展開已摺疊的",
     "Open the dedicated workspace from Authoring. HKX physics files open in the HKX Physics Editor from the Tools menu or the file's context menu.": "從「創作」開啟專用工作區。HKX 物理檔案可透過「工具」選單或檔案的內容選單在 HKX 物理編輯器中開啟。",
     "Open the documentation overview.": "開啟文件概覽。",
