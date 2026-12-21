@@ -1154,7 +1154,7 @@
     {
       "id": "mesh.mesh_actions",
       "area": "Mesh Editor",
-      "what": "Mesh Data, Normals and Cleanup actions: mirror, remove doubles, loose vertices, winding, holes, normals, tangents",
+      "what": "Mesh menu actions, including Cleanup and Normals: mirror, remove doubles, loose vertices, winding, holes, normals, tangents",
       "class": "edit",
       "tool": "mesh.mesh_action"
     },

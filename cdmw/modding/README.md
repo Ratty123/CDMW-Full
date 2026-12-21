@@ -783,7 +783,7 @@ through the full neutral guide/skeletal matrix blend.
 Unknown neighbors disable that option; degenerate frames stop playback without
 publishing an invalid frame. Area records remain counted but inactive; runtime
 dispatch/overrides and the full collision stages remain incomplete. The native core is
-connected to Mesh Data > Cloth through the existing bounded loader and draw-only motion
+connected to Physics > Cloth through the existing bounded loader and draw-only motion
 controller. Current/original/disabled comparisons use verified byte39 contributions;
 current rules evaluate original neutral source heights to match PAC output after
 sculpting. These arrays are also available on cloth parts without jiggle flags.

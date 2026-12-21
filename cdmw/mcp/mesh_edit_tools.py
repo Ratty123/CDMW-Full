@@ -736,7 +736,7 @@ def mesh_edit_tools() -> list[Tool]:
              effect=EDIT, route="helper:cdmw_command topology", handler=_labelled("topology"),
              runs_on=ON_WORKER),
         Tool(name="mesh.mesh_action", family="mesh", title="Mesh action",
-             description="A Mesh Data, Normals, Cleanup or UV action on the shown document's selection, as its "
+             description="A Mesh menu (topology, cleanup, normals) or UV action on the shown document's selection, as its "
                          "button does: mirror (axis, in_place), remove_doubles (threshold), "
                          "delete_loose_vertices, compact_orphans, fix_winding, fill_holes, recalculate_normals, "
                          "generate_tangents, flip_normals, sharpen_normals, soften_normals, weighted_normals, "
