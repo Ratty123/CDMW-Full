@@ -129,7 +129,7 @@ def test_refit_draft_materials_survive_cache_loss_or_warn_for_legacy_drafts(tmp_
             authority.close_edit_session(editor.authoritative_session_id, force_without_saving=True)
 
 
-@pytest.mark.parametrize("damage", ["checksum", "escape", "omitted", "duplicate_checksum", "size"])
+@pytest.mark.parametrize("damage", ["checksum", "escape", "omitted", "duplicate_checksum", "size", "timestamp"])
 def test_refit_material_record_rejects_damage_before_rebasing_bindings(tmp_path, damage):
     image = _image(tmp_path / "armor.dds", (1, 2, 3))
     snapshot = {"submeshes": [{"metadata": {"extra_attrs": {"preview_texture_dds_path": str(image)}}}]}
@@ -146,6 +146,8 @@ def test_refit_material_record_rejects_damage_before_rebasing_bindings(tmp_path,
         payload["files"]["duplicate"] = {**record, "sha256": "0" * 64}
     elif damage == "size":
         record["size"] = None
+    elif damage == "timestamp":
+        record["source_mtime_ns"] = False
     else:
         payload["files"].clear()
     with pytest.raises(ValueError, match="material"):
@@ -271,7 +273,37 @@ def test_rejected_refit_materials_do_not_block_the_next_valid_import(tmp_path, f
         authority.close_edit_session(editor.authoritative_session_id, force_without_saving=True)
 
 
-def test_refit_draft_persists_preview_core_layer_dds_after_cache_and_package_cleanup(tmp_path):
+def test_refit_draft_does_not_restore_stale_layers_over_an_in_place_texture_edit(tmp_path):
+    from cdmw.modding.mesh_native_snapshot_codec import _submesh_snapshot_metadata
+    from cdmw.services.mesh_preview_material_source import (
+        bind_preview_core_material_source, unedited_preview_core_material_source,
+    )
+
+    image = _image(tmp_path / "armor.dds", (1, 2, 3))
+    part = SimpleNamespace(
+        name="armor", material="mat0", texture="", preview_texture_dds_path=str(image),
+    )
+    bind_preview_core_material_source(part, tmp_path, {"material_name": "mat0"}, {})
+    assert unedited_preview_core_material_source(part) is not None
+    Image.new("RGBA", (8, 8), (20, 40, 60, 255)).save(image)
+    assert unedited_preview_core_material_source(part) is None
+    metadata = _submesh_snapshot_metadata(part)
+    snapshot = {"submeshes": [{"metadata": metadata}]}
+    project = tmp_path / "draft"
+    payload = save_archive_refit_materials(snapshot, project, threading.Event())
+    image.unlink()
+    load_archive_refit_materials(snapshot, payload, project)
+    restored = SimpleNamespace(material=part.material, texture=part.texture, **metadata["extra_attrs"])
+    assert unedited_preview_core_material_source(restored) is None
+    with Image.open(restored.preview_texture_dds_path) as saved:
+        assert saved.size == (8, 8)
+
+
+@pytest.mark.parametrize("old_draft", [True, False], ids=["existing-cache", "removed-cache"])
+def test_refit_draft_preserves_bound_preview_core_layers_when_texture_paths_change(tmp_path, old_draft):
+    from cdmw.modding.mesh_native_snapshot_codec import (
+        _restored_snapshot_metadata_value, _submesh_snapshot_metadata,
+    )
     from cdmw.services.mesh_preview_material_source import (
         bind_preview_core_material_source,
         unedited_preview_core_material_source,
@@ -340,6 +372,13 @@ def test_refit_draft_persists_preview_core_layer_dds_after_cache_and_package_cle
         texture="",
         preview_color=[1.0, 1.0, 1.0],
         preview_normal_texture_strength=1.0,
+        preview_texture_dds_path=str(base_dds),
+        preview_material_texture_inputs=(PreviewMaterialTextureInput(
+            slot_kind="normal", source_dds_path=str(norm_dds), preview_texture_path=str(norm_dds),
+            material_parameters=(PreviewMaterialParameterInput(
+                parameter_name="layerMask", texture_path=str(mask_dds),
+            ),),
+        ),),
         preview_native_material_overrides={},
         vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)],
         faces=[(0, 1, 2)],
@@ -348,22 +387,18 @@ def test_refit_draft_persists_preview_core_layer_dds_after_cache_and_package_cle
     )
     bind_preview_core_material_source(part, temp_pkg, batch, conservation)
     # Simulate native snapshot round-trip where 1.0 becomes JSON integer 1.
-    part_dict = {
-        "name": part.name,
-        "material": part.material,
-        "texture": "",
-        "extra_attrs": {
-            "preview_color": [1, 1, 1],
-            "preview_normal_texture_strength": 1,
-            "preview_native_material_overrides": copy.deepcopy(part.preview_native_material_overrides),
-        },
-    }
+    part_dict = _submesh_snapshot_metadata(part)
+    part_dict["extra_attrs"].update(preview_color=[1, 1, 1], preview_normal_texture_strength=1)
     snapshot = {"submeshes": [{"index": 0, "metadata": part_dict}]}
     project = tmp_path / "draft"
     # Legacy v1 records without Preview Core DDS files must remain readable while cache files exist.
     legacy_snapshot = copy.deepcopy(snapshot)
+    legacy_attrs = legacy_snapshot["submeshes"][0]["metadata"]["extra_attrs"]
+    legacy_attrs.pop("preview_texture_dds_path")
+    legacy_attrs.pop("preview_material_texture_inputs")
+    before = copy.deepcopy(legacy_snapshot)
     load_archive_refit_materials(legacy_snapshot, {"version": 1, "files": {}}, project)
-    assert legacy_snapshot == snapshot
+    assert legacy_snapshot == before
 
     payload = save_archive_refit_materials(snapshot, project, threading.Event())
     assert payload["version"] == 2
@@ -371,27 +406,33 @@ def test_refit_draft_persists_preview_core_layer_dds_after_cache_and_package_cle
     assert str(temp_pkg) not in payload["files"]
     for src in (base_dds, norm_dds, mat_dds, detail_dds, mask_dds):
         assert str(src) in payload["files"]
-        src.unlink()
+        if old_draft:
+            # Already saved drafts have no source timestamps. Their cache still exists.
+            payload["files"][str(src)].pop("source_mtime_ns", None)
+        else:
+            src.unlink()
     temp_pkg.rmdir()
 
+    edited = copy.deepcopy(snapshot)
+    edited["submeshes"][0]["metadata"]["extra_attrs"]["preview_texture_tint"] = [0.2, 0.4, 0.6]
+    load_archive_refit_materials(edited, payload, project)
     load_archive_refit_materials(snapshot, payload, project)
-    restored_meta = snapshot["submeshes"][0]["metadata"]["extra_attrs"]
-    from cdmw.modding.mesh_native_snapshot_codec import _restored_snapshot_metadata_value
 
-    restored_part = SimpleNamespace(
-        name="armor",
-        material="mat0",
-        texture="",
-        preview_color=_restored_snapshot_metadata_value("preview_color", restored_meta["preview_color"]),
-        preview_normal_texture_strength=_restored_snapshot_metadata_value(
-            "preview_normal_texture_strength", restored_meta["preview_normal_texture_strength"]
-        ),
-        preview_native_material_overrides=_restored_snapshot_metadata_value(
-            "preview_native_material_overrides", restored_meta["preview_native_material_overrides"]
-        ),
-    )
+    def restore(saved):
+        metadata = saved["submeshes"][0]["metadata"]
+        return SimpleNamespace(
+            name=metadata["name"], material=metadata["material"], texture=metadata["texture"],
+            **{key: _restored_snapshot_metadata_value(key, value)
+               for key, value in metadata["extra_attrs"].items()},
+        )
+
+    assert unedited_preview_core_material_source(restore(edited)) is None
+    restored_part = restore(snapshot)
+    assert Path(restored_part.preview_texture_dds_path).is_relative_to(project)
+    assert Path(restored_part.preview_material_texture_inputs[0].source_dds_path).is_relative_to(project)
     source = unedited_preview_core_material_source(restored_part)
     assert source is not None
+    assert Path(source["batch"]["material_layers"][0]["diffuse_source"]) == Path(restored_part.preview_texture_dds_path)
     out_dir = tmp_path / "composed"
     out_dir.mkdir()
     root_id = (out_dir.stat().st_dev, out_dir.stat().st_ino)
@@ -405,3 +446,5 @@ def test_refit_draft_persists_preview_core_layer_dds_after_cache_and_package_cle
         lambda: False,
     )
     assert graph is not None and len(graph["materials"]) == 1 and graph["unique_resource_count"] >= 4
+    Path(restored_part.preview_texture_dds_path).write_bytes(b"edited")
+    assert unedited_preview_core_material_source(restored_part) is None

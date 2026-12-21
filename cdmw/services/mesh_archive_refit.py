@@ -6,6 +6,7 @@ from dataclasses import asdict, replace
 import copy
 import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 
 from cdmw.domain.archives.filters import archive_entry_game_root
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport
@@ -533,7 +534,8 @@ def save_archive_refit_materials(snapshot, project_root, stop_event):
             with app_temp_cache_use(source):
                 if not source.is_file():
                     raise ValueError(f"Archive Refit draft material is missing: {source.name}. Reopen its source mesh to reload textures.")
-                size = source.stat().st_size
+                source_stat = source.stat()
+                size = source_stat.st_size
                 if not 0 < size <= _MAX_REFIT_MATERIAL_BYTES:
                     raise ValueError("Archive Refit draft material size is invalid")
                 digest = _material_file_hash(source, stop_event)
@@ -551,12 +553,27 @@ def save_archive_refit_materials(snapshot, project_root, stop_event):
                         atomic_copy_file(source, destination)
                     if destination.stat().st_size != size or _material_file_hash(destination, stop_event) != digest:
                         raise ValueError("Archive Refit draft material checksum failed")
-            files[value] = {"path": destination.relative_to(root).as_posix(), "size": size, "sha256": digest}
+            files[value] = {
+                "path": destination.relative_to(root).as_posix(), "size": size, "sha256": digest,
+                "source_mtime_ns": source_stat.st_mtime_ns,
+            }
     return {"version": 2, "files": files}
+
+
+def _snapshot_material_part(metadata):
+    """Expose the snapshot's JSON material fields to the same checks as a live part."""
+    part = SimpleNamespace(**(metadata.get("extra_attrs") or {}))
+    part.material = metadata.get("material", "")
+    part.texture = metadata.get("texture", "")
+    return part
 
 
 def load_archive_refit_materials(snapshot, payload, project_root, stop_event=None):
     """Rebase image bindings only after every owned material file verifies."""
+    from cdmw.services.mesh_preview_material_source import (
+        _binding_signature, unedited_preview_core_material_source,
+    )
+
     if payload is None:  # Earlier drafts retain their original cache references.
         return
     if (
@@ -566,10 +583,14 @@ def load_archive_refit_materials(snapshot, payload, project_root, stop_event=Non
     ):
         raise ValueError("Unsupported Archive Refit draft material record")
     root = Path(project_root).resolve()
-    resolved, owned = {}, {}
+    resolved, owned, saved_file_stats = {}, {}, {}
     total = 0
     for value, descriptor in payload["files"].items():
-        if not isinstance(descriptor, dict) or not {"path", "size", "sha256"} <= descriptor.keys():
+        if (
+            not isinstance(descriptor, dict)
+            or not {"path", "size", "sha256"} <= descriptor.keys()
+            or ("source_mtime_ns" in descriptor and type(descriptor["source_mtime_ns"]) is not int)
+        ):
             raise ValueError("Invalid Archive Refit draft material descriptor")
         path = (root / str(descriptor["path"])).resolve()
         size = descriptor["size"]
@@ -584,6 +605,8 @@ def load_archive_refit_materials(snapshot, payload, project_root, stop_event=Non
             owned[path] = (path.stat().st_size, _material_file_hash(path, stop_event))
         if owned[path] != (size, descriptor["sha256"]):
             raise ValueError("Archive Refit draft material checksum failed")
+        if "source_mtime_ns" in descriptor:
+            saved_file_stats[value] = (size, descriptor["source_mtime_ns"])
         resolved[value] = str(path)
     include_preview_core = int(payload["version"]) >= 2
     bindings = [
@@ -596,8 +619,23 @@ def load_archive_refit_materials(snapshot, payload, project_root, stop_event=Non
     ]
     if any(value not in resolved for _container, _key, value in bindings):
         raise ValueError("Archive Refit draft omitted a material file")
+    # Paths and mtimes belong to the binding signature. Check the original inputs
+    # before moving them so an edited tint, map or parameter cannot revive a stale
+    # layer graph. Earlier v2 drafts can still verify against a surviving cache.
+    unchanged = []
+    if include_preview_core:
+        for item in snapshot["submeshes"]:
+            metadata = item.get("metadata", {})
+            source = unedited_preview_core_material_source(
+                _snapshot_material_part(metadata), saved_file_stats=saved_file_stats,
+            )
+            if source is not None:
+                unchanged.append((metadata, source))
     for container, key, value in bindings:
         container[key] = resolved[value]
+    for metadata, source in unchanged:
+        source["binding_signature"] = _binding_signature(_snapshot_material_part(metadata))
+        source["binding_signature_version"] = 2
 
 
 def archive_refit_material_warning(mesh):

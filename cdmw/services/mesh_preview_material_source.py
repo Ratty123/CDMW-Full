@@ -23,7 +23,7 @@ def _canonicalize_signature_numbers(value):
     return value
 
 
-def _binding_signature_values(part, *, stat_files: bool = True):
+def _binding_signature_values(part, *, stat_files: bool = True, saved_file_stats=None):
     from cdmw.services.mesh_dotnet_material_bindings import _DOTNET_PREVIEW_MATERIAL_ATTRS
 
     # Geometry edits and scene placement do not edit a material. All material
@@ -53,6 +53,10 @@ def _binding_signature_values(part, *, stat_files: bool = True):
     for text in sorted(paths):
         path = Path(text)
         if path.is_absolute():
+            # A draft can outlive the cache generation its signature was made against.
+            if saved_file_stats is not None and text in saved_file_stats:
+                files[text] = saved_file_stats[text]
+                continue
             try:
                 stat = path.stat()
                 files[text] = (stat.st_size, stat.st_mtime_ns)
@@ -62,18 +66,18 @@ def _binding_signature_values(part, *, stat_files: bool = True):
     return values
 
 
-def _binding_signature(part):
+def _binding_signature(part, *, saved_file_stats=None):
     from cdmw.services.mesh_rust_authoring import _canonical_json_bytes, _json_safe
 
-    return hashlib.sha256(
-        _canonical_json_bytes(_canonicalize_signature_numbers(_json_safe(_binding_signature_values(part))))
-    ).hexdigest()
+    values = _binding_signature_values(part, saved_file_stats=saved_file_stats)
+    return hashlib.sha256(_canonical_json_bytes(_canonicalize_signature_numbers(_json_safe(values)))).hexdigest()
 
 
-def _legacy_binding_signature(part):
+def _legacy_binding_signature(part, *, saved_file_stats=None):
     from cdmw.services.mesh_rust_authoring import _canonical_json_bytes, _json_safe
 
-    return hashlib.sha256(_canonical_json_bytes(_json_safe(_binding_signature_values(part)))).hexdigest()
+    values = _binding_signature_values(part, saved_file_stats=saved_file_stats)
+    return hashlib.sha256(_canonical_json_bytes(_json_safe(values))).hexdigest()
 
 
 def bind_preview_core_material_source(part, package, batch, conservation, *, cull_back_faces: bool | None = None):
@@ -134,7 +138,7 @@ def restore_preview_core_sources(set_aside, *, onto=None):
             target.preview_native_material_overrides = overrides
 
 
-def unedited_preview_core_material_source(part):
+def unedited_preview_core_material_source(part, *, saved_file_stats=None):
     source = (getattr(part, "preview_native_material_overrides", {}) or {}).get("preview_core_material_source")
     if (
         not isinstance(source, dict)
@@ -142,9 +146,10 @@ def unedited_preview_core_material_source(part):
     ):
         return None
     stored_signature = source.get("binding_signature")
-    if source.get("binding_signature_version") == 2:
-        return source if stored_signature == _binding_signature(part) else None
-    if stored_signature in {_binding_signature(part), _legacy_binding_signature(part)}:
+    if stored_signature == _binding_signature(part, saved_file_stats=saved_file_stats):
+        return source
+    if (source.get("binding_signature_version") != 2
+            and stored_signature == _legacy_binding_signature(part, saved_file_stats=saved_file_stats)):
         return source
     return None
 
