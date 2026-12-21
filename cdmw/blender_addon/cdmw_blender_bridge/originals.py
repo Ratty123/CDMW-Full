@@ -6,7 +6,6 @@ points at the mesh datablock. It is saved with the .blend file and never exporte
 
 from __future__ import annotations
 
-import json
 from typing import Any, Iterable
 
 import bpy
@@ -14,7 +13,6 @@ import bpy
 from . import blender_io
 
 MESH_KEY = "cdmw_original"
-GROUPS_KEY = "cdmw_original_groups"
 GHOST_KEY = "cdmw_ghost"
 GHOST_COLLECTION = "CDMW Compare"
 GHOST_MATERIAL = "CDMW Original"
@@ -22,7 +20,7 @@ GHOST_COLOR = (0.15, 0.55, 1.0, 0.35)
 
 
 def remember(objects: Iterable) -> int:
-    """Keep a copy of each Part's mesh, weights included, as it came from the game."""
+    """Keep a copy of each Part's mesh, weights and their groups included, as it came from the game."""
 
     count = 0
     for obj in objects:
@@ -32,7 +30,6 @@ def remember(objects: Iterable) -> int:
         copy = obj.data.copy()
         copy.name = blender_io._truncate_id_name(f"{obj.name} (original)")
         obj[MESH_KEY] = copy
-        obj[GROUPS_KEY] = json.dumps([group.name for group in obj.vertex_groups])
         if previous is not None and getattr(previous, "users", 1) == 0:
             bpy.data.meshes.remove(previous)
         count += 1
@@ -46,21 +43,6 @@ def original_mesh(obj):
 
 def has_original(objects: Iterable) -> bool:
     return any(original_mesh(obj) is not None for obj in objects)
-
-
-def _group_names(obj) -> list[str]:
-    try:
-        names = json.loads(str(obj.get(GROUPS_KEY) or "[]"))
-    except ValueError:
-        return []
-    return [str(name) for name in names] if isinstance(names, list) else []
-
-
-def _use_groups(obj, names: Iterable[str]) -> None:
-    # Weights point at groups by position, so the names must come back in the same order.
-    obj.vertex_groups.clear()
-    for name in names:
-        obj.vertex_groups.new(name=name)
 
 
 def _imported_matrix(obj):
@@ -84,9 +66,9 @@ def revert(objects: Iterable) -> int:
         if source is None:
             continue
         old = obj.data
+        # The names of the weight groups live on the mesh, so they come back with it.
         obj.data = source.copy()
         obj.data.name = old.name
-        _use_groups(obj, _group_names(obj))
         for modifier in [m for m in obj.modifiers if m.type != "ARMATURE"]:
             obj.modifiers.remove(modifier)
         matrix = _imported_matrix(obj)
@@ -142,7 +124,6 @@ def show(objects: Iterable, piece: str) -> list:
         ghost[GHOST_KEY] = piece
         ghost["cdmw_reference"] = True
         collection.objects.link(ghost)
-        _use_groups(ghost, _group_names(part))
         armature = part.find_armature()
         if armature is not None:
             modifier = ghost.modifiers.new(name="Armature", type="ARMATURE")

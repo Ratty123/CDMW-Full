@@ -34,7 +34,6 @@ _IDENTITY_TAG_KEYS = (
     "cdmw_piece",
     "cdmw_matrix",
     "cdmw_original",
-    "cdmw_original_groups",
 )
 
 
