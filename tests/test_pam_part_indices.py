@@ -79,6 +79,24 @@ def test_readback_names_the_part_whose_faces_did_not_survive():
     assert "wood" in pam_readback_problem(mesh, parse_pam(_file_wide(rebuilt), PATH), original)
 
 
+def test_the_native_writer_keeps_every_part_of_a_shared_buffer(monkeypatch, tmp_path):
+    from cdmw.core import mesh_native, mesh_native_parity
+
+    if mesh_native.find_native_preview_core_binary() is None:
+        pytest.skip("Native Preview Core build is required")
+    # The native writer waits behind a parity manifest; this asks it directly.
+    monkeypatch.setattr(mesh_native_parity, "mesh_native_parity_manifest_path", lambda: tmp_path)
+    monkeypatch.setattr(mesh_native_parity, "native_mesh_rebuild_parity_enabled", lambda *_args: True)
+    monkeypatch.setattr(mesh_native_parity, "native_mesh_full_rebuild_parity_enabled", lambda *_args: True)
+    original, mesh = _uv_edit()
+    first = mesh.submeshes[0]
+    first.faces, first.face_count = first.faces[:1], 1
+    rebuilt = mesh_native.build_mesh_native(mesh, _payload())
+    assert rebuilt is not None
+    assert pam_readback_problem(mesh, parse_pam(rebuilt, PATH), original) == ""
+    _assert_same_corners(parse_pam(rebuilt, PATH), mesh)
+
+
 def test_a_native_result_that_does_not_read_back_gives_way_to_the_python_writer(monkeypatch):
     _original, mesh = _uv_edit()
     wrong = _file_wide(build_pam(mesh, _payload()))
