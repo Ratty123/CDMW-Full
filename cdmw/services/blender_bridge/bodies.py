@@ -32,7 +32,7 @@ class ArchiveBodies:
         self._dmm_library = dmm_library
         self._dmm = None
         self._skeleton_cache: dict[tuple[int, str], Any] = {}
-        self._pose_cache: dict[tuple[int, str], Any] = {}
+        self._pose_cache: dict[tuple[int, str, int], Any] = {}
 
     # -- archive access ---------------------------------------------------------
     def set_source(self, source, *, read_entry: Callable[[Any], bytes] | None = None) -> None:
@@ -229,7 +229,9 @@ class ArchiveBodies:
         def source(skeleton):
             rig = _rig_of(skeleton)
             index = self.index() if rig else None
-            cache_key = (id(index), rig) if (rig and index is not None) else None
+            # One rig can rest in the bind pose or in a character's displayed pose.
+            rest = hash(tuple(tuple(bone.position) for bone in skeleton.bones)) if rig else 0
+            cache_key = (id(index), rig, rest) if (rig and index is not None) else None
             if cache_key is not None:
                 with self._lock:
                     cached = self._pose_cache.get(cache_key)

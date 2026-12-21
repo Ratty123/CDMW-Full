@@ -284,8 +284,11 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
                             for index, rows in part.uv_sets.items()}
     if not source.mesh.submeshes or not source.mesh.total_faces:
         raise ValueError("The imported model has no editable triangle geometry.")
+    from cdmw.services.mesh_companion_rig import name_companion_rig
     from cdmw.services.mesh_replacement_output import replacement_target_data
     from cdmw.services.mesh_skin_import_policy import apply_skin_policy, assess_imported_skin
+    source.mesh, _dropped, rig_notes = name_companion_rig(
+        source.mesh, snapshot.original_data, getattr(snapshot.mesh, "interchange_skeleton", None), state.neutral_appearance)
     skin_snapshot = replace(snapshot, original_data=replacement_target_data(snapshot, state))
     extend_state, extend_snapshot, extend_bones, extend_reason = _palette_extension_for(
         source.mesh, snapshot, skin_snapshot, state)
@@ -297,9 +300,10 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
     raw_mesh = source.mesh
     # Show and map the model as the likely choice leaves it: kept weights in
     # game bind space, or (when they cannot be kept) the transfer geometry.
-    skin_policy, skin_notes = skin.default_policy or "transfer", ()
+    skin_policy, skin_notes = skin.default_policy or "transfer", rig_notes
     if skin.rigged:
-        source.mesh, skin_notes = apply_skin_policy(raw_mesh, skin_snapshot, state, skin_policy)
+        source.mesh, policy_notes = apply_skin_policy(raw_mesh, skin_snapshot, state, skin_policy)
+        skin_notes = (*rig_notes, *policy_notes)
     if not material_error:
         try:
             for binding in source.material_bindings:
@@ -388,7 +392,7 @@ def pending_skin_source(pending, skin_policy=None):
     """
     skin = pending.skin
     if skin is None or not skin.rigged:
-        return pending.source.mesh, (), pending.state
+        return pending.source.mesh, pending.skin_notes, pending.state
     policy = skin_policy or skin.default_policy
     if not policy:
         raise ValueError(f"Choose how to handle the imported weights. {skin.summary}")

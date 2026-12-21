@@ -13,7 +13,7 @@ same choice gives the same weights whichever route imported the model.
 * ``extend`` keeps the authored weights and appends the missing game bones to
   the original model's palette. It is experimental: the longer palette has not
   been loaded in game. The caller supplies the extended target.
-* ``transfer`` drops the authored weights. The geometry moves into game bind
+* ``transfer`` drops the authored weights. The geometry moves into the target's
   space when the rig proves that frame, and is otherwise used as authored; the
   weights then come from the nearest original surface.
 
@@ -91,28 +91,61 @@ def reduce_part(part, capacity: int, identities) -> tuple[object, dict]:
     }
 
 
-def bind_for_transfer(part, skeleton) -> tuple[object, str]:
-    """Move a part into game bind space when its rig proves the frame.
+def _influences_on_skeleton(part, bones):
+    """The part's influence rows as skeleton bone indices.
+
+    A joint the game skeleton lacks climbs the imported rig to the nearest one
+    it has; a row left without any bone stays empty.
+    """
+    from cdmw.services.mesh_replacement_skinning import _parents
+
+    skin = part.interchange_skin
+    nodes, parents = skin["nodes"], _parents(skin["nodes"])
+    by_name = {}
+    for bone in bones:
+        by_name.setdefault(str(bone.name), int(bone.index))
+    bone_of = []
+    for node in skin["joints"]:
+        seen = set()
+        while node is not None and node not in seen and str(nodes[node].get("name", "")) not in by_name:
+            seen.add(node)
+            node = parents.get(node)
+        bone_of.append(by_name.get(str(nodes[node].get("name", ""))) if node is not None and node not in seen else None)
+    rows = [[(bone_of[joint], weight) for joint, weight in zip(joints, weights) if bone_of[joint] is not None]
+            for joints, weights in zip(part.bone_indices, part.bone_weights)]
+    return [tuple(bone for bone, _weight in row) for row in rows], [tuple(weight for _bone, weight in row) for row in rows]
+
+
+def place_for_transfer(part, poses, *, displayed=False) -> tuple[object, str, bool]:
+    """Move a part into the target's space when its rig proves the frame.
+
+    ``poses`` is the target's ``RestPoses``; ``displayed`` asks for the shape a
+    character is displayed in rather than the bind pose. A rig resting in the
+    other pose carries its part across by the authored weights, which are only
+    dropped afterwards.
 
     Transfer replaces the authored weights, so a foreign rig only loses its
     placement proof: the geometry is then kept as authored, like an unrigged
-    model, and the returned note says so.
+    model, and the returned note says so. The last value is whether the part
+    had to be carried over from the other pose.
     """
-    from cdmw.modding.mesh_glb_assets import skeleton_skin
     from cdmw.modding.scene_geometry_utils import _copy_submesh_with_transform
-    from cdmw.services.mesh_replacement_skinning import _target_bind_frame
 
-    if not tuple(getattr(skeleton, "bones", ()) or ()):
+    if not poses.bones:
         return part, ("No game skeleton is attached, so the imported rig cannot be compared with it; "
-                      "the model is used as authored, so check its placement.")
+                      "the model is used as authored, so check its placement."), False
     try:
         # Only the bones the part is weighted to must match closely; others may drift.
-        frame = _target_bind_frame(part.interchange_skin, skeleton_skin(skeleton),
-                                   {joint for row in part.bone_indices for joint in row})
+        frame, rests_displayed = poses.prove(part.interchange_skin,
+                                             {joint for row in part.bone_indices for joint in row})
+        placed = _copy_submesh_with_transform(part, frame)
+        if rests_displayed != displayed:
+            placed.bone_indices, placed.bone_weights = _influences_on_skeleton(part, poses.bones)
+            placed = poses.convert(placed, displayed=displayed)
     except ValueError as exc:
         return part, (f"The imported rig does not match the game skeleton ({exc}); "
-                      "the model is used as authored, so check its placement.")
-    return _copy_submesh_with_transform(part, frame), ""
+                      "the model is used as authored, so check its placement."), False
+    return placed, "", rests_displayed != displayed
 
 
 def clear_authored_skin(part):
@@ -274,7 +307,7 @@ def apply_skin_policy(mesh, snapshot, state, policy: str) -> tuple[object, tuple
     the original surface it maps each part onto. For ``extend``, ``snapshot``
     and ``state`` must already carry the extended palette.
     """
-    from cdmw.services.mesh_replacement_skinning import retain_imported_skinning as retain
+    from cdmw.services.mesh_replacement_skinning import RestPoses, retain_imported_skinning as retain
 
     if policy not in POLICIES:
         raise ValueError("Choose Keep Imported Weights, Reduce to Six Influences, Move to Parent Bones, "
@@ -284,7 +317,7 @@ def apply_skin_policy(mesh, snapshot, state, policy: str) -> tuple[object, tuple
         return mesh, ()
     source = replace(mesh, submeshes=list(mesh.submeshes))
     notes = []
-    skeleton = getattr(snapshot.mesh, "interchange_skeleton", None)
+    poses = RestPoses(getattr(snapshot.mesh, "interchange_skeleton", None), getattr(state, "neutral_appearance", None))
     for index in indices:
         part = copy.deepcopy(source.submeshes[index])
         label = part.name or f"Part {index}"
@@ -293,7 +326,7 @@ def apply_skin_policy(mesh, snapshot, state, policy: str) -> tuple[object, tuple
             if loss["reduced_vertices"]:
                 notes.append(_reduction_note(label, loss))
         elif policy == "transfer":
-            part, note = bind_for_transfer(part, skeleton)
+            part, note, _carried = place_for_transfer(part, poses, displayed=bool(state.neutral_coordinates))
             if note:
                 notes.append(f"{label}: {note}")
             part = clear_authored_skin(part)

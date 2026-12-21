@@ -695,10 +695,13 @@ def _write_static_full_rebuild_table(mesh: ParsedMesh, original_data: bytes, tem
                 + "\n"
             )
             donor_indices = _choose_static_donor_indices(original_submesh, submesh)
+            # The parser leaves out records no face uses; follow the offsets it read.
+            source_offsets = original_submesh.source_vertex_offsets
             for vertex_index, vertex in enumerate(vertices):
                 donor_index = donor_indices[vertex_index] if vertex_index < len(donor_indices) else vertex_index
                 donor_index = max(0, min(int(donor_index), max(0, int(entry.get("nv", 0) or 0) - 1)))
-                source_offset = orig_vertex_base + donor_index * stride
+                source_offset = (source_offsets[donor_index] if donor_index < len(source_offsets)
+                                 else orig_vertex_base + donor_index * stride)
                 uv = uvs[vertex_index] if vertex_index < len(uvs) else None
                 stream.write(
                     "\t".join(

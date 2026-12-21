@@ -307,6 +307,7 @@ static std::vector<char> rebuild_pam_full_native(const std::vector<char>& origin
         if (submesh.desc_offset < 0 || static_cast<size_t>(submesh.desc_offset) + 16u > result.size()) {
             throw std::runtime_error("PAM full rebuild descriptor offset is outside the preserved header");
         }
+        if (submesh.vertex_count > 0x10000) throw std::runtime_error("PAM part has more vertices than its 16-bit indices can reach");
         write_u32_le(result, static_cast<size_t>(submesh.desc_offset), static_cast<std::uint32_t>(submesh.vertex_count));
         write_u32_le(result, static_cast<size_t>(submesh.desc_offset) + 4u, static_cast<std::uint32_t>(submesh.face_count * 3));
         if (local) {
@@ -338,9 +339,10 @@ static std::vector<char> rebuild_pam_full_native(const std::vector<char>& origin
                 if (face.a >= static_cast<std::uint32_t>(submesh.vertex_count) || face.b >= static_cast<std::uint32_t>(submesh.vertex_count) || face.c >= static_cast<std::uint32_t>(submesh.vertex_count)) {
                     throw std::runtime_error("PAM full rebuild face references an out-of-range vertex");
                 }
-                append_u16_le(index_data, static_cast<std::uint16_t>(face.a + static_cast<std::uint32_t>(vertex_cursor)));
-                append_u16_le(index_data, static_cast<std::uint16_t>(face.b + static_cast<std::uint32_t>(vertex_cursor)));
-                append_u16_le(index_data, static_cast<std::uint16_t>(face.c + static_cast<std::uint32_t>(vertex_cursor)));
+                // Shared buffers still count each part's indices from that part's own first vertex.
+                append_u16_le(index_data, static_cast<std::uint16_t>(face.a));
+                append_u16_le(index_data, static_cast<std::uint16_t>(face.b));
+                append_u16_le(index_data, static_cast<std::uint16_t>(face.c));
             }
             vertex_cursor += submesh.vertex_count;
             index_cursor += submesh.face_count * 3;
