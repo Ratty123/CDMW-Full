@@ -556,10 +556,8 @@ fn select_parts_from_the_host_selects_whole_parts_as_a_row_click_does() -> TestR
         vec![1]
     );
     // The rows are in the Parts list, so it is shown.
-    assert!(ui.application.egui_context.data_mut(|data| {
-        data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
-            .unwrap_or(false)
-    }));
+    ui.settle_layout();
+    assert!(ui.label_rect("1: Part B").is_some());
     Ok(())
 }
 

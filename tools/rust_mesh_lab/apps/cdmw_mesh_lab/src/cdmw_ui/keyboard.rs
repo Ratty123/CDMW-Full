@@ -8,8 +8,6 @@ use crate::shortcuts::{
     ShortcutAction, ShortcutGroup, ShortcutKey, ShortcutScope,
 };
 
-pub(super) const CDMW_REVEAL_VIEWPORT: &str = "cdmw_reveal_viewport_section";
-
 /// Every editor command with its label, group, scope and default keys, as
 /// `cdmw/resources/mesh_editor_commands.json` lists them for CDMW's Shortcuts
 /// page when no editor is running (a test keeps the two equal).
@@ -44,10 +42,10 @@ fn shortcut_label(action: ShortcutAction) -> &'static str {
         A::ToolInflate => "Inflate",
         A::ToolPinch => "Pinch",
         A::Orbit => "Orbit",
-        A::PageViewport => "Viewport",
+        A::PageViewport => "View",
         A::PageOutput => "Output",
         A::PageVertexParameters => "Vertex Parameters",
-        A::PageTopology => "Topology",
+        A::PageTopology => "Mesh",
         A::PageCleanup => "Cleanup",
         A::PageNormals => "Normals & Tangents",
         A::PageUv => "UV",
@@ -448,17 +446,6 @@ impl LabApplication {
         None
     }
 
-    pub(super) fn open_cdmw_session_page(&self, context: &egui::Context, page: CdmwSidebarPage, reveal: &str) {
-        if cdmw_sidebar_visible(context, CDMW_TOOLS_SIDEBAR) {
-            context.data_mut(|data| data.insert_temp(egui::Id::new(reveal), true));
-        } else {
-            let mut settings = CdmwSidebarSettings::load(context);
-            settings.show(page, context);
-            settings.store(context);
-        }
-        context.request_repaint();
-    }
-
     fn select_hair_tool(&mut self, tool: HairTool) {
         let Some(state) = self.hair.state.as_ref() else {
             return;
@@ -500,16 +487,8 @@ impl LabApplication {
         let selected = self.selected_counts();
         match action {
             A::Orbit => actions.push(UiAction::OrbitMode),
-            A::PageViewport => {
-                self.open_cdmw_session_page(
-                    context,
-                    CdmwSidebarPage::Viewport,
-                    CDMW_REVEAL_VIEWPORT,
-                );
-            }
-            A::PageOutput => {
-                self.open_cdmw_session_page(context, CdmwSidebarPage::Output, CDMW_REVEAL_OUTPUT);
-            }
+            A::PageViewport => top_menus::open_cdmw_top_menu(context, CdmwTopMenu::View),
+            A::PageOutput => top_menus::open_cdmw_top_menu(context, CdmwTopMenu::Output),
             A::TargetVertex => self.selection_domain = SelectionDomain::Vertex,
             A::TargetEdge => self.selection_domain = SelectionDomain::Edge,
             A::TargetFace => self.selection_domain = SelectionDomain::Face,

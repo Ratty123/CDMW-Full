@@ -564,7 +564,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
                 skin_notes.append(
                     f"Disabled inherited cloth on {donor.name or binding.part_id}. "
                     "This import did not transfer the original bindings. "
-                    "Use Mesh Data > Cloth to restore or author new cloth guides."
+                    "Use Physics > Cloth to restore or author new cloth guides."
                 )
         parts.append(replace(binding, included=True, material_choice=part_choice,
             excluded_island_faces=(),

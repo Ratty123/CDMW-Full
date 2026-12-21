@@ -1,4 +1,4 @@
-//! The Blender Bridge panel in the Output section.
+//! The Blender Bridge panel, behind the top bar's Blender button.
 //!
 //! CDMW owns the link and every check; this panel shows the state CDMW sends
 //! (`HostEvent::BlenderBridge`) and turns clicks into `blender_bridge_*`
@@ -19,7 +19,7 @@ impl LabApplication {
                 .is_some_and(|value| !value.is_null())
     }
 
-    pub(super) fn cdmw_blender_bridge_output_title(&self, base_title: String) -> String {
+    pub(super) fn cdmw_blender_bridge_title(&self, base_title: String) -> String {
         if self.cdmw_blender_bridge_has_pending_return() {
             format!("{base_title} · {}", crate::localization::tr("Return waiting"))
         } else {
@@ -45,11 +45,7 @@ impl LabApplication {
             let key = Some((waiting, review_token.map(str::to_owned)));
             if self.cdmw_blender_bridge_revealed_return != key {
                 self.cdmw_blender_bridge_revealed_return = key;
-                let context = self.egui_context.clone();
-                self.open_cdmw_session_page(&context, CdmwSidebarPage::Output, CDMW_REVEAL_OUTPUT);
-                context.data_mut(|data| {
-                    data.insert_temp(egui::Id::new(CDMW_REVEAL_BLENDER_BRIDGE), true);
-                });
+                top_menus::open_cdmw_top_menu(&self.egui_context, CdmwTopMenu::Blender);
             }
         } else {
             self.cdmw_blender_bridge_revealed_return = None;
@@ -71,7 +67,7 @@ impl LabApplication {
         })
     }
 
-    /// Visible top banner whenever Blender sent edits back, even while Output is collapsed.
+    /// Visible top banner whenever Blender sent edits back, even while the Blender panel is closed.
     pub(super) fn draw_cdmw_blender_bridge_banner(
         &mut self,
         root_ui: &mut egui::Ui,
@@ -151,34 +147,11 @@ impl LabApplication {
         None
     }
 
-    /// Open by default in Output so Edit in Blender and Install / Update Bridge are easy to find.
-    pub(super) fn draw_cdmw_blender_bridge_section(
+    pub(super) fn draw_cdmw_blender_bridge_body(
         &mut self,
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
     ) {
-        let waiting = self.cdmw_blender_bridge_has_pending_return();
-        let reveal = ui
-            .ctx()
-            .data_mut(|data| data.remove_temp::<bool>(egui::Id::new(CDMW_REVEAL_BLENDER_BRIDGE)))
-            .unwrap_or(false);
-        let mut title = crate::localization::tr("Blender Bridge");
-        if waiting {
-            title.push_str(" · ");
-            title.push_str(&crate::localization::tr("Return waiting"));
-        }
-        ui.separator();
-        let section = egui::CollapsingHeader::new(title)
-            .id_salt("Blender Bridge")
-            .default_open(true)
-            .open(reveal.then_some(true))
-            .show(ui, |ui| self.draw_cdmw_blender_bridge_body(ui, actions));
-        if reveal {
-            section.header_response.scroll_to_me(Some(egui::Align::Min));
-        }
-    }
-
-    fn draw_cdmw_blender_bridge_body(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         ui.add(
             egui::Label::new(
                 egui::RichText::new(crate::localization::tr(
@@ -378,122 +351,118 @@ impl LabApplication {
         let mut selected_pieces: Option<Vec<String>> = None;
         let mut selection_empty = false;
 
-        egui::CollapsingHeader::new(crate::localization::tr("Send options"))
-            .id_salt("cdmw_blender_send_options")
-            .default_open(true)
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(crate::localization::tr("Send options")).strong());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button(crate::localization::tr("Full"))
+                .on_hover_text(crate::localization::tr(
+                    "Send mesh, textures, skeleton, weights, and test poses.",
+                ))
+                .clicked()
+            {
+                self.cdmw_blender_include_textures = true;
+                self.cdmw_blender_include_rig = true;
+                self.cdmw_blender_include_poses = true;
+                self.cdmw_blender_material_preview = true;
+            }
+            if ui
+                .small_button(crate::localization::tr("Mesh + textures"))
+                .on_hover_text(crate::localization::tr(
+                    "Send mesh and textures only; original skeleton and weights stay in CDMW.",
+                ))
+                .clicked()
+            {
+                self.cdmw_blender_include_textures = true;
+                self.cdmw_blender_include_rig = false;
+                self.cdmw_blender_include_poses = false;
+                self.cdmw_blender_material_preview = true;
+            }
+            if ui
+                .small_button(crate::localization::tr("Mesh only"))
+                .on_hover_text(crate::localization::tr(
+                    "Send geometry and UVs only; original textures, skeleton, and weights stay in CDMW.",
+                ))
+                .clicked()
+            {
+                self.cdmw_blender_include_textures = false;
+                self.cdmw_blender_include_rig = false;
+                self.cdmw_blender_include_poses = false;
+                self.cdmw_blender_material_preview = false;
+            }
+        });
+
+        ui.checkbox(
+            &mut self.cdmw_blender_include_textures,
+            crate::localization::tr("Include textures"),
+        );
+        ui.checkbox(
+            &mut self.cdmw_blender_include_rig,
+            crate::localization::tr("Include skeleton & weights"),
+        );
+        ui.add_enabled(
+            self.cdmw_blender_include_rig,
+            egui::Checkbox::new(
+                &mut self.cdmw_blender_include_poses,
+                crate::localization::tr("Include test poses"),
+            ),
+        );
+        ui.add_enabled(
+            self.cdmw_blender_include_textures,
+            egui::Checkbox::new(
+                &mut self.cdmw_blender_material_preview,
+                crate::localization::tr("Show textures in Blender"),
+            ),
+        );
+
+        if self.cdmw_blender_include_rig {
+            ui.horizontal_wrapped(|ui| {
+                ui.small(crate::localization::tr("Rig display:"));
+                for (mode, label) in [
+                    ("stick", crate::localization::tr("Stick")),
+                    ("hidden", crate::localization::tr("Hidden")),
+                    ("octahedral", crate::localization::tr("Octahedral")),
+                ] {
                     if ui
-                        .small_button(crate::localization::tr("Full"))
-                        .on_hover_text(crate::localization::tr(
-                            "Send mesh, textures, skeleton, weights, and test poses.",
-                        ))
+                        .selectable_label(self.cdmw_blender_rig_display == mode, label)
                         .clicked()
                     {
-                        self.cdmw_blender_include_textures = true;
-                        self.cdmw_blender_include_rig = true;
-                        self.cdmw_blender_include_poses = true;
-                        self.cdmw_blender_material_preview = true;
-                    }
-                    if ui
-                        .small_button(crate::localization::tr("Mesh + textures"))
-                        .on_hover_text(crate::localization::tr(
-                            "Send mesh and textures only; original skeleton and weights stay in CDMW.",
-                        ))
-                        .clicked()
-                    {
-                        self.cdmw_blender_include_textures = true;
-                        self.cdmw_blender_include_rig = false;
-                        self.cdmw_blender_include_poses = false;
-                        self.cdmw_blender_material_preview = true;
-                    }
-                    if ui
-                        .small_button(crate::localization::tr("Mesh only"))
-                        .on_hover_text(crate::localization::tr(
-                            "Send geometry and UVs only; original textures, skeleton, and weights stay in CDMW.",
-                        ))
-                        .clicked()
-                    {
-                        self.cdmw_blender_include_textures = false;
-                        self.cdmw_blender_include_rig = false;
-                        self.cdmw_blender_include_poses = false;
-                        self.cdmw_blender_material_preview = false;
-                    }
-                });
-
-                ui.checkbox(
-                    &mut self.cdmw_blender_include_textures,
-                    crate::localization::tr("Include textures"),
-                );
-                ui.checkbox(
-                    &mut self.cdmw_blender_include_rig,
-                    crate::localization::tr("Include skeleton & weights"),
-                );
-                ui.add_enabled(
-                    self.cdmw_blender_include_rig,
-                    egui::Checkbox::new(
-                        &mut self.cdmw_blender_include_poses,
-                        crate::localization::tr("Include test poses"),
-                    ),
-                );
-                ui.add_enabled(
-                    self.cdmw_blender_include_textures,
-                    egui::Checkbox::new(
-                        &mut self.cdmw_blender_material_preview,
-                        crate::localization::tr("Show textures in Blender"),
-                    ),
-                );
-
-                if self.cdmw_blender_include_rig {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.small(crate::localization::tr("Rig display:"));
-                        for (mode, label) in [
-                            ("stick", crate::localization::tr("Stick")),
-                            ("hidden", crate::localization::tr("Hidden")),
-                            ("octahedral", crate::localization::tr("Octahedral")),
-                        ] {
-                            if ui
-                                .selectable_label(self.cdmw_blender_rig_display == mode, label)
-                                .clicked()
-                            {
-                                self.cdmw_blender_rig_display = mode.to_owned();
-                            }
-                        }
-                    });
-                }
-
-                if piece_rows.len() > 1 {
-                    ui.separator();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.small(crate::localization::tr("Pieces:"));
-                        if ui.small_button(crate::localization::tr("All")).clicked() {
-                            self.cdmw_blender_excluded_pieces.clear();
-                        }
-                        if ui
-                            .small_button(crate::localization::tr("First only"))
-                            .clicked()
-                        {
-                            self.cdmw_blender_excluded_pieces.clear();
-                            for (piece_id, _label, _hover_path) in piece_rows.iter().skip(1) {
-                                self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
-                            }
-                        }
-                    });
-                    for (piece_id, label, hover_path) in &piece_rows {
-                        let mut included = !self.cdmw_blender_excluded_pieces.contains(piece_id);
-                        let resp = ui
-                            .checkbox(&mut included, label.as_str())
-                            .on_hover_text(hover_path.as_str());
-                        if resp.changed() {
-                            if included {
-                                self.cdmw_blender_excluded_pieces.remove(piece_id);
-                            } else {
-                                self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
-                            }
-                        }
+                        self.cdmw_blender_rig_display = mode.to_owned();
                     }
                 }
             });
+        }
+
+        if piece_rows.len() > 1 {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.small(crate::localization::tr("Pieces:"));
+                if ui.small_button(crate::localization::tr("All")).clicked() {
+                    self.cdmw_blender_excluded_pieces.clear();
+                }
+                if ui
+                    .small_button(crate::localization::tr("First only"))
+                    .clicked()
+                {
+                    self.cdmw_blender_excluded_pieces.clear();
+                    for (piece_id, _label, _hover_path) in piece_rows.iter().skip(1) {
+                        self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
+                    }
+                }
+            });
+            for (piece_id, label, hover_path) in &piece_rows {
+                let mut included = !self.cdmw_blender_excluded_pieces.contains(piece_id);
+                let resp = ui
+                    .checkbox(&mut included, label.as_str())
+                    .on_hover_text(hover_path.as_str());
+                if resp.changed() {
+                    if included {
+                        self.cdmw_blender_excluded_pieces.remove(piece_id);
+                    } else {
+                        self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
+                    }
+                }
+            }
+        }
 
         if piece_rows.len() > 1 {
             let kept: Vec<String> = piece_rows

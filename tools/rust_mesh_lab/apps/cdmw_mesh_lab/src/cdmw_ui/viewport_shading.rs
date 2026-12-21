@@ -47,18 +47,13 @@ pub(crate) struct ViewportShadingResult {
     pub(crate) pointer_over_hud: bool,
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct StudioLookPanelResult {
-    pub(crate) changed: bool,
-    pub(crate) browse_custom_hdri: bool,
-    pub(crate) clear_custom_hdri: bool,
-}
-
 #[derive(Default)]
 pub(crate) struct ViewportShadingHud {
     builtin_spheres: [Option<TextureHandle>; 6],
     custom_sphere: Option<(u64, TextureHandle)>,
     pub(crate) popover_open: bool,
+    /// Opened from another control: this frame's click is outside, but must not close it.
+    opened_now: bool,
     bar_rect: Option<Rect>,
     popover_rect: Option<Rect>,
 }
@@ -68,6 +63,12 @@ impl ViewportShadingHud {
     #[must_use]
     pub(crate) fn hud_rects(&self) -> (Option<Rect>, Option<Rect>) {
         (self.bar_rect, self.popover_rect)
+    }
+
+    /// Opens the panel from the View menu's button.
+    pub(crate) fn open_after_click(&mut self) {
+        self.popover_open = true;
+        self.opened_now = true;
     }
 
     pub(crate) fn clear_textures(&mut self) {
@@ -339,7 +340,8 @@ impl ViewportShadingHud {
                         .interact_pos()
                         .is_some_and(|pos| !bar_rect.contains(pos) && !pop_rect.contains(pos))
             });
-            if outside_click && !egui::Popup::is_any_open(ctx) {
+            let opened_now = std::mem::take(&mut self.opened_now);
+            if outside_click && !opened_now && !egui::Popup::is_any_open(ctx) {
                 self.popover_open = false;
             }
         } else {
@@ -590,6 +592,9 @@ impl ViewportShadingHud {
             }
             if ui
                 .checkbox(state.ground_visible, crate::localization::tr("Ground"))
+                .on_hover_text(crate::localization::tr(
+                    "Shows a floor under the model that receives its shadow.",
+                ))
                 .changed()
             {
                 result.changed = true;
@@ -599,144 +604,15 @@ impl ViewportShadingHud {
                     *state.ground_visible,
                     egui::Checkbox::new(state.ground_grid, crate::localization::tr("Ground grid")),
                 )
+                .on_hover_text(crate::localization::tr(
+                    "Draws grid lines on the floor, with the X axis in red and the Z axis in blue.",
+                ))
                 .changed()
             {
                 result.changed = true;
             }
         });
     }
-}
-
-pub(crate) fn draw_studio_look_panel_controls(
-    ui: &mut Ui,
-    studio_look: &mut StudioLookSettings,
-    custom_hdri_label: Option<&str>,
-    has_custom_hdri: bool,
-    custom_hdri_error: Option<&str>,
-) -> StudioLookPanelResult {
-    let mut result = StudioLookPanelResult::default();
-    let mut wetness_percent = studio_look.sanitized_wetness() * 100.0;
-    if ui
-        .add(
-            crate::cdmw_ui::numeric::slider(&mut wetness_percent, 0.0..=100.0)
-                .suffix("%")
-                .text(crate::localization::tr("Wetness")),
-        )
-        .changed()
-    {
-        studio_look.wetness = (wetness_percent / 100.0).clamp(0.0, 1.0);
-        result.changed = true;
-    }
-    if ui
-        .add(
-            crate::cdmw_ui::numeric::slider(&mut studio_look.exposure, 0.5..=2.0)
-                .text(crate::localization::tr("Exposure")),
-        )
-        .changed()
-    {
-        result.changed = true;
-    }
-    if ui
-        .add(
-            crate::cdmw_ui::numeric::slider(&mut studio_look.env_rotation_degrees, -180.0..=180.0)
-                .suffix("°")
-                .text(crate::localization::tr("Light rotation")),
-        )
-        .changed()
-    {
-        result.changed = true;
-    }
-    egui::CollapsingHeader::new(crate::localization::tr("Environment"))
-        .id_salt("cdmw_studio_look_env_backdrop")
-        .default_open(false)
-        .show(ui, |ui| {
-            let prev_env = studio_look.environment;
-            let active_text = if studio_look.environment == EnvironmentPreset::Custom {
-                custom_hdri_label.map(str::to_owned).unwrap_or_else(|| {
-                    crate::localization::tr(env_label(EnvironmentPreset::Custom))
-                })
-            } else {
-                crate::localization::tr(env_label(studio_look.environment))
-            };
-            ComboBox::from_id_salt("studio_look_environment")
-                .width(ui.available_width())
-                .truncate()
-                .selected_text(active_text)
-                .show_ui(ui, |ui| {
-                    for preset in EnvironmentPreset::BUILTIN {
-                        ui.selectable_value(
-                            &mut studio_look.environment,
-                            preset,
-                            crate::localization::tr(env_label(preset)),
-                        );
-                    }
-                    if has_custom_hdri {
-                        let label = custom_hdri_label.map(str::to_owned).unwrap_or_else(|| {
-                            crate::localization::tr(env_label(EnvironmentPreset::Custom))
-                        });
-                        ui.selectable_value(
-                            &mut studio_look.environment,
-                            EnvironmentPreset::Custom,
-                            label,
-                        );
-                    }
-                });
-            if studio_look.environment != prev_env {
-                result.changed = true;
-            }
-            ui.horizontal(|ui| {
-                if ui
-                    .button(crate::localization::tr("Load HDRI..."))
-                    .on_hover_text(crate::localization::tr(
-                        "Load a custom Radiance .hdr environment map.",
-                    ))
-                    .clicked()
-                {
-                    result.browse_custom_hdri = true;
-                }
-                if has_custom_hdri && ui.button(crate::localization::tr("Clear HDRI")).clicked() {
-                    result.clear_custom_hdri = true;
-                }
-            });
-            if let Some(error) = custom_hdri_error {
-                ui.label(
-                    RichText::new(error)
-                        .small()
-                        .color(Color32::from_rgb(235, 130, 110)),
-                );
-            }
-            let mut opacity_percent = studio_look.sanitized_world_opacity() * 100.0;
-            if ui
-                .add(
-                    crate::cdmw_ui::numeric::slider(&mut opacity_percent, 0.0..=100.0)
-                        .suffix("%")
-                        .text(crate::localization::tr("World Opacity")),
-                )
-                .changed()
-            {
-                studio_look.world_opacity = (opacity_percent / 100.0).clamp(0.0, 1.0);
-                result.changed = true;
-            }
-            if ui
-                .add(
-                    crate::cdmw_ui::numeric::slider(&mut studio_look.world_blur, 0.0..=1.0)
-                        .text(crate::localization::tr("Blur")),
-                )
-                .changed()
-            {
-                studio_look.world_blur = studio_look.world_blur.clamp(0.0, 1.0);
-                result.changed = true;
-            }
-        });
-    let is_default = *studio_look == StudioLookSettings::default();
-    if ui
-        .add_enabled(!is_default, Button::new(crate::localization::tr("Reset")))
-        .clicked()
-    {
-        *studio_look = StudioLookSettings::default();
-        result.changed = true;
-    }
-    result
 }
 
 fn effective_display_environment(

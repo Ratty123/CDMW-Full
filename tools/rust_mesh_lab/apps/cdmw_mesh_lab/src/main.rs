@@ -4659,15 +4659,8 @@ impl LabApplication {
                     .collect();
                 indices.sort_unstable();
                 indices.dedup();
-                // The rows are in the Parts list: show it, as the Inspector's Parts button does.
-                cdmw_ui::set_cdmw_sidebar_expanded(
-                    &self.egui_context,
-                    cdmw_ui::CDMW_INSPECTOR_SIDEBAR,
-                    true,
-                );
-                self.egui_context.data_mut(|data| {
-                    data.insert_temp(egui::Id::new("cdmw_parts_panel_open"), true)
-                });
+                // The rows are in the Parts list, which a collapsed Inspector hides.
+                cdmw_ui::inspector::show_cdmw_parts_list(&self.egui_context);
                 self.handle_actions(vec![UiAction::SetPartSelection(indices)]);
             }
             HostEvent::CdmwCommand {
@@ -5049,15 +5042,11 @@ impl LabApplication {
                 .map(str::to_owned);
             if pending_token.is_some() && pending_token != self.cdmw_replacement_pending_revealed_token {
                 self.cdmw_replacement_pending_revealed_token = pending_token;
-                cdmw_ui::set_cdmw_sidebar_expanded(
+                cdmw_ui::inspector::show_cdmw_parts_list(&self.egui_context);
+                cdmw_ui::inspector::open_cdmw_inspector_tab(
                     &self.egui_context,
-                    cdmw_ui::CDMW_INSPECTOR_SIDEBAR,
-                    true,
+                    cdmw_ui::inspector::CdmwInspectorTab::Import,
                 );
-                self.egui_context.data_mut(|data| {
-                    data.insert_temp(egui::Id::new("cdmw_parts_panel_open"), true);
-                    data.insert_temp(egui::Id::new("cdmw_parts_panel_islands"), false);
-                });
             } else if pending_token.is_none() {
                 self.cdmw_replacement_pending_revealed_token = None;
             }
@@ -8033,6 +8022,12 @@ impl LabApplication {
                     .is_some_and(|rectangle| rectangle.contains(screen_point))
                     && !over_popup;
                 match (state, button) {
+                    // A click beside an open top bar menu only closes that menu.
+                    (ElementState::Pressed, MouseButton::Left)
+                        if inside && cdmw_ui::top_menus::cdmw_top_menu_open(&self.egui_context) =>
+                    {
+                        false
+                    }
                     (ElementState::Pressed, MouseButton::Left) if inside => {
                         self.raw_primary_captured = true;
                         self.primary_press_modifiers = self.raw_modifiers;

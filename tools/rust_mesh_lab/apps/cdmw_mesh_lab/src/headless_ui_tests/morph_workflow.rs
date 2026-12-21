@@ -452,7 +452,7 @@ fn workflow_viewport_part_hover_identifies_names_without_selection_or_fit_change
         cached,
         "moving the pointer must reuse the picking cache"
     );
-    ui.click("Part colors")?;
+    ui.choose_in_parts_menu("Part colors")?;
     assert_viewport_part_name_hover(&mut ui, 1, &["2 · Sleeve", "1: Sleeve"])?;
     assert_eq!(ui.application.cdmw_refit_clearance, 0.75);
     assert!(ui.application.cdmw_refit_settings_dirty.is_dirty());
@@ -660,7 +660,7 @@ fn workflow_viewport_part_hover_scrolls_open_lists_and_keeps_selection_and_fit_e
         0,
     ));
     ui.scroll_tool_rail(-50_000.0);
-    ui.scroll_inspector(-50_000.0);
+    ui.scroll_parts(-50_000.0);
     assert!(ui.label_rect("2 · Sleeve").is_none());
     assert!(ui.label_rect("1: Sleeve").is_none());
     let state = ui.application.cdmw_state.clone();
@@ -770,23 +770,26 @@ fn workflow_viewport_part_hover_scroll_cancels_stale_targets_and_yields_to_manua
     ]);
     ui.settle_layout();
     ui.frame(vec![Event::PointerMoved(last)]);
-    ui.scroll_inspector(-50_000.0);
+    ui.scroll_parts(-50_000.0);
     assert!(ui.application.cdmw_part_name_scroll.is_none());
     assert!(ui.label_rect("59: Piece 59").is_some());
     assert_eq!(
         ui.label_rect("2 · Sleeve"),
         before.0,
-        "manual Inspector scrolling must not move the fitting list"
+        "manual Parts scrolling must not move the fitting list"
     );
     let manual = ui.label_rect("59: Piece 59");
     ui.settle_layout();
     assert_eq!(ui.label_rect("59: Piece 59"), manual);
     ui.open_refit_detail("Choose garments")?;
-    ui.click("Back to Inspector")?;
-    ui.frame(vec![Event::PointerMoved(last)]);
+    ui.click_sidebar("Collapse Inspector")?;
+    // The viewport changes size with the sidebar, so the surface moves too.
+    ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
+    ui.settle_layout();
+    ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
     ui.settle_layout();
     assert!(
-        ui.label_rect("Back to Inspector").is_some(),
+        ui.sidebar_button("Collapse Inspector").is_some(),
         "viewport hover must reopen the Parts list"
     );
     assert!(part_name_has_viewport_outline(&ui, "59: Piece 59"));
@@ -803,77 +806,69 @@ fn workflow_viewport_part_hover_scroll_cancels_stale_targets_and_yields_to_manua
 #[test]
 fn workflow_viewport_part_hover_opens_closed_parts_and_keeps_selection_and_fit_edits() -> TestResult
 {
-    for closed in ["Inspector", "Collapsed"] {
-        let mut ui = long_part_hover_ui()?;
-        ui.click("Open Parts on hover")?;
-        let root = tempdir()?;
-        ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
-            root.path().to_path_buf(),
-            "hover-open",
-            2,
-            0,
-        ));
-        ui.open_refit_detail("Choose garments")?;
-        ui.click("Back to Inspector")?;
-        if closed == "Collapsed" {
-            let collapse = ui.sidebar_button("Collapse Inspector").ok_or("collapse")?;
-            ui.click_at(collapse.rect.center());
-            ui.settle_layout();
-            assert!(ui.sidebar_button("Expand Inspector").is_some());
-        }
-        assert!(
-            ui.application.cdmw_part_name_rows.is_empty(),
-            "all Part name lists must start closed"
-        );
-        let state = ui.application.cdmw_state.clone();
-        let mesh = ui.application.mesh.as_ref().ok_or("mesh")?.clone();
-        let targets = ui.application.cdmw_refit_region_targets.clone();
-        ui.last_actions.clear();
-        ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
-        ui.frame(Vec::new());
-        assert!(
-            ui.label_rect("Back to Inspector").is_some(),
-            "Parts did not open from {closed}"
-        );
-        // Expanding the sidebar changes the viewport size. Continue hovering
-        // the same surface at its current projected position.
-        ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
-        ui.settle_layout();
-        assert!(
-            part_name_has_viewport_outline(&ui, "59: Piece 59"),
-            "Part not revealed from {closed}"
-        );
-        assert!(
-            ui.label_rect("60 · Piece 59").is_none(),
-            "collapsed fitting sections must stay closed"
-        );
-        assert_eq!(ui.application.cdmw_state, state);
-        let current = ui.application.mesh.as_ref().ok_or("mesh")?;
-        assert_eq!(current.selection, mesh.selection);
-        assert_eq!(current.selection_revision, mesh.selection_revision);
-        assert_eq!(
-            current.structural_fingerprint(),
-            mesh.structural_fingerprint()
-        );
-        assert_eq!(ui.application.cdmw_refit_region_targets, targets);
-        assert_eq!(ui.application.cdmw_refit_clearance, 0.75);
-        assert!(ui.application.cdmw_refit_settings_dirty.is_dirty());
-        assert!(ui.last_actions.is_empty());
-        assert!(ui.application.cdmw_pending_request.is_none());
-        ui.click("Back to Inspector")?;
-        ui.settle_layout();
-        assert!(
-            ui.label_rect("Back to Inspector").is_none(),
-            "closing from the Inspector must remain possible"
-        );
-    }
+    let mut ui = long_part_hover_ui()?;
+    ui.choose_in_parts_menu("Open Parts on hover")?;
+    let root = tempdir()?;
+    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
+        root.path().to_path_buf(),
+        "hover-open",
+        2,
+        0,
+    ));
+    ui.open_refit_detail("Choose garments")?;
+    ui.click_sidebar("Collapse Inspector")?;
+    assert!(ui.sidebar_button("Expand Inspector").is_some());
+    assert!(
+        ui.application.cdmw_part_name_rows.is_empty(),
+        "all Part name lists must start closed"
+    );
+    let state = ui.application.cdmw_state.clone();
+    let mesh = ui.application.mesh.as_ref().ok_or("mesh")?.clone();
+    let targets = ui.application.cdmw_refit_region_targets.clone();
+    ui.last_actions.clear();
+    ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
+    ui.frame(Vec::new());
+    assert!(
+        ui.sidebar_button("Collapse Inspector").is_some(),
+        "the collapsed Parts list did not open"
+    );
+    // Expanding the sidebar changes the viewport size. Continue hovering
+    // the same surface at its current projected position.
+    ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
+    ui.settle_layout();
+    assert!(
+        part_name_has_viewport_outline(&ui, "59: Piece 59"),
+        "the hovered Part was not revealed"
+    );
+    assert!(
+        ui.label_rect("60 · Piece 59").is_none(),
+        "collapsed fitting sections must stay closed"
+    );
+    assert_eq!(ui.application.cdmw_state, state);
+    let current = ui.application.mesh.as_ref().ok_or("mesh")?;
+    assert_eq!(current.selection, mesh.selection);
+    assert_eq!(current.selection_revision, mesh.selection_revision);
+    assert_eq!(
+        current.structural_fingerprint(),
+        mesh.structural_fingerprint()
+    );
+    assert_eq!(ui.application.cdmw_refit_region_targets, targets);
+    assert_eq!(ui.application.cdmw_refit_clearance, 0.75);
+    assert!(ui.application.cdmw_refit_settings_dirty.is_dirty());
+    assert!(ui.last_actions.is_empty());
+    assert!(ui.application.cdmw_pending_request.is_none());
+    ui.click_sidebar("Collapse Inspector")?;
+    assert!(
+        ui.sidebar_button("Expand Inspector").is_some(),
+        "collapsing the Inspector again must remain possible"
+    );
     Ok(())
 }
 
 #[test]
 fn workflow_viewport_part_hover_toggle_preserves_closed_panels_and_open_list_feedback() -> TestResult
 {
-    for closed in ["Inspector", "Collapsed", "Mesh islands"] {
+    for closed in ["Collapsed", "Mesh islands"] {
         let mut ui = long_part_hover_ui()?;
         let root = tempdir()?;
         ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
@@ -888,12 +883,7 @@ fn workflow_viewport_part_hover_toggle_preserves_closed_panels_and_open_list_fee
         if closed == "Mesh islands" {
             ui.click("Mesh islands")?;
         } else {
-            ui.click("Back to Inspector")?;
-            if closed == "Collapsed" {
-                let collapse = ui.sidebar_button("Collapse Inspector").ok_or("collapse")?;
-                ui.click_at(collapse.rect.center());
-                ui.settle_layout();
-            }
+            ui.click_sidebar("Collapse Inspector")?;
         }
         let state = ui.application.cdmw_state.clone();
         let mesh = ui.application.mesh.as_ref().ok_or("mesh")?.clone();
@@ -911,35 +901,18 @@ fn workflow_viewport_part_hover_toggle_preserves_closed_panels_and_open_list_fee
         );
         assert!(ui.label_rect("59: Piece 59").is_none());
         if closed == "Mesh islands" {
-            assert!(ui.application.egui_context.data_mut(|data| {
-                data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_islands"))
-                    .unwrap_or(false)
-            }));
+            assert!(crate::cdmw_ui::inspector::show_cdmw_islands_list(
+                &ui.application.egui_context
+            ));
         } else {
-            assert!(ui.label_rect("Back to Inspector").is_none());
+            ui.click_sidebar("Expand Inspector")?;
         }
-        if closed == "Collapsed" {
-            assert!(ui.sidebar_button("Expand Inspector").is_some());
-        }
-        if closed != "Mesh islands" {
-            if closed == "Collapsed" {
-                let expand = ui.sidebar_button("Expand Inspector").ok_or("expand")?;
-                ui.click_at(expand.rect.center());
-                ui.settle_layout();
-            }
-            ui.click("Parts")?;
-        }
-        ui.click("Open Parts on hover")?;
+        ui.choose_in_parts_menu("Open Parts on hover")?;
         assert!(crate::cdmw_layout::auto_open_parts_on_hover(
             &ui.application.egui_context
         ));
         if closed != "Mesh islands" {
-            ui.click("Back to Inspector")?;
-            if closed == "Collapsed" {
-                let collapse = ui.sidebar_button("Collapse Inspector").ok_or("collapse")?;
-                ui.click_at(collapse.rect.center());
-                ui.settle_layout();
-            }
+            ui.click_sidebar("Collapse Inspector")?;
         }
         ui.frame(vec![Event::PointerMoved(viewport_part_point(&ui, 59)?)]);
         ui.frame(Vec::new());
@@ -947,7 +920,7 @@ fn workflow_viewport_part_hover_toggle_preserves_closed_panels_and_open_list_fee
         ui.settle_layout();
         if closed == "Mesh islands" {
             assert!(
-                ui.label_rect("Show all islands").is_some(),
+                crate::cdmw_ui::inspector::show_cdmw_islands_list(&ui.application.egui_context),
                 "hover must keep the chosen Mesh islands tab"
             );
             assert!(ui.label_rect("59: Piece 59").is_none());
@@ -988,16 +961,12 @@ fn workflow_parts_display_controls_are_outside_morph_and_available_without_its_r
     ui.application.cdmw_state["mesh_islands"]["color_faces"] = json!([[0], [0], [0]]);
     ui.application.view_mode = ViewMode::Solid;
     ui.frame(Vec::new());
+    ui.open_parts_menu()?;
     for label in ["Part colors", "Island colors", "Open Parts on hover"] {
-        let rect = ui
-            .label_rect(label)
-            .ok_or_else(|| format!("missing {label}"))?;
-        assert!(
-            rect.left() >= ui.application.viewport_rect.ok_or("viewport")?.right(),
-            "{label} must belong to the Parts panel"
-        );
+        ui.label_rect(label)
+            .ok_or_else(|| format!("missing {label} in the Parts menu"))?;
     }
-    ui.click("Back to Inspector")?;
+    ui.press_escape();
     for label in ["Part colors", "Island colors", "Open Parts on hover"] {
         assert!(
             ui.label_rect(label).is_none(),
@@ -1005,7 +974,7 @@ fn workflow_parts_display_controls_are_outside_morph_and_available_without_its_r
         );
     }
     ui.click_tool_button("Selection")?;
-    ui.click("Parts")?;
+    ui.open_parts_menu()?;
     assert!(!crate::cdmw_layout::auto_open_parts_on_hover(
         &ui.application.egui_context
     ));
@@ -1026,8 +995,8 @@ fn workflow_parts_display_controls_are_outside_morph_and_available_without_its_r
 fn workflow_viewport_part_hover_leaves_closed_parts_alone_over_empty_space_and_during_drags()
 -> TestResult {
     let mut ui = mixed_refit_ui(&[2])?;
-    ui.click("Open Parts on hover")?;
-    ui.click("Back to Inspector")?;
+    ui.choose_in_parts_menu("Open Parts on hover")?;
+    ui.click_sidebar("Collapse Inspector")?;
     ui.application.camera.frame_all_in_viewport(
         ui.application.mesh.as_ref().ok_or("mesh")?,
         ui.application.viewport_rect.ok_or("viewport")?,
@@ -1040,7 +1009,7 @@ fn workflow_viewport_part_hover_leaves_closed_parts_alone_over_empty_space_and_d
         - egui::vec2(4.0, 4.0);
     ui.frame(vec![Event::PointerMoved(empty)]);
     ui.settle_layout();
-    assert!(ui.label_rect("Back to Inspector").is_none());
+    assert!(ui.sidebar_button("Expand Inspector").is_some());
     let point = viewport_part_point(&ui, 1)?;
     ui.frame(vec![
         Event::PointerMoved(point),
@@ -1052,7 +1021,7 @@ fn workflow_viewport_part_hover_leaves_closed_parts_alone_over_empty_space_and_d
         },
     ]);
     ui.settle_layout();
-    assert!(ui.label_rect("Back to Inspector").is_none());
+    assert!(ui.sidebar_button("Expand Inspector").is_some());
     ui.frame(vec![
         Event::PointerButton {
             pos: point,
@@ -1063,7 +1032,7 @@ fn workflow_viewport_part_hover_leaves_closed_parts_alone_over_empty_space_and_d
         Event::PointerGone,
     ]);
     ui.settle_layout();
-    assert!(ui.label_rect("Back to Inspector").is_none());
+    assert!(ui.sidebar_button("Expand Inspector").is_some());
     assert_eq!(ui.application.selected_part_indices(), vec![2]);
     assert!(ui.application.cdmw_pending_request.is_none());
     Ok(())
@@ -1138,7 +1107,7 @@ fn workflow_viewport_island_hover_reveals_the_refit_island_before_its_part_headi
     ));
     ui.choose("Editing", "Selected garments · 1", "Selected mesh islands")?;
     ui.open_refit_detail("Choose mesh islands")?;
-    ui.click("Back to Inspector")?;
+    ui.click_sidebar("Collapse Inspector")?;
     ui.size = egui::vec2(1280.0, 800.0);
     ui.settle_layout();
     ui.reveal("2 · Sleeve")?;
@@ -1198,7 +1167,7 @@ fn workflow_viewport_island_hover_reveals_the_refit_island_before_its_part_headi
             "holding hover must keep a visible island in place"
         );
         assert!(
-            ui.label_rect("Back to Inspector").is_none(),
+            ui.sidebar_button("Expand Inspector").is_some(),
             "hover must respect disabled automatic opening"
         );
     }

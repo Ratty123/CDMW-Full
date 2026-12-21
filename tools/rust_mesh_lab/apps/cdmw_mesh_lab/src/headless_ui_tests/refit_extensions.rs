@@ -105,7 +105,8 @@ fn the_fit_tab_offers_the_port_and_applies_a_jiggle_transfer() -> TestResult {
             "exclude_rigid": true, "blend_bone_weights": true}}))
     );
     // Undo and Refresh preview follow CDMW's history and preview state.
-    assert!(ui.actions_from_click("Undo")?.is_empty());
+    ui.click_in_rail("Undo")?;
+    assert!(ui.last_actions.is_empty());
     let mut state = extensions();
     state["cross_body"]["settings"] = json!({"strict_palette": true});
     state["cross_body"]["label"] = json!("Kliff (1_phm) to Damiane (2_phw)");
@@ -123,8 +124,10 @@ fn the_fit_tab_offers_the_port_and_applies_a_jiggle_transfer() -> TestResult {
     // A changed record replaces the edited copy.
     assert_eq!(ui.application.cdmw_refit_extensions.region, "selected");
     assert!(!ui.application.cdmw_refit_extensions.blend_weights);
+    ui.last_actions.clear();
+    ui.click_in_rail("Undo")?;
     assert_eq!(
-        command_arguments(&ui.actions_from_click("Undo")?, "refit_jiggle_transfer"),
+        command_arguments(&ui.last_actions, "refit_jiggle_transfer"),
         Some(json!({"action": "undo"}))
     );
     assert_eq!(

@@ -5,19 +5,17 @@
 use super::*;
 use egui::containers::panel::PanelState;
 
-const LEFT_HEADERS: [&str; 9] = [
+const LEFT_HEADERS: [&str; 7] = [
     "Tools",
-    "Viewport",
-    "Output",
     "Selection",
     "Transform",
     "Sculpt",
-    "Mesh Data",
+    "Physics",
     "Rig",
     "Morph & Refit",
 ];
 // The rail's tool buttons; an open group shows them in a grid at the collapsed width.
-const LEFT_TOOLS: [&str; 16] = [
+const LEFT_TOOLS: [&str; 11] = [
     "Move",
     "Rotate",
     "Scale",
@@ -26,24 +24,21 @@ const LEFT_TOOLS: [&str; 16] = [
     "Smooth",
     "Inflate",
     "Pinch",
-    "Vertex Parameters",
-    "Topology",
-    "Cleanup",
-    "Normals & Tangents",
-    "UV",
     "Cloth",
     "Jiggle",
     "Rig & Weights",
 ];
-const RIGHT_HEADERS: [&str; 8] = [
-    "Inspector",
+const RIGHT_HEADERS: [&str; 10] = [
     "Parts",
+    "Mesh islands",
+    "Material",
+    "Vertex",
+    "Layers",
+    "History",
+    "Paint",
     "Translucency (experimental)",
     "Glow (experimental)",
     "Shader experiments",
-    "Geometry Layers",
-    "3D PBR Paint (experimental)",
-    "Action History",
 ];
 const LANGUAGES: [&str; 13] = [
     "de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant",
@@ -243,15 +238,8 @@ fn opening_tool_groups_keeps_the_left_panel_compact() -> TestResult {
             initial >= LEFT_OPEN_MINIMUM && (initial - LEFT_OPEN_DEFAULT).abs() <= 1.0,
             "{font} pt: initial left panel {initial}"
         );
-        // Opening tool groups, Viewport, Output, or Overlay appearance never jumps the rail width.
-        for section in [
-            "Viewport",
-            "Output",
-            "Transform",
-            "Sculpt",
-            "Mesh Data",
-            "Rig",
-        ] {
+        // Opening tool groups never jumps the rail width.
+        for section in ["Transform", "Sculpt", "Physics", "Rig"] {
             ui.click_tool_button(section)?;
             let (open, _) = panel_widths(&ui)?;
             assert!(
@@ -259,13 +247,7 @@ fn opening_tool_groups_keeps_the_left_panel_compact() -> TestResult {
                 "{font} pt, {section} open: left panel {open}, initial {initial}"
             );
         }
-        ui.click_tool_button("Overlay appearance")?;
-        let (open, _) = panel_widths(&ui)?;
-        assert!(
-            (open - initial).abs() <= 1.0,
-            "{font} pt, Overlay appearance open: left panel {open}, initial {initial}"
-        );
-        for tools in [&LEFT_TOOLS[0..3], &LEFT_TOOLS[3..8], &LEFT_TOOLS[8..15]] {
+        for tools in [&LEFT_TOOLS[0..3], &LEFT_TOOLS[3..8], &LEFT_TOOLS[8..10]] {
             ui.scroll_tool_rail(-2_000.0);
             ui.reveal(tools[0])?;
             tool_button_rects(&ui, tools)?;
@@ -274,15 +256,11 @@ fn opening_tool_groups_keeps_the_left_panel_compact() -> TestResult {
     Ok(())
 }
 
-fn assert_left_panel_text_not_clipped(ui: &HeadlessUi, context: &str) -> Result<(), Error> {
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
+fn assert_text_not_clipped(ui: &HeadlessUi, area: Rect, context: &str) {
     for clipped in &ui.output.shapes {
         if let egui::Shape::Text(text) = &clipped.shape {
             let rect = text.visual_bounding_rect();
-            if clipped.clip_rect.right() <= viewport.left() + 6.0
-                && clipped.clip_rect.width() > 60.0
-                && rect.intersects(clipped.clip_rect)
-            {
+            if area.contains(rect.left_top()) && area.contains_rect(clipped.clip_rect) {
                 assert!(
                     rect.right() <= clipped.clip_rect.right() + 1.0,
                     "{context}: horizontally clipped text {:?}: {rect:?} vs {:?}",
@@ -292,27 +270,23 @@ fn assert_left_panel_text_not_clipped(ui: &HeadlessUi, context: &str) -> Result<
             }
         }
     }
-    Ok(())
 }
 
 #[test]
-fn viewport_and_output_fit_compact_left_panel_without_clipping() -> TestResult {
+fn menus_leave_the_side_panels_alone_and_paint_their_text_whole() -> TestResult {
     for font in [8.0_f32, 10.0, 15.0] {
         let mut ui =
             HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1600.0, 1800.0));
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font}));
         ui.settle_layout();
-        let (collapsed, _) = panel_widths(&ui)?;
-        ui.click_tool_button("Viewport")?;
-        ui.click_tool_button("Overlay appearance")?;
-        ui.click_tool_button("Output")?;
-        let (open, _) = panel_widths(&ui)?;
-        assert!(
-            (open - collapsed).abs() <= 1.0,
-            "{font} pt: Viewport + Output widened left panel from {collapsed} to {open}"
-        );
-        assert_left_panel_text_not_clipped(&ui, &format!("{font} pt Viewport + Output"))?;
+        let before = panel_widths(&ui)?;
+        for menu in CdmwTopMenu::ALL {
+            ui.open_menu(menu);
+            assert_eq!(panel_widths(&ui)?, before, "{font} pt {menu:?}");
+            let rect = ui.menu_rect(menu).ok_or("menu")?;
+            assert_text_not_clipped(&ui, rect, &format!("{font} pt {menu:?}"));
+        }
     }
     Ok(())
 }
@@ -381,9 +355,8 @@ fn distinct_x_columns(rects: &[Rect]) -> usize {
 
 #[test]
 fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestResult {
-    const SINGLE_WORDS: [&str; 13] = [
-        "Move", "Rotate", "Scale", "Grab", "Bend", "Smooth", "Inflate", "Pinch", "Topology",
-        "Cleanup", "UV", "Cloth", "Jiggle",
+    const SINGLE_WORDS: [&str; 10] = [
+        "Move", "Rotate", "Scale", "Grab", "Bend", "Smooth", "Inflate", "Pinch", "Cloth", "Jiggle",
     ];
     for font in [8.0_f32, 10.0, 15.0] {
         let mut ui =
@@ -391,7 +364,7 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font}));
         ui.settle_layout();
-        for group in ["Transform", "Sculpt", "Mesh Data", "Rig"] {
+        for group in ["Transform", "Sculpt", "Physics", "Rig"] {
             ui.click_tool_button(group)?;
         }
         for label in SINGLE_WORDS {
@@ -406,7 +379,7 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
         for (group, tools) in [
             ("Transform", &LEFT_TOOLS[0..3]),
             ("Sculpt", &LEFT_TOOLS[3..8]),
-            ("Mesh Data", &LEFT_TOOLS[8..15]),
+            ("Physics", &LEFT_TOOLS[8..10]),
         ] {
             let frames: Vec<Rect> = tools
                 .iter()
@@ -446,7 +419,7 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
             );
         }
         ui.settle_layout();
-        for group in ["Transform", "Sculpt", "Mesh Data", "Rig"] {
+        for group in ["Transform", "Sculpt", "Physics", "Rig"] {
             ui.click_tool_button(group)?;
         }
         ui.click_tool_button("Grab")?;
@@ -462,7 +435,7 @@ fn tool_group_buttons_use_even_columns_and_never_split_single_words() -> TestRes
         for (group, tools) in [
             ("Transform", &LEFT_TOOLS[0..3]),
             ("Sculpt", &LEFT_TOOLS[3..8]),
-            ("Mesh Data", &LEFT_TOOLS[8..15]),
+            ("Physics", &LEFT_TOOLS[8..10]),
         ] {
             let frames: Vec<Rect> = tools
                 .iter()
@@ -509,7 +482,8 @@ fn opening_a_tool_page_gives_the_left_panel_its_working_width() -> TestResult {
 }
 
 #[test]
-fn opening_the_parts_list_gives_the_right_panel_its_list_width() -> TestResult {
+fn the_parts_list_shows_its_columns_without_a_click_and_keeps_them_beside_every_tab() -> TestResult
+{
     let mut ui = side_panel_ui(&json!({"font_point_size": 10.0}))?;
     let minimum = parts_list_minimum(&ui);
     let (_, initial) = panel_widths(&ui)?;
@@ -517,23 +491,23 @@ fn opening_the_parts_list_gives_the_right_panel_its_list_width() -> TestResult {
         initial >= minimum && (initial - RIGHT_OPEN_DEFAULT).abs() <= 1.0,
         "initial right panel {initial}, list minimum {minimum}"
     );
-    ui.click("Parts")?;
-    ui.settle_layout();
-    let (_, open) = panel_widths(&ui)?;
-    assert!(
-        (open - initial).abs() <= 1.0,
-        "Parts open: right panel {open}, initial {initial}"
-    );
-    for column in ["View", "Include"] {
-        header_rect(&ui, column, false)?;
+    for tab in [
+        CdmwInspectorTab::Material,
+        CdmwInspectorTab::Vertex,
+        CdmwInspectorTab::Layers,
+        CdmwInspectorTab::History,
+        CdmwInspectorTab::Paint,
+    ] {
+        ui.open_tab(tab);
+        let (_, open) = panel_widths(&ui)?;
+        assert!(
+            (open - initial).abs() <= 1.0,
+            "{tab:?}: right panel {open}, initial {initial}"
+        );
+        for column in ["View", "Include"] {
+            header_rect(&ui, column, false)?;
+        }
     }
-    ui.click("Back to Inspector")?;
-    ui.settle_layout();
-    let (_, closed) = panel_widths(&ui)?;
-    assert!(
-        (closed - open).abs() <= 1.0,
-        "Parts closed: right panel {closed}, open {open}"
-    );
     Ok(())
 }
 
@@ -561,7 +535,7 @@ fn collapsed_side_panels_give_remembered_widths_to_the_viewport() -> TestResult 
         "opened: {left} and {right}"
     );
     ui.click_tool_button("Sculpt")?;
-    ui.click("Back to Inspector")?;
+    ui.open_tab(CdmwInspectorTab::History);
     ui.settle_layout();
     let (left, right) = panel_widths(&ui)?;
     assert!(

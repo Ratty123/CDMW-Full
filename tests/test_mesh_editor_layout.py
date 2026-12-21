@@ -34,3 +34,11 @@ def test_hover_preference_respects_the_existing_layout_memory_option(tmp_path):
     assert load_mesh_layout(settings) == {}
     assert not save_mesh_layout(settings, {"auto_open_parts_on_hover": True})
     assert json.loads(settings.value(MESH_LAYOUT_KEY)) == layout
+
+
+def test_parts_list_share_round_trips_and_is_bounded(tmp_path):
+    settings = QSettings(str(tmp_path / "editor.ini"), QSettings.Format.IniFormat)
+    assert save_mesh_layout(settings, {"parts_share": 0.6})
+    assert load_mesh_layout(settings) == {"parts_share": 0.6}
+    for invalid in (0, 1, -0.5, "0.5", True, None, float("nan")):
+        assert validated_mesh_layout({"parts_share": invalid}) == {}
