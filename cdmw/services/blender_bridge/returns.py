@@ -201,7 +201,7 @@ def _verify_same_topology(data: bytes, rows: Sequence[Mapping[str, Any]]) -> Non
             continue
         if not table["has_vertex_ids"]:
             raise ReturnRefused("ID_MISSING", f"{row['name']}: the CDMW vertex ids are gone.")
-        if table["vertex_count"] != int(row["vertex_count"]) or table["topology"] != row["topology"]:
+        if table["vertex_count"] != int(row["vertex_count"]) or not checks.same_topology(row, table["faces"]):
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{row['name']}: vertices or faces changed. "
                                                     "Send it as a Replacement instead.")
 
@@ -219,6 +219,28 @@ def import_staged_edit(asset: StagedAsset):
         if original is not None:
             part.name = original
     return mesh
+
+
+def import_session_edit(authoring, asset: StagedAsset, package_rows: Sequence[Mapping[str, Any]] = ()):
+    """A staged edit in the shape the open Mesh Editor session edits in.
+
+    A model pulled into Blender from the archives is in the bind pose; a
+    character open in the editor is in the shape it is displayed in.
+    """
+
+    from cdmw.services.mesh_displayed_space import to_session_space
+
+    mesh = import_staged_edit(asset)
+    service = authoring.shadow_service
+    working = service.working_mesh(authoring.shadow_session_id, clone=False)
+    mapping = _source_part_map(package_rows, len(mesh.submeshes), len(working.submeshes))
+    if len(mapping) != len(mesh.submeshes):
+        return mesh  # Review and Apply name the Parts that do not match.
+    try:
+        return to_session_space(service._session(authoring.shadow_session_id), mesh, working,
+                                [target for _edited, target, _row in mapping])
+    except ValueError as exc:
+        raise ReturnRefused("RIG_SHAPE", str(exc)) from exc
 
 
 def _distance(a, b) -> float:
@@ -410,10 +432,7 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
             continue
         before, after = out.submeshes[target_idx], edited.submeshes[edited_idx]
         name = str(before.name)
-        # Blender holds one copy of a triangle the game stores twice, so compare distinct ones.
-        # The working mesh keeps its own face list.
-        if (len(after.vertices) != len(before.vertices)
-                or checks.topology_signature(after.faces) != checks.topology_signature(before.faces)):
+        if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
         weights_omitted = bool(row.get("weights_omitted"))
         for channel, attrs in EDITED_CHANNELS.items():
@@ -453,7 +472,7 @@ def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, packa
     context = session.archive_refit_context
     if context is not None and not is_item_set(context):
         raise ReturnRefused("ARCHIVE_REFIT", "Finish this refit first, then edit the result in Blender.")
-    mesh = import_staged_edit(staged.assets[0])
+    mesh = import_session_edit(authoring, staged.assets[0], package_rows)
     selective = any(
         bool(row.get("weights_omitted"))
         or int(row.get("source_part_index", row.get("part_index", idx))) != idx
@@ -490,4 +509,4 @@ def apply_staged_edit(authoring, staged: StagedReturn, stop_event=None, *, packa
 
 
 __all__ = ["CLOTH_DISPLACEMENT_RATIO", "ReturnRefused", "StagedAsset", "StagedReturn", "apply_staged_edit",
-           "import_staged_edit", "review_summary", "stage_return"]
+           "import_session_edit", "import_staged_edit", "review_summary", "stage_return"]

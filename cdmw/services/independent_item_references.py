@@ -113,6 +113,7 @@ def rename_effect_references(data, renames):
 
 def audit_references(plan, snapshot, *, stop_event=None):
     from cdmw.domain.cancellation import raise_if_cancelled
+    from cdmw.domain.new_item.spec import ModelSource
     from cdmw.services.independent_item_package import virtual_path
     outputs = {request.path.lower(): bytes(request.payload_data) for request in plan.additions}
     pending, visited = dict(outputs), set()
@@ -222,6 +223,17 @@ def audit_references(plan, snapshot, *, stop_event=None):
                               and (variant['prefab_path'].casefold(), variant['model_path'].casefold()) in painted}
         elif getattr(primary_input, 'cloth_painted', False):
             painted_models = {target for role, _original, target in family.renamed(plan.spec.stem) if role == 'pac'}
+    # Output models that are the template resized, turned or moved. They still have
+    # the template's own cloth, unlike a replacement that copied it by index.
+    placed_models = set()
+    if mesh_bindings and plan.spec.variants is not None:
+        placed = {variant.identity for variant in plan.spec.variants
+                  if variant.template_transform and not variant.custom_model}
+        placed_models = {variant['output_model'].lower() for variant in plan.manifest.get('variants', ())
+                         if 'output_model' in variant
+                         and (variant['prefab_path'].casefold(), variant['model_path'].casefold()) in placed}
+    elif mesh_bindings and plan.spec.template_transform and plan.spec.model_source is not ModelSource.IMPORTED:
+        placed_models = set(mesh_bindings)
     for resource in family.files:
         if resource.exists:
             require(resource.path, role='authoring-root', evidence='Retained template-family validation input')
@@ -301,11 +313,12 @@ def audit_references(plan, snapshot, *, stop_event=None):
         if path.endswith('.hkx'):
             if owned:
                 from cdmw.services.independent_item_physics import audit_physics_copy
+                model_path = 'character/model/' + path[len('character/bin__/meshphysics/'):-4] + '.pac'
                 audit_physics_copy(path, data, outputs, mesh_bindings, snapshot,
                     lambda raw: require(raw, role='authoring-validation',
                                         evidence='Unchanged template physics and mesh binding validation'),
                     stop_event=stop_event,
-                    cloth_painted='character/model/' + path[len('character/bin__/meshphysics/'):-4] + '.pac' in painted_models)
+                    cloth_painted=model_path in painted_models, placed_template=model_path in placed_models)
                 metadata[path][2] = 'unchanged-template-physics-copy'
                 unresolved.add(f'Private physics outgoing runtime references and lifetime remain unverified: {path}')
             else:

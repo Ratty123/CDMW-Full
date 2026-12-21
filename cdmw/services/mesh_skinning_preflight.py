@@ -9,9 +9,10 @@ from cdmw.domain.mesh.skin_policy import SkinningChoice, SkinningPartReport
 from cdmw.modding.mesh_parser import parse_pac, _decode_pac_skin_influences, resolve_pac_bone_palette
 from cdmw.modding.mesh_skinning import pack_pac_skin_weights
 from cdmw.modding.mesh_totals import refresh_mesh_totals
-from cdmw.services.mesh_replacement_skinning import retain_imported_skinning
+from cdmw.services.mesh_companion_rig import name_companion_rig
+from cdmw.services.mesh_replacement_skinning import RestPoses, retain_imported_skinning
 from cdmw.services.mesh_skin_import_policy import (
-    bind_for_transfer, clear_authored_skin, over_capacity_vertices, reduce_part,
+    clear_authored_skin, over_capacity_vertices, place_for_transfer, reduce_part,
 )
 
 
@@ -401,8 +402,13 @@ def attach_pac_import_skin(
 
 def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices=(), stop_event=None,
                             palette_extension_bones=(), body_donor=None, body_path="", body_report=None,
-                            transfer_transform=None):
-    """Map preserved parts through the existing rig proof; transfer is deliberate."""
+                            transfer_transform=None, appearance=None):
+    """Map preserved parts through the existing rig proof; transfer is deliberate.
+
+    ``appearance`` is the PABC shape the template is displayed in. A model whose
+    rig rests in that shape is brought back to the bind pose a new item is
+    stored in.
+    """
     source = copy.deepcopy(mesh)
     captured_hash = hashlib.sha256(target_data).hexdigest()
     if palette_extension_bones:
@@ -412,7 +418,8 @@ def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices
     target = parse_pac(target_data, target_path)
     target.interchange_skeleton = skeleton
     snapshot = SimpleNamespace(mesh=target, original_data=target_data)
-    state = SimpleNamespace(neutral_coordinates=False)
+    state = SimpleNamespace(neutral_coordinates=False, neutral_appearance=appearance)
+    poses = RestPoses(skeleton, appearance)
     decisions = {choice.part_index: choice for choice in choices}
     if len(decisions) != len(choices) or any(not 0 <= index < len(source.submeshes) for index in decisions):
         raise ValueError("Skinning choices must identify each imported part uniquely.")
@@ -424,6 +431,7 @@ def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices
         raise_if_cancelled(stop_event)
         authored = bool(part.interchange_skin or part.bone_indices or part.bone_weights)
         choice = decisions.get(index, SkinningChoice(index, "preserve" if authored else "transfer"))
+        shown = None
         transfer = choice.policy in {"transfer", "body_transfer"}
         if not transfer and not authored:
             raise ValueError(f"{part.name} has no imported weights to preserve; choose template transfer.")
@@ -446,7 +454,9 @@ def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices
                 part, loss = reduce_part(part, choice.capacity, identities)
                 report = replace(report, **loss)
             if transfer:
-                part, note = bind_for_transfer(part, skeleton)
+                shown = part
+                part, note, carried = place_for_transfer(part, poses)
+                shown = place_for_transfer(shown, poses, displayed=True)[0] if carried else None
                 if note:
                     report = replace(report, transfer_details=report.transfer_details + (note,))
             else:
@@ -506,6 +516,12 @@ def preflight_imported_skin(mesh, target_data, skeleton, target_path, *, choices
                     weighted = _copy_submesh_with_transform(part, transfer_transform)
                 ensure_final_target_skin_weights(weighted, donor, target_index=index, summary=details)
                 part.bone_indices, part.bone_weights = weighted.bone_indices, weighted.bone_weights
+                if shown is not None:
+                    # The bind shape depends on the weights: find the one that shows the
+                    # model as it was authored with the weights it now has.
+                    shown.bone_indices, shown.bone_weights = part.bone_indices, part.bone_weights
+                    bind = poses.convert(shown, displayed=False, palette=palette)
+                    part.vertices, part.normals = bind.vertices, bind.normals
                 report = replace(report, transfer_details=report.transfer_details + tuple(details))
         source.submeshes[index] = part
         reports.append(report)
@@ -664,6 +680,30 @@ def export_rig_glb(pac_data, pac_path, skeleton, output_dir, *, suffix="_rig", r
     return [path for path in paths if Path(path) != sidecar]
 
 
+def template_appearance(snapshot, target_path, skeleton, *, stop_event=None):
+    """The PABC shape the template is displayed in, on ``skeleton``; None when it has none.
+
+    Browse Archives and the Mesh Editor export a character as it is displayed,
+    so this is the other pose an imported rig can rest in.
+    """
+    from cdmw.core.archive_mesh_appearance import apply_archive_mesh_appearance
+    from cdmw.models import RunCancelled
+
+    data = snapshot.payload(target_path)
+    by_path, by_basename = snapshot.archive_index_maps()
+    try:
+        shaped, _notes = apply_archive_mesh_appearance(
+            snapshot.entry(target_path), parse_pac(data, target_path), data,
+            archive_entries_by_normalized_path=by_path, archive_entries_by_basename=by_basename,
+            skeleton=skeleton, bone_palette=resolve_pac_bone_palette(data, skeleton), stop_event=stop_event,
+            read_entry_data=lambda entry: snapshot.payload(entry.path))
+    except RunCancelled:
+        raise
+    except Exception:  # noqa: BLE001 - without it only a bind-pose rig is recognised, as the refusal then says
+        return None
+    return getattr(shaped, "_cdmw_neutral_appearance", None)
+
+
 def _missing_bone_advice(error, skeleton, pab_path, skeleton_edits):
     """The palette refusal, with what the user can do about bones the skeleton lacks."""
     rig = rig_path(pab_path)
@@ -722,8 +762,14 @@ def prepare_new_item_skin(mesh, snapshot, target_path, *, choices=(), stop_event
             donor_target, _contract = extend_pac_palette(original, skeleton, palette_extension_bones)
         donor, path, report = verified_body_surface(snapshot, skeleton, resolve_pac_bone_palette(donor_target, skeleton))
         body = dict(body_donor=donor, body_path=path, body_report=report)
+    appearance = (template_appearance(snapshot, target_path, skeleton, stop_event=stop_event)
+                  if any(part.interchange_skin or part.bone_indices for part in mesh.submeshes) else None)
+    mesh, dropped, rig_notes = name_companion_rig(mesh, original, skeleton, appearance)
+    # Weights that nothing can name are replaced by the template's own.
+    choices = tuple(SkinningChoice(choice.part_index, "transfer")
+                    if choice.part_index in dropped and choice.policy != "body_transfer" else choice for choice in choices)
     try:
-        mapped, reports = preflight_imported_skin(mesh, original, skeleton, target_path, choices=choices,
+        mapped, reports = preflight_imported_skin(mesh, original, skeleton, target_path, choices=choices, appearance=appearance,
             stop_event=stop_event, palette_extension_bones=palette_extension_bones, transfer_transform=transfer_transform, **body)
     except ValueError as exc:
         if not getattr(exc, "missing_bones", ()):
@@ -733,6 +779,8 @@ def prepare_new_item_skin(mesh, snapshot, target_path, *, choices=(), stop_event
             raise
         raise advice from exc
     mapped.interchange_skeleton_edit = skeleton_edit
+    reports = tuple(replace(report, transfer_details=(*rig_notes, *report.transfer_details))
+                    if report.part_index in dropped else report for report in reports)
     result = mapped, tuple(replace(report, skeleton_sha256=hashlib.sha256(skeleton_data).hexdigest()) for report in reports)
     raise_if_cancelled(stop_event)
     return result

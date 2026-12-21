@@ -281,6 +281,8 @@ def _make_fake_bpy():
             pass
 
     class FakeMeshData:
+        has_custom_normals = False
+
         def __init__(self, name: str):
             self.name = name
             self.vertices = []

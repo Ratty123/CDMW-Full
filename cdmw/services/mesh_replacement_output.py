@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import hashlib
 import copy
-import struct
 from pathlib import PurePosixPath
 
 from cdmw.domain.mesh.export_validation import MeshExportValidationIssue, validate_mesh_export
@@ -97,32 +96,6 @@ def validate_replacement_geometry(mesh, state: MeshReplacementState, original_da
     except ValueError as exc:
         issues.append(MeshExportValidationIssue("blocker", "replacement_mapping", str(exc)))
     return replace(report, issues=tuple(issues))
-
-
-def _preserve_pam_index_convention(data, original_data):
-    """Retain proven per-section indexing in combined PAM targets.
-
-    The retained full writer emits global indices. A source whose sections use
-    local indices needs those rebased before its normal parser/runtime handoff.
-    This adaptation belongs only to the optional replacement output path.
-    """
-    from cdmw.modding.mesh_pam_builder import _inspect_pam_layout
-    before, after = _inspect_pam_layout(original_data), _inspect_pam_layout(data)
-    if before["kind"] != "combined" or after["kind"] != "combined":
-        return data
-    old_base = before["geom_off"] + sum(row["nv"] for row in before["entries"]) * before["stride"]
-    new_base = after["geom_off"] + sum(row["nv"] for row in after["entries"]) * after["stride"]
-    result = bytearray(data)
-    for old, new in zip(before["entries"], after["entries"], strict=True):
-        old_indices = struct.unpack_from(f'<{old["ni"]}H', original_data, old_base + old["ie"] * 2)
-        if old["ve"] and old_indices and min(old_indices) < old["ve"] and max(old_indices) < old["nv"]:
-            offset = new_base + new["ie"] * 2
-            indices = struct.unpack_from(f'<{new["ni"]}H', data, offset)
-            if all(new["ve"] <= index < new["ve"] + new["nv"] for index in indices):
-                struct.pack_into(f'<{new["ni"]}H', result, offset, *(index - new["ve"] for index in indices))
-            elif any(index >= new["nv"] for index in indices):
-                raise ValueError("PAM replacement index conversion could not be proven.")
-    return bytes(result)
 
 
 def _build_replacement_pamlod(mesh, original_data, state, original_target):
@@ -353,8 +326,6 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
         else:
             data, _ = build_static_mesh_replacement(snapshot.original_data, skin_reference, snapshot.mesh, options,
                                                   preserve_original_pac_submesh_indices=preserved)
-        if original.format.lower() == "pam":
-            data = _preserve_pam_index_convention(data, snapshot.original_data)
         if edited_skin_targets or edited_vertex_targets:
             # Preserved sections retain every original LOD record. Patch only
             # the authored LOD0 channels at their final offsets, even if another

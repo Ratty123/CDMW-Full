@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 from cdmw.modding.mesh_glb_assets import skeleton_skin, transpose
-from cdmw.modding.mesh_parser import PAC_SKIN_MAX_BONE_INDEX, PAC_SKIN_PALETTE_SLOTS, resolve_pac_bone_palette
+from cdmw.modding.mesh_neutral_appearance import displayed_skeleton
+from cdmw.modding.mesh_parser import (
+    PAC_SKIN_MAX_BONE_INDEX, PAC_SKIN_PALETTE_SLOTS, ParsedMesh, resolve_pac_bone_palette,
+)
 from cdmw.modding.mesh_skinning import SOURCE_VERTEX_MAP_TOPOLOGY
 from cdmw.modding.mesh_totals import refresh_mesh_totals
 from cdmw.modding.scene_geometry_utils import (
@@ -67,6 +71,86 @@ def _nearest_joint_parent(index, parents, names):
     return None
 
 
+def _fit_similarity(source, target):
+    """The rotation, uniform scale and move that best carry ``source`` points onto ``target``."""
+    import numpy as np
+
+    centered_source = source - source.mean(axis=0)
+    centered_target = target - target.mean(axis=0)
+    left, _singular, right = np.linalg.svd(centered_source.T @ centered_target)
+    rotation = right.T @ left.T
+    if np.linalg.det(rotation) < 0:
+        right[-1] *= -1
+        rotation = right.T @ left.T
+    scale = float(np.sum((centered_source @ rotation.T) * centered_target) / np.sum(centered_source * centered_source))
+    return rotation, scale, target.mean(axis=0) - scale * (rotation @ source.mean(axis=0))
+
+
+class RestPoses:
+    """A game skeleton in its bind pose and in the pose a character is displayed in.
+
+    A character PAC is stored on the bind pose and displayed through its PABC
+    appearance. An imported model can be in either shape: CDMW's rig export and
+    a source-coordinate export are in the bind pose, and a model exported as it
+    is displayed has its bones in the displayed pose. The imported rig's own
+    rest joints say which, so nobody has to be asked and nothing is guessed.
+    """
+
+    def __init__(self, skeleton, appearance=None):
+        self.skeleton, self.appearance = skeleton, appearance
+        self.bones = tuple(getattr(skeleton, "bones", ()) or ())
+        self._skins = {}
+
+    def skin(self, displayed):
+        if displayed not in self._skins:
+            self._skins[displayed] = skeleton_skin(
+                displayed_skeleton(self.skeleton, self.appearance) if displayed else self.skeleton)
+        return self._skins[displayed]
+
+    def _distance(self, skin, displayed):
+        """How far the imported rest joints are from this pose, after the best common transform.
+
+        A skin with one or two joints would fit either pose exactly, so those
+        are compared where they are.
+        """
+        import numpy as np
+
+        target = {}
+        for node, inverse in zip(self.skin(displayed)["nodes"], self.skin(displayed)["inverse_bind_matrices"]):
+            target.setdefault(str(node["name"]), []).append(inverse)
+        inverses = skin.get("inverse_bind_matrices", ())
+        pairs = [(_bind_matrix(inverses[slot]), _bind_matrix(target[name][0]))
+                 for slot, name in ((slot, str(skin["nodes"][node].get("name", "")))
+                                    for slot, node in enumerate(skin["joints"] if inverses else ()))
+                 if len(target.get(name, ())) == 1]
+        if not pairs:
+            return math.inf
+        source, wanted = (np.asarray([[rest[3], rest[7], rest[11]] for rest in
+                                      (_invert_affine_matrix(matrix) for matrix in matrices)]) for matrices in zip(*pairs))
+        if len(pairs) > 2 and np.ptp(source, axis=0).max() > 1e-8 and np.ptp(wanted, axis=0).max() > 1e-8:
+            rotation, scale, move = _fit_similarity(source, wanted)
+            source = scale * (source @ rotation.T) + move
+        return float(np.sqrt(np.mean(np.sum((source - wanted) ** 2, axis=1))))
+
+    def prove(self, skin, used_joints=None, notes=None):
+        """The model frame of an imported rig, and whether it rests in the displayed pose."""
+        displayed = (self.appearance is not None
+                     and self._distance(skin, True) < self._distance(skin, False))
+        return _target_bind_frame(skin, self.skin(displayed), used_joints, notes), displayed
+
+    def convert(self, part, *, displayed, palette=None):
+        """``part`` carried into the displayed pose, or back to the bind pose, by its own weights.
+
+        ``palette`` names the skeleton bone of each influence slot; without one
+        the influences are skeleton bones already.
+        """
+        appearance = replace(self.appearance, bone_palette=tuple(
+            range(len(self.appearance.skin_matrices)) if palette is None else palette))
+        single = ParsedMesh(format="pac", submeshes=[part])
+        moved = appearance.to_neutral(single) if displayed else appearance.to_source(single, ParsedMesh())
+        return moved.submeshes[0]
+
+
 def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
     """Prove the model frame using all known incoming joints, not just used ones.
 
@@ -125,15 +209,7 @@ def _target_bind_frame(skin, target_skin, used_joints=None, notes=None):
 
     def fit(mask):
         chosen_source, chosen_target = source[mask], target[mask]
-        centered_source = chosen_source - chosen_source.mean(axis=0)
-        centered_target = chosen_target - chosen_target.mean(axis=0)
-        left, _singular, right = np.linalg.svd(centered_source.T @ centered_target)
-        rotation = right.T @ left.T
-        if np.linalg.det(rotation) < 0:
-            right[-1] *= -1
-            rotation = right.T @ left.T
-        scale = float(np.sum((centered_source @ rotation.T) * centered_target) / np.sum(centered_source * centered_source))
-        translation = chosen_target.mean(axis=0) - scale * (rotation @ chosen_source.mean(axis=0))
+        rotation, scale, translation = _fit_similarity(chosen_source, chosen_target)
         return rotation, scale, translation, np.linalg.norm(scale * (source @ rotation.T) + translation - target, axis=1)
 
     if degenerate(source) or degenerate(target):
@@ -223,6 +299,10 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
     With ``fold`` a weight on a bone the palette lacks moves to that bone's
     nearest ancestor in the palette (``fold_target``), so the vertices follow
     that ancestor rigidly. ``notes`` receives which bones moved where.
+
+    The result is in the target session's shape: the displayed one when
+    ``state.neutral_coordinates`` is set, else the bind one. A rig resting in
+    the other pose brings its part there through ``state.neutral_appearance``.
     """
     skinned = {id(part) for part in source.submeshes if part.interchange_skin or part.bone_indices or part.bone_weights}
     if not skinned:
@@ -241,7 +321,10 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
         raise ValueError("Imported skin weights need the target's matching skeleton and resolved PAC bone palette. Open the target with its skeleton before importing.")
     if len(palette) > PAC_SKIN_MAX_BONE_INDEX + 1 or len(set(palette)) != len(palette):
         raise ValueError("Target PAC bone palette is ambiguous or exceeds the supported influence slots.")
-    target_skin = skeleton_skin(skeleton)
+    if state.neutral_coordinates and (
+            state.neutral_appearance is None or tuple(state.neutral_appearance.bone_palette) != palette):
+        raise ValueError("The displayed target rig does not match its resolved PAC palette.")
+    poses = RestPoses(skeleton, getattr(state, "neutral_appearance", None))
     slots_by_name = {}
     for slot, bone_index in enumerate(palette):
         slots_by_name.setdefault(str(bones[bone_index].name), []).append((slot, bone_index))
@@ -292,7 +375,7 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
             raise ValueError(f"Imported skin has no non-zero influences in {part.name}.")
         try:
             # A folded bone moves no vertex any more, so only the looser limit applies to it.
-            frame = _target_bind_frame(skin, target_skin, kept if fold else used, notes)
+            frame, displayed = poses.prove(skin, kept if fold else used, notes)
         except ValueError as exc:
             raise ValueError(f"Imported joint bind frames disagree in {part.name}: {exc} Rig retargeting is unavailable.") from exc
         indices, weights = [], []
@@ -311,6 +394,8 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
             weights.append(tuple(merged.values()))
         mapped = _copy_submesh_with_transform(part, frame)
         mapped.bone_indices, mapped.bone_weights = indices, weights
+        if displayed != bool(state.neutral_coordinates):
+            mapped = poses.convert(mapped, displayed=bool(state.neutral_coordinates), palette=palette)
         mapped.source_vertex_map_authority = SOURCE_VERTEX_MAP_TOPOLOGY
         # Indices now address the game PAC palette, not the glTF joint array.
         mapped.interchange_skin = {}
@@ -319,8 +404,4 @@ def retain_imported_skinning(source, snapshot, state, notes=None, *, fold=False)
         notes.append("Moved weights to parent bones the original model uses: "
                      + ", ".join(f"{name} to {target}" for name, target in sorted(folded_names.items())) + ".")
     refresh_mesh_totals(source)
-    if state.neutral_coordinates:
-        if state.neutral_appearance is None or tuple(state.neutral_appearance.bone_palette) != palette:
-            raise ValueError("The displayed target rig does not match its resolved PAC palette.")
-        return state.neutral_appearance.to_neutral(source)
     return source

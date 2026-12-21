@@ -1039,6 +1039,9 @@ def _write_fbx_manifest(source_mesh, fbx_path, missing, skeleton=None, bone_pale
     from .mesh_glb_interchange import _joint_slots, _source_slot_skins
     payload = {"interchange_report": interchange_report(source_mesh, "fbx", missing=missing, resolved_skeleton=bool(skeleton)),
                "interchange_joint_slots": _joint_slots(source_mesh, skeleton, bone_palette)}
+    if skeleton is not None:
+        payload["interchange_rig_pose"] = (
+            "bind" if getattr(source_mesh, "_cdmw_neutral_appearance", None) is None else "displayed")
     payload["interchange_texture_sources"] = getattr(prepared_mesh, "_cdmw_interchange_texture_sources", {})
     payload["interchange_source_skins"] = _source_slot_skins(source_mesh, skeleton, bone_palette)
     for skin in payload["interchange_source_skins"]:
@@ -1418,8 +1421,11 @@ def export_fbx_with_skeleton(mesh: ParsedMesh, skeleton, output_dir: str,
     Skinned export requires the native mesh core. The Python fallback remains
     available for an unskinned mesh and its optional armature.
     """
-    from .skeleton_parser import Skeleton
+    from .mesh_neutral_appearance import rest_skeleton
 
+    # The armature rests in the shape the mesh is written in, which is the
+    # displayed pose when the mesh carries the appearance it is displayed with.
+    skeleton, _rig_pose = rest_skeleton(mesh, skeleton)
     os.makedirs(output_dir, exist_ok=True)
     base = name or Path(mesh.path).stem
     fbx_path = os.path.join(output_dir, f"{base}.fbx")

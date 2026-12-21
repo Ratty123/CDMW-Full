@@ -414,6 +414,9 @@ def export_editable_mesh(
         include_rig=bool(include_rig),
         submesh_indices=submesh_indices,
     )
+    if snapshot.displayed_appearance is not None:
+        # The writers rest the rig in the shape the mesh holds, and record it.
+        snapshot.mesh._cdmw_neutral_appearance = snapshot.displayed_appearance
     if include_textures and texture_fallback_resolver is not None:
         texture_fallback_resolver(snapshot.mesh)
     if provenance_resolver is not None:

@@ -67,6 +67,17 @@ def act(action):
         mesh.to_mesh(obj.data)
         mesh.free()
         obj.data.update()
+    elif kind == "delete_faces":
+        import bmesh
+
+        obj = part(action.get("part", 0), action.get("asset"))
+        mesh = bmesh.new()
+        mesh.from_mesh(obj.data)
+        mesh.faces.ensure_lookup_table()
+        bmesh.ops.delete(mesh, geom=[mesh.faces[i] for i in action["faces"]], context="FACES")
+        mesh.to_mesh(obj.data)
+        mesh.free()
+        obj.data.update()
     elif kind == "modifier":
         obj = part(action.get("part", 0), action.get("asset"))
         obj.modifiers.new(action.get("name", action["type"]), action["type"])

@@ -168,11 +168,12 @@ def validate_variant_rig(snapshot, target_path, payload, *, prefab_path="", pale
     from cdmw.core.skeleton_resolver import resolve_skeleton_for_model
     from cdmw.modding.mesh_parser import parse_pac, resolve_pac_bone_palette
     from cdmw.modding.skeleton_parser import parse_pab
+    from cdmw.services.new_item_template_model import is_placed_template
     original = snapshot.payload(target_path)
     mesh = parse_pac(payload, target_path)
     if not mesh.total_vertices:
         raise ValueError("The variant import contains no supported mesh geometry.")
-    if payload == original and palette_extension is None:
+    if palette_extension is None and (payload == original or is_placed_template(original, payload)):
         return "unchanged template binding"
     target_mesh = parse_pac(original, target_path)
 

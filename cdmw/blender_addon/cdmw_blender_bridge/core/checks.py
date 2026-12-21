@@ -113,39 +113,71 @@ def triangulate(face: Sequence[int]) -> list[tuple[int, int, int]]:
     return [(face[0], face[i], face[i + 1]) for i in range(1, len(face) - 1)]
 
 
-def distinct_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[tuple[int, int, int]]:
-    """The canonical triangles Blender can hold, in order.
-
-    Some game meshes store a triangle twice, or one that is only a line. Blender's glTF
-    importer drops both: it keeps the first of the triangles that join the same three
-    vertices, whatever their winding.
-    """
-
-    seen: set[tuple[int, ...]] = set()
-    kept = []
-    for face in faces_in_id_space:
-        for tri in triangulate(face):
-            corners = tuple(sorted(tri))
-            if len(set(corners)) < 3 or corners in seen:
-                continue
-            seen.add(corners)
-            kept.append(canonical_face(tri))
-    return kept
-
-
 def topology_signature(faces_in_id_space: Iterable[Sequence[int]]) -> str:
-    """SHA-256 over sorted distinct triangles in CDMW vertex-id space.
+    """SHA-256 over sorted canonical triangles in CDMW vertex-id space.
 
     Blender may keep a quad CDMW wrote as two triangles or the reverse;
     comparing triangles in id space ignores how faces are grouped but not
     which vertices they join or their winding.
     """
 
-    triangles = sorted(distinct_triangles(faces_in_id_space))
+    triangles = sorted(canonical_face(tri) for face in faces_in_id_space for tri in triangulate(face))
     digest = hashlib.sha256()
     for tri in triangles:
         digest.update((",".join(map(str, tri)) + ";").encode("ascii"))
     return digest.hexdigest()
+
+
+def repeated_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[list[int]]:
+    """The vertex sets joined by more than one triangle, whichever way those face.
+
+    A Blender mesh keeps one face per vertex set, so an untouched model that
+    repeats triangles comes back without the copies. A triangle that names a vertex
+    twice is only a line, which Blender drops as well.
+    """
+
+    seen: set[tuple[int, ...]] = set()
+    repeated: set[tuple[int, ...]] = set()
+    for face in faces_in_id_space:
+        for tri in triangulate(face):
+            key = tuple(sorted(int(i) for i in tri))
+            (repeated if key in seen or len(set(key)) < 3 else seen).add(key)
+    return [list(key) for key in sorted(repeated)]
+
+
+def _without_repeated(faces: Iterable[Sequence[int]], repeated: set[tuple[int, ...]]) -> tuple[str, set]:
+    kept, found = [], set()
+    for face in faces:
+        for tri in triangulate(face):
+            key = tuple(sorted(int(i) for i in tri))
+            if key in repeated:
+                found.add(key)
+            else:
+                kept.append(tri)
+    return topology_signature(kept), found
+
+
+def topology_record(faces_in_id_space: Sequence[Sequence[int]]) -> dict[str, Any]:
+    """What a package says about a Part's faces, for `same_topology` to judge a return by."""
+
+    record: dict[str, Any] = {"topology": topology_signature(faces_in_id_space)}
+    repeated = repeated_triangles(faces_in_id_space)
+    if repeated:
+        record["repeated_triangles"] = repeated
+        record["topology_once"] = _without_repeated(faces_in_id_space, set(map(tuple, repeated)))[0]
+    return record
+
+
+def same_topology(expected: Mapping[str, Any], faces_in_id_space: Sequence[Sequence[int]]) -> bool:
+    """Whether a Part still has the faces it was sent with, allowing for the copies Blender drops."""
+
+    if topology_signature(faces_in_id_space) == expected.get("topology"):
+        return True
+    repeated = {tuple(int(i) for i in row) for row in expected.get("repeated_triangles") or ()}
+    if not repeated:
+        return False
+    signature, found = _without_repeated(faces_in_id_space, repeated)
+    return found >= {key for key in repeated if len(set(key)) == 3} and signature == expected.get("topology_once")
 
 
 def max_influences_for(part: Mapping[str, Any]) -> int:
@@ -293,10 +325,9 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
 
     if ids is not None:
         id_faces = [[ids[i] for i in face] for face in faces]
-        signature = topology_signature(id_faces)
         unique_used = {ids[i] for i in used}
         ripped = _ripped_ids(ids, positions, weights)
-        if ripped or (expected.get("topology") and signature != expected.get("topology")) or (
+        if ripped or (expected.get("topology") and not same_topology(expected, id_faces)) or (
                 expected_count >= 0 and len(unique_used) != expected_count):
             out.append(finding("TOPOLOGY_CHANGED", name, f"{name}: vertices or faces were added, deleted or "
                                                          "reconnected. Send as Replacement or to Create New Item."))
@@ -501,6 +532,7 @@ __all__ = [
     "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
     "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",
     "influence_limits_for", "vertex_limit",
-    "distinct_triangles", "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
+    "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
+    "repeated_triangles", "same_topology", "topology_record",
     "triangulate",
 ]

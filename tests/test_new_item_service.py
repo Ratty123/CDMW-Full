@@ -490,6 +490,12 @@ class PlanTests(_PackageCase):
         base.update(changes)
         return NewItemSpec(**base)
 
+    def test_plan_lists_each_warning_once(self) -> None:
+        # Planning validates the spec, then again with its keys filled in.
+        plan = self.service.plan(self._spec(), self.snapshot)
+        self.assertIn("placement.none", [issue.code for issue in plan.issues])
+        self.assertEqual(len(plan.issues), len(set(plan.issues)), plan.issues)
+
     def test_template_model_plan_touches_only_tables(self) -> None:
         plan = self.service.plan(self._spec(
             stat_edits=(StatEdit(0, DDD, 20000), StatEdit(0, 1000007, 500), StatEdit(2, DDD, 30000)),
