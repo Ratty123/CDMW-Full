@@ -10,7 +10,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 
 from . import blender_io, clipping, originals, pieces, poses, rig_tools, session, ui
 from .core import checks, protocol
-from .i18n import tr
+from .i18n import TEXT_CONTEXT, tr
 
 #: What the two choices of a finding do, in a word that fits on a button.
 _FIX_LABELS = {
@@ -217,6 +217,7 @@ class CDMW_OT_piece_add_meshes(_PieceOperator, bpy.types.Operator):
 class CDMW_OT_piece_remove(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_remove"
     bl_label = tr("Remove from Scene")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Take this game piece out of the scene. Your own meshes stay"
 
     def execute(self, context):
@@ -652,6 +653,7 @@ def _object_name(obj) -> str:
 class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_rig"
     bl_label = tr("Rig & Weights")
+    bl_translation_context = TEXT_CONTEXT
 
     def draw(self, context):
         layout = self.layout
@@ -708,6 +710,7 @@ class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
 class CDMW_PT_fit(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_fit"
     bl_label = tr("Compare & Fit")
+    bl_translation_context = TEXT_CONTEXT
 
     def draw(self, context):
         layout = self.layout
@@ -779,6 +782,7 @@ def _difference_text(row) -> str:
 class CDMW_PT_textures(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_textures"
     bl_label = tr("Textures")
+    bl_translation_context = TEXT_CONTEXT
 
     def draw(self, context):
         layout = self.layout

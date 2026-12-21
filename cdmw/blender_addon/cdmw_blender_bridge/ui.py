@@ -22,7 +22,7 @@ from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools,
 from .core import checks, registry
 from .core.names import SLOT_LABELS, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
-from .i18n import tr
+from .i18n import TEXT_CONTEXT, tr
 
 _workspace: Path | None = None
 _import_popup_width: int = 0
@@ -633,6 +633,7 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
         name=tr("Start CDMW in the background when it is closed"),
         description="Lets you add game files without opening the CDMW window",
         default=True,
+        translation_context=TEXT_CONTEXT,
     )
     cdmw_folder: StringProperty(
         name="CDMW Folder",
@@ -754,6 +755,7 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         items=_CATEGORY_ITEMS,
         default="all",
         update=_on_search_filter_changed,
+        translation_context=TEXT_CONTEXT,
     )
     search_query: StringProperty(
         name="Search",
@@ -766,16 +768,17 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         description="Hide _lod and .pamlod entries from search results",
         default=True,
         update=_on_search_filter_changed,
+        translation_context=TEXT_CONTEXT,
     )
-    load_textures: BoolProperty(name=tr("Textures"), default=False)
+    load_textures: BoolProperty(name=tr("Textures"), default=False, translation_context=TEXT_CONTEXT)
     texture_max_dimension: EnumProperty(
         name="Texture limit",
         description="Longest edge of imported textures. CDMW uses the saved mesh export setting",
         items=[("0", "CDMW", "Use CDMW's mesh export texture limit"), *_TEXTURE_SIZES],
         default="0",
     )
-    load_skeleton: BoolProperty(name=tr("Skeleton & Weights"), default=True)
-    load_poses: BoolProperty(name=tr("Test Poses"), default=True)
+    load_skeleton: BoolProperty(name=tr("Skeleton & Weights"), default=True, translation_context=TEXT_CONTEXT)
+    load_poses: BoolProperty(name=tr("Test Poses"), default=True, translation_context=TEXT_CONTEXT)
     rig_display: EnumProperty(
         name="Rig Display",
         items=[
@@ -785,11 +788,13 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         ],
         default="stick",
         update=_on_rig_display_changed,
+        translation_context=TEXT_CONTEXT,
     )
     share_rig: BoolProperty(
         name=tr("Share One Rig"),
         description="Put pieces of the same character on one armature, so they pose together",
         default=True,
+        translation_context=TEXT_CONTEXT,
     )
     on_existing: EnumProperty(
         name="Already in the scene",
@@ -801,11 +806,13 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         ],
         default="keep",
         options={"SKIP_SAVE"},
+        translation_context=TEXT_CONTEXT,
     )
     auto_material_preview: BoolProperty(
         name=tr("Material Preview"),
         description="Switch Solid viewport to Material Preview when textures are loaded",
         default=True,
+        translation_context=TEXT_CONTEXT,
     )
     show_preview: BoolProperty(
         name="Live Preview",
@@ -823,11 +830,13 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         ],
         default="front",
         update=_on_preview_angle_changed,
+        translation_context=TEXT_CONTEXT,
     )
     attach_selected_rig: BoolProperty(
         name=tr("Attach to Selected Rig"),
         description="Bind imported mesh onto the active Armature instead of creating a new rig",
         default=False,
+        translation_context=TEXT_CONTEXT,
     )
     search_results: CollectionProperty(type=CDMWBridgeSearchItem)
     search_index: IntProperty(default=0, update=_on_search_index_changed)
@@ -1175,6 +1184,7 @@ def _draw_texture_limit(layout, state):
 class CDMW_OT_resize_textures(bpy.types.Operator):
     bl_idname = "cdmw.bridge_resize_textures"
     bl_label = tr("Resize Selected Textures")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Use smaller working copies or restore the original import on selected meshes"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1182,6 +1192,7 @@ class CDMW_OT_resize_textures(bpy.types.Operator):
         name="Texture limit",
         items=[("0", tr("Original size"), "Restore the image imported into Blender"), *_TEXTURE_SIZES],
         default="2048",
+        translation_context=TEXT_CONTEXT,
     )
 
     @classmethod
@@ -1315,6 +1326,7 @@ def _import_popup_metrics(
 class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
     bl_label = tr("Add from Game")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Browse and import Crimson Desert outfits, weapons, characters, and animations"
 
     def invoke(self, context, event):
@@ -1728,10 +1740,11 @@ class CDMW_OT_send(bpy.types.Operator):
 class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     bl_idname = "cdmw.bridge_export_dmm_mod"
     bl_label = tr("Crimson Desert DMM Mod...")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Build a ready-to-enable DMM mod folder directly from Blender"
 
-    mod_title: StringProperty(name=tr("Mod Name"), default="My_CrimsonDesert_Mod")
-    output_dir: StringProperty(name=tr("DMM Mods Folder"), subtype="DIR_PATH", default="")
+    mod_title: StringProperty(name=tr("Mod Name"), default="My_CrimsonDesert_Mod", translation_context=TEXT_CONTEXT)
+    output_dir: StringProperty(name=tr("DMM Mods Folder"), subtype="DIR_PATH", default="", translation_context=TEXT_CONTEXT)
     target_asset_id: StringProperty(default="__auto__")
     link_id: StringProperty(default="")
 
@@ -2002,6 +2015,7 @@ def _link_targets(link_id: str) -> list[str]:
 class CDMW_PT_settings_popover(bpy.types.Panel):
     bl_idname = "CDMW_PT_settings_popover"
     bl_label = tr("CDMW Settings")
+    bl_translation_context = TEXT_CONTEXT
     bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
 
