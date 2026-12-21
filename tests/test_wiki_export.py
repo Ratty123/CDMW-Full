@@ -243,7 +243,7 @@ def test_consolidation_preserves_every_guides_visible_text(wiki_pages, wiki_manu
 def test_procedures_are_steps_with_separate_limits_and_optional_details(wiki_manuals):
     body = wiki_manuals["Home.md"]
     vertex = body.split('<a id="mesh_editor-5"></a>', 1)[1].split("</details>", 1)[0]
-    assert "1. Open **Mesh Data** > **Vertex Parameters**" in vertex
+    assert "1. Open the Vertex tab below the **Parts** list" in vertex
     assert "1. Inspect **Position**, **UV Coordinates**, **Normals**, and **Skin Weights**" in vertex
     assert "- **Discard** clears pending inputs." in vertex
     assert "1. **Discard**" not in vertex
