@@ -143,11 +143,10 @@ def _make_ui_scene_state(ui_mod):
         show_preview=False,
         preview_angle="front",
         attach_selected_rig=False,
-        show_quick_search=True,
         search_results=_FakeCollection(_SearchItem),
         search_index=0,
         batch_queue=_FakeCollection(_BatchItem),
-        send_target="__auto__",
+        on_existing="keep",
         include_textures=False,
         dmm_mod_title="Mod",
     )
@@ -680,17 +679,26 @@ def test_ui_multiselect_persistence_and_batch_operators(tmp_path: Path, monkeypa
         assert len(state.batch_queue) == 0
         assert [r.selected for r in state.search_results] == [False, False]
 
-        # 4) CDMW_OT_import_popup.execute uses batch_queue when non-empty, else single search_index.
+        # 4) Closing the window still brings along what was ticked.
         state.search_results[1].selected = True
         op_popup = ui_mod.CDMW_OT_import_popup()
         assert op_popup.execute(fake_bpy.context) == {"FINISHED"}
         assert len(batch_calls) == 2
         assert [i["path"] for i in batch_calls[1][0]] == ["h/hair.pac"]
-        assert single_calls == []
 
+        # "Done" only closes the window when nothing is ticked.
         state.search_index = 0
         assert op_popup.execute(fake_bpy.context) == {"FINISHED"}
-        assert len(single_calls) == 1 and single_calls[0][1] == "a/ub.pac"
+        assert len(batch_calls) == 2 and single_calls == []
+
+        # "Add to Scene" takes the highlighted one then, and asks about a piece that is already there.
+        assert op_batch.execute(fake_bpy.context) == {"FINISHED"}
+        assert [i["path"] for i in batch_calls[2][0]] == ["a/ub.pac"]
+        assert "on_existing" not in batch_calls[2][1]
+        monkeypatch.setattr(ui_mod, "_scene_sources", lambda: {"a/ub.pac"})
+        state.on_existing = "copy"
+        assert op_batch.execute(fake_bpy.context) == {"FINISHED"}
+        assert batch_calls[3][1]["on_existing"] == "copy"
 
         # 5) CDMW_OT_cancel_batch calls hub.cancel_batch_pull().
         op_cancel = ui_mod.CDMW_OT_cancel_batch()

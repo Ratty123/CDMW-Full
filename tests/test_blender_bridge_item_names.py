@@ -850,16 +850,21 @@ def test_ui_active_target_session_prefers_selected_hub_object_over_older_edit(mo
         assert ui._active_target_session(ctx_none, edit_sess, hub_sess) is edit_sess
 
         # ui.register() / unregister() manages session.on_load_post on bpy.app.handlers.load_post
-        fake_bpy.app.handlers = SimpleNamespace(depsgraph_update_post=[], load_post=[], persistent=lambda fn: fn)
+        fake_bpy.app.handlers = SimpleNamespace(
+            depsgraph_update_post=[], load_post=[], undo_post=[], redo_post=[], persistent=lambda fn: fn,
+        )
         fake_bpy.app.timers = SimpleNamespace(is_registered=lambda _fn: False, register=lambda *_a, **_k: None, unregister=lambda *_a: None)
         fake_bpy.utils.register_class = lambda _c: None
         fake_bpy.utils.unregister_class = lambda _c: None
         fake_bpy.types.Scene = SimpleNamespace()
+        fake_bpy.types.WindowManager = SimpleNamespace()
         fake_bpy.types.TOPBAR_MT_file_import = SimpleNamespace(append=lambda _f: None, remove=lambda _f: None)
         fake_bpy.types.TOPBAR_MT_file_export = SimpleNamespace(append=lambda _f: None, remove=lambda _f: None)
         ui.register()
         assert session.on_load_post in fake_bpy.app.handlers.load_post
+        assert fake_bpy.app.handlers.undo_post == [session.on_undo] == fake_bpy.app.handlers.redo_post
         ui.unregister()
+        assert not fake_bpy.app.handlers.undo_post and not fake_bpy.app.handlers.redo_post
         assert session.on_load_post not in fake_bpy.app.handlers.load_post
     finally:
         for mod in (

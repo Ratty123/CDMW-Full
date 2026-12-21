@@ -255,6 +255,7 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
         sess._last_status = 0.0
         sess._last_dirty = False
         sess.touched = set()
+        sess.unchecked = set()
         sess.baseline = {"piece_a": "h_a", "piece_b": "h_b"}
         sent: list[tuple[str, dict]] = []
         sess.mailbox = SimpleNamespace(send=lambda kind, body: sent.append((kind, body)))
@@ -275,11 +276,12 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
         sess._loading_package = False
         session_mod.on_depsgraph_update(None, dg)
         assert sess.touched == {"piece_b"}
+        assert sess.unchecked == {"piece_b"}
 
         # _report_status verifies ONLY touched pieces (pieces={"piece_b"}), not the whole scene.
         seen_pieces: list[object] = []
 
-        def _fake_fp(*, pieces=None):
+        def _fake_fp(*, pieces=None, include_textures=True):
             seen_pieces.append(pieces)
             return {"piece_b": "changed_b"} if pieces == {"piece_b"} else {"piece_a": "h_a", "piece_b": "changed_b"}
 

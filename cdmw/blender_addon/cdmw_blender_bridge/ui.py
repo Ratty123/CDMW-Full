@@ -671,7 +671,7 @@ def _scene_sources() -> set[str]:
     found = {row.source_path.replace("\\", "/").strip("/").lower() for row in pieces.rows() if row.source_path}
     hub = _hub()
     live = {row.key for row in pieces.rows()}
-    for aid, info in (hub.pulled_assets if hub is not None else {}).items():
+    for aid, info in dict(getattr(hub, "pulled_assets", None) or {}).items():
         if aid in live and info.get("character_stem"):
             found.add(f"{info['character_stem']}.app_xml".lower())
     return found
