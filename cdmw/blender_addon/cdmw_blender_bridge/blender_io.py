@@ -28,6 +28,8 @@ RIG_COLLECTION = "CDMW Rig"
 ROOT_COLLECTION = "CDMW"
 #: On an artist's own mesh: the asset id of the piece it was added to.
 ADDED_TO = "cdmw_added_to"
+#: On an imported mesh: the shape keys that were on when it came, and how far.
+SHAPE_VALUES_KEY = "cdmw_shape_values"
 
 
 # -- feature detection -----------------------------------------------------------
@@ -173,6 +175,10 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
         if source_path:
             obj["cdmw_source_path"] = source_path
         obj["cdmw_matrix"] = [v for column in obj.matrix_world for v in column]
+        keys = obj.data.shape_keys.key_blocks[1:] if getattr(obj.data, "shape_keys", None) else ()
+        on = {key.name: float(key.value) for key in keys if abs(key.value) > 1e-6}
+        if on:
+            obj.data[SHAPE_VALUES_KEY] = on
         tagged.append(obj)
     return tagged
 
@@ -1374,7 +1380,13 @@ def snapshot(obj) -> dict[str, Any]:
         transform_changed = False
     shape_keys = []
     if mesh.shape_keys:
-        shape_keys = [{"name": k.name, "value": 0.0 if k.mute else float(k.value)} for k in mesh.shape_keys.key_blocks[1:]]
+        # A key that is on because the file came that way is not an edit: CDMW has the same Basis and key.
+        came = dict(mesh.get(SHAPE_VALUES_KEY) or {})
+        for key in mesh.shape_keys.key_blocks[1:]:
+            value = 0.0 if key.mute else float(key.value)
+            if abs(value - float(came.get(key.name, 0.0))) < 1e-6:
+                value = 0.0
+            shape_keys.append({"name": key.name, "value": value})
     unreturned = [layer.name for layer in mesh.uv_layers[2:]]
     return {
         "object": obj.name, "asset_id": str(obj.get("cdmw_asset_id", "")),

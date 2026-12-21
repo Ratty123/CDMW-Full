@@ -234,11 +234,13 @@ def test_the_blender_bridge_tools_are_typed_and_send_the_panel_commands(monkeypa
     from cdmw.mcp.server import ToolCall
 
     tools = {tool.name: tool for tool in blender_bridge_tools()}
-    read_only = {f"blender_bridge.{n}" for n in ("status", "hub_status", "pulled_assets", "inspect_provenance")}
+    read_only = {f"blender_bridge.{n}" for n in ("status", "hub_status", "pulled_assets", "inspect_provenance",
+                                                 "find", "scene", "scene_fit")}
     assert set(tools) == {
         f"blender_bridge.{n}"
         for n in ("status", "hub_status", "pulled_assets", "inspect_provenance",
-                  "edit", "review", "apply", "discard", "update_blender", "fast_apply")
+                  "edit", "review", "apply", "discard", "update_blender", "fast_apply",
+                  "find", "scene", "scene_fit", "scene_add", "scene_show", "scene_restore")
     }
     assert "blender_bridge.install" not in tools  # the user's Blender profile stays the user's click
     assert all(tools[name].effect == READ for name in read_only)
