@@ -410,7 +410,10 @@ def copy_edited_channels(working, edited, parts: set[int], *, package_rows: Sequ
             continue
         before, after = out.submeshes[target_idx], edited.submeshes[edited_idx]
         name = str(before.name)
-        if len(after.vertices) != len(before.vertices) or [tuple(f) for f in after.faces] != [tuple(f) for f in before.faces]:
+        # Blender holds one copy of a triangle the game stores twice, so compare distinct ones.
+        # The working mesh keeps its own face list.
+        if (len(after.vertices) != len(before.vertices)
+                or checks.topology_signature(after.faces) != checks.topology_signature(before.faces)):
             raise ReturnRefused("TOPOLOGY_CHANGED", f"{name}: vertices or faces changed. Send it as a Replacement.")
         weights_omitted = bool(row.get("weights_omitted"))
         for channel, attrs in EDITED_CHANNELS.items():

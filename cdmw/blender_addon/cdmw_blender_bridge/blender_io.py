@@ -99,6 +99,23 @@ def _restore_pac_bind_positions(mesh, positions) -> None:
     del mesh["cdmw_pac_bind_positions"]
 
 
+def _shade_smooth(mesh) -> None:
+    """Shade every face smooth without moving a normal the file carries.
+
+    Custom normals are stored relative to the shading Blender computes, so turning a flat
+    face smooth would rotate them. A hard-edged model is written back with its own normals.
+    """
+
+    smooth = [False] * len(mesh.polygons)
+    mesh.polygons.foreach_get("use_smooth", smooth)
+    if all(smooth):
+        return
+    normals = [tuple(corner.vector) for corner in getattr(mesh, "corner_normals", ())]
+    mesh.polygons.foreach_set("use_smooth", [True] * len(smooth))
+    if normals:
+        mesh.normals_split_custom_set(normals)
+
+
 def import_glb(path: Path | str) -> list:
     """Import with the pinned options, then shade smooth keeping custom normals (`P2`)."""
 
@@ -117,7 +134,7 @@ def import_glb(path: Path | str) -> list:
                 if positions is None:
                     positions = glb_verify.pac_bind_positions(Path(path).read_bytes())
                 _restore_pac_bind_positions(mesh, positions[int(mesh["cdmw_part_index"])])
-            mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+            _shade_smooth(mesh)
             mesh.update()
     # `import_scene_as_collection` makes a collection per file; the bridge files objects itself.
     for collection in [c for c in bpy.data.collections if c not in collections_before]:

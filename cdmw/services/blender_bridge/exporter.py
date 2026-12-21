@@ -36,9 +36,10 @@ class BlenderDirectExporter:
         source_path: str,
         route: str = "auto",
     ) -> tuple[bytes, str, list[str]]:
+        from cdmw.blender_addon.cdmw_blender_bridge.core.checks import topology_signature
+        from cdmw.modding.mesh_face_removal import find_face_removal
         from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
         from cdmw.modding.mesh_pac_builder import build_pac
-        from cdmw.modding.mesh_pac_topology_builder import PacTopologyRebuildBlocked, build_pac_topology_rebuild
         from cdmw.modding.mesh_pam_builder import build_pam
         from cdmw.modding.mesh_pamlod_builder import build_pamlod
         from cdmw.modding.scene_gltf_import import import_gltf
@@ -84,8 +85,7 @@ class BlenderDirectExporter:
                 break
 
         same_topology = len(edited_mesh.submeshes) == len(original_mesh.submeshes) and all(
-            len(a.vertices) == len(b.vertices)
-            and [tuple(f) for f in a.faces] == [tuple(f) for f in b.faces]
+            len(a.vertices) == len(b.vertices) and topology_signature(a.faces) == topology_signature(b.faces)
             for a, b in zip(edited_mesh.submeshes, original_mesh.submeshes)
         )
         effective_route = ("edit" if same_topology else "replacement") if route == "auto" else str(route)
@@ -111,16 +111,44 @@ class BlenderDirectExporter:
                 raise ValueError(
                     f"Direct topology replacement supports .pac meshes; open {ext} edits in CDMW Mesh Editor instead."
                 )
-            try:
-                rebuilt = build_pac_topology_rebuild(original_mesh, edited_mesh, original_bytes)
-                warnings.append("Built topology replacement .pac directly from Blender.")
-                return rebuilt, "replacement", warnings
-            except PacTopologyRebuildBlocked as exc:
+            removal = find_face_removal(edited_mesh, original_mesh)
+            if removal is None:
                 raise ValueError(
-                    f"Direct export cannot rebuild added or kitbashed geometry ({exc}). Click Edit in CDMW to map parts and transplant donor shaders via Existing Game Materials."
-                ) from exc
+                    "This piece has new or rearranged geometry, which only the Mesh Editor can write. "
+                    "Click Send to CDMW to finish it there."
+                )
+            warnings.append(
+                f"{removal.removed_faces:,} removed triangle(s) are gone from the close-up model. "
+                "The simpler models the game shows from far away still have them."
+            )
+            return self._without_faces(removal, original_mesh, original_bytes, norm, service), "replacement", warnings
 
         raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
+
+    @staticmethod
+    def _without_faces(removal, original_mesh, original_bytes: bytes, source_path: str, service) -> bytes:
+        """Write the ordinary edits first, then take the removed triangles out of that file."""
+
+        from cdmw.modding.mesh_face_removal import collapse_faces, remove_faces
+        from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits
+        from cdmw.modding.mesh_pac_builder import build_pac
+        from cdmw.modding.mesh_pac_topology_builder import PacTopologyRebuildBlocked, build_pac_topology_rebuild
+        from cdmw.services.blender_bridge.returns import copy_edited_channels
+
+        restored = recover_returned_vertex_splits(removal.restored, original_mesh)
+        merged = copy_edited_channels(original_mesh, restored, set(range(len(original_mesh.submeshes))))
+        edited_bytes = build_pac(merged, original_bytes)
+        edited = service.load_mesh_bytes(edited_bytes, source_path, run_roundtrip=False)
+        try:
+            return build_pac_topology_rebuild(edited, remove_faces(edited, removal.kept), edited_bytes)
+        except PacTopologyRebuildBlocked as exc:
+            try:
+                return collapse_faces(edited_bytes, edited, removal.kept)
+            except ValueError:
+                raise ValueError(
+                    "The removed triangles cannot be written straight into this file "
+                    f"({', '.join(exc.blockers) or exc}). Click Send to CDMW to finish it in the Mesh Editor."
+                ) from exc
 
     def inspect_dmm_material_transplants(
         self,

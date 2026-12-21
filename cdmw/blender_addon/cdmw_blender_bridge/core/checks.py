@@ -105,15 +105,35 @@ def triangulate(face: Sequence[int]) -> list[tuple[int, int, int]]:
     return [(face[0], face[i], face[i + 1]) for i in range(1, len(face) - 1)]
 
 
+def distinct_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[tuple[int, int, int]]:
+    """The canonical triangles Blender can hold, in order.
+
+    Some game meshes store a triangle twice, or one that is only a line. Blender's glTF
+    importer drops both: it keeps the first of the triangles that join the same three
+    vertices, whatever their winding.
+    """
+
+    seen: set[tuple[int, ...]] = set()
+    kept = []
+    for face in faces_in_id_space:
+        for tri in triangulate(face):
+            corners = tuple(sorted(tri))
+            if len(set(corners)) < 3 or corners in seen:
+                continue
+            seen.add(corners)
+            kept.append(canonical_face(tri))
+    return kept
+
+
 def topology_signature(faces_in_id_space: Iterable[Sequence[int]]) -> str:
-    """SHA-256 over sorted canonical triangles in CDMW vertex-id space.
+    """SHA-256 over sorted distinct triangles in CDMW vertex-id space.
 
     Blender may keep a quad CDMW wrote as two triangles or the reverse;
     comparing triangles in id space ignores how faces are grouped but not
     which vertices they join or their winding.
     """
 
-    triangles = sorted(canonical_face(tri) for face in faces_in_id_space for tri in triangulate(face))
+    triangles = sorted(distinct_triangles(faces_in_id_space))
     digest = hashlib.sha256()
     for tri in triangles:
         digest.update((",".join(map(str, tri)) + ";").encode("ascii"))
@@ -473,6 +493,6 @@ __all__ = [
     "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
     "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",
     "influence_limits_for", "vertex_limit",
-    "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
+    "distinct_triangles", "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
     "triangulate",
 ]
