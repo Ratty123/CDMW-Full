@@ -535,12 +535,16 @@ def _sync_search_results(current: session.BridgeSession) -> None:
     _request_selected_preview(state)
 
 
+def _can_search(hub) -> bool:
+    return hub.state == "connected" and hub.archives_loaded
+
+
 def _request_current_search(state) -> None:
     if state.browse_source in {"FAVORITES", "RECENTS"}:
         _populate_list_from_bookmarks(state, state.browse_source)
         return
     hub = _hub()
-    if hub is not None and hub.state == "connected" and hub.archives_loaded:
+    if hub is not None and _can_search(hub):
         kind = _category_to_kind(state.browse_category)
         hub.request_search(
             kind,
@@ -555,6 +559,34 @@ def _on_search_filter_changed(self, _context) -> None:
     if _suppress_search_updates:
         return
     _request_current_search(self)
+
+
+#: How long typing has to pause before the list follows it.
+_SEARCH_PAUSE_SECONDS = 0.3
+
+
+def _search_after_typing() -> None:
+    state = getattr(getattr(bpy.context, "scene", None), "cdmw_bridge", None)
+    if state is not None:
+        _request_current_search(state)
+
+
+def _on_search_typed(self, _context) -> None:
+    """The list follows the search box while the artist is still typing."""
+
+    if _suppress_search_updates:
+        return
+    timers = getattr(getattr(bpy, "app", None), "timers", None)
+    if timers is None:
+        _request_current_search(self)
+        return
+    hub = _hub()
+    if hub is not None and _can_search(hub) and self.browse_source not in {"FAVORITES", "RECENTS"}:
+        # What the list still shows answers the old words, so nothing can be added from it.
+        hub.search_pending = True
+    if timers.is_registered(_search_after_typing):
+        timers.unregister(_search_after_typing)
+    timers.register(_search_after_typing, first_interval=_SEARCH_PAUSE_SECONDS)
 
 
 def _on_browse_source_changed(self, _context) -> None:
@@ -716,7 +748,8 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     search_query: StringProperty(
         name="Search",
         description="Filter meshes, outfits, characters, or animations by name or path",
-        update=_on_search_filter_changed,
+        options={"TEXTEDIT_UPDATE"},
+        update=_on_search_typed,
     )
     hide_lods: BoolProperty(
         name="Hide LODs",
@@ -813,10 +846,14 @@ class CDMW_UL_search_results(bpy.types.UIList):
         if self.layout_type in {"DEFAULT", "COMPACT"}:
             row = layout.row(align=True)
             row.prop(item, "selected", text="")
-            row.label(text=item.label or item.display_name or item.name or item.path, icon=item_icon)
+            split = row.split(factor=0.62, align=True)
+            name = split.row(align=True)
+            name.label(text=item.label or item.display_name or item.name or item.path, icon=item_icon)
             if _is_in_scene(item.path, _scene_sources()):
-                row.label(text=tr("In scene"), icon="CHECKMARK")
-            sub = row.row(align=True)
+                mark = name.row(align=True)
+                mark.alignment = "RIGHT"
+                mark.label(text=tr("In scene"), icon="CHECKMARK")
+            sub = split.row(align=True)
             sub.alignment = "RIGHT"
             sub.active = False
             sub.label(text=item.name if item.label != item.name else item.category)
@@ -1207,16 +1244,20 @@ def _draw_preview_box(layout, state, *, icon_scale: float = 8.0) -> None:
     icon_id = int(snap.get("icon_id", 0) or 0)
     if icon_id > 0:
         box.template_icon(icon_value=icon_id, scale=icon_scale)
-    elif status == "loading":
-        box.label(text=tr("Rendering preview in CDMW..."), icon="TIME")
-    elif status == "error":
-        err = str(snap.get("error", "") or "")
-        box.label(text=tr("Preview unavailable: {error}", error=err) if err else tr("Preview unavailable."), icon="ERROR")
     else:
-        box.label(text=tr("Select an asset to preview."), icon="IMAGE_DATA")
+        # As tall as the picture, so the buttons below stay where they are when it arrives.
+        note = box.column()
+        note.scale_y = icon_scale
+        if status == "loading":
+            note.label(text=tr("Rendering preview in CDMW..."), icon="TIME")
+        elif status == "error":
+            err = str(snap.get("error", "") or "")
+            note.label(text=tr("Preview unavailable: {error}", error=err) if err else tr("Preview unavailable."),
+                       icon="ERROR")
+        else:
+            note.label(text=tr("Select an asset to preview."), icon="IMAGE_DATA")
     summary = str(snap.get("summary", "") or "").strip()
-    if summary:
-        box.label(text=summary, icon="INFO")
+    box.label(text=summary, icon="INFO" if summary else "BLANK1")
 
 
 def _ui_scale(context) -> float:
@@ -1300,6 +1341,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         state = getattr(context.scene, "cdmw_bridge", None)
         if state is None:
             return
+        session.set_popup_region(getattr(context, "region_popup", None))
         if hub is None:
             layout.label(text=tr("CDMW engine is starting or disconnected."), icon="INFO")
             row = layout.row(align=True)
@@ -1311,7 +1353,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         top = layout.row(align=True)
         top.scale_y = 1.15
         top.prop(state, "search_query", text="", icon="VIEWZOOM",
-                 placeholder=tr("Search {count} game files", count=f"{hub.archive_entries:,}"))
+                 placeholder=tr("Search {count} game files", count=f"{hub.archive_entries:,}")
+                 if hub.archive_entries else tr("Search game files"))
         kinds = top.row(align=True)
         kinds.ui_units_x = 8
         kinds.enabled = state.browse_source == "ARCHIVE"
@@ -1426,6 +1469,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
     def execute(self, context):
         """Done: pieces that were ticked but not added yet still come along."""
 
+        session.set_popup_region(None)
         hub = _hub()
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is None or state is None:
@@ -1433,6 +1477,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         if len(state.batch_queue) > 0:
             return {"FINISHED"} if _start_batch_import(self, hub, state) else {"CANCELLED"}
         return {"FINISHED"}
+
+    def cancel(self, context):
+        session.set_popup_region(None)
 
 
 class CDMW_OT_pull_rig(bpy.types.Operator):

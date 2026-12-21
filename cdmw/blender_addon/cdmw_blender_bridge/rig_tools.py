@@ -88,11 +88,16 @@ def _covering(candidates: list, targets: list):
 
 
 def find_donor_mesh(context, targets: Iterable):
-    """What to copy weights from when nothing was picked: the reference body, else another game piece."""
+    """What to copy weights from when nothing was picked: the reference body, else another game piece.
+
+    A game piece already has its own weights, so only the body may replace those unasked.
+    """
 
     target_list = list(targets)
     others = [o for o in bpy.data.objects if can_give_weights(o) and o not in target_list]
     body = [o for o in others if o.get("cdmw_reference")]
+    if not body and any("cdmw_part_index" in o.keys() for o in target_list):
+        return None
     return _covering(body, target_list) or _covering([o for o in others if "cdmw_part_index" in o.keys()], target_list)
 
 

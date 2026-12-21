@@ -188,9 +188,22 @@ def _import_armature(target_name: str):
     return armature
 
 
+#: The region of the open "Add from Game" window. Blender frees it when the window closes, so
+#: whoever sets it must clear it at that moment.
+_popup_region = None
+
+
+def set_popup_region(region) -> None:
+    global _popup_region
+    _popup_region = region
+
+
 def _tag_redraw() -> None:
     if _shutting_down:
         return
+    if _popup_region is not None and hasattr(_popup_region, "tag_refresh_ui"):
+        # A window that is already open shows new results and progress only when it is rebuilt.
+        _popup_region.tag_refresh_ui()
     wm = getattr(bpy.context, "window_manager", None)
     if wm is None:
         return

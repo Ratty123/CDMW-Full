@@ -43,7 +43,7 @@ SLOT_LABELS: dict[str, str] = {
 }
 #: Body codes and the character they belong to.
 CHARACTERS: dict[str, str] = {"phm": "Kliff", "phw": "Damiane", "ptm": "Oongka"}
-_CODE = re.compile(r"[a-z]{3}|[a-z]\d{4}")
+_CODE = re.compile(r"[a-z]{3}|p[a-z]{3}|[a-z]\d{4}")
 _SUFFIX = re.compile(r"sub\d+")
 #: Codes inside a name that say nothing to an artist: bodies again, and regions.
 _NOISE = frozenset({"phm", "phw", "ptm", "ptw", "pdm", "pdw", "pom", "pow", "pgm", "pgw", "so", "no"})

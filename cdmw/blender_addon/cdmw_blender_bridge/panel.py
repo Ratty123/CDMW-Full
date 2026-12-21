@@ -609,6 +609,13 @@ class CDMW_MT_pose(bpy.types.Menu):
             button.pose, button.link_id = name, current.link_id
 
 
+def _object_name(obj) -> str:
+    """The name of the piece an object belongs to, or its own."""
+
+    asset = str(obj.get("cdmw_asset_id") or "")
+    return next((row.label for row in pieces.rows() if asset and row.key == asset), "") or obj.name
+
+
 class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
     bl_idname = "CDMW_PT_rig"
     bl_label = "Rig & Weights"
@@ -634,11 +641,13 @@ class CDMW_PT_rig(_SubPanel, bpy.types.Panel):
         if state is not None:
             box.prop(state, "weight_donor", text="", icon="MESH_DATA")
         if picked is None and donor is not None:
-            draw_text(box, context, tr("Using {name}", name=donor.name))
+            draw_text(box, context, tr("Using {name}", name=_object_name(donor)))
+        elif donor is None and targets:
+            draw_text(box, context, tr("Pick a mesh, or add Kliff, Damiane or Oongka to use their body."))
         copy = box.row(align=True)
         copy.enabled = bool(targets) and donor is not None
         if len(targets) == 1:
-            label = tr("Copy to {name}", name=targets[0].name)
+            label = tr("Copy to {name}", name=_object_name(targets[0]))
         elif targets:
             label = tr("Copy to {count} meshes", count=len(targets))
         else:
