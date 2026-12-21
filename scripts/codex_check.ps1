@@ -2,7 +2,8 @@ param(
     [ValidateSet("smoke", "stability", "responsiveness", "archive", "texture", "mesh", "mesh-contract", "mesh-native", "mesh-unit", "rust-mesh-lab-unit", "rust-mesh-lab-gpu", "rust-mesh-lab-stress", "journeys", "full")]
     [string]$Area = "smoke",
     [string]$GameRoot = "",
-    [string]$PytestBaseTemp = ""
+    [string]$PytestBaseTemp = "",
+    [string]$JUnitDirectory = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -180,6 +181,10 @@ if ($PytestBaseTemp) {
     $PytestTempArgs = @("-p", "no:cacheprovider", "--basetemp=$PytestBaseTemp")
 }
 
+if ($JUnitDirectory -and $Area -in @("mesh", "journeys", "rust-mesh-lab-unit", "rust-mesh-lab-gpu", "rust-mesh-lab-stress")) {
+    throw "JUnit reporting is only supported for offline pytest areas."
+}
+
 if ($Area -eq "full") {
     Write-Host "Collecting the complete non-visual pytest suite with $Python"
     $CollectionOutput = @(& $Python -X faulthandler -m pytest @PytestTempArgs --collect-only -q)
@@ -286,7 +291,18 @@ if ($Area -eq "responsiveness") {
 if ($Area -eq "journeys") {
     $AreaMarkerArgs = @("-m", "real_game", "-rs")
 }
-if ($Area -in @("smoke", "mesh-unit", "full")) {
+$Isolated = $Area -in @("smoke", "mesh-unit", "full")
+$JUnitArgs = @()
+if ($JUnitDirectory) {
+    # Never consume files from a previous or concurrent invocation.
+    New-Item -ItemType Directory -Path $JUnitDirectory -ErrorAction Stop | Out-Null
+    $ExpectedReports = if ($Isolated) { $ConfiguredTests.Count } else { 1 }
+    Set-Content -LiteralPath (Join-Path $JUnitDirectory "expected.txt") -Encoding ASCII -Value $ExpectedReports
+    $JUnitArgs = @("--junitxml=$(Join-Path $JUnitDirectory '1.xml')")
+}
+
+if ($Isolated) {
+    $ModuleNumber = 0
     # PySide6 on Python 3.14 can terminate a very long-lived pytest interpreter
     # in pyside6.abi3.dll or qoffscreen.dll after hundreds of Qt forms, including
     # after pytest has already printed an all-passing test summary.
@@ -294,7 +310,11 @@ if ($Area -in @("smoke", "mesh-unit", "full")) {
     # the real helper open/close soak below remains the product lifetime gate.
     foreach ($TestPath in $ConfiguredTests) {
         Write-Host "Running $Area module $TestPath"
-        & $Python -X faulthandler -m pytest --capture=sys @PytestTempArgs @AreaMarkerArgs $TestPath
+        if ($JUnitDirectory) {
+            $ModuleNumber++
+            $JUnitArgs = @("--junitxml=$(Join-Path $JUnitDirectory "$ModuleNumber.xml")")
+        }
+        & $Python -X faulthandler -m pytest --capture=sys @PytestTempArgs @AreaMarkerArgs @JUnitArgs $TestPath
         $PytestExitCode = $LASTEXITCODE
         if ($PytestExitCode -ne 0) {
             # Shell construction redirects faulthandler into this app log.
@@ -310,7 +330,7 @@ if ($Area -in @("smoke", "mesh-unit", "full")) {
         }
     }
 } else {
-    & $Python -m pytest @PytestTempArgs @AreaMarkerArgs @ConfiguredTests
+    & $Python -m pytest @PytestTempArgs @AreaMarkerArgs @JUnitArgs @ConfiguredTests
     $PytestExitCode = $LASTEXITCODE
     if ($PytestExitCode -ne 0) {
         exit $PytestExitCode
