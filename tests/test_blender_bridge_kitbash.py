@@ -139,8 +139,8 @@ def test_exporter_warns_when_foreign_provenance_present_in_direct_export(tmp_pat
 
     monkeypatch.setattr("cdmw.services.mesh_service.MeshService", lambda: _FakeMeshSvc())
     monkeypatch.setattr(
-        "cdmw.modding.mesh_pac_topology_builder.build_pac_topology_rebuild",
-        lambda _orig, _edited, raw: b"PAC_OUT:" + raw,
+        "cdmw.modding.mesh_pac_builder.build_pac",
+        lambda _merged, raw: b"PAC_OUT:" + raw,
     )
 
     out_bytes, used_route, warnings = BlenderDirectExporter().export_mesh_bytes(

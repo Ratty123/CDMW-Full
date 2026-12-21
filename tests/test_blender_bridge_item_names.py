@@ -274,6 +274,9 @@ def _make_fake_bpy():
                 objects_list.remove(obj)
 
     class _Polygons(list):
+        def foreach_get(self, *_a):
+            pass
+
         def foreach_set(self, *_a):
             pass
 

@@ -17,7 +17,8 @@ from .core import checks
 
 FIXERS = (
     "limit_weights", "assign_nearest_weight", "remap_unknown_bones", "smooth_seam_normals", "delete_loose_vertices",
-    "apply_transforms", "reset_shape_keys", "remove_topology_modifiers", "apply_deforming_modifiers",
+    "apply_transforms", "bake_shape_keys", "reset_shape_keys", "apply_topology_modifiers",
+    "remove_topology_modifiers", "apply_deforming_modifiers",
     "sanitize_non_finite", "detach_duplicate_tags",
 )
 #: Fixers that delete something and need the user's explicit confirmation first.
@@ -32,6 +33,8 @@ _IDENTITY_TAG_KEYS = (
     "cdmw_mesh_name",
     "cdmw_piece",
     "cdmw_matrix",
+    "cdmw_original",
+    "cdmw_original_groups",
 )
 
 
@@ -298,7 +301,47 @@ def apply_transforms(obj, package) -> int:
     return 1
 
 
+def bake_shape_keys(obj, package) -> int:
+    """Make the shape on screen the real shape, then drop the keys that made it.
+
+    Keys that are off keep their own offset, so they still work on the new shape.
+    """
+
+    import numpy as np
+
+    keys = obj.data.shape_keys
+    active = [k.name for k in keys.key_blocks[1:] if abs(k.value) > 1e-6 and not k.mute] if keys is not None else []
+    if not active:
+        return 0
+    _ensure_single_user_mesh(obj)
+    mesh = obj.data
+    size = len(mesh.vertices) * 3
+
+    def read(block):
+        values = np.empty(size, dtype=np.float32)
+        block.data.foreach_get("co", values)
+        return values
+
+    mix = obj.shape_key_add(name="CDMW mix", from_mix=True)
+    shape = read(mix)
+    obj.shape_key_remove(mix)
+    blocks = mesh.shape_keys.key_blocks
+    offset = shape - read(blocks[0])
+    for block in blocks:
+        if block.name not in active:
+            block.data.foreach_set("co", read(block) + offset)
+    for name in active:
+        obj.shape_key_remove(blocks[name])
+    if len(blocks) == 1:
+        obj.shape_key_clear()
+    mesh.vertices.foreach_set("co", shape)
+    mesh.update()
+    return len(active)
+
+
 def reset_shape_keys(obj, package) -> int:
+    """Switch every shape key off, which throws the shape on screen away."""
+
     keys = obj.data.shape_keys
     if keys is None:
         return 0
@@ -310,6 +353,33 @@ def reset_shape_keys(obj, package) -> int:
     return changed
 
 
+def _apply_modifiers(obj, names: Iterable[str]) -> None:
+    from .blender_io import _rest_pose
+
+    _ensure_single_user_mesh(obj)
+    with _rest_pose([obj]), bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
+        for name in names:
+            obj.modifiers[name].show_viewport = True
+            if "FINISHED" not in bpy.ops.object.modifier_apply(modifier=name):
+                raise RuntimeError(f"Blender could not apply the {name} modifier on {obj.name}.")
+
+
+def apply_topology_modifiers(obj, package) -> int:
+    """Apply every modifier that is on, in the order they are stacked, keeping what is on screen."""
+
+    enabled = [m for m in obj.modifiers if m.type != "ARMATURE" and (m.show_viewport or m.show_render)]
+    if not any(m.type in checks.TOPOLOGY_MODIFIERS for m in enabled):
+        return 0
+    if obj.data.shape_keys is not None:
+        # Blender applies no geometry modifier while shape keys exist.
+        bake_shape_keys(obj, package)
+        if obj.data.shape_keys is not None:
+            obj.shape_key_clear()
+    names = [m.name for m in enabled]
+    _apply_modifiers(obj, names)
+    return len(names)
+
+
 def remove_topology_modifiers(obj, package) -> int:
     doomed = [m for m in obj.modifiers if m.type in checks.TOPOLOGY_MODIFIERS and (m.show_viewport or m.show_render)]
     for modifier in doomed:
@@ -318,14 +388,9 @@ def remove_topology_modifiers(obj, package) -> int:
 
 
 def apply_deforming_modifiers(obj, package) -> int:
-    from .blender_io import _rest_pose
-
     names = [m.name for m in obj.modifiers if m.type in checks.DEFORM_MODIFIERS and (m.show_viewport or m.show_render)]
     if names:
-        _ensure_single_user_mesh(obj)
-    with _rest_pose([obj]), bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj]):
-        for name in names:
-            bpy.ops.object.modifier_apply(modifier=name)
+        _apply_modifiers(obj, names)
     return len(names)
 
 

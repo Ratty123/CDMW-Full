@@ -398,8 +398,20 @@ def test_associated_extra_objects_guards_shared_starter_rig_siblings(monkeypatch
         extras = blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")
         names = [o.name for o in extras]
         assert "OutfitB_Boots" not in names
-        assert "CustomGloves" in names
+        # Two pieces share the armature, so riding on it does not say whose the gloves are.
+        assert "CustomGloves" not in names
         assert "KitbashCape" in names
+
+        custom_gloves._props["cdmw_added_to"] = "a1"
+        assert "CustomGloves" in [o.name for o in blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")]
+        assert "CustomGloves" not in [
+            o.name for o in blender_io.associated_extra_objects([outfit_b_separate], "CDMW-00000001")
+        ]
+
+        # On its own, the piece on the armature is the only one that can claim them.
+        del custom_gloves._props["cdmw_added_to"]
+        fake_bpy.data.objects = [outfit_a, custom_gloves]
+        assert "CustomGloves" in [o.name for o in blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")]
     finally:
         _clear_non_core_addon_modules()
 

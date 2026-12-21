@@ -90,40 +90,43 @@ class BlenderDirectExporter:
         )
         effective_route = ("edit" if same_topology else "replacement") if route == "auto" else str(route)
 
-        if effective_route == "edit":
-            if not same_topology:
-                raise ValueError("Topology changed; choose Full Replacement or switch to Replacement mode.")
+        if effective_route == "edit" and not same_topology:
+            raise ValueError("Topology changed; choose Full Replacement or switch to Replacement mode.")
+        if effective_route not in {"edit", "replacement"}:
+            raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
+
+        if same_topology:
+            # A replacement can keep every triangle, such as a piece that only took over another
+            # piece's material. The exact writer handles it and keeps more of the source.
             merged = copy_edited_channels(
                 original_mesh,
                 edited_mesh,
                 set(range(len(original_mesh.submeshes))),
             )
             if ext == ".pac":
-                return build_pac(merged, original_bytes), "edit", warnings
+                return build_pac(merged, original_bytes), effective_route, warnings
             if ext == ".pam":
-                return build_pam(merged, original_bytes), "edit", warnings
+                return build_pam(merged, original_bytes), effective_route, warnings
             if ext == ".pamlod":
-                return build_pamlod(merged, original_bytes), "edit", warnings
+                return build_pamlod(merged, original_bytes), effective_route, warnings
             raise ValueError(f"Unsupported mesh format for direct export: {ext}")
 
-        if effective_route == "replacement":
-            if ext != ".pac":
-                raise ValueError(
-                    f"Direct topology replacement supports .pac meshes; open {ext} edits in CDMW Mesh Editor instead."
-                )
-            removal = find_face_removal(edited_mesh, original_mesh)
-            if removal is None:
-                raise ValueError(
-                    "This piece has new or rearranged geometry, which only the Mesh Editor can write. "
-                    "Click Send to CDMW to finish it there."
-                )
-            warnings.append(
-                f"{removal.removed_faces:,} removed triangle(s) are gone from the close-up model. "
-                "The simpler models the game shows from far away still have them."
+        if ext != ".pac":
+            raise ValueError(
+                f"Triangles of this {ext} piece were added, removed or rearranged, which only the Mesh Editor "
+                "can write. Click Send to CDMW to finish it there."
             )
-            return self._without_faces(removal, original_mesh, original_bytes, norm, service), "replacement", warnings
-
-        raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
+        removal = find_face_removal(edited_mesh, original_mesh)
+        if removal is None:
+            raise ValueError(
+                "This piece has new or rearranged geometry, which only the Mesh Editor can write. "
+                "Click Send to CDMW to finish it there."
+            )
+        warnings.append(
+            f"{removal.removed_faces:,} removed triangle(s) are gone from the close-up model. "
+            "The simpler models the game shows from far away still have them."
+        )
+        return self._without_faces(removal, original_mesh, original_bytes, norm, service), effective_route, warnings
 
     @staticmethod
     def _without_faces(removal, original_mesh, original_bytes: bytes, source_path: str, service) -> bytes:
