@@ -124,6 +124,24 @@ PABC. Version 1 neutral-appearance metadata in interchange files and drafts pres
 this optional field; older payloads load with an empty tuple. Coordinate reversal
 continues to use the retained skin matrices and each PAC's own palette.
 
+A PAC stores its vertices on the skeleton's bind pose. `to_neutral` moves them to
+the shape the character is displayed in and `to_source` moves them back, each with
+the part's own weights. Exports hold the displayed shape, so `displayed_skeleton`
+and `displayed_skin` rest their rig in that shape too and the sidecar says so in
+`interchange_rig_pose`. A rig left in the bind pose under displayed vertices applies
+the appearance twice on import. `tests/test_mesh_displayed_shape_exchange.py` covers
+both directions.
+
+## PAM part indices
+
+In a combined-buffer PAM each part's indices count from that part's own first
+vertex, not from the start of the file's vertex buffer. `_pack_part_faces`
+(`mesh_pam_builder.py`) and the native writer
+(`native/cdmw_preview_core/src/owners/mesh_rebuild_static.cpp`) both write them so.
+The parser leaves out records that no face uses, so a rebuilt vertex finds its
+source record by `source_vertex_offsets`. `pam_readback_problem` reads a full
+rebuild back and names the first part whose faces differ.
+
 ## PAB layout and skeleton edits
 
 `skeleton_writer.py` is the strict PAB reader and the only PAB writer.

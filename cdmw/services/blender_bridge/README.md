@@ -15,6 +15,7 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | One link folder, registry row, mailbox, liveness | `link.py` |
 | Package writer: tagged GLB, `package.json`, private companion | `package.py` |
 | Stage, verify, review and apply a return | `returns.py` |
+| Rebuild a deletion-only edit on the source's own vertex records for direct export | `deleted_faces.py` |
 | Hand a return to Import Replacement or Create New Item | `handoff.py` |
 | Launch Blender detached; stage, build, validate and install the extension | `launcher.py` |
 | Blender-first hub (Pull Rig/Body, search, local import, direct export, Send to Create New Item) | `hub.py` |
@@ -85,6 +86,17 @@ changed vertex or face set (edit route), too many bone influences, a texture tha
 names no Part CDMW sent, and a return made from an older package (`SUPERSEDED`).
 Staged names come from CDMW's own indexes, never from message text.
 
+A Blender mesh keeps one face per vertex set. A Part whose source repeats a
+triangle lists those in `repeated_triangles` with a signature without them
+(`topology_once`), so an untouched return passes, and the import puts the copies
+back (`restore_repeated_faces`).
+
+An `Edit in Blender` package holds the displayed shape with a rig that rests in it.
+A model pulled from the archives, a worn-set piece included, is in the bind pose.
+`returns.import_session_edit` reads which one a return is in from its rig and moves it
+into the shape the session edits in. A skinned Part that needs that and came back
+without weights is refused (`RIG_SHAPE`).
+
 Apply is one Mesh Editor Undo step ("Apply Blender Edit"). An Archive Refit that is
 not a worn set refuses `blender_bridge_edit` and `blender_bridge_apply`
 ("Finish this refit first, then edit the result in Blender."); the same stop is in
@@ -121,6 +133,8 @@ Review offers direct Apply for an eligible single model with one unambiguous
 part or a one-to-one name match. The existing replacement writer preserves
 target materials and validates transferred PAC cloth data against the decoded
 guide tables for every LOD. A rejected transfer leaves the source intact.
+Direct export writes moved vertices and deleted faces. It refuses added, joined
+or kitbashed geometry and points to **Edit in CDMW**.
 Import Replacement provides manual mapping within the sent subset. A worn-set
 piece reopened on its own uses its local part indices.
 
