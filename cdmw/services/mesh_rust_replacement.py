@@ -15,6 +15,10 @@ from cdmw.services.mesh_replacement_import import (
 )
 
 
+def _bridge_import(authoring, pending):
+    return getattr(getattr(authoring, "blender_bridge", None), "handoff_token", None) == pending.token
+
+
 def replacement_ui_state(authoring):
     session = authoring.shadow_service._session(authoring.shadow_session_id)
     state = session.replacement_state
@@ -74,9 +78,12 @@ def replacement_ui_state(authoring):
     if pending is not None:
         payload["pending"] = {
             "token": pending.token,
+            "mapping_id": pending.mapping_id,
             "source": pending.label,
             "revision": pending.snapshot.mesh_revision,
-            "targets": [part for part in parts if part["id"] in pending.target_part_ids],
+            "targets": [{**part, "cloth": part["id"] in pending.cloth_target_ids}
+                        for part in parts if part["id"] in pending.target_part_ids],
+            "cloth_required": _bridge_import(authoring, pending),
             # ``material`` lets the mapping step apply the same helper rule as Apply.
             "sources": [{"name": part.name or f"Source {index}", "material": str(part.material or part.name),
                          "target": pending.suggested_targets[index]}
@@ -144,12 +151,23 @@ def imported_material_status(pending):
 def existing_material_status(pending) -> dict[str, object]:
     """Existing Game Materials state and per-part donor bindings for a pending replacement."""
 
+    from cdmw.domain.pac_xml_editor import decode_pac_xml_payload
     from cdmw.services.mesh_existing_materials import assess_existing_ref_dye_status
     from cdmw.services.mesh_replacement_materials import target_sidecar
 
     detected = getattr(pending, "detected_existing_materials", {}) or {}
     selected = getattr(pending, "selected_existing_materials", {}) or {}
-    xml_cache = getattr(pending, "selected_existing_xml", {}) or {}
+    xml_cache = dict(getattr(pending, "selected_existing_xml", {}) or {})
+    sidecar = target_sidecar(pending)
+    if detected and sidecar is not None:
+        # Check the captured wiring for local donors just as we do for manual picks.
+        try:
+            xml, _ = decode_pac_xml_payload(sidecar.data)
+        except ValueError:
+            pass  # An unreadable sidecar is reported on Apply.
+        else:
+            xml_cache.setdefault(sidecar.path.casefold(), xml)
+    material_cache = {}
     has_baked_preview = bool(getattr(pending, "has_baked_preview", False))
     has_provenance = bool(getattr(pending, "has_provenance", False))
     has_foreign_provenance = bool(getattr(pending, "has_foreign_provenance", False))
@@ -167,7 +185,7 @@ def existing_material_status(pending) -> dict[str, object]:
                 or ""
             )
         dye_status, dye_message = assess_existing_ref_dye_status(
-            pending.state.target_path, active_ref, xml_text=xml_text,
+            pending.state.target_path, active_ref, xml_text=xml_text, material_cache=material_cache,
         )
         existing_parts.append({
             "source_index": index,
@@ -181,7 +199,7 @@ def existing_material_status(pending) -> dict[str, object]:
             "dye_status": dye_status,
             "dye_message": dye_message,
         })
-    can_apply_existing = target_sidecar(pending) is not None
+    can_apply_existing = sidecar is not None
     return {
         "default_mode": default_mode,
         "has_existing_provenance": has_provenance or bool(selected),
@@ -198,18 +216,21 @@ def existing_material_status(pending) -> dict[str, object]:
 
 
 def _build_imported_material_status(pending):
+    from cdmw.services.mesh_existing_materials import target_material_slots
+
     files = {str(path).casefold() for path, _digest in pending.material_source_files
              if Path(path).suffix.lower() in _IMAGE_SUFFIXES}
     # Embedded glTF/GLB images have no file of their own; their bindings do.
     files.update(str(texture).casefold()
                  for binding in getattr(pending.source, "material_bindings", ()) or ()
                  for _role, texture in getattr(binding, "texture_slots", ()) or ())
-    status = {"error": pending.material_error, "textures": len(files)}
+    slots = target_material_slots(pending, pending.target_part_ids)
+    status = {"error": pending.material_error, "textures": len(files), "target_slots": slots}
     if not pending.material_error:
         from cdmw.services.mesh_replacement_materials import (
             PLAIN_PBR_SHADERS, helper_material_targets, imported_surface_shared_maps, imported_surface_start,
             plain_pbr_materials, untextured_material_targets)
-        shaders = _target_surface_shaders(pending, pending.target_part_ids)
+        shaders = _target_surface_shaders(pending, slots)
         from cdmw.core.pac_xml_surface_layer import SURFACE_SHADERS
         status["surface"] = {**imported_surface_start(pending), "reason": imported_surface_support(pending),
                              # Target parts whose shader keeps its own surface (an eye);
@@ -248,23 +269,17 @@ def imported_surface_support(pending):
     return ""
 
 
-def _target_surface_shaders(pending, part_ids):
+def _target_surface_shaders(pending, names):
     """{part id: its wrapper shaders} for the given target parts, from the captured .pac_xml.
 
     A set, because a part can use another shader in each model-property variant.
     """
     from cdmw.core.pac_xml_surface_layer import wrapper_shader_sets
-    from cdmw.modding.mesh_parser import parse_mesh
-    from cdmw.services.mesh_replacement_materials import (
-        _sidecar_text, material_binding_name, material_binding_names, target_sidecar)
+    from cdmw.services.mesh_replacement_materials import _sidecar_text, target_sidecar
 
     sidecar = target_sidecar(pending)
     if sidecar is None:
         return {}
-    original = parse_mesh(pending.snapshot.original_data, pending.state.target_path)
-    bindings = material_binding_names(pending.state)
-    names = {part.part_id: material_binding_name(original.submeshes[part.target_index], bindings)
-             for part in pending.state.parts if part.part_id in set(part_ids)}
     shaders = wrapper_shader_sets(_sidecar_text(sidecar.data), set(names.values()))
     return {part_id: shaders[name] for part_id, name in names.items() if name in shaders}
 
@@ -277,7 +292,9 @@ def check_imported_surface_support(pending, targets=None):
     creature's eye, are left as they are; they do not refuse the others.
     """
     from cdmw.core.pac_xml_surface_layer import SURFACE_SHADERS
-    shaders = _target_surface_shaders(pending, pending.target_part_ids if targets is None else targets)
+    from cdmw.services.mesh_existing_materials import target_material_slots
+    slots = target_material_slots(pending, pending.target_part_ids if targets is None else targets)
+    shaders = _target_surface_shaders(pending, slots)
     if not shaders:
         raise ValueError("Roughness and Metallic need the item's equipment material file.")
     if not any(found & SURFACE_SHADERS for found in shaders.values()):
@@ -309,6 +326,40 @@ def fbx_work_dir(session_root) -> Path:
 
     root = Path(session_root)
     return root.parent / f"{root.name}-fbx-import"
+
+
+def _set_material_picks(authoring, pending, selected, xml_cache):
+    # Reset must also release unused donor XML so it cannot override a
+    # freshly captured automatic match when the same model is reimported.
+    paths = {path.casefold() for ref in selected.values()
+             for path in (ref.sidecar_path, ref.source_mesh_path) if path}
+    updated = replace(pending, selected_existing_materials=selected,
+                      selected_existing_xml={key: xml for key, xml in xml_cache.items() if key in paths})
+    key = (pending.token, pending.snapshot.mesh_revision)
+    cached = _MATERIAL_STATUS_CACHE.get(key)
+    if cached is not None:
+        # A picker changes only the donor rows. Reuse the prepared PAC and texture status.
+        _MATERIAL_STATUS_CACHE[key] = {**cached, **existing_material_status(updated)}
+    authoring.pending_replacement = updated
+
+
+def _retain_mapping(previous, pending):
+    """Keep row settings on a retry, never the old snapshot or command token."""
+    if (previous is None or previous.source_files != pending.source_files
+            or previous.state.target_sha256 != pending.state.target_sha256
+            or previous.state.target_path != pending.state.target_path
+            or set(previous.target_part_ids) != set(pending.target_part_ids)):
+        return pending
+    # Source indices own the picks. Importer options or companion files can
+    # change the part layout even when the geometry files are identical.
+    def rows(item):
+        return [(part.name, part.material) for part in item.source.mesh.submeshes]
+
+    if rows(previous) != rows(pending):
+        return pending
+    return replace(pending, mapping_id=previous.mapping_id,
+                   selected_existing_materials=dict(previous.selected_existing_materials),
+                   selected_existing_xml=dict(previous.selected_existing_xml))
 
 
 def run_replacement_command(authoring, command, args, stop_event):
@@ -350,30 +401,7 @@ def run_replacement_command(authoring, command, args, stop_event):
         raise ValueError(ui["reason"])
     if command == "replacement_choose" and args.get("cancelled"):
         return {"status": "cancelled"}
-    snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
-    entry = args.get("_archive_entry")
-    dependencies = ()
-    if snapshot.replacement_state is None and command in {"replacement_choose", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
-        from cdmw.services.mesh_replacement_materials import capture_replacement_dependencies
-        dependencies = capture_replacement_dependencies(entry, args.get("_archive_dependencies"), stop_event)
-        if authoring.neutral_appearance is not None:
-            state = replace(initial_replacement_state(snapshot, entry, dependencies),
-                            neutral_appearance=authoring.neutral_appearance, neutral_coordinates=True)
-            snapshot = replace(snapshot, mesh=mesh_with_part_ids(snapshot, state), replacement_state=state)
-    if command == "replacement_choose":
-        selected = tuple(str(value) for value in args.get("part_ids", ()))
-        if args.get("scope") == "selected" and not selected:
-            raise ValueError("Select at least one target part before importing a replacement.")
-        pending = prepare_import(snapshot, args.get("source_path", ""), target_part_ids=selected,
-                                 entry=entry, dependencies=dependencies, stop_event=stop_event,
-                                 blender=args.get("_blender"), work_dir=fbx_work_dir(authoring.root))
-        authoring._raise_if_cancelled(stop_event)
-        bridge = getattr(authoring, "blender_bridge", None)
-        if getattr(bridge, "handoff_seq", None) is not None:
-            bridge.bind_replacement(args.get("source_path"), pending.token)
-        authoring.pending_replacement = pending
-        authoring.replacement_weight_notes = ()
-        return {"status": "choose_mapping"}
+    # Editing the pending choices does not require another full mesh snapshot.
     if command == "replacement_pick_existing_material":
         pending = authoring.pending_replacement
         if pending is None:
@@ -401,12 +429,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             xml_cache[str(ref.sidecar_path).casefold()] = xml_text
             if ref.source_mesh_path:
                 xml_cache[str(ref.source_mesh_path).casefold()] = xml_text
-        authoring.pending_replacement = replace(
-            pending,
-            selected_existing_materials=selected,
-            selected_existing_xml=xml_cache,
-        )
-        _MATERIAL_STATUS_CACHE.pop((pending.token, getattr(pending.snapshot, "mesh_revision", None)), None)
+        _set_material_picks(authoring, pending, selected, xml_cache)
         return {"status": "selected_existing_material"}
     if command == "replacement_clear_existing_material":
         pending = authoring.pending_replacement
@@ -419,16 +442,40 @@ def run_replacement_command(authoring, command, args, stop_event):
             selected.pop(int(args["source_index"]), None)
         else:
             selected.clear()
-        authoring.pending_replacement = replace(pending, selected_existing_materials=selected)
-        _MATERIAL_STATUS_CACHE.pop((pending.token, getattr(pending.snapshot, "mesh_revision", None)), None)
+        _set_material_picks(authoring, pending, selected, pending.selected_existing_xml)
         return {"status": "cleared_existing_material"}
+    snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
+    entry = args.get("_archive_entry")
+    dependencies = ()
+    if snapshot.replacement_state is None and command in {"replacement_choose", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
+        from cdmw.services.mesh_replacement_materials import capture_replacement_dependencies
+        dependencies = capture_replacement_dependencies(entry, args.get("_archive_dependencies"), stop_event)
+        if authoring.neutral_appearance is not None:
+            state = replace(initial_replacement_state(snapshot, entry, dependencies),
+                            neutral_appearance=authoring.neutral_appearance, neutral_coordinates=True)
+            snapshot = replace(snapshot, mesh=mesh_with_part_ids(snapshot, state), replacement_state=state)
+    if command == "replacement_choose":
+        selected = tuple(str(value) for value in args.get("part_ids", ()))
+        if args.get("scope") == "selected" and not selected:
+            raise ValueError("Select at least one target part before importing a replacement.")
+        pending = prepare_import(snapshot, args.get("source_path", ""), target_part_ids=selected,
+                                 entry=entry, dependencies=dependencies, stop_event=stop_event,
+                                 blender=args.get("_blender"), work_dir=fbx_work_dir(authoring.root))
+        pending = _retain_mapping(authoring.pending_replacement, pending)
+        authoring._raise_if_cancelled(stop_event)
+        bridge = getattr(authoring, "blender_bridge", None)
+        if getattr(bridge, "handoff_seq", None) is not None:
+            bridge.bind_replacement(args.get("source_path"), pending.token)
+        authoring.pending_replacement = pending
+        authoring.replacement_weight_notes = ()
+        return {"status": "choose_mapping"}
     if command == "replacement_apply":
         pending = authoring.pending_replacement
         if pending is None:
             raise ValueError("Choose a replacement model first.")
         if str(args.get("token", "")) != pending.token:
             raise ValueError("This replacement mapping belongs to an older import. Review the current import before applying.")
-        if pending.snapshot.mesh_revision != snapshot.mesh_revision:
+        if pending.apply_revision != snapshot.mesh_revision:
             raise ValueError("The mesh changed after import preparation. Import again before applying.")
         choice = str(args.get("materials", "original") or "original")
         if choice not in {"original", "imported", "existing"}:
@@ -511,7 +558,7 @@ def run_replacement_command(authoring, command, args, stop_event):
             files = prepare_imported_materials(pending, targets, authoring.root, stop_event, surface=surface,
                                                skin_policy=weights, plain_pbr=plain_pbr)
         skin_notes = []
-        from_bridge = getattr(getattr(authoring, "blender_bridge", None), "handoff_token", None) == pending.token
+        from_bridge = _bridge_import(authoring, pending)
         preserve_cloth = args.get("preserve_cloth", False)
         if type(preserve_cloth) is not bool:
             raise ValueError("Preserve cloth must be enabled or disabled.")

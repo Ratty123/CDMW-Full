@@ -122,6 +122,210 @@ def test_replacement_draft_v19_roundtrip_and_v18_guards(tmp_path):
         load_replacement_state(bad_payload, tmp_path)
 
 
+def test_target_material_suggestions_require_one_unambiguous_name_and_sidecar():
+    from cdmw.services.mesh_existing_materials import match_target_game_materials
+
+    mesh = ParsedMesh(path="arm.obj", format="obj", submeshes=[
+        SubMesh(name=" vest ", material="unused"),
+        SubMesh(name="piece", material="BELT"),
+        SubMesh(name="Vest", material="Belt"),
+        SubMesh(name="Sleeve"),
+        SubMesh(name="Belt.001"),
+        SubMesh(name="Strap"),
+        SubMesh(name="Shared"),
+        SubMesh(name="Vest"),
+    ])
+    target = ParsedMesh(path="arm.pac", format="pac", submeshes=[
+        SubMesh(name="Strap", material="Belt"),
+        SubMesh(name="Shared", material="Vest"),
+        SubMesh(name="Shared", material="Belt"),
+    ])
+    mesh.submeshes[-1]._cdmw_game_material_provenance = {
+        "source_mesh_path": "donor.pac", "wrapper_name": "Elsewhere",
+    }
+    xml = _pac_xml_doc([(name, "SkinnedMeshStandard", "t.dds", False)
+                        for name in ("Vest", " Belt", "Sleeve", "sleeve")])
+    file = ReplacementFile("character/modelproperty/arm.pac_xml", xml.encode())
+    state = SimpleNamespace(target_path="character/model/arm.pac", dependencies=(file,))
+    detected = match_target_game_materials(mesh, target, state)
+    assert {i: ref.wrapper_name for i, ref in detected.items()} == {0: "Vest", 1: "Belt", 5: "Belt"}
+    assert all(ref.sidecar_path == file.path for ref in detected.values())
+    for dependencies in ((), (file, file), (ReplacementFile("other/arm.pac_xml", file.data),),
+                         (ReplacementFile(file.path, b""),)):
+        state.dependencies = dependencies
+        assert match_target_game_materials(mesh, target, state) == {}
+
+
+def test_retry_does_not_restore_choices_across_source_scope_or_cancel(tmp_path, monkeypatch):
+    from tests.test_mesh_cloth_transfer import _session
+    from tests.test_pac_cloth_guide_builder import guide_free_pac
+
+    path = tmp_path / "piece.obj"
+    original = "o unknown\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+    path.write_text(original)
+    with _session(tmp_path, monkeypatch, guide_free_pac(parts=2)) as (session, archive):
+        args = {"scope": "entire", "source_path": str(path), **archive}
+        initial = command(session, "replacement_choose", args)["state"]["replacement"]["pending"]
+        key = initial["targets"][0]["id"]
+        for change in ("content", "path", "scope", "cancel"):
+            old = session.pending_replacement
+            command(session, "replacement_pick_existing_material", {
+                "token": old.token, "_existing_material": ExistingGameMaterialRef("v.pac", "v.pac_xml", "Vest"),
+                "_existing_xml_text": "<PacXml/>",
+            })
+            if change == "content":
+                path.write_text(original.replace("v 1", "v 2"))
+                with pytest.raises(ValueError, match="dependency changed"):
+                    command(session, "replacement_apply", {"targets": [key]})
+            elif change == "path":
+                other = tmp_path / "other.obj"
+                other.write_bytes(path.read_bytes())
+                args["source_path"] = str(other)
+            elif change == "scope":
+                args.update(scope="selected", part_ids=[key])
+            else:
+                command(session, "replacement_cancel")
+            command(session, "replacement_choose", args)
+            assert session.pending_replacement.mapping_id != old.mapping_id
+            assert not session.pending_replacement.selected_existing_materials
+            assert not session.pending_replacement.selected_existing_xml
+
+
+def test_one_renamed_chest_part_does_not_displace_an_exact_match(tmp_path, monkeypatch):
+    from tests.test_mesh_cloth_transfer import _session
+    from tests.test_pac_cloth_guide_builder import guide_free_pac
+
+    names = [f"guide{i}" for i in range(18)]
+    names[1] = "insert"
+    path = tmp_path / "chest.obj"
+    path.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + "".join(
+        f"o {name}\nf 1 2 3\n" for name in names))
+    with _session(tmp_path, monkeypatch, guide_free_pac(parts=18)) as (session, archive):
+        args = {"scope": "entire", "source_path": str(path), **archive}
+        pending = command(session, "replacement_choose", args)["state"]["replacement"]["pending"]
+        targets = {part["id"]: part["name"] for part in pending["targets"]}
+        assert {row["name"]: targets[row["target"]] for row in pending["sources"]} == {
+            name: f"guide{i}" for i, name in enumerate(names)
+        }
+
+
+@pytest.mark.parametrize("case", ["shared-wrapper", "unmatched-source", "untouched-part"])
+def test_existing_materials_check_every_source_before_merging_slots(tmp_path, monkeypatch, case):
+    from tests.test_mesh_cloth_transfer import _session
+    from tests.test_pac_cloth_guide_builder import guide_free_pac
+
+    # Separate draw sections 0 and 1 write one XML material.
+    source = guide_free_pac(parts=3).replace(b"guide1", b"guide0")
+    xml = _pac_xml_doc([(name, "SkinnedMeshStandard", f"character/texture/{name}.dds", False)
+                        for name in ("guide0", "guide2")])
+    sidecar = ReplacementFile("owned-rust-exact.pac_xml", xml.encode())
+    monkeypatch.setattr("cdmw.services.mesh_replacement_materials.capture_replacement_dependencies",
+                        lambda *_: (sidecar,))
+    path = tmp_path / "chest.obj"
+    second = "unknown" if case == "unmatched-source" else "guide2"
+    path.write_text(f"v 0 0 0\nv 1 0 0\nv 0 1 0\no guide0\nf 1 2 3\no {second}\nf 1 2 3\n")
+    with _session(tmp_path, monkeypatch, source) as (session, archive):
+        args = {"scope": "entire", "source_path": str(path), **archive}
+        if case == "untouched-part":
+            # Only the first and last draw sections are being replaced.
+            parts = session.state_payload()["replacement"]["parts"]
+            args.update(scope="selected", part_ids=[parts[0]["id"], parts[2]["id"]])
+        pending = command(session, "replacement_choose", args)["state"]["replacement"]["pending"]
+        keys = [part["id"] for part in pending["targets"]]
+        slots = [pending["materials"]["target_slots"][key] for key in keys]
+        if case == "untouched-part":
+            assert slots == ["guide0", "guide2"]
+            targets, reason = keys[::-1], "share a material with an untouched part"
+        elif case == "unmatched-source":
+            targets, reason = [keys[0]] * 2, "Select an existing game material"
+        else:
+            assert slots == ["guide0", "guide0", "guide2"]
+            targets, reason = keys[:2], "different Existing Game Materials"
+        choices = {"materials": "existing", "targets": targets}
+        with pytest.raises(ValueError, match=reason):
+            command(session, "replacement_apply", choices)
+        assert session.pending_replacement.token == pending["token"]
+        assert session.shadow_service.session_view(session.shadow_session_id).undo_count == 0
+
+        if case == "untouched-part":
+            # Matching a shared slot to itself leaves the untouched sibling alone.
+            command(session, "replacement_apply", {**choices, "targets": keys})
+            state = session.shadow_service._session(session.shadow_session_id).replacement_state
+            assert state.parts[1].material_choice == "original" and state.parts[1].included
+            assert next(file.data for file in state.companion_files if file.path == sidecar.path) == sidecar.data
+            return
+
+        # A deliberate shared donor works without reimporting.
+        command(session, "replacement_pick_existing_material", {
+            "token": pending["token"], "source_index": 1,
+            "_existing_material": session.pending_replacement.detected_existing_materials[0],
+        })
+        command(session, "replacement_apply", choices)
+        state = session.shadow_service._session(session.shadow_session_id).replacement_state
+        assert all(part.existing_material.wrapper_name == "guide0" for part in state.parts if part.included)
+
+
+def test_named_chest_parts_match_and_survive_retry_after_an_edit(tmp_path, monkeypatch):
+    from tests.test_mesh_cloth_transfer import _session
+    from tests.test_mesh_rust_authoring_exact_output import _apply_position_edit
+    from tests.test_pac_cloth_guide_builder import guide_free_pac
+
+    names = [f"guide{i}" for i in range(18)]
+    xml = _pac_xml_doc([(name, "SkinnedMeshStandard", f"character/texture/{name}.dds", False)
+                        for name in names])
+    sidecar = ReplacementFile("owned-rust-exact.pac_xml", xml.encode())
+    monkeypatch.setattr("cdmw.services.mesh_replacement_materials.capture_replacement_dependencies",
+                        lambda *_: (sidecar,))
+    path = tmp_path / "chest.obj"
+    # Identical surfaces in reverse order. Only part names identify the intended slots.
+    path.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + "".join(
+        f"o {name.upper()}\nf 1 2 3\n" for name in reversed(names)))
+    with _session(tmp_path, monkeypatch, guide_free_pac(parts=18)) as (session, archive):
+        args = {"scope": "entire", "source_path": str(path), **archive}
+        pending = command(session, "replacement_choose", args)["state"]["replacement"]["pending"]
+        keys = [part["id"] for part in pending["targets"]]
+        assert not any(part["cloth"] for part in pending["targets"])
+        assert [row["target"] for row in pending["sources"]] == keys[::-1]
+        materials = pending["materials"]
+        assert materials["default_mode"] == "original"
+        assert not materials["has_foreign_provenance"]
+        assert [row["wrapper_name"] for row in materials["existing_parts"]] == names[::-1]
+        assert all(row["auto_detected"] for row in materials["existing_parts"])
+        donor = ExistingGameMaterialRef("vest.pac", "vest.pac_xml", "Vest", "SkinnedMeshStandard")
+        donor_xml = _pac_xml_doc([("Vest", donor.shader, "character/texture/vest.dds", False)])
+        pick = {"token": pending["token"], "source_index": 0,
+                "_existing_material": donor, "_existing_xml_text": donor_xml}
+        with monkeypatch.context() as changes:
+            def unexpected_rebuild(*_args, **_kwargs):
+                pytest.fail("A donor pick should reuse the prepared mesh and material status")
+
+            changes.setattr(type(session.shadow_service), "capture_export_snapshot", unexpected_rebuild)
+            changes.setattr("cdmw.services.mesh_rust_replacement._build_imported_material_status", unexpected_rebuild)
+            command(session, "replacement_pick_existing_material", pick)
+            reset = command(session, "replacement_clear_existing_material",
+                            {"token": pending["token"], "source_index": 0})
+            assert reset["state"]["replacement"]["pending"]["materials"]["existing_parts"][0]["wrapper_name"] == names[-1]
+            assert not session.pending_replacement.selected_existing_xml
+            command(session, "replacement_pick_existing_material", pick)
+
+        _apply_position_edit(session)
+        with pytest.raises(ValueError, match="mesh changed"):
+            command(session, "replacement_apply", {"materials": "existing", "targets": keys[::-1]})
+        retry = command(session, "replacement_choose", args)["state"]["replacement"]["pending"]
+        assert retry["token"] != pending["token"]
+        assert retry["mapping_id"] == pending["mapping_id"]
+        assert retry["materials"]["existing_parts"][0]["wrapper_name"] == donor.wrapper_name
+        with pytest.raises(ValueError, match="older import"):
+            command(session, "replacement_pick_existing_material", pick)
+        command(session, "select", {"selection": {"source_indices": [0]}})
+        command(session, "replacement_apply", {"materials": "existing", "targets": keys[::-1]})
+        state = session.shadow_service._session(session.shadow_session_id).replacement_state
+        assert state.parts[-1].existing_material == donor
+        assert [row.existing_material.wrapper_name for row in state.parts[:-1]] == names[:-1]
+        saved = next(file for file in state.companion_files if file.path == sidecar.path)
+        assert list_pac_xml_materials(saved.data.decode())[-1].texture_paths == ("character/texture/vest.dds",)
+
+
 def test_inspect_provenance_and_rust_existing_material_pick_and_apply(tmp_path):
     source, service, session = _open_exact_session(tmp_path / "session")
     try:

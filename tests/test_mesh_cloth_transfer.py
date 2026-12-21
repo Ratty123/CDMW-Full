@@ -114,9 +114,35 @@ def test_direct_topology_apply_transfers_only_the_sent_subset(tmp_path, monkeypa
         assert shadow_output(host) == output
 
 
+def test_transfer_after_rigid_import_restores_bindings_and_keeps_custom_influence(tmp_path, monkeypatch):
+    with _editor(tmp_path, monkeypatch, _source()) as (host, args):
+        choose = {"scope": "selected", "part_ids": args["targets"], "source_path": str(tmp_path / "new.obj")}
+        command(host, "replacement_apply", {**args, "preserve_cloth": False})
+        rigid = shadow_output(host)
+        assert all(binding is None for lod in _bindings(rigid) for binding in lod)
+
+        command(host, "replacement_choose", choose)
+        command(host, "replacement_apply", args)
+        transferred = shadow_output(host)
+        assert [sum(binding is not None for binding in lod) for lod in _bindings(transferred)] == [4, 4, 4]
+        command(host, "undo")
+        assert shadow_output(host) == rigid
+        command(host, "redo")
+        assert shadow_output(host) == transferred
+
+        custom = PacClothRule(.5)
+        apply_rule(host, tmp_path, custom)
+        command(host, "replacement_choose", choose)
+        command(host, "replacement_apply", args)
+        assert shadow_output(host) == apply_pac_cloth_rules(transferred, {0: custom})
+
+
 def test_replacement_interpolates_cloth_at_every_lod_and_preserves_undo_draft_and_finish(tmp_path, monkeypatch):
     source = _source()
     with _editor(tmp_path, monkeypatch, source) as (host, args):
+        pending = host.state_payload()["replacement"]["pending"]
+        assert [row["cloth"] for row in pending["targets"]] == [True]
+        assert pending["cloth_required"] is False
         response = command(host, "replacement_apply", args)
         assert any("Transferred" in note for note in response["state"]["replacement"]["weight_notes"])
         inspected = response["state"]["cloth"]["parts"][0]

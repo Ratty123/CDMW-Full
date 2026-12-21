@@ -361,10 +361,10 @@ def test_rust_apply_gives_the_weights_choice_to_the_imported_materials_pass(edit
     host = RustMeshAuthoringSession.create(SimpleNamespace(mesh_service=service, active_session_id=sid), tmp_path / "host", process_generation=1)
     seen = []
 
-    def prepare(pending, targets, _root, _stop_event=None, *, surface=None, skin_policy=None):
+    def prepare(pending, targets, _root, _stop_event=None, *, surface=None, skin_policy=None, plain_pbr=None):
         # The real pass composes the import first; do the same with what it was given.
         compose_import(pending, targets, material_choice="imported", companion_files=(), skin_policy=skin_policy)
-        seen.append(skin_policy)
+        seen.append((skin_policy, plain_pbr))
         return ()
 
     monkeypatch.setattr(materials, "prepare_imported_materials", prepare)
@@ -380,7 +380,7 @@ def test_rust_apply_gives_the_weights_choice_to_the_imported_materials_pass(edit
         # The stand-in bundle is empty, so Apply stops at the next step, past the weights.
         with pytest.raises(ValueError, match="no prepared texture binding"):
             command(host, "replacement_apply", {"targets": [key], "materials": "imported", "weights": "transfer"})
-        assert seen == ["transfer"]
+        assert seen == [("transfer", True)]
     finally:
         if not host.closed:
             host.cancel()

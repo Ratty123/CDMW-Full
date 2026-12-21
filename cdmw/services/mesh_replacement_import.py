@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from cdmw.core.common import raise_if_cancelled
+from cdmw.domain.mesh.cloth import PacClothRule
 from cdmw.domain.mesh.replacement import (
     MeshReplacementState, ReplacementPart, ReplacementFile, PART_ID_ATTRIBUTE,
     REPLACEMENT_POLICY, bound_part_indices,
@@ -78,6 +79,10 @@ class PendingMeshReplacement:
     target_part_ids: tuple[str, ...]
     suggested_targets: tuple[str, ...]
     token: str
+    # Apply follows protocol-only revision bumps. Keep the actual capture immutable.
+    apply_revision: int = field(kw_only=True)
+    mapping_id: str = field(kw_only=True)
+    cloth_target_ids: frozenset[str] = field(kw_only=True)
     source_files: tuple[tuple[str, str], ...] = ()
     material_source_files: tuple[tuple[str, str], ...] = ()
     material_error: str = ""
@@ -190,6 +195,38 @@ def verify_import_sources(pending, *, include_materials=False):
             raise ValueError(f"Imported dependency changed during preparation: {path}. Import again.")
 
 
+def _unique_part_names(mesh):
+    indices = {}
+    for index, part in enumerate(mesh.submeshes):
+        name = str(part.name or "").strip().casefold()
+        if name:
+            indices[name] = None if name in indices else index
+    return indices
+
+
+def _suggest_import_targets(target, source, chosen):
+    suggested = [""] * len(source.submeshes)
+    for mapping in suggest_static_submesh_mappings(target, source):
+        for index in mapping.source_submesh_indices:
+            if 0 <= index < len(suggested) and 0 <= mapping.target_submesh_index < len(chosen):
+                suggested[index] = chosen[mapping.target_submesh_index]
+
+    # The generic matcher can move an exact match to fill an empty slot.
+    # Swap it back without assigning skipped markers or guessing among duplicates.
+    target_names = _unique_part_names(target)
+    for name, index in _unique_part_names(source).items():
+        slot = target_names.get(name)
+        if index is None or slot is None or not suggested[index]:
+            continue
+        previous, exact = suggested[index], chosen[slot]
+        if previous == exact:
+            continue
+        if exact in suggested and suggested.count(previous) == 1:
+            suggested[suggested.index(exact)] = previous
+        suggested[index] = exact
+    return tuple(suggested)
+
+
 def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependencies=(), stop_event=None,
                    palette_extension_bones=(), blender=None, work_dir=None):
     """Run on the managed protocol worker. The existing session is untouched.
@@ -277,23 +314,29 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
     indices = bound_part_indices(mesh, state)
     target = _clone_parsed_mesh_fast(mesh)
     target.submeshes = [mesh.submeshes[indices[key]] for key in chosen]
-    suggestions = suggest_static_submesh_mappings(target, source.mesh)
-    suggested = [""] * len(source.mesh.submeshes)
-    for mapping in suggestions:
-        for index in mapping.source_submesh_indices:
-            if 0 <= index < len(suggested) and 0 <= mapping.target_submesh_index < len(chosen):
-                suggested[index] = chosen[mapping.target_submesh_index]
-    from cdmw.services.mesh_existing_materials import inspect_import_material_provenance
+    suggested = _suggest_import_targets(target, source.mesh, chosen)
+    from cdmw.services.mesh_existing_materials import inspect_import_material_provenance, match_target_game_materials
     provenance_info = inspect_import_material_provenance(raw_mesh, target_mesh_path=state.target_path)
+    detected = dict(provenance_info["detected_by_index"])
+    if len(detected) < len(raw_mesh.submeshes):
+        detected.update(match_target_game_materials(raw_mesh, target, state))
+    # Show only inherited bindings that Apply can transfer. A part name or
+    # cloth shader alone says nothing about the original vertex records.
+    cloth_indices = (_pac_parts_with_cloth_bindings(snapshot.original_data)
+                     if snapshot.mesh.format.lower() == "pac" and getattr(snapshot, "hair_state", None) is None else ())
+    cloth_targets = frozenset(part.part_id for part in state.parts
+                              if part.cloth_guides is None and part.target_index in cloth_indices)
     raise_if_cancelled(stop_event, "Replacement import cancelled.")
-    pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, tuple(suggested), uuid4().hex,
+    token = uuid4().hex
+    pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, suggested, token,
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
+                                    apply_revision=snapshot.mesh_revision, mapping_id=token, cloth_target_ids=cloth_targets,
                                     skin=skin, skin_snapshot=skin_snapshot, raw_mesh=raw_mesh,
                                     skin_policy=skin_policy if skin.rigged else "", skin_notes=skin_notes,
                                     source_label=chosen_file.name if chosen_file is not None else "",
                                     extend_state=extend_state, extend_snapshot=extend_snapshot,
                                     extend_bones=extend_bones,
-                                    detected_existing_materials=dict(provenance_info["detected_by_index"]),
+                                    detected_existing_materials=detected,
                                     has_provenance=bool(provenance_info["has_provenance"]),
                                     has_foreign_provenance=bool(provenance_info["has_foreign_provenance"]),
                                     has_baked_preview=bool(provenance_info["has_baked_preview"]),
@@ -437,12 +480,11 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
     skin_reference = parse_mesh(pending.snapshot.original_data, base_state.target_path)
     if base_state.neutral_coordinates:
         skin_reference = base_state.neutral_appearance.to_neutral(skin_reference)
-    cloth_target_indices = (
-        _pac_parts_with_cloth_bindings(pending.snapshot.original_data, strict=preserve_cloth)
-        if skin_reference.format.lower() == "pac"
-        and getattr(pending.snapshot, "hair_state", None) is None
-        else frozenset()
-    )
+    # Preparation tolerates unreadable cloth metadata for ordinary imports.
+    # A requested transfer must still surface any decoding error.
+    if (preserve_cloth and not pending.cloth_target_ids and skin_reference.format.lower() == "pac"
+            and getattr(pending.snapshot, "hair_state", None) is None):
+        _pac_parts_with_cloth_bindings(pending.snapshot.original_data, strict=True)
     skin_surfaces = {}
     parts = []
     source_to_detected = getattr(pending, "detected_existing_materials", {}) or {}
@@ -504,16 +546,19 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         if part_choice == "existing":
             existing_ref = existing_map.get(binding.part_id) or source_to_detected.get(source_indices[0])
         cloth_rule = binding.cloth
-        inherited = binding.cloth_guides is None and binding.target_index in cloth_target_indices
+        inherited = binding.part_id in pending.cloth_target_ids
         transfer_cloth = inherited and preserve_cloth
         if transfer_cloth:
+            # A previous rigid import mutes inherited cloth after output rebuild.
+            # An explicit transfer replaces that default, keeping custom influence.
+            if binding.source_part_ids and not binding.transfer_cloth and cloth_rule == PacClothRule(0.0):
+                cloth_rule = None
             if skin_notes is not None:
                 skin_notes.append(
                     f"Transferred the original cloth bindings for {donor.name or binding.part_id} "
                     "from the matching surface at each stored LOD."
                 )
         elif inherited and cloth_rule is None:
-            from cdmw.domain.mesh.cloth import PacClothRule
             cloth_rule = PacClothRule(0.0)
             if skin_notes is not None:
                 skin_notes.append(

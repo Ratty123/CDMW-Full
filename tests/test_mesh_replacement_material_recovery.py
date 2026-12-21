@@ -402,6 +402,33 @@ def _apply_existing(host, key, target, context, model, ref, text, source):
                                                "_archive_source": source})["state"]
 
 
+def test_automatic_materials_follow_imported_parts_when_targets_are_swapped(editor, tmp_path):
+    service, sid = editor
+    target, context, model, *_ = _existing_material_import(tmp_path, service.capture_export_snapshot(sid))
+    blue = context.entries_by_normalized_path["character/texture/original1.dds"][0]
+    Image.new("RGBA", (4, 4), (20, 50, 210, 255)).save(blue.paz_file)
+    model.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\n"
+                     "o target1\nf 1/1 2/2 3/3\no target0\nf 1/1 2/2 3/3\n")
+    host = RustMeshAuthoringSession.create(SimpleNamespace(mesh_service=service, active_session_id=sid),
+                                           tmp_path / "host", process_generation=1)
+    try:
+        result = command(host, "replacement_choose", {"scope": "entire", "source_path": str(model),
+                                                       "_archive_entry": target, "_archive_dependencies": context})
+        pending = result["state"]["replacement"]["pending"]
+        keys = [row["id"] for row in pending["targets"]]
+        rows = pending["materials"]["existing_parts"]
+        assert [row["wrapper_name"] for row in rows] == ["target1", "target0"]
+        assert [row["dye_status"] for row in rows] == ["dye_limited", "dye_limited"]
+        applied = command(host, "replacement_apply", {"materials": "existing", "targets": keys})["state"]
+        assert _texture_colors(host, applied) == {0: (20, 50, 210, 255), 1: (20, 190, 90, 255)}
+        host.finish(_request(host, "finish_request", 42))
+        saved = service.capture_export_snapshot(sid).replacement_state
+        assert [part.existing_material.wrapper_name for part in saved.parts] == ["target1", "target0"]
+    finally:
+        if not host.closed:
+            host.cancel()
+
+
 def test_existing_game_material_survives_finish_draft_next_pass_and_build(editor, tmp_path):
     from cdmw.services.mesh_archive_results import prepare_mesh_archive_result, SOURCE_DEPENDENCY_NOTE
     from cdmw.services.mesh_rust_authoring import prime_rust_mesh_preview_context

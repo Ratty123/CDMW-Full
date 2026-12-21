@@ -14,6 +14,7 @@ mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod refit_diagnostics;
+mod replacement_mapping;
 #[cfg(test)]
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
 #[cfg(test)]
@@ -5977,6 +5978,8 @@ impl LabApplication {
                     ui.label(pending["source"].as_str().map(str::to_owned)
                         .unwrap_or_else(|| crate::localization::tr("Replacement")));
                     let token = pending["token"].as_str().unwrap_or("");
+                    // A retry can reuse the controls, but commands always use the fresh token.
+                    let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
                     let targets = pending["targets"].as_array().cloned().unwrap_or_default();
                     let sources = pending["sources"].as_array().cloned().unwrap_or_default();
                     let replaces_entire_mesh = !rows.is_empty()
@@ -5992,41 +5995,11 @@ impl LabApplication {
                     } else {
                         "Map each imported part below. Unmapped selected parts are excluded; other original parts stay unchanged."
                     }));
-                    ui.horizontal(|ui| {
-                        let name_width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-                        ui.add_sized(
-                            [name_width, ui.spacing().interact_size.y],
-                            egui::Label::new(crate::localization::tr("Imported part")).truncate(),
-                        );
-                        ui.label(crate::localization::tr("Replaces game part"));
-                    });
-                    let mut choices = Vec::new();
-                    for (index, source) in sources.iter().enumerate() {
-                        let id = egui::Id::new(("replacement_target", token, index));
-                        let mut choice = ui.ctx().data_mut(|data| data.get_temp::<String>(id))
-                            .unwrap_or_else(|| source["target"].as_str().unwrap_or("").to_owned());
-                        ui.horizontal(|ui| {
-                            let name = source["name"].as_str().map(str::to_owned)
-                                .unwrap_or_else(|| crate::localization::tr("Part"));
-                            let name_width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-                            ui.add_sized(
-                                [name_width, ui.spacing().interact_size.y],
-                                egui::Label::new(&name).truncate(),
-                            ).on_hover_text(&name);
-                            let text = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
-                                .and_then(|row| row["name"].as_str()).map(str::to_owned)
-                                .unwrap_or_else(|| crate::localization::tr("Choose target…"));
-                            ComboBox::from_id_salt(id).selected_text(&text).width(ui.available_width()).truncate().show_ui(ui, |ui| {
-                                for target in &targets {
-                                    ui.selectable_value(&mut choice, target["id"].as_str().unwrap_or("").to_owned(), target["name"].as_str().map(str::to_owned).unwrap_or_else(|| crate::localization::tr("Part")));
-                                }
-                            }).response.on_hover_text(&text);
-                        });
-                        ui.ctx().data_mut(|data| data.insert_temp(id, choice.clone()));
-                        choices.push(choice);
-                    }
-                    let material_id = egui::Id::new(("replacement_materials", token));
-                    let mode_id = egui::Id::new(("replacement_material_mode", token));
+                    let (choices, transfer_cloth) = replacement_mapping::draw(
+                        ui, mapping_id, &sources, &targets, pending["cloth_required"] == true,
+                    );
+                    let material_id = egui::Id::new(("replacement_materials", mapping_id));
+                    let mode_id = egui::Id::new(("replacement_material_mode", mapping_id));
                     let default_mode = pending["materials"]["default_mode"]
                         .as_str()
                         .filter(|mode| matches!(*mode, "original" | "existing" | "imported"))
@@ -6092,7 +6065,11 @@ impl LabApplication {
                     let mut existing_slot_conflicts: Vec<String> = Vec::new();
                     if using_existing {
                         ui.small(crate::localization::tr("Existing Game Materials transplant native .pac_xml shaders and game texture references from CDMW-exported/pulled parts or a chosen game item."));
-                        let mut donors_by_target: std::collections::HashMap<String, std::collections::HashSet<(String, String)>> = std::collections::HashMap::new();
+                        // Different part IDs can write the same game material slot.
+                        let slots = &pending["materials"]["target_slots"];
+                        let slot_for = |id: &str| slots.get(id).and_then(Value::as_str)
+                            .filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
+                        let mut donors_by_slot: std::collections::HashMap<String, std::collections::HashSet<(String, String)>> = std::collections::HashMap::new();
                         for (idx, source) in sources.iter().enumerate() {
                             let part_name = source["name"].as_str().unwrap_or("Part");
                             let row = existing_parts.get(idx);
@@ -6105,8 +6082,8 @@ impl LabApplication {
                             if wrapper_name.is_empty() {
                                 missing_existing_binding = true;
                             } else if let Some(choice) = choices.get(idx).filter(|c| !c.is_empty()) {
-                                donors_by_target
-                                    .entry(choice.clone())
+                                donors_by_slot
+                                    .entry(slot_for(choice))
                                     .or_default()
                                     .insert((sidecar_path.to_lowercase(), wrapper_name.to_lowercase()));
                             }
@@ -6137,12 +6114,12 @@ impl LabApplication {
                                 }
                             });
                         }
-                        for (choice_id, donors) in &donors_by_target {
+                        for (slot, donors) in &donors_by_slot {
                             if donors.len() > 1 {
                                 let t_name = targets.iter()
-                                    .find(|row| row["id"].as_str() == Some(choice_id.as_str()))
+                                    .find(|row| row["id"].as_str().is_some_and(|id| slot_for(id) == *slot))
                                     .and_then(|row| row["name"].as_str())
-                                    .unwrap_or(choice_id.as_str())
+                                    .unwrap_or(slot)
                                     .to_owned();
                                 if !existing_slot_conflicts.contains(&t_name) {
                                     existing_slot_conflicts.push(t_name);
@@ -6178,7 +6155,7 @@ impl LabApplication {
                                 ids.iter().any(|id| id.as_str() == Some(target.as_str()))
                             })
                     }) {
-                        let id = egui::Id::new(("replacement_plain_pbr", token));
+                        let id = egui::Id::new(("replacement_plain_pbr", mapping_id));
                         let mut enabled = ui.ctx().data_mut(|data| data.get_temp::<bool>(id)).unwrap_or(true);
                         ui.checkbox(&mut enabled, crate::localization::tr("Plain PBR materials"))
                             .on_hover_text(crate::localization::tr("Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders."));
@@ -6208,7 +6185,7 @@ impl LabApplication {
                     if surface_reason.is_empty() && all_skipped {
                         surface_reason = "Roughness and Metallic are not available for this item's material shader.".to_owned();
                     }
-                    let surface_id = egui::Id::new(("replacement_surface", token));
+                    let surface_id = egui::Id::new(("replacement_surface", mapping_id));
                     let surface_start = [
                         (surface["roughness"].as_f64().unwrap_or(0.0) * 100.0).round(),
                         (surface["metallic"].as_f64().unwrap_or(0.0) * 100.0).round(),
@@ -6320,13 +6297,16 @@ impl LabApplication {
                     } else if !imported && !using_existing && pending.get("materials").is_some() {
                         ui.small(crate::localization::tr("Keep Original Materials draws the game's textures on this model's UVs. They only line up if its UVs match the original layout."));
                     }
-                    let weights = Self::draw_cdmw_replacement_weights(ui, token, &pending["weights"]);
+                    let weights = Self::draw_cdmw_replacement_weights(ui, mapping_id, &pending["weights"]);
                     ui.horizontal_wrapped(|ui| {
                         let ready = choices.iter().all(|value| !value.is_empty())
                             && (!using_existing || (!missing_existing_binding && existing_slot_conflicts.is_empty()))
                             && weights.as_ref().is_none_or(|policy| !policy.is_empty());
                         if ui.add_enabled(ready, Button::new(crate::localization::tr("Apply Replacement"))).clicked() {
                             let mut arguments = json!({"token": token, "targets": choices, "materials": selected_mode});
+                            if transfer_cloth {
+                                arguments["preserve_cloth"] = json!(true);
+                            }
                             if let Some(enabled) = plain_pbr {
                                 arguments["plain_pbr"] = json!(enabled);
                             }

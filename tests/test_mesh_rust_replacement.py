@@ -82,15 +82,38 @@ def test_failed_renderer_preparation_and_old_mapping_are_inert(tmp_path, monkeyp
         service.close_edit_session(session.authoritative_session_id)
 
 
+def test_selection_changes_do_not_invalidate_pending_import(tmp_path):
+    _, service, session = _open_exact_session(tmp_path / "session")
+    try:
+        pending = prepare_source(session, tmp_path)["state"]["replacement"]["pending"]
+        key = pending["targets"][0]["id"]
+        command(session, "select", {"selection": {"source_indices": [0]}, "operation": "replace"})
+        # A viewport transaction with identical positions also updates selection.
+        mesh = session.shadow_service.working_mesh(session.shadow_session_id)
+        candidate = _candidate_reference(session, request_id=5, first_x=mesh.submeshes[0].vertices[0][0])
+        session.apply_candidate({**_request(session, "transaction_request", 5), "candidate": candidate})
+        assert session.shadow_service.session_view(session.shadow_session_id).revision > pending["revision"]
+        assert session.mesh_change_generation == 0
+        applied = command(session, "replacement_apply", {"token": pending["token"], "targets": [key]})
+        assert applied["state"]["replacement"]["has_import"]
+        assert session.shadow_service.working_mesh(session.shadow_session_id).submeshes[0].vertices[0] == (12, 3, 7)
+    finally:
+        session.cancel()
+        service.close_edit_session(session.authoritative_session_id)
+
+
 def test_cancel_and_stale_import_keep_previous_authoritative_session(tmp_path):
     _, service, session = _open_exact_session(tmp_path / "session")
     try:
         before = service.capture_export_snapshot(session.authoritative_session_id)
         result = prepare_source(session, tmp_path)
         key = result["state"]["replacement"]["pending"]["targets"][0]["id"]
+        candidate = _candidate_reference(session, request_id=5, first_x=0.25)
+        session.apply_candidate({**_request(session, "transaction_request", 5), "candidate": candidate})
         command(session, "select", {"selection": {"source_indices": [0]}, "operation": "replace"})
         with pytest.raises(ValueError, match="mesh changed"):
             command(session, "replacement_apply", {"targets": [key]})
+        assert session.shadow_service.working_mesh(session.shadow_session_id).submeshes[0].vertices[0][0] == 0.25
         command(session, "replacement_cancel")
         assert session.pending_replacement is None
         assert service._session(session.authoritative_session_id).replacement_state is None
@@ -98,6 +121,8 @@ def test_cancel_and_stale_import_keep_previous_authoritative_session(tmp_path):
     finally:
         session.cancel()
         service.close_edit_session(session.authoritative_session_id)
+
+
 @pytest.mark.parametrize("reject", [False, True])
 def test_protocol_status_waits_for_worker_destruction(reject):
     import time

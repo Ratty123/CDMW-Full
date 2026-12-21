@@ -9964,6 +9964,12 @@ class RustMeshAuthoringSession:
                 and after_signature != before_signature
             ):
                 session.revision += 1
+                # Only this protocol-only step can advance an import. A real edit
+                # (or a gap since preparation) must still reject Apply, even if a
+                # later selection changes the revision again.
+                pending = self.pending_replacement
+                if mesh_change == "none" and pending is not None and pending.apply_revision == before_revision:
+                    self.pending_replacement = replace(pending, apply_revision=session.revision)
             if mesh_change != "none" and session.revision != int(before_revision):
                 self.mesh_change_generation += 1
             self.state_cache.transition(session, before_revision=before_revision, change=mesh_change)

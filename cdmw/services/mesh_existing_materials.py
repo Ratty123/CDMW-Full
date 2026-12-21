@@ -115,6 +115,59 @@ def inspect_import_material_provenance(
     }
 
 
+def match_target_game_materials(imported_mesh, target_mesh, state) -> dict[int, ExistingGameMaterialRef]:
+    """Suggest exact donors only from the original PAC's own captured material file."""
+    from cdmw.core.pac_xml_standard_material import find_material_wrappers, wrapper_key
+    from cdmw.services.mesh_replacement_materials import material_binding_name
+
+    mesh_path = _norm_path(state.target_path)
+    if not mesh_path.casefold().endswith(".pac"):
+        return {}
+    paths = {_norm_key(_sidecar_path_for_mesh(mesh_path)), _norm_key(mesh_path) + "_xml"}
+    files = [file for file in state.dependencies if _norm_key(file.path) in paths]
+    if len(files) != 1:
+        return {}
+    sidecar = files[0]
+    try:
+        xml, _ = decode_pac_xml_payload(sidecar.data)
+    except ValueError:
+        # A failed suggestion must not prevent a geometry-only import.
+        return {}
+
+    # A donor transplant reads a single wrapper. Never guess which variant
+    # to use if more than one has the same name.
+    wrappers = {}
+    for wrapper in find_material_wrappers(xml):
+        key = wrapper_key(wrapper.submesh_name)
+        if key:
+            wrappers[key] = None if key in wrappers else wrapper
+    # Sometimes the PAC part has a different name from its XML material.
+    # Follow the same binding as Apply, without guessing from texture labels.
+    aliases = {key: {key} for key in wrappers}
+    for part in target_mesh.submeshes:
+        key = material_binding_name(part, wrappers)
+        name = wrapper_key(part.name)
+        if name and key in wrappers:
+            aliases.setdefault(name, set()).add(key)
+    matches = {}
+    for index, part in enumerate(imported_mesh.submeshes):
+        if _submesh_provenance(part) is not None:
+            continue
+        keys = aliases.get(wrapper_key(part.name), set()) | aliases.get(wrapper_key(part.material), set())
+        if len(keys) != 1:
+            continue
+        wrapper = wrappers[keys.pop()]
+        if wrapper is None:
+            continue
+        name = wrapper.submesh_name.strip()
+        matches[index] = ExistingGameMaterialRef(
+            source_mesh_path=mesh_path, sidecar_path=sidecar.path, wrapper_name=name,
+            shader=wrapper.shader, auto_detected=True,
+            display_label=f"{PurePosixPath(mesh_path).stem} · {name}",
+        )
+    return matches
+
+
 def _open_archive_bodies(archive_source, stop_event=None):
     from cdmw.core.archive_resident_index import ResidentArchiveSource
     from cdmw.services.blender_bridge.bodies import ArchiveBodies
@@ -353,6 +406,28 @@ def capture_existing_material_textures(mesh, state, archive_source, stop_event=N
     return replace(state, existing_material_textures=tuple(captured))
 
 
+def target_material_slots(pending, part_ids):
+    """Resolve the actual XML slot for each part. Several parts can share one slot."""
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names, target_sidecar
+
+    if target_sidecar(pending) is None:
+        return {}
+    original = parse_mesh(pending.snapshot.original_data, pending.state.target_path)
+    bindings = material_binding_names(pending.state)
+    selected = set(part_ids)
+    return {part.part_id: material_binding_name(original.submeshes[part.target_index], bindings)
+            for part in pending.state.parts if part.part_id in selected}
+
+
+def _require_existing_ref(ref, target_wrapper):
+    if ref is None:
+        raise ValueError(
+            f"Select an existing game material for {target_wrapper} (no provenance detected)."
+        )
+    return ref
+
+
 def prepare_existing_and_mixed_materials(
     pending,
     targets: Sequence[str],
@@ -433,10 +508,7 @@ def prepare_existing_and_mixed_materials(
             if ref is None:
                 src_idx = source_by_target.get(target_id, -1)
                 ref = getattr(pending, "detected_existing_materials", {}).get(src_idx)
-            if ref is None:
-                raise ValueError(
-                    f"Select an existing game material for {target_wrapper} (no provenance detected)."
-                )
+            ref = _require_existing_ref(ref, target_wrapper)
             donor_xml = (
                 local_xml_cache.get(_norm_key(ref.sidecar_path))
                 or local_xml_cache.get(_norm_key(ref.source_mesh_path))
@@ -455,6 +527,18 @@ def prepare_existing_and_mixed_materials(
                 )
             transplants[target_wrapper] = (donor_xml, ref.wrapper_name)
 
+        # A selected part can share its XML wrapper with another draw section.
+        # Matching the current material is safe, changing it would also repaint
+        # the untouched section. Unmapped parts inside the scope are excluded.
+        untouched = {
+            material_binding_name(target_mesh.submeshes[part.target_index], bindings)
+            for part in pending.state.parts
+            if (part.included and part.part_id not in pending.target_part_ids)
+            or part.part_id in original_targets
+        }
+        shared = {key: donor for key, donor in transplants.items() if key in untouched}
+        if shared and transplant_pac_xml_materials(target_text, shared) != target_text:
+            raise ValueError("Selected parts share a material with an untouched part. Select all parts using that material.")
         transplanted_text = transplant_pac_xml_materials(target_text, transplants)
         encoded = encode_pac_xml_text(transplanted_text, target_fmt)
         files_map[_norm_key(target_sidecar.path)] = replace(target_baseline, data=encoded)
@@ -507,6 +591,7 @@ def assess_existing_ref_dye_status(
     ref: ExistingGameMaterialRef | None,
     *,
     xml_text: str = "",
+    material_cache: dict[str, dict[str, PacXmlMaterialInfo]] | None = None,
 ) -> tuple[str, str]:
     """Compute human-friendly `(status, message)` dye compatibility for `ref`."""
 
@@ -515,12 +600,17 @@ def assess_existing_ref_dye_status(
     has_dye = False
     shader = ref.shader
     if xml_text:
-        for info in list_pac_xml_materials(xml_text):
-            if info.wrapper_name.casefold() == ref.wrapper_name.casefold():
-                has_dye = info.has_dye_wiring
-                if not shader:
-                    shader = info.shader
-                break
+        # A multi-part import often uses one document for all rows. Keep this
+        # index local to the status calculation so large XML files are released.
+        index = material_cache.get(xml_text) if material_cache is not None else None
+        if index is None:
+            index = {info.wrapper_name.strip().casefold(): info for info in list_pac_xml_materials(xml_text)}
+            if material_cache is not None:
+                material_cache[xml_text] = index
+        info = index.get(ref.wrapper_name.strip().casefold())
+        if info is not None:
+            has_dye = info.has_dye_wiring
+            shader = shader or info.shader
     elif "ver2" in shader.casefold():
         has_dye = True
     return assess_slot_dye_compatibility(target_mesh_path, shader, has_dye)
@@ -532,45 +622,35 @@ def find_existing_material_slot_conflicts(
     *,
     part_choices: Mapping[str, str],
 ) -> list[dict[str, Any]]:
-    """Detect target parts receiving 2+ imported sources with distinct donor materials."""
+    """Require a donor on every existing-material row and detect shared slot conflicts."""
 
     detected = getattr(pending, "detected_existing_materials", {}) or {}
     selected = getattr(pending, "selected_existing_materials", {}) or {}
-    from cdmw.modding.mesh_parser import parse_mesh
-    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
-
-    bindings = material_binding_names(pending.state)
-    target_mesh = parse_mesh(pending.snapshot.original_data, pending.state.target_path)
-    part_rows = {p.part_id: p for p in pending.state.parts}
-
-    by_target: dict[str, dict[tuple[str, str], str]] = {}
+    slots = target_material_slots(pending, targets)
+    first_target: dict[str, str] = {}
+    by_slot: dict[str, dict[tuple[str, str], str]] = {}
     for src_idx, raw_target in enumerate(targets):
         target_id = str(raw_target)
         if part_choices.get(target_id) != "existing":
             continue
-        ref = selected.get(src_idx) or detected.get(src_idx)
-        if ref is None:
-            continue
+        slot = slots.get(target_id) or target_id
+        first_target.setdefault(slot, target_id)
+        # A matched sibling must not silently supply the donor for an unmapped row.
+        ref = _require_existing_ref(selected.get(src_idx) or detected.get(src_idx), slot)
         donor_key = (
             _norm_key(getattr(ref, "sidecar_path", "") or getattr(ref, "source_mesh_path", "")),
             str(getattr(ref, "wrapper_name", "") or "").strip().casefold(),
         )
         label = str(getattr(ref, "display_label", "") or getattr(ref, "wrapper_name", "") or "donor")
-        by_target.setdefault(target_id, {})[donor_key] = label
+        by_slot.setdefault(slot, {})[donor_key] = label
 
     conflicts: list[dict[str, Any]] = []
-    for target_id, donors_map in by_target.items():
+    for slot, donors_map in by_slot.items():
         if len(donors_map) <= 1:
             continue
-        row = part_rows.get(target_id)
-        target_name = (
-            material_binding_name(target_mesh.submeshes[row.target_index], bindings)
-            if row is not None and row.target_index < len(target_mesh.submeshes)
-            else target_id
-        )
         conflicts.append({
-            "target_id": target_id,
-            "target_name": target_name,
+            "target_id": first_target[slot],
+            "target_name": slot,
             "donors": tuple(donors_map.values()),
         })
     return conflicts
@@ -580,8 +660,10 @@ __all__ = [
     "assess_existing_ref_dye_status",
     "find_existing_material_slot_conflicts",
     "inspect_import_material_provenance",
+    "match_target_game_materials",
     "load_archive_pac_xml_materials",
     "prepare_existing_and_mixed_materials",
     "read_archive_sidecar_text",
     "search_archive_material_sources",
+    "target_material_slots",
 ]

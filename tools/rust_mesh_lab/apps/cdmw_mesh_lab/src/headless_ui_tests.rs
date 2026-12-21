@@ -6399,6 +6399,28 @@ fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_ta
     let conflict = "Body has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material.";
     ui.reveal(conflict)?;
     assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
+
+    // Two distinct part IDs can still refer to the same XML wrapper.
+    let pending = &mut ui.application.cdmw_state["replacement"]["pending"];
+    pending["token"] = json!("shared-slot");
+    pending["targets"] =
+        json!([{"id": "stable:0", "name": "Body"}, {"id": "stable:1", "name": "Trim"}]);
+    pending["sources"][1]["target"] = json!("stable:1");
+    pending["materials"]["target_slots"] = json!({"stable:0": "body", "stable:1": "body"});
+    ui.settle_layout();
+    ui.reveal(conflict)?;
+    assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
+    ui.application.cdmw_state["replacement"]["pending"]["materials"]["target_slots"]["stable:1"] =
+        json!("trim");
+    ui.settle_layout();
+    assert!(
+        ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(action,
+                UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                    if arguments["targets"] == json!(["stable:0", "stable:1"])
+            ))
+    );
     Ok(())
 }
 
@@ -6685,6 +6707,112 @@ fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_ow
     ui.reveal("Roughness")?;
     assert!(ui.label_rect(REPLACEMENT_SURFACE_HINT).is_none());
     assert!(ui.label_rect(note).is_none());
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_eighteen_existing_materials_survive_retry() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let mut parts = Vec::new();
+    let mut sources = Vec::new();
+    let mut materials = Vec::new();
+    let mut expected = Vec::new();
+    for index in 0..18 {
+        let id = format!("chest:{index}");
+        let name = format!("CD_PHW_00_Armor_00_0010_{index:02}");
+        parts.push(
+            json!({"index": index, "id": id, "name": name, "included": true, "cloth": index == 1}),
+        );
+        sources.push(json!({"name": name, "target": id}));
+        materials.push(json!({
+            "source_index": index, "wrapper_name": name, "sidecar_path": "chest.pac_xml",
+            "label": format!("chest · {name}"), "auto_detected": true, "dye_status": "dyeable"
+        }));
+        expected.push(id);
+    }
+    let mut state = ui.application.cdmw_state.clone();
+    state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts,
+        "pending": {"token": "first", "mapping_id": "first", "source": "chest.obj",
+            "targets": parts, "sources": sources,
+            "materials": {"can_apply_existing": true, "existing_parts": materials}}
+    });
+    ui.application
+        .install_validated_cdmw_state(state.clone(), None)?;
+    ui.settle_layout();
+    ui.click("Transfer original cloth bindings")?;
+    ui.click("Existing Game Materials")?;
+    state["replacement"]["pending"]["token"] = json!("retry");
+    ui.application.install_validated_cdmw_state(state, None)?;
+    ui.settle_layout();
+    let actions = ui.actions_from_click("Apply Replacement")?;
+    assert!(
+        actions.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                if arguments["targets"] == json!(expected) && arguments["token"] == "retry"
+                    && arguments["materials"] == "existing" && arguments["preserve_cloth"] == true
+        )),
+        "{actions:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_swaps_targets_and_keeps_settings_on_retry() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Plate", "included": true},
+        {"index": 1, "id": "b", "name": "Trim", "included": true, "cloth": true}
+    ]);
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts,
+        "pending": {"token": "first", "mapping_id": "first", "source": "chest.obj",
+            "targets": parts, "sources": [
+                {"name": "Skirt", "target": "a"}, {"name": "Armour", "target": "b"}
+            ], "materials": {"error": "", "textures": 1}}
+    });
+    ui.settle_layout();
+    let initial = ui.actions_from_click("Apply Replacement")?;
+    assert!(initial.iter().any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments["targets"] == json!(["a", "b"]) && arguments.get("preserve_cloth").is_none()
+    )));
+    ui.click("Plate")?;
+    ui.click("[Cloth] Trim")?;
+    ui.click("Transfer original cloth bindings")?;
+    ui.click("Imported Materials & Textures")?;
+    ui.application.cdmw_state["replacement"]["pending"]["token"] = json!("retry");
+    let retry = ui.actions_from_click("Apply Replacement")?;
+    assert!(
+        retry.iter().any(|action| matches!(action,
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                if arguments["targets"] == json!(["b", "a"]) && arguments["token"] == "retry"
+                    && arguments["materials"] == "imported" && arguments["preserve_cloth"] == true
+        )),
+        "{retry:?}"
+    );
+
+    ui.click("Keep Original Materials")?;
+    ui.click("Swap assigned targets")?;
+    ui.click("[Cloth] Trim")?;
+    ui.click("Plate")?;
+    let merge = ui.actions_from_click("Apply Replacement")?;
+    assert!(merge.iter().any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments["targets"] == json!(["a", "a"]) && arguments.get("preserve_cloth").is_none()
+    )), "{merge:?}");
+    ui.application.cdmw_state["replacement"]["pending"]["mapping_id"] = json!("new");
+    let fresh = ui.actions_from_click("Apply Replacement")?;
+    assert!(fresh.iter().any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments["targets"] == json!(["a", "b"]) && arguments.get("preserve_cloth").is_none()
+    )));
     Ok(())
 }
 

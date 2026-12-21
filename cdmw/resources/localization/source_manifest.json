@@ -40210,8 +40210,8 @@
       "key": "Choose target…",
       "origins": [
         {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6018,
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 92,
           "sink": "rust-presentation"
         }
       ]
@@ -43556,7 +43556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 942,
+          "line": 947,
           "sink": "python-return:_build_placement_texture_sections"
         },
         {
@@ -43576,12 +43576,17 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 709,
+          "line": 710,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/keyboard.rs",
           "line": 54,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 13,
           "sink": "rust-presentation"
         }
       ]
@@ -89140,8 +89145,8 @@
           "sink": "setHorizontalHeaderLabels"
         },
         {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5999,
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 71,
           "sink": "rust-presentation"
         }
       ]
@@ -137131,22 +137136,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6010,
+          "line": 6070,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6021,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6097,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6489,
+          "line": 6483,
           "sink": "rust-presentation"
         },
         {
@@ -137162,6 +137157,16 @@
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs",
           "line": 1016,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 11,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 81,
           "sink": "rust-presentation"
         },
         {
@@ -160625,8 +160630,8 @@
       "key": "Replaces game part",
       "origins": [
         {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 6001,
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 73,
           "sink": "rust-presentation"
         }
       ]
@@ -178430,8 +178435,13 @@
       "key": "Selected parts share a material with an untouched part. Select all parts using that material.",
       "origins": [
         {
+          "path": "cdmw/services/mesh_existing_materials.py",
+          "line": 541,
+          "sink": "ValueError"
+        },
+        {
           "path": "cdmw/services/mesh_replacement_materials.py",
-          "line": 110,
+          "line": 111,
           "sink": "ValueError"
         }
       ]
@@ -192978,6 +192988,16 @@
           "path": "cdmw/ui/archive_browser/mesh_swap_scope_dialog.py",
           "line": 122,
           "sink": "warning"
+        }
+      ]
+    },
+    {
+      "key": "Swap assigned targets",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 61,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -211187,6 +211207,16 @@
       ]
     },
     {
+      "key": "Transfer original cloth bindings",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 128,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Transfer selected vertex weights from the source mesh.",
       "origins": [
         {
@@ -212158,6 +212188,16 @@
           "path": "cdmw/ui/new_item/panels_stats.py",
           "line": 451,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Turn off to map multiple imported parts to the same game part.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 63,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -218907,6 +218947,16 @@
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs",
           "line": 1114,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Uses the original cloth surface at each LOD. Incompatible geometry will stop Apply.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
+          "line": 131,
           "sink": "rust-presentation"
         }
       ]
