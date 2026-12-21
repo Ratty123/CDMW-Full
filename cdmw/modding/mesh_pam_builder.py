@@ -42,6 +42,40 @@ def _pam_needs_full_rebuild(original_mesh: ParsedMesh, new_mesh: ParsedMesh) -> 
     return False
 
 
+def pam_readback_problem(mesh: ParsedMesh, written: ParsedMesh, original: ParsedMesh | None) -> str:
+    """Why a reserialized PAM does not show the triangles that were asked for, or an empty string.
+
+    A position-only edit patches the source records in place and leaves the
+    index buffer alone, so only a full rebuild is compared.
+    """
+    if original is None:
+        return ""
+    if [part.name for part in mesh.submeshes] != [part.name for part in original.submeshes]:
+        mesh = _merge_partial_static_import(original, copy.deepcopy(mesh))
+        _align_submesh_order_like_original(original, mesh)
+    if not _pam_needs_full_rebuild(original, mesh):
+        return ""
+    points = [vertex for part in mesh.submeshes for vertex in part.vertices]
+    if not points:
+        return ""
+    low, high = _compute_bbox(points)
+    # Positions are stored in 65,535 steps across the model's bounds.
+    allowed = [2.0 * (top - bottom) / 65535.0 + 1e-6 for bottom, top in zip(low, high)]
+    kept = [part for part in mesh.submeshes if part.faces]
+    if len(kept) != len(written.submeshes):
+        return f"The rebuilt PAM reads back with {len(written.submeshes)} parts instead of {len(kept)}."
+    for wanted, got in zip(kept, written.submeshes):
+        moved = len(wanted.faces) != len(got.faces) or any(
+            abs(wanted.vertices[a][axis] - got.vertices[b][axis]) > allowed[axis]
+            for face, other in zip(wanted.faces, got.faces)
+            for a, b in zip(face, other)
+            for axis in range(3)
+        )
+        if moved:
+            return f"The rebuilt PAM does not read back with the faces of {wanted.name or 'an edited part'}."
+    return ""
+
+
 def _inspect_pam_layout(original_data: bytes) -> dict:
     """Inspect whether the PAM uses a standard layout we can serialize."""
     hdr_geom_off = 0x3C
@@ -403,6 +437,38 @@ def _sync_pam_geom_size_header(
     return True
 
 
+def _pack_part_faces(part: SubMesh) -> bytes:
+    """A part's faces as the game stores them: every index counts from the part's own first vertex."""
+    count = len(part.vertices)
+    if count > 0x10000:
+        raise ValueError(f"PAM part {part.name or 'without a name'} has {count:,} vertices; the format holds 65,536.")
+    packed = bytearray()
+    for face in part.faces:
+        if min(face) < 0 or max(face) >= count:
+            raise ValueError("PAM face references an out-of-range vertex.")
+        packed.extend(struct.pack("<HHH", *face))
+    return bytes(packed)
+
+
+def _donor_vertex_record(
+    original_data: bytes,
+    source: SubMesh,
+    donor: int,
+    base_offset: int,
+    stride: int,
+    vertex_count: int,
+) -> bytearray:
+    """The source record a rebuilt vertex keeps its unedited bytes from.
+
+    The parser leaves out records no face uses, so a parsed vertex is found by
+    the offset it was read from, not by its position in the list.
+    """
+    offsets = source.source_vertex_offsets
+    if 0 <= donor < len(offsets):
+        return _make_vertex_template_record(original_data, offsets[donor], stride, 0, 1)
+    return _make_vertex_template_record(original_data, base_offset, stride, donor, vertex_count)
+
+
 def _serialize_pam_combined_layout(
     mesh: ParsedMesh,
     original_mesh: ParsedMesh,
@@ -442,12 +508,11 @@ def _serialize_pam_combined_layout(
 
         for vi, vertex in enumerate(sm.vertices):
             donor_idx = donor_indices[vi] if vi < len(donor_indices) else vi
-            rec = _make_vertex_template_record(original_data, orig_vert_base, stride, donor_idx, orig_nv)
+            rec = _donor_vertex_record(original_data, orig_sm, donor_idx, orig_vert_base, stride, orig_nv)
             uv = uv_data[vi] if uv_data else None
             geom_data.extend(_pack_static_vertex_record(rec, stride, vertex, uv, bmin, bmax))
 
-        for a, b, c in sm.faces:
-            index_data.extend(struct.pack("<HHH", a + vert_cursor, b + vert_cursor, c + vert_cursor))
+        index_data.extend(_pack_part_faces(sm))
 
         vert_cursor += len(sm.vertices)
         idx_cursor += len(sm.faces) * 3
@@ -505,12 +570,11 @@ def _serialize_pam_scan_combined_layout(
 
         for vi, vertex in enumerate(sm.vertices):
             donor_idx = donor_indices[vi] if vi < len(donor_indices) else vi
-            rec = _make_vertex_template_record(original_data, orig_vert_base, stride, donor_idx, orig_nv)
+            rec = _donor_vertex_record(original_data, orig_sm, donor_idx, orig_vert_base, stride, orig_nv)
             uv = uv_data[vi] if uv_data else None
             geom_data.extend(_pack_static_vertex_record(rec, stride, vertex, uv, bmin, bmax))
 
-        for a, b, c in sm.faces:
-            index_data.extend(struct.pack("<HHH", a + vert_cursor, b + vert_cursor, c + vert_cursor))
+        index_data.extend(_pack_part_faces(sm))
 
         vert_cursor += len(sm.vertices)
         idx_cursor += len(sm.faces) * 3
@@ -570,12 +634,11 @@ def _serialize_pam_backward_scan_combined_layout(
 
         for vi, vertex in enumerate(sm.vertices):
             donor_idx = donor_indices[vi] if vi < len(donor_indices) else vi
-            rec = _make_vertex_template_record(original_data, orig_vert_base, stride, donor_idx, orig_nv)
+            rec = _donor_vertex_record(original_data, orig_sm, donor_idx, orig_vert_base, stride, orig_nv)
             uv = uv_data[vi] if uv_data else None
             geom_data.extend(_pack_static_vertex_record(rec, stride, vertex, uv, bmin, bmax))
 
-        for a, b, c in sm.faces:
-            index_data.extend(struct.pack("<HHH", a + vert_cursor, b + vert_cursor, c + vert_cursor))
+        index_data.extend(_pack_part_faces(sm))
 
         vert_cursor += len(sm.vertices)
         idx_cursor += len(sm.faces) * 3
@@ -632,12 +695,11 @@ def _serialize_pam_local_layout(
 
         for vi, vertex in enumerate(sm.vertices):
             donor_idx = donor_indices[vi] if vi < len(donor_indices) else vi
-            rec = _make_vertex_template_record(original_data, orig_vert_base, stride, donor_idx, orig_nv)
+            rec = _donor_vertex_record(original_data, orig_sm, donor_idx, orig_vert_base, stride, orig_nv)
             uv = uv_data[vi] if uv_data else None
             geom_data.extend(_pack_static_vertex_record(rec, stride, vertex, uv, bmin, bmax))
 
-        for a, b, c in sm.faces:
-            geom_data.extend(struct.pack("<HHH", a, b, c))
+        geom_data.extend(_pack_part_faces(sm))
 
         current_voff += len(sm.vertices) * stride + len(sm.faces) * 6
 

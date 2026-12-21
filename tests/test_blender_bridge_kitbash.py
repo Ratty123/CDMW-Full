@@ -132,6 +132,7 @@ def test_exporter_warns_when_foreign_provenance_present_in_direct_export(tmp_pat
     glb_path = tmp_path / "edited.glb"
 
     orig_mesh = _sample_pac_mesh(target_pac, "PartA", "MatA", "TargetWrapper")
+    orig_mesh.submeshes[0].source_vertex_offsets = [0, 40, 80]
 
     class _FakeMeshSvc:
         def load_mesh_bytes(self, _data, _norm, *, run_roundtrip=False):
@@ -440,7 +441,7 @@ def test_version_warning_and_item_set_replacement_flow(tmp_path):
     from cdmw.services.blender_bridge.link import CdmwLink
     from tests.blender_bridge_helpers import FakeBlender
 
-    assert ADDON_VERSION == "3.1.2"
+    assert ADDON_VERSION == "3.1.3"
     ws = tmp_path / "ws"
     ctrl = BlenderBridgeController(ws)
     link = CdmwLink(ws, "a", alive=lambda _pid: True)

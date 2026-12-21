@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from cdmw.domain.cancellation import RunCancelled
-from cdmw.modding.mesh_pac_builder import build_pac
+from cdmw.modding.mesh_pac_builder import _pack_pac_normal, build_pac
 from cdmw.modding.mesh_parser import parse_pac
 from cdmw.modding.pac_cloth import pac_cloth_lods
 from cdmw.modding.pac_lod_shape import transfer_pac_lod_positions
@@ -98,6 +98,34 @@ def test_blocks_reordered_faces_conflicting_seams_and_cancellation():
     struct.pack_into("<3H", conflict, part.source_vertex_offsets[3], 0, 0, 0)
     with pytest.raises(ValueError, match="conflicting shape edits"):
         transfer_pac_lod_positions(bytes(conflict), _edit(bytes(conflict)))
+
+
+def _hard_edge(normal, uv=None):
+    """LOD0 with vertex 3 on top of vertex 0, told apart by ``normal`` or ``uv``; lower levels keep vertex 0."""
+    raw = bytearray(_different_lods(4))
+    for level in pac_cloth_lods(raw):
+        offsets = level.submeshes[0].source_vertex_offsets
+        struct.pack_into("<I", raw, offsets[0] + 16, _pack_pac_normal((0., 0., 1.), 0))
+        if len(offsets) > 3:
+            struct.pack_into("<3H", raw, offsets[3], 0, 0, 0)
+            struct.pack_into("<I", raw, offsets[3] + 16, _pack_pac_normal(normal, 0))
+            if uv is not None:
+                struct.pack_into("<2e", raw, offsets[3] + 8, *uv)
+    return bytes(raw)
+
+
+@pytest.mark.parametrize("side", [0, 3])
+@pytest.mark.parametrize("normal,uv", [((1., 0., 0.), None), ((0., 0., 1.), (.75, .75))])
+def test_edit_that_opens_a_seam_moves_a_reduced_vertex_with_its_own_side(side, normal, uv):
+    source = _hard_edge(normal, uv)
+    mesh = parse_pac(source, "shape.pac")
+    mesh.submeshes[0].vertices[side] = (-.25, 0., 0.)
+    out, _ = transfer_pac_lod_positions(source, build_pac(mesh, source))
+    high, *lower = (level.submeshes[0].vertices for level in pac_cloth_lods(out))
+    assert high[side][0] == pytest.approx(-.25, abs=.0001)
+    assert len(lower) == 3
+    for vertices in lower:
+        assert vertices[0][0] == pytest.approx(-.25 if side == 0 else 0., abs=.0001)
 
 
 def test_finish_and_export_report_describe_only_the_opted_in_bytes(tmp_path):

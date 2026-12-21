@@ -156,6 +156,35 @@ def transform_template_pac(payload, matrix, *, stop_event=None):
     return bytes(result)
 
 
+def is_placed_template(original, payload):
+    """Whether a PAC is the template's own file with only its placement changed.
+
+    :func:`transform_template_pac` rewrites each vertex's position and shading
+    directions and the bounds they are measured in. Every other byte, the skin
+    weights and cloth guides among them, must still be the game's.
+    """
+    from cdmw.modding.mesh_pac_builder import _patch_pac_descriptor_bounds
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+
+    if len(payload) != len(original):
+        return False
+    try:
+        levels = pac_cloth_lods(original)
+    except ValueError:
+        return False
+    restored = bytearray(payload)
+    for level in levels:
+        for part in level.submeshes:
+            if not part.vertices:
+                continue
+            _patch_pac_descriptor_bounds(restored, part.source_descriptor_offset,
+                                         part.source_bbox_min, part.source_bbox_extent)
+            for offset in part.source_vertex_offsets:
+                restored[offset:offset + 8] = original[offset:offset + 8]
+                restored[offset + 16:offset + 20] = original[offset + 16:offset + 20]
+    return restored == original
+
+
 def prepare_template_model(snapshot, paths, *, glow=None, translucency=None, shader_controls=(), transform=(), surface_settings=(), on_log=None, on_progress=None, stop_event=None):
     from cdmw.core.pac_xml_standard_material import find_material_wrappers, rewrite_emission
     from cdmw.services.new_item_planning import ModelFiles, NewItemPlanError

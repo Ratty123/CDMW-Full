@@ -528,7 +528,7 @@ def _merge_interchange_export_metadata(manifest_target_path, extra_payload):
     exporter_sidecar = Path(f"{manifest_target_path}.meta.json")
     if exporter_sidecar.is_file():
         exporter_metadata = json.loads(exporter_sidecar.read_text(encoding="utf-8"))
-        for key in ("interchange_report", "interchange_joint_slots", "interchange_texture_sources", "interchange_source_skins", "interchange_normal_spaces", "allowed_edit_operations",
+        for key in ("interchange_report", "interchange_rig_pose", "interchange_joint_slots", "interchange_texture_sources", "interchange_source_skins", "interchange_normal_spaces", "allowed_edit_operations",
                     "interchange_nodes", "interchange_animations"):
             if key in exporter_metadata:
                 extra_payload[key] = exporter_metadata[key]

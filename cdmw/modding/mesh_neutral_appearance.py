@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
 from cdmw.modding.mesh_parser import ParsedMesh
-from cdmw.modding.skeleton_variation_parser import _influences, _invert_affine
+from cdmw.modding.skeleton_variation_parser import _influences, _invert_affine, _matrix_multiply
 
 
 def _point(value, matrix, *, normal=False):
@@ -34,6 +34,128 @@ def _same_display_value(left, right):
         a == b or struct.pack("<f", a) == struct.pack("<f", b)
         for a, b in zip(left, right)
     )
+
+
+def _posed_global(bind, skin_matrix):
+    """A bone's rest matrix (row vectors) where the appearance places it.
+
+    An appearance can scale or shear a bone. A rest pose only needs the joint's
+    place and direction, and Blender drops scale from a rest bone, so every axis
+    is unit length.
+    """
+    posed = list(_matrix_multiply(bind, skin_matrix))
+    for start in (0, 4, 8):
+        length = math.sqrt(math.fsum(value * value for value in posed[start:start + 3]))
+        if length <= 1e-12:
+            raise ValueError("A displayed bone has no usable direction.")
+        posed[start:start + 3] = [value / length for value in posed[start:start + 3]]
+    return tuple(posed)
+
+
+def _bind_globals(skeleton, bones):
+    """Every bone's global bind matrix; a skeleton without them gives each bone's local one."""
+    if all(len(bone.bind_matrix) == 16 for bone in bones):
+        return {int(bone.index): bone.bind_matrix for bone in bones}
+    from cdmw.modding.mesh_glb_assets import skeleton_skin
+
+    return {int(bone.index): _invert_affine(tuple(inverse))
+            for bone, inverse in zip(bones, skeleton_skin(skeleton)["inverse_bind_matrices"])}
+
+
+def displayed_skeleton(skeleton, appearance):
+    """A copy of ``skeleton`` resting where ``appearance`` displays its bones.
+
+    A character mesh is stored in the bind pose and displayed through its PABC.
+    A file that holds the displayed shape needs a rig resting in that shape, or
+    the model and its bones disagree and a later import cannot tell which of the
+    two shapes it was given.
+    """
+    bones = list(getattr(skeleton, "bones", ()) or ())
+    if appearance is None or not bones:
+        return skeleton
+    matrices = appearance.skin_matrices
+    if any(not 0 <= int(bone.index) < len(matrices) for bone in bones):
+        raise ValueError("The displayed rig needs an appearance matrix for every bone.")
+    posed = {index: _posed_global(bind, matrices[index]) for index, bind in _bind_globals(skeleton, bones).items()}
+    result = copy.copy(skeleton)
+    result.bones = []
+    for bone in bones:
+        matrix = posed[int(bone.index)]
+        parent = posed.get(int(bone.parent_index))
+        local = matrix if parent is None else _matrix_multiply(matrix, _invert_affine(parent))
+        moved = copy.copy(bone)
+        moved.bind_matrix, moved.inv_bind_matrix = matrix, _invert_affine(matrix)
+        moved.local_bind_matrix, moved.inv_local_bind_matrix = local, _invert_affine(local)
+        moved.position, moved.rotation, moved.scale = tuple(local[12:15]), _rotation(local), (1.0, 1.0, 1.0)
+        result.bones.append(moved)
+    return result
+
+
+def rest_skeleton(mesh, skeleton=None):
+    """The rig that rests in the shape ``mesh`` holds, and that pose's name.
+
+    ``skeleton`` is in the bind pose; None uses the one the mesh carries.
+    """
+    skeleton = skeleton or getattr(mesh, "interchange_skeleton", None)
+    appearance = getattr(mesh, "_cdmw_neutral_appearance", None)
+    if appearance is None:
+        return skeleton, "bind"
+    return displayed_skeleton(skeleton, appearance), "displayed"
+
+
+def displayed_skin(skin, appearance):
+    """The glTF skin of ``displayed_skeleton``, from a bind-pose skin CDMW wrote.
+
+    Only the bones CDMW numbered in the skin's nodes can move with the
+    appearance. A skin without those numbers is returned unchanged.
+    """
+    from cdmw.modding.mesh_glb_assets import skeleton_skin
+    from cdmw.modding.skeleton_parser import Bone, Skeleton
+
+    nodes = list(skin.get("nodes", ()))
+    indices = [(node.get("extras") or {}).get("cdmw_bone_index") for node in nodes]
+    if not nodes or any(type(index) is not int for index in indices) or len(set(indices)) != len(indices):
+        return skin
+    parents = {child: index for index, node in enumerate(nodes) for child in node.get("children", ())}
+    matrices = {}
+
+    def world(node_index):
+        if node_index not in matrices:
+            local = tuple(float(value) for value in nodes[node_index]["matrix"])
+            parent = parents.get(node_index)
+            matrices[node_index] = local if parent is None else _matrix_multiply(local, world(parent))
+        return matrices[node_index]
+
+    skeleton = Skeleton(path=str(skin.get("name", "")), bones=[
+        Bone(index=bone_index, name=str(nodes[node_index].get("name", "")),
+             parent_index=indices[parents[node_index]] if node_index in parents else -1,
+             bind_matrix=world(node_index))
+        for node_index, bone_index in enumerate(indices)
+    ])
+    posed = skeleton_skin(displayed_skeleton(skeleton, appearance))
+    result = copy.deepcopy(skin)
+    result["nodes"] = [{**node, "matrix": moved["matrix"]} for node, moved in zip(result["nodes"], posed["nodes"])]
+    result["inverse_bind_matrices"] = [posed["inverse_bind_matrices"][joint] for joint in result["joints"]]
+    return result
+
+
+def _rotation(matrix):
+    """The xyzw rotation of a unit-scale row-vector matrix."""
+    # Row vectors transpose the usual column-vector rotation matrix.
+    m = [[matrix[column * 4 + row] for column in range(3)] for row in range(3)]
+    trace = m[0][0] + m[1][1] + m[2][2]
+    if trace > 0:
+        s = math.sqrt(trace + 1.0) * 2
+        quaternion = ((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4)
+    else:
+        i = max(range(3), key=lambda axis: m[axis][axis])
+        j, k = (i + 1) % 3, (i + 2) % 3
+        s = math.sqrt(1.0 + m[i][i] - m[j][j] - m[k][k]) * 2
+        parts = [0.0, 0.0, 0.0]
+        parts[i], parts[j], parts[k] = s / 4, (m[j][i] + m[i][j]) / s, (m[k][i] + m[i][k]) / s
+        quaternion = (*parts, (m[k][j] - m[j][k]) / s)
+    length = math.sqrt(math.fsum(value * value for value in quaternion))
+    return tuple(value / length for value in quaternion)
 
 
 def _mesh_parts(mesh):

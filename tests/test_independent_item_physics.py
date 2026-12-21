@@ -19,6 +19,7 @@ from cdmw.services.independent_item_physics import audit_physics_copy, _material
 from cdmw.services.new_item_planning import ModelFiles
 from cdmw.services.new_item_service import NewItemService
 from cdmw.services.new_item_skinning import strip_template_material_physics
+from cdmw.services.new_item_template_model import is_placed_template, transform_template_pac
 from cdmw.services.new_item_variants import xml_path
 from tests.test_archive_overlay_manager import shop_spec
 from tests.test_independent_items import imported_game
@@ -269,6 +270,50 @@ def test_kept_physics_on_a_replacement_needs_cloth_painted_for_it(tmp_path, coll
     assert audited == ['character/model/' + owned[0][len('character/bin__/meshphysics/'):-4] + '.pac']
     package = from_plan(plan, uuid4().hex)
     assert read_package(package_bytes(package)) == package
+
+
+TURNED = (0., 1.1, 0., 0., -1.1, 0., 0., 0., 0., 0., 1.1, 0., .25, .1, 0., 1.)
+
+
+@pytest.mark.parametrize('route', ['variant', 'family'])
+def test_resized_turned_and_moved_template_keeps_its_cloth_in_a_package(tmp_path, collision, route):
+    service, snapshot = physics_game(tmp_path / 'author', collision)
+    spec = replace(shop_spec('PlacedPhysics'), template_transform=TURNED)
+    if route == 'variant':
+        choice = replace(selections(snapshot)[0], template_transform=TURNED)
+        spec = replace(shop_spec('PlacedPhysics'), variants=(choice,))
+    plan = service.plan(spec, snapshot, capture_independent=True)
+    physics, = (path for path in plan.new_paths if path.endswith('.hkx'))
+    model = 'character/model/' + physics[len('character/bin__/meshphysics/'):-4] + '.pac'
+    assert plan.loose_files[physics] == collision
+    assert plan.loose_files[model] != snapshot.payload(PAC)
+    assert b'TestCloth' in plan.loose_files[xml_path(model)]
+    package = from_plan(plan, uuid4().hex)
+    assert read_package(package_bytes(package)) == package
+    assert {HKX, PAC_XML, CATALOGUE, PROFILE} <= package.dependencies.keys()
+
+
+def test_a_placed_template_may_differ_in_its_placement_only(tmp_path, collision):
+    _, snapshot = physics_game(tmp_path, collision)
+    shipped = snapshot.payload(PAC)
+    moved = transform_template_pac(shipped, TURNED)
+    assert moved != shipped
+    assert is_placed_template(shipped, moved) and is_placed_template(shipped, shipped)
+    offset = pac_cloth_lods(shipped)[0].submeshes[0].source_vertex_offsets[0]
+    for lane in (8, 24, 28, 38, 39):  # UV, bone slots, weights, jiggle and the cloth gate
+        changed = bytearray(moved)
+        changed[offset + lane] ^= 1
+        assert not is_placed_template(shipped, bytes(changed)), lane
+    assert not is_placed_template(shipped, moved + b'more')
+
+    physics, outputs, bindings = owned_copy(snapshot)
+    outputs[next(iter(bindings))] = moved
+    audit_physics_copy(physics, collision, outputs, bindings, snapshot, lambda path: None, placed_template=True)
+    changed = bytearray(moved)
+    changed[offset + 28] ^= 1
+    outputs[next(iter(bindings))] = bytes(changed)
+    with pytest.raises(IndependentItemError, match='replacement model'):
+        audit_physics_copy(physics, collision, outputs, bindings, snapshot, lambda path: None, placed_template=True)
 
 
 def test_recipient_cloth_profile_changes_refuse(tmp_path, collision):
