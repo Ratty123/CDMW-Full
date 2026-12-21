@@ -13,6 +13,8 @@ import bpy
 from . import blender_io
 
 MESH_KEY = "cdmw_original"
+#: On that copy: the names of its weight groups, which a mesh without an object cannot tell.
+GROUPS_KEY = "cdmw_groups"
 GHOST_KEY = "cdmw_ghost"
 GHOST_COLLECTION = "CDMW Compare"
 GHOST_MATERIAL = "CDMW Original"
@@ -29,6 +31,7 @@ def remember(objects: Iterable) -> int:
         previous = obj.get(MESH_KEY)
         copy = obj.data.copy()
         copy.name = blender_io._truncate_id_name(f"{obj.name} (original)")
+        copy[GROUPS_KEY] = [group.name for group in getattr(obj, "vertex_groups", ())]
         obj[MESH_KEY] = copy
         if previous is not None and getattr(previous, "users", 1) == 0:
             bpy.data.meshes.remove(previous)
@@ -78,6 +81,76 @@ def revert(objects: Iterable) -> int:
             bpy.data.meshes.remove(old)
         count += 1
     return count
+
+
+def world_shape(obj):
+    """Points and triangles of the untouched mesh in the world, in the pose the rig has now, or None."""
+
+    import numpy as np
+
+    mesh = original_mesh(obj)
+    if mesh is None or not len(mesh.polygons):
+        return None
+    points = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", points)
+    mesh.calc_loop_triangles()
+    triangles = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("vertices", triangles)
+    matrix = np.array(_imported_matrix(obj) or obj.matrix_world, dtype=np.float64)
+    rest = points.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+    return _follow_rig(rest, mesh, obj.find_armature()), triangles.reshape(-1, 3)
+
+
+#: Mesh name -> (its address, vertex, group and weight of every influence). Reading them is the slow part.
+_weights: dict[str, tuple] = {}
+
+
+def _influences(mesh) -> tuple:
+    import numpy as np
+
+    known = _weights.get(mesh.name)
+    if known is not None and known[0] == mesh.as_pointer():
+        return known[1:]
+    rows = [(vertex.index, entry.group, entry.weight) for vertex in mesh.vertices for entry in vertex.groups]
+    table = np.array(rows, dtype=np.float64).reshape(-1, 3)
+    found = table[:, 0].astype(np.int64), table[:, 1].astype(np.int64), table[:, 2]
+    if len(_weights) > 200:
+        _weights.clear()
+    _weights[mesh.name] = (mesh.as_pointer(), *found)
+    return found
+
+
+def _follow_rig(points, mesh, armature):
+    """The same points after the rig moved them, worked out like Blender's Armature modifier."""
+
+    import numpy as np
+
+    names = list(mesh.get(GROUPS_KEY, ()))
+    if armature is None or not names or all(_is_rest(bone) for bone in armature.pose.bones):
+        return points
+    world = np.array(armature.matrix_world, dtype=np.float64)
+    back = np.linalg.inv(world)
+    moves = np.zeros((len(names), 4, 4))
+    known = np.zeros(len(names), dtype=bool)
+    for index, name in enumerate(names):
+        bone = armature.pose.bones.get(name)
+        if bone is not None and bone.bone.use_deform:
+            moves[index] = world @ np.array(bone.matrix @ bone.bone.matrix_local.inverted()) @ back
+            known[index] = True
+    vertex, group, weight = _influences(mesh)
+    keep = (group < len(names)) & (weight > 0)
+    keep[keep] = known[group[keep]]
+    vertex, group, weight = vertex[keep], group[keep], weight[keep]
+    padded = np.concatenate([points, np.ones((len(points), 1))], axis=1)
+    each = np.einsum("nij,nj->ni", moves[group], padded[vertex])[:, :3] * weight[:, None]
+    total = np.bincount(vertex, weights=weight, minlength=len(points))
+    summed = np.stack([np.bincount(vertex, weights=each[:, axis], minlength=len(points)) for axis in range(3)], axis=1)
+    return np.where(total[:, None] > 0, summed / np.maximum(total, 1e-9)[:, None], points)
+
+
+def _is_rest(bone) -> bool:
+    basis = bone.matrix_basis
+    return all(abs(basis[i][j] - (1.0 if i == j else 0.0)) < 1e-6 for i in range(4) for j in range(4))
 
 
 # -- the see-through copy --------------------------------------------------------
@@ -177,4 +250,4 @@ def difference(objects: Iterable) -> dict[str, Any]:
 
 
 __all__ = ["GHOST_KEY", "MESH_KEY", "difference", "ghosts", "has_original", "hide", "original_mesh", "remember",
-           "revert", "show"]
+           "revert", "show", "world_shape"]

@@ -8,7 +8,7 @@ from functools import lru_cache
 import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, StringProperty
 
-from . import blender_io, originals, pieces, poses, rig_tools, session, ui
+from . import blender_io, clipping, originals, pieces, poses, rig_tools, session, ui
 from .core import checks, protocol
 from .i18n import tr
 
@@ -270,6 +270,40 @@ class CDMW_OT_restore_original(_PieceOperator, bpy.types.Operator):
         return {"FINISHED"}
 
 
+class CDMW_OT_clipping(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_clipping"
+    bl_label = "Show Where the Body Comes Through"
+    bl_description = "Mark every place where the body comes through the clothes, and keep the marks up to date"
+
+    def execute(self, context):
+        if clipping.is_on():
+            clipping.turn_off()
+        elif clipping.bodies():
+            clipping.turn_on()
+        else:
+            self.report({"WARNING"}, tr("Add Kliff, Damiane or Oongka first. The clothes are compared with their body."))
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class CDMW_OT_clipping_poses(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_clipping_poses"
+    bl_label = "Check Every Test Pose"
+    bl_description = "Count where the body comes through in each test pose. Your own pose comes back afterwards"
+
+    @classmethod
+    def poll(cls, context):
+        return clipping.is_on() and context.mode == "OBJECT"
+
+    def execute(self, context):
+        source = ui._edit() or ui._hub()
+        if source is None:
+            return {"CANCELLED"}
+        clipping.check_poses(blender_io.tagged_parts(source.link_id), source.package)
+        session._tag_redraw()
+        return {"FINISHED"}
+
+
 class CDMW_MT_piece(bpy.types.Menu):
     bl_idname = "CDMW_MT_piece"
     bl_label = "Piece"
@@ -445,22 +479,21 @@ def _draw_header(layout, context, hub, current) -> bool:
     row.popover(panel="CDMW_PT_settings_popover", text="", icon="PREFERENCES")
     if not ready and current is None and not session.is_daemon_starting():
         if ui.cdmw_launch_config() is not None:
-            draw_text(layout, context, tr("Start CDMW to add pieces and send them back."), margin=50.0)
+            draw_text(layout, context, tr("Start CDMW to add pieces and send them back."))
             start = layout.row()
             start.scale_y = 1.5
             start.operator("cdmw.bridge_launch_cdmw", text=tr("Start CDMW"), icon="PLAY")
         else:
-            draw_text(layout, context, tr("CDMW launch path is unknown. Run Install / Update Bridge in CDMW once."),
-                      margin=50.0)
+            draw_text(layout, context, tr("CDMW launch path is unknown. Run Install / Update Bridge in CDMW once."))
             layout.operator("cdmw.bridge_connect", text=tr("Connect"), icon="FILE_REFRESH")
     if hub is not None and hub.state == "connected" and not hub.archives_loaded:
         text = (tr("CDMW is loading the game files...") if hub.game_root
                 else tr("Set your Game Folder in Settings to browse archives."))
-        draw_text(layout, context, text, icon="INFO", margin=50.0)
+        draw_text(layout, context, text, icon="INFO")
     bundled = str(getattr(hub, "bundled_addon_version", "") or "")
     if bundled and _version(bundled) > _version(protocol.ADDON_VERSION):
         draw_text(layout, context, tr("Bridge update available in CDMW (v{version}).", version=bundled),
-                  icon="INFO", margin=50.0)
+                  icon="INFO")
     return ready
 
 
@@ -561,7 +594,7 @@ def _draw_send(layout, context, row, ready: bool) -> None:
         if current.live_link_available:
             column.operator("cdmw.bridge_live_preview", text=tr("Preview in Game"), icon="PLAY")
     elif row.kind != "model":
-        draw_text(column, context, tr("Your mod is built in CDMW after you send this back."), icon="INFO", margin=50.0)
+        draw_text(column, context, tr("Your mod is built in CDMW after you send this back."), icon="INFO")
 
 
 class CDMW_PT_bridge(_Tab, bpy.types.Panel):
@@ -680,14 +713,56 @@ class CDMW_PT_fit(_SubPanel, bpy.types.Panel):
         layout = self.layout
         row = pieces.selected()
         if row is None or row.kind != "game":
-            layout.label(text=tr("Choose a game piece in the list."))
-            return
-        shown = bool(originals.ghosts(row.key))
+            draw_text(layout, context, tr("Choose a game piece in the list to compare it."))
+        else:
+            shown = bool(originals.ghosts(row.key))
+            column = layout.column(align=True)
+            column.operator("cdmw.bridge_compare", text=tr("Show Original"), icon="XRAY", depress=shown)
+            if shown:
+                draw_text(column, context, _difference_text(row))
+            column.operator("cdmw.bridge_restore_original", text=tr("Go Back to Original"), icon="LOOP_BACK")
+        self.draw_clipping(layout, context)
+
+    def draw_clipping(self, layout, context):
         column = layout.column(align=True)
-        column.operator("cdmw.bridge_compare", text=tr("Show Original"), icon="XRAY", depress=shown)
-        if shown:
-            draw_text(column, context, _difference_text(row), margin=50.0)
-        column.operator("cdmw.bridge_restore_original", text=tr("Go Back to Original"), icon="LOOP_BACK")
+        ready = bool(clipping.bodies())
+        button = column.row(align=True)
+        button.enabled = ready or clipping.is_on()
+        button.operator("cdmw.bridge_clipping", text=tr("Show Body Clipping"), icon="MOD_CLOTH",
+                        depress=clipping.is_on())
+        if not ready:
+            draw_text(column, context, tr("Add Kliff, Damiane or Oongka to see where their body comes through."))
+            return
+        found = clipping.result()
+        if not clipping.is_on() or found is None:
+            return
+        if found.count:
+            draw_text(column, context, tr("{count} points of the body come through, in red.",
+                                          count=f"{found.count:,}"))
+            labels = {row.key: row.label for row in pieces.rows()}
+            for key, count in found.by_piece.most_common(3):
+                line = column.row(align=True)
+                line.label(text=labels.get(key, key), icon="DOT")
+                number = line.row(align=True)
+                number.alignment = "RIGHT"
+                number.label(text=f"{count:,}")
+        else:
+            text = tr("Your changes let nothing through.") if found.before else tr("Nothing comes through.")
+            draw_text(column, context, text, icon="CHECKMARK")
+        if found.before:
+            draw_text(column, context, tr("{count} more come through the untouched pieces as well, in yellow.",
+                                          count=f"{len(found.before):,}"))
+        source = ui._edit() or ui._hub()
+        if source is None or len(poses.pose_names(source.package)) < 2:
+            return
+        column = layout.column(align=True)
+        column.operator("cdmw.bridge_clipping_poses", text=tr("Check Every Test Pose"), icon="POSE_HLT")
+        now = poses.active_pose(blender_io.tagged_parts(source.link_id))
+        for name, count in clipping.pose_counts().items():
+            text = tr("{pose}: {count} points", pose=tr(name), count=f"{count:,}")
+            line = column.operator("cdmw.bridge_pose", text=text, depress=name == now,
+                                   icon="ERROR" if count else "CHECKMARK")
+            line.pose, line.link_id = name, source.link_id
 
 
 def _difference_text(row) -> str:
@@ -726,6 +801,8 @@ CLASSES = (
     CDMW_OT_piece_remove,
     CDMW_OT_compare,
     CDMW_OT_restore_original,
+    CDMW_OT_clipping,
+    CDMW_OT_clipping_poses,
     CDMW_OT_retry,
     CDMW_OT_copy_details,
     CDMW_OT_dismiss,

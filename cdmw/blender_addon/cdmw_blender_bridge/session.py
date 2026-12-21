@@ -2285,6 +2285,7 @@ def on_depsgraph_update(scene, depsgraph) -> None:
     mesh_type = getattr(types, "Mesh", None)
     updated_meshes: set[Any] = set()
     changed: set[str] = set()
+    posed = False
     for update in depsgraph.updates:
         if not update.is_updated_geometry and not getattr(update, "is_updated_transform", False):
             continue
@@ -2299,6 +2300,7 @@ def on_depsgraph_update(scene, depsgraph) -> None:
             ):
                 current.note_touched(str(datablock.get("cdmw_piece") or datablock.get("cdmw_asset_id", "")))
             changed.add(getattr(datablock, "name", ""))
+            posed = posed or getattr(datablock, "type", "") == "ARMATURE"
         elif mesh_type is None or isinstance(datablock, mesh_type):
             updated_meshes.add(datablock)
     if updated_meshes:
@@ -2315,20 +2317,22 @@ def on_depsgraph_update(scene, depsgraph) -> None:
                 current.note_touched(str(obj.get("cdmw_piece") or obj.get("cdmw_asset_id", "")))
             changed.add(getattr(obj, "name", ""))
     if changed:
-        from . import pieces
+        from . import clipping, pieces
 
         pieces.note_changed(changed)
+        clipping.note_changed(only_posed=posed and not updated_meshes)
 
 
 @_persistent
 def on_undo(_dummy=None, _more=None) -> None:
     """Undo and Redo swap whole datablocks, so every piece is looked at again afterwards."""
 
-    from . import pieces
+    from . import clipping, pieces
 
     for current in active_sessions():
         current.recheck_everything()
     pieces.note_changed(None)
+    clipping.note_changed()
 
 
 @_persistent
@@ -2339,6 +2343,9 @@ def on_load_post(_dummy=None) -> None:
     if hub is None or hub.closed:
         return
     hub.reset_scene_state()
+    from . import clipping
+
+    clipping.turn_off()
     _tag_redraw()
 
 
@@ -2446,9 +2453,10 @@ def pump_all() -> float | None:
             session.state = "faulted"
             session.last_error = f"{type(exc).__name__}: {exc}"
     try:
-        from . import pieces
+        from . import clipping, pieces
 
         pieces.tick()
+        clipping.tick()
     except Exception:  # noqa: BLE001 - the panel's list must not kill Blender's timers
         pass
     if not busy:

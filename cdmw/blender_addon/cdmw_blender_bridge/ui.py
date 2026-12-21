@@ -18,7 +18,7 @@ import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import autofix, blender_io, pieces, poses, previews, rig_tools, session
+from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools, session
 from .core import checks, registry
 from .core.names import SLOT_LABELS, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
@@ -1966,7 +1966,8 @@ class CDMW_OT_pose(bpy.types.Operator):
         if current is None:
             return {"CANCELLED"}
         try:
-            poses.apply_pose(blender_io.tagged_parts(current.link_id), current.package, self.pose)
+            parts = blender_io.tagged_parts(current.link_id)
+            poses.apply_pose([*parts, *clipping.bodies()], current.package, self.pose)
         except KeyError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -2110,6 +2111,7 @@ def register() -> None:
 
 
 def unregister() -> None:
+    clipping.turn_off()
     session.unregister_search_callback(_sync_search_results)
     previews.clear()
     if hasattr(bpy.types, "TOPBAR_MT_file_import"):
