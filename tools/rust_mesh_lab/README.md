@@ -660,7 +660,7 @@ are separate from editor UI translation.
 ### Standalone layout
 
 The interface described below is the standalone Rust Mesh Lab layout. In CDMW-managed
-mode the executable instead presents the Mesh Editor session bar, left tool rail, camera
+mode the executable instead presents the Mesh Editor session bar, tool rail, tool options
 strip, top bar menus, Parts, Geometry Layers, Action History, Morph & Refit, and
 output-policy controls supplied by the integrated control contract. Vertex Parameters is
 the Inspector's **Vertex** tab.
@@ -674,17 +674,15 @@ commit path. Selection changes debounce and cancel obsolete queries; pages conta
 most 128 rows.
 
 Queries run only while the page is open, and layout changes preserve its staged inputs
-and section state. Multiple tool windows stay open during viewport editing; each window
-can move, close, or pin independently. See the [Vertex Parameters
+and section state. See the [Vertex Parameters
 workflow](../../cdmw/ui/mesh_editor/README.md#vertex-parameters).
 
 ### Panel persistence
 
-The embedded editor restores the Tools, Inspector and pinned-panel widths from
-`theme.layout`. Its `layout_changed` event carries only presentation geometry,
+The embedded editor restores the widths of the tool panel and the Inspector, and whether
+the tool rail shows names, from `theme.layout`. Its `layout_changed` event carries only presentation geometry,
 the current protocol, session ID and process generation; CDMW saves it in the
-existing user CFG without starting an authoring request. Floating tool positions
-use the same route. New Item's `split`, `resize_column` and `resize_dialog`
+existing user CFG without starting an authoring request. New Item's `split`, `resize_column` and `resize_dialog`
 actions save through the retained workflow; snapshots supply saved proportions
 and dialog rectangles independently of transient control IDs.
 
@@ -727,8 +725,9 @@ are `src/headless_ui_tests/refit_extensions.rs`.
 
 The session bar holds the Select, Mesh, UV, View, Blender and Output menus
 (`src/cdmw_ui/top_menus.rs`, drawn with the cards, headings and rows in
-`src/cdmw_ui/menu_layout.rs`), the left rail groups Selection, Transform, Sculpt, Physics,
-Rig, and Morph & Refit tools, and the right panel keeps Parts above the Material, Vertex,
+`src/cdmw_ui/menu_layout.rs`). `src/cdmw_ui/tool_strip.rs` draws the rail of tool icons,
+the strip with the active tool's options, and the panel beside the rail for Cloth,
+Jiggle, Rig & Weights and Morph & Refit. The right panel keeps Parts above the Material, Vertex,
 Layers, History and Paint tabs (`src/cdmw_ui/inspector.rs`). CDMW supplies its semantic palette, light/dark variant, UI and data
 font sizes, scale, and density before reveal and on live appearance changes, so embedded
 egui controls do not inherit an unrelated operating-system theme. Selected controls use

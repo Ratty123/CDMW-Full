@@ -607,6 +607,32 @@ impl<'a> CdmwMenuRow<'a> {
     }
 }
 
+/// Commands or choices side by side on the line `ui` is on, as tall as that line and
+/// each as wide as its name needs.
+pub(super) fn cdmw_tool_segments(
+    ui: &mut egui::Ui,
+    rows: Vec<CdmwMenuRow<'_>>,
+) -> Vec<egui::Response> {
+    let widths: Vec<f32> = rows.iter().map(|row| row.natural_width(ui)).collect();
+    let size = egui::vec2(widths.iter().sum(), ui.spacing().interact_size.y);
+    let (_, place) = ui.allocate_space(size);
+    let mut block = CdmwToolBlock::default();
+    let mut left = place.left();
+    let responses = rows
+        .into_iter()
+        .zip(widths)
+        .map(|(mut row, width)| {
+            let rect =
+                egui::Rect::from_min_size(egui::pos2(left, place.top()), egui::vec2(width, size.y));
+            left += width;
+            row.centred = true;
+            row.show(ui, &mut block, rect, width)
+        })
+        .collect();
+    block.finish(ui);
+    responses
+}
+
 /// Commands outside the menu columns, as one block across the panel. They share a
 /// line where their names fit, without their icons if need be, and wrap otherwise.
 pub(super) fn cdmw_tool_row(

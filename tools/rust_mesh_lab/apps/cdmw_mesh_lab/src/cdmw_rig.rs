@@ -826,8 +826,11 @@ impl LabApplication {
             .unwrap_or_default();
         self.draw_rig_identity(ui, actions, &skeleton);
         ui.separator();
+        let label = crate::localization::tr("Active bone");
+        let label = crate::cdmw_ui::cdmw_text_width(ui, label, egui::TextStyle::Body)
+            + ui.spacing().item_spacing.x;
         crate::localization::combo("Active bone")
-            .width((ui.available_width() - 100.0).max(100.0))
+            .width((ui.available_width() - label).max(80.0))
             .truncate()
             .height(250.0)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -844,7 +847,6 @@ impl LabApplication {
             });
         self.draw_rig_inspection(ui, actions, &skeleton);
         self.draw_rig_diagnostics(ui, actions);
-        ui.separator();
         self.draw_rig_pose(ui, actions, selected_bone);
         ui.separator();
         ui.label(RichText::new(crate::localization::tr("Edit weights")).strong());
@@ -1489,6 +1491,7 @@ impl LabApplication {
         if pose.is_null() {
             return;
         }
+        ui.separator();
         ui.label(RichText::new(crate::localization::tr("Pose test")).strong());
         if !state_bool(&pose, "available") {
             ui.small(crate::localization::tr(

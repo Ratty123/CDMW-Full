@@ -596,6 +596,7 @@ mod profiles {
 #[test]
 fn physics_detection_shows_spline_evidence_without_a_preview_rig() -> TestResult {
     let (_root, mut ui, _) = fixture()?;
+    ui.click_tool_button("Cloth")?; // Closed, so this is the list under Parts.
     let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
     ui.application.cdmw_state["physics"] = json!({"parts": [{
         "index": 0, "name": "Sword tail", "kind": "spline", "mode_source": "profile",
@@ -735,7 +736,7 @@ fn physics_detection_keeps_unknown_guides_distinct_from_no_bindings() -> TestRes
     ui.application
         .handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
     ui.settle_layout();
-    ui.click("Detected physics")?;
+    // The Cloth panel lists it already open.
     ui.reveal("Physics: Guide bindings")?;
     ui.reveal("Unknown guide layout")?;
     assert!(ui.label_rect("Physics: Spline").is_none());

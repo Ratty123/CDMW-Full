@@ -34,20 +34,6 @@ impl CdmwSection {
         section
     }
 
-    pub(crate) fn show_unindented<R>(
-        self,
-        ui: &mut egui::Ui,
-        body: impl FnOnce(&mut egui::Ui) -> R,
-    ) -> egui::CollapsingResponse<R> {
-        let style = Self::frame_heading(ui);
-        let section = self.0.show_unindented(ui, |ui| {
-            ui.set_style(style.clone());
-            body(ui)
-        });
-        ui.set_style(style);
-        section
-    }
-
     /// Gives the next heading its bar, and returns the style to go back to after it.
     fn frame_heading(ui: &mut egui::Ui) -> std::sync::Arc<egui::Style> {
         let style = ui.style().clone();

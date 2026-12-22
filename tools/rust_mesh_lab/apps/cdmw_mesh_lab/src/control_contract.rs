@@ -163,6 +163,8 @@ const CDMW_UI_SOURCE: &str = concat!(
     "\n",
     include_str!("cdmw_ui/inspector.rs"),
     "\n",
+    include_str!("cdmw_ui/tool_strip.rs"),
+    "\n",
     include_str!("cdmw_ui/morph_refit_extensions.rs"),
     "\n",
     include_str!("cdmw_ui/viewport_shading.rs"),

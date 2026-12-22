@@ -627,11 +627,10 @@ fn finish_and_late_morph_data_come_from_the_host() {
 }
 
 #[test]
-fn compact_tools_honor_preparation_and_preserve_read_only_rig_inspection() -> TestResult {
+fn tools_honor_preparation_and_preserve_read_only_rig_inspection() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw(
         triangle_application()?, egui::vec2(1440.0, 980.0),
     );
-    ui.click_sidebar("Collapse Tools")?;
     ui.application.handle_cdmw_host_event(HostEvent::ToolGroups(json!({
         "groups": {"transform": {"ready": false, "reason": "Preparing the edit session."}}
     })));
@@ -639,7 +638,6 @@ fn compact_tools_honor_preparation_and_preserve_read_only_rig_inspection() -> Te
     ui.click_sidebar("Rotate")?;
     assert_ne!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Rotate));
     assert_eq!(ui.application.status, "Preparing the edit session.");
-    assert!(ui.tool_window_rect("Rotate").is_err());
     ui.application.handle_cdmw_host_event(HostEvent::ToolGroups(json!({"groups": {}})));
     ui.application.cdmw_state["authoring_enabled"] = json!(false);
     ui.application.cdmw_state["output_policy_reason"] = json!("");
@@ -648,7 +646,7 @@ fn compact_tools_honor_preparation_and_preserve_read_only_rig_inspection() -> Te
     assert!(ui.application.rail_page_refusal(CdmwRailPage::RigWeights).is_none());
     ui.click_sidebar("Rig & Weights")?;
     assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::RigWeights));
-    ui.tool_window_rect("Rig & Weights")?;
+    assert!(ui.tool_panel_rect().is_some());
     Ok(())
 }
 

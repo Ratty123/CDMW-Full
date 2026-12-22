@@ -900,9 +900,9 @@ class AboutDocumentationEnglishMixin:
                   <li>Hold Shift while selecting to add; a Shift-click toggles one element. Hold Ctrl to subtract. The Operation setting stays as it is.</li>
                   <li>View: F or numpad period frames the selection and Home fits the mesh. Numpad 1, 3 and 7 show the front, right and top; add Ctrl for the back, left and bottom.</li>
                   <li>History: Ctrl+Z undoes; Ctrl+Shift+Z or Ctrl+Y redoes. Delete removes the selection, or the selected hair in Hair Tools.</li>
-                  <li>Escape cancels a gesture, then closes the front floating panel, then returns to Orbit.</li>
+                  <li>Escape cancels a gesture, then closes an open menu, then returns to Orbit.</li>
                 </ul>
-                <p>To change a key, choose Keyboard Shortcuts... in Viewport or in Hair Tools. Click a shortcut and press the new keys; Escape cancels and Backspace removes it. A key already in use moves to the new command. Reset All restores the defaults. Pages, the other selection shapes, Operation choices and hair tools start without keys. Changes are kept for later sessions.</p>
+                <p>To change a key, choose Keyboard Shortcuts... in the View menu or in Hair Tools. Click a shortcut and press the new keys; Escape cancels and Backspace removes it. A key already in use moves to the new command. Reset All restores the defaults. Pages, the other selection shapes, Operation choices and hair tools start without keys. Changes are kept for later sessions.</p>
                 <h4>Blender round trip</h4>
                 <p>These steps bring a game mesh that you moved, sculpted or reshaped in Blender back into the same game file, as long as each Part keeps the same vertices.</p>
                 <ol>

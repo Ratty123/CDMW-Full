@@ -13,8 +13,8 @@ pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
 mod menu_layout;
 use menu_layout::{
-    CdmwMenuRow, CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_inset,
-    cdmw_tool_row, cdmw_tool_ui,
+    CdmwMenuRow, CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_row,
+    cdmw_tool_ui,
 };
 use tool_icons::CdmwIcon;
 mod morph_authoring;
@@ -26,6 +26,7 @@ mod replacement_mapping;
 mod section_header;
 pub(crate) use section_header::CdmwSection;
 mod tool_icons;
+mod tool_strip;
 pub(crate) mod top_menus;
 #[cfg(test)]
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
@@ -47,12 +48,12 @@ pub(crate) mod numeric {
         step: f64,
         integer: bool,
         slider: bool,
-        clamping: SliderClamping,
         text: egui::WidgetText,
         suffix: String,
         min_decimals: usize,
         compact_width: Option<f32>,
         quiet: bool,
+        line: Option<f32>,
     }
 
     pub(crate) fn value<N: Numeric>(value: &mut N) -> Number<'_> {
@@ -67,12 +68,12 @@ pub(crate) mod numeric {
             step: if N::INTEGRAL { 1.0 } else { 0.01 },
             integer: N::INTEGRAL,
             slider: false,
-            clamping: SliderClamping::Always,
             text: Default::default(),
             suffix: String::new(),
             min_decimals: 0,
             compact_width: None,
             quiet: false,
+            line: None,
         }
     }
 
@@ -101,6 +102,14 @@ pub(crate) mod numeric {
             self
         }
 
+        /// Draws the number on the line `ui` is on, and after it a slider this wide.
+        /// Without a width there is no slider.
+        pub(crate) fn on_line(mut self, slider: f32) -> Self {
+            self.slider &= slider > 0.0;
+            self.line = Some(slider);
+            self
+        }
+
         pub(crate) fn range<N: Numeric>(mut self, range: RangeInclusive<N>) -> Self {
             self.range = range.start().to_f64()..=range.end().to_f64();
             self
@@ -122,11 +131,6 @@ pub(crate) mod numeric {
 
         pub(crate) fn suffix(mut self, suffix: impl ToString) -> Self {
             self.suffix = suffix.to_string();
-            self
-        }
-
-        pub(crate) fn clamping(mut self, clamping: SliderClamping) -> Self {
-            self.clamping = clamping;
             self
         }
 
@@ -318,11 +322,22 @@ pub(crate) mod numeric {
                 step = step.round().max(1.0);
             }
             let old = (self.get_set)(None);
-            let mut next = old;
-            if self.clamping == SliderClamping::Always {
-                next = bounded(next, &self.range, self.integer);
+            let mut next = bounded(old, &self.range, self.integer);
+            if self.line.is_none() && !self.slider {
+                // Several widgets in one, so egui cannot tell that they need a new row.
+                let spacing = ui.spacing();
+                let menu = spacing.item_spacing.x + spacing.interact_size.y;
+                let width = self.compact_width.unwrap_or(spacing.interact_size.x) + menu;
+                if ui.layout().main_wrap() && ui.available_size_before_wrap().x < width {
+                    ui.end_row();
+                }
             }
-            let response = ui.vertical(|ui| {
+            let layout = if self.line.is_some() {
+                egui::Layout::left_to_right(egui::Align::Center)
+            } else {
+                egui::Layout::top_down(egui::Align::Min)
+            };
+            let response = ui.with_layout(layout, |ui| {
                 let draw_number = |ui: &mut Ui| {
                     let value_id = ui.next_auto_id();
                     let cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
@@ -331,14 +346,12 @@ pub(crate) mod numeric {
                         next = bounded(next + ticks * step, &self.range, self.integer);
                         ui.data_mut(|data| data.remove::<String>(ui.next_auto_id()));
                     }
-                    let mut drag = egui::DragValue::new(&mut next)
+                    let drag = egui::DragValue::new(&mut next)
                         .speed(step).suffix(&self.suffix)
                         .min_decimals(self.min_decimals)
                         .max_decimals(if self.integer { 0 } else { 9 })
-                        .custom_parser(parse).update_while_editing(false);
-                    if self.clamping != SliderClamping::Never {
-                        drag = drag.range(self.range.clone()).clamp_existing_to_range(false);
-                    }
+                        .custom_parser(parse).update_while_editing(false)
+                        .range(self.range.clone()).clamp_existing_to_range(false);
                     let old_size = ui.spacing().interact_size;
                     // Values are drawn as entry fields, like text boxes, so they read
                     // apart from the action buttons and the increment menu beside them.
@@ -432,7 +445,7 @@ pub(crate) mod numeric {
                     if !self.text.is_empty() { response |= ui.label(self.text); }
                     response
                 };
-                let mut response = if self.slider { ui.horizontal_wrapped(draw_number) }
+                let mut response = if self.slider && self.line.is_none() { ui.horizontal_wrapped(draw_number) }
                     else { ui.horizontal(draw_number) }.inner;
                 if self.slider {
                     // The slider edits a copy so merely opening a panel or
@@ -440,7 +453,7 @@ pub(crate) mod numeric {
                     let mut position = next;
                     // Keep every rail aligned to the panel, independently of
                     // label length, precision, suffixes and increment menus.
-                    ui.spacing_mut().slider_width = ui.available_width();
+                    ui.spacing_mut().slider_width = self.line.unwrap_or(ui.available_width());
                     // egui paints the rail in the button fill, which nearly vanishes on
                     // dark panels. Use the theme's control outline (at least 3:1 against
                     // the panel) for the rail, and the accent for the part up to the value.
@@ -457,9 +470,7 @@ pub(crate) mod numeric {
                 response
             }).inner;
             if next != old && next.is_finite() {
-                if self.clamping != SliderClamping::Never {
-                    next = bounded(next, &self.range, self.integer);
-                }
+                next = bounded(next, &self.range, self.integer);
                 (self.get_set)(Some(next));
             }
             let mut response = response;
@@ -480,11 +491,11 @@ pub(super) mod layout {
     use egui::{Context, Id, Pos2, Rect, containers::panel::PanelState};
     use serde_json::{Value, json};
 
-    const PANELS: [&str; 3] = [
-        "cdmw_tool_rail",
-        "cdmw_right_panels",
-        "cdmw_pinned_tool_settings",
-    ];
+    const PANELS: [&str; 2] = ["cdmw_tool_rail", "cdmw_right_panels"];
+    const AUTO_OPEN_PARTS: &str = "auto_open_parts_on_hover";
+    const TOOL_NAMES: &str = "tool_names";
+    /// The choices that are on or off, and off until they are made.
+    const SWITCHES: [&str; 2] = [AUTO_OPEN_PARTS, TOOL_NAMES];
 
     #[derive(Clone, Default)]
     struct Layout {
@@ -510,11 +521,10 @@ pub(super) mod layout {
                 values[key] = json!(width);
             }
         }
-        if value["floating"].is_object() {
-            values["floating"] = value["floating"].clone();
-        }
-        if let Some(enabled) = value["auto_open_parts_on_hover"].as_bool() {
-            values["auto_open_parts_on_hover"] = json!(enabled);
+        for key in SWITCHES {
+            if let Some(on) = value[key].as_bool() {
+                values[key] = json!(on);
+            }
         }
         if let Some(share) = value["parts_share"]
             .as_f64()
@@ -533,23 +543,37 @@ pub(super) mod layout {
         });
     }
 
-    pub(crate) fn auto_open_parts_on_hover(context: &Context) -> bool {
+    fn switch(context: &Context, key: &str) -> bool {
         context.data_mut(|data| {
-            data.get_temp::<Layout>(state_id())
-                .unwrap_or_default()
-                .values["auto_open_parts_on_hover"]
-                .as_bool()
-                .unwrap_or(false)
+            let layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
+            layout.values[key].as_bool().unwrap_or(false)
         })
     }
 
-    pub(crate) fn set_auto_open_parts_on_hover(context: &Context, enabled: bool) {
+    fn set_switch(context: &Context, key: &str, on: bool) {
         context.data_mut(|data| {
             let mut layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
-            layout.values["auto_open_parts_on_hover"] = json!(enabled);
+            layout.values[key] = json!(on);
             layout.dirty = true;
             data.insert_temp(state_id(), layout);
         });
+    }
+
+    pub(crate) fn auto_open_parts_on_hover(context: &Context) -> bool {
+        switch(context, AUTO_OPEN_PARTS)
+    }
+
+    pub(crate) fn set_auto_open_parts_on_hover(context: &Context, enabled: bool) {
+        set_switch(context, AUTO_OPEN_PARTS, enabled);
+    }
+
+    /// Whether the tool rail shows the names beside the icons.
+    pub(crate) fn tool_names(context: &Context) -> bool {
+        switch(context, TOOL_NAMES)
+    }
+
+    pub(crate) fn set_tool_names(context: &Context, shown: bool) {
+        set_switch(context, TOOL_NAMES, shown);
     }
 
     /// How much of the Inspector's height the Parts list takes. A share, not a
@@ -568,33 +592,6 @@ pub(super) mod layout {
         context.data_mut(|data| {
             let mut layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
             layout.values["parts_share"] = json!(share.clamp(0.05, 0.95));
-            layout.dirty = true;
-            data.insert_temp(state_id(), layout);
-        });
-    }
-
-    pub(crate) fn position(context: &Context, key: &str, fallback: Pos2) -> Pos2 {
-        context.data_mut(|data| {
-            let layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
-            let point = &layout.values["floating"][key];
-            match (point[0].as_f64(), point[1].as_f64()) {
-                (Some(x), Some(y))
-                    if x.is_finite()
-                        && y.is_finite()
-                        && x.abs() <= 32768.0
-                        && y.abs() <= 32768.0 =>
-                {
-                    egui::pos2(x as f32, y as f32)
-                }
-                _ => fallback,
-            }
-        })
-    }
-
-    pub(crate) fn remember_position(context: &Context, key: &str, point: Pos2) {
-        context.data_mut(|data| {
-            let mut layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
-            layout.values["floating"][key] = json!([point.x, point.y]);
             layout.dirty = true;
             data.insert_temp(state_id(), layout);
         });
@@ -692,41 +689,41 @@ pub(super) mod layout {
         }
 
         #[test]
-        fn auto_open_parts_on_hover_round_trips_and_defaults_to_disabled() {
-            let context = Context::default();
-            assert!(!auto_open_parts_on_hover(&context));
-            restore(&context, &json!({"auto_open_parts_on_hover": "false"}));
-            assert!(!auto_open_parts_on_hover(&context));
-            restore(
-                &context,
-                &json!({PANELS[0]: 310.0, "floating": {"Viewport": [120.0, 180.0]}}),
-            );
-            for enabled in [false, true] {
-                set_auto_open_parts_on_hover(&context, enabled);
-                let saved = changed(&context).expect("preference change must be saved");
-                assert_eq!(saved[PANELS[0]], json!(310.0));
-                assert_eq!(saved["floating"]["Viewport"], json!([120.0, 180.0]));
-                let reopened = Context::default();
-                restore(&reopened, &saved);
-                assert_eq!(auto_open_parts_on_hover(&reopened), enabled);
-                assert!(changed(&reopened).is_none());
+        fn switches_round_trip_and_default_to_off() {
+            for key in SWITCHES {
+                let context = Context::default();
+                assert!(!switch(&context, key));
+                restore(&context, &json!({key: "false"}));
+                assert!(!switch(&context, key));
+                restore(&context, &json!({PANELS[0]: 310.0, "parts_share": 0.25}));
+                for on in [false, true] {
+                    set_switch(&context, key, on);
+                    let saved = changed(&context).expect("a changed switch must be saved");
+                    assert_eq!(saved[PANELS[0]], json!(310.0));
+                    assert_eq!(saved["parts_share"], json!(0.25));
+                    let reopened = Context::default();
+                    restore(&reopened, &saved);
+                    assert_eq!(switch(&reopened, key), on);
+                    assert!(changed(&reopened).is_none());
+                }
             }
         }
 
         #[test]
-        fn persistent_layout_keeps_floating_positions_and_ignores_invalid_widths() {
+        fn a_saved_layout_drops_widths_and_values_it_does_not_know() {
             let context = Context::default();
-            restore(&context, &json!({PANELS[0]: -30.0, PANELS[1]: "wrong"}));
-            assert!(PanelState::load(&context, Id::new(PANELS[0])).is_none());
-            remember_position(&context, "Viewport", egui::pos2(120.0, 180.0));
-            let saved = changed(&context).unwrap();
-            let reopened = Context::default();
-            restore(&reopened, &saved);
-            assert_eq!(
-                position(&reopened, "Viewport", Pos2::ZERO),
-                egui::pos2(120.0, 180.0)
+            restore(
+                &context,
+                &json!({
+                    PANELS[0]: -30.0,
+                    PANELS[1]: "wrong",
+                    "cdmw_pinned_tool_settings": 300.0,
+                    "floating": {"Grab": [120.0, 180.0]},
+                }),
             );
-            assert!(changed(&reopened).is_none());
+            assert!(PanelState::load(&context, Id::new(PANELS[0])).is_none());
+            set_tool_names(&context, true);
+            assert_eq!(changed(&context), Some(json!({TOOL_NAMES: true})));
         }
     }
 }
@@ -743,7 +740,6 @@ const CDMW_VIEW_MODES: [(ViewMode, &str); 16] = {
     modes
 };
 
-pub(super) const CDMW_TOOLS_SIDEBAR: &str = "cdmw_tools_sidebar_visible";
 pub(super) const CDMW_INSPECTOR_SIDEBAR: &str = "cdmw_inspector_sidebar_visible";
 const CDMW_RAIL_TOOLS: [(CdmwRailPage, &str, Option<ViewportTool>); 13] = [
     (CdmwRailPage::Select, "Select", Some(ViewportTool::Select)),
@@ -779,48 +775,6 @@ fn cdmw_rail_page_label(page: CdmwRailPage) -> &'static str {
         .iter()
         .find(|(candidate, _, _)| *candidate == page)
         .map_or("Rig & Weights", |(_, label, _)| *label)
-}
-
-fn cdmw_tool_window_layer(page: CdmwRailPage) -> egui::LayerId {
-    egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::new(("cdmw-tool-window", cdmw_rail_page_label(page))),
-    )
-}
-
-#[derive(Clone, Default)]
-struct CdmwSidebarSettings {
-    // Focus order is independent of the active viewport tool. Each page can be
-    // open once, with one optional dock; egui remembers each floating position.
-    open: Vec<CdmwRailPage>,
-    pinned: Option<CdmwRailPage>,
-}
-
-impl CdmwSidebarSettings {
-    fn show(&mut self, page: CdmwRailPage, context: &egui::Context) {
-        self.open.retain(|candidate| *candidate != page);
-        self.open.push(page);
-        context.move_to_top(cdmw_tool_window_layer(page));
-    }
-
-    fn close(&mut self, page: CdmwRailPage) {
-        self.open.retain(|candidate| *candidate != page);
-        if self.pinned == Some(page) {
-            self.pinned = None;
-        }
-    }
-
-    fn load(context: &egui::Context) -> Self {
-        context.data_mut(|data| {
-            data.get_temp(egui::Id::new("cdmw-sidebar-settings"))
-                .unwrap_or_default()
-        })
-    }
-
-    fn store(self, context: &egui::Context) {
-        context.data_mut(|data| data.insert_temp(egui::Id::new("cdmw-sidebar-settings"), self));
-        context.request_repaint();
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -1462,7 +1416,7 @@ fn cdmw_section<R>(
     .inner
 }
 
-fn cdmw_text_width(ui: &egui::Ui, text: String, style: egui::TextStyle) -> f32 {
+pub(crate) fn cdmw_text_width(ui: &egui::Ui, text: String, style: egui::TextStyle) -> f32 {
     ui.painter()
         .layout_no_wrap(text, style.resolve(ui.style()), ui.visuals().text_color())
         .size()
@@ -1483,120 +1437,6 @@ fn cdmw_panel_title_width(ui: &egui::Ui, title: &str) -> f32 {
     ui.spacing().interact_size.y.max(24.0)
         + ui.spacing().item_spacing.x
         + cdmw_text_width(ui, crate::localization::tr(title), egui::TextStyle::Body)
-}
-
-/// The room around a tool button's name: its icon, the padding, and 2 pt of slack
-/// so that rounded glyph widths never break a name in the middle of a word.
-fn cdmw_tool_button_padding_x(ui: &egui::Ui) -> f32 {
-    cdmw_tool_inset(ui) + ui.spacing().button_padding.x + 2.0
-}
-
-/// The width a tool button needs to show its translated name on one line.
-fn cdmw_tool_button_width(ui: &egui::Ui, label: &str) -> f32 {
-    (cdmw_text_width(ui, crate::localization::tr(label), egui::TextStyle::Button)
-        + cdmw_tool_button_padding_x(ui))
-    .ceil()
-}
-
-/// The width a tool button needs for its longest word, the narrowest it can
-/// be when its name wraps between words.
-fn cdmw_tool_button_word_width(ui: &egui::Ui, label: &str) -> f32 {
-    (crate::localization::tr(label)
-        .split_whitespace()
-        .map(|word| cdmw_text_width(ui, word.to_owned(), egui::TextStyle::Button))
-        .fold(0.0_f32, f32::max)
-        + cdmw_tool_button_padding_x(ui))
-    .ceil()
-}
-
-/// The height of a tool button `width` wide: its name wrapped between words
-/// to fit, and never less than one row.
-fn cdmw_tool_button_height(ui: &egui::Ui, label: &str, width: f32) -> f32 {
-    let text = ui
-        .painter()
-        .layout(
-            crate::localization::tr(label),
-            egui::TextStyle::Button.resolve(ui.style()),
-            ui.visuals().text_color(),
-            (width - cdmw_tool_button_padding_x(ui) + 2.0).max(1.0),
-        )
-        .size()
-        .y;
-    (text + ui.spacing().button_padding.y * 2.0)
-        .max(cdmw_tool_height(ui))
-        .ceil()
-}
-
-/// One tool of the left panel: a button in `block` with the tool's icon and name.
-fn cdmw_tool_button(
-    ui: &mut egui::Ui,
-    block: &mut CdmwToolBlock,
-    place: egui::Rect,
-    page: CdmwRailPage,
-    text: String,
-    enabled: bool,
-    selected: bool,
-) -> egui::Response {
-    let id = ("cdmw-tool", cdmw_rail_page_label(page));
-    let ui = &mut cdmw_tool_ui(ui, place, enabled, id);
-    let response = ui.interact(place, ui.id().with("button"), egui::Sense::click());
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, &text)
-    });
-    let colour = block.add(ui, place, &response, selected);
-    let side = cdmw_icon_side(ui);
-    let padding = ui.spacing().button_padding.x;
-    cdmw_paint_sidebar_icon(
-        ui.painter(),
-        CdmwSidebarIcon::Page(page),
-        egui::pos2(place.left() + padding + side * 0.5, place.center().y),
-        side * 0.42,
-        egui::Stroke::new((side / 12.0).clamp(1.0, 2.0), colour),
-    );
-    let galley = ui.painter().layout(
-        text,
-        egui::TextStyle::Button.resolve(ui.style()),
-        colour,
-        (place.width() - cdmw_tool_inset(ui) - padding).max(1.0),
-    );
-    let at = egui::pos2(
-        place.left() + cdmw_tool_inset(ui),
-        place.center().y - galley.size().y * 0.5,
-    );
-    ui.painter().galley(at, galley, colour);
-    response
-}
-
-/// How many tool buttons to put in a row (at most three), all equally wide, inside
-/// `available` width. Rows are balanced (four buttons make two rows of two, not
-/// three and one) so the layout stays orderly at every panel width. When only
-/// one full-label column fits in a group of three or more tools, two equal
-/// columns are used if every longest single word fits cleanly without
-/// mid-word breaks.
-fn cdmw_tool_grid(ui: &egui::Ui, labels: &[&str], available: f32) -> usize {
-    let count = labels.len().max(1);
-    let widest_full = labels
-        .iter()
-        .map(|label| cdmw_tool_button_width(ui, label))
-        .fold(0.0_f32, f32::max);
-    let widest_word = labels
-        .iter()
-        .map(|label| cdmw_tool_button_word_width(ui, label))
-        .fold(0.0_f32, f32::max);
-    let column_width = |columns: usize| (available / columns as f32).floor().max(1.0);
-    let max_columns = count.min(3);
-    let mut columns = (1..=max_columns)
-        .rev()
-        .map(|fitting| {
-            let rows = count.div_ceil(fitting);
-            count.div_ceil(rows)
-        })
-        .find(|&cols| widest_full <= column_width(cols))
-        .unwrap_or(1);
-    if columns == 1 && count > 2 && widest_word <= column_width(2) {
-        columns = 2;
-    }
-    columns
 }
 
 const CDMW_SCROLL_BAR_OPACITY: f32 = 0.35;
@@ -1626,20 +1466,6 @@ fn cdmw_side_panel_fit(ui: &egui::Ui, rows: impl IntoIterator<Item = f32>) -> f3
         + scroll.bar_width
         + scroll.bar_outer_margin)
         .ceil()
-}
-
-/// Shows a side panel at its user-chosen or default width without auto-shrinking
-/// or snapping narrower when collapsible sections open and close.
-fn cdmw_show_fitted_side_panel<R>(
-    root_ui: &mut egui::Ui,
-    panel: egui::Panel,
-    _id: egui::Id,
-    _compact: f32,
-    _needs_room: bool,
-    add_contents: impl FnOnce(&mut egui::Ui, &mut bool) -> R,
-) -> R {
-    let mut open = false;
-    panel.show(root_ui, |ui| add_contents(ui, &mut open)).inner
 }
 
 // Both lists share the same aligned View / Include columns. Names and physics
@@ -1853,16 +1679,6 @@ fn cdmw_chrome_row_height(context: &egui::Context) -> f32 {
 
 pub(super) fn cdmw_sidebar_visible(context: &egui::Context, id: &str) -> bool {
     context.data_mut(|data| data.get_temp::<bool>(egui::Id::new(id)).unwrap_or(true))
-}
-
-/// Whether Escape now closes a floating tool panel (the front one that is not pinned).
-/// Closing it comes before clearing the selection.
-pub(super) fn cdmw_escape_closes_a_panel(context: &egui::Context) -> bool {
-    let current = CdmwSidebarSettings::load(context);
-    current
-        .open
-        .iter()
-        .any(|page| Some(*page) != current.pinned)
 }
 
 pub(super) fn set_cdmw_sidebar_expanded(context: &egui::Context, id: &str, expanded: bool) {
@@ -2416,21 +2232,6 @@ impl LabApplication {
         self.draw_cdmw_save_failed_banner(root_ui);
         self.draw_cdmw_correction_comparison_banner(root_ui, &mut actions);
         self.draw_cdmw_status_bar(root_ui);
-        let tools_expanded = cdmw_sidebar_visible(&self.egui_context, CDMW_TOOLS_SIDEBAR);
-        let rail = if self.hair.active() {
-            if !CdmwSidebarSettings::load(&self.egui_context)
-                .open
-                .is_empty()
-            {
-                CdmwSidebarSettings::default().store(&self.egui_context);
-            }
-            None
-        } else if tools_expanded {
-            self.draw_cdmw_left_rail(root_ui, &mut actions);
-            None
-        } else {
-            Some(self.draw_cdmw_icon_rail(root_ui))
-        };
         if cdmw_sidebar_visible(&self.egui_context, CDMW_INSPECTOR_SIDEBAR) {
             self.draw_cdmw_right_panels(root_ui, &mut actions);
         } else {
@@ -2451,8 +2252,11 @@ impl LabApplication {
                     }
                 });
         }
-        if rail.is_some() {
-            self.draw_cdmw_compact_settings(root_ui, &mut actions);
+        // Hair Tools brings its own tools and options.
+        if !self.hair.active() {
+            self.draw_cdmw_tool_strip(root_ui, &mut actions);
+            self.draw_cdmw_tool_rail(root_ui);
+            self.draw_cdmw_tool_panel(root_ui, &mut actions);
         }
         self.draw_cdmw_viewport(root_ui);
         actions.append(&mut self.pending_ui_actions);
@@ -2798,81 +2602,6 @@ impl LabApplication {
             });
     }
 
-    fn draw_cdmw_icon_rail(&mut self, root_ui: &mut egui::Ui) -> egui::Rect {
-        let width = root_ui.spacing().interact_size.y.max(32.0) + 12.0;
-        egui::Panel::left("cdmw_tool_icons")
-            .exact_size(width)
-            .frame(egui::Frame::side_top_panel(root_ui.style()).inner_margin(6.0))
-            .show(root_ui, |ui| {
-                if cdmw_sidebar_button(
-                    ui,
-                    "Expand Tools",
-                    CdmwSidebarIcon::Chevron(true),
-                    false,
-                    32.0,
-                )
-                .clicked()
-                {
-                    set_cdmw_sidebar_expanded(ui.ctx(), CDMW_TOOLS_SIDEBAR, true);
-                    CdmwSidebarSettings::default().store(ui.ctx());
-                }
-                ui.separator();
-                ScrollArea::vertical()
-                    .id_salt("cdmw-icon-scroll")
-                    .show(ui, |ui| {
-                        for (page, label, viewport_tool) in CDMW_RAIL_TOOLS {
-                            // Separate the tool groups, as in the expanded rail.
-                            if page != CDMW_RAIL_GROUP_STARTS[0]
-                                && CDMW_RAIL_GROUP_STARTS.contains(&page)
-                            {
-                                ui.separator();
-                            }
-                            let refusal = self.rail_page_refusal(page);
-                            let preparing = self.cdmw_tool_groups.refusal(page).is_some();
-                            let settings = CdmwSidebarSettings::load(ui.ctx());
-                            let selected = self.cdmw_rail_page == Some(page);
-                            let tooltip =
-                                self.shortcut_named(label, keyboard::rail_page_action(page));
-                            let response = ui
-                                .add_enabled_ui(preparing || refusal.is_none(), |ui| {
-                                    cdmw_sidebar_button_with_tooltip(
-                                        ui,
-                                        label,
-                                        tooltip,
-                                        CdmwSidebarIcon::Page(page),
-                                        selected,
-                                        32.0,
-                                    )
-                                })
-                                .inner;
-                            if let Some(reason) = refusal {
-                                let reason = crate::localization::tr(&reason);
-                                if preparing {
-                                    if response.on_hover_text(&reason).clicked() {
-                                        self.status = reason;
-                                    }
-                                } else {
-                                    response.on_disabled_hover_text(reason);
-                                }
-                                continue;
-                            }
-                            if response.clicked() {
-                                let mut settings = settings;
-                                if settings.open.last() == Some(&page) && selected {
-                                    settings.close(page);
-                                } else {
-                                    self.activate_cdmw_rail_page(page, viewport_tool);
-                                    settings.show(page, ui.ctx());
-                                }
-                                settings.store(ui.ctx());
-                            }
-                        }
-                    });
-            })
-            .response
-            .rect
-    }
-
     pub(super) fn activate_cdmw_rail_page(
         &mut self,
         page: CdmwRailPage,
@@ -2920,571 +2649,6 @@ impl LabApplication {
             .find(|(candidate, _, _)| *candidate == page)
             .and_then(|(_, _, tool)| *tool);
         self.activate_cdmw_rail_page(page, tool);
-        if !cdmw_sidebar_visible(context, CDMW_TOOLS_SIDEBAR) {
-            let mut settings = CdmwSidebarSettings::load(context);
-            settings.show(page, context);
-            settings.store(context);
-        }
-    }
-
-    fn draw_cdmw_settings_header(&mut self, ui: &mut egui::Ui, page: CdmwRailPage) {
-        ui.horizontal(|ui| {
-            let mut settings = CdmwSidebarSettings::load(ui.ctx());
-            let pinned = settings.pinned == Some(page);
-            let title_width = (ui.available_width()
-                - ui.spacing().interact_size.y.max(24.0) * 2.0
-                - ui.spacing().item_spacing.x * 2.0)
-                .max(1.0);
-            let title = ui.add_sized(
-                [title_width, ui.spacing().interact_size.y],
-                egui::Label::new(
-                    RichText::new(crate::localization::tr(cdmw_rail_page_label(page))).strong(),
-                )
-                .truncate()
-                .halign(egui::Align::Min)
-                .selectable(false)
-                .sense(egui::Sense::hover()),
-            );
-            if !pinned {
-                title
-                    .on_hover_cursor(egui::CursorIcon::Grab)
-                    .on_hover_text(crate::localization::tr("Drag to move this panel"));
-            }
-            let label = format!(
-                "{} {} settings",
-                if pinned { "Unpin" } else { "Pin" },
-                cdmw_rail_page_label(page)
-            );
-            if cdmw_sidebar_button(ui, &label, CdmwSidebarIcon::Pin, pinned, 24.0).clicked() {
-                // Replacing the dock leaves its previous page open and floating.
-                settings.pinned = if pinned { None } else { Some(page) };
-                settings.show(page, ui.ctx());
-                settings.clone().store(ui.ctx());
-            }
-            if cdmw_sidebar_button(
-                ui,
-                &format!("Close {} settings", cdmw_rail_page_label(page)),
-                CdmwSidebarIcon::Close,
-                false,
-                24.0,
-            )
-            .clicked()
-            {
-                settings.close(page);
-                settings.store(ui.ctx());
-            }
-        });
-        ui.separator();
-    }
-
-    fn draw_cdmw_compact_settings(&mut self, root_ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        let context = root_ui.ctx().clone();
-        let settings = CdmwSidebarSettings::load(&context);
-        if settings.open.is_empty() {
-            return;
-        }
-        let nested_popup = egui::Popup::is_any_open(&context);
-        let had_gesture = self.selection_gesture.is_some() || self.edit_gesture.is_some();
-        let had_text_focus = context.text_edit_focused();
-        if let Some(page) = settings.pinned {
-            egui::Panel::left("cdmw_pinned_tool_settings")
-                .default_size(280.0)
-                .min_size(230.0)
-                .max_size(340.0)
-                .resizable(true)
-                .show(root_ui, |ui| {
-                    self.draw_cdmw_settings_header(ui, page);
-                    let morph_active = page == CdmwRailPage::MorphRefit;
-                    let footer_height = if morph_active {
-                        self.cdmw_morph_footer_height(ui)
-                    } else {
-                        0.0
-                    };
-                    ScrollArea::vertical()
-                        .max_height((ui.available_height() - footer_height).max(1.0))
-                        .id_salt(("cdmw-settings-scroll", cdmw_rail_page_label(page)))
-                        .auto_shrink([false, !morph_active])
-                        .show(ui, |ui| {
-                            self.draw_cdmw_sidebar_page(ui, page, actions);
-                        });
-                    if morph_active {
-                        self.draw_cdmw_morph_footer(ui, actions);
-                    }
-                });
-        }
-        let bounds = root_ui
-            .available_rect_before_wrap()
-            .intersect(root_ui.max_rect());
-        let width = 280.0_f32.min(bounds.width());
-        let pressed_layer = context
-            .input(|input| {
-                input
-                    .pointer
-                    .interact_pos()
-                    .filter(|_| input.pointer.any_pressed())
-            })
-            .and_then(|point| context.layer_id_at(point));
-        for (index, page) in settings
-            .open
-            .iter()
-            .copied()
-            .filter(|page| Some(*page) != settings.pinned)
-            .enumerate()
-        {
-            if pressed_layer == Some(cdmw_tool_window_layer(page)) {
-                let mut current = CdmwSidebarSettings::load(&context);
-                current.show(page, &context);
-                current.store(&context);
-            }
-            // New panels cascade so their separate headers are apparent. Once
-            // moved, egui retains the position through closing and docking.
-            let offset = 28.0 * index as f32;
-            let position = bounds.left_top()
-                + egui::vec2(
-                    offset.min((bounds.width() - width).max(0.0)),
-                    offset.min((bounds.height() - 100.0).max(0.0)),
-                );
-            let area = egui::Area::new(cdmw_tool_window_layer(page).id)
-                .order(egui::Order::Foreground)
-                .movable(true)
-                .default_pos(crate::cdmw_layout::position(
-                    &context,
-                    cdmw_rail_page_label(page),
-                    position,
-                ))
-                .constrain_to(bounds)
-                .default_size(egui::vec2(width, 0.0))
-                .show(&context, |ui| {
-                    // Reset the previous measured size so expanded sections can
-                    // grow to the remaining editor height and use the full width.
-                    ui.set_width(width);
-                    ui.set_max_height((bounds.bottom() - ui.cursor().top()).max(1.0));
-                    let frame = egui::Frame::popup(ui.style()).inner_margin(6.0);
-                    let frame_margin = frame.total_margin();
-                    frame.show(ui, |ui| {
-                        ui.set_width((width - frame_margin.sum().x).max(1.0));
-                        self.draw_cdmw_settings_header(ui, page);
-                        let morph_active = page == CdmwRailPage::MorphRefit;
-                        let footer_height = if morph_active {
-                            self.cdmw_morph_footer_height(ui)
-                        } else {
-                            0.0
-                        };
-                        let height =
-                            (bounds.bottom() - ui.cursor().top() - 6.0 - footer_height).max(1.0);
-                        ScrollArea::vertical()
-                            .id_salt(("cdmw-settings-scroll", cdmw_rail_page_label(page)))
-                            .max_height(height)
-                            .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                self.draw_cdmw_sidebar_page(ui, page, actions);
-                            });
-                        if morph_active {
-                            self.draw_cdmw_morph_footer(ui, actions);
-                        }
-                    });
-                });
-            if area.response.dragged() {
-                context.set_cursor_icon(egui::CursorIcon::Grabbing);
-                crate::cdmw_layout::remember_position(
-                    &context,
-                    cdmw_rail_page_label(page),
-                    area.response.rect.min,
-                );
-            }
-        }
-        // Viewport input never dismisses tool windows. Escape closes only the
-        // front floating panel after nested widgets and mesh gestures cancel.
-        let mut current = CdmwSidebarSettings::load(&context);
-        if !nested_popup
-            && !had_gesture
-            && !had_text_focus
-            && let Some(page) = current
-                .open
-                .iter()
-                .rev()
-                .copied()
-                .find(|page| Some(*page) != current.pinned)
-            && context
-                .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
-            current.close(page);
-            current.store(&context);
-        }
-    }
-
-    fn draw_cdmw_sidebar_page(
-        &mut self,
-        ui: &mut egui::Ui,
-        page: CdmwRailPage,
-        actions: &mut Vec<UiAction>,
-    ) {
-        if let Some(reason) = self.cdmw_tool_groups.refusal(page) {
-            ui.label(crate::localization::tr(reason));
-            return;
-        }
-        let enabled = self.rail_page_refusal(page).is_none();
-        // Explicit IDs keep collapsing sections and edit fields alive when their
-        // settings move between the expanded rail, floating area and dock.
-        ui.scope_builder(
-            egui::UiBuilder::new().id(egui::Id::new((
-                "cdmw-settings-page",
-                cdmw_rail_page_label(page),
-            ))),
-            |ui| {
-                ui.spacing_mut().combo_width = (ui.available_width() * 0.45).clamp(64.0, 112.0);
-                ui.add_enabled_ui(enabled, |ui| match page {
-                    CdmwRailPage::Select => self.draw_cdmw_selection_page(ui),
-                    CdmwRailPage::Move | CdmwRailPage::Rotate | CdmwRailPage::Scale => {
-                        self.draw_cdmw_transform_page(ui, actions, page)
-                    }
-                    CdmwRailPage::Grab
-                    | CdmwRailPage::Smooth
-                    | CdmwRailPage::Inflate
-                    | CdmwRailPage::Pinch => self.draw_cdmw_brush_page(ui, page),
-                    CdmwRailPage::Bend => self.draw_bend_settings(ui),
-                    CdmwRailPage::Cloth => self.draw_cdmw_cloth_page(ui, actions),
-                    CdmwRailPage::Jiggle => self.draw_cdmw_jiggle_page(ui, actions),
-                    CdmwRailPage::RigWeights => self.draw_cdmw_rig_weights_page(ui, actions),
-                    CdmwRailPage::MorphRefit => self.draw_cdmw_morph_page(ui, actions),
-                    // `open_cdmw_tool_settings` opens these in the top bar or the Inspector.
-                    CdmwRailPage::VertexParameters
-                    | CdmwRailPage::Topology
-                    | CdmwRailPage::Cleanup
-                    | CdmwRailPage::Normals
-                    | CdmwRailPage::Uv => {}
-                });
-            },
-        );
-    }
-
-    fn draw_cdmw_left_rail(&mut self, root_ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        let busy = self.cdmw_show_busy_controls();
-        let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
-        let policy_reason = state_str(&self.cdmw_state, "output_policy_reason")
-            .unwrap_or("Authoring is unavailable under the current output policy")
-            .to_owned();
-        // While it shows headers or tool-button groups, the rail stays at its
-        // compact width; only an active tool's settings page widens the panel.
-        let compact = cdmw_side_panel_fit(
-            root_ui,
-            std::iter::once(cdmw_panel_title_width(root_ui, "Tools"))
-                .chain(
-                    [
-                        "Selection",
-                        "Transform",
-                        "Sculpt",
-                        "Physics",
-                        "Rig",
-                        "Morph & Refit",
-                    ]
-                    .map(|title| cdmw_collapsed_header_width(root_ui, title)),
-                )
-                // An open group's buttons fit at this width (two to a row, long
-                // names wrapped between words), so opening a group never needs a
-                // wider rail.
-                .chain(std::iter::once(
-                    CDMW_RAIL_TOOLS[1..12]
-                        .iter()
-                        .map(|(_, label, _)| cdmw_tool_button_word_width(root_ui, label))
-                        .fold(0.0_f32, f32::max)
-                        * 2.0
-                        + root_ui.spacing().item_spacing.x,
-                ))
-                .chain(
-                    [
-                        CDMW_RAIL_TOOLS[1].1,
-                        CDMW_RAIL_TOOLS[2].1,
-                        CDMW_RAIL_TOOLS[3].1,
-                    ]
-                    .map(|label| cdmw_tool_button_width(root_ui, label)),
-                ),
-        );
-        let panel = egui::Panel::left("cdmw_tool_rail")
-            .default_size(264.0_f32.max(compact))
-            .min_size(compact)
-            .max_size(480.0_f32.max(compact))
-            .resizable(true);
-        cdmw_show_fitted_side_panel(
-            root_ui,
-            panel,
-            egui::Id::new("cdmw_tool_rail"),
-            compact,
-            self.cdmw_rail_page.is_some(),
-            |ui, open| {
-                ui.horizontal(|ui| {
-                    if cdmw_sidebar_button(
-                        ui,
-                        "Collapse Tools",
-                        CdmwSidebarIcon::Chevron(false),
-                        false,
-                        24.0,
-                    )
-                    .clicked()
-                    {
-                        set_cdmw_sidebar_expanded(ui.ctx(), CDMW_TOOLS_SIDEBAR, false);
-                        CdmwSidebarSettings::default().store(ui.ctx());
-                    }
-                    ui.label(RichText::new(crate::localization::tr("Tools")).strong());
-                });
-                ui.separator();
-                let morph_active = self.cdmw_rail_page == Some(CdmwRailPage::MorphRefit);
-                let footer_height = if morph_active {
-                    self.cdmw_morph_footer_height(ui)
-                } else {
-                    0.0
-                };
-                ScrollArea::vertical()
-                    .max_height((ui.available_height() - footer_height).max(1.0))
-                    .auto_shrink([false, false])
-                    .id_salt("cdmw-tool-scroll")
-                    .show(ui, |ui| {
-                        *open |= self.draw_cdmw_tool_group(
-                            ui,
-                            actions,
-                            "Selection",
-                            &CDMW_RAIL_TOOLS[0..1],
-                            busy,
-                            authoring,
-                            &policy_reason,
-                        );
-                        *open |= self.draw_cdmw_tool_group(
-                            ui,
-                            actions,
-                            "Transform",
-                            &CDMW_RAIL_TOOLS[1..4],
-                            busy,
-                            authoring,
-                            &policy_reason,
-                        );
-                        *open |= self.draw_cdmw_tool_group(
-                            ui,
-                            actions,
-                            "Sculpt",
-                            &CDMW_RAIL_TOOLS[4..9],
-                            busy,
-                            authoring,
-                            &policy_reason,
-                        );
-                        *open |= self.draw_cdmw_tool_group(
-                            ui,
-                            actions,
-                            "Physics",
-                            &CDMW_RAIL_TOOLS[9..11],
-                            busy,
-                            authoring,
-                            &policy_reason,
-                        );
-                        *open |= self.draw_cdmw_tool_group(
-                            ui,
-                            actions,
-                            "Rig",
-                            &CDMW_RAIL_TOOLS[11..12],
-                            busy,
-                            authoring,
-                            &policy_reason,
-                        );
-                        ui.add_space(3.0);
-                        let active = self.cdmw_rail_page == Some(CdmwRailPage::MorphRefit);
-                        let morph = ui
-                            .add_enabled_ui(active || (!busy && authoring), |ui| {
-                                crate::localization::collapsing("Morph & Refit")
-                                    .id_salt("cdmw-morph-root")
-                                    .default_open(false)
-                                    .open(Some(active))
-                                    .show_unindented(ui, |ui| {
-                                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                                            self.draw_cdmw_sidebar_page(
-                                                ui,
-                                                CdmwRailPage::MorphRefit,
-                                                actions,
-                                            );
-                                        });
-                                    })
-                            })
-                            .inner;
-                        *open |= morph.openness > 0.0;
-                        if morph
-                            .header_response
-                            .on_disabled_hover_text(crate::localization::tr(&policy_reason))
-                            .clicked()
-                        {
-                            if active {
-                                self.cdmw_rail_page = None;
-                                self.cancel_active_gesture("Morph & Refit collapsed");
-                                self.cdmw_orbit_mode = true;
-                            } else {
-                                self.activate_cdmw_rail_page(CdmwRailPage::MorphRefit, None);
-                            }
-                        }
-                    });
-                if morph_active {
-                    self.draw_cdmw_morph_footer(ui, actions);
-                }
-            },
-        );
-    }
-
-    /// Draws a tool group and says whether it shows a settings page, which is
-    /// what needs the rail's working width. An open group of buttons fits the
-    /// compact rail.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_cdmw_tool_group(
-        &mut self,
-        ui: &mut egui::Ui,
-        actions: &mut Vec<UiAction>,
-        heading: &str,
-        tools: &[(CdmwRailPage, &str, Option<ViewportTool>)],
-        busy: bool,
-        authoring: bool,
-        policy_reason: &str,
-    ) -> bool {
-        ui.add_space(3.0);
-        let active = tools
-            .iter()
-            .any(|(page, _, _)| self.cdmw_rail_page == Some(*page));
-        let direct_selection = tools.len() == 1 && tools[0].0 == CdmwRailPage::Select;
-        let group = ui
-            .push_id(("cdmw-tool-group-root", heading), |ui| {
-                if direct_selection && busy && !active {
-                    ui.disable();
-                }
-                crate::localization::collapsing(heading)
-                    .id_salt(("cdmw-tool-group", heading))
-                    .default_open(false)
-                    .open(if direct_selection {
-                        Some(active)
-                    } else {
-                        active.then_some(true)
-                    })
-                    .show_unindented(ui, |ui| {
-                        if !direct_selection {
-                            let labels: Vec<&str> =
-                                tools.iter().map(|(_, label, _)| *label).collect();
-                            let columns = cdmw_tool_grid(ui, &labels, ui.available_width());
-                            let mut block = CdmwToolBlock::default();
-                            let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
-                            for row in tools.chunks(columns) {
-                                // A wrapped name makes the row taller for all of it.
-                                let width = ui.available_width() / columns as f32;
-                                let height = row
-                                    .iter()
-                                    .map(|(_, label, _)| cdmw_tool_button_height(ui, label, width))
-                                    .fold(0.0_f32, f32::max);
-                                let (_, place) =
-                                    ui.allocate_space(egui::vec2(ui.available_width(), height));
-                                for (column, &tool) in row.iter().enumerate() {
-                                    let edge = |column: usize| {
-                                        (place.left() + width * column as f32).round()
-                                    };
-                                    let cell = egui::Rect::from_x_y_ranges(
-                                        edge(column)..=edge(column + 1),
-                                        place.y_range(),
-                                    );
-                                    self.draw_cdmw_tool_tab(
-                                        ui,
-                                        tool,
-                                        cell,
-                                        &mut block,
-                                        busy,
-                                        authoring,
-                                        policy_reason,
-                                    );
-                                }
-                            }
-                            ui.spacing_mut().item_spacing.y = spacing;
-                            block.finish(ui);
-                            ui.add_space(3.0);
-                        }
-                        // Keep the navigation together instead of inserting a
-                        // settings page between rows of related tool buttons.
-                        if let Some(active_page) = tools
-                            .iter()
-                            .map(|(page, _, _)| *page)
-                            .find(|page| self.cdmw_rail_page == Some(*page))
-                        {
-                            ui.push_id(format!("cdmw-tool-page-{active_page:?}"), |ui| {
-                                egui::Frame::group(ui.style()).show(ui, |ui| {
-                                    self.draw_cdmw_sidebar_page(ui, active_page, actions);
-                                });
-                            });
-                        }
-                    })
-            })
-            .inner;
-        if group.header_response.clicked() && active {
-            if let Some(mut state) =
-                egui::collapsing_header::CollapsingState::load(ui.ctx(), group.header_response.id)
-            {
-                state.set_open(false);
-                state.store(ui.ctx());
-            }
-            self.cdmw_rail_page = None;
-            self.cancel_active_gesture("Tool section collapsed");
-            self.cdmw_orbit_mode = true;
-        } else if group.header_response.clicked() && direct_selection && !busy {
-            self.activate_cdmw_rail_page(CdmwRailPage::Select, Some(ViewportTool::Select));
-        }
-        // Selection's body is its page, so it needs room while it is (still
-        // partly) open; other groups only while one of their tools is active.
-        group.openness > 0.0 && (direct_selection || active)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn draw_cdmw_tool_tab(
-        &mut self,
-        ui: &mut egui::Ui,
-        (page, label, tool): (CdmwRailPage, &str, Option<ViewportTool>),
-        place: egui::Rect,
-        block: &mut CdmwToolBlock,
-        busy: bool,
-        authoring: bool,
-        policy_reason: &str,
-    ) {
-        let active = self.cdmw_rail_page == Some(page);
-        if let Some(reason) = self.cdmw_tool_groups.refusal(page).map(str::to_owned) {
-            // Visible and focusable while its back end prepares (P4 V4): using it says why.
-            let text = format!(
-                "{} ({})",
-                crate::localization::tr(label),
-                crate::localization::tr("Preparing")
-            );
-            let response = cdmw_tool_button(ui, block, place, page, text, true, false)
-                .on_hover_text(crate::localization::tr(&reason));
-            if response.clicked() {
-                self.status = crate::localization::tr(&reason);
-            }
-            return;
-        }
-        let requires_authoring = !matches!(page, CdmwRailPage::Select | CdmwRailPage::RigWeights);
-        let enabled = !busy
-            && (!requires_authoring || authoring)
-            && (!self.cdmw_morph_comparison_active() || page == CdmwRailPage::Select);
-        let text = crate::localization::tr(label);
-        let mut response = cdmw_tool_button(ui, block, place, page, text, enabled, active);
-        if let Some(hint) =
-            keyboard::rail_page_action(page).and_then(|action| self.shortcut_tooltip(action))
-        {
-            response = response.on_hover_text(hint);
-        }
-        if response
-            .on_disabled_hover_text(crate::localization::tr(if busy {
-                "Wait for the edit to finish."
-            } else if self.cdmw_morph_comparison_active() {
-                "Turn outfit corrections back on to continue editing."
-            } else {
-                policy_reason
-            }))
-            .clicked()
-        {
-            if active {
-                self.cdmw_rail_page = None;
-                self.cancel_active_gesture("Tool closed");
-                self.cdmw_orbit_mode = true;
-            } else {
-                self.activate_cdmw_rail_page(page, tool);
-            }
-        }
     }
 
     /// The mapping step's Weights choice for a rigged import. Returns None when the
@@ -3712,266 +2876,6 @@ impl LabApplication {
             state_str(&self.cdmw_state, "mesh_format"),
             Some("pam") | Some("pamlod")
         )
-    }
-
-    fn draw_cdmw_selection_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new(crate::localization::tr("Selection")).strong());
-        ui.horizontal(|ui| {
-            ui.selectable_value(
-                &mut self.selection_domain,
-                SelectionDomain::Vertex,
-                crate::localization::tr("Vertex"),
-            );
-            ui.selectable_value(
-                &mut self.selection_domain,
-                SelectionDomain::Edge,
-                crate::localization::tr("Edge"),
-            );
-            ui.selectable_value(
-                &mut self.selection_domain,
-                SelectionDomain::Face,
-                crate::localization::tr("Face"),
-            );
-        });
-        crate::localization::combo("Shape")
-            .selected_text(crate::localization::tr(self.selection_tool.label()))
-            .show_ui(ui, |ui| {
-                for tool in [
-                    SelectionTool::Click,
-                    SelectionTool::Brush,
-                    SelectionTool::Rectangle,
-                    SelectionTool::Lasso,
-                ] {
-                    ui.selectable_value(
-                        &mut self.selection_tool,
-                        tool,
-                        crate::localization::tr(tool.label()),
-                    );
-                }
-            });
-        crate::localization::combo("Operation")
-            .selected_text(crate::localization::tr(format!(
-                "{:?}",
-                self.selection_operation
-            )))
-            .show_ui(ui, |ui| {
-                for operation in [
-                    SelectionOperation::Replace,
-                    SelectionOperation::Add,
-                    SelectionOperation::Subtract,
-                    SelectionOperation::Toggle,
-                ] {
-                    ui.selectable_value(
-                        &mut self.selection_operation,
-                        operation,
-                        crate::localization::tr(format!("{operation:?}")),
-                    );
-                }
-            });
-        ui.horizontal(|ui| {
-            ui.label(crate::localization::tr("Depth"));
-            ui.selectable_value(
-                &mut self.selection_visible_only,
-                true,
-                crate::localization::tr("Visible"),
-            );
-            ui.selectable_value(
-                &mut self.selection_visible_only,
-                false,
-                crate::localization::tr("X-Ray"),
-            );
-        });
-        if self.selection_tool == SelectionTool::Brush {
-            ui.add(
-                crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
-                    .text(crate::localization::tr("Radius px")),
-            );
-        }
-    }
-
-    fn draw_cdmw_transform_page(
-        &mut self,
-        ui: &mut egui::Ui,
-        actions: &mut Vec<UiAction>,
-        page: CdmwRailPage,
-    ) {
-        let selected = self.selected_counts().total() > 0;
-        match page {
-            CdmwRailPage::Rotate => {
-                ui.label(crate::localization::tr("Angle °")).on_hover_text(
-                    crate::localization::tr(
-                        "Drag a gizmo axis, ring, or center handle in the viewport.",
-                    ),
-                );
-                ui.add(
-                    crate::cdmw_ui::numeric::value(&mut self.transform_rotate_step)
-                        .speed(0.5)
-                        .range(-360.0..=360.0),
-                );
-                let degrees = self.transform_rotate_step;
-                ui.horizontal_wrapped(|ui| {
-                    for (label, axis) in [
-                        ("Rotate X", Vec3::X),
-                        ("Rotate Y", Vec3::Y),
-                        ("Rotate Z", Vec3::Z),
-                    ] {
-                        if ui
-                            .add_enabled(selected, Button::new(crate::localization::tr(label)))
-                            .clicked()
-                        {
-                            actions.push(UiAction::RotateStep { axis, degrees });
-                        }
-                    }
-                });
-            }
-            CdmwRailPage::Scale => {
-                ui.label(crate::localization::tr("Factor"))
-                    .on_hover_text(crate::localization::tr(
-                        "Drag a gizmo axis, ring, or center handle in the viewport.",
-                    ));
-                ui.add(
-                    crate::cdmw_ui::numeric::value(&mut self.transform_scale_factor)
-                        .speed(0.01)
-                        .range(0.001..=100.0),
-                );
-                let factor = self.transform_scale_factor.max(0.001);
-                ui.horizontal_wrapped(|ui| {
-                    for (label, scale) in [
-                        ("Scale X", Vec3::new(factor, 1.0, 1.0)),
-                        ("Scale Y", Vec3::new(1.0, factor, 1.0)),
-                        ("Scale Z", Vec3::new(1.0, 1.0, factor)),
-                        ("Scale Uniform", Vec3::splat(factor)),
-                    ] {
-                        if ui
-                            .add_enabled(selected, Button::new(crate::localization::tr(label)))
-                            .clicked()
-                        {
-                            actions.push(UiAction::ScaleStep(scale));
-                        }
-                    }
-                });
-            }
-            _ => {
-                ui.label(crate::localization::tr("Axis step"))
-                    .on_hover_text(crate::localization::tr(
-                        "Drag a gizmo axis, ring, or center handle in the viewport.",
-                    ));
-                ui.add(
-                    crate::cdmw_ui::numeric::value(&mut self.transform_translate_step).speed(0.001),
-                );
-                let step = self.transform_translate_step;
-                let steps = [
-                    ("-X", Vec3::NEG_X),
-                    ("+X", Vec3::X),
-                    ("-Y", Vec3::NEG_Y),
-                    ("+Y", Vec3::Y),
-                    ("-Z", Vec3::NEG_Z),
-                    ("+Z", Vec3::Z),
-                ];
-                let rows = steps.map(|(label, _)| CdmwMenuRow::new(label, selected));
-                for (response, (_, direction)) in
-                    cdmw_tool_row(ui, rows.into()).into_iter().zip(steps)
-                {
-                    if response.clicked() {
-                        actions.push(UiAction::Nudge(direction * step));
-                    }
-                }
-            }
-        }
-        if !selected {
-            ui.small(crate::localization::tr(
-                "Select vertices, edges, faces, or parts before transforming.",
-            ));
-        }
-    }
-
-    fn draw_cdmw_brush_page(&mut self, ui: &mut egui::Ui, page: CdmwRailPage) {
-        ui.add(
-            crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
-                .text(crate::localization::tr("Radius px")),
-        )
-        .on_hover_text(crate::localization::tr(
-            if self.selected_counts().total() == 0 {
-                "No selection: the brush affects vertices under its painted area."
-            } else {
-                "Selected: the painted brush area is clipped to the explicit selection."
-            },
-        ));
-        if page != CdmwRailPage::Grab {
-            let range = if page == CdmwRailPage::Inflate {
-                -1.0..=1.0
-            } else {
-                0.01..=1.0
-            };
-            // An inactive Smooth/Pinch panel must not clamp Inflate's negative
-            // strength just because both settings windows are being drawn.
-            let clamping = if self.cdmw_rail_page == Some(page) {
-                egui::SliderClamping::Always
-            } else {
-                egui::SliderClamping::Edits
-            };
-            let strength = ui.add(
-                crate::cdmw_ui::numeric::slider(&mut self.brush_strength, range)
-                    .clamping(clamping)
-                    .text(crate::localization::tr("Strength")),
-            );
-            if page == CdmwRailPage::Inflate {
-                strength.on_hover_text(crate::localization::tr(
-                    "Positive inflates; negative deflates along the surface normals.",
-                ));
-            }
-        }
-        crate::localization::combo("Falloff")
-            .selected_text(crate::localization::tr(self.brush_falloff.label()))
-            .show_ui(ui, |ui| {
-                for falloff in [
-                    BrushFalloff::Smooth,
-                    BrushFalloff::Linear,
-                    BrushFalloff::Constant,
-                ] {
-                    ui.selectable_value(
-                        &mut self.brush_falloff,
-                        falloff,
-                        crate::localization::tr(falloff.label()),
-                    );
-                }
-            });
-        crate::localization::combo("Symmetry")
-            .selected_text(crate::localization::tr(self.sculpt_symmetry.label()))
-            .show_ui(ui, |ui| {
-                for symmetry in [
-                    SculptSymmetry::Off,
-                    SculptSymmetry::X,
-                    SculptSymmetry::Y,
-                    SculptSymmetry::Z,
-                ] {
-                    ui.selectable_value(
-                        &mut self.sculpt_symmetry,
-                        symmetry,
-                        crate::localization::tr(symmetry.label()),
-                    );
-                }
-            })
-            .response
-            .on_hover_text(crate::localization::tr(format!(
-                "{} mirrors in object space; unmatched vertices stay untouched.",
-                self.sculpt_symmetry.label()
-            )));
-        if page == CdmwRailPage::Smooth {
-            crate::localization::combo("Passes")
-                .selected_text(crate::localization::tr(format_pass_count(
-                    self.smooth_iterations,
-                )))
-                .show_ui(ui, |ui| {
-                    for passes in 1..=8 {
-                        ui.selectable_value(
-                            &mut self.smooth_iterations,
-                            passes,
-                            crate::localization::tr(format_pass_count(passes)),
-                        );
-                    }
-                });
-        }
     }
 
     fn cdmw_morph_part_names(&self, indices: &[u32]) -> String {

@@ -14,7 +14,7 @@ other visual overlays are unaffected.
 - [Edit, export, and reopen](#edit-export-and-reopen)
 - [Parts and appearance](#parts-and-appearance)
 - [Opening meshes and preparing sessions](#opening-meshes-and-preparing-sessions)
-- [Collapsible panels and tool icons](#collapsible-panels-and-tool-icons)
+- [Tools, options strip and panels](#tools-options-strip-and-panels)
 - [Hair creation](#hair-creation)
 - [Replacement workflow](#replacement-workflow)
 - [Cloth influence](#cloth-influence)
@@ -89,8 +89,9 @@ samplers and animation clips require GLB for exchange.
 Split OBJ exports retain each part's source identity, rig, scene graph and existing
 clips in its companion. A single split part cannot rebuild an entire game mesh.
 
-Tools, Inspector and pinned tool panel widths, plus floating tool positions,
-are saved in CDMW's user `.cfg` and restored for new editor sessions. The helper
+The widths of the panel beside the tool rail and of the Inspector, and whether the
+rail shows tool names, are saved in CDMW's user `.cfg` and restored for new editor
+sessions. The helper
 receives them in the initial theme's `layout` field and publishes bounded,
 session/generation-correlated `layout_changed` events. These presentation events
 bypass authoring workers, mesh revisions and Undo/Redo. The shared
@@ -707,22 +708,36 @@ The active game variant is not inferred. These captured sources support explicit
 selection for cloth preview and reversible companion-file output through the [Authored
 physics profiles](#authored-physics-profiles) workflow below.
 
-## Collapsible panels and tool icons
+## Tools, options strip and panels
 
-Use the arrow in each panel header to collapse it independently. **Tools** becomes
-a narrow icon rail; **Inspector** leaves a slim edge handle. Their expand arrows
-stay available, including while an operation is busy. These controls work in
-Classic, Compact, and detached Mesh Editor windows. Hair mode uses Inspector.
+The tools are one column of icons on the left. Select stands first, then the tools
+that move the selection (Move, Rotate, Scale), the ones that shape the mesh (Grab, Bend,
+Smooth, Inflate, Pinch), Cloth and Jiggle, Rig & Weights, and Morph & Refit. Tools of a
+kind are joined. Hover an icon for its name and shortcut, or click the arrow at the top
+of the rail to show the names beside the icons; the choice is remembered. In a short
+window the icons get smaller before the rail scrolls.
+
+Click a tool to use it. Click it again, or press Escape, to return to **Orbit**, where a
+drag in the view turns the model.
+
+The strip under the top bar names the active tool and holds its options: what Select
+picks and how, the distances, angles or factors of Move, Rotate and Scale with their
+**Apply** button, and the size, strength, falloff and symmetry of a brush. Options that
+do not fit as buttons become lists, and in a narrow window the strip takes a second
+line. It says why a tool is unavailable, for instance while another command runs. The
+strip is there for every tool, so the view does not jump when you change tools.
+
+Cloth, Jiggle, Rig & Weights and Morph & Refit have more settings than fit in a line.
+They open in one panel beside the rail, with a close button in its header. While they
+work on the selection, the strip keeps the selection options at hand. Drag the edge
+of the panel to change its width. The other tools leave that room to the view.
+
+The arrow beside the **Inspector** hides or shows it, also while an operation is busy.
+These controls work in Classic, Compact, and detached Mesh Editor windows. Hair mode has
+its own tools in the Inspector, so the rail and the strip make room for them.
 Hair Tools and Close share a compact row above the editor. Close retains its
 unsaved-changes confirmation; the embedded workspace fills the remaining height
 without a separate Close row or outer padding below the viewport.
-
-Click a tool icon to select it and open its settings. Several floating tool
-panels can stay open together, including while you edit in the viewport. Drag a
-panel by its header to place it anywhere within the editor's content area; its
-position is remembered when you close and reopen it. Hover an icon for its name.
-The icons are grouped as in the expanded rail: Selection, Transform, Sculpt, Physics,
-Rig, and Morph & Refit.
 
 ### Top bar menus
 
@@ -749,36 +764,8 @@ repeated. Only one unpinned menu is open at a time.
 step. Its button, such as **Output: Exact**, always shows the current route. Hair Tools
 keeps only the Select and View menus.
 
-Clicking an already-open tool's icon activates that tool and brings its panel
-forward. Clicking again while that tool and panel are current closes just that
-panel. Each panel also has its own close button. Closing or moving settings keeps
-the selected tool active; focusing another panel does not change the tool.
-Escape closes the front floating panel after any focused control or active
-gesture has handled cancellation; with nothing left to close it returns to Orbit.
-**Orbit** exits the active tool.
-
-The pin button docks that panel beside the rail and reserves viewport space. One panel
-can be docked at a time; pinning another returns the previous one to a floating window.
-Unpin returns to floating settings; closing affects only that panel. Short windows
-scroll the icons and settings while keeping their header controls available. Panels stay
-within the available content area after resizing. Expanded tools use compact tabs that
-size to their labels and wrap into rows. Each group's settings appear below all its
-tabs, keeping related tools together.
-
-**Selection** opens its controls and activates viewport selection directly from the
-section heading. Collapse it to return to Orbit; the selection settings and selected
-mesh elements are retained. The compact rail still provides its **Select** shortcut.
-
-Clicking the active tab retains the existing toggle-to-Orbit behavior. Floating panels
-grow with their contents up to the available editor height and use the full panel width.
-Expanded and pinned panels start narrower; tool rows wrap at larger font sizes, and
-action buttons size to their labels.
-Move, Rotate and Scale place labels above their number fields so the complete
-controls remain reachable beside a docked panel and at larger text sizes.
-
-Collapsing panels preserves their widths and open sections, tool settings, mesh
-selection, history, and output inclusion. Layout choices last for the current
-editor window; a new editor process starts with both panels expanded.
+Changing tools and hiding panels preserves panel widths and open sections, tool
+settings, mesh selection, history, and output inclusion.
 The app navigation has a separate arrow button that remains visible when its
 navigation is hidden.
 
@@ -2530,7 +2517,7 @@ automatic-resolution failure (including missing dependencies, ambiguous matches,
 invalid or empty skeletons) and keeps weight editing disabled until the exact PAC LOD0,
 palette, source-map, and record-layout requirements are satisfied.
 
-Rig & Weights sits in its own **Rig** group of the tool rail, after Physics.
+Rig & Weights has its own icon in the tool rail, after Cloth and Jiggle.
 It was hidden from 2026-09-07 to 2026-11-08 with no recorded defect and returned
 with the replacement weight choices below.
 
@@ -2738,14 +2725,13 @@ authored body cannot be loaded, Fit reports the fallback to the current body
 and clears the previous reference and its weight transfer in one Undo step.
 In Build Mod, Restore clears an unfinished jiggle part selection.
 
-**Morph & Refit** uses a collapsible arrow header in the expanded Tools panel,
-matching the other tool groups. Click its header to open or close the settings;
-closing returns to Orbit navigation. The tool groups start collapsed. Morph & Refit opens directly to
+**Morph & Refit** opens in the panel beside the tool rail. Click its icon to open or
+close it; closing returns to Orbit navigation. It opens directly to
 **Setup**, with **Fit**, **Shape** and **Saved** tabs. Arrows between Setup, Fit and
 Shape show their order; Saved stands apart. **Part colors**, **Island colors** and
 **Open Parts on hover** are in the **⋯** menu above the Parts list. The selected tab, nested page
-and drafts stay available when returning from another tool or moving between expanded,
-pinned and floating settings. Closing panels preserves geometry and selection.
+and drafts stay available when returning from another tool. Closing the panel
+preserves geometry and selection.
 
 Each page fills its recommended next action with the theme accent, and only while that
 action is enabled. The same emphasis marks **Bake** while a preview is active, a pending
@@ -2818,9 +2804,8 @@ the source and selection details in the scrolling area.
 Tab navigation remains available while these operations are pending, while conflicting
 actions stay disabled. Correction comparison also remains accessible in this strip.
 
-Slider definition labels and fields use separate rows to fit the expanded panel, pinned
-settings, and floating windows without horizontal clipping. Short windows scroll
-vertically. The preview warning means that topology and definition changes are locked
+Slider definition labels and fields use separate rows to fit the panel without
+horizontal clipping. Short windows scroll vertically. The preview warning means that topology and definition changes are locked
 until Reset or Bake; it does not mean the topology is incompatible.
 
 Framing a small selection retains the complete mesh's camera clipping range.
@@ -4003,8 +3988,8 @@ keys where one exists), Blender-style defaults, chord parsing and the override m
 Shortcuts...** (View menu and Hair Tools). A shortcut does what clicking its control
 does and is refused with that control's disabled reason. Keys wait while a text field has
 focus, a popup or the delete guidance is open, or a gesture runs; Escape cancels the
-gesture, then closes an open top menu, then the front floating panel, then returns to
-Orbit.
+gesture, then closes an open top menu, then returns to Orbit, which also closes the
+panel beside the tool rail.
 
 Defaults: Q/G/R/S Select/Move/Rotate/Scale, Shift+G Grab, Shift+S Smooth, I Inflate,
 P Pinch, Shift+W Bend; 1/2/3 Vertex/Edge/Face, B Rectangle, C Brush, A all, Alt+A clear,

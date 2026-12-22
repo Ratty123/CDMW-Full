@@ -340,10 +340,8 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
         *overlay = Color32::GRAY;
     }
     ui.settle_layout();
-    for group in ["Transform", "Sculpt", "Physics", "Rig"] {
-        ui.click_tool_button(group)?;
-    }
-    ui.settle_layout();
+    ui.click_sidebar("Show tool names")?;
+    ui.click_tool_button("Smooth")?;
     let view = ui.application.viewport_rect.ok_or("viewport")?;
     for menu in CdmwTopMenu::ALL {
         press_button(&mut ui, menu)?;

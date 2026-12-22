@@ -818,7 +818,6 @@ impl LabApplication {
         if rows.is_empty() {
             return;
         }
-        ui.separator();
         crate::localization::collapsing("Detected physics")
             .id_salt(ui.id().with("detected-physics"))
             .default_open(default_open)
