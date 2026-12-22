@@ -378,7 +378,7 @@ def test_export_and_import_replacement_wait_for_the_editor_and_say_how_it_went(a
 
 
 # ----- 7. Geometry channels ----------------------------------------------------------------
-def test_geometry_reads_skinning_tangents_colours_extra_uvs_morphs_and_refuses_other_lods(answered) -> None:
+def test_geometry_reads_skinning_tangents_colours_extra_uvs_morphs_and_stored_lods(answered) -> None:
     editor, mcp = answered, answered.mcp
     service, session_id = editor.host.shadow_service, editor.host.shadow_session_id
     part = service._session(session_id).working_mesh.submeshes[0]
@@ -414,10 +414,18 @@ def test_geometry_reads_skinning_tangents_colours_extra_uvs_morphs_and_refuses_o
         part.uv_sets.update(saved[0])
         part.morph_targets.clear()
         part.morph_targets.update(saved[1])
-    # The shown LOD is the working edit; a PAC's other LODs are not decoded, and that is said.
+    # The shown LOD is the working edit; a PAC's other LODs are read from the file as stored, and that is said.
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+
     assert mcp.ok("mesh_geometry", {"part": 0, "lod": 0})["vertices"] == count
-    other = mcp.error("mesh_geometry", {"part": 0, "lod": 1})
-    assert other["code"] == "unavailable" and "PAMLOD" in other["message"]
+    levels = pac_cloth_lods(service._session(session_id).original_data)
+    stored = levels[1].submeshes[0]
+    other = mcp.ok("mesh_geometry", {"part": 0, "lod": 1})
+    assert other["source"] == "file" and "as stored" in other["note"]
+    assert (other["vertices"], other["triangles"]) == (len(stored.vertices), len(stored.faces))
+    assert rows("triangles", lod=1)["rows"] == [list(face) for face in stored.faces]
+    assert mcp.error("mesh_geometry", {"part": 0, "lod": len(levels)})["code"] == "not_found"
+    assert mcp.error("mesh_geometry", {"part": 0, "lod": 1, "what": "selection"})["code"] == "invalid_arguments"
 
 
 def test_a_pamlods_other_levels_are_read_from_the_file_as_stored() -> None:
