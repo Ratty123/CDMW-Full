@@ -17035,7 +17035,7 @@
     "The app supports three high-level modes in": "应用程序支持三种高级模式",
     "The appearance file that dresses this character. Some characters have several.": "为此角色着装的外观文件。有些角色有多个。",
     "The archive backend does not support custom ignored folders. Update or rebuild CDMW before scanning with these exclusions.": "归档后端不支持自定义忽略文件夹。使用这些排除设置扫描前，请更新或重新构建 CDMW。",
-    "The archive catalogue changed while CDMW looked for it. Try again.": "The archive catalogue changed while CDMW looked for it. Try again.",
+    "The archive catalogue changed while CDMW looked for it. Try again.": "CDMW 查找时，归档目录已发生更改。请再试一次。",
     "The archive catalogue changed while loading the character. Open Hair again after loading completes.": "加载角色期间归档目录已更改。加载完成后请重新打开头发。",
     "The archive catalogue changed while preparing the item set.": "准备物品套装时，归档目录已发生更改。",
     "The archive catalogue changed while selecting a Refit mesh": "选择重拟合网格时归档目录已更改",

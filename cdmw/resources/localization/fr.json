@@ -17035,7 +17035,7 @@
     "The app supports three high-level modes in": "L'application prend en charge trois modes de haut niveau dans",
     "The appearance file that dresses this character. Some characters have several.": "Le fichier d'apparence qui habille ce personnage. Certains personnages en ont plusieurs.",
     "The archive backend does not support custom ignored folders. Update or rebuild CDMW before scanning with these exclusions.": "Le moteur d'archives ne prend pas en charge les dossiers à ignorer personnalisés. Mettez à jour ou recompilez CDMW avant de lancer une analyse avec ces exclusions.",
-    "The archive catalogue changed while CDMW looked for it. Try again.": "The archive catalogue changed while CDMW looked for it. Try again.",
+    "The archive catalogue changed while CDMW looked for it. Try again.": "Le catalogue des archives a changé pendant que CDMW le cherchait. Réessayez.",
     "The archive catalogue changed while loading the character. Open Hair again after loading completes.": "Le catalogue d’archives a changé pendant le chargement du personnage. Rouvrez Cheveux une fois le chargement terminé.",
     "The archive catalogue changed while preparing the item set.": "Le catalogue des archives a changé pendant la préparation de l’ensemble.",
     "The archive catalogue changed while selecting a Refit mesh": "Le catalogue d’archives a changé pendant la sélection d’un maillage pour Refit",
