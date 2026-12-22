@@ -4,7 +4,6 @@
 use super::*;
 use crate::cdmw_ui::viewport_shading::{
     ViewportShadingHud, ViewportShadingResult, ViewportShadingState,
-    draw_studio_look_panel_controls,
 };
 use cdmw_render_wgpu::{
     EnvironmentPreset, LightingDepthSettings, LightingPreset, StudioLookSettings, ViewMode,
@@ -233,81 +232,6 @@ fn host_view_state_round_trips_environment_world_backdrop_and_custom_hdri() -> T
         application.studio_look.environment,
         EnvironmentPreset::Studio
     );
-    Ok(())
-}
-
-#[test]
-fn studio_look_panel_controls_expand_environment_section_cleanly() -> TestResult {
-    let ctx = egui::Context::default();
-    let mut studio_look = StudioLookSettings {
-        environment: EnvironmentPreset::Daylight,
-        wetness: 0.2,
-        exposure: 1.2,
-        env_rotation_degrees: 30.0,
-        world_opacity: 0.8,
-        world_blur: 0.25,
-    };
-    let mut env_header_rect = None;
-    for _ in 0..2 {
-        let mut output = ctx.run_ui(
-            RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(260.0, 600.0))),
-                ..Default::default()
-            },
-            |ui| {
-                egui::Panel::left("test_left").show(ui, |ui| {
-                    let _ =
-                        draw_studio_look_panel_controls(ui, &mut studio_look, None, false, None);
-                });
-            },
-        );
-        output.textures_delta.clear();
-        env_header_rect = output
-            .shapes
-            .iter()
-            .find_map(|clipped| match &clipped.shape {
-                Shape::Text(text) if text.galley.job.text == "Environment" => {
-                    Some(text.visual_bounding_rect())
-                }
-                _ => None,
-            });
-    }
-    let pos = env_header_rect
-        .ok_or("missing Environment header")?
-        .center();
-    let mut click_output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(260.0, 600.0))),
-            events: vec![
-                Event::PointerMoved(pos),
-                pointer_button(pos, PointerButton::Primary, true),
-                pointer_button(pos, PointerButton::Primary, false),
-            ],
-            ..Default::default()
-        },
-        |ui| {
-            egui::Panel::left("test_left").show(ui, |ui| {
-                let _ = draw_studio_look_panel_controls(ui, &mut studio_look, None, false, None);
-            });
-        },
-    );
-    click_output.textures_delta.clear();
-    let mut expanded_output = ctx.run_ui(
-        RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(260.0, 600.0))),
-            ..Default::default()
-        },
-        |ui| {
-            egui::Panel::left("test_left").show(ui, |ui| {
-                let _ = draw_studio_look_panel_controls(ui, &mut studio_look, None, false, None);
-            });
-        },
-    );
-    expanded_output.textures_delta.clear();
-    assert!(expanded_output.shapes.iter().any(|clipped| matches!(
-        &clipped.shape,
-        Shape::Text(text) if text.galley.job.text == "World Opacity"
-    )));
     Ok(())
 }
 

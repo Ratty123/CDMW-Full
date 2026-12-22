@@ -9,8 +9,8 @@ fn native_localization_paints_and_activates_controls_in_every_builtin_language()
     let resources =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../cdmw/resources/localization");
     // A user can name a layer with a word that is also a translated UI label.
-    ui.application.cdmw_state["geometry_layers"]["layers"][0]["name"] = json!("History");
-    ui.click("Back to Inspector")?;
+    ui.application.cdmw_state["geometry_layers"]["layers"][0]["name"] = json!("Mirror Copy");
+    ui.open_tab(CdmwInspectorTab::Layers);
     for code in [
         "de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant",
         "en",
@@ -23,9 +23,10 @@ fn native_localization_paints_and_activates_controls_in_every_builtin_language()
         }));
         ui.settle_layout();
         assert!(
-            ui.label_rect("History").is_some(),
+            ui.label_rect("Mirror Copy").is_some(),
             "{code}: changed a user-authored layer name"
         );
+        ui.open_menu(CdmwTopMenu::Select);
         for source in ["Clear Selection", "Select All", "History"] {
             let label = translations[source].as_str().expect("scalar control label");
             assert!(

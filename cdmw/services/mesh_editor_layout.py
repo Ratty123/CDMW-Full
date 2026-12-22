@@ -19,6 +19,9 @@ def validated_mesh_layout(value: object) -> dict:
             result[key] = float(width)
     if isinstance(value.get("auto_open_parts_on_hover"), bool):
         result["auto_open_parts_on_hover"] = value["auto_open_parts_on_hover"]
+    share = value.get("parts_share")
+    if type(share) in (int, float) and 0.05 <= share <= 0.95:
+        result["parts_share"] = float(share)
     positions = value.get("floating", {})
     if isinstance(positions, dict):
         positions = {

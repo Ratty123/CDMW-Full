@@ -152,8 +152,8 @@ pub(super) fn combo(source: impl AsRef<str>) -> egui::ComboBox {
     egui::ComboBox::new(source.as_ref(), tr(source.as_ref()))
 }
 
-pub(super) fn collapsing(source: impl AsRef<str>) -> egui::CollapsingHeader {
-    egui::CollapsingHeader::new(tr(source.as_ref())).id_salt(source.as_ref())
+pub(super) fn collapsing(source: impl AsRef<str>) -> crate::cdmw_ui::CdmwSection {
+    crate::cdmw_ui::CdmwSection::new(tr(source.as_ref())).id_salt(source.as_ref())
 }
 
 #[cfg(test)]

@@ -10,9 +10,11 @@ from cdmw.domain.mesh.topology import (
     TOPOLOGY_OPERATION_PASTE_COPIES, topology_operation_metadata,
 )
 from cdmw.services.mesh_asset_context import PART_ATTRIBUTE, ORIGIN_ATTRIBUTE
+from cdmw.services.mesh_item_set_rebuild import RECORD_ORIGINS_ATTRIBUTE, record_origins
 
 
 def _provenance(part, original):
+    """The part's complete lineage, or None when an edit made vertices or faces it cannot name."""
     lineage = part.topology_provenance
     if lineage is not None:
         if (lineage.original_vertex_count != len(original.vertices)
@@ -23,11 +25,11 @@ def _provenance(part, original):
     # mapping. Never infer derived vertices or new faces from nearest geometry.
     parents = list(part.source_vertex_map)
     if len(parents) != len(part.vertices) or any(i < 0 or i >= len(original.vertices) for i in parents):
-        raise ValueError(f"Part lost its original vertex mapping: {part.name}")
+        return None
     original_faces = {tuple(sorted(face)): i for i, face in enumerate(original.faces)}
     faces = [original_faces.get(tuple(sorted(parents[i] for i in face)), -1) for face in part.faces]
     if any(index < 0 for index in faces):
-        raise ValueError(f"Part lost its original face mapping: {part.name}")
+        return None
     return SubmeshTopologyProvenance(TOPOLOGY_PROVENANCE_VERSION, len(original.vertices), len(original.faces),
         tuple(VertexOrigin((i,), (1.0,)) for i in parents), tuple(faces))
 
@@ -61,13 +63,25 @@ def fold_asset_parts(asset, parts, operations):
             setattr(merged, channel, [value for rows in values for value in rows]
                     if all(len(rows) == len(part.vertices) for rows, part in zip(values, fragments)) else [])
         merged.faces = []
-        origins, face_origins, vertex_offset = [], [], 0
+        origins, face_origins, vertex_offset, proven = [], [], 0, True
         for part in fragments:
             lineage = _provenance(part, original)
-            origins.extend(lineage.vertex_origins)
-            face_origins.extend(lineage.face_origins)
+            proven = proven and lineage is not None
+            origins.extend(lineage.vertex_origins if lineage is not None else record_origins(part, original))
+            face_origins.extend(lineage.face_origins if lineage is not None else ())
             merged.faces.extend(tuple(i + vertex_offset for i in face) for face in part.faces)
             vertex_offset += len(part.vertices)
+        if not proven:
+            # One fragment holds geometry the exact writer cannot trace. The whole
+            # section is rebuilt from its original records (mesh_item_set_rebuild).
+            merged.topology_provenance = None
+            merged.source_vertex_map = [origin.direct_parent if origin is not None else -1 for origin in origins]
+            merged.source_vertex_map_authority = ""
+            merged.source_vertex_offsets = []
+            setattr(merged, RECORD_ORIGINS_ATTRIBUTE, tuple(origins))
+            merged.vertex_count, merged.face_count = len(merged.vertices), len(merged.faces)
+            output.append(merged)
+            continue
         merged.topology_provenance = SubmeshTopologyProvenance(TOPOLOGY_PROVENANCE_VERSION,
             len(original.vertices), len(original.faces), tuple(origins), tuple(face_origins))
         merged.source_vertex_map_authority = "topology"

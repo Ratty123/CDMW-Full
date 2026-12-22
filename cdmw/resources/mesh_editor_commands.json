@@ -91,7 +91,7 @@
     "defaults": [],
     "group": "Pages",
     "id": "page.viewport",
-    "label": "Viewport",
+    "label": "View",
     "scope": "Mesh"
   },
   {
@@ -112,7 +112,7 @@
     "defaults": [],
     "group": "Pages",
     "id": "page.topology",
-    "label": "Topology",
+    "label": "Mesh",
     "scope": "Mesh"
   },
   {
@@ -467,7 +467,7 @@
     "defaults": [],
     "group": "Hair",
     "id": "hair.tool.draw",
-    "label": "Draw",
+    "label": "Draw hair",
     "scope": "Hair"
   },
   {

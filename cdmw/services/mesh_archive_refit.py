@@ -229,7 +229,11 @@ def validate_archive_refit(service, snapshot):
     issues = []
     for asset, (entry, component) in zip(snapshot.archive_refit_context.assets,
                                        _archive_refit_snapshots(snapshot, clone_geometry=False), strict=True):
-        report = service.validate_export_snapshot(component)
+        if component.rebuild_refused_parts:
+            from cdmw.services.mesh_item_set_rebuild import validate_component
+            report = validate_component(service, component)
+        else:
+            report = service.validate_export_snapshot(component)
         reports.append(report)
         part_indices = asset.part_indices
         if is_item_set(context):

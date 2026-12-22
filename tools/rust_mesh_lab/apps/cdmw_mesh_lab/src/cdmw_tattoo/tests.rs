@@ -109,7 +109,7 @@ fn half_png(width: u32, height: u32) -> Vec<u8> {
     encode_png_rgba8(width, height, &rgba).unwrap()
 }
 
-fn solid_png(width: u32, height: u32) -> Vec<u8> {
+pub(crate) fn solid_png(width: u32, height: u32) -> Vec<u8> {
     encode_png_rgba8(
         width,
         height,
@@ -489,7 +489,7 @@ fn a_changed_body_turns_the_tool_off_and_a_mesh_without_a_layout_never_offers_it
     app.refresh_cdmw_tattoos(false);
     assert!(!app.cdmw_tattoo.is_on() && app.status.contains("tattoo layout no longer fits"));
     let mut plain = LabApplication::new(None, None);
-    assert!(!plain.cdmw_tattoos_available());
+    assert!(plain.cdmw_tattoo_layout().is_none());
     assert!(
         plain
             .start_cdmw_tattoos()

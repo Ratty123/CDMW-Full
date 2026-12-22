@@ -34,7 +34,7 @@ fn integrated_free_edit_destination_can_be_chosen_for_an_imported_mesh() -> Test
     ui.application.cdmw_state["output_destination_ready"] = json!(false);
     ui.application.cdmw_state["output_policy_reason"] =
         json!("Choose a writable output folder before editing this imported mesh.");
-    ui.click("Display")?;
+    ui.open_menu(CdmwTopMenu::Output);
     ui.reveal("Choose a writable output folder before editing this imported mesh.")?;
 
     let actions = ui.actions_from_click("Choose output folder...")?;
@@ -62,7 +62,7 @@ fn integrated_free_edit_destination_can_be_changed_without_switching_output_mode
     ui.application.cdmw_state["output_policy"] = json!("free_edit_rebuild");
     ui.application.cdmw_state["output_destination"] = json!(destination);
     ui.application.cdmw_state["output_destination_ready"] = json!(true);
-    ui.click("Display")?;
+    ui.open_menu(CdmwTopMenu::Output);
     ui.reveal(destination)?;
 
     let actions = ui.actions_from_click("Change output folder...")?;
@@ -103,33 +103,38 @@ fn output_omits_inapplicable_obj_export_and_replacement_has_its_own_reason() -> 
 }
 
 #[test]
-fn output_chip_names_the_route_and_opens_its_own_section() -> TestResult {
+fn output_button_names_the_route_and_opens_its_own_menu() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
-    // Viewport keeps display settings only.
-    ui.click_tool_button("Viewport")?;
+    // View keeps display settings only.
+    ui.open_menu(CdmwTopMenu::View);
     ui.reveal("Display")?;
     assert!(ui.label_rect("Free Edit").is_none());
     assert!(ui.label_rect("Open Package in CDMW...").is_none());
     ui.click("Output: Exact")?;
-    let status = ui.reveal("Protected game-asset output")?;
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    assert!(
-        status.right() < viewport.left(),
-        "the chip opens the rail's Output section"
-    );
-    ui.reveal("Free Edit")?;
-    ui.reveal("Open Package in CDMW...")?;
+    let menu = ui
+        .menu_rect(CdmwTopMenu::Output)
+        .ok_or("the button opens the Output menu")?;
+    assert!(ui.menu_rect(CdmwTopMenu::View).is_none());
+    for label in [
+        "Protected game-asset output",
+        "Free Edit",
+        "Open Package in CDMW...",
+    ] {
+        assert!(menu.contains_rect(ui.label_rect(label).ok_or(label)?));
+    }
 
     ui.application.cdmw_state["output_policy"] = json!("free_edit_rebuild");
     ui.frame(Vec::new());
-    ui.reveal("Output: Free Edit")?;
-    // With the tool rail collapsed, the chip opens Output as a floating panel.
-    ui.click_sidebar("Collapse Tools")?;
     ui.click("Output: Free Edit")?;
-    let window = ui.tool_window_rect("Output")?;
+    assert!(ui.menu_rect(CdmwTopMenu::Output).is_none());
+    // It is in the same place while both side panels are collapsed.
+    ui.click_sidebar("Collapse Tools")?;
+    ui.click_sidebar("Collapse Inspector")?;
+    ui.click("Output: Free Edit")?;
+    let menu = ui.menu_rect(CdmwTopMenu::Output).ok_or("Output menu")?;
     let status = ui.reveal("Choose a writable package folder")?;
-    assert!(window.contains_rect(status));
+    assert!(menu.contains_rect(status));
     assert!(
         ui.last_actions
             .iter()
@@ -148,7 +153,7 @@ fn output_stays_reachable_in_a_read_only_session() -> TestResult {
     ui.application.cdmw_state["output_policy"] = json!("unavailable");
     ui.frame(Vec::new());
     ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Output")?;
+    ui.open_menu(CdmwTopMenu::Output);
     ui.reveal("Read-only until an authoring output is selected")?;
     let actions = ui.actions_from_click("Exact")?;
     assert!(actions.iter().any(|action| matches!(action,

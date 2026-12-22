@@ -921,7 +921,7 @@ impl LabApplication {
         };
         if weight_edit_enabled && has_explicit_weight_target && !target_is_eligible {
             ui.colored_label(
-                crate::cdmw_ui::cdmw_readable(ui, Color32::from_rgb(245, 190, 75)),
+                crate::cdmw_ui::cdmw_warning_colour(ui),
                 crate::localization::tr(target_reason),
             );
         }
@@ -1008,7 +1008,7 @@ impl LabApplication {
         let unnormalized = state_u64(&skeleton, "unnormalized_vertex_count");
         if unnormalized > 0 {
             ui.colored_label(
-                crate::cdmw_ui::cdmw_readable(ui, Color32::from_rgb(245, 190, 75)),
+                crate::cdmw_ui::cdmw_warning_colour(ui),
                 crate::localization::tr(format!(
                     "{unnormalized} vertices have unnormalized weights"
                 )),
@@ -2060,7 +2060,7 @@ impl LabApplication {
         ui.horizontal_wrapped(|ui| {
             if row.get("invalid").and_then(Value::as_bool) == Some(true) {
                 ui.colored_label(
-                    crate::cdmw_ui::cdmw_readable(ui, Color32::from_rgb(245, 120, 105)),
+                    crate::cdmw_ui::cdmw_error_colour(ui),
                     crate::localization::tr(label),
                 );
             } else {

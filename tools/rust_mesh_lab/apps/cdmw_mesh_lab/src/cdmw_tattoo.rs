@@ -177,8 +177,6 @@ pub(super) struct TattooView {
     reported: Option<(usize, bool)>,
     sheets_written: u32,
     message: String,
-    /// CDMW asked for the tool: its panel opens and comes into view once.
-    pub show_panel: bool,
 }
 
 impl Default for TattooView {
@@ -219,7 +217,6 @@ impl Default for TattooView {
             reported: None,
             sheets_written: 0,
             message: String::new(),
-            show_panel: false,
         }
     }
 }
@@ -235,6 +232,12 @@ fn level_or_up(normal: Vec3, level_up: Vec3) -> Vec3 {
 }
 
 impl TattooView {
+    /// Whether this session's mesh is a body or head the game draws tattoos on, once
+    /// `cdmw_tattoo_layout` has looked.
+    pub fn fits_this_mesh(&self) -> bool {
+        self.layout.is_some()
+    }
+
     pub fn is_active(&self) -> bool {
         self.active && self.skin.is_some()
     }
@@ -1591,4 +1594,4 @@ mod spots;
 mod host;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

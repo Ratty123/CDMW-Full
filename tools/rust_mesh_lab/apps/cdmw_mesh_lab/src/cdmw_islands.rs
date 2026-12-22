@@ -315,10 +315,6 @@ impl LabApplication {
             .as_str()
             .is_none_or(|mode| mode == "edit");
         ui.add_enabled_ui(!self.cdmw_busy() && editing, |ui| {
-            if ui.add_enabled(!self.cdmw_hidden_islands.is_empty(), Button::new(crate::localization::tr("Show all islands"))).clicked() {
-                actions.push(UiAction::ShowAllIslands);
-            }
-            ui.separator();
             ScrollArea::vertical().id_salt("cdmw_mesh_islands").auto_shrink([false, false]).show(ui, |ui| {
                 if parts.is_empty() {
                     ui.small(crate::localization::tr("Select a part, then an island to move, scale or edit it."));

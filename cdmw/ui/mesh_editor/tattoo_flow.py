@@ -80,7 +80,7 @@ def _shown_model_path(tab) -> str:
 
 
 def start_tattoo_tool(tab) -> bool:
-    """Turn the Tattoos tool on in the shown document's editor and show its panel."""
+    """Turn the Tattoos tool on in the shown document's editor and show its tab."""
 
     from cdmw.ui.mesh_editor.editor_controls import send_editor_control
 

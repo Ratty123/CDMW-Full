@@ -286,7 +286,7 @@ Invalid/unstable steps preserve the last complete simulation and draw frame.
 
 Run `cargo test --locked -p cdmw_mesh cloth:: --lib` for the focused core tests.
 Python transport and source ownership use `tests/test_mesh_cloth_decoded_preview.py`
-and the existing decoded-jiggle transport tests. **Mesh Data > Cloth** connects
+and the existing decoded-jiggle transport tests. **Physics > Cloth** connects
 this core through `cdmw_cloth::preview` to the shared motion controller and bounded
 loader. It supplies up/down, start/stop and turning motion, pause/resume/reset,
 current/original/disabled weight comparisons, and preview-only solver settings.
@@ -640,7 +640,8 @@ renderer output, not in-game parity.
 ## User interface
 
 Editable Mesh Editor numbers share direct entry, focused wheel/arrow adjustment,
-and a per-control **⋮** increment menu with presets and custom steps. Sliders
+and a per-control **⋮** increment menu with presets and custom steps, which a right
+click opens for the numbers inside the top menus' buttons. Sliders
 and number dragging respect that step without rounding idle or typed values.
 Every slider track spans its panel below the number, menu and label, keeping
 alignment and theme styling consistent across material and physics controls.
@@ -660,15 +661,12 @@ are separate from editor UI translation.
 
 The interface described below is the standalone Rust Mesh Lab layout. In CDMW-managed
 mode the executable instead presents the Mesh Editor session bar, left tool rail, camera
-strip, Parts, Geometry Layers, Action History, Morph & Refit, and output-policy controls
-supplied by the integrated control contract. The integrated Rig & Weights tool is
-currently hidden. **Mesh Data > Vertex Parameters** is a dedicated tool page with a
-matching icon in the collapsed rail.
+strip, top bar menus, Parts, Geometry Layers, Action History, Morph & Refit, and
+output-policy controls supplied by the integrated control contract. Vertex Parameters is
+the Inspector's **Vertex** tab.
 
 It reads host-authoritative positions, UV0, normals and eligible skeletal weights
-without changing the active viewport tool, and supports the same floating and pinned
-presentations as other tool pages. Inspector contains Parts, Geometry Layers, and Action
-History. Vertex Parameters stages edits for a single atomic Apply, with read-only
+without changing the active viewport tool. Vertex Parameters stages edits for a single atomic Apply, with read-only
 cloth/tangents and explicit unsupported-channel labels. Its additive
 `vertex_parameters_v1` capability uses correlated `vertex_inspect` replies without
 normal state/document publication and a `vertex_edit` command through the prepared-mesh
@@ -727,9 +725,11 @@ vertex motion only and a stale flag after the next mesh change. Commands never m
 mesh. Controls are listed in `control_contract.rs` (`refit.*` rows); the interaction cases
 are `src/headless_ui_tests/refit_extensions.rs`.
 
-The session bar and camera strip use labelled rows, the left rail groups Selection,
-Transform, Sculpt, Mesh Data, and Deform tools, and the right rail separates Parts,
-Layers, and History. CDMW supplies its semantic palette, light/dark variant, UI and data
+The session bar holds the Select, Mesh, UV, View, Blender and Output menus
+(`src/cdmw_ui/top_menus.rs`, drawn with the cards, headings and rows in
+`src/cdmw_ui/menu_layout.rs`), the left rail groups Selection, Transform, Sculpt, Physics,
+Rig, and Morph & Refit tools, and the right panel keeps Parts above the Material, Vertex,
+Layers, History and Paint tabs (`src/cdmw_ui/inspector.rs`). CDMW supplies its semantic palette, light/dark variant, UI and data
 font sizes, scale, and density before reveal and on live appearance changes, so embedded
 egui controls do not inherit an unrelated operating-system theme. Selected controls use
 the strong-text foreground on the muted accent surface. Disabled controls retain
@@ -858,7 +858,7 @@ no-depth wire pipeline. Integrated wire and vertex colour controls update those 
 overlays directly.
 
 Normals are short, sampled cyan direction guides with a dense-mesh cap rather than one
-full-length spike per vertex, and **UV Checker** is available from the UV page to make
+full-length spike per vertex, and **UV Checker** is available from the UV menu to make
 coordinate changes perceptible.
 
 ### Resident mesh updates

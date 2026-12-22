@@ -725,8 +725,9 @@ def mesh_edit_tools() -> list[Tool]:
                          "Topology page does: delete, duplicate, subdivide, refine_smooth (params "
                          "smooth_strength, smooth_iterations), loop_cut (cuts, factor), edge_split, split, "
                          "dissolve, bridge, fill, merge, weld (threshold), extrude (offset [x, y, z]), inset "
-                         "(amount), separate (Create Part). Most need Free Edit output (mesh_output_policy); "
-                         "CDMW refuses what the output cannot hold, as for the button. In Exact output, delete "
+                         "(amount), separate (Create Part). Most need Free Edit output (mesh_output_policy). "
+                         "An item set opened together takes them all without Free Edit while the selection "
+                         "stays in one .pac file (experimental; not checked in game). CDMW refuses what the output cannot hold, as for the button. In Exact output, delete "
                          "works on PAC faces only (not PAM or PAMLOD), and deleting whole Parts (params "
                          "delete_parts) needs Free Edit; untick Include instead. One History step.",
              input_schema=object_schema({"action": {"type": "string", "enum": list(_topology_actions())},
@@ -736,7 +737,7 @@ def mesh_edit_tools() -> list[Tool]:
              effect=EDIT, route="helper:cdmw_command topology", handler=_labelled("topology"),
              runs_on=ON_WORKER),
         Tool(name="mesh.mesh_action", family="mesh", title="Mesh action",
-             description="A Mesh Data, Normals, Cleanup or UV action on the shown document's selection, as its "
+             description="A Mesh menu (topology, cleanup, normals) or UV action on the shown document's selection, as its "
                          "button does: mirror (axis, in_place), remove_doubles (threshold), "
                          "delete_loose_vertices, compact_orphans, fix_winding, fill_holes, recalculate_normals, "
                          "generate_tangents, flip_normals, sharpen_normals, soften_normals, weighted_normals, "
@@ -744,7 +745,9 @@ def mesh_edit_tools() -> list[Tool]:
                          "normalize, align_u, align_v ...). CDMW checks each against the output as for the "
                          "button: in Exact output flip_normals is refused (it reverses face winding), and on PAM "
                          "and PAMLOD the normal and tangent actions are refused outside Free Edit because those "
-                         "files store no normals or tangents. generate_tangents that would split vertices along a "
+                         "files store no normals or tangents. An item set opened together takes cleanup, mirror, "
+                         "flip_normals and uv_transform auto_uv without Free Edit while the selection stays in one "
+                         ".pac file (experimental; not checked in game). generate_tangents that would split vertices along a "
                          "UV seam needs Free Edit. One History step.",
              input_schema=object_schema({"action": {"type": "string", "enum": list(_mesh_actions())},
                                          "params": union_schema(PARAMS["mesh_action"], "The action's params: "

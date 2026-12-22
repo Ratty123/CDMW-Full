@@ -2,6 +2,7 @@
 //! has, with file paths and places given as values instead of choosers and clicks.
 use super::*;
 use crate::cdmw_host_controls::{ControlOutcome, control_action, control_bool, control_number};
+use crate::cdmw_ui::inspector::{CdmwInspectorTab, open_cdmw_inspector_tab};
 use glam::Quat;
 
 const ACTIONS: [&str; 22] = [
@@ -163,8 +164,7 @@ impl LabApplication {
             return Err("Wait for the active Mesh Editor stroke to finish.".to_owned());
         }
         match action {
-            // The panel shows itself for whoever asked for the tool from CDMW.
-            "start" => self.cdmw_tattoo.show_panel = true,
+            "start" => open_cdmw_inspector_tab(&self.egui_context, CdmwInspectorTab::Tattoos),
             "end" => self.end_cdmw_tattoos(),
             "add_design" => {
                 let paper = control_bool(a, "white_is_clear")?;
@@ -552,7 +552,7 @@ impl LabApplication {
     }
 
     fn tattoo_host_state(&mut self) -> Value {
-        let available = self.cdmw_tattoos_available();
+        let available = self.cdmw_tattoo_layout().is_some();
         let view = &self.cdmw_tattoo;
         let bounds = view.skin.as_ref().map(|skin| {
             let mut low = Vec3::splat(f32::INFINITY);

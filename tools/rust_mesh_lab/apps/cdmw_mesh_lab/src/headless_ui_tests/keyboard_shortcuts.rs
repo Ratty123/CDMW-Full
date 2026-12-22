@@ -2,7 +2,7 @@ use super::*;
 use crate::shortcuts::{Binding, NumpadKey, ShortcutAction};
 
 /// egui-winit on Windows reports Ctrl as both `ctrl` and `command`.
-const CTRL: egui::Modifiers = egui::Modifiers {
+pub(super) const CTRL: egui::Modifiers = egui::Modifiers {
     alt: false,
     ctrl: true,
     shift: false,
@@ -20,7 +20,7 @@ fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> Event {
     }
 }
 
-fn press(ui: &mut HeadlessUi, pressed: egui::Key, modifiers: egui::Modifiers) {
+pub(super) fn press(ui: &mut HeadlessUi, pressed: egui::Key, modifiers: egui::Modifiers) {
     ui.frame(vec![key(pressed, true, modifiers)]);
     ui.frame(vec![key(pressed, false, modifiers)]);
 }
@@ -556,10 +556,8 @@ fn select_parts_from_the_host_selects_whole_parts_as_a_row_click_does() -> TestR
         vec![1]
     );
     // The rows are in the Parts list, so it is shown.
-    assert!(ui.application.egui_context.data_mut(|data| {
-        data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
-            .unwrap_or(false)
-    }));
+    ui.settle_layout();
+    assert!(ui.label_rect("1: Part B").is_some());
     Ok(())
 }
 

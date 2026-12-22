@@ -16,7 +16,7 @@ and moves the garment towards the body's values there:
   record's capacity.
 
 The transfer never lowers an authored contribution: reducing jiggle is
-**Mesh Data > Jiggle**'s job. Settings are source-relative, so Undo and Restore
+**Physics > Jiggle**'s job. Settings are source-relative, so Undo and Restore
 rebuild from the unedited PAC. None of this proves in-game deformation.
 """
 
