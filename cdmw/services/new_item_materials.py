@@ -275,10 +275,10 @@ def encode_sp_from_png(png: Path, *, on_log: Optional[Callable[[str], None]] = N
     from PIL import Image
 
     from cdmw.core.texture_native import encode_dds_with_directxtex
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     with Image.open(png) as image:
-        width, height = image.size
+        width, height = material_dds_size(*image.size, "BC1_UNORM")
         rgb = image.convert("RGB")
     _red, green, blue = rgb.split()
     rgb = Image.merge("RGB", (Image.new("L", rgb.size, 255), green, blue))
@@ -535,7 +535,7 @@ def encode_emissive_from_png(png: Path, *, on_log: Optional[Callable[[str], None
     from PIL import Image
 
     from cdmw.core.texture_native import encode_dds_with_directxtex, open_image_with_dds_fallback
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     with open_image_with_dds_fallback(png, slot_kind="emissive") as image:
         width, height = image.size
@@ -558,6 +558,7 @@ def encode_emissive_from_png(png: Path, *, on_log: Optional[Callable[[str], None
         prepared = Path(temp) / f"{png.stem}_emi.png"
         luminance.save(prepared)
         produced = Path(temp) / f"{png.stem}_emi.dds"
+        width, height = material_dds_size(*luminance.size, "BC4_UNORM")
         report = encode_dds_with_directxtex(
             prepared, produced, dds_format="BC4_UNORM", width=width, height=height,
             mip_count=max_mips_for_size(width, height),
@@ -603,10 +604,10 @@ def encode_emissive_solid(*, on_log: Optional[Callable[[str], None]] = None) -> 
 
 
 def encode_rgb_emissive(path, *, on_log=None, stop_event=None):
-    """Retain authored DDS bytes; encode other RGB/alpha inputs without greyscaling."""
+    """Keep aligned DDS bytes and encode other RGB/alpha inputs without greyscaling."""
     from cdmw.core.common import raise_if_cancelled
     from cdmw.core.texture_native import encode_dds_with_directxtex, open_image_with_dds_fallback
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
     from PIL import Image
 
     raise_if_cancelled(stop_event)
@@ -616,14 +617,16 @@ def encode_rgb_emissive(path, *, on_log=None, stop_event=None):
         info = inspect_dds_native_path(path)
         if not info.mip_levels:
             raise NewItemPlanError(f"Invalid RGB glow DDS: {path.name}: {info.reason}")
-        return path.read_bytes()
+        if material_dds_size(info.width, info.height, info.format_name) == (info.width, info.height):
+            return path.read_bytes()
     with open_image_with_dds_fallback(path, slot_kind="emissive") as image:
         rgba = image.convert("RGBA")
     with tempfile.TemporaryDirectory(prefix="cdmw_rgb_glow_") as temp:
         source, output = Path(temp) / "glow.png", Path(temp) / "glow.dds"
         rgba.save(source)
+        width, height = material_dds_size(*rgba.size, "BC7_UNORM")
         report = encode_dds_with_directxtex(source, output, dds_format="BC7_UNORM",
-            width=rgba.width, height=rgba.height, mip_count=max_mips_for_size(*rgba.size),
+            width=width, height=height, mip_count=max_mips_for_size(width, height),
             source_color_policy="ignore_srgb_metadata", on_log=on_log, stop_event=stop_event)
         raise_if_cancelled(stop_event)
         if not report or not output.is_file():

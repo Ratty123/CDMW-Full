@@ -24,7 +24,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from ctypes import wintypes
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
@@ -5909,6 +5909,44 @@ def _publish_rust_texture_resources(root, bindings, sources, stop_event, expecte
     return resources
 
 
+@contextmanager
+def _aligned_preview_sources(
+    root: Path,
+    sources: Mapping[str, Path],
+    bindings: Mapping[tuple[str, str], list[set[int]]],
+    stop_event: threading.Event | None,
+):
+    """Stage only direct BC textures that the renderer cannot upload as-is."""
+    from cdmw.core.dds_native import inspect_dds_native_path
+    from cdmw.domain.textures.output import material_dds_size
+    from cdmw.services.material_authority_resource_service import _encode_owned_dds
+
+    with ExitStack() as stack:
+        staging = None
+        prepared = dict(sources)
+        channels = {role: channel for role, _, channel in _RUST_SYNTHESIZED_TEXTURE_ROLES}
+        source_channels = {key: channels.get(role, role) for key, role in bindings}
+        for index, (key, source) in enumerate(sources.items()):
+            _raise_if_texture_copy_cancelled(stop_event)
+            info = inspect_dds_native_path(filesystem_path(source))
+            if info.reason or not info.supported_compressed:
+                continue
+            size = (info.width, info.height)
+            if material_dds_size(*size, info.format_name) == size:
+                continue
+            # Keep the original key, label and ownership, including shared maps.
+            if staging is None:
+                staging = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=root.parent, prefix="cdmw-dds-")))
+            target = staging / str(index) / source.name
+            target.parent.mkdir()
+            _encode_owned_dds(
+                source, target, source_channels[key], stop_event or threading.Event(),
+                bc7_quick=True, preserve_dds_format=True,
+            )
+            prepared[key] = target
+        yield prepared
+
+
 def _mesh_texture_payloads(
     root: Path,
     mesh: ParsedMesh,
@@ -6067,7 +6105,8 @@ def _mesh_texture_payloads(
                     ownership[lod_index].add(submesh_index)
                     resolved_roles.add(role)
 
-        return _publish_rust_texture_resources(root, bindings, sources, stop_event, expected_root_identity)
+        with _aligned_preview_sources(root, sources, bindings, stop_event) as prepared:
+            return _publish_rust_texture_resources(root, bindings, prepared, stop_event, expected_root_identity)
 
 
 @dataclass(frozen=True, slots=True)

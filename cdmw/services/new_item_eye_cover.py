@@ -56,7 +56,7 @@ def prepare_eye_cover_textures(text, choices, model_path, read_texture, *, stop_
 def _encode_channels(payload, channels, default, part_name, *, stop_event=None, on_log=None, mask=None, invert_mask=False):
     from PIL import Image
     from cdmw.core.texture_native import ensure_directxtex_dds_preview_png, encode_dds_with_directxtex
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     raise_if_cancelled(stop_event)
     with TemporaryDirectory(prefix="cdmw_eyecover_") as directory:
@@ -83,12 +83,13 @@ def _encode_channels(payload, channels, default, part_name, *, stop_event=None, 
         rgba.save(source)
         output = root / "channels.dds"
         raise_if_cancelled(stop_event)
-        mip_count = max_mips_for_size(*rgba.size)
+        width, height = material_dds_size(*rgba.size, "BC7_UNORM")
+        mip_count = max_mips_for_size(width, height)
         if on_log:
-            on_log(f"Encoding {rgba.width} x {rgba.height} BC7 texture ({mip_count} mip levels)...")
+            on_log(f"Encoding {width} x {height} BC7 texture ({mip_count} mip levels)...")
         started = time.monotonic()
         report = encode_dds_with_directxtex(source, output, dds_format="BC7_UNORM",
-            width=rgba.width, height=rgba.height, mip_count=mip_count,
+            width=width, height=height, mip_count=mip_count,
             source_color_policy="ignore_srgb_metadata", stop_event=stop_event, on_log=on_log)
         raise_if_cancelled(stop_event)
         if not report or not output.is_file() or not output.stat().st_size:

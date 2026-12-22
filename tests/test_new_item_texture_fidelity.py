@@ -658,6 +658,90 @@ def test_normal_scale_already_baked_for_multiple_uv_sets_is_not_applied_twice(tm
     assert np.abs(actual - source).mean() < 2.0, "export must not reapply the already baked normal scale"
 
 
+def test_material_block_sizes_respect_the_preview_cap_and_leave_uncompressed_maps_alone():
+    from cdmw.domain.textures.output import material_dds_size
+    from cdmw.services.material_authority_resource_service import _bounded_image_dimensions
+
+    assert material_dds_size(1718, 3627, "BC5_UNORM") == (1720, 3628)
+    assert material_dds_size(2612, 2968, "BC7_UNORM_SRGB") == (2612, 2968)
+    assert material_dds_size(1, 8, "BC1_UNORM") == (4, 8)
+    assert material_dds_size(15, 9, "R8_UNORM") == (15, 9)
+    assert _bounded_image_dimensions(3627, 1718, 1791, "BC7_UNORM") == (1788, 848)
+
+
+def test_odd_image_import_aligns_both_preview_and_generated_material_mips(tmp_path):
+    import threading
+
+    from cdmw.services.mesh_rust_authoring import _RustMaterialSynthesisState
+    from cdmw.services.mesh_rust_preview_package import _encode_non_dds_preview_textures
+
+    images = ["base.png", "normal.png", "packed.png"]
+    for name in images:
+        Image.new("RGB", (15, 9), (130, 160, 200)).save(tmp_path / name)
+    originals = [(tmp_path / name).read_bytes() for name in images]
+    path = write_gltf(tmp_path, [{
+        "name": "Fur",
+        "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 2}},
+        "normalTexture": {"index": 1},
+    }], images)
+    scene, files, _ = export_materials(path, tmp_path)
+    preview = _encode_non_dds_preview_textures(
+        deepcopy(scene.mesh), tmp_path, threading.Event(), _RustMaterialSynthesisState(),
+    )
+    exported = [data for name, data in files.side_files.items() if name.endswith(".dds")]
+    assert len(preview) == len(exported) == 3
+    for data in exported + [target.read_bytes() for target in preview.values()]:
+        info = inspect_dds_native(data)
+        assert not info.reason
+        assert (info.width, info.height, info.mip_count) == (16, 12, 5)
+    assert [(tmp_path / name).read_bytes() for name in images] == originals
+
+
+@pytest.mark.parametrize("source_format", ["BC5_UNORM", "BC7_UNORM_SRGB"])
+def test_odd_full_mip_dds_is_resized_for_direct_preview_and_export(tmp_path, source_format):
+    from cdmw.core.texture_native import encode_dds_with_directxtex
+    from cdmw.modding.material_replacer import ReplacementTextureSlot
+    from cdmw.modding.material_texture_payloads import _build_texture_payload
+    from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+    from cdmw.services.mesh_rust_authoring import _mesh_texture_payloads, _session_root_identity
+
+    png, source = tmp_path / "input.png", tmp_path / "input.dds"
+    Image.new("RGB", (15, 8), (140, 180, 220)).save(png)
+    assert encode_dds_with_directxtex(
+        png, source, dds_format=source_format, width=15, height=8, mip_count=4,
+        source_color_policy="assume_srgb" if source_format.endswith("_SRGB") else "ignore_srgb_metadata",
+    )
+    original = source.read_bytes()
+    assert inspect_dds_native(original).width == 15
+    channel = "normal" if source_format == "BC5_UNORM" else "base"
+    data = _build_texture_payload(
+        ReplacementTextureSlot("Fur", channel, source),
+        target_entry=SimpleNamespace(path="character/texture/fur.dds"),
+        read_original_texture_bytes=lambda entry: original,
+        original_texture_source_path=lambda entry: source,
+        report=TextureReplacementReport(), on_log=None,
+    )
+    output = tmp_path / "preview"
+    output.mkdir()
+    part = SubMesh()
+    setattr(part, "preview_normal_texture_dds_path" if channel == "normal" else "preview_texture_dds_path", str(source))
+    resources = _mesh_texture_payloads(
+        output, ParsedMesh(submeshes=[part, deepcopy(part)]),
+        expected_root_identity=_session_root_identity(output), enable_material_synthesis=False,
+    )
+    assert len(resources) == 1
+    assert resources[0]["label"] == source.name
+    assert resources[0]["material_indices_by_lod"] == [[0, 1]]
+    for payload in (data, (output / resources[0]["file"]["path"]).read_bytes()):
+        info = inspect_dds_native(payload)
+        assert info.format_name == source_format
+        assert (info.width, info.height, info.mip_count) == (16, 8, 5)
+        with Image.open(BytesIO(payload)) as image:
+            np.testing.assert_allclose(np.asarray(image)[0, 0, :2], [140, 180], atol=3)
+    assert source.read_bytes() == original
+    assert not list(tmp_path.glob("cdmw-dds-*"))
+
+
 def test_dds_normals_apply_scale_but_unmodified_dds_can_still_pass_through(tmp_path):
     from cdmw.core.texture_native import encode_dds_with_directxtex
     from cdmw.modding.material_replacer import ReplacementTextureSlot

@@ -38,6 +38,17 @@ def max_mips_for_size(width: int, height: int) -> int:
     return int(math.floor(math.log2(max(width, height)))) + 1
 
 
+def material_dds_size(width: int, height: int, dds_format: str) -> tuple[int, int]:
+    """Round imported BC maps up to whole blocks before planning their mip chain.
+
+    Only the top level needs alignment. Let the encoder resample the whole
+    image so the mesh's normalized UVs still address the same texels.
+    """
+    if not dds_format.upper().startswith("BC"):
+        return width, height
+    return (width + 3) // 4 * 4, (height + 3) // 4 * 4
+
+
 def _srgb_variant(dds_format: str) -> str:
     mapping = {
         "R8G8B8A8_UNORM": "R8G8B8A8_UNORM_SRGB",
@@ -577,6 +588,7 @@ __all__ = [
     "apply_automatic_texture_rule_adjustments",
     "apply_texture_rule_to_output_settings",
     "apply_texture_workflow_output_override",
+    "material_dds_size",
     "max_mips_for_size",
     "resolve_dds_output_settings",
     "summarize_effective_dds_override",

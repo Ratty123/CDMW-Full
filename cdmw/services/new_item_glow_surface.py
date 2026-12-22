@@ -49,7 +49,7 @@ def encode_glow_surface(payload, colour_hex, regions, *, part_name, stop_event=N
     from PIL import Image
     from cdmw.core.dds_native import inspect_dds_native
     from cdmw.core.texture_native import ensure_directxtex_dds_preview_png, encode_dds_with_directxtex
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     raise_if_cancelled(stop_event)
     use_srgb = False
@@ -72,8 +72,9 @@ def encode_glow_surface(payload, colour_hex, regions, *, part_name, stop_event=N
             pixels = recolour_glow_pixels(image, colour, regions)
         png, dds = root / "base.png", root / "base.dds"
         pixels.save(png)
+        width, height = material_dds_size(*pixels.size, dds_format)
         report = encode_dds_with_directxtex(png, dds, dds_format=dds_format,
-            width=pixels.width, height=pixels.height, mip_count=max_mips_for_size(*pixels.size),
+            width=width, height=height, mip_count=max_mips_for_size(width, height),
             source_color_policy=color_policy, mip_alpha_policy=mip_alpha_policy, stop_event=stop_event)
         pixels.close()
         raise_if_cancelled(stop_event)

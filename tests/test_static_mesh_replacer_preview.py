@@ -1022,7 +1022,7 @@ def test_material_atlas_uv_rewrite_routes_through_native_first() -> None:
 
     def native_atlas(target: SubMesh, *, offset, scale, timeout_seconds: float = 5.0) -> bool:
         assert target is submesh
-        assert offset == (0.25, 0.5)
+        assert offset == (0.25, 0.25)  # Top edge in PAC space is 1 - (y + height).
         assert scale == (0.5, 0.25)
         target.uvs = [(9.0, 9.0), (8.0, 8.0)]
         return True

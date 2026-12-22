@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cdmw.core.temp_cache import session_generated_cache_path
+from cdmw.domain.textures.output import material_dds_size
 
 if TYPE_CHECKING:
     from cdmw.core.texture_native import NativeTextureEncodeRequest
@@ -128,15 +129,17 @@ def _bounded_image_dimensions(
     width: int,
     height: int,
     max_dimension: int,
+    dds_format: str,
 ) -> tuple[int, int]:
     width = max(1, int(width))
     height = max(1, int(height))
     max_dimension = max(0, int(max_dimension))
-    if max_dimension <= 0 or max(width, height) <= max_dimension:
-        return width, height
-    if width >= height:
-        return max_dimension, max(1, round(height * max_dimension / width))
-    return max(1, round(width * max_dimension / height)), max_dimension
+    if max_dimension and dds_format.startswith("BC"):
+        max_dimension = max(4, max_dimension // 4 * 4)
+    if 0 < max_dimension < max(width, height):
+        scale = max_dimension / max(width, height)
+        width, height = max(1, round(width * scale)), max(1, round(height * scale))
+    return material_dds_size(width, height, dds_format)
 
 
 def _preview_batch_max_dimension(dimensions: Sequence[tuple[int, int]], budget: int) -> int:
@@ -148,7 +151,9 @@ def _preview_batch_max_dimension(dimensions: Sequence[tuple[int, int]], budget: 
     best = 0
     while low <= high:
         limit = (low + high) // 2
-        sizes = (_bounded_image_dimensions(width, height, limit) for width, height in dimensions)
+        # Budget the actual aligned sizes, including the short side of a
+        # rectangular image. A last-minute round-up can exceed the batch cap.
+        sizes = (_bounded_image_dimensions(width, height, limit, "BC7_UNORM") for width, height in dimensions)
         projected = sum(
             _projected_rgba_dds_bytes(width, height, max_mips_for_size(width, height))
             for width, height in sizes
@@ -311,7 +316,7 @@ def _encode_owned_image_dds_batch(
 
     from cdmw.core.texture_native import NativeTextureEncodeRequest
     from cdmw.domain.cancellation import raise_if_cancelled
-    from cdmw.domain.textures.editor_presets import resolve_texture_editor_dds_preset
+    from cdmw.domain.textures.editor_presets import resolve_texture_editor_dds_preset, texture_editor_dds_preset
 
     if not jobs:
         return ()
@@ -327,12 +332,14 @@ def _encode_owned_image_dds_batch(
             target = Path(raw_target)
             if source.suffix.lower() == ".dds":
                 raise ValueError("External preview image batch cannot contain DDS input.")
+            preset = texture_editor_dds_preset(_channel_preset_key(channel))
             with Image.open(source) as image:
                 source_pixels.append(image.width * image.height)
                 width, height = _bounded_image_dimensions(
                     image.width,
                     image.height,
                     max_dimension,
+                    preset.default_format,
                 )
                 # The native encoder accepts PNG bytes only. External scene textures
                 # also arrive as JPEG/TGA/WebP, so normalize an owned temporary copy.
@@ -340,8 +347,7 @@ def _encode_owned_image_dds_batch(
                     source = Path(normalized_root) / f"{len(image_jobs):04d}.png"
                     with image.convert("RGBA") as rgba:
                         rgba.save(source, format="PNG")
-            preset = resolve_texture_editor_dds_preset(_channel_preset_key(channel), width=width, height=height)
-            image_jobs.append((source, target, channel, width, height, preset.dds_format in {"BC7_UNORM", "BC7_UNORM_SRGB"}))
+            image_jobs.append((source, target, channel, width, height, preset.default_format.startswith("BC7_")))
 
         # External previews have a size cap; distribute their existing memory budget
         # across the complete batch instead of making the last map pay for slow BC7.
@@ -356,7 +362,7 @@ def _encode_owned_image_dds_batch(
         for source, target, channel, width, height, is_bc7 in image_jobs:
             raise_if_cancelled(stop_event, "Material DDS generation cancelled.")
             if is_bc7 and budget_dimension:
-                width, height = _bounded_image_dimensions(width, height, budget_dimension)
+                width, height = _bounded_image_dimensions(width, height, budget_dimension, "BC7_UNORM")
             preset = resolve_texture_editor_dds_preset(
                 _channel_preset_key(channel),
                 width=width,
@@ -433,6 +439,7 @@ def _encode_owned_dds(
     source_color_policy: str = "auto",
     preview_uncompressed_max_bytes: int = 0,
     bc7_quick: bool = False,
+    preserve_dds_format: bool = False,
 ) -> dict[str, object]:
     from cdmw.core.dds_native import inspect_dds_native_path
     from cdmw.core.texture_native import (
@@ -440,9 +447,9 @@ def _encode_owned_dds(
         encode_dds_with_directxtex,
     )
     from cdmw.domain.cancellation import raise_if_cancelled
-    from cdmw.domain.textures.editor_presets import resolve_texture_editor_dds_preset
+    from cdmw.domain.textures.editor_presets import resolve_texture_editor_dds_preset, texture_editor_dds_preset
 
-    if source.suffix.lower() != ".dds":
+    if not preserve_dds_format and source.suffix.lower() != ".dds":
         return _encode_owned_image_dds_batch(
             ((source, target, channel),),
             stop_event,
@@ -457,13 +464,17 @@ def _encode_owned_dds(
         raise ValueError(
             f"Source {channel} DDS failed readback: {source_info.reason or 'invalid DDS metadata'}"
         )
-    width, height = int(source_info.width), int(source_info.height)
+    preset_key = _channel_preset_key(channel)
+    target_format = (
+        source_info.format_name if preserve_dds_format else texture_editor_dds_preset(preset_key).default_format
+    )
+    width, height = material_dds_size(source_info.width, source_info.height, target_format)
     preset = resolve_texture_editor_dds_preset(
-        _channel_preset_key(channel),
+        preset_key,
         width=width,
         height=height,
     )
-    output_format = _preview_dds_format(
+    output_format = target_format if preserve_dds_format else _preview_dds_format(
         preset.dds_format,
         width=width,
         height=height,
@@ -473,7 +484,8 @@ def _encode_owned_dds(
     output_srgb = output_format.endswith("_SRGB")
     source_color_policy = "assume_srgb" if output_srgb else "ignore_srgb_metadata"
     canonical_source = (
-        str(source_info.format_name or "").strip().upper() == output_format
+        (source_info.width, source_info.height) == (width, height)
+        and str(source_info.format_name or "").strip().upper() == output_format
         and int(source_info.mip_count) == int(preset.mip_count)
         and bool(source_info.srgb) == bool(output_srgb)
     )
@@ -525,6 +537,8 @@ def _encode_owned_dds(
         output_format=output_format,
         output_srgb=output_srgb,
         preset=preset,
+        expected_width=width,
+        expected_height=height,
     )
 
 
