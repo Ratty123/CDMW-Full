@@ -2,32 +2,37 @@
 use super::*;
 use cdmw_interaction::bend::{BendRegion, BendStroke};
 
+pub(super) const BEND_HELP: &str = "Select the whole rope, including its back side; use X-Ray for vertex selections. Click the fixed point, then drag a second point sideways. Thickness and length stay fixed, so the endpoint may stop short of the cursor. Only the selected connected section moves. Esc cancels.";
+
 impl LabApplication {
-    fn bend_anchor_valid(&self) -> bool {
+    pub(super) fn bend_anchor_valid(&self) -> bool {
         self.bend_anchor
             .as_ref()
             .zip(self.mesh.as_ref())
             .is_some_and(|(anchor, mesh)| anchor.matches(mesh))
     }
 
-    pub(super) fn draw_bend_settings(&mut self, ui: &mut egui::Ui) {
+    /// What to do next, for the options strip.
+    pub(super) fn bend_next_step(&self) -> &'static str {
         let selected = self
             .mesh
             .as_ref()
             .is_some_and(|mesh| !mesh.selected_vertex_scope().is_empty());
-        let anchored = self.bend_anchor_valid();
-        ui.label(crate::localization::tr(if !selected {
+        if !selected {
             "Select the whole rope Part or island first."
-        } else if anchored {
+        } else if self.bend_anchor_valid() {
             "1 anchored: drag 2 to bend"
         } else {
             "Click 1 to anchor, then drag 2."
-        })).on_hover_text(crate::localization::tr(
-            "Select the whole rope, including its back side; use X-Ray for vertex selections. Click the fixed point, then drag a second point sideways. Thickness and length stay fixed, so the endpoint may stop short of the cursor. Only the selected connected section moves. Esc cancels."
-        ));
+        }
+    }
+
+    pub(super) fn draw_bend_settings(&mut self, ui: &mut egui::Ui) {
+        ui.label(crate::localization::tr(self.bend_next_step()))
+            .on_hover_text(crate::localization::tr(BEND_HELP));
         if ui
             .add_enabled(
-                anchored && self.edit_gesture.is_none(),
+                self.bend_anchor_valid() && self.edit_gesture.is_none(),
                 egui::Button::new(crate::localization::tr("Reset anchor")),
             )
             .clicked()

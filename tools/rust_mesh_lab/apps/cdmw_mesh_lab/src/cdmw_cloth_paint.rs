@@ -6,7 +6,9 @@
 //! selections. Game models paint pins only; imported models paint both.
 
 use super::*;
-use crate::cdmw_ui::{state_bool, state_str, state_u64};
+use crate::cdmw_ui::{
+    CdmwMenuRow, CdmwPanelCard, cdmw_panel_tools, state_bool, state_str, state_u64,
+};
 
 /// Viewport brush that paints each finished stroke straight away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,149 +255,176 @@ impl LabApplication {
     }
 
     pub(super) fn draw_cdmw_cloth_paint(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        if !self.cdmw_cloth_paint.supported {
-            if self.cdmw_cloth_paint.pins_supported {
-                self.draw_cdmw_cloth_pins(ui, actions);
-            }
+        let view = &self.cdmw_cloth_paint;
+        if !view.supported && !view.pins_supported {
             return;
         }
         // Another tool, or another selection mode, ends the cloth brush.
-        if self.cdmw_cloth_paint.brush.is_some()
-            && (self.viewport_tool != ViewportTool::Select
-                || self.selection_tool != SelectionTool::Brush)
-        {
+        let brushing = self.viewport_tool == ViewportTool::Select
+            && self.selection_tool == SelectionTool::Brush;
+        let paints = matches!(view.brush, Some(ClothBrush::Paint | ClothBrush::Erase));
+        if !brushing || (paints && !view.supported) {
             self.cdmw_cloth_paint.brush = None;
         }
         let can_paint = !self.cdmw_busy() && state_bool(&self.cdmw_state, "authoring_enabled");
-        crate::localization::collapsing("Cloth paint (experimental)")
-            .default_open(true)
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let brush = self.cdmw_cloth_paint.brush;
-                    for (kind, label, tip) in [
-                        (ClothBrush::Paint, "Brush", "Paint cloth by dragging over the model. Painted areas swing with the template's cloth."),
-                        (ClothBrush::Erase, "Eraser", "Drag over the model to return painted areas to the bones."),
-                    ] {
-                        let on = brush == Some(kind);
-                        if ui
-                            .add_enabled(can_paint, egui::Button::new(crate::localization::tr(label)).selected(on))
-                            .on_hover_text(crate::localization::tr(tip))
-                            .clicked()
-                        {
-                            self.set_cloth_brush(if on { None } else { Some(kind) });
-                        }
-                    }
+        if self.cdmw_cloth_paint.supported {
+            let painted = self.cdmw_cloth_paint.painted;
+            CdmwPanelCard::new("Cloth paint")
+                .tag((painted > 0).then(|| painted.to_string()))
+                .hint(crate::localization::tr("Cloth paint (experimental)"))
+                .hint(crate::localization::tr(format!(
+                    "{painted} painted vertices"
+                )))
+                .show(ui, |ui| {
+                    self.draw_cloth_paint_controls(ui, actions, can_paint)
                 });
-                if self.cdmw_cloth_paint.brush.is_some() {
-                    ui.add(
-                        crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
-                            .text(crate::localization::tr("Brush size px")),
-                    );
-                }
-                ui.add(
-                    crate::cdmw_ui::numeric::slider(&mut self.cdmw_cloth_paint.amount, 0.0..=1.0)
-                        .text(crate::localization::tr("Cloth amount")),
-                )
-                .on_hover_text(crate::localization::tr(
-                    "0 follows the bones only, 1 swings fully with the cloth. Use lower values near seams and waistbands.",
-                ));
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(can_paint, egui::Button::new(crate::localization::tr("Paint whole model")))
-                        .on_hover_text(crate::localization::tr(
-                            "Paint every vertex with the cloth amount above, for a garment that moves as cloth all over.",
-                        ))
-                        .clicked()
-                    {
-                        actions.push(UiAction::CdmwCommand {
-                            command: "cloth_paint_set",
-                            arguments: json!({"value": self.cdmw_cloth_paint.amount, "whole_model": true}),
-                            label: "Paint cloth",
-                        });
-                    }
-                    if ui
-                        .add_enabled(can_paint && self.cdmw_cloth_paint.painted > 0,
-                            egui::Button::new(crate::localization::tr("Clear whole model")))
-                        .on_hover_text(crate::localization::tr("Return every vertex to the bones."))
-                        .clicked()
-                    {
-                        actions.push(UiAction::CdmwCommand {
-                            command: "cloth_paint_set",
-                            arguments: json!({"value": 0.0, "whole_model": true}),
-                            label: "Clear cloth paint",
-                        });
-                    }
-                });
-                // Paint what is already selected (vertices, or whole Parts from the Parts list).
-                let parts = self.selected_part_indices().into_iter().collect::<HashSet<_>>();
-                let selected = self.mesh.as_ref().map_or(0, |mesh| {
-                    let mut handles = mesh.selection.vertices.iter().copied().collect::<HashSet<_>>();
-                    if !parts.is_empty() {
-                        for (_, face) in mesh.faces() {
-                            if parts.contains(&face.submesh) {
-                                handles.extend(face.vertices);
-                            }
-                        }
-                    }
-                    handles.len()
-                });
-                if self.cdmw_cloth_paint.brush.is_none() && selected > 0 {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled(can_paint, egui::Button::new(crate::localization::tr("Paint selection")))
-                            .clicked()
-                        {
-                            actions.push(UiAction::CdmwCommand {
-                                command: "cloth_paint_set",
-                                arguments: json!({"value": self.cdmw_cloth_paint.amount}),
-                                label: "Paint cloth",
-                            });
-                        }
-                        if ui
-                            .add_enabled(can_paint, egui::Button::new(crate::localization::tr("Clear selection")))
-                            .on_hover_text(crate::localization::tr("Return the selected vertices to the bones."))
-                            .clicked()
-                        {
-                            actions.push(UiAction::CdmwCommand {
-                                command: "cloth_paint_set",
-                                arguments: json!({"value": 0.0}),
-                                label: "Clear cloth paint",
-                            });
-                        }
-                    });
-                }
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.cdmw_cloth_paint.show, crate::localization::tr("Show cloth paint"));
-                    ui.small(crate::localization::tr(format!(
-                        "{} painted vertices", self.cdmw_cloth_paint.painted
-                    )));
-                });
-                if !self.cdmw_cloth_paint.reason.is_empty() {
-                    ui.small(crate::localization::tr(self.cdmw_cloth_paint.reason.clone()));
-                }
-                ui.separator();
-                self.draw_cloth_pin_controls(ui, actions, can_paint,
-                    "Pins hold the cloth guides Create New Item builds from this paint. Painted areas also hang from where they meet unpainted vertices.");
-            });
-        ui.separator();
+        }
+        // Without paint, pins are for Create cloth guides.
+        let (tip, open) = if self.cdmw_cloth_paint.supported {
+            (
+                "Pins hold the cloth guides Create New Item builds from this paint. Painted areas also hang from where they meet unpainted vertices.",
+                true,
+            )
+        } else {
+            (
+                "Pins hold the guides Create cloth guides builds: pinned guides follow the bones and the rest swing from them.",
+                false,
+            )
+        };
+        let pinned = self.cdmw_cloth_paint.pinned;
+        let card = CdmwPanelCard::new("Cloth pins")
+            .tag((pinned > 0).then(|| pinned.to_string()))
+            .hint(crate::localization::tr(tip))
+            .hint(crate::localization::tr(format!("{pinned} pinned vertices")));
+        let card = if open { card } else { card.closed() };
+        card.show(ui, |ui| {
+            self.draw_cloth_pin_controls(ui, actions, can_paint)
+        });
     }
 
-    /// Game models: pins only, for Create cloth guides.
-    fn draw_cdmw_cloth_pins(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        if matches!(
-            self.cdmw_cloth_paint.brush,
-            Some(ClothBrush::Paint | ClothBrush::Erase)
-        ) {
-            self.cdmw_cloth_paint.brush = None;
+    /// Two brushes side by side, and their size while one of them is on.
+    fn draw_cloth_brushes(
+        &mut self,
+        ui: &mut egui::Ui,
+        can_paint: bool,
+        brushes: [(ClothBrush, &str, &str); 2],
+    ) {
+        let current = self.cdmw_cloth_paint.brush;
+        let rows = brushes
+            .iter()
+            .map(|(kind, label, _)| {
+                CdmwMenuRow::new(label, can_paint).selected(current == Some(*kind))
+            })
+            .collect();
+        let responses = cdmw_panel_tools(ui, brushes[0].1, |ui, tools| tools.line(ui, rows));
+        for (response, (kind, _, tip)) in responses.into_iter().zip(brushes) {
+            if response
+                .on_hover_text(crate::localization::tr(tip))
+                .clicked()
+            {
+                self.set_cloth_brush((current != Some(kind)).then_some(kind));
+            }
         }
-        let can_paint = !self.cdmw_busy() && state_bool(&self.cdmw_state, "authoring_enabled");
-        crate::localization::collapsing("Cloth pins (experimental)")
-            .show(ui, |ui| {
-                self.draw_cloth_pin_controls(ui, actions, can_paint,
-                    "Pins hold the guides Create cloth guides builds: pinned guides follow the bones and the rest swing from them.");
-                ui.checkbox(&mut self.cdmw_cloth_paint.show, crate::localization::tr("Show cloth pins"));
-            });
-        ui.separator();
+        if brushes
+            .iter()
+            .any(|(kind, ..)| self.cdmw_cloth_paint.brush == Some(*kind))
+        {
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
+                    .text(crate::localization::tr("Brush size px")),
+            );
+        }
+    }
+
+    fn draw_cloth_paint_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        can_paint: bool,
+    ) {
+        self.draw_cloth_brushes(
+            ui,
+            can_paint,
+            [
+                (
+                    ClothBrush::Paint,
+                    "Paint cloth",
+                    "Paint cloth by dragging over the model. Painted areas swing with the template's cloth.",
+                ),
+                (
+                    ClothBrush::Erase,
+                    "Erase cloth",
+                    "Drag over the model to return painted areas to the bones.",
+                ),
+            ],
+        );
+        ui.add(
+            crate::cdmw_ui::numeric::slider(&mut self.cdmw_cloth_paint.amount, 0.0..=1.0)
+                .text(crate::localization::tr("Cloth amount")),
+        )
+        .on_hover_text(crate::localization::tr(
+            "0 follows the bones only, 1 swings fully with the cloth. Use lower values near seams and waistbands.",
+        ));
+        // Paint what is already selected (vertices, or whole Parts from the Parts list).
+        let selected = self.selected_counts().vertices > 0;
+        let amount = self.cdmw_cloth_paint.amount;
+        let painted = self.cdmw_cloth_paint.painted > 0;
+        let mut rows = vec![
+            (
+                "Paint whole model",
+                can_paint,
+                "Paint every vertex with the cloth amount above, for a garment that moves as cloth all over.",
+                json!({"value": amount, "whole_model": true}),
+                "Paint cloth",
+            ),
+            (
+                "Clear whole model",
+                can_paint && painted,
+                "Return every vertex to the bones.",
+                json!({"value": 0.0, "whole_model": true}),
+                "Clear cloth paint",
+            ),
+        ];
+        if self.cdmw_cloth_paint.brush.is_none() && selected {
+            rows.extend([
+                (
+                    "Paint selection",
+                    can_paint,
+                    "",
+                    json!({"value": amount}),
+                    "Paint cloth",
+                ),
+                (
+                    "Clear selection",
+                    can_paint,
+                    "Return the selected vertices to the bones.",
+                    json!({"value": 0.0}),
+                    "Clear cloth paint",
+                ),
+            ]);
+        }
+        cdmw_panel_tools(ui, "cloth-paint", |ui, tools| {
+            for (name, enabled, tip, arguments, label) in rows {
+                let mut response = tools.row(ui, CdmwMenuRow::new(name, enabled));
+                if !tip.is_empty() {
+                    response = response.on_hover_text(crate::localization::tr(tip));
+                }
+                if response.clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "cloth_paint_set",
+                        arguments,
+                        label,
+                    });
+                }
+            }
+        });
+        ui.checkbox(
+            &mut self.cdmw_cloth_paint.show,
+            crate::localization::tr("Show cloth paint"),
+        );
+        if !self.cdmw_cloth_paint.reason.is_empty() {
+            ui.small(crate::localization::tr(&self.cdmw_cloth_paint.reason));
+        }
     }
 
     fn draw_cloth_pin_controls(
@@ -403,19 +432,11 @@ impl LabApplication {
         ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
         can_paint: bool,
-        tip: &str,
     ) {
-        if self.cdmw_cloth_paint.brush.is_some()
-            && (self.viewport_tool != ViewportTool::Select
-                || self.selection_tool != SelectionTool::Brush)
-        {
-            self.cdmw_cloth_paint.brush = None;
-        }
-        ui.label(crate::localization::tr("Cloth pins"))
-            .on_hover_text(crate::localization::tr(tip));
-        ui.horizontal_wrapped(|ui| {
-            let brush = self.cdmw_cloth_paint.brush;
-            for (kind, label, hint) in [
+        self.draw_cloth_brushes(
+            ui,
+            can_paint,
+            [
                 (
                     ClothBrush::Pin,
                     "Pin brush",
@@ -426,71 +447,37 @@ impl LabApplication {
                     "Unpin brush",
                     "Drag over the model to remove pins.",
                 ),
-            ] {
-                let on = brush == Some(kind);
-                if ui
-                    .add_enabled(
-                        can_paint,
-                        egui::Button::new(crate::localization::tr(label)).selected(on),
-                    )
-                    .on_hover_text(crate::localization::tr(hint))
-                    .clicked()
-                {
-                    self.set_cloth_brush(if on { None } else { Some(kind) });
-                }
-            }
-        });
-        if !self.cdmw_cloth_paint.supported
-            && matches!(
-                self.cdmw_cloth_paint.brush,
-                Some(ClothBrush::Pin | ClothBrush::Unpin)
-            )
-        {
-            ui.add(
-                crate::cdmw_ui::numeric::slider(&mut self.brush_radius, 4.0..=240.0)
-                    .text(crate::localization::tr("Brush size px")),
-            );
-        }
+            ],
+        );
         let selected = self
             .mesh
             .as_ref()
-            .map_or(0, |mesh| mesh.selection.vertices.len());
-        ui.horizontal_wrapped(|ui| {
-            if self.cdmw_cloth_paint.brush.is_none() && selected > 0 {
-                if ui
-                    .add_enabled(
-                        can_paint,
-                        egui::Button::new(crate::localization::tr("Pin selection")),
-                    )
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "cloth_pin_set",
-                        arguments: json!({"value": true}),
-                        label: "Pin cloth",
-                    });
-                }
-                if ui
-                    .add_enabled(
-                        can_paint,
-                        egui::Button::new(crate::localization::tr("Unpin selection")),
-                    )
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwCommand {
-                        command: "cloth_pin_set",
-                        arguments: json!({"value": false}),
-                        label: "Unpin cloth",
-                    });
+            .is_some_and(|mesh| !mesh.selection.vertices.is_empty());
+        cdmw_panel_tools(ui, "cloth-pins", |ui, tools| {
+            if self.cdmw_cloth_paint.brush.is_none() && selected {
+                let choices = [
+                    ("Pin selection", true, "Pin cloth"),
+                    ("Unpin selection", false, "Unpin cloth"),
+                ];
+                let rows = choices
+                    .iter()
+                    .map(|(name, ..)| CdmwMenuRow::new(name, can_paint))
+                    .collect();
+                for (response, (_, value, label)) in tools.line(ui, rows).into_iter().zip(choices) {
+                    if response.clicked() {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "cloth_pin_set",
+                            arguments: json!({"value": value}),
+                            label,
+                        });
+                    }
                 }
             }
-            if ui
-                .add_enabled(
-                    can_paint && self.cdmw_cloth_paint.pinned > 0,
-                    egui::Button::new(crate::localization::tr("Clear all pins")),
-                )
-                .clicked()
-            {
+            let clear = CdmwMenuRow::new(
+                "Clear all pins",
+                can_paint && self.cdmw_cloth_paint.pinned > 0,
+            );
+            if tools.row(ui, clear).clicked() {
                 actions.push(UiAction::CdmwCommand {
                     command: "cloth_pin_set",
                     arguments: json!({"value": false, "whole_model": true}),
@@ -498,10 +485,12 @@ impl LabApplication {
                 });
             }
         });
-        ui.small(crate::localization::tr(format!(
-            "{} pinned vertices",
-            self.cdmw_cloth_paint.pinned
-        )));
+        if !self.cdmw_cloth_paint.supported {
+            ui.checkbox(
+                &mut self.cdmw_cloth_paint.show,
+                crate::localization::tr("Show cloth pins"),
+            );
+        }
     }
 }
 

@@ -129,7 +129,6 @@ fn output_button_names_the_route_and_opens_its_own_menu() -> TestResult {
     ui.click("Output: Free Edit")?;
     assert!(ui.menu_rect(CdmwTopMenu::Output).is_none());
     // It is in the same place while both side panels are collapsed.
-    ui.click_sidebar("Collapse Tools")?;
     ui.click_sidebar("Collapse Inspector")?;
     ui.click("Output: Free Edit")?;
     let menu = ui.menu_rect(CdmwTopMenu::Output).ok_or("Output menu")?;
@@ -152,7 +151,6 @@ fn output_stays_reachable_in_a_read_only_session() -> TestResult {
     ui.application.cdmw_state["authoring_enabled"] = json!(false);
     ui.application.cdmw_state["output_policy"] = json!("unavailable");
     ui.frame(Vec::new());
-    ui.click_sidebar("Collapse Tools")?;
     ui.open_menu(CdmwTopMenu::Output);
     ui.reveal("Read-only until an authoring output is selected")?;
     let actions = ui.actions_from_click("Exact")?;

@@ -94,11 +94,11 @@ fn cloth_brush_turns_strokes_into_paint_and_ends_with_another_tool() -> TestResu
         ui.label_rect("Mark which parts of your model swing as cloth.")
             .is_none()
     );
-    ui.click("Brush")?;
+    ui.click("Paint cloth")?;
     assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
     assert_eq!(ui.application.selection_tool, SelectionTool::Brush);
     assert_eq!(ui.application.cloth_brush_value(), Some(1.0));
-    ui.click("Eraser")?;
+    ui.click("Erase cloth")?;
     assert_eq!(ui.application.cloth_brush_value(), Some(0.0));
     ui.application.selection_tool = SelectionTool::Lasso;
     ui.frame(Vec::new());

@@ -8096,7 +8096,6 @@ impl LabApplication {
             && ui.memory(|memory| memory.focused().is_none())
             && !self.popup_open_at_frame_start
             && !egui::Popup::is_any_open(ui.ctx())
-            && !cdmw_ui::cdmw_escape_closes_a_panel(ui.ctx())
             && self.mesh.as_ref().is_some_and(|mesh| {
                 let selection = &mesh.selection;
                 !(selection.vertices.is_empty()

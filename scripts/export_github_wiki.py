@@ -113,7 +113,7 @@ MANUAL_GROUPS = (
 )
 _CONTROLS = (
     "Vertex Parameters", "Position", "UV Coordinates", "Normals", "Skin Weights",
-    "Apply", "Discard", "Authored cloth profile", "Use profile in preview", "Edit profile for mod",
+    "Apply", "Discard", "Physics profile", "Use profile in preview", "Edit profile for mod",
     "Apply profile edit", "Restore profile assignment", "Finish Edit Mesh", "Build Mod", "Free Edit",
     "Exact Game Asset", "Finish", "Restore", "Undo/Redo", "Create", "Edit", "Draw", "Freehand",
     "Straight", "Arc", "Circle", "Stroke smoothing", "Bend", "Follow scalp", "Move reach",
@@ -158,7 +158,7 @@ _CONTROLS = (
     "Weight step", "Weight +", "Weight -",
     "Painted cloth", "Follows the template's cloth", "Gets cloth guides of its own (experimental)",
     "Pin brush", "Unpin brush", "Pin selection", "Experimental features", "Create cloth guides",
-    "Cloth pins (experimental)", "Pin guides at or above Y", "Use painted pins", "Create / update guides",
+    "Cloth pins", "Pin guides at or above Y", "Use painted pins", "Create / update guides",
     "Copy shape", "Remove shape", "Scale all sizes", "Apply shape edits", "Restore source shapes",
     "Collision sources", "Cloth profile",
     "Fit to Original", "Reset Placement", "Keep Original Materials", "Quick turn", "Open Package in CDMW...",
@@ -434,7 +434,7 @@ def _readable_guide(source: str, translated: str, locale: str, *, mesh: bool = F
             block = _readable_prose(source_body, translated_body, locale, alert=kind, portable=portable)
         elif original and not original.startswith(("#", "<", "|", "- ", "1. ", "[")):
             block = _readable_prose(original, block, locale, portable=portable)
-            label = "Preview" if original.startswith("Open Physics > Cloth > Authored cloth profile") else "Edit" if original.startswith("Under Edit profile for mod") else ""
+            label = "Preview" if original.startswith("Choose the Cloth tool, open Physics profile") else "Edit" if original.startswith("Under Edit profile for mod") else ""
             if label:
                 block = "**" + str(catalogue.get(label, label)) + "**\n\n" + block
         elif not original.startswith(("#", "<")):

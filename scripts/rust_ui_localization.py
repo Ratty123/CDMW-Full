@@ -23,7 +23,7 @@ RUST_UI_FILES = (
     "cdmw_ui/morph_workflow.rs", "cdmw_ui/refit_diagnostics.rs", "cdmw_ui/blender_bridge.rs",
     "cdmw_ui/morph_refit_extensions.rs", "cdmw_ui/viewport_shading.rs", "cdmw_ui/replacement_mapping.rs",
     "cdmw_tattoo.rs", "cdmw_tattoo/panel.rs", "cdmw_tattoo_bake.rs", "cdmw_tattoo_project.rs",
-    "cdmw_ui/top_menus.rs", "cdmw_ui/menu_layout.rs", "cdmw_ui/inspector.rs",
+    "cdmw_ui/top_menus.rs", "cdmw_ui/menu_layout.rs", "cdmw_ui/tool_strip.rs", "cdmw_ui/inspector.rs",
 )
 
 
