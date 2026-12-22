@@ -186,3 +186,20 @@ def test_a_body_is_opened_with_the_tool_on(helper, monkeypatch):
     assert asked == [(helper, "Damiane's body")]
     with pytest.raises(ToolError, match="Load the game archives first"):
         _run("mesh.tattoo_open", {"character": "Kliff", "part": "face"})
+
+
+
+def test_opening_a_body_shows_the_mesh_editor_when_it_was_never_opened(helper, monkeypatch):
+    from cdmw.mcp import mesh_hair_tools, mesh_tools
+    from cdmw.ui.mesh_editor import tattoo_flow
+
+    built = []
+    shell = SimpleNamespace(mesh_editor_tab="page", _activate_tool_widget=built.append)
+    # The page is shown at once and its editor a moment later.
+    monkeypatch.setattr(mesh_tools, "_view", lambda _context: helper if len(built) > 1 else None)
+    monkeypatch.setattr(mesh_tools, "_act", lambda call, start: start())
+    monkeypatch.setattr(mesh_hair_tools, "_setup_document", lambda context: helper)
+    monkeypatch.setattr(tattoo_flow, "open_tattoo_model", lambda tab, model, finished: finished(""))
+    context = SimpleNamespace(ui_call=lambda function: function(), window=SimpleNamespace(shell=shell))
+    assert _run("mesh.tattoo_open", {"character": "Damiane"}, context)["ready"] is True
+    assert built == ["page", "page"]

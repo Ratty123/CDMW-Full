@@ -120,7 +120,7 @@ def _effect(call) -> str:
 
 # ----- open a body or face --------------------------------------------------------------------
 def _open(call) -> dict[str, object]:
-    from cdmw.mcp.mesh_tools import _act, shown_document
+    from cdmw.mcp.mesh_tools import _act, _view, shown_document
     from cdmw.ui.mesh_editor.tattoo_flow import open_tattoo_model, tattoo_model
 
     context = call.context
@@ -130,6 +130,24 @@ def _open(call) -> dict[str, object]:
         raise ToolError(INVALID_ARGUMENTS, str(error)) from None
     done = threading.Event()
     box: dict[str, str] = {}
+    deadline = time.monotonic() + OPEN_S
+
+    def show_editor() -> bool:
+        """The Mesh Editor is built when its page is first shown."""
+
+        if _view(context) is None:
+            shell = getattr(getattr(context, "window", None), "shell", None)
+            page = getattr(shell, "mesh_editor_tab", None)
+            if page is None:
+                return True
+            shell._activate_tool_widget(page)
+        return _view(context) is not None
+
+    while not context.ui_call(show_editor):
+        call.check_cancelled()
+        if time.monotonic() > deadline:
+            raise ToolError(UNAVAILABLE, "The Mesh Editor did not open.")
+        time.sleep(0.1)
 
     def start() -> dict[str, object]:
         from cdmw.mcp.mesh_hair_tools import _setup_document
@@ -142,7 +160,6 @@ def _open(call) -> dict[str, object]:
         return {"opened": True}
 
     _act(call, start)
-    deadline = time.monotonic() + OPEN_S
     while not done.wait(0.05):
         call.check_cancelled()
         if time.monotonic() > deadline:
