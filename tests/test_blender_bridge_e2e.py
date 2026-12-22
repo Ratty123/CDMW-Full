@@ -122,6 +122,7 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         assert not _still_running(spawned[0]), "Blender did not quit after the answer"
         facts = json.loads(report.read_text())
         assert facts["background"] is False and facts["panel"] and facts["timer_registered"]
+        assert facts["undo"] == [1, 0, 1, 1], "pieces, pieces after Undo, the rest of the scene, pieces after Redo"
         assert facts["windows"] >= 1 and not facts["checks"]["blocked"]
         assert facts["result"]["outcome"] == "applied" and facts["sync"] == "in_sync"
     finally:

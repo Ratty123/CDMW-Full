@@ -909,6 +909,8 @@ def paused_editing():
     try:
         yield pause
     finally:
+        # The list still has empty places for objects the import removed until Blender catches up.
+        bpy.context.view_layer.update()
         view_objects = bpy.context.view_layer.objects
         restore = _MODE_RESTORE.get(mode)
         if pause.restore and restore and active in view_objects:
