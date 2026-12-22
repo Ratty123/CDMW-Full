@@ -5,7 +5,16 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
-## [Unreleased]
+## [0.12.0-alpha.16] - 2026-12-22
+
+### Highlights
+
+- **Mesh Editor: tattoos (experimental).** Place your own designs on Kliff's, Damiane's or Oongka's body or face and build them as a mod that replaces a barbershop tattoo. Tattoo mods have not been tested in game.
+- **Mesh Editor: a new layout.** One top bar of menus, a slim column of tool icons, foldable tool cards and a **Parts** list that is always visible. No commands were removed.
+- **Mesh Editor: more work on whole sets.** An opened set accepts all **Mesh** commands and **Auto Unwrap** (experimental), and **Cloth amount** and **Jiggle amount** work for each part. Not checked in game.
+- **Mesh Editor: repair for broken distance models.** Meshes built with 0.12.0-alpha.5 or older can fall apart in the distance. CDMW now spots them and rebuilds their lower detail levels.
+- **Blender Bridge: new panel, whole outfits and a fit check.** Bring in a complete outfit on one shared rig, compare your edit with the original and see where the body comes through. Choose **Install / Update Bridge** once to get add-on 3.2.0.
+- **Imports and exports: positions, weights and materials.** Player armor, hair, heads and bodies stay in place through GLB and FBX, models with several parts are written correctly, and imported parts use the right rows of a texture atlas. Export a GLB again if an earlier version made it and its companion files are gone.
 
 ### Added
 
