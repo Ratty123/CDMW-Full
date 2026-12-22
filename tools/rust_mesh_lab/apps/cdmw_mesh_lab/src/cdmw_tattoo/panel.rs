@@ -70,6 +70,9 @@ impl LabApplication {
         if !self.cdmw_tattoo.is_on() {
             return;
         }
+        ui.weak(crate::localization::tr(
+            "The body is shown the same way round as in the game.",
+        ));
         ui.separator();
         self.draw_tattoo_designs(ui);
         ui.separator();
@@ -357,8 +360,10 @@ impl LabApplication {
         }
         let last = self.cdmw_tattoo.tattoos.len() - 1;
         ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::localization::tr("Duplicate")).clicked() {
-                self.duplicate_tattoo(index);
+            if ui.button(crate::localization::tr("Duplicate")).clicked()
+                && let Err(message) = self.duplicate_tattoo(index)
+            {
+                self.tattoo_say(message);
             }
             if ui
                 .add_enabled(
@@ -398,12 +403,11 @@ impl LabApplication {
         self.cdmw_tattoo.selected = None;
     }
 
-    fn duplicate_tattoo(&mut self, index: usize) {
+    pub(super) fn duplicate_tattoo(&mut self, index: usize) -> Result<u64, String> {
         if self.cdmw_tattoo.tattoos.len() >= MAX_TATTOOS {
-            self.tattoo_say(format!(
+            return Err(format!(
                 "A project holds at most {MAX_TATTOOS} placed tattoos."
             ));
-            return;
         }
         let mut copy = self.cdmw_tattoo.tattoos[index].clone();
         // A little below the first one, so both can be seen and grabbed.
@@ -411,9 +415,11 @@ impl LabApplication {
         if let Some(hit) = self.cdmw_tattoo.nearest_skin(down) {
             self.cdmw_tattoo.move_placement(&mut copy.placement, hit);
         }
-        copy.id = self.cdmw_tattoo.take_id();
-        self.cdmw_tattoo.selected = Some(copy.id);
+        let id = self.cdmw_tattoo.take_id();
+        copy.id = id;
+        self.cdmw_tattoo.selected = Some(id);
         self.cdmw_tattoo.change(None, |tattoos| tattoos.push(copy));
+        Ok(id)
     }
 
     fn draw_tattoo_output(&mut self, ui: &mut egui::Ui) {

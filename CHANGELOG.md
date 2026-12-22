@@ -9,7 +9,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Added
 
-- **Mesh Editor** can place your own tattoos (experimental). **Tattoos (Experimental)** at the top opens Kliff's, Damiane's or Oongka's body or face. Add a PNG or DDS, click the skin and drag it into place; the design continues across the shoulder, neck and wrist seams. You can resize, turn, mirror and layer designs, wrap one around an arm or leg, start from a finished tattoo texture and keep the work as a project file. **Build Tattoo Mod…** replaces one of the barbershop's tattoos and, if you like, its picture. Tattoo mods have not been tested in game. AI connections (experimental) can use the same tool.
+- **Mesh Editor** can place your own tattoos (experimental). **Tattoos (Experimental)** at the top opens Kliff's, Damiane's or Oongka's body or face. Add a PNG or DDS, click the skin and drag it into place; the design continues across the shoulder, neck and wrist seams. You can resize, turn, mirror and layer designs, wrap one around an arm or leg, start from a finished tattoo texture and keep the work as a project file. **Build Tattoo Mod…** replaces one of the barbershop's tattoos and, if you like, its picture. Tattoo mods have not been tested in game. AI connections (experimental) can use the same tool: they can also draw a design from nothing, import photos, scans, SVG and other pictures or a finished tattoo from a mod or the game, place designs by the name of a body part and look at the result close up.
 
 ## [0.12.0-alpha.15] - 2026-12-21
 

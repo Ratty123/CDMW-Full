@@ -188,9 +188,10 @@ fn a_design_over_a_seam_is_the_same_on_both_sides_of_it() {
     // The back of the arm, and the other arm, stay clean.
     assert_eq!(ink_at(&view, 0, 0.45, 0.95, size, &sheet), 0);
     assert_eq!(ink_at(&view, 2, -0.05, 1.0, size, &sheet), 0);
-    // The picture's left half shows on the viewer's left, which is -X from the front.
-    assert!(ink_at(&view, 0, -0.06, 1.0, size, &sheet) > 200);
-    assert_eq!(ink_at(&view, 0, 0.06, 1.0, size, &sheet), 0);
+    // The picture's left half shows on the left in the game. It shows its models mirrored,
+    // so from the front that is +X.
+    assert!(ink_at(&view, 0, 0.06, 1.0, size, &sheet) > 200);
+    assert_eq!(ink_at(&view, 0, -0.06, 1.0, size, &sheet), 0);
 }
 
 #[test]
@@ -234,10 +235,10 @@ fn a_mirrored_design_is_reflected_on_the_other_arm() {
     put(&mut view, front(0.3, 0.1), 0.05, false, true);
     let size = 512;
     let sheet = view.sheet_rgba8(size).unwrap();
-    assert!(ink_at(&view, 0, -0.06, 0.5, size, &sheet) > 200);
-    assert_eq!(ink_at(&view, 0, 0.06, 0.5, size, &sheet), 0);
-    assert_eq!(ink_at(&view, 2, -0.06, 0.5, size, &sheet), 0);
-    assert!(ink_at(&view, 2, 0.06, 0.5, size, &sheet) > 200);
+    assert!(ink_at(&view, 0, 0.06, 0.5, size, &sheet) > 200);
+    assert_eq!(ink_at(&view, 0, -0.06, 0.5, size, &sheet), 0);
+    assert_eq!(ink_at(&view, 2, 0.06, 0.5, size, &sheet), 0);
+    assert!(ink_at(&view, 2, -0.06, 0.5, size, &sheet) > 200);
     let on_right = front(-0.3 + 0.01, 0.1);
     assert_eq!(
         view.tattoo_at(on_right).map(|(_, mirrored)| mirrored),
@@ -371,6 +372,7 @@ fn only_this_tools_files_may_lie_in_its_folder() {
         "sheet-1.png",
         "sheet-204.png",
         "icon-3.png",
+        "design-7.png",
     ] {
         assert!(is_tattoo_file(name), "{name}");
     }
@@ -508,12 +510,9 @@ fn the_pointer_places_moves_resizes_and_turns_on_the_body() {
     let rectangle = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(800.0, 800.0));
     let mesh = app.mesh.clone().unwrap();
     app.camera.frame_all_in_viewport(&mesh, rectangle);
-    let camera = orbit_camera_to_paint_camera(&app.camera, rectangle);
-    let at = |point: Vec3| {
-        let [x, y] = camera.project_world_to_screen(point).unwrap();
-        Vec2::new(x + rectangle.left(), y + rectangle.top())
-    };
-    let eye = Vec3::from_array(camera.eye);
+    let camera = app.camera.clone();
+    let at = |point: Vec3| camera.project(point, rectangle).unwrap().screen;
+    let eye = camera.eye();
     let facing = |x: f32, y: f32| {
         let axis = Vec3::new(x, y, 0.0);
         let toward = eye - axis;
@@ -548,6 +547,306 @@ fn the_pointer_places_moves_resizes_and_turns_on_the_body() {
     assert!((app.cdmw_tattoo.tattoos[0].placement.center.y - 0.2).abs() < 0.01);
     app.disarm_cdmw_pbr_paint();
     assert!(!app.cdmw_tattoo.is_active() && app.cdmw_tattoo.is_on());
+}
+
+/// The game's meshes read back to front: seen in the game, a triangle whose corners run
+/// one way in the file runs the other way. The view and the ink both have to allow for it,
+/// or writing comes out as in a mirror.
+#[test]
+fn writing_reads_the_right_way_round_in_the_view_and_in_the_game() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = tattoo_application(folder.path());
+    let rectangle = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 800.0));
+    let on_screen =
+        |app: &LabApplication, point: Vec3| app.camera.project(point, rectangle).unwrap().screen;
+    // Which side of the screen the character's right hand (-X) is on, seen from the front.
+    let right_hand = Vec3::new(-0.5, 0.0, 0.0);
+    app.camera
+        .set_standard_view(crate::camera::StandardView::Front);
+    assert!(on_screen(&app, right_hand).x > 400.0, "the plain editor");
+    app.start_cdmw_tattoos().unwrap();
+    assert!(on_screen(&app, right_hand).x < 400.0, "as in the game");
+
+    app.camera
+        .set_standard_view(crate::camera::StandardView::Back);
+    app.cdmw_tattoo
+        .add_design("half.png".to_owned(), half_png(64, 64), Some(false))
+        .unwrap();
+    put(&mut app.cdmw_tattoo, front(0.3, 0.1), 0.05, false, false);
+    let placement = app.cdmw_tattoo.tattoos[0].placement.clone();
+    let (right, up) = placement.frame();
+    let middle = on_screen(&app, placement.center);
+    let to_right = on_screen(&app, placement.center + right * 0.02) - middle;
+    let to_top = on_screen(&app, placement.center + up * 0.02) - middle;
+    assert!(to_right.x > 1.0 && to_right.y.abs() < 0.1, "{to_right}");
+    assert!(to_top.y < -1.0 && to_top.x.abs() < 0.1, "{to_top}");
+    // A turn goes the same way as the pointer that makes it: anticlockwise.
+    let mut turned = placement;
+    turned.angle = 0.5;
+    let turned = on_screen(&app, turned.center + turned.frame().0 * 0.02) - middle;
+    assert!(turned.x > 1.0 && turned.y < -0.5, "{turned}");
+
+    app.end_cdmw_tattoos();
+    assert!(!app.camera.mirrored());
+}
+
+#[test]
+fn a_place_by_numbers_lies_on_the_skin_itself_and_level_skin_reads_from_the_front() {
+    let skin = skin();
+    // Between two vertices, and off the skin.
+    let asked = Vec3::new(0.3 + 0.003, 0.105, 0.06);
+    let hit = nearest_on_skin(&skin, asked).unwrap();
+    assert!((hit.position.y - 0.105).abs() < 1e-4 && hit.normal.z > 0.99);
+    assert!((hit.position - Vec3::new(0.302, 0.105, 0.0397)).length() < 1e-3);
+    for corner in [[0.3, 0.9, 0.0], [5.0, -3.0, 2.0]] {
+        let hit = nearest_on_skin(&skin, Vec3::from_array(corner)).unwrap();
+        let nearest = skin
+            .iter()
+            .flat_map(|part| &part.positions)
+            .map(|p| Vec3::from_array(*p).distance(Vec3::from_array(corner)))
+            .fold(f32::INFINITY, f32::min);
+        assert!(hit.distance <= nearest + 1e-6);
+    }
+
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = tattoo_application(folder.path());
+    app.start_cdmw_tattoos().unwrap();
+    let design = app
+        .cdmw_tattoo
+        .add_design("a.png".to_owned(), solid_png(4, 4), Some(false))
+        .unwrap();
+    let top = SurfaceHit {
+        position: Vec3::new(0.3, 0.4, 0.0),
+        normal: Vec3::Y,
+        distance: 0.0,
+    };
+    app.place_tattoo(Some(design), top, Vec3::Z).unwrap();
+    let (right, up) = app.cdmw_tattoo.tattoos[0].placement.frame();
+    // Seen from in front (-Z), in the game: right is the character's left hand (+X).
+    assert!(
+        up.dot(Vec3::Z) > 0.99 && right.dot(Vec3::X) > 0.99,
+        "{right} {up}"
+    );
+}
+
+#[test]
+fn an_ai_connection_changes_designs_copies_and_orders_what_it_placed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = tattoo_application(folder.path());
+    let square = folder.path().join("square.png");
+    fs::write(&square, solid_png(20, 20)).unwrap();
+    let wide = folder.path().join("wide.png");
+    fs::write(&wide, half_png(40, 10)).unwrap();
+    let mut act = |arguments: Value| app.apply_editor_control("tattoo", &arguments);
+    let added = act(
+        json!({"action": "add_design", "path": square.to_string_lossy(),
+        "name": "Band", "white_is_clear": false}),
+    );
+    assert_eq!(
+        added.state["designs"][0]["name"], "Band",
+        "{}",
+        added.message
+    );
+    let design = added.state["designs"][0]["design_id"].clone();
+    let other = act(json!({"action": "add_design", "path": wide.to_string_lossy()}));
+    let other = other.state["designs"][1]["design_id"].clone();
+    let placed = act(
+        json!({"action": "place", "design_id": design, "point": [0.3, 0.1, 0.05],
+        "width_cm": 4}),
+    );
+    let first = placed.state["tattoos"][0].clone();
+    assert!((first["height_cm"].as_f64().unwrap() - 4.0).abs() < 1e-3);
+    assert!(first["normal"][2].as_f64().unwrap() > 0.99);
+    assert_eq!(
+        placed.state["drawn"], false,
+        "nothing is drawn before a frame"
+    );
+
+    let copied = act(
+        json!({"action": "duplicate", "tattoo_id": first["tattoo_id"],
+        "point": [-0.3, 0.3, 0.05], "width_cm": 2}),
+    );
+    assert!(copied.ok, "{}", copied.message);
+    assert_eq!(copied.state["undo_count"], 2, "a copy is one undo step");
+    let copy = copied.state["tattoos"][1].clone();
+    assert!((copy["point"][1].as_f64().unwrap() - 0.3).abs() < 1e-3);
+    assert_eq!(
+        copied.state["tattoos"][0], first,
+        "the first one stays as it was"
+    );
+
+    let ordered = act(json!({"action": "update", "tattoo_id": copy["tattoo_id"],
+        "layer": "back", "design_id": other}));
+    assert!(ordered.ok, "{}", ordered.message);
+    assert_eq!(ordered.state["tattoos"][0]["tattoo_id"], copy["tattoo_id"]);
+    assert_eq!(ordered.state["tattoos"][0]["design_id"], other);
+    for wrong in [json!({"layer": "sideways"}), json!({"design_id": 999})] {
+        let mut arguments = json!({"action": "update", "tattoo_id": copy["tattoo_id"]});
+        for (key, value) in wrong.as_object().unwrap() {
+            arguments[key] = value.clone();
+        }
+        assert!(!act(arguments).ok);
+    }
+
+    // Another picture for a design keeps everything placed with it.
+    let replaced = act(json!({"action": "update_design", "design_id": design,
+        "path": wide.to_string_lossy(), "name": "New band"}));
+    assert!(replaced.ok, "{}", replaced.message);
+    assert_eq!(replaced.state["designs"][0]["width_px"], 40);
+    assert_eq!(replaced.state["designs"][0]["name"], "New band");
+    assert_eq!(replaced.state["tattoos"][1]["point"], first["point"]);
+    assert!((replaced.state["tattoos"][1]["height_cm"].as_f64().unwrap() - 1.0).abs() < 1e-3);
+    assert!(!act(json!({"action": "update_design", "design_id": 999, "name": "x"})).ok);
+    assert!(!act(json!({"action": "update_design", "design_id": design, "name": "a\nb"})).ok);
+
+    let picture = act(json!({"action": "design_picture", "design_id": design}));
+    let file = picture.state["picture"]["file"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (width, height, rgba) =
+        decode_png_rgba8(&fs::read(folder.path().join(&file)).unwrap()).unwrap();
+    assert_eq!((width, height), (40, 10));
+    assert_eq!(rgba[..4], [200, 20, 20, 255]);
+    assert_eq!(rgba[39 * 4 + 3], 0);
+    assert!(is_tattoo_file(file.strip_prefix("tattoo/").unwrap()));
+}
+
+#[test]
+fn an_ai_connection_moves_over_the_skin_and_looks_at_what_it_placed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = tattoo_application(folder.path());
+    let rectangle = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(600.0, 800.0));
+    app.viewport_rect = Some(rectangle);
+    let picture = folder.path().join("a.png");
+    fs::write(&picture, solid_png(20, 20)).unwrap();
+    app.apply_editor_control(
+        "tattoo",
+        &json!({"action": "add_design", "path": picture.to_string_lossy()}),
+    );
+    let design = app.cdmw_tattoo.designs[0].id;
+    let placed = app.apply_editor_control(
+        "tattoo",
+        &json!({"action": "place", "design_id": design, "point": [0.3, 0.1, 0.05],
+                "width_cm": 3, "move_cm": [0, 5]}),
+    );
+    assert!(placed.ok, "{}", placed.message);
+    let id = app.cdmw_tattoo.tattoos[0].id;
+    let center = app.cdmw_tattoo.tattoos[0].placement.center;
+    assert!(
+        (center - Vec3::new(0.3, 0.15, RADIUS)).length() < 1e-3,
+        "{center}"
+    );
+    // A quarter of the way around the arm, to the right as seen from in front of that skin.
+    let quarter = RADIUS * std::f32::consts::FRAC_PI_2 * 100.0;
+    let moved = app.apply_editor_control(
+        "tattoo",
+        &json!({"action": "update", "tattoo_id": id, "move_cm": [quarter, 0]}),
+    );
+    assert!(moved.ok, "{}", moved.message);
+    let placement = app.cdmw_tattoo.tattoos[0].placement.clone();
+    let expected = Vec3::new(0.3 - RADIUS, 0.15, 0.0);
+    assert!(
+        (placement.center - expected).length() < 0.004,
+        "{placement:?}"
+    );
+    app.step_cdmw_tattoo_history(false);
+
+    for (arguments, x) in [
+        (json!({"tattoo_id": id}), 0.3),
+        (json!({"tattoo_id": id, "other_side": true}), -0.3),
+        (json!({"point": [0.3, 0.15, 0.05], "size_cm": 10}), 0.3),
+    ] {
+        let mut look = json!({"action": "look"});
+        for (key, value) in arguments.as_object().unwrap() {
+            look[key] = value.clone();
+        }
+        let looked = app.apply_editor_control("tattoo", &look);
+        assert!(looked.ok, "{}", looked.message);
+        assert_eq!(looked.state["drawn"], true);
+        let shown = app
+            .camera
+            .project(Vec3::new(x, 0.15, RADIUS), rectangle)
+            .unwrap();
+        assert!((shown.screen - Vec2::new(300.0, 400.0)).length() < 2.0);
+        assert!(app.camera.eye().z > RADIUS, "from in front of that skin");
+        // All of the tattoo is in the picture, and it is not lost in it.
+        let edge = app
+            .camera
+            .project(Vec3::new(x + 0.015, 0.165, RADIUS), rectangle)
+            .unwrap()
+            .screen
+            - shown.screen;
+        assert!((40.0..300.0).contains(&edge.x.abs()), "{edge}");
+        assert!((40.0..400.0).contains(&edge.y.abs()), "{edge}");
+    }
+    let behind = app.apply_editor_control(
+        "tattoo",
+        &json!({"action": "look", "tattoo_id": id, "around_degrees": 180}),
+    );
+    assert!(behind.ok && app.camera.eye().z < 0.0);
+    let whole = app.apply_editor_control("tattoo", &json!({"action": "look", "whole": "left"}));
+    assert!(whole.ok && app.camera.eye().x > 0.5, "{}", whole.message);
+    for wrong in [
+        json!({"action": "look"}),
+        json!({"action": "look", "whole": "above"}),
+        json!({"action": "look", "tattoo_id": 99}),
+        json!({"action": "place", "design_id": design, "spot": "left_wing"}),
+    ] {
+        assert!(!app.apply_editor_control("tattoo", &wrong).ok, "{wrong}");
+    }
+    let spots = app.apply_editor_control("tattoo", &json!({"action": "spots"}));
+    let spots = spots.state["spots"].as_array().unwrap().clone();
+    assert!(spots.len() > 40 && spots[0]["point"].as_array().unwrap().len() == 3);
+    let by_name = app.apply_editor_control(
+        "tattoo",
+        &json!({"action": "place", "design_id": design, "spot": spots[0]["spot"]}),
+    );
+    assert!(by_name.ok, "{}", by_name.message);
+}
+
+#[test]
+fn a_tattoo_stands_upright_at_a_new_place_and_keeps_its_way_when_it_is_slid() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = tattoo_application(folder.path());
+    for action in ["spots", "look", "design_picture"] {
+        let off = app.apply_editor_control("tattoo", &json!({"action": action, "whole": "front"}));
+        assert!(
+            !off.ok && !app.cdmw_tattoo.is_on(),
+            "looking turns nothing on"
+        );
+    }
+    app.cdmw_textured_mode_available = true;
+    app.view_mode = ViewMode::Solid;
+    app.start_cdmw_tattoos().unwrap();
+    assert_eq!(app.view_mode, ViewMode::TexturedSolid, "the ink shows");
+    app.cdmw_tattoo
+        .add_design("wide.png".to_owned(), solid_png(40, 10), Some(false))
+        .unwrap();
+    put(&mut app.cdmw_tattoo, front(0.3, 0.1), 0.03, false, false);
+    let id = app.cdmw_tattoo.tattoos[0].id;
+    // As it lies after it was dragged around by hand.
+    let leaning = Vec3::new(0.6, 0.8, 0.0);
+    app.cdmw_tattoo.tattoos[0].placement.up = leaning;
+    let slid = json!({"action": "update", "tattoo_id": id, "move_cm": [0, 1]});
+    assert!(app.apply_editor_control("tattoo", &slid).ok);
+    let up = app.cdmw_tattoo.tattoos[0].placement.up;
+    assert!(up.dot(leaning) > 0.999, "{up}");
+    let side = [0.3 + RADIUS, 0.3, 0.0];
+    for action in ["duplicate", "update"] {
+        let moved = json!({"action": action, "tattoo_id": id, "point": side});
+        assert!(app.apply_editor_control("tattoo", &moved).ok);
+        let placed = &app.cdmw_tattoo.tattoos[usize::from(action == "duplicate")].placement;
+        assert!(
+            placed.up == Vec3::Y && placed.normal.x > 0.99,
+            "{action} {}",
+            placed.up
+        );
+    }
+    // A copy that has nowhere to go is not left behind.
+    let nowhere = json!({"action": "duplicate", "tattoo_id": id, "spot": "left_wing"});
+    assert!(!app.apply_editor_control("tattoo", &nowhere).ok);
+    assert_eq!(app.cdmw_tattoo.tattoos.len(), 2);
 }
 
 #[test]

@@ -179,6 +179,71 @@ pub(super) fn raycast_skin(
     best
 }
 
+/// The point of the skin nearest to `point`, wherever it lies on a face.
+pub(super) fn nearest_on_skin(parts: &[SkinPart], point: Vec3) -> Option<SurfaceHit> {
+    let mut best: Option<SurfaceHit> = None;
+    for part in parts {
+        for triangle in part.indices.chunks_exact(3) {
+            let corner = |slot: usize| -> Option<(Vec3, Vec3)> {
+                let index = triangle[slot] as usize;
+                Some((
+                    Vec3::from_array(*part.positions.get(index)?),
+                    Vec3::from_array(*part.normals.get(index)?),
+                ))
+            };
+            let (Some((a, na)), Some((b, nb)), Some((c, nc))) = (corner(0), corner(1), corner(2))
+            else {
+                continue;
+            };
+            let [u, v, w] = nearest_on_triangle(point, a, b, c);
+            let position = a * u + b * v + c * w;
+            let distance = position.distance(point);
+            if !distance.is_finite() || best.is_some_and(|hit| hit.distance <= distance) {
+                continue;
+            }
+            let normal = (na * u + nb * v + nc * w).normalize_or(na.normalize_or(Vec3::Z));
+            best = Some(SurfaceHit {
+                position,
+                normal,
+                distance,
+            });
+        }
+    }
+    best
+}
+
+/// How much of each corner makes up the point of a triangle nearest to `point`.
+pub(super) fn nearest_on_triangle(point: Vec3, a: Vec3, b: Vec3, c: Vec3) -> [f32; 3] {
+    let along = |from: Vec3, to: Vec3| {
+        let edge = to - from;
+        let length = edge.length_squared();
+        if length <= f32::MIN_POSITIVE {
+            0.0
+        } else {
+            ((point - from).dot(edge) / length).clamp(0.0, 1.0)
+        }
+    };
+    let (ab, ac, ap) = (b - a, c - a, point - a);
+    let (d00, d01, d11) = (ab.dot(ab), ab.dot(ac), ac.dot(ac));
+    let (d20, d21) = (ap.dot(ab), ap.dot(ac));
+    let area = d00 * d11 - d01 * d01;
+    if area > f32::MIN_POSITIVE {
+        let v = (d11 * d20 - d01 * d21) / area;
+        let w = (d00 * d21 - d01 * d20) / area;
+        if v >= 0.0 && w >= 0.0 && v + w <= 1.0 {
+            return [1.0 - v - w, v, w];
+        }
+    }
+    let (t, s, r) = (along(a, b), along(b, c), along(c, a));
+    [[1.0 - t, t, 0.0], [0.0, 1.0 - s, s], [r, 0.0, 1.0 - r]]
+        .into_iter()
+        .min_by(|first, second| {
+            let away = |[u, v, w]: &[f32; 3]| (a * *u + b * *v + c * *w).distance_squared(point);
+            away(first).total_cmp(&away(second))
+        })
+        .unwrap_or([1.0, 0.0, 0.0])
+}
+
 /// The skin's facing around a point: the mean of nearby vertex normals that face the
 /// same way, so a design placed on a small bump still lies flat on the limb.
 pub(super) fn smooth_normal(parts: &[SkinPart], hit: SurfaceHit, radius: f32) -> Vec3 {
@@ -323,6 +388,19 @@ impl DesignImage {
         })
     }
 
+    /// The picture's ink as it goes on the skin, with straight alpha.
+    pub fn rgba8(&self) -> Vec<u8> {
+        let to_u8 = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+        self.levels[0]
+            .2
+            .iter()
+            .flat_map(|[r, g, b, a]| {
+                let straight = if *a > 0.0 { 1.0 / a } else { 0.0 };
+                [r * straight, g * straight, b * straight, *a].map(to_u8)
+            })
+            .collect()
+    }
+
     /// Whether every pixel is solid, as a scan or a drawing on paper is.
     pub fn is_opaque(rgba: &[u8]) -> bool {
         rgba.chunks_exact(4).all(|pixel| pixel[3] >= 250)
@@ -394,7 +472,9 @@ pub(super) struct Placement {
 }
 
 impl Placement {
-    /// The design's right and up directions on the skin.
+    /// The design's right and up directions on the skin, as the game shows them. The game
+    /// shows its models mirrored from how their files read, so right is right in the game,
+    /// and in this view while Tattoos is on.
     pub fn frame(&self) -> (Vec3, Vec3) {
         // A wrapped design stands along its limb, so its two ends meet at the back.
         let up = match self.wrap {
@@ -404,7 +484,7 @@ impl Placement {
         };
         let up = (up - self.normal * up.dot(self.normal))
             .normalize_or(self.normal.any_orthonormal_vector());
-        let right = up.cross(self.normal).normalize_or_zero();
+        let right = self.normal.cross(up).normalize_or_zero();
         let (sin, cos) = self.angle.sin_cos();
         (right * cos + up * sin, up * cos - right * sin)
     }

@@ -24,23 +24,46 @@ from cdmw.mcp.tools import ON_WORKER, Tool, object_schema
 OPEN_S = 180.0
 #: Baking a full sheet takes a second or two; a slow computer gets longer before "no answer".
 BAKE_S = 60.0
-_PLACE = ("point", "view", "width_cm", "turn_degrees", "strength", "reach", "flip", "wrap", "fit_around", "mirror",
-          "visible")
+#: The places on a body and on a face that have a name (cdmw_tattoo/spots.rs), in its order.
+BODY_SPOTS = (
+    "throat", "nape", "middle_chest", "stomach", "upper_back", "lower_back", "left_neck", "right_neck",
+    "left_collarbone", "right_collarbone", "left_chest", "right_chest", "left_shoulder", "right_shoulder",
+    "left_shoulder_blade", "right_shoulder_blade", "left_ribs", "right_ribs", "left_hip", "right_hip",
+    "left_upper_arm", "right_upper_arm", "left_inner_upper_arm", "right_inner_upper_arm", "left_elbow",
+    "right_elbow", "left_forearm", "right_forearm", "left_inner_forearm", "right_inner_forearm", "left_wrist",
+    "right_wrist", "left_back_of_hand", "right_back_of_hand", "left_palm", "right_palm", "left_thigh",
+    "right_thigh", "left_outer_thigh", "right_outer_thigh", "left_back_of_thigh", "right_back_of_thigh",
+    "left_knee", "right_knee", "left_shin", "right_shin", "left_calf", "right_calf", "left_ankle", "right_ankle",
+    "left_foot", "right_foot")
+FACE_SPOTS = (
+    "forehead", "between_brows", "nose", "chin", "left_eyebrow", "right_eyebrow", "left_temple", "right_temple",
+    "left_under_eye", "right_under_eye", "left_cheekbone", "right_cheekbone", "left_cheek", "right_cheek",
+    "left_jaw", "right_jaw")
+ALL_SPOTS = (*BODY_SPOTS, *FACE_SPOTS)
+NUMBERS_2 = {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
+NUMBERS_3 = {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+_SOMEWHERE = ("spot", "point", "view")
+_PLACE = (*_SOMEWHERE, "move_cm", "width_cm", "turn_degrees", "strength", "reach", "flip", "wrap", "fit_around",
+          "mirror", "visible")
 #: The arguments each action takes besides 'action'; any other is refused.
 ACTION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "state": (), "start": (), "end": (),
-    "add_design": ("path", "white_is_clear"), "remove_design": ("design_id",),
-    "place": ("design_id", *_PLACE), "update": ("tattoo_id", *_PLACE), "remove": ("tattoo_id",), "remove_all": (),
+    "add_design": ("path", "name", "white_is_clear"),
+    "update_design": ("design_id", "name", "path", "white_is_clear"), "remove_design": ("design_id",),
+    "place": ("design_id", *_PLACE), "update": ("tattoo_id", "design_id", "layer", *_PLACE),
+    "duplicate": ("tattoo_id", *_PLACE), "remove": ("tattoo_id",), "remove_all": (),
     "undo": (), "redo": (), "base_sheet": ("path",), "keep_colours": ("keep_colours",),
     "open_project": ("path",), "save_project": ("output_path",), "save_sheet": ("output_path",),
 }
 REQUIRED: dict[str, tuple[str, ...]] = {
-    "add_design": ("path",), "remove_design": ("design_id",), "place": ("design_id",), "update": ("tattoo_id",),
-    "remove": ("tattoo_id",), "base_sheet": ("path",), "keep_colours": ("keep_colours",),
+    "add_design": ("path",), "update_design": ("design_id",), "remove_design": ("design_id",),
+    "place": ("design_id",), "update": ("tattoo_id",), "duplicate": ("tattoo_id",), "remove": ("tattoo_id",),
+    "base_sheet": ("path",), "keep_colours": ("keep_colours",),
     "open_project": ("path",), "save_project": ("output_path",), "save_sheet": ("output_path",),
 }
 #: Actions that read the picture or project file in 'path'.
-_READS_FILE = {"add_design": (".png", ".dds"), "base_sheet": (".png", ".dds"), "open_project": (".cdmwtattoo",)}
+_READS_FILE = {"add_design": (".png", ".dds"), "update_design": (".png", ".dds"), "base_sheet": (".png", ".dds"),
+               "open_project": (".cdmwtattoo",)}
 _SAVES = {"save_project": ".cdmwtattoo", "save_sheet": ".png"}
 _FILE = {"type": "string", "minLength": 3, "maxLength": 1024}
 
@@ -65,22 +88,29 @@ def _tattoo(call) -> dict[str, object]:
     missing = [key for key in REQUIRED.get(action, ()) if key not in a]
     if missing:
         raise ToolError(INVALID_ARGUMENTS, f"Action {action} needs {', '.join(missing)}.")
-    if action == "place" and ("point" in a) == ("view" in a):
-        raise ToolError(INVALID_ARGUMENTS, "Give place either 'point' or 'view'.")
+    places = [key for key in _SOMEWHERE if key in a]
+    if len(places) > 1 or (action == "place" and not places):
+        raise ToolError(INVALID_ARGUMENTS, f"Give {action} one of 'spot', 'point' or 'view'.")
     arguments = {key: a[key] for key in ("action", *ACTION_ARGUMENTS[action]) if key in a}
-    if action in _READS_FILE and arguments["path"] is not None:
+    if action in _READS_FILE and arguments.get("path") is not None:
         path = Path(str(arguments["path"]))
         if not path.is_absolute() or path.suffix.lower() not in _READS_FILE[action] or not path.is_file():
             raise ToolError(INVALID_ARGUMENTS, "path must be the full path of an existing "
                                                f"{' or '.join(_READS_FILE[action])} file.")
-    elif action in _READS_FILE and action != "base_sheet":
+    elif action in ("add_design", "open_project"):
         raise ToolError(INVALID_ARGUMENTS, f"Action {action} needs path.")
     if action in _SAVES:
         path = Path(str(arguments.pop("output_path")))
         if not path.is_absolute() or path.suffix.lower() != _SAVES[action]:
             raise ToolError(INVALID_ARGUMENTS, f"output_path must be a full path ending in {_SAVES[action]}.")
         arguments["path"] = str(path)
-    return control_outcome(_control(call, arguments), "tattoos")
+    outcome = control_outcome(_control(call, arguments), "tattoos")
+    made = {"place": ("tattoo_id", "selected_tattoo"), "duplicate": ("tattoo_id", "selected_tattoo"),
+            "add_design": ("design_id", "chosen_design")}.get(action)
+    if made is not None and outcome["done"]:
+        # What to name in the next call; designs and tattoos count their ids together.
+        return {"done": True, made[0]: (outcome["tattoos"] or {}).get(made[1]), "tattoos": outcome["tattoos"]}
+    return outcome
 
 
 def _effect(call) -> str:
@@ -238,24 +268,34 @@ def mesh_tattoo_tools() -> list[Tool]:
         Tool(name="mesh.tattoo", family="mesh", title="Tattoos",
              description=(
                  "The Tattoos tool (experimental) for the character's body or face open in the shown document "
-                 "(mesh_tattoo_open opens one). It lays pictures on the skin in 3D across the shoulder, neck and "
-                 "wrist seams. 'action' picks what it does, each with its own arguments: state (the designs and "
-                 "the placed tattoos with their ids, places and settings); start and end (the tool on, or the plain "
-                 "skin again; what was placed is kept); add_design {path, white_is_clear} (a .png or .dds "
-                 "picture; white_is_clear for a drawing on white paper); remove_design {design_id}; place "
-                 "{design_id, point [x, y, z] in the mesh's metres or view [across, down] from 0 to 1 in the 3D "
-                 "view, width_cm, turn_degrees, strength 0 to 1, reach, flip, wrap (around an arm or leg like a "
-                 "sleeve), fit_around (just wide enough to go around once, with wrap), mirror (also on the other "
-                 "side), visible}; update {tattoo_id and the same settings}; remove {tattoo_id}; remove_all; undo; "
-                 "redo; base_sheet {path or null} (a finished tattoo texture under the placed ones); keep_colours "
-                 "{keep_colours} (untested in game; off, the barbershop colours the ink); open_project {path}; "
-                 "save_project {output_path .cdmwtattoo}; save_sheet {output_path .png}. 'message' carries the "
-                 "panel's reason when it refuses. view_capture shows the result."),
+                 "(mesh_tattoo_open opens one). It lays pictures on the skin in 3D across the shoulder, neck and wrist"
+                 " seams. mesh_tattoo_draw makes a design from nothing, mesh_tattoo_import takes one from almost any "
+                 "picture, and mesh_tattoo_view shows the result close up. 'action' picks what this tool does, each "
+                 "with its own arguments: state (the designs and the placed tattoos with their ids, places and "
+                 "settings, bottom one first, and what the user has selected); start and end (the tool on, or the "
+                 "plain skin again; what was placed is kept); add_design {path, name, white_is_clear} (a .png or .dds "
+                 "picture as it is; white_is_clear for a drawing on white paper); update_design {design_id, name, "
+                 "path, white_is_clear} (what is placed with it changes too); remove_design {design_id}; place "
+                 "{design_id, a place, width_cm, turn_degrees (counter-clockwise as you look at the skin), strength 0 "
+                 "to 1, reach (how far the skin may curve away and still take ink; 1 to begin with), flip, wrap "
+                 "(around an arm or leg like a sleeve), fit_around (just wide enough to go around once, with wrap), "
+                 "mirror (also on the other side, where writing reads backwards; duplicate keeps it readable), "
+                 "visible}; update {tattoo_id, the same settings, design_id to swap its picture, layer front, forward,"
+                 " backward or back}; duplicate {tattoo_id, a place and the same settings}; remove {tattoo_id}; "
+                 "remove_all; undo; redo; base_sheet {path or null} (a finished tattoo texture under the placed ones);"
+                 " keep_colours {keep_colours} (untested in game; off, the barbershop colours the ink); open_project "
+                 "{path}; save_project {output_path .cdmwtattoo}; save_sheet {output_path .png}. A place is one of "
+                 "'spot' (a name; left and right are the character's own), 'point' [x, y, z] in the mesh's metres (y "
+                 "up, the character faces -z, its left is +x) or 'view' [across, down] from 0 to 1 in the 3D view; "
+                 "'move_cm' [right, up] slides it from there over the skin as you look at it, or from where the tattoo"
+                 " is now. 'message' carries the panel's reason when it refuses."),
              input_schema=object_schema({
                  "action": {"type": "string", "enum": list(ACTION_ARGUMENTS)},
                  "path": {**_FILE, "type": ["string", "null"]}, "output_path": _FILE,
+                 "name": {"type": "string", "minLength": 1, "maxLength": 120},
                  "white_is_clear": flag, "design_id": whole, "tattoo_id": whole,
-                 "point": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+                 "layer": {"type": "string", "enum": ["front", "forward", "backward", "back"]},
+                 "spot": {"type": "string", "enum": list(ALL_SPOTS)}, "point": NUMBERS_3, "move_cm": NUMBERS_2,
                  "view": {"type": "array", "minItems": 2, "maxItems": 2,
                           "items": {"type": "number", "minimum": 0, "maximum": 1}},
                  "width_cm": {"type": "number", "minimum": 0.5, "maximum": 150},
@@ -300,4 +340,4 @@ def mesh_tattoo_tools() -> list[Tool]:
     ]
 
 
-__all__ = ["ACTION_ARGUMENTS", "mesh_tattoo_tools"]
+__all__ = ["ACTION_ARGUMENTS", "ALL_SPOTS", "BODY_SPOTS", "FACE_SPOTS", "mesh_tattoo_tools"]

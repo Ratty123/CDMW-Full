@@ -28,7 +28,7 @@ MEN, WOMEN = "men", "women"
 #: The palettes named Player_Male_Face, Player_Male_Body, Player_Female_Face and
 #: Player_Female_Body in the same folder's palette list.
 _PALETTES = {(MEN, FACE): "50", (MEN, BODY): "54", (WOMEN, FACE): "100", (WOMEN, BODY): "104"}
-_SHEET_RE = re.compile(rf"{TATTOO_DIRNAME}/(?:sheet|icon)-[0-9]{{1,9}}\.png\Z")
+_SHEET_RE = re.compile(rf"{TATTOO_DIRNAME}/(?:sheet|icon|design)-[0-9]{{1,9}}\.png\Z")
 _PALETTE_BYTES = 16 * 1024 * 1024
 KEPT_PROJECT_NAME = "project.json"
 KEPT_SUFFIX = ".cdmwtattoo"
@@ -110,7 +110,7 @@ def tattoo_targets(palette_xml: bytes, kind: str, wearer: str) -> tuple[TattooTa
 
 
 def sheet_file(session_root: Path, name: object) -> Path:
-    """The sheet or icon the editor names in its message, which must be one it wrote itself."""
+    """The picture the editor names in its message, which must be one it wrote itself."""
 
     text = str(name or "")
     if _SHEET_RE.fullmatch(text) is None:

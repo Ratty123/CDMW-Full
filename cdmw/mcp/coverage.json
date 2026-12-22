@@ -856,9 +856,37 @@
     {
       "id": "mesh.tattoo",
       "area": "Mesh Editor",
-      "what": "Tattoos (experimental): add pictures, place, move, turn, size, wrap, mirror and remove them on the skin, start from a finished sheet, projects and the sheet as a PNG",
+      "what": "Tattoos (experimental): add, change and name designs, place, copy, move, turn, size, wrap, mirror, reorder and remove them on the skin, start from a finished sheet, projects and the sheet as a PNG",
       "class": "edit",
       "tool": "mesh.tattoo"
+    },
+    {
+      "id": "mesh.tattoo_draw",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): draw a design from nothing with SVG and brush strokes",
+      "class": "edit",
+      "tool": "mesh.tattoo_draw"
+    },
+    {
+      "id": "mesh.tattoo_import",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): a design from a picture, scan or photo, or a finished tattoo from a mod or the game",
+      "class": "edit",
+      "tool": "mesh.tattoo_import"
+    },
+    {
+      "id": "mesh.tattoo_spots",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): the places on the body or face that have a name",
+      "class": "read",
+      "tool": "mesh.tattoo_spots"
+    },
+    {
+      "id": "mesh.tattoo_view",
+      "area": "Mesh Editor",
+      "what": "Tattoos (experimental): a picture of a placed tattoo, a place, the whole character, a design or the sheet",
+      "class": "read",
+      "tool": "mesh.tattoo_view"
     },
     {
       "id": "mesh.tattoo_open",

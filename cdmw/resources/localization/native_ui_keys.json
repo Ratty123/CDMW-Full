@@ -2901,6 +2901,7 @@
   "The body and the outfit use the same rig; no port is needed.",
   "The body control layers do not match the resident slider values.",
   "The body has no original PAC bytes to read jiggle from.",
+  "The body is shown the same way round as in the game.",
   "The body needs its matching resolved skeleton before body controls can be generated.",
   "The body skin contains an invalid palette slot or weight.",
   "The body skin contains an invalid palette slot.",

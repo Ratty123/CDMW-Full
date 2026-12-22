@@ -625,6 +625,8 @@ pub(super) fn orbit_camera_to_paint_camera(
     camera: &OrbitCamera,
     rectangle: egui::Rect,
 ) -> PaintCamera {
+    // Paint turns Tattoos off, and only Tattoos mirrors the view.
+    debug_assert!(!camera.mirrored());
     let eye = camera.eye();
     let target = camera.target();
     let distance = (eye - target).length().max(1e-3);

@@ -7,13 +7,11 @@
 //! The baking itself is `cdmw_tattoo_bake`; the project file is `cdmw_tattoo_project`.
 
 use super::*;
-use crate::cdmw_pbr_paint::{
-    decode_png_rgba8, orbit_camera_to_paint_camera, resize_rgba8_bilinear,
-};
+use crate::cdmw_pbr_paint::{decode_png_rgba8, resize_rgba8_bilinear};
 use crate::cdmw_tattoo_bake::{
     DesignImage, LimbWrap, Placement, SheetMap, SkinMap, SkinPart, SurfaceHit, TattooKind,
-    TattooLayout, find_limb, laid_over_curve, parse_layout, raycast_skin, sheet_from_rgba8,
-    sheet_to_rgba8, skin_parts, smooth_normal,
+    TattooLayout, find_limb, laid_over_curve, nearest_on_skin, nearest_on_triangle, parse_layout,
+    raycast_skin, sheet_from_rgba8, sheet_to_rgba8, skin_parts, smooth_normal,
 };
 use cdmw_render_wgpu::tile_upload::DirtyTilePixelRect;
 use cdmw_texture::{TextureRole, decode_dds_rgba8};
@@ -54,6 +52,7 @@ pub(crate) fn is_tattoo_file(name: &str) -> bool {
         || name
             .strip_prefix("sheet-")
             .or_else(|| name.strip_prefix("icon-"))
+            .or_else(|| name.strip_prefix("design-"))
             .and_then(|rest| rest.strip_suffix(".png"))
             .is_some_and(|number| {
                 !number.is_empty()
@@ -225,6 +224,16 @@ impl Default for TattooView {
     }
 }
 
+/// Where a design's top points on skin that faces `normal`: up, or `level_up` where the skin
+/// lies level.
+fn level_or_up(normal: Vec3, level_up: Vec3) -> Vec3 {
+    if normal.y.abs() > 0.85 {
+        level_up
+    } else {
+        Vec3::Y
+    }
+}
+
 impl TattooView {
     pub fn is_active(&self) -> bool {
         self.active && self.skin.is_some()
@@ -241,7 +250,7 @@ impl TattooView {
     /// The history Undo works on while the pointer places tattoos.
     pub fn active_history_counts(&self) -> Option<(u64, u64)> {
         self.is_active()
-            .then(|| (self.undo.len() as u64, self.redo.len() as u64))
+            .then_some((self.undo.len() as u64, self.redo.len() as u64))
     }
 
     pub fn kind(&self) -> Option<TattooKind> {
@@ -400,14 +409,10 @@ impl TattooView {
         Some(sheet_to_rgba8(&sheet, self.keep_colours))
     }
 
-    fn placement_at(&self, hit: SurfaceHit, width: f32, wrap: bool, camera_up: Vec3) -> Placement {
+    fn placement_at(&self, hit: SurfaceHit, width: f32, wrap: bool, level_up: Vec3) -> Placement {
         let skin = self.skin.as_deref().map_or(&[][..], Vec::as_slice);
         let normal = smooth_normal(skin, hit, (width * 0.25).clamp(0.01, 0.06));
-        let up = if normal.y.abs() > 0.85 {
-            camera_up
-        } else {
-            Vec3::Y
-        };
+        let up = level_or_up(normal, level_up);
         Placement {
             center: hit.position,
             normal,
@@ -468,19 +473,7 @@ impl TattooView {
 
     /// The skin point nearest to `point`, for a place given by numbers.
     fn nearest_skin(&self, point: Vec3) -> Option<SurfaceHit> {
-        self.skin
-            .as_ref()?
-            .iter()
-            .flat_map(|part| part.positions.iter().zip(&part.normals))
-            .map(|(position, normal)| {
-                let position = Vec3::from_array(*position);
-                SurfaceHit {
-                    position,
-                    normal: Vec3::from_array(*normal).normalize_or(Vec3::Z),
-                    distance: position.distance(point),
-                }
-            })
-            .min_by(|a, b| a.distance.total_cmp(&b.distance))
+        nearest_on_skin(self.skin.as_deref()?, point)
     }
 
     /// The topmost placed design under a point of the skin, and whether it is its
@@ -762,6 +755,8 @@ impl LabApplication {
             let skin = self.current_skin()?;
             self.cdmw_tattoo.skin = Some(skin);
             self.cdmw_tattoo.preview_dirty = true;
+            self.show_body_as_the_game_does();
+            self.show_ink();
             self.restore_kept_tattoos();
         }
         self.cancel_active_gesture("Tattoos opened");
@@ -772,6 +767,23 @@ impl LabApplication {
             "Tattoos are on. Click the body to place the chosen design."
         });
         Ok(())
+    }
+
+    /// The game shows its models mirrored from how their files read. While Tattoos is on
+    /// this view does too, so writing on the skin reads the way it will in the game.
+    fn show_body_as_the_game_does(&mut self) {
+        self.camera.set_mirrored(self.cdmw_tattoo.is_on());
+    }
+
+    /// Ink is part of the skin's texture, so a view without textures would show nothing of it.
+    fn show_ink(&mut self) {
+        let shows_ink = matches!(
+            self.view_mode,
+            ViewMode::TexturedSolid | ViewMode::GameOutdoor | ViewMode::BaseColor
+        );
+        if !shows_ink && self.cdmw_textured_mode_available {
+            self.view_mode = ViewMode::TexturedSolid;
+        }
     }
 
     /// Give the pointer back to the other tools; the tattoos stay in view.
@@ -789,6 +801,7 @@ impl LabApplication {
         self.disarm_cdmw_tattoos();
         self.keep_tattoos();
         self.cdmw_tattoo.skin = None;
+        self.show_body_as_the_game_does();
         self.cdmw_tattoo.coarse = None;
         self.cdmw_tattoo.fine = None;
         self.cdmw_tattoo.slots.clear();
@@ -968,8 +981,16 @@ impl LabApplication {
         Ok(())
     }
 
+    /// Draw what is still waiting to be drawn, at the sheet's full size.
+    fn finish_tattoo_preview(&mut self) {
+        if self.cdmw_tattoo.preview_dirty || self.cdmw_tattoo.settle_at.is_some() {
+            self.sync_tattoo_preview(true);
+        }
+    }
+
     /// Draw what changed, and tell CDMW when there is unsaved work.
     pub(super) fn poll_cdmw_tattoos(&mut self) -> bool {
+        self.show_body_as_the_game_does();
         if self.cdmw_tattoo.is_on() {
             let dragging = self.cdmw_tattoo.drag.is_some() || self.cdmw_tattoo.change_key.is_some();
             let now = Instant::now();
@@ -1053,16 +1074,14 @@ impl LabApplication {
     // ----- the pointer --------------------------------------------------------------
 
     fn skin_under(&self, rectangle: egui::Rect, point: Vec2) -> Option<SurfaceHit> {
-        let camera = orbit_camera_to_paint_camera(&self.camera, rectangle);
-        let (origin, direction) =
-            camera.screen_to_ray(point.x - rectangle.left(), point.y - rectangle.top());
+        let (origin, direction, _) = self.camera.screen_ray(point, rectangle)?;
         raycast_skin(self.cdmw_tattoo.skin.as_deref()?, origin, direction, false)
     }
 
     fn tattoo_on_screen(&self, rectangle: egui::Rect, center: Vec3) -> Option<[f32; 2]> {
-        orbit_camera_to_paint_camera(&self.camera, rectangle)
-            .project_world_to_screen(center)
-            .map(|[x, y]| [x + rectangle.left(), y + rectangle.top()])
+        self.camera
+            .project(center, rectangle)
+            .map(|point| point.screen.to_array())
     }
 
     fn cancel_tattoo_drag(&mut self) -> bool {
@@ -1119,7 +1138,7 @@ impl LabApplication {
         };
         if self.cdmw_tattoo.placing {
             let design = self.cdmw_tattoo.picked;
-            if let Err(message) = self.place_tattoo(design, hit) {
+            if let Err(message) = self.place_tattoo(design, hit, self.camera.up()) {
                 self.tattoo_say(message);
                 return;
             }
@@ -1138,7 +1157,14 @@ impl LabApplication {
         self.begin_tattoo_drag(rectangle, point, false);
     }
 
-    fn place_tattoo(&mut self, design: Option<u64>, hit: SurfaceHit) -> Result<u64, String> {
+    /// `level_up` is where the design's top points on skin that lies level, such as the top
+    /// of a shoulder. Everywhere else a new design stands upright.
+    fn place_tattoo(
+        &mut self,
+        design: Option<u64>,
+        hit: SurfaceHit,
+        level_up: Vec3,
+    ) -> Result<u64, String> {
         let design = design
             .filter(|id| self.cdmw_tattoo.design(*id).is_some())
             .ok_or_else(|| "Add a design and choose it first.".to_owned())?;
@@ -1148,10 +1174,9 @@ impl LabApplication {
             ));
         }
         let fresh = self.cdmw_tattoo.fresh;
-        let camera_up = self.camera.up();
         let mut placement = self
             .cdmw_tattoo
-            .placement_at(hit, fresh.width, fresh.wrap, camera_up);
+            .placement_at(hit, fresh.width, fresh.wrap, level_up);
         placement.opacity = fresh.opacity;
         let id = self.cdmw_tattoo.take_id();
         self.cdmw_tattoo.change(None, |tattoos| {
@@ -1304,13 +1329,12 @@ impl LabApplication {
             egui::TextStyle::Monospace.resolve(ui.style()),
             Color32::from_rgb(255, 210, 120),
         );
-        let camera = orbit_camera_to_paint_camera(&self.camera, rectangle);
         let outline =
             |placement: &Placement, image: &DesignImage, mirrored: bool, colour: Color32| {
                 let points = border_points(placement, image, mirrored)
                     .into_iter()
-                    .filter_map(|point| camera.project_world_to_screen(point))
-                    .map(|[x, y]| egui::pos2(x + rectangle.left(), y + rectangle.top()))
+                    .filter_map(|point| self.tattoo_on_screen(rectangle, point))
+                    .map(egui::Pos2::from)
                     .collect::<Vec<_>>();
                 painter.add(egui::Shape::line(points, egui::Stroke::new(1.5, colour)));
             };
@@ -1364,7 +1388,7 @@ impl LabApplication {
         };
         for path in paths {
             let name = file_name(&path);
-            match self.add_tattoo_design(&path, None) {
+            match self.add_tattoo_design(&path, None, None) {
                 Ok(_) => self.tattoo_say(format!("Added the design {name}")),
                 Err(error) => {
                     self.tattoo_say(format!(
@@ -1379,9 +1403,15 @@ impl LabApplication {
         self.cdmw_tattoo.active = true;
     }
 
-    fn add_tattoo_design(&mut self, path: &Path, paper: Option<bool>) -> Result<u64, String> {
+    fn add_tattoo_design(
+        &mut self,
+        path: &Path,
+        name: Option<String>,
+        paper: Option<bool>,
+    ) -> Result<u64, String> {
         let png = read_picture(path)?;
-        self.cdmw_tattoo.add_design(file_name(path), png, paper)
+        let name = name.unwrap_or_else(|| file_name(path));
+        self.cdmw_tattoo.add_design(name, png, paper)
     }
 
     fn load_tattoo_base(&mut self, path: &Path) -> Result<(), String> {
@@ -1553,6 +1583,9 @@ impl LabApplication {
 }
 
 mod panel;
+
+/// Places on the skin by name.
+mod spots;
 
 /// What an AI connection may do here by name (`editor_control` "tattoo").
 mod host;

@@ -32,7 +32,7 @@ _VERSION = 1
 _PAC_STRIDE = 40
 _SHEET_UV_OFFSET = 12
 #: The files the helper and this module write in the folder (``is_tattoo_file`` there).
-_FILE_RE = re.compile(r"(?:layout\.bin|project\.json(?:\.tmp)?|(?:sheet|icon)-[0-9]{1,9}\.png)\Z")
+_FILE_RE = re.compile(r"(?:layout\.bin|project\.json(?:\.tmp)?|(?:sheet|icon|design)-[0-9]{1,9}\.png)\Z")
 _MAX_FILES = 4096
 _MAX_FILE_BYTES = 1 << 30
 #: The part of the sheet a body's neck lies in, with room for other bodies.

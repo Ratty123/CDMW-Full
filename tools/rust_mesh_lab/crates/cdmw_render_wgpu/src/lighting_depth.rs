@@ -419,7 +419,7 @@ impl ShadowResources {
             immediate_size: 0,
         });
         let studio_shader=device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label:Some("fixed studio camera depth"),source:wgpu::ShaderSource::Wgsl(format!("{}\n@fragment fn fs_camera_depth(input:VertexOut,@builtin(front_facing) front_facing:bool) {{ let colour=shade_surface(input,front_facing,false,false); }}",material_layers::shader(device,false)).into()),
+            label:Some("fixed studio camera depth"),source:wgpu::ShaderSource::Wgsl(format!("{}\n@fragment fn fs_camera_depth(input:VertexOut,@builtin(front_facing) front_facing:bool) {{ let colour=shade_surface(input,shows_front(front_facing),false,false); }}",material_layers::shader(device,false)).into()),
         });
         let studio_depth_pipeline =
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {

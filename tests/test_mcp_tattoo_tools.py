@@ -87,18 +87,28 @@ def test_each_action_reaches_the_editor_with_its_own_settings(helper, tmp_path):
     assert _run("mesh.tattoo", {"action": "add_design", "path": str(picture)})["done"] is True
     assert _run("mesh.tattoo", placed)["tattoos"] == {"kind": "body"}
     _run("mesh.tattoo", {"action": "update", "tattoo_id": 2, "wrap": True, "fit_around": True})
+    _run("mesh.tattoo", {"action": "update", "tattoo_id": 2, "move_cm": [2, -1], "layer": "back", "design_id": 3})
+    _run("mesh.tattoo", {"action": "duplicate", "tattoo_id": 2, "spot": "left_wrist", "width_cm": 4})
+    _run("mesh.tattoo", {"action": "update_design", "design_id": 1, "name": "Red rose"})
     _run("mesh.tattoo", {"action": "base_sheet", "path": None})
     _run("mesh.tattoo", {"action": "save_project", "output_path": str(tmp_path / "mine.cdmwtattoo")})
     assert helper.sent == [
         {"action": "add_design", "path": str(picture)}, placed,
         {"action": "update", "tattoo_id": 2, "wrap": True, "fit_around": True},
+        {"action": "update", "tattoo_id": 2, "design_id": 3, "layer": "back", "move_cm": [2, -1]},
+        {"action": "duplicate", "tattoo_id": 2, "spot": "left_wrist", "width_cm": 4},
+        {"action": "update_design", "design_id": 1, "name": "Red rose"},
         {"action": "base_sheet", "path": None},
         {"action": "save_project", "path": str(tmp_path / "mine.cdmwtattoo")}]
 
 
 @pytest.mark.parametrize(("arguments", "reason"), [
-    ({"action": "place", "design_id": 1}, "either 'point' or 'view'"),
-    ({"action": "place", "design_id": 1, "point": [0, 1, 0], "view": [0.5, 0.5]}, "either 'point' or 'view'"),
+    ({"action": "place", "design_id": 1}, "one of 'spot', 'point' or 'view'"),
+    ({"action": "place", "design_id": 1, "point": [0, 1, 0], "view": [0.5, 0.5]}, "one of 'spot', 'point' or 'view'"),
+    ({"action": "duplicate", "tattoo_id": 1, "spot": "nape", "view": [0.5, 0.5]}, "one of 'spot', 'point' or 'view'"),
+    ({"action": "place", "design_id": 1, "spot": "tail"}, "spot must be one of throat"),
+    ({"action": "place", "design_id": 1, "spot": "nape", "layer": "front"}, "not layer"),
+    ({"action": "update_design", "design_id": 1, "path": "rose.png"}, "full path"),
     ({"action": "update", "wrap": True}, "needs tattoo_id"),
     ({"action": "undo", "tattoo_id": 1}, "nothing more"),
     ({"action": "add_design", "path": "rose.png"}, "full path"),

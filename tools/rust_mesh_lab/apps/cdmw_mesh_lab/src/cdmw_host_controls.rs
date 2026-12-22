@@ -152,6 +152,9 @@ impl LabApplication {
         let folder = root.join("captures");
         fs::create_dir_all(&folder)
             .map_err(|error| format!("Could not make the capture folder: {error}"))?;
+        // The camera or the view mode may have changed since the last frame.
+        renderer.set_camera(self.camera.view_projection(rect));
+        renderer.set_view_mode(self.view_mode);
         let path = folder.join(format!(
             "view-{}.png",
             CAPTURES.fetch_add(1, Ordering::Relaxed) + 1
