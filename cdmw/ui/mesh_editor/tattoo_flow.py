@@ -74,9 +74,19 @@ def build_tattoo_entry_button(tab, parent) -> QPushButton:
     return button
 
 
+def _model_path(entry: object) -> str:
+    return str(getattr(entry, "path", "") or "").replace("\\", "/").strip("/").casefold()
+
+
 def _shown_model_path(tab) -> str:
-    target = getattr(tab, "_current_target_entry", lambda: None)()
-    return str(getattr(target, "path", "") or "").replace("\\", "/").strip("/").casefold()
+    return _model_path(getattr(tab, "_current_target_entry", lambda: None)())
+
+
+def _next_model_path(tab) -> str:
+    """What the document edits next: a mesh waits there while the one before it closes."""
+
+    waiting = getattr(tab, "archive_session_open_pending", None)
+    return _model_path(waiting.get("entry")) if isinstance(waiting, Mapping) else _shown_model_path(tab)
 
 
 def start_tattoo_tool(tab) -> bool:
@@ -128,7 +138,7 @@ def open_tattoo_model(tab, model: TattooModel, finished=None) -> None:
             return
         shell._open_archive_mesh_editor_with_dependencies(entry, dependencies)
         document, tool = _launch_document(shell, tab)
-        if _shown_model_path(document) not in ("", model.path):
+        if _next_model_path(document) not in ("", model.path):
             done(f"{model.label} was not opened. The document you were editing is unchanged.")
             return
         document._pending_tattoo_start = model.path

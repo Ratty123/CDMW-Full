@@ -45473,7 +45473,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW could not open {model.label}. {error} You can also open {model.path} from Browse Archives; its Mesh Editor has the Tattoos tool too.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 126
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 136
     }
   },
   {
@@ -53543,7 +53543,7 @@ MESSAGE_REFERENCE = [
     "message": "Load the game archives first, then choose Tattoos again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 112
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 122
     }
   },
   {
@@ -65977,7 +65977,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor session is no longer open.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 213
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 223
     }
   },
   {
@@ -67818,7 +67818,7 @@ MESSAGE_REFERENCE = [
     "message": "The tattoos kept for this body could not be opened: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 180
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 190
     }
   },
   {
@@ -82761,7 +82761,7 @@ MESSAGE_REFERENCE = [
     "message": "{model.label} was not opened. The document you were editing is unchanged.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 132
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 142
     }
   },
   {

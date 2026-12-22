@@ -348,6 +348,20 @@ def test_a_body_opens_with_the_tool_on(tab, monkeypatch):
     # Chosen again, it is already open: only the tool starts.
     tattoo_flow.open_tattoo_model(tab, model, results.append)
     assert len(shell.opened) == 1 and len(tab.sent) == 2 and results == ["", ""]
+    # The face waits in the same document while the body closes; the tool starts once it is there.
+    face = tattoo_flow.tattoo_model("Damiane", "face")
+    tab.archive_session_open_pending = {"entry": SimpleNamespace(path=face.path)}
+    tattoo_flow.open_tattoo_model(tab, face, results.append)
+    assert results[-1] == "" and tab._pending_tattoo_start == face.path
+    tattoo_flow.start_pending_tattoos(tab)
+    assert len(tab.sent) == 2
+    tab.archive_session_open_pending, tab._current_target_entry = None, lambda: SimpleNamespace(path=face.path)
+    tattoo_flow.start_pending_tattoos(tab)
+    assert len(tab.sent) == 3 and tab._pending_tattoo_start is None
+    # The user keeps the edit that is open instead.
+    tattoo_flow.open_tattoo_model(tab, model, results.append)
+    assert "was not opened" in results[-1] and tab._pending_tattoo_start is None
+    del shell.opened[1:]
     tattoo_flow.open_tattoo_model(tab, tattoo_flow.tattoo_model("Kliff", "face"), results.append)
     assert "It is not there." in results[-1] and "Browse Archives" in results[-1] and len(shell.opened) == 1
     with pytest.raises(ValueError, match="Kliff, Damiane or Oongka"):

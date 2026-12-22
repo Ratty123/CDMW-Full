@@ -7451,7 +7451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 353,
+          "line": 363,
           "sink": "_status"
         }
       ]
@@ -28216,7 +28216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 233,
+          "line": 243,
           "sink": "warning"
         },
         {
@@ -29281,7 +29281,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 342,
+          "line": 352,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -29446,7 +29446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 335,
+          "line": 345,
           "sink": "_status"
         }
       ]
@@ -30196,7 +30196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 126,
+          "line": 136,
           "sink": "done"
         }
       ]
@@ -102966,7 +102966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 112,
+          "line": 122,
           "sink": "done"
         }
       ]
@@ -103006,7 +103006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 247,
+          "line": 257,
           "sink": "close"
         }
       ]
@@ -103936,7 +103936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 308,
+          "line": 318,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -125321,12 +125321,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 280,
+          "line": 290,
           "sink": "_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 323,
+          "line": 333,
           "sink": "_status"
         }
       ]
@@ -126171,7 +126171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 265,
+          "line": 275,
           "sink": "close"
         }
       ]
@@ -133201,7 +133201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 117,
+          "line": 127,
           "sink": "_status"
         }
       ]
@@ -153796,12 +153796,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 238,
+          "line": 248,
           "sink": "_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 251,
+          "line": 261,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -178601,7 +178601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 315,
+          "line": 325,
           "sink": "_collect_archive_mod_ready_export_target"
         }
       ]
@@ -195991,7 +195991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 315,
+          "line": 325,
           "sink": "_collect_archive_mod_ready_export_target"
         }
       ]
@@ -196001,7 +196001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 336,
+          "line": 346,
           "sink": "information"
         }
       ]
@@ -202821,7 +202821,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 247,
+          "line": 257,
           "sink": "close"
         }
       ]
@@ -207041,7 +207041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 180,
+          "line": 190,
           "sink": "_status"
         }
       ]
@@ -229291,7 +229291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 336,
+          "line": 346,
           "sink": "information"
         }
       ]
@@ -233241,7 +233241,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 141,
+          "line": 151,
           "sink": "start"
         },
         {
@@ -240321,7 +240321,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 141,
+          "line": 151,
           "sink": "start"
         }
       ]
@@ -265101,7 +265101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tattoo_flow.py",
-          "line": 132,
+          "line": 142,
           "sink": "done"
         }
       ]
