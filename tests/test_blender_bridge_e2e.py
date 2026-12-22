@@ -65,6 +65,19 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
 
 
 @pytest.mark.visual
+def _still_running(pid):
+    """Like the bridge's own check, but on Linux a finished child of this test also counts as gone."""
+
+    from cdmw.services.blender_bridge.link import pid_alive
+
+    if os.name != "nt":
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            pass
+    return pid_alive(pid)
+
+
 def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_path):
     blender = blender_executable()
     from cdmw.services.blender_bridge.controller import BlenderBridgeController
@@ -103,21 +116,18 @@ def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_pat
         run(session, "blender_bridge_apply", {"token": review["blender_bridge"]["review"]["token"]})
         after = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0].vertices
         assert after[1] != before[1]
-        from cdmw.services.blender_bridge.link import pid_alive
-
         deadline = time.monotonic() + 60
-        while time.monotonic() < deadline and pid_alive(spawned[0]):
+        while time.monotonic() < deadline and _still_running(spawned[0]):
             time.sleep(0.2)
-        assert not pid_alive(spawned[0]), "Blender did not quit after the answer"
+        assert not _still_running(spawned[0]), "Blender did not quit after the answer"
         facts = json.loads(report.read_text())
         assert facts["background"] is False and facts["panel"] and facts["timer_registered"]
+        assert facts["undo"] == [1, 0, 1, 1], "pieces, pieces after Undo, the rest of the scene, pieces after Redo"
         assert facts["windows"] >= 1 and not facts["checks"]["blocked"]
         assert facts["result"]["outcome"] == "applied" and facts["sync"] == "in_sync"
     finally:
-        from cdmw.services.blender_bridge.link import pid_alive
-
         for pid in spawned:
-            if pid_alive(pid):
+            if _still_running(pid):
                 os.kill(pid, 9)  # only the Blender this test started
         controller.close()
         if not session.closed:

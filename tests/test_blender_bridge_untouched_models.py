@@ -117,6 +117,19 @@ def test_direct_export_writes_deleted_faces(tmp_path):
     assert [part.bone_indices[index] for index in part.faces[0]] == [source.bone_indices[index] for index in kept[0]]
 
 
+def test_a_deletion_the_exact_writer_refuses_keeps_every_count(tmp_path):
+    # Its simpler model has two triangles as well, so a close-up model with one would read as the wrong one.
+    data = _pac_fixture(skinned=True, lower_matches_lod0=True)
+    original = parse_pac(data, "target.pac")
+    path = Path(export_glb(original, tmp_path, "model")[0])
+    path.write_bytes(_with_indices(path.read_bytes(), 0, [int(index) for index in original.submeshes[0].faces[1]]))
+    rebuilt, _route, warnings = _direct(path, data)
+    part, source = parse_pac(rebuilt, "target.pac").submeshes[0], original.submeshes[0]
+    assert len(rebuilt) == len(data) and part.vertices == source.vertices
+    assert [tuple(face) for face in part.faces] == [tuple(source.faces[1])] * 2, "the removed triangle hides on the other"
+    assert warnings and "1 removed triangle(s)" in warnings[0]
+
+
 def test_deleted_faces_are_told_from_other_changes():
     original = parse_pac(_pac_fixture(skinned=True), "target.pac")
     edited = copy.deepcopy(original)
@@ -144,7 +157,7 @@ def test_direct_export_of_another_change_says_what_to_do(tmp_path):
     path = Path(export_glb(original, tmp_path, "model")[0])
     # A face turned over is not one of the original's.
     path.write_bytes(_with_indices(path.read_bytes(), 0, [2, 1, 0]))
-    with pytest.raises(ValueError, match="Click Edit in CDMW"):
+    with pytest.raises(ValueError, match="Click Send to CDMW"):
         _direct(path, data)
 
 

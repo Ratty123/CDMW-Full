@@ -6,6 +6,7 @@ never imports `cdmw`.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from typing import Any, Iterable, Mapping
 
 import bpy
@@ -47,22 +48,75 @@ def find_target_armature(context, meshes: Iterable = ()):
     return rigs[0] if len(rigs) == 1 else (next((r for r in rigs if r.get("cdmw_rig")), None) or (rigs[0] if rigs else None))
 
 
+def can_give_weights(obj) -> bool:
+    """Whether `obj` can be copied from: a weighted mesh that is not the see-through original."""
+
+    return (getattr(obj, "type", "") == "MESH" and len(getattr(obj, "vertex_groups", ())) > 0
+            and obj.get("cdmw_ghost") is None)
+
+
+def _world_box(objects: Iterable) -> tuple[list[float], list[float]] | None:
+    points = [obj.matrix_world @ Vector(corner) for obj in objects for corner in getattr(obj, "bound_box", ())]
+    if not points:
+        return None
+    return [min(p[axis] for p in points) for axis in range(3)], [max(p[axis] for p in points) for axis in range(3)]
+
+
+def _covering(candidates: list, targets: list):
+    """The candidate whose box covers most of the targets; the nearest one when several do."""
+
+    if len(candidates) < 2:
+        return candidates[0] if candidates else None
+    box = _world_box(targets)
+    if box is None:
+        return candidates[0]
+    low, high = box
+
+    def score(obj) -> tuple[float, float]:
+        theirs = _world_box([obj])
+        if theirs is None:
+            return 0.0, float("-inf")
+        covered = 1.0
+        for axis in range(3):
+            size = max(high[axis] - low[axis], 1e-6)
+            shared = min(high[axis], theirs[1][axis] + 0.02) - max(low[axis], theirs[0][axis] - 0.02)
+            covered *= max(0.0, min(1.0, shared / size))
+        apart = sum(((low[a] + high[a]) - (theirs[0][a] + theirs[1][a])) ** 2 for a in range(3))
+        return round(covered, 2), -apart
+
+    return max(candidates, key=score)
+
+
 def find_donor_mesh(context, targets: Iterable):
-    target_set = set(targets)
-    for obj in getattr(context, "selected_objects", ()) or ():
-        if getattr(obj, "type", "") == "MESH" and obj not in target_set and len(obj.vertex_groups) > 0:
-            return obj
-    ref_meshes = [
-        o for o in bpy.data.objects
-        if getattr(o, "type", "") == "MESH" and o.get("cdmw_reference") and len(o.vertex_groups) > 0
-    ]
-    if ref_meshes:
-        return ref_meshes[0]
-    tagged_meshes = [
-        o for o in bpy.data.objects
-        if getattr(o, "type", "") == "MESH" and "cdmw_part_index" in o.keys() and o not in target_set and len(o.vertex_groups) > 0
-    ]
-    return tagged_meshes[0] if tagged_meshes else None
+    """What to copy weights from when nothing was picked: the reference body, else another game piece.
+
+    A game piece already has its own weights, so only the body may replace those unasked.
+    """
+
+    target_list = list(targets)
+    others = [o for o in bpy.data.objects if can_give_weights(o) and o not in target_list]
+    body = [o for o in others if o.get("cdmw_reference")]
+    if not body and any("cdmw_part_index" in o.keys() for o in target_list):
+        return None
+    return _covering(body, target_list) or _covering([o for o in others if "cdmw_part_index" in o.keys()], target_list)
+
+
+def weight_transfer_pair(context, picked=None) -> tuple[list, Any]:
+    """`(meshes that receive weights, mesh they are copied from)` for the current selection.
+
+    A picked source always wins. With exactly two meshes selected the active one receives the
+    other one's weights. Otherwise every selected mesh receives them from the body underneath.
+    """
+
+    selected = selected_meshes(context)
+    if picked is not None and can_give_weights(picked):
+        return [obj for obj in selected if obj is not picked], picked
+    active = getattr(getattr(getattr(context, "view_layer", None), "objects", None), "active", None)
+    if len(selected) == 2 and active in selected:
+        other = selected[0] if selected[1] is active else selected[1]
+        if can_give_weights(other):
+            return [active], other
+    return selected, find_donor_mesh(context, selected)
 
 
 def _part_for_object(obj, package: Mapping[str, Any] | None) -> Mapping[str, Any]:
@@ -119,6 +173,21 @@ def _ensure_object_mode() -> None:
     obj = getattr(bpy.context, "object", None)
     if obj is not None and getattr(obj, "mode", "OBJECT") != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
+
+
+@contextmanager
+def _kept_selection():
+    """Give the artist's selection and active object back after a tool that moves them."""
+
+    view_objects = bpy.context.view_layer.objects
+    selected = [obj for obj in view_objects if obj.select_get()]
+    active = view_objects.active
+    try:
+        yield
+    finally:
+        for obj in view_objects:
+            obj.select_set(obj in selected)
+        view_objects.active = active
 
 
 def clean_and_limit_weights(
@@ -216,22 +285,26 @@ def transfer_weights(
     if not target_list:
         raise ValueError(tr("Select a mesh to transfer weights onto."))
 
-    for obj in target_list:
-        mod = obj.modifiers.new(name="CDMW_WeightTransfer", type="DATA_TRANSFER")
-        mod.object = donor
-        mod.use_vert_data = True
-        mod.data_types_verts = {"VGROUP_WEIGHTS"}
-        mod.vert_mapping = "POLYINTERP_NEAREST"
-        for other in bpy.context.view_layer.objects:
-            other.select_set(other is obj)
-        bpy.context.view_layer.objects.active = obj
-        try:
-            bpy.ops.object.datalayout_transfer(modifier=mod.name)
-            bpy.ops.object.modifier_apply(modifier=mod.name)
-        except Exception:
-            if mod.name in obj.modifiers:
-                obj.modifiers.remove(mod)
-            raise
+    from .blender_io import _rest_pose
+
+    # A test pose would move the source away from a mesh that is not on the rig yet.
+    with _kept_selection(), _rest_pose([donor, *target_list]):
+        for obj in target_list:
+            mod = obj.modifiers.new(name="CDMW_WeightTransfer", type="DATA_TRANSFER")
+            mod.object = donor
+            mod.use_vert_data = True
+            mod.data_types_verts = {"VGROUP_WEIGHTS"}
+            mod.vert_mapping = "POLYINTERP_NEAREST"
+            for other in bpy.context.view_layer.objects:
+                other.select_set(other is obj)
+            bpy.context.view_layer.objects.active = obj
+            try:
+                bpy.ops.object.datalayout_transfer(modifier=mod.name)
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+            except Exception:
+                if mod.name in obj.modifiers:
+                    obj.modifiers.remove(mod)
+                raise
 
     return clean_and_limit_weights(
         target_list,
@@ -398,6 +471,7 @@ def mirror_weights(meshes: Iterable, *, direction: str = "L_TO_R") -> dict[str, 
 
 __all__ = [
     "auto_bind_to_rig",
+    "can_give_weights",
     "clean_and_limit_weights",
     "find_donor_mesh",
     "find_target_armature",
@@ -408,4 +482,5 @@ __all__ = [
     "palette_for_object",
     "selected_meshes",
     "transfer_weights",
+    "weight_transfer_pair",
 ]

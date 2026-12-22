@@ -21,6 +21,7 @@ from .returns import ReturnRefused, StagedReturn, stage_return
 BODY_TARGETS = ("Kliff 1_phm", "Damiane 2_phw", "Oongka 14_ptm")
 OPEN_ASSET = "open_asset"
 HUB_STEM = "CDMW"
+_KEPT_SCENE_REPORTS = 32
 
 #: target -> (mesh, skeleton) or a refusal string
 BodyResolver = Callable[[str], "tuple[Any, Any] | str"]
@@ -79,6 +80,9 @@ class BlenderBridgeHub:
         self.pulled_assets: dict[str, dict[str, Any]] = {}
         #: asset_id -> pulled animation metadata for round-trip verification
         self.pulled_animations: dict[str, dict[str, Any]] = {}
+        #: Answers to scene commands, by request number, until whoever asked picks them up.
+        self._scene_reports: dict[int, dict[str, Any]] = {}
+        self._scene_requests = 0
         self.message = ""
         self.package: dict[str, Any] = {"generation": 0, "assets": [], "parts": []}
         # The fixed targets now; installed DMM bodies on the first poll, off the UI thread.
@@ -303,6 +307,12 @@ class BlenderBridgeHub:
                         out.append({"kind": "config_failed", "text": str(exc) or type(exc).__name__})
                         continue
                 out.append({"kind": "config_updated"})
+            elif kind == "scene_report":
+                with self._lock:
+                    self._scene_reports[int(event["body"]["request_id"])] = dict(event["body"])
+                    for stale in sorted(self._scene_reports)[:-_KEPT_SCENE_REPORTS]:
+                        del self._scene_reports[stale]
+                out.append({"kind": "scene_report", "action": event["body"]["action"]})
             elif kind == "return_ready":
                 with self._lock:
                     out.append(self._take_return(event["message"]))
@@ -315,6 +325,29 @@ class BlenderBridgeHub:
 
                 self.link.status = replace(self.link.status, state="waiting_hello", since=self.link.clock(), reason="")
         return out
+
+    # -- the scene in Blender, for AI connections ----------------------------------
+    def request_scene(self, action: str, arguments: Mapping[str, Any] | None = None) -> int:
+        """Ask the connected Blender to report on or change its scene; returns the number to collect it by."""
+
+        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
+
+        with self._lock:
+            if self.link.status.state != "connected":
+                raise RuntimeError("No Blender with the CDMW Bridge is connected.")
+            hello = getattr(self.link, "hello", None) or {}
+            if protocol.SCENE_CAPABILITY not in (hello.get("capabilities") or ()):
+                raise RuntimeError("The CDMW Bridge in Blender is too old for this. Click Install / Update Bridge in "
+                                   "Blender and restart Blender.")
+            self._scene_requests += 1
+            number = self._scene_requests
+            self.link.mailbox.send("scene_command", {"request_id": number, "action": action,
+                                                     "arguments": dict(arguments or {})})
+            return number
+
+    def take_scene_report(self, request_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            return self._scene_reports.pop(int(request_id), None)
 
     def _answer_search(self, seq: int, body: Mapping[str, Any]) -> dict[str, Any]:
         request_id = body.get("request_id", int(seq))
@@ -337,7 +370,7 @@ class BlenderBridgeHub:
                 "results": [],
                 "error": "Load the game archives in CDMW first.",
             }
-        elif kind in {"mesh", "character", "animation"}:
+        elif kind in {"mesh", "character", "animation", "outfit"}:
             if hasattr(catalog, "search_assets") and (category != "all" or "hide_lods" in body):
                 payload = catalog.search_assets(
                     query, kind=kind, category=category, ext=ext, hide_lods=hide_lods, limit=limit,
@@ -403,6 +436,8 @@ class BlenderBridgeHub:
             return self._answer_character_pull(seq, generation, path, options=options)
         if kind == "animation":
             return self._answer_animation_pull(seq, generation, path, options=options)
+        if kind == "outfit":
+            return self._answer_outfit_pull(generation, path, options=options)
         if kind != "mesh":
             with self._lock:
                 return self._refuse_pull(generation, path or kind, f"Unknown asset kind: {kind}.")
@@ -414,6 +449,16 @@ class BlenderBridgeHub:
             with self._lock:
                 return self._refuse_pull(generation, path or "mesh", str(exc))
         return self._publish_pulled_mesh(seq, generation, path, resolved, options=options)
+
+    def _answer_outfit_pull(self, generation: int, path: str, *, options: Mapping[str, Any]) -> dict[str, Any]:
+        """Name the models of an outfit. Blender then asks for them one by one, as if each had been ticked."""
+
+        name, rows = self.catalog.outfit_pieces(path, body=str(options.get("body") or ""))
+        with self._lock:
+            self.link.mailbox.send("package_ready", {"generation": generation, "files": [], "kind": "outfit_pieces",
+                                                     "path": path, "name": name, "pieces": rows})
+            self.message = f"Sent the {len(rows)} pieces of {name} to Blender."
+        return {"kind": "outfit_sent", "path": path, "name": name, "pieces": len(rows)}
 
     def _publish_pulled_mesh(
         self,

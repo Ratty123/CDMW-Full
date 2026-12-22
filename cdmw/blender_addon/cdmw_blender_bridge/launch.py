@@ -57,9 +57,9 @@ def _bridge_module():
     expected_digest = _addon_py_digest(here)
     has_v3 = (
         hasattr(bpy.types, "CDMW_PT_bridge")
-        and hasattr(bpy.types, "CDMW_PT_import")
+        and hasattr(bpy.types, "CDMW_PT_fit")
         and hasattr(bpy.types, "CDMW_PT_rig")
-        and hasattr(bpy.types, "CDMW_PT_export")
+        and hasattr(bpy.types, "CDMW_PT_textures")
         and hasattr(bpy.types, "CDMW_OT_import_popup")
     )
     if has_v3 and expected_version:

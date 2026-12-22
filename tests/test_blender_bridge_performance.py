@@ -255,6 +255,7 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
         sess._last_status = 0.0
         sess._last_dirty = False
         sess.touched = set()
+        sess.unchecked = set()
         sess.baseline = {"piece_a": "h_a", "piece_b": "h_b"}
         sent: list[tuple[str, dict]] = []
         sess.mailbox = SimpleNamespace(send=lambda kind, body: sent.append((kind, body)))
@@ -275,11 +276,12 @@ def test_depsgraph_guard_and_scoped_report_status(monkeypatch) -> None:
         sess._loading_package = False
         session_mod.on_depsgraph_update(None, dg)
         assert sess.touched == {"piece_b"}
+        assert sess.unchecked == {"piece_b"}
 
         # _report_status verifies ONLY touched pieces (pieces={"piece_b"}), not the whole scene.
         seen_pieces: list[object] = []
 
-        def _fake_fp(*, pieces=None):
+        def _fake_fp(*, pieces=None, include_textures=True):
             seen_pieces.append(pieces)
             return {"piece_b": "changed_b"} if pieces == {"piece_b"} else {"piece_a": "h_a", "piece_b": "changed_b"}
 
@@ -398,8 +400,20 @@ def test_associated_extra_objects_guards_shared_starter_rig_siblings(monkeypatch
         extras = blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")
         names = [o.name for o in extras]
         assert "OutfitB_Boots" not in names
-        assert "CustomGloves" in names
+        # Two pieces share the armature, so riding on it does not say whose the gloves are.
+        assert "CustomGloves" not in names
         assert "KitbashCape" in names
+
+        custom_gloves._props["cdmw_added_to"] = "a1"
+        assert "CustomGloves" in [o.name for o in blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")]
+        assert "CustomGloves" not in [
+            o.name for o in blender_io.associated_extra_objects([outfit_b_separate], "CDMW-00000001")
+        ]
+
+        # On its own, the piece on the armature is the only one that can claim them.
+        del custom_gloves._props["cdmw_added_to"]
+        fake_bpy.data.objects = [outfit_a, custom_gloves]
+        assert "CustomGloves" in [o.name for o in blender_io.associated_extra_objects([outfit_a], "CDMW-00000001")]
     finally:
         _clear_non_core_addon_modules()
 
@@ -429,6 +443,7 @@ def test_ui_home_payload_and_link_targets_cache_by_mtime(tmp_path: Path, monkeyp
         AddonPreferences=_make_stub_class("AddonPreferences"),
         PropertyGroup=_make_stub_class("PropertyGroup"),
         UIList=_make_stub_class("UIList"),
+        Menu=_make_stub_class("Menu"),
         Operator=_make_stub_class("Operator"),
         Panel=_make_stub_class("Panel"),
         Scene=SimpleNamespace(),

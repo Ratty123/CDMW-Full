@@ -30,6 +30,22 @@ def bridge_session():
     return None
 
 
+def pieces():
+    return [o for o in bpy.data.objects if "cdmw_part_index" in o.keys() and not o.get("cdmw_reference")]
+
+
+def undo_and_redo():
+    """The import is one Undo step of its own: Ctrl+Z takes it back and nothing else, Redo brings it in again."""
+
+    counts = [len(pieces())]
+    with bpy.context.temp_override(window=bpy.context.window_manager.windows[0]):
+        bpy.ops.ed.undo()
+        counts.append(len(pieces()))
+        counts.append(int("Cube" in bpy.data.objects))
+        bpy.ops.ed.redo()
+    return [*counts, len(pieces())]
+
+
 def tick():
     state["ticks"] += 1
     module = bridge_session()
@@ -44,7 +60,8 @@ def tick():
         return 0.25
     session = sessions[0]
     if state["phase"] == "wait_package" and session.state == "connected" and session.package:
-        obj = next(o for o in bpy.data.objects if "cdmw_part_index" in o.keys() and not o.get("cdmw_reference"))
+        report["undo"] = undo_and_redo()
+        obj = pieces()[0]
         obj.data.vertices[1].co.x += 0.05
         obj.data.update()
         report["windows"] = len(bpy.context.window_manager.windows)

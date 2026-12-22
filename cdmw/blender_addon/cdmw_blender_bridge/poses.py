@@ -46,16 +46,20 @@ def apply_pose(objects: Iterable, package: Mapping[str, Any], name: str) -> int:
         if name == "Rest":
             armature["cdmw_test_pose"] = "Rest"
             continue
-        bpy.context.view_layer.update()
-        # Parents first, so a child's matrix is set against its parent's new pose.
+        # Parents first. Each bone is set against where its parent ends up, so Blender does not
+        # have to work out the whole character again after every single bone.
+        posed: dict[str, Matrix] = {}
         for pose_bone in sorted(armature.pose.bones, key=lambda b: len(b.parent_recursive)):
+            rest, parent = pose_bone.bone.matrix_local, pose_bone.parent
+            follows = posed[parent.name] @ parent.bone.matrix_local.inverted() @ rest if parent is not None else rest
             values = deltas.get(pose_bone.name)
             if values is None:
+                posed[pose_bone.name] = follows
                 continue
-            delta = AXIS @ _matrix(values) @ inverse_axis
-            pose_bone.matrix = delta @ pose_bone.bone.matrix_local
-            bpy.context.view_layer.update()
+            posed[pose_bone.name] = AXIS @ _matrix(values) @ inverse_axis @ rest
+            pose_bone.matrix_basis = follows.inverted() @ posed[pose_bone.name]
             moved += 1
+        bpy.context.view_layer.update()
         armature["cdmw_test_pose"] = name
     return moved
 

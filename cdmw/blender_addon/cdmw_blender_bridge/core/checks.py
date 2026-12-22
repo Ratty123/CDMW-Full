@@ -46,7 +46,7 @@ RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
     "PART_MISSING": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "PART_DUPLICATED": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "detach_duplicate_tags", "replacement"),
     "TOPOLOGY_CHANGED": (BLOCK, frozenset({"edit"}), None, "replacement"),
-    "MODIFIER_TOPOLOGY": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "remove_topology_modifiers", None),
+    "MODIFIER_TOPOLOGY": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "apply_topology_modifiers", None),
     "HARD_EDGE": (BLOCK, frozenset({"edit"}), "smooth_seam_normals", None),
     "UV_SEAM_ADDED": (BLOCK, frozenset({"edit"}), None, "replacement"),
     "INFLUENCE_LIMIT": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "limit_weights", None),
@@ -54,12 +54,20 @@ RULES: dict[str, tuple[str, frozenset[str], str | None, str | None]] = {
     "UNKNOWN_BONE": (BLOCK, frozenset({"edit"}), "remap_unknown_bones", "replacement"),
     "NON_FINITE": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "sanitize_non_finite", None),
     "LOOSE_VERTICES": (WARN, frozenset({"edit"}), "delete_loose_vertices", None),
-    "MODIFIER_NOT_SENT": (WARN, frozenset(), "apply_deforming_modifiers", None),
+    "MODIFIER_NOT_SENT": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "apply_deforming_modifiers", None),
     "TRANSFORM_CHANGED": (WARN, frozenset(), "apply_transforms", None),
-    "SHAPE_KEY_ACTIVE": (WARN, frozenset(), "reset_shape_keys", None),
+    "SHAPE_KEY_ACTIVE": (BLOCK, frozenset({"edit", "replacement", "new_item"}), "bake_shape_keys", None),
     "NORMALS_EDITED": (INFO, frozenset(), None, None),
     "EXTRA_OBJECT": (INFO, frozenset(), None, None),
     "NOT_RETURNED": (INFO, frozenset(), None, None),
+}
+
+
+#: Auto-Fixer id -> the fixer that gives the edit up instead of keeping it.
+DISCARDING_FIXERS: dict[str, str] = {
+    "apply_topology_modifiers": "remove_topology_modifiers",
+    "apply_deforming_modifiers": "remove_deforming_modifiers",
+    "bake_shape_keys": "reset_shape_keys",
 }
 
 
@@ -124,7 +132,8 @@ def repeated_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[list[
     """The vertex sets joined by more than one triangle, whichever way those face.
 
     A Blender mesh keeps one face per vertex set, so an untouched model that
-    repeats triangles comes back without the copies.
+    repeats triangles comes back without the copies. A triangle that names a vertex
+    twice is only a line, which Blender drops as well.
     """
 
     seen: set[tuple[int, ...]] = set()
@@ -132,7 +141,7 @@ def repeated_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[list[
     for face in faces_in_id_space:
         for tri in triangulate(face):
             key = tuple(sorted(int(i) for i in tri))
-            (repeated if key in seen else seen).add(key)
+            (repeated if key in seen or len(set(key)) < 3 else seen).add(key)
     return [list(key) for key in sorted(repeated)]
 
 
@@ -168,7 +177,7 @@ def same_topology(expected: Mapping[str, Any], faces_in_id_space: Sequence[Seque
     if not repeated:
         return False
     signature, found = _without_repeated(faces_in_id_space, repeated)
-    return found == repeated and signature == expected.get("topology_once")
+    return found >= {key for key in repeated if len(set(key)) == 3} and signature == expected.get("topology_once")
 
 
 def max_influences_for(part: Mapping[str, Any]) -> int:
@@ -490,7 +499,7 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "PART_MISSING": "A piece from the original asset was deleted or lost its CDMW tag; switch to Replacement mode.",
     "PART_DUPLICATED": "Duplicate piece tag detected; click Fix to keep it as an added part in Replacement mode.",
     "TOPOLOGY_CHANGED": "Vertices or faces changed; switch automatically to Replacement mode.",
-    "MODIFIER_TOPOLOGY": "Unapplied geometry modifiers change the mesh shape; click Fix to remove or apply them.",
+    "MODIFIER_TOPOLOGY": "Modifiers that change the shape are not applied yet.",
     "HARD_EDGE": "Hard edge splits on UV seams cannot fold back for Exact Edit; click Fix to smooth them.",
     "UV_SEAM_ADDED": "UV seam count changed; export as Replacement or undo the UV split.",
     "INFLUENCE_LIMIT": "Some vertices exceed the 6-bone (or 4-bone cloth) limit; click Clean & Limit Weights.",
@@ -498,9 +507,9 @@ FRIENDLY_EXPLANATIONS: dict[str, str] = {
     "UNKNOWN_BONE": "Some vertex groups use bones outside this target's palette (Replacement in CDMW can transfer/extend them, or click Fix to remap).",
     "NON_FINITE": "Invalid NaN/Infinite coordinates detected; click Fix to repair.",
     "LOOSE_VERTICES": "Loose unattached vertices found; click Fix to delete them.",
-    "MODIFIER_NOT_SENT": "Deforming modifiers must be applied before export; click Fix to apply them.",
-    "TRANSFORM_CHANGED": "Object scale/rotation/location is unapplied; click Fix to Apply Transforms.",
-    "SHAPE_KEY_ACTIVE": "Active shape keys must be baked before export; click Fix to flatten them.",
+    "MODIFIER_NOT_SENT": "Modifiers that bend the shape are not applied yet, so CDMW would not get them.",
+    "TRANSFORM_CHANGED": "The object was moved, turned or scaled as a whole. Fix moves that into the mesh.",
+    "SHAPE_KEY_ACTIVE": "A shape key is on but not baked into the mesh, so CDMW would not get it.",
 }
 
 
@@ -518,7 +527,7 @@ def plain_explanation(item: Mapping[str, Any] | Finding, *, translate=None) -> s
 
 
 __all__ = [
-    "BLOCK", "CLOTH_RETAINED_MAX_INFLUENCES", "DEFORM_MODIFIERS", "FRIENDLY_EXPLANATIONS", "Finding",
+    "BLOCK", "CLOTH_RETAINED_MAX_INFLUENCES", "DEFORM_MODIFIERS", "DISCARDING_FIXERS", "FRIENDLY_EXPLANATIONS", "Finding",
     "INFO", "ORDINARY_MAX_INFLUENCES", "COPY_NORMAL_TOLERANCE", "RULES", "SOURCE_NORMAL_TOLERANCE",
     "SPLIT_MERGE_MAX_DEGREES", "TOPOLOGY_MODIFIERS", "WARN", "angle_degrees", "blocking", "canonical_face",
     "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",

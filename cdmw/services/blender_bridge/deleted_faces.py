@@ -6,6 +6,7 @@ import copy
 from collections import defaultdict
 
 from cdmw.domain.mesh.topology import TOPOLOGY_PROVENANCE_VERSION, SubmeshTopologyProvenance, VertexOrigin
+from cdmw.modding.mesh_face_removal import collapse_faces
 from cdmw.modding.mesh_interchange_identity import _restore_vertex_order, collapse_split_vertices
 
 
@@ -77,3 +78,36 @@ def with_deleted_faces(edited, original):
     result = copy.copy(edited)
     result.submeshes = parts
     return result
+
+
+def deleted_face_count(trimmed, original) -> int:
+    """How many of the original's triangles ``trimmed`` no longer has."""
+    return sum(len(source.faces) - len(part.faces) for part, source in zip(trimmed.submeshes, original.submeshes))
+
+
+def fold_deleted_faces(trimmed, original, original_bytes):
+    """Write ``trimmed`` with its deleted triangles folded onto one that stays.
+
+    This is for files the exact topology writer refuses, such as one whose close-up
+    model would end with fewer triangles than its next simpler one. Every count stays
+    as it was. The other edits go through the ordinary writer first.
+    """
+    from cdmw.modding.mesh_pac_builder import build_pac
+    from cdmw.modding.mesh_parser import parse_pac
+
+    from .returns import EDITED_CHANNELS, copy_edited_channels
+
+    whole = copy.deepcopy(original)
+    kept = {}
+    for index, (part, source) in enumerate(zip(trimmed.submeshes, original.submeshes)):
+        vertices = part.source_vertex_map
+        for attr in {name for names in EDITED_CHANNELS.values() for name in names}:
+            rows, target = getattr(part, attr, None), getattr(whole.submeshes[index], attr, None)
+            if rows and target and len(rows) == len(vertices) and len(target) == len(source.vertices):
+                for vertex, row in zip(vertices, rows):
+                    target[vertex] = row
+        if len(part.faces) < len(source.faces):
+            kept[index] = part.topology_provenance.face_origins
+    path = str(getattr(original, "path", "") or "model.pac")
+    data = build_pac(copy_edited_channels(original, whole, set(range(len(original.submeshes)))), original_bytes)
+    return collapse_faces(data, parse_pac(data, path), kept)
