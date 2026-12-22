@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import copy
+import dataclasses
 import json
 from pathlib import Path
 import re
@@ -276,3 +277,74 @@ def test_cancelling_the_job_stops_the_preview(editor, tmp_path, preview_core, mo
         assert folders and not folders[0].exists()
     finally:
         host.cancel()
+
+
+def _picked_state(editor, tmp_path, **edit):
+    """The state of a part whose picked material needs a bake, with a material edit on it."""
+    service, sid = editor
+    original = service.capture_export_snapshot(sid)
+    target, context, model, ref, text, source = _layered_import(tmp_path / "source", original)
+    host = _host(service, sid, tmp_path / "host")
+    try:
+        _apply_existing(host, initial_replacement_state(original).parts[0].part_id,
+                        target, context, model, ref, text, source)
+        state = host.shadow_service._session(host.shadow_session_id).replacement_state
+    finally:
+        host.cancel()
+    donors = {file.path: file.data for file in state.existing_material_textures}
+    assert set(donors) == {DETAIL, "character/texture/donor_d.dds"}
+    parts = (dataclasses.replace(state.parts[0], **edit), *state.parts[1:])
+    return dataclasses.replace(state, parts=parts), parse_mesh(original.original_data, state.target_path), donors
+
+
+@pytest.mark.parametrize("choice", ["translucency", "glow", "glass"])
+def test_material_edits_bake_from_the_picked_materials_textures(editor, tmp_path, preview_core, monkeypatch, choice):
+    from cdmw.domain.mesh.emission import EmissionChoice
+    from cdmw.domain.mesh.shader_controls import ShaderControls
+    from cdmw.services import new_item_template_materials
+    from cdmw.services.mesh_emission import build_emission_files
+    from cdmw.services.mesh_shader_controls import build_shader_control_files
+    from cdmw.services.mesh_translucency import build_translucency_files
+
+    edit, build = {
+        "translucency": ({"translucency": (0.5, 0.5)}, build_translucency_files),
+        "glow": ({"emission": EmissionChoice((1.0, 0.2, 0.1))}, build_emission_files),
+        "glass": ({"shader_controls": ShaderControls("SkinnedMeshTranslucent")}, build_shader_control_files),
+    }[choice]
+    state, original, donors = _picked_state(editor, tmp_path, **edit)
+    if choice == "glow":
+        # Glow bakes skin materials only.
+        state = dataclasses.replace(state, companion_files=tuple(
+            dataclasses.replace(file, data=file.data.replace(b"SkinnedMeshStandard_Ver2", b"SkinnedMeshSkin_Ver2"))
+            for file in state.companion_files))
+    read = []
+
+    def bake(_row, _bindings, payloads, *_args):
+        read.append(dict(payloads))
+        return {"base": b"DDS baked"}
+
+    monkeypatch.setattr(new_item_template_materials, "_bake_material_maps", bake)
+    monkeypatch.setattr(new_item_template_materials, "_BAKE_CACHE", type(new_item_template_materials._BAKE_CACHE)())
+    files = {file.path: file.data for file in build(state, original, state.companion_files)}
+    assert read == [donors]
+    # The mod gets the edit's own copy, never the game's shared textures.
+    assert b"DDS baked" in files.values()
+    assert not donors.keys() & files.keys()
+    # Without the donor's textures the edit still says what is missing.
+    with pytest.raises(ValueError, match="missing texture"):
+        build(dataclasses.replace(state, existing_material_textures=()), original, state.companion_files)
+
+
+def test_shader_masks_come_from_the_picked_material(editor, tmp_path, preview_core):
+    from cdmw.domain.mesh.shader_controls import ShaderControls, family_for
+    from cdmw.services.mesh_shader_controls import _capture_control_textures
+
+    shader = "SkinnedMeshAnisotropy"
+    state, original, _donors = _picked_state(editor, tmp_path, shader_controls=ShaderControls(shader))
+    sidecar = next(file for file in state.companion_files if file.path.endswith(".pac_xml"))
+    prepared = (dataclasses.replace(sidecar, data=sidecar.data.replace(
+        b'_name="diffuseTexture"', f'_name="{family_for(shader).mask}"'.encode())),)
+    assert _capture_control_textures(state, original, prepared, None, None).dependencies == state.dependencies
+    with pytest.raises(ValueError, match="shader mask is unavailable"):
+        _capture_control_textures(dataclasses.replace(state, existing_material_textures=()),
+                                  original, prepared, None, None)
