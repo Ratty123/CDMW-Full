@@ -16,6 +16,7 @@ from cdmw.domain.cancellation import RunCancelled
 from cdmw.modding.mesh_parser import parse_mesh
 from cdmw.rendering import native_preview_core
 from cdmw.services import mesh_rust_replacement_materials as replacement_materials
+from cdmw.services.mesh_existing_materials import capture_existing_material_textures
 from cdmw.services.mesh_replacement_import import initial_replacement_state
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession
 from tests.test_mesh_editor_replacement import editor
@@ -168,6 +169,37 @@ def test_the_picked_material_keeps_its_tint_and_layers_on_apply_and_in_a_reopene
         reopened = _host(restored, restored_sid, tmp_path / "again", 2)
         stack.callback(lambda: reopened.cancel() if not reopened.closed else None)
         assert _tints(_payload(reopened, reopened.state_payload())) == {0: expected[0], 1: expected[0]}
+
+
+def test_imported_materials_on_another_part_keep_the_picked_materials_layers(editor, tmp_path, preview_core):
+    """Imported Materials names the game's own grey map, which no file of the edit holds."""
+    from tests.test_mesh_editor_replacement_materials import entry
+
+    grey = "texture/nonetexture0xff888888.dds"
+    service, sid = editor
+    original = service.capture_export_snapshot(sid)
+    target, context, model, ref, text, source = _layered_import(tmp_path / "source", original)
+    Image.new("RGBA", (2, 2), (128, 128, 128, 255)).save(tmp_path / "grey.dds")
+    source.open().by_path[grey] = [entry(tmp_path / "source", grey, (tmp_path / "grey.dds").read_bytes())]
+    keys = [part.part_id for part in initial_replacement_state(original).parts]
+    host = _host(service, sid, tmp_path / "host")
+    try:
+        _apply_existing(host, keys[0], target, context, model, ref, text, source)
+        shadow = host.shadow_service._session(host.shadow_session_id)
+        state = shadow.replacement_state
+        sidecar = next(file for file in state.companion_files if file.path.endswith(".pac_xml"))
+        other = re.search(rb'_subMeshName="target1">.*?</SkinnedMeshMaterialWrapper>', sidecar.data, re.S)
+        named = re.sub(rb'_path="[^"]+\.dds"', b'_path="%s"' % grey.encode(), other.group())
+        assert named != other.group()
+        edited = dataclasses.replace(sidecar, data=sidecar.data.replace(other.group(), named))
+        state = dataclasses.replace(state, companion_files=tuple(
+            edited if file is sidecar else file for file in state.companion_files))
+        state = capture_existing_material_textures(shadow.working_mesh, state, source)
+        assert grey in {file.path for file in state.existing_material_textures}
+        key = replacement_materials.stage_replacement_materials(host, shadow.working_mesh, state)
+        assert _tints(host.archive_refit_material_cache[key])[0] == [[255, 255, 255], [0x33, 0x66, 0x99]]
+    finally:
+        host.cancel()
 
 
 def test_the_picked_material_joins_the_layers_of_untouched_parts(editor, tmp_path, preview_core):

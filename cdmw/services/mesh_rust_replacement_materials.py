@@ -587,12 +587,15 @@ def _part_with_material(part, source):
 def _plain_existing_material_parts(state, parts, folder, stop_event):
     """Bind each part's wrapper textures alone: no tint, dye or layers."""
     from types import SimpleNamespace
+    from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
     from cdmw.services.mesh_export_materials import attach_pac_xml_fallback_textures
     from cdmw.services.mesh_replacement_materials import material_binding_names
 
     bindings = material_binding_names(state)
+    # A constant map is no colour or relief of its own; it only completes the layers.
+    textures = (f for f in state.existing_material_textures if not _is_placeholder_model_texture(f.path))
     by_path = {f.path.replace("\\", "/").strip("/").casefold(): (f,)
-               for f in (*state.dependencies, *state.existing_material_textures, *state.companion_files)}
+               for f in (*state.dependencies, *textures, *state.companion_files)}
     cloned_parts = []
     for source in parts:
         part = copy.copy(source)
