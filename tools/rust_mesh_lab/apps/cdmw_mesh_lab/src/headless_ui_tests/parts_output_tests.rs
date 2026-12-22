@@ -468,28 +468,27 @@ fn parts_panel_uses_available_height_and_keeps_scroll_and_selection_across_tabs(
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": font, "density": density}));
         ui.settle_layout();
-        ui.click("Parts")?;
         ui.click("0: Component 00")?;
         let tabs = ui.label_rect("Mesh islands").ok_or("tabs")?;
-        let all = ui.label_rect("All").ok_or("selection toolbar")?;
+        let import = ui.label_rect("Import Replacement…");
         let before = visible_rows(&ui);
-        // The color options and Open Parts on hover take two rows above the list.
+        // The list has nearly half of the panel, above the tabs.
         assert!(
-            before.len() >= if font > 11.0 { 6 } else { 18 },
+            before.len() >= if font > 11.0 { 4 } else { 8 },
             "too few rows at {size:?}: {}",
             before.len()
         );
         let bottom = before.last().ok_or("rows")?.1.bottom();
         assert!(
-            bottom > ui.application.viewport_rect.ok_or("viewport")?.bottom() - 70.0,
+            bottom > ui.parts_bottom() - 130.0 && bottom < ui.parts_bottom(),
             "list does not use available height: bottom {bottom}, size {size:?}"
         );
-        ui.scroll_inspector(-350.0);
+        ui.scroll_parts(-350.0);
         ui.settle_layout();
         let scrolled = visible_rows(&ui);
         assert_ne!(before[0].0, scrolled[0].0, "list did not scroll");
         assert_eq!(ui.label_rect("Mesh islands"), Some(tabs));
-        assert_eq!(ui.label_rect("All"), Some(all));
+        assert_eq!(ui.label_rect("Import Replacement…"), import);
         ui.click("Mesh islands")?;
         ui.reveal("Select a part, then an island to move, scale or edit it.")?;
         ui.click("Parts")?;
@@ -499,14 +498,18 @@ fn parts_panel_uses_available_height_and_keeps_scroll_and_selection_across_tabs(
             "Parts scroll changed between tabs"
         );
         assert_eq!(ui.application.selected_part_indices(), vec![0]);
-        ui.click("Back to Inspector")?;
-        ui.reveal("Geometry Layers")?;
-        ui.click("Parts")?;
-        assert_eq!(
-            visible_rows(&ui),
-            scrolled,
-            "Parts scroll changed after reopening"
-        );
+        for tab in [
+            CdmwInspectorTab::Layers,
+            CdmwInspectorTab::History,
+            CdmwInspectorTab::Material,
+        ] {
+            ui.open_tab(tab);
+            assert_eq!(
+                visible_rows(&ui),
+                scrolled,
+                "Parts scroll changed with the {tab:?} tab under it"
+            );
+        }
         let collapse = ui.sidebar_button("Collapse Inspector").ok_or("collapse")?;
         ui.click_at(collapse.rect.center());
         ui.settle_layout();
@@ -525,8 +528,8 @@ fn parts_panel_uses_available_height_and_keeps_scroll_and_selection_across_tabs(
 }
 
 #[test]
-fn material_sections_explain_the_parts_round_trip_and_apply_after_returning() -> TestResult {
-    const HINT: &str = "Open Parts above, select one or more, then choose Back to Inspector.";
+fn material_sections_ask_for_a_part_and_apply_to_the_one_chosen_above() -> TestResult {
+    const HINT: &str = "Select one or more parts in the list above.";
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         two_part_application()?,
         egui::vec2(1440.0, 1100.0),
@@ -539,10 +542,9 @@ fn material_sections_explain_the_parts_round_trip_and_apply_after_returning() ->
     ui.click("Translucency (experimental)")?;
     ui.reveal(HINT)?;
     assert!(ui.actions_from_click("Apply translucency")?.is_empty());
-    // Parts replaces the Inspector, so the material controls are hidden while choosing.
+    // The list stays above the material controls, so both show while choosing.
     ui.click("1: Part B")?;
-    assert!(ui.label_rect(HINT).is_none() && ui.label_rect("Apply translucency").is_none());
-    ui.click("Back to Inspector")?;
+    assert!(ui.label_rect("Apply translucency").is_some());
     assert!(
         ui.label_rect(HINT).is_none(),
         "the hint stays after a part was selected"

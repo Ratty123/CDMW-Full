@@ -82,8 +82,11 @@ fn island_controls_colours_and_swatches_match_without_editing() -> TestResult {
     assert!(ui.application.cdmw_island_colours_active());
     assert!(!ui.application.cdmw_part_colours_active());
     assert!(ui.application.cdmw_part_colours_applied);
+    // The status line's Details name the display mode.
+    ui.click("Details")?;
     assert!(ui.output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text)
         if text.galley.job.text.contains("wgpu") && text.galley.job.text.ends_with("Island colors"))));
+    ui.click("Details")?;
     let snapshot = mesh.draw_snapshot();
     let colours = crate::cdmw_islands::identity_colour_snapshot(
         &mesh,
@@ -118,19 +121,17 @@ fn island_controls_colours_and_swatches_match_without_editing() -> TestResult {
             .len(),
         3
     );
-    assert!(ui.label_rect("Show all islands").is_some());
     ui.click("Island colors")?;
     ui.settle_layout();
     assert_eq!(ui.application.view_mode, ViewMode::SolidWire);
     assert!(!ui.application.cdmw_part_colours_applied);
     assert!(island_colour_swatch(&ui, "Island 1 · 1 faces", c0).is_none());
-    ui.click("Back to Inspector")?;
     ui.click_tool_button("Selection")?;
-    ui.choose("Display", "Faces + Wire", "Island colors")?;
+    ui.choose_display("Island colors")?;
     assert!(ui.application.cdmw_island_colours_active());
-    ui.choose("Display", "Island colors", "Part colors")?;
+    ui.choose_display("Part colors")?;
     assert!(ui.application.cdmw_part_colours_active());
-    ui.choose("Display", "Part colors", "Faces + Wire")?;
+    ui.choose_display("Faces + Wire")?;
     assert!(!ui.application.cdmw_island_colours_active());
     let current = ui.application.mesh.as_ref().ok_or("mesh")?;
     assert_eq!(current.selection, mesh.selection);
@@ -295,7 +296,6 @@ fn island_controls_name_hover_highlights_only_that_island_without_editing() -> T
                 3,
                 "hover tinted another island in this Part"
             );
-            assert!(ui.label_rect("Show all islands").is_some());
         }
         let current = ui.application.mesh.as_ref().ok_or("mesh")?;
         assert_eq!(current.selection, mesh.selection);
@@ -480,7 +480,7 @@ fn island_controls_viewport_hover_keeps_the_tab_and_identifies_the_matching_isla
             )?)]);
             ui.settle_layout();
             assert!(
-                ui.label_rect("Show all islands").is_some(),
+                ui.label_rect("Island 1 · 1 faces").is_some(),
                 "hover switched away from Mesh islands"
             );
             assert!(part_name_has_viewport_outline(
@@ -505,10 +505,10 @@ fn island_controls_viewport_hover_keeps_the_tab_and_identifies_the_matching_isla
         assert!(ui.last_actions.is_empty());
         assert!(ui.application.cdmw_pending_request.is_none());
         // Reopening the Inspector on hover must also retain the last chosen tab.
-        ui.click("Back to Inspector")?;
+        ui.click_sidebar("Collapse Inspector")?;
         ui.frame(vec![Event::PointerMoved(island_hover_point(&ui, 1)?)]);
         ui.settle_layout();
-        assert_eq!(ui.label_rect("Show all islands").is_some(), automatic);
+        assert_eq!(ui.label_rect("Island 1 · 1 faces").is_some(), automatic);
         if !automatic {
             continue;
         }
@@ -550,7 +550,7 @@ fn island_controls_viewport_hover_scrolls_between_islands_in_the_same_part() -> 
         ui.application.mesh.as_ref().ok_or("mesh")?,
         ui.application.viewport_rect.ok_or("viewport")?,
     );
-    ui.scroll_inspector(-50_000.0);
+    ui.scroll_parts(-50_000.0);
     ui.settle_layout();
     assert!(ui.label_rect("Island 1 · 1 faces").is_none());
     let mesh = ui.application.mesh.as_ref().ok_or("mesh")?.clone();
@@ -760,17 +760,15 @@ fn island_ui(size: egui::Vec2) -> Result<HeadlessUi, Box<dyn std::error::Error>>
 }
 
 #[test]
-fn island_controls_use_separate_tabs_and_return_to_inspector_tools() -> TestResult {
+fn island_controls_use_a_separate_list_beside_the_material_settings() -> TestResult {
     let mut ui = island_ui(egui::vec2(1280.0, 900.0))?;
     for key in ["translucency", "emission", "shader_controls"] {
         ui.application.cdmw_state[key] = json!({"available": false, "parts": []});
     }
     ui.settle_layout();
-    ui.reveal("Mesh islands")?;
-    assert!(ui.label_rect("Show all islands").is_none());
     assert!(ui.label_rect("Island 1 · 1 faces").is_none());
-    ui.click("Back to Inspector")?;
-    assert!(ui.label_rect("Mesh islands").is_none());
+    ui.click("Mesh islands")?;
+    // The list stays while the settings below it open and close.
     for (heading, control) in [
         ("Translucency (experimental)", "Apply translucency"),
         ("Glow (experimental)", "Apply glow"),
@@ -778,16 +776,12 @@ fn island_controls_use_separate_tabs_and_return_to_inspector_tools() -> TestResu
     ] {
         ui.click(heading)?;
         ui.reveal(control)?;
-        assert!(ui.label_rect("Mesh islands").is_none());
+        assert!(ui.label_rect("Island 1 · 1 faces").is_some());
         ui.click(heading)?;
     }
     ui.click("Parts")?;
-    ui.reveal("Mesh islands")?;
-    assert!(ui.label_rect("Show all islands").is_none());
-    ui.click("Mesh islands")?;
-    ui.reveal("Island 1 · 1 faces")?;
-    ui.click("Parts")?;
     assert!(ui.label_rect("Island 1 · 1 faces").is_none());
+    assert!(ui.label_rect("Include").is_some());
     Ok(())
 }
 
@@ -934,7 +928,7 @@ fn island_controls_explain_disabled_mod_and_reenable_after_host_update() -> Test
 }
 
 #[test]
-fn island_tab_uses_full_height_and_remembers_its_own_scroll() -> TestResult {
+fn island_list_fills_the_room_above_the_tabs_and_remembers_its_own_scroll() -> TestResult {
     let mut ui = island_ui(egui::vec2(1280.0, 900.0))?;
     ui.application.cdmw_state["mesh_islands"]["parts"][0]["islands"] = json!(
         (0..80)
@@ -942,7 +936,6 @@ fn island_tab_uses_full_height_and_remembers_its_own_scroll() -> TestResult {
             .collect::<Vec<_>>()
     );
     ui.click("Mesh islands")?;
-    let show = ui.label_rect("Show all islands").ok_or("show all")?;
     let visible = |ui: &HeadlessUi| {
         ui.output
             .shapes
@@ -970,28 +963,24 @@ fn island_tab_uses_full_height_and_remembers_its_own_scroll() -> TestResult {
     };
     let initial = visible(&ui);
     assert!(
-        initial.len() > 20,
+        initial.len() > 10,
         "island list remains capped: {} rows",
         initial.len()
     );
-    assert!(
-        initial.last().ok_or("rows")?.1.bottom()
-            > ui.application.viewport_rect.ok_or("viewport")?.bottom() - 50.0
-    );
-    ui.scroll_inspector(-300.0);
+    assert!(initial.last().ok_or("rows")?.1.bottom() > ui.parts_bottom() - 50.0);
+    ui.scroll_parts(-300.0);
     ui.settle_layout();
     let scrolled = visible(&ui);
     assert_ne!(initial[0].0, scrolled[0].0);
-    assert_eq!(ui.label_rect("Show all islands"), Some(show));
     ui.click("Parts")?;
     ui.click("Mesh islands")?;
     assert_eq!(visible(&ui), scrolled);
-    ui.click("Back to Inspector")?;
-    ui.click("Parts")?;
+    ui.click_sidebar("Collapse Inspector")?;
+    ui.click_sidebar("Expand Inspector")?;
     assert_eq!(
         visible(&ui),
         scrolled,
-        "reopening did not restore the active island tab"
+        "reopening did not restore the island list"
     );
     Ok(())
 }

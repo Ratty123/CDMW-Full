@@ -9,7 +9,7 @@ fn bridge_ui(state: Value) -> Result<HeadlessUi, Box<dyn std::error::Error>> {
     ui.application
         .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
     ui.settle_layout();
-    // Blender Bridge opens by default in Output so Edit in Blender is immediately visible.
+    ui.open_menu(CdmwTopMenu::Blender);
     ui.reveal("Edit in Blender")?;
     Ok(ui)
 }
@@ -55,7 +55,7 @@ fn the_helper_announces_and_decodes_the_blender_bridge_event() {
 }
 
 #[test]
-fn the_output_section_shows_the_link_and_starts_edit_in_blender() -> TestResult {
+fn the_blender_menu_shows_the_link_and_starts_edit_in_blender() -> TestResult {
     let mut ui = bridge_ui(connected())?;
     ui.reveal("Blender Bridge")?;
     ui.reveal("Experimental: test edited meshes in game.")?;
@@ -383,7 +383,7 @@ fn textures_default_to_off_and_can_be_opted_in() -> TestResult {
 }
 
 #[test]
-fn pending_return_auto_reveals_output_and_shows_top_banner() -> TestResult {
+fn pending_return_opens_the_blender_menu_and_shows_top_banner() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1_440.0, 1_100.0),
@@ -403,9 +403,10 @@ fn pending_return_auto_reveals_output_and_shows_top_banner() -> TestResult {
         .handle_cdmw_host_event(HostEvent::BlenderBridge(state));
     ui.settle_layout();
 
-    // Without manually expanding Output, the top banner and Output > Blender Bridge are immediately visible.
+    // Nothing was clicked: the banner, the menu's button and the menu itself all show the return.
     assert!(ui.label_rect("Blender Bridge · Return waiting").is_some());
-    assert!(ui.label_rect("Output · Return waiting").is_some());
+    assert!(ui.label_rect("Blender · Return waiting").is_some());
+    assert!(ui.menu_rect(CdmwTopMenu::Blender).is_some());
     let actions = ui.actions_from_click("Continue in Import Replacement")?;
     assert_eq!(
         command_arguments(&actions, "replacement_choose"),
@@ -415,7 +416,7 @@ fn pending_return_auto_reveals_output_and_shows_top_banner() -> TestResult {
 }
 
 #[test]
-fn pending_replacement_auto_opens_inspector_parts() -> TestResult {
+fn pending_replacement_opens_the_import_tab_under_the_parts_list() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1_440.0, 1_100.0),
@@ -436,10 +437,7 @@ fn pending_replacement_auto_opens_inspector_parts() -> TestResult {
         &ui.application.egui_context,
         cdmw_ui::CDMW_INSPECTOR_SIDEBAR
     ));
-    let parts_open = ui.application.egui_context.data_mut(|data| {
-        data.get_temp::<bool>(egui::Id::new("cdmw_parts_panel_open"))
-            .unwrap_or(false)
-    });
-    assert!(parts_open);
+    assert!(ui.label_rect("Apply Replacement").is_some());
+    assert!(ui.label_rect("Include").is_some());
     Ok(())
 }

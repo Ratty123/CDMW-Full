@@ -35,10 +35,26 @@ fn session_bar_uses_paint_history_and_blocks_geometry_undo_mid_stroke() -> TestR
     ui.application.cdmw_pbr_paint.sync_strokes_to_undo = false;
     ui.application.cdmw_state["undo_count"] = json!(0);
     ui.settle_layout();
-    assert!(ui.actions_from_click("Undo Paint")?.iter().any(|a| matches!(a, UiAction::Undo)));
-    assert_eq!(ui.application.cdmw_pbr_paint.active_history_counts(), Some((0, 1)));
-    assert!(ui.actions_from_click("Redo Paint")?.iter().any(|a| matches!(a, UiAction::Redo)));
-    assert_eq!(ui.application.cdmw_pbr_paint.active_history_counts(), Some((1, 0)));
+    assert!(ui.hover_text("Undo")?.contains("Undo Paint"));
+    assert!(
+        ui.actions_from_click("Undo")?
+            .iter()
+            .any(|a| matches!(a, UiAction::Undo))
+    );
+    assert_eq!(
+        ui.application.cdmw_pbr_paint.active_history_counts(),
+        Some((0, 1))
+    );
+    assert!(ui.hover_text("Redo")?.contains("Redo Paint"));
+    assert!(
+        ui.actions_from_click("Redo")?
+            .iter()
+            .any(|a| matches!(a, UiAction::Redo))
+    );
+    assert_eq!(
+        ui.application.cdmw_pbr_paint.active_history_counts(),
+        Some((1, 0))
+    );
     ui.application.cdmw_state["undo_count"] = json!(2);
     for in_viewport in [true, false] {
         ui.application.cdmw_pbr_paint.stroke_in_flight = in_viewport;
@@ -50,8 +66,11 @@ fn session_bar_uses_paint_history_and_blocks_geometry_undo_mid_stroke() -> TestR
     ui.application.cdmw_pbr_paint.uv_drag_active = false;
     ui.application.cdmw_pbr_paint.active = false;
     ui.settle_layout();
-    ui.reveal("Undo")?;
-    assert!(ui.label_rect("Undo Paint").is_none());
+    let tooltip = ui.hover_text("Undo")?;
+    assert!(
+        tooltip.contains("Undo") && !tooltip.contains("Undo Paint"),
+        "{tooltip}"
+    );
     Ok(())
 }
 
@@ -66,7 +85,7 @@ fn history_ui(cursor: usize) -> Result<HeadlessUi, Box<dyn std::error::Error>> {
     ui.application.cdmw_state["history_cursor"] = json!(cursor);
     ui.application.cdmw_state["undo_count"] = json!(cursor);
     ui.application.cdmw_state["redo_count"] = json!(3 - cursor);
-    ui.click("Action History")?;
+    ui.open_tab(CdmwInspectorTab::History);
     Ok(ui)
 }
 

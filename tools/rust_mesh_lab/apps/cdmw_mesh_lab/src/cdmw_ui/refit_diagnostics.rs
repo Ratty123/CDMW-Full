@@ -302,16 +302,9 @@ impl LabApplication {
                 Provenance::Source { submesh, element } if submesh == part => Some(element),
                 _ => None,
             });
-        let panel_id = egui::Id::new("cdmw_parts_panel_open");
-        let parts_closed = !cdmw_sidebar_visible(ui.ctx(), CDMW_INSPECTOR_SIDEBAR)
-            || ui
-                .ctx()
-                .data_mut(|data| !data.get_temp::<bool>(panel_id).unwrap_or(false));
+        let parts_closed = !cdmw_sidebar_visible(ui.ctx(), CDMW_INSPECTOR_SIDEBAR);
         if parts_closed && crate::cdmw_layout::auto_open_parts_on_hover(ui.ctx()) {
             set_cdmw_sidebar_expanded(ui.ctx(), CDMW_INSPECTOR_SIDEBAR, true);
-            ui.ctx().data_mut(|data| {
-                data.insert_temp(panel_id, true);
-            });
             // The Inspector is drawn before the viewport. Plan scrolling once
             // its newly opened Parts rows exist on the next frame.
             self.cdmw_part_name_scroll = None;

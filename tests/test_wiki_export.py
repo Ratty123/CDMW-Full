@@ -243,7 +243,7 @@ def test_consolidation_preserves_every_guides_visible_text(wiki_pages, wiki_manu
 def test_procedures_are_steps_with_separate_limits_and_optional_details(wiki_manuals):
     body = wiki_manuals["Home.md"]
     vertex = body.split('<a id="mesh_editor-5"></a>', 1)[1].split("</details>", 1)[0]
-    assert "1. Open **Mesh Data** > **Vertex Parameters**" in vertex
+    assert "1. Open the Vertex tab, below the **Parts** list" in vertex
     assert "1. Inspect **Position**, **UV Coordinates**, **Normals**, and **Skin Weights**" in vertex
     assert "- **Discard** clears pending inputs." in vertex
     assert "1. **Discard**" not in vertex
@@ -281,13 +281,13 @@ def test_sentence_formatting_preserves_code_versions_ellipsis_and_cjk_punctuatio
 def test_readable_guide_keeps_discard_separate_from_required_editing_steps():
     source = (
         '<a id="vertex"></a>\n\n## Vertex Parameters\n\n'
-        'Open Mesh Data > Vertex Parameters and select vertices. '
+        'Open the Vertex tab, below the Parts list, and select vertices. '
         'Inspect Position, enter changes, then choose Apply. Discard clears pending inputs.\n\n'
         'Editing depends on the format. Unsupported channels remain read-only.'
     )
     rendered = _readable_guide(source, source, "en", mesh=True)
     assert rendered.startswith('<a id="vertex"></a>\n\n<details>')
-    assert "1. Open **Mesh Data** > **Vertex Parameters**" in rendered
+    assert "1. Open the Vertex tab, below the **Parts** list" in rendered
     assert "1. Inspect **Position**" in rendered
     assert "- **Discard** clears pending inputs." in rendered
     assert "1. **Discard**" not in rendered
@@ -510,15 +510,15 @@ def test_in_app_browser_renders_the_expanded_guides_in_each_locale(tmp_path, lan
             assert localizer.translate(source_paragraph) in body
             if topic == "mesh_editor":
                 for hover_guide in (
-                    "Open Parts to find Part colors and Island colors above either list. These options also appear under Viewport > Display and work outside Morph & Refit. Matching swatches identify parts and islands; turn the active color option off to return to the normal display.",
+                    "Part colors and Island colors are in the ⋯ menu above the Parts list and under View > Display. They also work outside Morph & Refit. Matching swatches identify parts and islands; turn the active color option off to return to the normal display.",
                     "Island colors applies in Edit view and keeps selection, pending fitting edits, textures and exports unchanged. New local geometry stays gray until its island data updates.",
-                    "Open Parts on hover is below the color options in Parts and is off by default. Enable it to open the list when hovering a visible surface; saved choices are retained. Open lists still highlight and reveal matching names while keeping the chosen Parts or Mesh islands tab. Selection and pending fitting edits stay unchanged.",
+                    "Open Parts on hover is in the same ⋯ menu and is off by default. Enable it to open a collapsed Inspector when hovering a visible surface; saved choices are retained. Open lists still highlight and reveal matching names while keeping the chosen Parts or Mesh islands tab. Selection and pending fitting edits stay unchanged.",
                     "Hover an island name in Mesh islands or Morph & Refit > Choose mesh islands to highlight only that island in the viewport. Hover a visible island in the viewport to highlight and reveal its name in the open lists. Move away to clear the highlight. Selection and pending fitting edits stay unchanged; hidden geometry stays hidden.",
                 ):
                     translated = localizer.translate(hover_guide)
                     assert translated in body
                     assert translated in wiki_pages[page_slug("Mesh-Editor", language.code) + ".md"]
-                output_guide = "Output, beside Finish Edit Mesh and at the top of Tools, shows the route Finish follows. Open it to switch between Exact and Free Edit, choose a Free Edit package folder, or open a package in CDMW."
+                output_guide = "Output, beside Finish Edit Mesh, shows the route Finish follows. Open it to switch between Exact and Free Edit, choose a Free Edit package folder, or open a package in CDMW."
                 translated = localizer.translate(output_guide)
                 assert translated != output_guide or language.code == "en"
                 assert translated in body

@@ -27,6 +27,7 @@ fn create_new_item_session_names_the_way_back_and_hides_free_edit_output() -> Te
         assert!(ui.label_rect(label).is_some(), "missing {label}");
     }
     assert!(ui.label_rect("Finish Edit Mesh").is_none());
+    ui.open_menu(CdmwTopMenu::Output);
     ui.reveal("Finish sends the edited model back to Create New Item, which builds the item and its package.")?;
     for hidden in [
         "Export Free Edit Package",
@@ -53,7 +54,6 @@ fn create_new_item_banner_opens_the_cloth_and_select_pages() -> TestResult {
 fn create_new_item_session_refuses_tangents_that_the_build_would_drop() -> TestResult {
     let mut ui = new_item_session()?;
     ui.click("Select All")?;
-    ui.click("Normals & Tangents")?;
     ui.reveal("Generate Tangents")?;
     assert!(ui.actions_from_click("Generate Tangents")?.is_empty());
     assert!(!ui.actions_from_click("Recalculate Normals")?.is_empty());

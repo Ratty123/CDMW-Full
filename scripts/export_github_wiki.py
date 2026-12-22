@@ -112,7 +112,7 @@ MANUAL_GROUPS = (
     ("Help", ("Settings-and-Profiles", "AI-Connections", "Troubleshooting-and-Reporting", "Error-Code-Library", "Contributing")),
 )
 _CONTROLS = (
-    "Mesh Data", "Vertex Parameters", "Position", "UV Coordinates", "Normals", "Skin Weights",
+    "Vertex Parameters", "Position", "UV Coordinates", "Normals", "Skin Weights",
     "Apply", "Discard", "Authored cloth profile", "Use profile in preview", "Edit profile for mod",
     "Apply profile edit", "Restore profile assignment", "Finish Edit Mesh", "Build Mod", "Free Edit",
     "Exact Game Asset", "Finish", "Restore", "Undo/Redo", "Create", "Edit", "Draw", "Freehand",
@@ -133,7 +133,7 @@ _CONTROLS = (
     "Move", "Rotate", "Scale", "Uniform scale", "Template", "Identity", "Distribution", "Output",
     "Glow", "Translucency", "Shader experiments", "Parts", "Part colors", "Report a Problem",
     "Island colors", "Open Parts on hover", "Fit all enabled garments", "Use the authored body",
-    "Take weights from the body", "Pull to skin", "Back to Inspector", "Continue Earlier Work...",
+    "Take weights from the body", "Pull to skin", "Continue Earlier Work...",
     "Drafts & Mods", "Continue Editing", "Delete...", "Remove from List...",
     "Add Mod Folder...", "Choose a Draft...", "Name Draft...", "New Project...", "Move to Project...",
     "Duplicate...", "Save Changes", "Include the body", "Keep layers underneath (experimental)",
@@ -434,7 +434,7 @@ def _readable_guide(source: str, translated: str, locale: str, *, mesh: bool = F
             block = _readable_prose(source_body, translated_body, locale, alert=kind, portable=portable)
         elif original and not original.startswith(("#", "<", "|", "- ", "1. ", "[")):
             block = _readable_prose(original, block, locale, portable=portable)
-            label = "Preview" if original.startswith("Open Mesh Data > Cloth > Authored cloth profile") else "Edit" if original.startswith("Under Edit profile for mod") else ""
+            label = "Preview" if original.startswith("Open Physics > Cloth > Authored cloth profile") else "Edit" if original.startswith("Under Edit profile for mod") else ""
             if label:
                 block = "**" + str(catalogue.get(label, label)) + "**\n\n" + block
         elif not original.startswith(("#", "<")):

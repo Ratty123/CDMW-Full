@@ -38,6 +38,7 @@ fn matching_rig_keeps_its_weights_by_default() -> TestResult {
                     {"policy": "reduce", "enabled": false, "reason": "No vertex uses more than six bones, so there is nothing to reduce."},
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
+    ui.open_tab(CdmwInspectorTab::Import);
     ui.reveal("The imported rig matches the original skeleton, so its weights can be kept.")?;
     assert!(ui.label_rect(NO_CHOICE_WARNING).is_none());
     assert_eq!(
@@ -60,6 +61,7 @@ fn unkeepable_rig_waits_for_a_choice_and_sends_transfer() -> TestResult {
                     {"policy": "reduce", "enabled": false, "reason": "No vertex uses more than six bones, so there is nothing to reduce."},
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
+    ui.open_tab(CdmwInspectorTab::Import);
     ui.reveal(NO_CHOICE_WARNING)?;
     // Apply is disabled and Keep cannot be picked while no usable choice is made.
     assert_eq!(
@@ -95,6 +97,7 @@ fn bones_the_original_lacks_offer_fold_and_experimental_extend() -> TestResult {
                     {"policy": "extend", "enabled": true, "reason": ""},
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
+    ui.open_tab(CdmwInspectorTab::Import);
     ui.reveal(NO_CHOICE_WARNING)?;
     ui.click("Move to Parent Bones")?;
     assert_eq!(

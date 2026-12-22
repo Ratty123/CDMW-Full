@@ -192,6 +192,8 @@ class MeshExportSnapshot:
     hair_state: HairAuthoringState | None = None
     # Per-source PAC sections, interpreted only after validated exact geometry.
     asset_part_inclusion: tuple[bool, ...] = ()
+    #: One file of an item set: parts the exact writer refuses are rebuilt from their own records.
+    rebuild_refused_parts: bool = False
     #: The geometry layers' revision with ``mesh_revision`` (None: not captured).
     geometry_layer_revision: int | None = None
     #: The appearance ``mesh`` is displayed with, when it holds the displayed shape.

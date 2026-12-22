@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import struct
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
 
@@ -1099,6 +1099,7 @@ def _build_pac_full_rebuild(
     preserve_runtime_abi: bool = False,
     preserve_original_submesh_indices: Sequence[int] = (),
     preserve_source_skin_record_indices: Sequence[int] = (),
+    second_uv_rows: Mapping[int, Sequence[bytes | None]] | None = None,
 ) -> bytes:
     """Rebuild PAC geometry sections from scratch for topology-changing imports.
 
@@ -1107,6 +1108,9 @@ def _build_pac_full_rebuild(
     changed); any other rebuilt part writes its full LOD0 geometry at every
     stored LOD. Descriptors the parser could not read are carried over as they
     were, or the rebuild is refused.
+
+    ``second_uv_rows`` gives a part's bytes 12-15 per vertex (the second UV set);
+    without it, or where a row is None, they stay as the donor record has them.
     """
     sections = _parse_par_sections(original_data)
     sec_by_idx = {sec["index"]: sec for sec in sections}
@@ -1409,6 +1413,7 @@ def _build_pac_full_rebuild(
             bbox_min = prepared["bbox_min"]
             bbox_extent = prepared["bbox_extent"]
             clean_shading_records = prepared["clean_shading_records"]
+            second_uvs = (second_uv_rows or {}).get(sm_idx, ())
             for vi, vertex in enumerate(sm.vertices):
                 base_vi = source_vertex_map[vi] if vi < len(source_vertex_map) else vi
                 skin_vi = int(base_vi)
@@ -1441,6 +1446,8 @@ def _build_pac_full_rebuild(
                     )
 
                 _write_skin(prepared, donor_rec, skin_vi, sm_idx, retain_cloth)
+                if vi < len(second_uvs) and second_uvs[vi] is not None:
+                    donor_rec[12:16] = second_uvs[vi]
                 verts_buf.extend(donor_rec)
 
             for face in sm.faces:

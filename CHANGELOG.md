@@ -9,10 +9,15 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Added
 
+- **Open set in Mesh Editor** now accepts all **Mesh** menu commands and **Auto Unwrap** without Free Edit, as long as the selection stays in one .pac file of the set. Extrude, Inset, Subdivide, Mirror, Fill Holes and the others are saved in the part's own .pac. If CDMW has to rebuild a part for this, that part uses the edited mesh at every detail level. This is experimental and has not been checked in game.
 - **Blender Bridge** adds whole outfits, a fit check and a shared rig. **Whole Outfits** finds armor sets and worn items by their in-game name and brings every piece in at once. Pieces of the same character hang on one rig instead of one each. **Compare & Fit** shows the original over your edit, goes back to it, and marks where the body comes through the clothes, also in every test pose. AI connections (experimental) can read the scene in Blender, add pieces and outfits, check the fit and restore an original.
 
 ### Changed
 
+- **Parts** in an opened set shows each .pac file as a filled row with its name and number of parts, and its parts indented below. Click the file name to select all its parts, or the arrow to fold them away.
+- **Mesh Editor** has one top bar with **Select**, **Mesh**, **UV**, **View**, **Blender** and **Output** menus. Each menu shows all its commands and settings at once, as grouped buttons with icons instead of nested sections, and can be pinned open. Nothing was removed: topology, cleanup and normals are under **Mesh**, display settings under **View**, and **Cloth** and **Jiggle** under **Physics** in the tool rail. **Select All**, **Clear**, **Invert** and the 15° turns now take one more click with the mouse; their shortcuts are unchanged.
+- **Mesh Editor** menus, tool list, section headings and **Parts** use only the colours of your theme, and each section has a heading bar. Right-click a number inside a menu to choose its increment.
+- **Mesh Editor** always shows the **Parts** list, with **Material**, **Vertex**, **Layers**, **History** and **Paint** as tabs below it. A waiting replacement adds an **Import** tab. Drag the divider to resize the list; its place is remembered. Status messages share one line at the bottom.
 - **Blender Bridge** has a new panel in Blender (add-on 3.2.0, choose **Install / Update Bridge** once). It has one list of pieces and one **Send to CDMW** button. Problems, progress and errors show in the panel, with full text and buttons that fix them. **Add from Game...** stays open while you search and import, and shows readable names for files without an item name. Blender 5.3.1 is tested as well as 5.1.1.
 
 ### Fixed

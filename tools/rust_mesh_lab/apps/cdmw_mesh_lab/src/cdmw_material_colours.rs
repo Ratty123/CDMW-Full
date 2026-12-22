@@ -37,7 +37,7 @@ impl LabApplication {
                 ui.small(crate::localization::tr(state["reason"].as_str().unwrap_or("Material colours are unavailable.")));
             }
             if ids.is_empty() {
-                ui.small(crate::localization::tr("Open Parts above, select one or more, then choose Back to Inspector."));
+                ui.small(crate::localization::tr("Select one or more parts in the list above."));
                 return;
             }
             let material = rows[0]["material"].as_str().unwrap_or("");

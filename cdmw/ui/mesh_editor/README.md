@@ -103,8 +103,8 @@ replacement draft version 12. Static Dissolve stays object-only.
 
 ### Blender Bridge
 
-**Output > Blender Bridge** (a closed header; it reads "Blender Bridge · Return
-waiting" while a return waits) links the open mesh to Blender through the bundled
+The **Blender** menu beside **Output** (it reads "Blender · Return waiting" while a
+return waits) links the open mesh to Blender through the bundled
 **CDMW Bridge** add-on. The manual export, edit and **Open Package in CDMW...** route
 above is unchanged. Service contract: [Blender Bridge service](../../services/blender_bridge/README.md).
 
@@ -163,7 +163,8 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
 Click a number to type an exact value and press Enter to apply it. While the
 number is focused, hover it and use the mouse wheel or Up/Down to adjust it.
 The **⋮** menu beside each number selects its increment, including **0.1**,
-**0.5**, **1**, smaller steps and a custom increment. Number dragging and sliders
+**0.5**, **1**, smaller steps and a custom increment. A number inside a menu's button
+has no **⋮**; right-click it for the same choices. Number dragging and sliders
 use the selected increment; typing remains independent of it. Each control
 remembers its increment for the editor session. Count fields use whole numbers
 and all existing limits still apply. Scrolling an unfocused control scrolls
@@ -396,24 +397,26 @@ and [edited-result preparation](../../services/mesh_archive_results.py).
 
 ## Parts and appearance
 
-Click **Parts** in the Inspector to open a resizable panel using the full editor
-height, with separate **Parts** and **Mesh islands** tabs. Each tab has one
-scrolling area; switching tabs or reopening the panel retains its scroll position.
-Use **Back to Inspector** for **Translucency (experimental)**, **Glow (experimental)**,
-**Shader experiments**, **Geometry Layers** and **Action History**; the panel replaces
-the Inspector, so they are hidden while it is open, and the material sections'
-empty-selection hint says so. Part selection is retained when navigating between these tools.
+The upper half of the Inspector always shows the **Parts** list, with **Mesh islands**
+as its second tab. Each list has one scrolling area and keeps its scroll position.
+Below it are the tabs **Material** (translucency, material colours, glow and shader
+experiments), **Vertex**, **Layers**, **History** and **Paint**. **Hair** and **Import**
+join them only while the mesh has hair controls or a replacement is waiting. Part
+selection stays the same when you switch tabs. Drag the divider to give the Parts
+list more or less room; the split is saved with the other panel sizes.
 
-**Part colors** and **Island colors** sit above both lists and work outside
-Morph & Refit. **Open Parts on hover** is below them and is off by default;
-an existing saved choice is retained.
+The **⋯** button above the list holds **All**, **None**, **Invert**, **Hide Selected**,
+**Show All**, **Show all islands**, **Part colors**, **Island colors** and
+**Open Parts on hover**. The colors work outside Morph & Refit. **Open Parts on hover**
+expands a collapsed Inspector and is off by default; an existing saved choice is retained.
 
 Parts use compact single-line rows with aligned **View** and **Include** columns.
 **View** only affects the viewport; **Include** controls exported output. Physics
 badges occupy a separate column. Long names and badges truncate; hover for the
-full name, material and physics evidence. Selection, visibility, Duplicate, Delete
-and output-policy controls stay above the scrolling area. Replacement import,
-comparison, placement and mapping controls remain available in the Parts tab.
+full name, material and physics evidence. **Import Replacement…**, **Duplicate**,
+**Delete** and the comparison controls stay below the scrolling area; in a short
+panel they scroll with the list. The placement and mapping controls of a waiting
+replacement are in the **Import** tab, under the parts they name.
 
 ### Mesh islands
 
@@ -430,8 +433,8 @@ frontmost visible island; hidden islands stay hidden.
 Hovering an island's name temporarily highlights only that island's visible faces
 in the viewport, including obscured surfaces. Leaving the name clears the tint;
 selection, fitting targets and pending edits stay unchanged.
-Enable **Island colors** beside **Part colors** at the top of the Parts browser,
-or under **Viewport → Display**. These options are available outside Morph & Refit.
+Enable **Island colors** beside **Part colors** in the **⋯** menu above the list,
+or under **View → Display**. These options are available outside Morph & Refit.
 Each island has a stable shaded color, with a matching swatch beside its name here
 and in **Choose mesh islands**. Switching
 between Part and Island colors keeps selection and fitting edits; turning off the
@@ -588,16 +591,26 @@ and uses the existing close/reopen confirmation, including unsaved edits.
 Selection, editing, drafts and output still belong to the selected PAC.
 
 **Open set in Mesh Editor** instead opens the worn pieces together for editing.
-The Parts list groups them by source file. **View** changes display; **Include**
-controls Build Mod output, independently, for a part or a complete file. Transform,
-sculpt, smooth, weight and normal edits can span files. Weight commands and their
-colours resolve each file's own bone palette. Topology changes, including Loop Cut,
-split, merge and Geometry Layers paste, must stay inside one source file.
+The Parts list groups them by source file. Each file has a filled row with its `.pac`
+name and number of parts, and its own parts are indented below it. Click the name to
+select every part of that file, or the arrow to fold them away. **View** changes
+display; **Include** controls Build Mod output, independently, for a part or a complete
+file. Transform, sculpt, smooth, weight and normal edits can span files. Weight
+commands and their colours resolve each file's own bone palette.
+
+A set accepts every command in the **Mesh** menu and **Auto Unwrap** without Free Edit,
+as long as the selection stays inside one source file. The menu says so when it does
+not. Topology changes, including Loop Cut, split, merge and Geometry Layers paste, are
+refused across files.
 
 Each asset retains its captured dependencies, original PAC bytes and stable part
 identities. Splits, deletions and reordered parts cannot redirect another file's
 output. Build Mod rebuilds each included changed asset through its own exact writer;
-unchanged files are omitted. Removed or excluded sections retain the existing
+unchanged files are omitted. That writer cannot store some new vertices or faces, such
+as an extrusion. Only a part it refuses is rebuilt from its own original vertex records
+(`mesh_item_set_rebuild.py`), and every other part keeps the exact route. A rebuilt part
+uses the edited mesh at every detail level, and the output report names it. A part holds
+at most 65,535 vertices. Removed or excluded sections retain the existing
 hidden-section representation. Deleting all geometry from a file, changing its rig,
 or pasting across file owners is refused. Turn off a file's Include checkbox to
 omit it. Hair Tools and replacement import still require opening one PAC separately.
@@ -708,16 +721,33 @@ Click a tool icon to select it and open its settings. Several floating tool
 panels can stay open together, including while you edit in the viewport. Drag a
 panel by its header to place it anywhere within the editor's content area; its
 position is remembered when you close and reopen it. Hover an icon for its name.
-**Viewport** has its own icon for display settings, and **Output** has its own icon
-for the output route. The icons are grouped as in the expanded rail.
+The icons are grouped as in the expanded rail: Selection, Transform, Sculpt, Physics,
+Rig, and Morph & Refit.
 
-**Output** follows **Viewport** at the top of the expanded rail and holds **Exact** /
-**Free Edit**, the route status, the Free Edit package folder, **Export Free Edit
-Package** and **Open Package in CDMW...**. It stays available in a read-only session,
-where choosing a route is the next step. A button beside **Finish Edit Mesh**, such as
-**Output: Exact**, always shows the current route; clicking it opens Output in the
-rail, or as a floating panel when the rail is collapsed. Hair Tools has no tool rail
-and hides the button. Viewport keeps display settings only.
+### Top bar menus
+
+Commands and settings that are not viewport tools are in the top bar's menus:
+
+| Menu | Holds |
+| --- | --- |
+| **Select** | selection commands, such as Select All, Clear, Invert, Grow and Shrink |
+| **Mesh** | topology, cleanup and normals commands with their numbers |
+| **UV** | UV commands and seams |
+| **View** | framing, fixed views and 15° turns, display mode, overlays, viewport shading, ground, and **Keyboard Shortcuts...** |
+| **Blender** | the [Blender Bridge](#blender-bridge) |
+| **Output** | **Exact** / **Free Edit**, the route status, the Free Edit package folder, exports and **Open Package in CDMW...** |
+
+A menu shows everything it holds at once under its own title bar. Each section is a
+card, and its commands are buttons with an icon that join into captioned groups. All
+of it is drawn in the colours of the application's theme. The cards wrap to the window,
+and the menu scrolls only when the window is too small. Clicking outside or pressing
+Escape closes it; a click outside does nothing else. The pin in its title bar keeps it open while you work in the
+viewport. A command closes an unpinned menu, except the steps that are usually
+repeated. Only one unpinned menu is open at a time.
+
+**Output** stays available in a read-only session, where choosing a route is the next
+step. Its button, such as **Output: Exact**, always shows the current route. Hair Tools
+keeps only the Select and View menus.
 
 Clicking an already-open tool's icon activates that tool and brings its panel
 forward. Clicking again while that tool and panel are current closes just that
@@ -742,8 +772,7 @@ mesh elements are retained. The compact rail still provides its **Select** short
 Clicking the active tab retains the existing toggle-to-Orbit behavior. Floating panels
 grow with their contents up to the available editor height and use the full panel width.
 Expanded and pinned panels start narrower; tool rows wrap at larger font sizes, and
-action buttons size to their labels. Topology keeps its numeric options in labeled rows
-above the actions.
+action buttons size to their labels.
 Move, Rotate and Scale place labels above their number fields so the complete
 controls remain reachable beside a docked panel and at larger text sizes.
 
@@ -1495,7 +1524,7 @@ does not establish real-game rendering or animation compatibility.
 
 ## Cloth influence
 
-For an original PAC at LOD0, open **Mesh Data > Cloth**. Choose all included
+For an original PAC at LOD0, open **Physics > Cloth**. Choose all included
 cloth parts or **Selected parts only**. **Cloth amount** scales their existing
 influence; **Disable cloth** makes them follow skeletal animation. Enable
 **Fix vertices above height** to set where movement begins, with an optional
@@ -1591,7 +1620,7 @@ geometry, materials, physics sections and companion files are preserved.
 
 ### Motion preview
 
-**Motion preview** in **Mesh Data > Cloth** now applies those saved influence
+**Motion preview** in **Physics > Cloth** now applies those saved influence
 edits to an experimental native guide simulation. Choose **Up / down**,
 **Start / stop**, **Turning** or **Freehand**, then **Play preview**. Freehand
 moves the whole model with a left-mouse drag in the viewport; release to let the
@@ -1774,7 +1803,7 @@ garments; game behavior and complete material fidelity remain unverified.
 
 ### Experimental jiggle contribution
 
-Open **Mesh Data > Jiggle**, separately from Cloth. Compatible original body and
+Open **Physics > Jiggle**, separately from Cloth. Compatible original body and
 clothing PAC meshes are supported; cloth bindings are not required. Select
 the intended part, keep **Selected parts** enabled, and use
 **Only below height > Below Y** to limit the edit to the lower body. The boundary
@@ -1939,7 +1968,7 @@ shared PAC LOD reader validates record ownership without requiring cloth binding
 
 ### Creating cloth guides on existing bones
 
-In **Mesh Data > Cloth**, click **Experimental features**, then expand **Create cloth guides**. This
+In **Physics > Cloth**, click **Experimental features**, then expand **Create cloth guides**. This
 requires a guide-free PAC with a decoded 2-, 3- or 4-LOD layout and a matching
 skeleton. Select the parts to affect and enable **Create guides for selected
 parts only** when appropriate. Choose a **Source LOD** and **Pin guides at or
@@ -1989,7 +2018,7 @@ structure and preservation, not in-game activation, appearance or solver parity.
 
 ### Authored physics profiles
 
-In **Mesh Data > Cloth**, expand **Authored physics profile** and choose a variant.
+In **Physics > Cloth**, expand **Authored physics profile** and choose a variant.
 Assignments come from the exact captured PAC sidecar and profile catalogue,
 including explicit empty variants. The active in-game variant is not inferred.
 **Use profile in preview** loads supported settings after decoded stiffness
@@ -2059,11 +2088,8 @@ models' activation or game-equivalent preview motion.
 
 ## Vertex Parameters
 
-Open **Mesh Data > Vertex Parameters** in Tools. It is a dedicated tool tab,
-with its own icon when Tools is collapsed, and can float or pin like other tool
-pages. Inspector contains Parts, Geometry Layers, and Action History; Vertex
-Parameters is no longer duplicated there. Opening the page follows the current
-selection without changing the viewport tool. Select vertices,
+Open the **Vertex** tab below the Parts list. It follows the current selection and
+does not change the viewport tool. Select vertices,
 edges, faces or whole parts; an empty selection has no target. Edges and faces contribute their
 unique vertices.
 
@@ -2157,8 +2183,8 @@ its own parts. All and Invert operate on visible parts, and selection changes up
 viewport immediately.
 
 Duplicate and Delete target only the explicitly selected whole parts. They wait for
-pending selection updates and require Free Edit; **Enable part edits…** opens the output
-controls directly. Delete keeps at least one part, and successful structural edits
+pending selection updates and require Free Edit; the disabled buttons name the reason,
+and **Output** switches the route. Delete keeps at least one part, and successful structural edits
 refresh the list through the same shadow history used by Undo/Redo.
 Whole-Part Delete uses the current document size as a conservative capacity
 bound, avoiding a disposable clone before the native transaction. Capacity
@@ -2380,7 +2406,7 @@ when that copy differs from `cdmw/ui/theme_schemes.py`.
 
 ### Local gestures and history
 
-**Inspector > Action History** lists confirmed actions in order. Click a row to
+The Inspector's **History** tab lists confirmed actions in order. Click a row to
 select it without changing the model, then right-click **Undo from here** to undo
 that action and every later action. Undone entries remain in the list with hollow
 markers and dimmed labels. Right-click **Restore through here** on an undone entry
@@ -2504,7 +2530,7 @@ automatic-resolution failure (including missing dependencies, ambiguous matches,
 invalid or empty skeletons) and keeps weight editing disabled until the exact PAC LOD0,
 palette, source-map, and record-layout requirements are satisfied.
 
-Rig & Weights sits in its own **Rig** group of the tool rail, after Mesh Data.
+Rig & Weights sits in its own **Rig** group of the tool rail, after Physics.
 It was hidden from 2026-09-07 to 2026-11-08 with no recorded defect and returned
 with the replacement weight choices below.
 
@@ -2714,11 +2740,10 @@ In Build Mod, Restore clears an unfinished jiggle part selection.
 
 **Morph & Refit** uses a collapsible arrow header in the expanded Tools panel,
 matching the other tool groups. Click its header to open or close the settings;
-closing returns to Orbit navigation. Viewport, the tool groups, Parts,
-Geometry Layers and Action History start collapsed. Morph & Refit opens directly to
+closing returns to Orbit navigation. The tool groups start collapsed. Morph & Refit opens directly to
 **Setup**, with **Fit**, **Shape** and **Saved** tabs. Arrows between Setup, Fit and
 Shape show their order; Saved stands apart. **Part colors**, **Island colors** and
-**Open Parts on hover** are in the Parts browser. The selected tab, nested page
+**Open Parts on hover** are in the **⋯** menu above the Parts list. The selected tab, nested page
 and drafts stay available when returning from another tool or moving between expanded,
 pinned and floating settings. Closing panels preserves geometry and selection.
 
@@ -2920,9 +2945,9 @@ update retains the pending edits. Apply pending settings before **Fit all enable
 garments**; fitting stays disabled while edits are pending.
 Tightness requires Surface or Rigid component mode on every chosen garment.
 
-**Part colors**, at the top of the Parts browser, gives each Part a stable,
+**Part colors**, in the **⋯** menu above the Parts list, gives each Part a stable,
 distinct shaded viewport color to make overlaps easier to inspect. It also appears
-under **Viewport → Display**. Colors follow Part identity, including new Parts that
+under **View → Display**. Colors follow Part identity, including new Parts that
 share a material; hiding other pieces does not reassign their colors. Turning the
 color toggle off restores the previous display mode. This changes only the
 viewport; fitting, selection, pending edits, textures and exports remain intact.
@@ -2937,8 +2962,8 @@ with Part colors off. In **Mesh islands** and Morph & Refit's **Choose mesh isla
 hovering an island name highlights just that island. Leaving the name clears the
 hover tint. Hidden Parts and islands
 stay hidden, and comparison views keep their own display. Hovering a surface in the
-viewport also opens the Parts list when **Open Parts on hover**, below the color
-options in the Parts browser, is enabled. It is off by default, so closed panels
+viewport also expands a collapsed Inspector when **Open Parts on hover**, below the
+color options in that menu, is enabled. It is off by default, so closed panels
 stay closed. Existing saved choices are retained.
 The choice is saved with the editor layout when remembering panel sizes is enabled.
 With automatic opening enabled, Inspector expands when needed and keeps your
@@ -3749,7 +3774,7 @@ Rust editor previews the transfer: see "Port & build options" below.
 Checked on synthetic fixtures, plus a read-only run that restores the PGW nude's own
 jiggle (1,761 vertices) from itself. Not checked: that the game moves the transferred
 values, or which of byte 38 and the helper-bone weights it uses. Reducing jiggle stays in
-**Mesh Data > Jiggle**.
+**Physics > Jiggle**.
 
 #### Body hiding (shrink tag)
 
@@ -3899,7 +3924,7 @@ the surface. Only explicit **X-Ray** uses the no-depth wire pipeline.
 
 Wire and vertex appearance pickers update the GPU overlay colours, and the Normals
 overlay uses short, evenly sampled direction guides capped for dense meshes instead of
-painting a spike from every vertex. The UV page can switch directly to UV Checker so
+painting a spike from every vertex. The UV menu can switch directly to UV Checker so
 coordinate edits have an immediate visible comparison. The mesh buffers stay resident:
 same-topology position/normal changes update them in place, while a topology-generation
 or ownership change replaces the affected GPU geometry.
@@ -3975,10 +4000,11 @@ converts edit results into native preview update payloads.
 The Rust editor owns its keymap. `src/shortcuts.rs` holds the action IDs (control-contract
 keys where one exists), Blender-style defaults, chord parsing and the override merge;
 `src/cdmw_ui/keyboard.rs` dispatches keys, words tooltips and draws **Keyboard
-Shortcuts...** (Viewport page and Hair Tools). A shortcut does what clicking its control
+Shortcuts...** (View menu and Hair Tools). A shortcut does what clicking its control
 does and is refused with that control's disabled reason. Keys wait while a text field has
 focus, a popup or the delete guidance is open, or a gesture runs; Escape cancels the
-gesture, then closes the front floating panel, then returns to Orbit.
+gesture, then closes an open top menu, then the front floating panel, then returns to
+Orbit.
 
 Defaults: Q/G/R/S Select/Move/Rotate/Scale, Shift+G Grab, Shift+S Smooth, I Inflate,
 P Pinch, Shift+W Bend; 1/2/3 Vertex/Edge/Face, B Rectangle, C Brush, A all, Alt+A clear,
