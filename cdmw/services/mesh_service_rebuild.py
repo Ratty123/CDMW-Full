@@ -785,15 +785,22 @@ class MeshRebuildServiceMixin:
         developer_override: bool = False,
         developer_override_reason: str = "",
         transfer_pac_shape: bool = False,
+        repair_lods: bool = True,
         stop_event=None,
     ):
+        """``repair_lods`` rebuilds the lower LODs that a CDMW version before 0.12.0-alpha.6 broke."""
+        from cdmw.services.mesh_lod_output import with_repaired_pac_lods
+
         if transfer_pac_shape:
             from cdmw.services.mesh_lod_output import with_pac_lod_shape
         if snapshot.replacement_state is not None:
             result = self._replacement_output_for_snapshot(snapshot)
+            report = result.report
             if transfer_pac_shape:
-                return with_pac_lod_shape(snapshot, result, result.report, stop_event=stop_event)
-            return result, result.report
+                result, report = with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
+            if repair_lods:
+                result, report = with_repaired_pac_lods(snapshot.original_data, result, report)
+            return result, report
         if snapshot.archive_refit_context is not None:
             raise RuntimeError("Use Build Mod to save all body and armor archive assets together")
         if not snapshot.original_data:
@@ -856,7 +863,9 @@ class MeshRebuildServiceMixin:
             export_snapshot=self.export_snapshot_report(snapshot),
         )
         if transfer_pac_shape:
-            return with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
+            result, report = with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
+        if repair_lods:
+            result, report = with_repaired_pac_lods(snapshot.original_data, result, report)
         return result, report
 
     def _rebuild_result(self, session_id: str, **kwargs: object):

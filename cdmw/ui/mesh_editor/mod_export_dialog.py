@@ -39,6 +39,7 @@ class MeshModExportDialog(QDialog):
         manager_profile: str,
         body_files: tuple[str, ...] = (),
         offer_pac_shape_transfer: bool = False,
+        broken_lod_parts: tuple[str, ...] = (),
         texture_plan: tuple[str, ...] = (),
         texture_plan_with_body: tuple[str, ...] | None = None,
         hair_mode: bool = False,
@@ -194,6 +195,16 @@ class MeshModExportDialog(QDialog):
             "meshes and keeps their skin weights and physics. Check seams and shading in game."))
         self.transfer_pac_shape.setVisible(offer_pac_shape_transfer and not self._hair_mode)
         layout.addWidget(self.transfer_pac_shape)
+        # On by default: nobody wants to ship loose triangles, and an intact file never shows this.
+        self.repair_lods = QCheckBox(self.tr("Rebuild broken LODs from the full model"), self)
+        self.repair_lods.setObjectName("mesh_mod_repair_lods")
+        self.repair_lods.setChecked(True)
+        self.repair_lods.setToolTip(self.tr(
+            "An older CDMW version left only loose triangles in the lower LODs of these parts, so they fall "
+            "apart in the distance: {parts}. The full model is used at every distance instead, which makes "
+            "the file larger.").format(parts=", ".join(broken_lod_parts)))
+        self.repair_lods.setVisible(bool(broken_lod_parts) and not self._hair_mode)
+        layout.addWidget(self.repair_lods)
         # Off by default: changing shrink rules also ships the shared descriptor.
         self.keep_layers = QCheckBox("Keep layers underneath (experimental)", self)
         self.keep_layers.setObjectName("mesh_mod_keep_layers")

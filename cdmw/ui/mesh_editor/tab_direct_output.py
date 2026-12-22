@@ -331,8 +331,9 @@ class MeshEditorDirectOutputMixin:
         )
         stem = Path(str(named.basename or "mesh")).stem or "mesh"
         from cdmw.services.archive_extraction_service import find_available_output_path
-        from cdmw.services.mesh_lod_output import can_transfer_pac_shape
+        from cdmw.services.mesh_lod_output import broken_lod_parts, can_transfer_pac_shape
         offer_lods = not textures_only and can_transfer_pac_shape(session)
+        broken_lods = () if textures_only else broken_lod_parts(session)
         # Read through the module so a replaced MeshModExportDialog (AI tools and
         # automation answer the dialog that way) is the one shown.
         MeshModExportDialog = _mod_export_dialog_class()
@@ -345,6 +346,7 @@ class MeshEditorDirectOutputMixin:
             manager_profile=str(self.settings.value("mesh_editor/last_mod_manager_profile", "dmm") or "dmm"),
             body_files=tuple(item.basename for item in bodies),
             **({"offer_pac_shape_transfer": True} if offer_lods else {}),
+            **({"broken_lod_parts": broken_lods} if broken_lods else {}),
             texture_plan=combined_plan_lines,
             texture_plan_with_body=(combined_plan_lines_with_body if bodies and combined_plan_lines_with_body else None),
             **({"refit_panels": refit_panels} if (refit_panels := self._refit_output_panels(controller, session_id, entry, bodies)) else {}),
@@ -376,6 +378,7 @@ class MeshEditorDirectOutputMixin:
             keep_layers = dialog.kept_layers()
             shape_box = getattr(dialog, "transfer_pac_shape", None)
             transfer_pac_shape = bool(offer_lods and shape_box is not None and shape_box.isChecked())
+            repair_lods = not broken_lods or dialog.repair_lods.isChecked()
             if getattr(dialog, "jiggle_panel", None) is not None:
                 jiggle_transfer = dialog.jiggle_transfer_settings()
                 jiggle_history = dialog.jiggle_history()
@@ -421,7 +424,9 @@ class MeshEditorDirectOutputMixin:
         ):
             self.status_message_requested.emit("Run validation successfully before building a mesh mod.", True)
             return
-        if not textures_only and has_texture_or_baked_outputs and self._session_has_no_mesh_changes(
+        # A file whose broken LODs are rebuilt is written even when the mesh itself was not edited.
+        rebuilds_lods = bool(broken_lods and repair_lods)
+        if not textures_only and not rebuilds_lods and has_texture_or_baked_outputs and self._session_has_no_mesh_changes(
             controller,
             session_id,
             keep_layers=keep_layers,
@@ -454,6 +459,7 @@ class MeshEditorDirectOutputMixin:
             include_refit_body=include_body,
             keep_layers=keep_layers,
             **({"transfer_pac_shape": True} if transfer_pac_shape and not textures_only else {}),
+            **({} if repair_lods else {"repair_lods": False}),
             texture_outputs=texture_plan.outputs if texture_plan is not None else (),
             baked_pbr_plan=baked_plan,
             textures_only=textures_only,
@@ -649,6 +655,7 @@ class MeshEditorDirectOutputMixin:
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
         transfer_pac_shape: bool = False,
+        repair_lods: bool = True,
         texture_outputs: tuple = (),
         baked_pbr_plan: object | None = None,
         textures_only: bool = False,
@@ -683,6 +690,8 @@ class MeshEditorDirectOutputMixin:
             extra["body_hiding"] = body_hiding
         if transfer_pac_shape:
             extra["transfer_pac_shape"] = True
+        if not repair_lods:
+            extra["repair_lods"] = False
         has_baked_pbr = bool(baked_pbr_plan is not None and getattr(baked_pbr_plan, "outputs", ()))
         if texture_outputs or has_baked_pbr:
             from cdmw.app.app_folder import workspace_temp_folder

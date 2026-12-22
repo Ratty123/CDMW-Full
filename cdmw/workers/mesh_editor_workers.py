@@ -433,6 +433,9 @@ class MeshRebuildReportWorker(QObject):
             )
             if self.transfer_pac_shape:
                 export_report = {**export_report, "pac_shape_transfer_lods": report.export_snapshot["pac_shape_transfer_lods"]}
+            for key in ("pac_repaired_lods", "pac_lod_repair_refused"):
+                if key in report.export_snapshot:
+                    export_report = {**export_report, key: report.export_snapshot[key]}
             report = replace(report, output_path=str(target), export_snapshot=export_report)
             if not self.pac_only:
                 staged_report = staging_dir / f"{target.name}.export.json"
@@ -497,6 +500,7 @@ class MeshDirectOutputWorker(QObject):
         include_refit_body: bool = False,
         keep_layers: tuple[str, ...] = (),
         transfer_pac_shape: bool = False,
+        repair_lods: bool = True,
         jiggle_transfer: object | None = None,
         body_hiding: object | None = None,
         texture_outputs: tuple = (),
@@ -532,6 +536,7 @@ class MeshDirectOutputWorker(QObject):
         self.include_refit_body = bool(include_refit_body)
         self.keep_layers = tuple(str(name) for name in keep_layers)
         self.transfer_pac_shape = bool(transfer_pac_shape)
+        self.repair_lods = bool(repair_lods)
         if self.transfer_pac_shape and (textures_only or self.kind not in {"loose_mod", "overlay_package"}):
             raise ValueError("PAC shape transfer needs a mesh in Build Mod.")
         # Morph & Refit experimental output steps (immutable settings captured on the UI thread).
@@ -853,7 +858,8 @@ class MeshDirectOutputWorker(QObject):
                 # The target's rebuild report describes the output, written or not.
                 rebuilt, component_report = self.service.rebuild_result_from_snapshot(
                     component, **({"transfer_pac_shape": True, "stop_event": self.stop_event}
-                                  if self.transfer_pac_shape else {}))
+                                  if self.transfer_pac_shape else {}),
+                    **({} if self.repair_lods else {"repair_lods": False}))
                 if not index:
                     report = component_report
                 if body[index]:
@@ -1032,7 +1038,11 @@ class MeshDirectOutputWorker(QObject):
                 result = self._write_overlay_package(tuple(requests), metadata, report, additions=tuple(additions)) if additions else self._write_overlay_package(tuple(requests), metadata, report)
             else:
                 raise ValueError(f"Unsupported Mesh Editor output kind: {self.kind}")
-            notes = (*(cross_report.notes if cross_report is not None else ()),
+            from cdmw.services.mesh_lod_output import lod_repair_note
+
+            repair_note = lod_repair_note(reports)
+            notes = (*((repair_note,) if repair_note else ()),
+                     *(cross_report.notes if cross_report is not None else ()),
                      *(layers.notes if layers is not None else ()), *(hiding.notes if hiding is not None else ()),
                      *((jiggle_report.summary(), *jiggle_report.notes) if jiggle_report is not None else ()))
             if notes:

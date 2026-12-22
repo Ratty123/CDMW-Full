@@ -376,7 +376,7 @@ def _palette(session, part) -> dict[str, object]:
 
 def _lod_parts(service, session_id, view, lod: int | None):
     """(the parts at ``lod``, where they come from). The shown LOD is the working edit; another is read
-    from the file as stored (PAMLOD keeps every level; PAC and PAM files decode only the shown one)."""
+    from the file as stored (a PAM file has only the shown one)."""
 
     shown = int(view.lod_index)
     mesh = service.working_mesh(session_id)
@@ -395,8 +395,76 @@ def _lod_parts(service, session_id, view, lod: int | None):
         if 0 <= lod < len(levels) and levels[lod]:
             return list(levels[lod]), "file"
         raise ToolError(NOT_FOUND, f"This file has LODs 0 to {max(0, len(levels) - 1)}.")
+    if fmt == "pac":
+        return _pac_file_lod(service, session_id, lod), "file"
     raise ToolError(UNAVAILABLE, f"The Mesh Editor shows LOD {shown}; a {fmt.upper() or 'mesh'} file's other LODs "
-                                 "are not decoded here. Only a PAMLOD's stored levels can be read.")
+                                 "are not decoded here. Only a PAC's or PAMLOD's stored levels can be read.")
+
+
+def _pac_file_lod(service, session_id, lod: int) -> list:
+    """The parts of one stored LOD, numbered as mesh_state numbers them. Parts added since are not in the file."""
+
+    from cdmw.modding.pac_cloth import pac_cloth_lods
+    from cdmw.services.mesh_lod_output import session_pac_files
+
+    stored: dict[str, list] = {}
+    for path, data in session_pac_files(service._session(session_id)):
+        try:
+            levels = pac_cloth_lods(data)
+        except ValueError:
+            raise ToolError(UNAVAILABLE, f"The stored LODs of {path} use a layout that is not decoded here.") from None
+        if lod < len(levels):
+            stored[path] = list(levels[lod].submeshes)
+    if not stored:
+        raise ToolError(NOT_FOUND, f"This mesh has no LOD {lod}. mesh_lods lists the ones it has.")
+    owners = _owners(service, session_id)
+    if not owners:
+        return next(iter(stored.values()))
+    return [_file_part(stored, *owners[index]) if index in owners else None for index in range(max(owners) + 1)]
+
+
+def _file_part(stored, path: str, index: int):
+    parts = stored.get(path, ())
+    return parts[index] if index < len(parts) else None
+
+
+def _lods(call) -> dict[str, object]:
+    """Every part's triangles at each stored LOD, and the LODs an old CDMW version broke."""
+
+    from cdmw.modding.pac_lod_repair import pac_lod_counts
+    from cdmw.services.mesh_lod_output import session_pac_files
+
+    _facts, session = _session_of(call)
+    if session is None:
+        raise ToolError(UNAVAILABLE, NO_EDITOR)
+    try:
+        files = session_pac_files(session.shadow_service._session(session.shadow_session_id))
+    except (KeyError, RuntimeError) as exc:
+        raise ToolError(UNAVAILABLE, str(exc) or NOT_READY) from None
+    if not files:
+        raise ToolError(UNAVAILABLE, "Only a PAC mesh's LODs can be checked.")
+    parts: list[dict[str, object]] = []
+    unread: list[dict[str, object]] = []
+    for path, data in files:
+        try:
+            counts = pac_lod_counts(data)
+        except ValueError as exc:
+            unread.append({"file": path, "reason": str(exc)})
+            continue
+        for row in counts:
+            if not row.lod:
+                parts.append({"file": path, "index_in_file": row.part, "name": row.name, "broken": False, "lods": []})
+            parts[-1]["lods"].append({"lod": row.lod, "vertices": row.vertices, "triangles": row.triangles,
+                                      "broken": row.broken})
+            parts[-1]["broken"] = parts[-1]["broken"] or row.broken
+    broken = sum(bool(part["broken"]) for part in parts)
+    if broken:
+        message = (f"An older CDMW version left only loose triangles in the lower LODs of {broken} part(s). "
+                   "mesh_build_mod rebuilds them from the full model, also when nothing else was edited: "
+                   "mesh_finish first.")
+    else:
+        message = "No broken LODs were found." if not unread else "Some files' LODs could not be checked."
+    return {"parts": parts, "broken_parts": broken, "message": message, **({"not_checked": unread} if unread else {})}
 
 
 def _geometry(call) -> dict[str, object]:
@@ -415,6 +483,8 @@ def _geometry(call) -> dict[str, object]:
     if not 0 <= index < len(parts):
         raise ToolError(NOT_FOUND, f"The mesh has parts 0 to {len(parts) - 1}.")
     part = parts[index]
+    if part is None:
+        raise ToolError(NOT_FOUND, f"Part {index} is not stored in its file at LOD {int(lod)}.")
     what = str(a.get("what") or "summary")
     head = {"part": index, "name": str(part.name or ""), "what": what, "revision": int(view.revision),
             "lod": int(view.lod_index) if lod is None else int(lod)}
@@ -847,6 +917,9 @@ def _build_mod(call) -> dict[str, object]:
                 offers_body = not self.include_body.isHidden()
                 if a.get("include_body") is not None and offers_body:
                     self.include_body.setChecked(bool(a["include_body"]))
+                offers_repair = not self.repair_lods.isHidden()
+                if offers_repair:
+                    self.repair_lods.setChecked(bool(a.get("repair_lods", True)))
                 hair = bool(getattr(self, "_hair_mode", False))
                 if not hair:
                     for name in ("hair_stem", "custom_icon_path", "send_to_dmm"):
@@ -905,6 +978,7 @@ def _build_mod(call) -> dict[str, object]:
                 shown.update(mod_name=self.mod_name.text(), output_folder=self.output_parent.text(),
                              manager=str(self.manager.currentData()[0]), kept_layers=list(self.kept_layers()),
                              include_body=bool(offers_body and self.include_body.isChecked()),
+                             rebuilds_broken_lods=bool(offers_repair and self.repair_lods.isChecked()),
                              destination=str(self.output_path()))
                 if hair:
                     shown.update(hair_stem=self.target_stem(), send_to_dmm=bool(self.send_to_dmm_enabled()),
@@ -1342,7 +1416,7 @@ def mesh_tools() -> list[Tool]:
                          "(each vertex's weights, in the same order), 'morph_targets' (one morph's per-vertex "
                          "offsets: 'morph', as the summary lists them), or 'selection' (the selected vertex, face "
                          "and edge numbers of this part). 'lod' reads another LOD: the shown one is the working "
-                         "edit; another is a PAMLOD's level as stored in the file.",
+                         "edit; another is a PAC's or PAMLOD's level as stored in the file.",
              input_schema=object_schema({"part": _PART, "what": {"type": "string", "enum": list(GEOMETRY),
                                                                   "default": "summary"},
                                          "uv_set": {"type": "integer", "minimum": 1, "maximum": 7, "default": 1},
@@ -1350,6 +1424,13 @@ def mesh_tools() -> list[Tool]:
                                          "lod": {"type": "integer", "minimum": 0, "maximum": 15}}, ["part"]),
              effect=READ, route="service:MeshService.working_mesh", handler=_geometry, runs_on=ON_WORKER,
              paged="rows"),
+        Tool(name="mesh.lods", family="mesh", title="Mesh LODs",
+             description="Experimental: the shown PAC mesh's lower LODs (the simpler models drawn at a distance) as "
+                         "stored in its file: every part's vertex and triangle counts at each LOD, and which LODs "
+                         "are broken, which means that a CDMW version before 0.12.0-alpha.6 left only loose "
+                         "triangles there. mesh_build_mod rebuilds broken LODs from the full model.",
+             input_schema=object_schema(), effect=READ, route="service:mesh_lod_output.session_pac_files",
+             handler=_lods, runs_on=ON_WORKER, paged="parts"),
         Tool(name="mesh.open", family="mesh", title="Open in Mesh Editor",
              description="Opens an archive mesh (.pac, .pam, .pamlod) in the Mesh Editor, as Browse Archives' "
                          "Open in Mesh Editor does: with 'path' it is selected in Browse Archives first, "
@@ -1450,6 +1531,10 @@ def mesh_tools() -> list[Tool]:
                                                                         "(experimental): the layers this "
                                                                         "garment stops cutting, Nude for skin "
                                                                         "or clothing layers such as Lowerbody."},
+                                         "repair_lods": {"type": "boolean", "default": True,
+                                                         "description": "Experimental: rebuild lower LODs that an "
+                                                                        "older CDMW version broke (mesh_lods lists "
+                                                                        "them) from the full model."},
                                          "hair_stem": {"type": "string", "maxLength": 64,
                                                        "description": "Hairstyle only: the new hairstyle's ID "
                                                                       "(Hairstyle ID), for hair_add and "

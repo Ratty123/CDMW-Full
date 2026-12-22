@@ -1087,6 +1087,49 @@ def _pac_lower_lod_skin_sources(lower_vertices: bytes, lod0_records, bbox_min, b
     return sources
 
 
+def _assemble_pac_sections(original_data, sec0_data, lod_payloads, lod_split_bytes, preserved_sections,
+                           lod0_section_index: int, n_lods: int) -> bytes:
+    """Write the header, section table and LOD offsets around finished section payloads."""
+    section_payloads: dict[int, bytes] = {0: bytes(sec0_data)}
+    section_payloads.update(lod_payloads)
+    section_payloads.update(preserved_sections)
+
+    header = bytearray(original_data[:0x50])
+    for slot in range(8):
+        struct.pack_into("<I", header, 0x10 + slot * 8, 0)
+        struct.pack_into("<I", header, 0x10 + slot * 8 + 4, 0)
+
+    section_offsets = {0: 0x50}
+    next_offset = 0x50 + len(section_payloads[0])
+    for slot in range(1, 8):
+        payload = section_payloads.get(slot)
+        if payload is None:
+            continue
+        section_offsets[slot] = next_offset
+        next_offset += len(payload)
+
+    off = 5
+    for lod_idx in range(n_lods):
+        sec_idx = lod0_section_index - lod_idx
+        struct.pack_into("<I", sec0_data, off + lod_idx * 4, section_offsets[sec_idx])
+    off += n_lods * 4
+    for lod_idx in range(n_lods):
+        sec_idx = lod0_section_index - lod_idx
+        split_abs = section_offsets[sec_idx] + lod_split_bytes.get(sec_idx, 0)
+        struct.pack_into("<I", sec0_data, off + lod_idx * 4, split_abs)
+    section_payloads[0] = bytes(sec0_data)
+
+    assembled = bytearray(header)
+    for slot in range(8):
+        payload = section_payloads.get(slot)
+        if payload is None:
+            continue
+        struct.pack_into("<I", assembled, 0x10 + slot * 8, 0)
+        struct.pack_into("<I", assembled, 0x10 + slot * 8 + 4, len(payload))
+        assembled.extend(payload)
+    return bytes(assembled)
+
+
 def _build_pac_full_rebuild(
     original_mesh: ParsedMesh,
     working_mesh: ParsedMesh,
@@ -1459,45 +1502,10 @@ def _build_pac_full_rebuild(
         lod_split_bytes[sec_idx] = len(verts_buf)
         lod_payloads[sec_idx] = bytes(verts_buf + idx_buf)
 
-    section_payloads: dict[int, bytes] = {0: bytes(sec0_data)}
-    section_payloads.update(lod_payloads)
-    section_payloads.update(preserved_sections)
+    assembled = _assemble_pac_sections(
+        original_data, sec0_data, lod_payloads, lod_split_bytes, preserved_sections, lod0_section_index, n_lods)
 
-    header = bytearray(original_data[:0x50])
-    for slot in range(8):
-        struct.pack_into("<I", header, 0x10 + slot * 8, 0)
-        struct.pack_into("<I", header, 0x10 + slot * 8 + 4, 0)
-
-    section_offsets = {0: 0x50}
-    next_offset = 0x50 + len(section_payloads[0])
-    for slot in range(1, 8):
-        payload = section_payloads.get(slot)
-        if payload is None:
-            continue
-        section_offsets[slot] = next_offset
-        next_offset += len(payload)
-
-    off = 5
-    for lod_idx in range(n_lods):
-        sec_idx = lod0_section_index - lod_idx
-        struct.pack_into("<I", sec0_data, off + lod_idx * 4, section_offsets[sec_idx])
-    off += n_lods * 4
-    for lod_idx in range(n_lods):
-        sec_idx = lod0_section_index - lod_idx
-        split_abs = section_offsets[sec_idx] + lod_split_bytes.get(sec_idx, 0)
-        struct.pack_into("<I", sec0_data, off + lod_idx * 4, split_abs)
-    section_payloads[0] = bytes(sec0_data)
-
-    assembled = bytearray(header)
-    for slot in range(8):
-        payload = section_payloads.get(slot)
-        if payload is None:
-            continue
-        struct.pack_into("<I", assembled, 0x10 + slot * 8, 0)
-        struct.pack_into("<I", assembled, 0x10 + slot * 8 + 4, len(payload))
-        assembled.extend(payload)
-
-    _require_pac_rebuild_reads_back_lod0(bytes(assembled), working_mesh.path, lod0_section_index)
+    _require_pac_rebuild_reads_back_lod0(assembled, working_mesh.path, lod0_section_index)
     logger.info(
         "Built PAC %s with full rebuild: %d bytes, %d submeshes, %d verts, %d faces",
         working_mesh.path,
@@ -1506,7 +1514,7 @@ def _build_pac_full_rebuild(
         sum(len(sm.vertices) for sm in working_mesh.submeshes),
         sum(len(sm.faces) for sm in working_mesh.submeshes),
     )
-    return bytes(assembled)
+    return assembled
 
 
 def _require_pac_rebuild_reads_back_lod0(rebuilt: bytes, path: str, lod0_section_index: int) -> None:
