@@ -511,14 +511,16 @@ def resolver(monkeypatch):
     class Service(QObject):
         result_ready = Signal(object, object, object)
         request_failed = Signal(object, object)
+        request_cancelled = Signal(object)
 
         def __init__(self):
             super().__init__()
             self.current_session = SimpleNamespace(session_id="catalogue")
-            self.asked, self.cancelled = [], []
+            self.asked, self.cancelled, self.generations = [], [], []
 
         def get_character_catalog_detail(self, request, ui_generation=0):
             self.asked.append(request.key)
+            self.generations.append(ui_generation)
             return f"request-{len(self.asked)}"
 
         def cancel(self, request):
@@ -570,6 +572,15 @@ def test_a_head_and_body_are_found_as_the_chooser_finds_them(resolver):
         entry, dependencies, error = found[0]
         assert not error and entry.path == path
         assert dependencies.selected_entry is entry and "character/texture/skin.dds" in dependencies.entries_by_normalized_path
+
+
+def test_a_reference_is_asked_for_after_the_game_folder_was_set_and_a_cancelled_lookup_answers(resolver):
+    module, service, owner = resolver
+    service.minimum_ui_generation = 3
+    _resolution, found = _resolve(module, owner, "body", BODY)
+    assert service.generations == [3] and not found
+    service.request_cancelled.emit("request-1")
+    assert found[0][0] is None and "archive catalogue changed" in found[0][2]
 
 
 @pytest.mark.parametrize("role, path, row, problem", [

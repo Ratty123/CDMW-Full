@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, Signal
 
 from cdmw.domain.archives.character_catalogue import CharacterCatalogDetailRequest, CharacterCatalogDetailResult
 from cdmw.domain.hair_characters import hair_character
+from cdmw.services.archive_catalogue_service import served_ui_generation
 from cdmw.ui.archive_browser.workflow_dependencies import ArchiveWorkflowDependencyContext
 from cdmw.ui.character_finder.preview_preparation import CharacterPreviewPreparation
 
@@ -54,6 +55,7 @@ class HairReferenceResolution(QObject):
         self._prepare.failed.connect(lambda _token, message: self._finish(error=str(message)))
         self._service.result_ready.connect(self._result)
         self._service.request_failed.connect(self._failed)
+        self._service.request_cancelled.connect(self._cancelled)
         self._request = None
         self._role = ""
         self._path = ""
@@ -73,7 +75,8 @@ class HairReferenceResolution(QObject):
             self._finish(error=not_offered(self._path, role, self._profile))
             return
         self._request = self._service.get_character_catalog_detail(
-            CharacterCatalogDetailRequest(session.session_id, f"asset:{self._path}"), ui_generation=0)
+            CharacterCatalogDetailRequest(session.session_id, f"asset:{self._path}"),
+            ui_generation=served_ui_generation(self._service))
 
     def cancel(self) -> None:
         request, self._request = self._request, None
@@ -100,6 +103,9 @@ class HairReferenceResolution(QObject):
         self._request = None
         self._finish(error=f"{self._path}: {getattr(error, 'message', error)}")
 
+    def _cancelled(self, request) -> None:
+        self._failed(request, "The archive catalogue changed while CDMW looked for it. Try again.")
+
     def _prepared(self, _token, inputs) -> None:
         if self._finished:
             return
@@ -118,7 +124,8 @@ class HairReferenceResolution(QObject):
         if self._finished:
             return
         self._finished = True
-        for signal, slot in ((self._service.result_ready, self._result), (self._service.request_failed, self._failed)):
+        for signal, slot in ((self._service.result_ready, self._result), (self._service.request_failed, self._failed),
+                             (self._service.request_cancelled, self._cancelled)):
             try:
                 signal.disconnect(slot)
             except (RuntimeError, TypeError):

@@ -354,6 +354,45 @@ def test_a_body_opens_with_the_tool_on(tab, monkeypatch):
         tattoo_flow.tattoo_model("Yann", "body")
 
 
+def test_a_body_is_asked_for_in_a_program_that_knows_its_game_folder(app, tmp_path, monkeypatch):
+    """Reading the saved game folder at start-up already raises the oldest request the catalogue serves."""
+
+    from cdmw.app.events import AppEventBus
+    from cdmw.domain.archives.catalogue import ArchiveSessionHandle
+    from cdmw.services.service_container import ServiceContainer
+    from cdmw.services.settings_service import create_settings
+    from cdmw.ui.main_window import MainWindow
+    from cdmw.ui.mesh_editor import tattoo_flow
+    from cdmw.ui.shell.app_context import AppContext
+
+    monkeypatch.setenv("CDMW_GUI_STARTUP_SMOKE", "1")
+    settings = create_settings(settings_file_path=tmp_path / "cdmw-test.cfg")
+    settings.setValue("archive/package_root", str(tmp_path / "game"))
+    window = MainWindow(app_context=AppContext(
+        settings=settings, services=ServiceContainer.create_default(settings=settings), event_bus=AppEventBus()))
+    try:
+        service = window.archive.archive_catalogue_service
+        asked, answers = [], []
+        client = window.archive.archive_backend_client
+        monkeypatch.setattr(type(client), "capabilities", ("character_catalog_v1",))
+        monkeypatch.setattr(client, "submit",
+                            lambda _operation, payload, **sent: asked.append((payload.key, sent["ui_generation"])))
+        service._sessions["s"] = ArchiveSessionHandle("s", str(tmp_path / "game"), "f", 1, 3, False)
+        service._current_session_id = "s"
+        tab, model = QWidget(window), tattoo_flow.tattoo_model("Kliff", "body")
+        tattoo_flow.open_tattoo_model(tab, model, answers.append)
+        assert service.minimum_ui_generation > 0
+        assert asked == [(f"asset:{model.path}", service.minimum_ui_generation)] and not answers
+        # Another game folder drops the lookup: the user is told, and can choose the body again.
+        window.archive.archive_package_root_edit.setText(str(tmp_path / "other"))
+        assert len(answers) == 1 and "could not open Kliff's body" in answers[0]
+        assert "Try again." in answers[0]
+    finally:
+        window._finalize_close()
+        window.deleteLater()
+        app.processEvents()
+
+
 def test_the_entry_bar_offers_every_body_and_face(app, tmp_path):
     from cdmw.ui.mesh_editor.tab import MeshEditorTab
 
