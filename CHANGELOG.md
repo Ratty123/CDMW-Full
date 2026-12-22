@@ -17,6 +17,16 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor** has one top bar with **Select**, **Mesh**, **UV**, **View**, **Blender** and **Output** menus. Each menu shows all its commands and settings at once, as grouped buttons with icons instead of nested sections, and can be pinned open. Nothing was removed: topology, cleanup and normals are under **Mesh**, display settings under **View**, and **Cloth** and **Jiggle** under **Physics** in the tool rail. **Select All**, **Clear**, **Invert** and the 15° turns now take one more click with the mouse; their shortcuts are unchanged.
 - **Mesh Editor** menus, tool list, section headings and **Parts** use only the colours of your theme, and each section has a heading bar. Right-click a number inside a menu to choose its increment.
 - **Mesh Editor** always shows the **Parts** list, with **Material**, **Vertex**, **Layers**, **History** and **Paint** as tabs below it. A waiting replacement adds an **Import** tab. Drag the divider to resize the list; its place is remembered. Status messages share one line at the bottom.
+- **Blender Bridge** add-on is version 3.1.3. Choose **Install / Update Bridge** once to update Blender.
+
+### Fixed
+
+- **Mesh exports and Import Replacement** keep player armor, hair, heads and bodies in place. A GLB or FBX exported from **Mesh Editor** or **Browse Archives** now rests its rig in the shape you see, so **Keep Imported Weights** no longer moves the part by several centimetres, and rig exports and weight transfer agree with it. Export a GLB again if an earlier version made it and its companion files are gone.
+- **Import Replacement** accepts a CDMW OBJ with its companion file again. The weights keep their bones, or come from the original model with a note when the companion file cannot name them.
+- **Blender Bridge** can send player armor, hair, heads and bodies back into an open edit, and **Open Package in CDMW...** opens them again. Models that repeat a triangle, and parts shaded flat, come back unchanged. **Direct export** writes edits that only delete faces and says why it refuses others.
+- **Mesh Editor** writes PAM models with several parts correctly after a UV, normal or topology edit. Earlier builds scrambled every part after the first. Build Mod now reads the result back and stops if its faces differ.
+- **Mesh Editor**'s experimental reshape of lower detail levels (LODs) also handles inflated and smoothed shapes, where vertices along a seam move apart.
+- **Create New Item** accepts a resized, turned or moved template that has cloth, jiggle bones or variant skeletons, and lists each warning once.
 
 ## [0.12.0-alpha.15] - 2026-12-21
 

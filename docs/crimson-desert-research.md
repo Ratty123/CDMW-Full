@@ -902,6 +902,12 @@ layouts provide static geometry; PAT has a bounded read-only geometry path.
 Companion resources are part of the source identity and must remain attached
 to the mesh they describe.
 
+PAM parts in one shared index buffer count their indices from the part's own first
+vertex. All 137 sampled multi-part PAMs of game `1.0.0.4090` do (offline check,
+2026-12-21); none counts from the start of the file's vertex buffer. CDMW's combined
+writers emitted file-wide indices until then, which scrambled every part after the
+first on a full rebuild while Build Mod still passed.
+
 LOD section order and metadata order are not interchangeable. Proven PAC
 builders account for the file's lower-detail-to-higher-detail section arrangement
 while maintaining the corresponding offsets and size records. A file that
@@ -1290,6 +1296,13 @@ retains the resolved authored bone indices so a head override does not reset
 body bones it never authored. Restoring neutral geometry and reversing
 interchange coordinates must retain the relevant source transforms and each
 mesh's own palette.
+
+PAC vertices are stored on the skeleton's bind pose. Applying its PABC appearance
+moved some vertex by 3 to 16 cm in 26 of 28 sampled Kliff (`phm`) pieces (offline
+check on `1.0.0.4090`, 2026-12-21). An interchange file that holds the displayed
+vertices must therefore rest its rig in the displayed shape as well; otherwise a
+reader applies the appearance a second time. CDMW's exports do so since that date, and
+an import decides from its rig's rest joints which shape it is in.
 
 Reviewed 2026-10-28 (archive inspection of the installed build, executable
 SHA-256 prefix `57da440d`): a face's runtime shape is its head's skeleton

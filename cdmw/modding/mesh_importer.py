@@ -7,7 +7,6 @@ import math
 import struct
 import dataclasses
 import hashlib
-from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
@@ -24,6 +23,7 @@ from .mesh_interchange_identity import (
     collapse_split_vertices,
     declare_recovered_operations,
     require_returned_part_counts,
+    restore_repeated_faces,
 )
 from .mesh_parser import ParsedMesh, _decode_pac_normal, parse_pac, parse_pam, parse_pamlod
 from .mesh_builder_common import (
@@ -99,6 +99,7 @@ from .mesh_pam_builder import (
     _sync_pam_geom_size_header,
     _sync_pam_header_mirrors,
     build_pam,
+    pam_readback_problem,
 )
 from .mesh_pamlod_builder import (
     _inspect_pamlod_lod0_layout,
@@ -313,9 +314,6 @@ def _restore_obj_source_channels(mesh: ParsedMesh, original: ParsedMesh) -> Pars
     displayed = None
     recovered_parts = []
 
-    def triangles(faces):
-        return Counter(min(tuple(face[i:]) + tuple(face[:i]) for i in range(3)) for face in faces)
-
     for part_index, (part, donor) in enumerate(zip(restored.submeshes, original.submeshes)):
         count = len(donor.vertices)
         if len(part.vertices) > count:
@@ -355,13 +353,7 @@ def _restore_obj_source_channels(mesh: ParsedMesh, original: ParsedMesh) -> Pars
         for attr in ("bone_indices", "bone_weights", "tangents"):
             if not getattr(part, attr, ()):
                 setattr(part, attr, copy.deepcopy(getattr(donor, attr, [])))
-        observed, expected = triangles(part.faces), triangles(donor.faces)
-        if ({tuple(sorted(face)) for face in observed} == {tuple(sorted(face)) for face in expected}
-                and all(1 <= count <= expected[face] for face, count in observed.items())):
-            # Blender removes repeated triangles, including opposite-facing
-            # copies. Every surviving face must still have source winding.
-            part.faces = copy.deepcopy(donor.faces)
-            part.face_count = len(part.faces)
+        restore_repeated_faces(part, donor)
     if recovered_parts:
         # Import records operations only for parts already having the source
         # count. Add their missing declarations after proven slot recovery.
@@ -562,6 +554,8 @@ def _build_prepared_mesh_bytes(
                     # A part count match is not enough: the native patcher must
                     # also read back with exactly the faces that were asked for.
                     native_data = None
+                elif fmt == "pam" and pam_readback_problem(mesh, parsed_native, original_mesh):
+                    native_data = None
         except Exception:
             native_data = None
     if native_data is not None:
@@ -570,6 +564,9 @@ def _build_prepared_mesh_bytes(
         rebuilt = build_pac(mesh, original_data)
     elif fmt == "pam":
         rebuilt = build_pam(mesh, original_data)
+        problem = pam_readback_problem(mesh, parse_pam(rebuilt, mesh.path), original_mesh)
+        if problem:
+            raise ValueError(problem)
     elif fmt == "pamlod":
         rebuilt = build_pamlod(mesh, original_data)
     else:

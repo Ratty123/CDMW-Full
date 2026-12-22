@@ -196,6 +196,8 @@ class MeshExportSnapshot:
     rebuild_refused_parts: bool = False
     #: The geometry layers' revision with ``mesh_revision`` (None: not captured).
     geometry_layer_revision: int | None = None
+    #: The appearance ``mesh`` is displayed with, when it holds the displayed shape.
+    displayed_appearance: object | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +260,10 @@ class _MeshEditSession:
     native_editor_topology_summaries: tuple[Mapping[str, int], ...] = ()
     base_mesh_is_original_parse: bool = False
     neutral_appearance: object | None = None
+    # Set when the working mesh itself holds the shape the character is displayed
+    # in: the PABC appearance that shape came from. ``neutral_appearance`` above
+    # is for a session that holds the bind pose and still has to be displayed.
+    displayed_appearance: object | None = None
     source_coordinate_base_mesh: ParsedMesh | None = None
     mesh_format: str = ""
     lod_index: int = 0

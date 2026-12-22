@@ -8433,6 +8433,7 @@ class RustMeshAuthoringSession:
                 mark("shadow_materials_after_open")
             if neutral_appearance is not None:
                 shadow_session = shadow_service._session(shadow_view.session_id)
+                shadow_session.displayed_appearance = neutral_appearance
                 shadow_session.base_mesh_is_original_parse = False
                 shadow_session.source_coordinate_base_mesh = (
                     authoritative_session.base_mesh if authoritative_session.base_mesh_is_original_parse else None
@@ -10310,6 +10311,11 @@ class RustMeshAuthoringSession:
                 sidecar_path=_editable_package_sidecar_path(mesh_path),
             )
         self._raise_if_cancelled(stop_event)
+        if self.neutral_appearance is not None:
+            from cdmw.services.mesh_displayed_space import to_session_space
+            session = self.shadow_service._session(self.shadow_session_id)
+            if len(imported_mesh.submeshes) == len(session.working_mesh.submeshes):
+                imported_mesh = to_session_space(session, imported_mesh, session.working_mesh)
         imported_prepared = self.shadow_service.prepare_working_mesh_replacement(
             self.shadow_session_id,
             imported_mesh,
@@ -10661,9 +10667,7 @@ class RustMeshAuthoringSession:
             }
         ):
             raise RustMeshValidationError("Undo replacement operations before adding geometry layers.")
-        if self.neutral_appearance is not None and command in {
-            "refit_load_mesh", "import_editable_package", "blender_bridge_apply", "blender_bridge_edit",
-        }:
+        if self.neutral_appearance is not None and command == "refit_load_mesh":
             raise RustMeshValidationError(
                 "Finish or cancel neutral face editing before loading a different source mesh."
             )

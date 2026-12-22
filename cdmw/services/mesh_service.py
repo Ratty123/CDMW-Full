@@ -2311,7 +2311,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 expected_mesh_revision=session.revision,
             )
             if session.neutral_appearance is not None:
-                snapshot = replace(snapshot, mesh=session.neutral_appearance.to_neutral(snapshot.mesh))
+                snapshot = replace(snapshot, mesh=session.neutral_appearance.to_neutral(snapshot.mesh),
+                                   displayed_appearance=session.neutral_appearance)
             source_path = str(
                 getattr(session.base_mesh, "path", "")
                 or getattr(session.working_mesh, "path", "")

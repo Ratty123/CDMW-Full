@@ -38,7 +38,32 @@ def _same_layout(source, target):
             and source.faces == target.faces and source.name == target.name)
 
 
-def _project(part, near, reduced, stop_event):
+def _corner_features(part):
+    """What tells apart the vertices that share one point: shading direction and UV."""
+    count = len(part.vertices)
+    normals = np.asarray(part.normals, dtype=np.float64).reshape(-1, 3) if part.normals else np.zeros((count, 3))
+    uvs = np.asarray(part.uvs, dtype=np.float64).reshape(-1, 2) if part.uvs else np.zeros((count, 2))
+    if len(normals) != count or len(uvs) != count:
+        raise ValueError("PAC shape transfer requires one normal and UV for each vertex.")
+    return np.column_stack((normals, uvs))
+
+
+def _shared_point_offset(part, delta, indices, features, wanted, tolerance):
+    """The edit of the vertex on the same side of a seam or hard edge.
+
+    Vertices that share a point move apart when an edit follows their normals.
+    The reduced vertex then follows the one whose shading direction and UV it
+    has. When those do not decide it and the edits differ, there is no answer.
+    """
+    rows = np.asarray(indices)
+    gaps = np.sum((features[rows] - wanted) ** 2, axis=1)
+    rows = rows[gaps <= gaps.min() + 1e-6]
+    if np.any(np.ptp(delta[rows], axis=0) > 2 * tolerance):
+        raise ValueError(f"{part.name} has coincident vertices with conflicting shape edits.")
+    return delta[rows[0]]
+
+
+def _project(part, near, reduced, reduced_features, stop_event):
     points = _positions(part)
     delta = _positions(near) - points
     # Expanding shared bounds can round untouched points on every level.
@@ -48,17 +73,18 @@ def _project(part, near, reduced, stop_event):
 
     lookup = {}
     for i, point in enumerate(part.vertices):
-        previous = lookup.setdefault(point, i)
-        if previous != i and not np.array_equal(delta[i], delta[previous]):
-            raise ValueError(f"{part.name} has coincident vertices with conflicting shape edits.")
+        lookup.setdefault(point, []).append(i)
+    features, tolerance = _corner_features(part), _tolerance(near)
     result = reduced.copy()
     missing = []
     for i, point in enumerate(reduced):
         match = lookup.get(tuple(point))
         if match is None:
             missing.append(i)
+        elif np.all(delta[match] == delta[match[0]]):
+            result[i] += delta[match[0]]
         else:
-            result[i] += delta[match]
+            result[i] += _shared_point_offset(part, delta, match, features, reduced_features[i], tolerance)
     if not missing:
         return result
 
@@ -66,7 +92,7 @@ def _project(part, near, reduced, stop_event):
     # each reduced point and the surface as well. Test the fit at every row.
     design = np.column_stack((points, np.ones(len(points))))
     transform, _, rank, _ = np.linalg.lstsq(design, delta, rcond=None)
-    if rank == 4 and np.all(np.abs(design @ transform - delta) <= 2 * _tolerance(near)):
+    if rank == 4 and np.all(np.abs(design @ transform - delta) <= 2 * tolerance):
         result[missing] += reduced[missing] @ transform[:3] + transform[3]
         return result
 
@@ -112,7 +138,8 @@ def transfer_pac_lod_positions(original: bytes, rebuilt: bytes, *, stop_event=No
             if np.any(np.abs(_positions(part) - positions) > _tolerance(part)):
                 raise ValueError("This PAC already has edits to its lower LODs. Shape transfer would overwrite them.")
         near = parts[0]
-        projected = _project(high, near, np.vstack(lower), stop_event)
+        projected = _project(high, near, np.vstack(lower), np.vstack([_corner_features(p) for p in before[1:]]),
+                             stop_event)
         if projected is None:
             continue
         targets = [_positions(near), *np.split(projected, np.cumsum([len(v) for v in lower[:-1]]))]

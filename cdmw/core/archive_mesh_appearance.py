@@ -8,7 +8,7 @@ import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Mapping, Optional, Sequence
+from typing import Callable, Mapping, Optional, Sequence
 
 from cdmw.core.archive_extraction import read_archive_entry_data
 from cdmw.core.archive_relationships import build_archive_relationship_plan
@@ -762,8 +762,13 @@ def apply_archive_mesh_appearance(
     bone_palette: Sequence[int] | None = None,
     stop_event: Optional[threading.Event] = None,
     authored_descriptor: ArchiveEntry | None = None,
+    read_entry_data: Callable[[ArchiveEntry], bytes] | None = None,
 ) -> tuple[ParsedMesh, tuple[str, ...]]:
-    """Return a presentation clone with its linked PABC/PAMT appearance."""
+    """Return a presentation clone with its linked PABC/PAMT appearance.
+
+    ``read_entry_data`` reads companions from a captured snapshot instead of
+    the archives.
+    """
 
     if str(getattr(parsed_mesh, "format", "") or "").lower() != "pac":
         return parsed_mesh, ()
@@ -776,6 +781,8 @@ def apply_archive_mesh_appearance(
     )
     def read_payload(entry: ArchiveEntry) -> bytes:
         raise_if_cancelled(stop_event)
+        if read_entry_data is not None:
+            return read_entry_data(entry)
         payload, _decompressed, _note = read_archive_entry_data(entry, stop_event=stop_event)
         return payload
 

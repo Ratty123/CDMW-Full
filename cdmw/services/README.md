@@ -55,7 +55,11 @@ dispatches native body-slider and garment-refit commands with a bounded 90-secon
 budget. A failed command retains the previous service state and history.
 `mesh_archive_refit.py` keeps each loaded body's or garment's source identity and
 neutral-coordinate mapping separate; output validates every rebuilt asset before
-publishing the combined mod. `mesh_service_resident_transaction.py` retains the
+publishing the combined mod. `mesh_displayed_space.py` moves a returned mesh from
+the skeleton's bind pose into the displayed shape a session edits in, and
+`mesh_companion_rig.py` names the bones behind weights that come back only as palette
+slots in a CDMW companion file. `RestPoses` in `mesh_replacement_skinning.py` reads
+from an import's own rig which of the two shapes it is in. `mesh_service_resident_transaction.py` retains the
 compatibility trust boundary for shared-memory terminal gestures.
 
 Morph & Refit's optional output steps are separate owners: `mesh_refit_extensions.py`

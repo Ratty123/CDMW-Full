@@ -229,7 +229,7 @@ def verify_glb_file(path: Path | str, **options: Any) -> dict[str, Any]:
 def part_tables_from_parsed(document: Mapping[str, Any], binary: bytes) -> dict[str, dict[str, Any]]:
     """Compute part tables from an already-parsed `(document, binary)` GLB pair."""
 
-    from .checks import topology_signature
+    from .checks import topology_record
 
     tables: dict[str, dict[str, Any]] = {}
     for mesh_index, mesh in enumerate(document.get("meshes") or []):
@@ -260,7 +260,8 @@ def part_tables_from_parsed(document: Mapping[str, Any], binary: bytes) -> dict[
         tables[name] = {
             "vertex_count": len(ids_seen),
             "has_vertex_ids": has_ids,
-            "topology": topology_signature(faces),
+            **topology_record(faces),
+            "faces": faces,
             "source_normals": [list(normals.get(i, (0.0, 0.0, 0.0))) for i in range(max(ids_seen, default=-1) + 1)],
         }
     return tables
@@ -285,7 +286,7 @@ def pac_bind_positions(data: bytes) -> dict[int, list[tuple[float, ...]]]:
 
 
 def part_tables(data: bytes) -> dict[str, dict[str, Any]]:
-    """Per glTF mesh: the CDMW vertex ids, source normals and topology signature.
+    """Per glTF mesh: the CDMW vertex ids, faces in id space, source normals and topology signature.
 
     CDMW writes these into `package.json` from its own GLB; the add-on
     computes the same from what it sends, so both sides judge one baseline.

@@ -37,11 +37,13 @@ class BlenderDirectExporter:
         route: str = "auto",
     ) -> tuple[bytes, str, list[str]]:
         from cdmw.modding.mesh_glb_interchange import import_glb_with_sidecar
+        from cdmw.modding.mesh_importer import _load_obj_neutral_appearance
         from cdmw.modding.mesh_pac_builder import build_pac
         from cdmw.modding.mesh_pac_topology_builder import PacTopologyRebuildBlocked, build_pac_topology_rebuild
         from cdmw.modding.mesh_pam_builder import build_pam
         from cdmw.modding.mesh_pamlod_builder import build_pamlod
         from cdmw.modding.scene_gltf_import import import_gltf
+        from cdmw.services.blender_bridge.deleted_faces import with_deleted_faces
         from cdmw.services.blender_bridge.returns import copy_edited_channels
         from cdmw.services.mesh_service import MeshService
 
@@ -70,6 +72,11 @@ class BlenderDirectExporter:
             edited_mesh = recover_returned_vertex_splits(edited_mesh, original_mesh)
         except Exception:  # noqa: BLE001 - fall back to raw imported topology below
             pass
+
+        recorded = (getattr(edited_mesh, "_cdmw_obj_sidecar_payload", None) or {}).get("neutral_appearance")
+        if recorded is not None:
+            # The model was sent in the shape the character is displayed in; the file holds the bind pose.
+            edited_mesh = _load_obj_neutral_appearance(recorded).to_source(edited_mesh, original_mesh)
 
         norm_target = norm.replace("\\", "/").strip("/").lower()
         for sub in getattr(edited_mesh, "submeshes", ()) or ():
@@ -111,14 +118,19 @@ class BlenderDirectExporter:
                 raise ValueError(
                     f"Direct topology replacement supports .pac meshes; open {ext} edits in CDMW Mesh Editor instead."
                 )
-            try:
-                rebuilt = build_pac_topology_rebuild(original_mesh, edited_mesh, original_bytes)
-                warnings.append("Built topology replacement .pac directly from Blender.")
-                return rebuilt, "replacement", warnings
-            except PacTopologyRebuildBlocked as exc:
+            trimmed = with_deleted_faces(edited_mesh, original_mesh)
+            if trimmed is None:
                 raise ValueError(
-                    f"Direct export cannot rebuild added or kitbashed geometry ({exc}). Click Edit in CDMW to map parts and transplant donor shaders via Existing Game Materials."
-                ) from exc
+                    "Direct export can move vertices and delete faces; this edit adds, joins or kitbashes geometry. "
+                    "Click Edit in CDMW to map parts and transplant donor shaders via Existing Game Materials."
+                )
+            try:
+                rebuilt = build_pac_topology_rebuild(original_mesh, trimmed, original_bytes)
+            except PacTopologyRebuildBlocked as exc:
+                raise ValueError(f"Direct export cannot write this edit exactly ({exc}). "
+                                 "Click Edit in CDMW to build it there.") from exc
+            warnings.append("Built topology replacement .pac directly from Blender.")
+            return rebuilt, "replacement", warnings
 
         raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
 

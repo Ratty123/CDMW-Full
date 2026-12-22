@@ -46,6 +46,7 @@ from .mesh_obj_importer import (
     _validate_obj_sidecar_stable_ids,
     roundtrip_companion_path,
 )
+from .mesh_neutral_appearance import displayed_skin, rest_skeleton
 from .mesh_parser import ParsedMesh, SubMesh
 from .scene_geometry_utils import _bbox, _restore_interchange_coordinates
 
@@ -61,6 +62,12 @@ def export_glb(
     bake_max_size: int | None = None,
     texture_max_dimension: int = 0,
 ) -> list[str]:
+    """Write ``mesh`` as a GLB with its companion.
+
+    The rig rests in the shape the mesh is written in: the bind pose, or the
+    displayed pose when the mesh carries the appearance it is displayed with.
+    """
+    skeleton, rig_pose = rest_skeleton(mesh, skeleton)
     root = Path(output_dir)
     root.mkdir(parents=True, exist_ok=True)
     glb_path = root / f"{name or 'mesh'}.glb"
@@ -122,6 +129,7 @@ def export_glb(
         str((material.get("textures") or {}).get("normalTexture", {}).get("normal_space", "") or "")
         for material in materials
     ]
+    payload["interchange_rig_pose"] = rig_pose
     payload["interchange_joint_slots"] = _joint_slots(mesh, skeleton, bone_palette)
     payload["interchange_source_skins"] = _source_slot_skins(mesh, skeleton, bone_palette)
     if any(payload["interchange_joint_slots"]):
@@ -232,6 +240,15 @@ def _attach_glb_sidecar(mesh: ParsedMesh, sidecar: dict[str, object], source_nam
                 submesh.interchange_node_index = int(entry["interchange_node_index"])
             if 0 <= entry_index < len(source_skins) and source_skins[entry_index]:
                 submesh.interchange_skin = copy.deepcopy(source_skins[entry_index])
+    appearance = sidecar.get("neutral_appearance")
+    if appearance is not None and "interchange_rig_pose" not in sidecar:
+        # Exports made before the rig followed the displayed shape paired it with
+        # bind-pose bones. Rest those bones where the geometry is.
+        from .mesh_importer import _load_obj_neutral_appearance
+        resolved = _load_obj_neutral_appearance(appearance)
+        for submesh in mesh.submeshes:
+            if submesh.interchange_skin:
+                submesh.interchange_skin = displayed_skin(submesh.interchange_skin, resolved)
     # Geometry is restored to source coordinates; its graph and existing clips
     # must follow the same frame. Animation editing is intentionally excluded.
     mesh.interchange_nodes = copy.deepcopy(sidecar.get("interchange_nodes", []))
