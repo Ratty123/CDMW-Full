@@ -213,8 +213,36 @@ def _regional_preview_amount(rule, amounts, data, original, current, vertex, par
     return rule.contribution(slots, weights, amounts=amounts)
 
 
+def jiggle_source_metadata(data, appearance, levels=None):
+    """Per-part jiggle contribution of one PAC. ``levels`` reuses its parsed LODs."""
+    try:
+        levels = levels or pac_cloth_lods(data)
+        displayed = appearance.to_neutral(levels[0]) if appearance is not None else levels[0]
+        rows = []
+        source_heights = []
+        for index, part in enumerate(levels[0].submeshes):
+            heights = [point[1] for point in displayed.submeshes[index].vertices]
+            source_heights.append(heights)
+            counts = [sum(data[offset + PAC_JIGGLE_OFFSET] & PAC_JIGGLE_MASK != PAC_JIGGLE_MASK
+                          for offset in level.submeshes[index].source_vertex_offsets) for level in levels]
+            rows.append({"lod_counts": counts,
+                         "relative_available": True,
+                         "min_y": min(heights, default=0.0), "max_y": max(heights, default=0.0)})
+        metadata = {"parts": rows, "lod_count": len(levels), "reason": ""}
+        # Retain the parsed LOD0 privately: source record ownership is required
+        # before supplying vertex flags to the renderer (counts are not proof).
+        metadata["source_parts"] = levels[0].submeshes
+        metadata["source_heights"] = source_heights
+    except ValueError as exc:
+        metadata = {"parts": [], "lod_count": 0, "reason": str(exc)}
+    return metadata
+
+
 def jiggle_ui_state(authoring, replacement):
     session = authoring.shadow_service._session(authoring.shadow_session_id)
+    if replacement.get("item_set"):
+        from cdmw.services.mesh_item_set_physics import item_set_jiggle_ui_state
+        return item_set_jiggle_ui_state(authoring, replacement)
     state = session.replacement_state
     reason = replacement["reason"]
     blocked_by = ""
@@ -232,26 +260,7 @@ def jiggle_ui_state(authoring, replacement):
     appearance = state.neutral_appearance if state and state.neutral_appearance is not None else authoring.neutral_appearance
     cached = authoring.jiggle_source_cache
     if cached is None or cached[0] is not data or cached[1] is not appearance:
-        try:
-            levels = pac_cloth_lods(data)
-            displayed = appearance.to_neutral(levels[0]) if appearance is not None else levels[0]
-            rows = []
-            source_heights = []
-            for index, part in enumerate(levels[0].submeshes):
-                heights = [point[1] for point in displayed.submeshes[index].vertices]
-                source_heights.append(heights)
-                counts = [sum(data[offset + PAC_JIGGLE_OFFSET] & PAC_JIGGLE_MASK != PAC_JIGGLE_MASK
-                              for offset in level.submeshes[index].source_vertex_offsets) for level in levels]
-                rows.append({"lod_counts": counts,
-                             "relative_available": True,
-                             "min_y": min(heights, default=0.0), "max_y": max(heights, default=0.0)})
-            metadata = {"parts": rows, "lod_count": len(levels), "reason": ""}
-            # Retain the parsed LOD0 privately: source record ownership is required
-            # before supplying vertex flags to the renderer (counts are not proof).
-            metadata["source_parts"] = levels[0].submeshes
-            metadata["source_heights"] = source_heights
-        except ValueError as exc:
-            metadata = {"parts": [], "lod_count": 0, "reason": str(exc)}
+        metadata = jiggle_source_metadata(data, appearance)
         authoring.jiggle_source_cache = (data, appearance, metadata)
     else:
         metadata = cached[2]

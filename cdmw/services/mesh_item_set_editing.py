@@ -543,6 +543,7 @@ def item_set_snapshots(snapshot):
     bindings = item_set_bindings(snapshot.mesh, context)
     edited = (transform_item_set_mesh(snapshot.mesh, context, to_neutral=False)
               if context.neutral_coordinates else snapshot.mesh)
+    from cdmw.services.mesh_item_set_physics import asset_physics_rules
     components = []
     operations = mesh_edit_operations_from_dicts(snapshot.edit_operations)
     for asset in context.assets:
@@ -615,6 +616,7 @@ def item_set_snapshots(snapshot):
         components.append((asset.entry, replace(asset.source, mesh=mesh, archive_refit_context=None,
             mesh_revision=snapshot.mesh_revision, native_edit_revision=snapshot.native_edit_revision,
             edit_operations=tuple(mapped_operations), asset_part_inclusion=inclusion,
+            asset_physics_rules=asset_physics_rules(context, asset, inclusion), asset_appearance=asset.neutral_appearance,
             rebuild_refused_parts=str(mesh.format).lower() == "pac")))
     return tuple(components)
 

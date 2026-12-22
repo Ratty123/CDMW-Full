@@ -1596,6 +1596,11 @@ fade below that height. Height uses displayed model Y, including the neutral
 appearance transform when present, and is evaluated separately at every stored
 LOD. Previously rigid vertices remain rigid.
 
+A worn set (**Open set in Mesh Editor**) also offers **Cloth amount** and **Jiggle
+amount**. Each part's bindings and profile are read from its own .pac, and its change is
+written there on **Build Mod**. Motion preview, cloth guides, pins, profile editing and
+colliders need one piece opened on its own.
+
 ### Applying and restoring influence
 
 **Apply cloth settings**, **Restore cloth**, Undo/Redo, Finish/cancel and drafts use the

@@ -274,3 +274,23 @@ def test_a_lookup_that_found_no_rig_file_says_what_it_looked_for():
 
     report = SkeletonResolveReport(model_path=NPC_HUMAN_TOP, attempted_paths=("a.pab", "b.pab"))
     assert _checked_skeletons_detail(report) == "\nNo skeleton file was found. Looked for: a.pab, b.pab"
+
+
+@pytest.mark.parametrize("prefabs, expected", [
+    ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab")}, PHM),
+    ({}, None),
+    # Another character of the family is no answer for this one.
+    ({CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab")}, None),
+    # Two prefabs of the character that name different rigs leave the tie open.
+    ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab"),
+      CREATURE_NUDE.replace("0001.", "0002."): _nude("1_pc/2_phw/phw_01.pab")}, None),
+])
+def test_an_opened_mesh_takes_the_rig_its_own_character_is_built_on(tied_rigs, prefabs, expected):
+    from cdmw.services.mesh_refit_reference_lookup import character_skeleton_entry
+
+    selected, report, _reads = _resolve(CREATURE_HEAD, prefabs)
+    assert selected is None
+    entries = {path: (_entry(path),) for path in (CREATURE_HEAD, PHM, PHW, *prefabs)}
+    found = character_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
+
+    assert (found and found.path) == expected

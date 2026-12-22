@@ -274,6 +274,7 @@ def save_archive_refit_context(context, project_root, stop_event):
     if context is None:
         return None
     from cdmw.domain.cancellation import raise_if_cancelled
+    from cdmw.services.mesh_item_set_physics import save_item_set_physics
     from cdmw.services.atomic_file_service import atomic_write_bytes
 
     assets = []
@@ -320,6 +321,7 @@ def save_archive_refit_context(context, project_root, stop_event):
                 "material_colour_files": [_save_colour_file(asset, entry, data, project_root)
                                           for asset, entry, data in context.material_colour_files]}
                if is_item_set(context) and (context.material_colours or context.emissions) else {}),
+            **({"physics_rules": save_item_set_physics(context)} if context.physics_rules else {}),
             **({"refit_extensions": {key: value for key, value in context.refit_extensions}}
                if getattr(context, "refit_extensions", ()) else {})}
 
@@ -440,6 +442,9 @@ def load_archive_refit_context(payload, project_root):
                           emissions=load_item_set_emissions(payload.get("emissions", []), context),
                           material_colour_files=_load_colour_files(payload.get("material_colour_files", []), context,
                                                                    Path(project_root)))
+    if "physics_rules" in payload:
+        from cdmw.services.mesh_item_set_physics import load_item_set_physics
+        context = replace(context, physics_rules=load_item_set_physics(payload["physics_rules"], context))
     if is_item_set(context) and context.draft_identity != payload.get("source_identity"):
         raise ValueError("Item set draft source identity does not match its files")
     if "refit_extensions" in payload:

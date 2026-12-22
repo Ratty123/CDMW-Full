@@ -214,6 +214,8 @@ def _named_skeletons(folder, tied, dependencies, read) -> str:
 
     named: Counter[str] = Counter()
     for path in dependencies.entries_by_normalized_path:
+        if "_nude_" not in path.casefold():
+            continue  # A full game index has over a million paths; only few are worth normalising.
         name = PurePosixPath(_normalized(path)).name
         if not _normalized(path).startswith(folder + "/") or "_nude_" not in name or not name.endswith(".prefabdata_xml"):
             continue
@@ -225,6 +227,28 @@ def _named_skeletons(folder, tied, dependencies, read) -> str:
         named.update(found & tied)
     ranked = named.most_common(2)
     return "" if not ranked or (len(ranked) == 2 and ranked[0][1] == ranked[1][1]) else ranked[0][0]
+
+
+def _tied_skeletons(report) -> set[str]:
+    top = max((candidate.palette_hits for candidate in report.candidates), default=0)
+    return {_normalized(candidate.path) for candidate in report.candidates if top > 0 and candidate.palette_hits == top}
+
+
+def character_skeleton_entry(entry, report, entries_by_normalized_path, read):
+    """The skeleton an ambiguous ``report`` left open, when the model's own character settles it.
+
+    Only the character's own nude prefab counts here, never its family or a guess:
+    of the 79 characters with one in game 1.0.0.4090, none names two skeletons.
+    """
+    if not str(getattr(report, "confidence", "")).startswith("ambiguous"):
+        return None
+    character, _family = character_prefab_folders(entry.path)
+    tied = _tied_skeletons(report)
+    if not tied or not character:
+        return None
+    dependencies = _MergedArchiveDependencies(entries_by_normalized_path or {}, {})
+    chosen = _named_skeletons(character, tied, dependencies, read)
+    return dependencies.entry_for_path(chosen) if chosen else None
 
 
 def _authored_rig(asset, report, dependencies, read):
@@ -240,8 +264,7 @@ def _authored_rig(asset, report, dependencies, read):
     picked the bulkier PTM rig and fitted worse. Without one clear answer the tie
     stays refused.
     """
-    top = max((candidate.palette_hits for candidate in report.candidates), default=0)
-    tied = {_normalized(candidate.path) for candidate in report.candidates if top > 0 and candidate.palette_hits == top}
+    tied = _tied_skeletons(report)
     character, family = character_prefab_folders(asset.entry.path)
     if not tied or not character:
         return None

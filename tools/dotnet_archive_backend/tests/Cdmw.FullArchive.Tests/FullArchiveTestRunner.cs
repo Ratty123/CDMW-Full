@@ -43,6 +43,7 @@ internal static class FullArchiveTestRunner
             ("query_lookup_search_prepare_export", QueryLookupSearchPrepareExportAsync),
             ("preview_association_and_prepare_batch", PreviewAssociationAndPrepareBatchAsync),
             ("preview_npc_armour_rigs", PreviewNpcArmourRigsAsync),
+            ("preview_boss_outfit_rig", PreviewBossOutfitRigAsync),
             ("concurrent_preview_preparation", PreviewPreparationTests.ConcurrentAsync),
             ("preview_preparation_wait_cancellation", PreviewPreparationTests.CancellationAsync),
             ("preview_material_dependency_closure", PreviewMaterialDependencyClosureAsync),
@@ -118,7 +119,7 @@ internal static class FullArchiveTestRunner
         if (previewDependenciesOnly)
         {
             tests = tests.Where(static test => test.Name is "preview_association_and_prepare_batch"
-                or "preview_npc_armour_rigs" or "preview_material_dependency_closure" or "preview_material_dependency_bounds"
+                or "preview_npc_armour_rigs" or "preview_boss_outfit_rig" or "preview_material_dependency_closure" or "preview_material_dependency_bounds"
                 or "preview_pbd_material_dependencies" or "preview_animation_references").ToArray();
         }
         var failures = new List<string>();
@@ -1265,6 +1266,54 @@ internal static class FullArchiveTestRunner
             var unknown = await SetOf("cd_nxx_00_so_ub_00001").ConfigureAwait(false);
             Require(!unknown.Contains(phm) && !unknown.Contains(phw) && !unknown.Any(static path => path.Contains("/nude/")),
                 "an NPC family with no player family took an unrelated rig");
+        }
+        finally
+        {
+            DeleteDirectory(cacheRoot);
+        }
+    }
+
+    private static async Task PreviewBossOutfitRigAsync()
+    {
+        // A humanoid boss's outfit pieces name no skeleton. The bounded preview set must
+        // carry the rig the character's own nude prefab names, and nothing else of its body.
+        await using var fixture = await SyntheticArchiveFixture.CreateBossOutfitRigAsync().ConfigureAwait(false);
+        var cacheRoot = TempDirectory("preview-boss-rig-cache");
+        try
+        {
+            var native = new NativeArchiveCore();
+            var cache = new ArchiveCacheStore(cacheRoot);
+            using var sessions = new ArchiveSessionManager(native, cache);
+            var handle = await sessions.OpenAsync(new OpenArchiveRequest(fixture.Root), CancellationToken.None).ConfigureAwait(false);
+            var session = sessions.GetRequired(handle.SessionId);
+            var lookup = new ArchiveLookupService(sessions, cache, native);
+            var entries = Enumerable.Range(0, checked((int)handle.EntryCount)).Select(index => session.ReadEntry(index)).ToArray();
+            async Task<HashSet<string>> SetOf(string stem)
+            {
+                var piece = entries.Single(entry => entry.Path.EndsWith($"/{stem}.pac", StringComparison.Ordinal));
+                var association = await lookup.FindAssociationCandidatesAsync(
+                    new ArchiveAssociationRequest(handle.SessionId, piece.EntryId, 128, ArchiveAssociationPurpose.Preview),
+                    CancellationToken.None).ConfigureAwait(false);
+                Require(!association.Truncated, $"{stem} preview set was truncated");
+                return association.Candidates.Select(static entry => entry.Path).ToHashSet(StringComparer.Ordinal);
+            }
+
+            var belt = await SetOf("cd_m0001_00_duke_cloak_0001_sub01").ConfigureAwait(false);
+            Require(belt.Contains("character/model/1_pc/1_phm/phm_01.pab")
+                && belt.Contains("character/prefab/2_mon/cd_m0001_00_twofeet/cd_m0001_00_duke/cd_m0001_00_duke_nude_0001.prefabdata_xml"),
+                "a boss's outfit piece lost the rig its character's nude prefab names");
+            Require(!belt.Contains("character/model/1_pc/2_phw/phw_01.pab")
+                && !belt.Any(static path => path.EndsWith("_nude_0001.pac", StringComparison.Ordinal)),
+                "a boss's outfit piece took an unrelated rig or the character's body");
+
+            var witch = await SetOf("cd_m0001_00_witch_cloak_0001").ConfigureAwait(false);
+            Require(!witch.Any(static path => path.Contains("phm_01") || path.Contains("_nude_")),
+                "a character without a nude prefab took another character's rig");
+
+            var fairy = await SetOf("cd_m0001_00_fairy_cloak_0001").ConfigureAwait(false);
+            Require(fairy.Any(static path => path.EndsWith("/cd_m0001_00_fairy.pab", StringComparison.Ordinal))
+                && !fairy.Contains("character/model/1_pc/1_phm/phm_01.pab"),
+                "a character with a rig of its own took another one beside it");
         }
         finally
         {

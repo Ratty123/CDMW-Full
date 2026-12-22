@@ -681,6 +681,13 @@ use crate::cdmw_ui::{
 /// Whether the Parts list shows a physics badge for a part: not for no bindings, and
 /// not for "unknown" (nothing was inspected, e.g. a set's parts): the cell stays empty
 /// and the row's tooltip says why.
+/// Why the tools that need one file are closed while a set is open, or nothing.
+pub(super) fn one_piece_reason(state: &Value) -> Option<String> {
+    state_str(state, "one_piece_reason")
+        .filter(|reason| !reason.is_empty())
+        .map(crate::localization::tr)
+}
+
 pub(super) fn physics_badge_shown(part: &Value) -> bool {
     !matches!(part["kind"].as_str(), Some("none") | Some("unknown") | None)
 }
@@ -928,8 +935,14 @@ impl LabApplication {
                 state_str(&cloth, "reason").unwrap_or("Cloth influence is unavailable."),
             )
         });
-        if let Some(reason) = &refusal {
-            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| ui.label(reason));
+        // A set keeps Cloth amount; the sections that need one file on its own are grey.
+        let one_piece = one_piece_reason(&cloth);
+        if refusal.is_some() || one_piece.is_some() {
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
+                for reason in refusal.iter().chain(&one_piece) {
+                    ui.label(reason);
+                }
+            });
         }
         self.draw_cloth_detection(ui, &inspected);
         let count = parts.len();
@@ -944,11 +957,11 @@ impl LabApplication {
             )))
             .refused(refusal.clone())
             .show(ui, |ui| self.draw_cloth_amount(ui, actions, &parts));
-        if refusal.is_none() && !parts.is_empty() {
+        if refusal.is_none() && one_piece.is_none() && !parts.is_empty() {
             self.draw_cloth_preview_controls(ui, &parts, actions);
         } else {
             CdmwPanelCard::new("Motion preview")
-                .refused(Some(refusal.unwrap_or_else(|| {
+                .refused(Some(one_piece.or(refusal).unwrap_or_else(|| {
                     crate::localization::tr("Select an included part with cloth bindings.")
                 })))
                 .show(ui, |_| {});

@@ -19,6 +19,7 @@ from cdmw.domain.mesh.collision_volumes import (
     MODEL_SOURCE, CollisionVolumeChange, CollisionVolumeCopy, CollisionVolumeEdit,
 )
 from cdmw.domain.mesh.replacement import ReplacementFile
+from cdmw.services.mesh_asset_context import is_item_set
 from cdmw.modding.collision_volume_edit import (
     apply_pabv_volume_edit, apply_pac_volume_edit, pabv_volume_set, pac_volume_set, volume_rows,
 )
@@ -41,6 +42,8 @@ def _edits(session) -> dict[str, CollisionVolumeEdit]:
 def collision_sources(authoring, session) -> list[tuple[str, str, bytes | None]]:
     """(source, role, PABV bytes or None for the model) for every editable source."""
     rows = []
+    if is_item_set(session.archive_refit_context):
+        return rows  # Shapes are edited in one file opened on its own.
     if session.mesh_format == "pac" and session.hair_state is None and session.original_data:
         rows.append((MODEL_SOURCE, "model", None))
     for role in ("body", "head"):

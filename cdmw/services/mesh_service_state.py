@@ -192,6 +192,10 @@ class MeshExportSnapshot:
     hair_state: HairAuthoringState | None = None
     # Per-source PAC sections, interpreted only after validated exact geometry.
     asset_part_inclusion: tuple[bool, ...] = ()
+    #: One file of an item set: (part index, cloth rule, jiggle rule) to patch into the built
+    #: file, and the appearance their heights are measured in.
+    asset_physics_rules: tuple[tuple[int, object, object], ...] = ()
+    asset_appearance: object | None = None
     #: One file of an item set: parts the exact writer refuses are rebuilt from their own records.
     rebuild_refused_parts: bool = False
     #: The geometry layers' revision with ``mesh_revision`` (None: not captured).

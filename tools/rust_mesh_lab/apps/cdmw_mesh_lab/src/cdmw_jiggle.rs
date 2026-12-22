@@ -472,7 +472,13 @@ impl LabApplication {
             let reason = crate::localization::tr(
                 state_str(&jiggle, "reason").unwrap_or("Jiggle editing is unavailable."),
             );
-            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| ui.label(&reason));
+            let one_piece = super::cdmw_cloth::one_piece_reason(&jiggle);
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
+                ui.label(&reason);
+                if let Some(one_piece) = &one_piece {
+                    ui.label(one_piece);
+                }
+            });
             self.draw_jiggle_regions_toggle(ui);
             for title in ["Jiggle amount", "Motion preview"] {
                 CdmwPanelCard::new(title)
@@ -480,6 +486,11 @@ impl LabApplication {
                     .show(ui, |_| {});
             }
             return;
+        }
+        // A set keeps Jiggle amount; the motion preview needs one file on its own.
+        let one_piece = super::cdmw_cloth::one_piece_reason(&jiggle);
+        if let Some(reason) = &one_piece {
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| ui.label(reason));
         }
         self.draw_jiggle_regions_toggle(ui);
         let selected = self.selected_part_indices();
@@ -513,14 +524,14 @@ impl LabApplication {
             .show(ui, |ui| {
                 self.draw_jiggle_amount(ui, actions, &jiggle, &parts)
             });
-        if parts.is_empty() {
+        if parts.is_empty() || one_piece.is_some() {
             if self.cdmw_jiggle.preview.scene.is_some() {
                 self.publish_mesh_snapshot();
             }
             CdmwPanelCard::new("Motion preview")
-                .refused(Some(crate::localization::tr(
-                    "Select an included part with editable jiggle data.",
-                )))
+                .refused(Some(one_piece.unwrap_or_else(|| {
+                    crate::localization::tr("Select an included part with editable jiggle data.")
+                })))
                 .show(ui, |_| {});
             return;
         }
@@ -567,7 +578,9 @@ impl LabApplication {
                     }
                 }
             }).response.on_hover_text(crate::localization::tr("Choose a bone to adjust its weighted region independently. Mixed skin weights blend neighbouring contributions smoothly."))
-                .on_hover_text(crate::localization::tr(if regions.is_empty() {
+                .on_hover_text(crate::localization::tr(if let Some(reason) = state_str(jiggle, "one_piece_reason") {
+                    reason
+                } else if regions.is_empty() {
                     "Named regions need a matching source skeleton. Whole-part and height controls remain available."
                 } else {
                     "Adjusts this bone's region while keeping other regional settings. Existing whole-part height limits still apply."
