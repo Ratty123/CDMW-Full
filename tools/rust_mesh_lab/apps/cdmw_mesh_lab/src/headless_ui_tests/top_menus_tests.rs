@@ -219,7 +219,9 @@ fn the_parts_list_is_above_every_tab() -> TestResult {
 
 #[test]
 fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() -> TestResult {
-    let mut ui = menu_ui()?;
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1440.0, 980.0));
+    ui.settle_layout();
     let divider = |ui: &HeadlessUi| -> Result<Rect, Error> {
         Ok(ui
             .application
@@ -255,7 +257,7 @@ fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() ->
     assert!(divider(&ui)?.center().y < floor - 80.0);
 
     let mut other =
-        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1200.0, 700.0));
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1200.0, 700.0));
     cdmw_layout::restore(
         &other.application.egui_context,
         &json!({"parts_share": share}),
@@ -267,6 +269,34 @@ fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() ->
         (place - share).abs() < 0.05,
         "{place} for a share of {share}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_few_parts_take_no_more_room_than_they_fill() -> TestResult {
+    let mut ui = menu_ui()?;
+    let row = ui
+        .application
+        .egui_context
+        .global_style()
+        .spacing
+        .interact_size
+        .y;
+    let last = |ui: &HeadlessUi| ui.label_rect("1: Part B").map(|label| label.bottom());
+    let commands = ui.label_rect("Duplicate").ok_or("the commands")?;
+    let list = last(&ui).ok_or("the last part")?;
+    // The commands follow the last part, and the tabs follow the commands.
+    assert!(commands.top() - list < row, "{list} and {commands:?}");
+    assert!(ui.parts_bottom() - commands.bottom() < row);
+    ui.actions_from_click("Mesh islands")?;
+    ui.settle_layout();
+    assert!(ui.parts_bottom() < ui.size.y * 0.25);
+
+    // More parts get their share of the panel, and scroll in it.
+    let mut many =
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1440.0, 980.0));
+    many.settle_layout();
+    assert!(many.parts_bottom() > many.size.y * 0.4);
     Ok(())
 }
 
@@ -307,9 +337,8 @@ fn painted_colours(shape: &egui::Shape, colours: &mut Vec<Color32>) {
     }
 }
 
-#[test]
-fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
-    // With a theme of greys, anything that is not grey did not come from the theme.
+/// A theme of greys, so anything that is not grey did not come from the theme.
+pub(super) fn grey_theme() -> Result<Value, Error> {
     let palettes: serde_json::Map<String, Value> = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/ui-theme-palettes.json"
@@ -322,12 +351,31 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
         let grey = (r + g + b) / 3;
         *colour = json!(format!("#{grey:02x}{grey:02x}{grey:02x}"));
     }
+    Ok(json!({"theme": "graphite", "palette": palette}))
+}
+
+/// Fails on a colour in `shape` that `grey_theme` does not have.
+pub(super) fn assert_theme_colours(shape: &egui::Shape, place: &str) {
+    let mut colours = Vec::new();
+    painted_colours(shape, &mut colours);
+    for colour in colours {
+        let [r, g, b, _] = colour.to_array();
+        assert!(
+            r.abs_diff(g) <= 1 && g.abs_diff(b) <= 1,
+            "{place}: {colour:?} at {:?} is not a colour of the theme",
+            shape.visual_bounding_rect()
+        );
+    }
+}
+
+#[test]
+fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
+    let theme = grey_theme()?;
     let mut ui = menu_ui()?;
     ui.application.cdmw_state["replacement"]["groups"] = json!([{"id": "a", "name": "a.pac"}]);
     ui.application.cdmw_state["replacement"]["parts"] =
         json!([{"index": 0, "asset_id": "a"}, {"index": 1, "asset_id": "a"}]);
-    ui.application
-        .apply_cdmw_theme_payload(&json!({"theme": "graphite", "palette": palette}));
+    ui.application.apply_cdmw_theme_payload(&theme);
     // The overlay colours are the user's own, and the View menu shows them.
     for overlay in [
         &mut ui.application.overlay_wire_colour,
@@ -356,15 +404,7 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
             if !drawn.is_positive() || (view.contains_rect(drawn) && !in_menu) {
                 continue;
             }
-            let mut colours = Vec::new();
-            painted_colours(&clipped.shape, &mut colours);
-            for colour in colours {
-                let [r, g, b, _] = colour.to_array();
-                assert!(
-                    r.abs_diff(g) <= 1 && g.abs_diff(b) <= 1,
-                    "{menu:?} open: {colour:?} at {drawn:?} is not a colour of the theme"
-                );
-            }
+            assert_theme_colours(&clipped.shape, &format!("{menu:?} open"));
         }
         ui.close_menu();
     }

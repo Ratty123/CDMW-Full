@@ -6,7 +6,9 @@ from pathlib import PurePosixPath
 from cdmw.core.common import raise_if_cancelled
 from cdmw.domain.mesh.emission import EmissionChoice
 from cdmw.domain.mesh.replacement import ReplacementFile
-from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name, material_binding_names
+from cdmw.services.mesh_replacement_materials import (
+    _sidecar_text, material_binding_name, material_binding_names, material_source_files,
+)
 
 
 def build_emission_files(state, original, companion_files, *, stop_event=None):
@@ -42,6 +44,7 @@ def build_emission_files(state, original, companion_files, *, stop_event=None):
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
         raise ValueError("Glow material sources are ambiguous.")
+    sources = material_source_files(state)
     source = files.get(path, sources.get(path))
     if source is None:
         raise ValueError("The matching PAC XML is missing. Open this item from the archive to edit glow.")

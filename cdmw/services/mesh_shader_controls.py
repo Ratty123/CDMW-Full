@@ -11,7 +11,9 @@ from cdmw.core.pac_xml_standard_material import wrapper_key
 from cdmw.domain.mesh.replacement import PART_ID_ATTRIBUTE
 from cdmw.domain.mesh.shader_controls import (veil_layer_inputs, MESH_FAMILIES, SHADER_LAYOUTS, ShaderControls, authored_values_payload, catalogue_payload,
                                              family_for, preview_factors)
-from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name, material_binding_names
+from cdmw.services.mesh_replacement_materials import (
+    _sidecar_text, material_binding_name, material_binding_names, material_source_files,
+)
 
 
 def shader_settings(state, original):
@@ -41,6 +43,7 @@ def build_shader_control_files(state, original, companion_files, *, stop_event=N
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
         raise ValueError("Shader material sources are ambiguous.")
+    sources = material_source_files(state)
     target = state.target_path.replace("\\", "/").casefold()
     paths = [str(PurePosixPath(target).with_suffix(".pami"))] if static else [target.replace("/model/", "/modelproperty/", 1) + "_xml"]
     # A static model can have several captured PAMI variants. Restrict to its
@@ -474,7 +477,8 @@ def _capture_control_textures(state, original, prepared, context, stop_event):
                         # The preview is rebuilt from this material's own texture set.
                         optional.update(textures.values())
     captured = list(state.dependencies)
-    existing = {file.path.casefold() for file in (*captured, *state.companion_files, *prepared)}
+    existing = {file.path.replace("\\", "/").casefold()
+                for file in (*captured, *state.existing_material_textures, *state.companion_files, *prepared)}
     total = sum(len(file.data) for file in captured)
     for path in sorted((required | optional) - {""}):
         if path.casefold() in existing:

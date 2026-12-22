@@ -25,6 +25,17 @@ def _sidecar_text(data):
     return text
 
 
+def material_source_files(state):
+    """Captured files a material edit reads, by archive path.
+
+    A part with Existing Game Materials also names the donor's game textures. They are
+    read here but never written: an edit bakes its own copy beside the target.
+    """
+    files = {file.path.replace("\\", "/").casefold(): file for file in state.existing_material_textures}
+    files.update({file.path.replace("\\", "/").casefold(): file for file in state.dependencies})
+    return files
+
+
 def material_binding_names(state):
     """Exact wrapper identities from the target's captured material documents."""
     from cdmw.core.material_shader_controls import control_material_sources

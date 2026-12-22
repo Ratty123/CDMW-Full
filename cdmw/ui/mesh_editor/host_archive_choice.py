@@ -176,6 +176,7 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
 
     def _prepare_bytes(entry, limit, arguments) -> None:
         from cdmw.domain.archives.catalogue_operations import PrepareEntryRequest, PrepareEntryResult
+        from cdmw.services.archive_catalogue_service import served_ui_generation
 
         if int(entry.original_size) > limit:
             fail("The selected archive input exceeds the preview size limit.")
@@ -207,7 +208,7 @@ def start(tab, command: str, role: str, path: str, *, on_done: Callable[[HostArc
             cleanups.append(lambda signal=signal, slot=slot: signal.disconnect(slot))
         try:
             box["id"] = service.prepare_entry(PrepareEntryRequest(catalogue_session.session_id, entry.entry_id),
-                                              ui_generation=0)
+                                              ui_generation=served_ui_generation(service))
         except Exception as exc:  # noqa: BLE001 - the service's refusal is the answer
             fail(str(exc) or "The archive file could not be prepared.")
             return

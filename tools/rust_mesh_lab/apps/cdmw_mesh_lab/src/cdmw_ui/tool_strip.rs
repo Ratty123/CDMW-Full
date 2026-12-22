@@ -392,7 +392,8 @@ impl LabApplication {
         tool: Option<ViewportTool>,
         name: Option<&str>,
     ) {
-        let active = self.cdmw_rail_page == Some(page);
+        // 3D Paint and Tattoos take the mouse from the tool, until it is picked again.
+        let active = self.cdmw_rail_page == Some(page) && !self.cdmw_drawing_active();
         let refusal = self.rail_page_refusal(page);
         // Visible and focusable while its back end prepares (P4 V4): using it says why.
         let preparing = self.cdmw_tool_groups.refusal(page).is_some();
@@ -499,7 +500,7 @@ impl LabApplication {
         root_ui: &mut egui::Ui,
         actions: &mut Vec<UiAction>,
     ) {
-        let page = self.cdmw_rail_page;
+        let page = self.cdmw_rail_page.filter(|_| !self.cdmw_drawing_active());
         let refused = page.is_some_and(|page| self.rail_page_refusal(page).is_some());
         let (title, mut parts) = self.cdmw_strip_contents();
         let mut picks = Vec::new();
@@ -539,7 +540,14 @@ impl LabApplication {
                         None => {
                             let place =
                                 egui::Rect::from_center_size(centre, egui::Vec2::splat(side));
-                            CdmwIcon::Orbit.paint(ui.painter(), place, side, colour);
+                            let icon = if self.cdmw_tattoo.is_active() {
+                                CdmwIcon::Tattoo
+                            } else if self.cdmw_drawing_active() {
+                                CdmwIcon::Brush
+                            } else {
+                                CdmwIcon::Orbit
+                            };
+                            icon.paint(ui.painter(), place, side, colour);
                         }
                     }
                     let text = egui::pos2(
@@ -571,6 +579,12 @@ impl LabApplication {
             text: crate::localization::tr(text),
             tooltip: None,
         };
+        if self.cdmw_tattoo.is_active() {
+            return (
+                "Tattoos",
+                vec![note("Its settings are in the Tattoos tab on the right.")],
+            );
+        }
         if self.cdmw_pbr_paint.is_painting_active() {
             return (
                 "3D PBR Paint",

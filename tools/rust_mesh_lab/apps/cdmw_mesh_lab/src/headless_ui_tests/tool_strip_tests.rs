@@ -51,7 +51,7 @@ fn texts_in(ui: &HeadlessUi, area: Rect) -> Vec<(String, Rect, Rect)> {
         .collect()
 }
 
-fn strip_says(ui: &HeadlessUi, label: &str) -> bool {
+pub(super) fn strip_says(ui: &HeadlessUi, label: &str) -> bool {
     texts_in(ui, ui.tool_strip_rect())
         .iter()
         .any(|(text, _, _)| text == label)

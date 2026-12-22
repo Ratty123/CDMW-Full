@@ -203,7 +203,7 @@ _CONTROL_SUBJECT = re.compile(
 _INLINE_MARKUP = re.compile(r"(`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)|\*\*[^*\n]+\*\*)")
 _ADVANCED_MESH_SECTIONS = frozenset({
     "Material experiments", "Vertex Parameters", "Authored cloth profiles",
-    "Hair Tools (Experimental)", "Rig & Weights",
+    "Hair Tools (Experimental)", "Tattoos (Experimental)", "Rig & Weights",
     "Cloth guides, pins and collision shapes (experimental)",
 })
 

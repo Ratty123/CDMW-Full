@@ -625,6 +625,8 @@ pub(super) fn orbit_camera_to_paint_camera(
     camera: &OrbitCamera,
     rectangle: egui::Rect,
 ) -> PaintCamera {
+    // Paint turns Tattoos off, and only Tattoos mirrors the view.
+    debug_assert!(!camera.mirrored());
     let eye = camera.eye();
     let target = camera.target();
     let distance = (eye - target).length().max(1e-3);
@@ -899,7 +901,7 @@ fn find_hit_material_on_snapshot(
     best_mat
 }
 
-fn find_texture_for_role(
+pub(super) fn find_texture_for_role(
     textures: &[crate::loader::LoadedTexture],
     role: TextureRole,
     lod_index: usize,
@@ -915,7 +917,7 @@ fn find_texture_for_role(
     })
 }
 
-fn record_slot_sha(sources: &mut Vec<String>, slot: usize, sha: String) {
+pub(super) fn record_slot_sha(sources: &mut Vec<String>, slot: usize, sha: String) {
     if sources.len() <= slot {
         sources.resize(slot + 1, String::new());
     }
@@ -1389,6 +1391,8 @@ impl LabApplication {
         if self.cdmw_pbr_paint.session.is_some() {
             self.end_pbr_paint_session();
         }
+        // Both draw on the same skin textures in the view.
+        self.end_cdmw_tattoos();
         self.initialize_pbr_paint_session();
         if self.cdmw_pbr_paint.session.is_none() {
             self.restore_renderer_materials_for_pbr();
@@ -2579,6 +2583,7 @@ impl LabApplication {
     }
 
     pub(super) fn disarm_cdmw_pbr_paint(&mut self) {
+        self.disarm_cdmw_tattoos();
         self.cancel_pbr_paint_live_stroke();
         self.cdmw_pbr_paint.active = false;
         self.cdmw_pbr_paint.last_missed_material = None;

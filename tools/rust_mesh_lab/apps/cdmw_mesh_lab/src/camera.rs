@@ -37,6 +37,8 @@ pub struct OrbitCamera {
     fit_target: Vec3,
     fit_distance: f32,
     scene_radius: f32,
+    /// Shows the scene as in a mirror, which is how the game shows its models.
+    mirrored: bool,
     revision: u64,
 }
 
@@ -51,6 +53,7 @@ impl Default for OrbitCamera {
             fit_target: Vec3::ZERO,
             fit_distance: 5.0,
             scene_radius: 1.0,
+            mirrored: false,
             revision: 1,
         }
     }
@@ -81,9 +84,11 @@ impl OrbitCamera {
         (self.target - self.eye()).normalize_or_zero()
     }
 
+    /// The direction in the scene that points to the right on screen.
     #[must_use]
     pub fn right(&self) -> Vec3 {
-        (self.orientation() * Vec3::X).normalize_or_zero()
+        let right = (self.orientation() * Vec3::X).normalize_or_zero();
+        if self.mirrored { -right } else { right }
     }
 
     #[must_use]
@@ -96,8 +101,23 @@ impl OrbitCamera {
         let aspect = (rectangle.width() / rectangle.height().max(1.0)).max(1.0e-4);
         let near = (self.distance * 0.001).max(MIN_DISTANCE);
         let far = (self.distance + self.scene_radius * 8.0).max(near + 1.0);
-        Mat4::perspective_rh(FIELD_OF_VIEW_Y, aspect, near, far)
+        let across = if self.mirrored { -1.0 } else { 1.0 };
+        Mat4::from_scale(Vec3::new(across, 1.0, 1.0))
+            * Mat4::perspective_rh(FIELD_OF_VIEW_Y, aspect, near, far)
             * Mat4::look_at_rh(self.eye(), self.target, self.up())
+    }
+
+    #[must_use]
+    pub fn mirrored(&self) -> bool {
+        self.mirrored
+    }
+
+    /// Show the scene as in a mirror, or straight again. Pointing and moving follow it.
+    pub fn set_mirrored(&mut self, mirrored: bool) {
+        if self.mirrored != mirrored {
+            self.mirrored = mirrored;
+            self.bump_revision();
+        }
     }
 
     pub fn plane_drag_delta(
@@ -330,7 +350,8 @@ impl OrbitCamera {
         if !delta.is_finite() || delta == Vec2::ZERO {
             return;
         }
-        self.yaw = (self.yaw - delta.x * 0.008).rem_euclid(std::f32::consts::TAU);
+        let across = if self.mirrored { -delta.x } else { delta.x };
+        self.yaw = (self.yaw - across * 0.008).rem_euclid(std::f32::consts::TAU);
         self.pitch = (self.pitch - delta.y * 0.008).clamp(
             -std::f32::consts::FRAC_PI_2 + 0.01,
             std::f32::consts::FRAC_PI_2 - 0.01,
@@ -656,6 +677,43 @@ mod tests {
         assert!(movement.z.abs() < 1.0e-5);
         let projected = camera.project(pivot + movement, viewport).unwrap();
         assert!(projected.screen.abs_diff_eq(end, 0.01));
+    }
+
+    #[test]
+    fn a_mirrored_view_turns_the_picture_and_everything_still_follows_the_pointer() {
+        let viewport = rectangle(800., 600.);
+        let mut camera = OrbitCamera::default();
+        camera.set_orbit_state_with_roll(0.6, -0.4, 0.3, None, None);
+        let point = Vec3::new(0.7, 0.4, -0.2);
+        let straight = camera.project(point, viewport).unwrap();
+        let revision = camera.revision();
+        camera.set_mirrored(true);
+        assert!(camera.mirrored() && camera.revision() > revision);
+        let turned = camera.project(point, viewport).unwrap();
+        assert!((turned.screen.x - (800. - straight.screen.x)).abs() < 0.01);
+        assert!((turned.screen.y - straight.screen.y).abs() < 0.01);
+        assert!((turned.depth - straight.depth).abs() < 1.0e-6);
+
+        let (origin, direction, _) = camera.screen_ray(turned.screen, viewport).unwrap();
+        let along = (point - origin).dot(direction);
+        assert!((origin + direction * along).abs_diff_eq(point, 1.0e-4));
+        let to = turned.screen + Vec2::new(30., -12.);
+        let moved = camera.point_on_view_plane(to, point, viewport).unwrap();
+        let landed = camera.project(moved, viewport).unwrap().screen;
+        assert!(landed.abs_diff_eq(to, 0.01), "{landed:?}");
+
+        // The front of the scene follows the pointer when it is dragged to the right.
+        let near = camera.target() - camera.forward() + camera.up() * 0.1;
+        for drag in [Vec2::new(20., 0.), Vec2::new(-20., 0.)] {
+            let (mut orbited, mut panned) = (camera.clone(), camera.clone());
+            let before = camera.project(near, viewport).unwrap().screen.x;
+            orbited.orbit(drag);
+            panned.pan(drag, viewport);
+            for after in [orbited, panned] {
+                let after = after.project(near, viewport).unwrap().screen.x;
+                assert!((after - before) * drag.x > 0.0, "{drag:?}");
+            }
+        }
     }
 
     fn rectangle(width: f32, height: f32) -> Rect {

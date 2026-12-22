@@ -4,7 +4,9 @@ from dataclasses import replace
 
 from cdmw.core.pac_xml_standard_material import wrapper_key
 from cdmw.domain.mesh.translucency import translucency_values, translucency_surface_values
-from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name, material_binding_names
+from cdmw.services.mesh_replacement_materials import (
+    _sidecar_text, material_binding_name, material_binding_names, material_source_files,
+)
 
 
 def build_translucency_files(state, original, companion_files, *, stop_event=None):
@@ -39,6 +41,7 @@ def build_translucency_files(state, original, companion_files, *, stop_event=Non
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
         raise ValueError("Translucency material sources are ambiguous.")
+    sources = material_source_files(state)
     source = files.get(path, sources.get(path))
     if source is None:
         raise ValueError("The matching PAC XML is missing. Open this item from the archive to edit translucency.")

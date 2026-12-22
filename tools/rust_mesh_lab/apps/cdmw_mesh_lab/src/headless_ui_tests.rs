@@ -31,13 +31,14 @@ mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod new_item_handoff;
+mod panel_card_tests;
 mod parts_output_tests;
 mod refit_diagnostics;
 mod refit_extensions;
 mod replacement_weights_tests;
-mod panel_card_tests;
 mod rig_page_tests;
 mod side_panel_widths;
+mod tattoo_tab_tests;
 mod tool_strip_tests;
 mod top_menus_tests;
 mod viewport_shading_tests;
@@ -2070,6 +2071,20 @@ fn two_part_application() -> Result<LabApplication, Box<dyn std::error::Error>> 
     application.mesh = Some(mesh);
     application.document = Some(Arc::new(document));
     application.projection = None;
+    Ok(application)
+}
+
+/// More parts than the Parts list has room for.
+fn many_part_application() -> Result<LabApplication, Box<dyn std::error::Error>> {
+    let mut application = two_part_application()?;
+    let document = Arc::make_mut(application.document.as_mut().ok_or("document")?);
+    let parts = &mut document.lods[0].submeshes;
+    for index in 2..60 {
+        let mut part = parts[0].clone();
+        part.name = format!("Part {index}");
+        parts.push(part);
+    }
+    application.mesh = Some(WorkingMesh::from_document(document)?);
     Ok(application)
 }
 
@@ -5647,7 +5662,8 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
 }
 
 #[test]
-fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_target() -> TestResult {
+fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_target() -> TestResult
+{
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1440.0, 980.0),
@@ -5850,10 +5866,14 @@ fn integrated_replacement_plain_pbr_follows_mapped_materials() -> TestResult {
         )), "{apply:?}");
     }
     ui.click("Keep Original Materials")?;
-    assert!(ui.actions_from_click("Apply Replacement")?.iter().any(|action| matches!(action,
-        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
-            if arguments.get("plain_pbr").is_none()
-    )));
+    assert!(
+        ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(action,
+                UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                    if arguments.get("plain_pbr").is_none()
+            ))
+    );
     Ok(())
 }
 

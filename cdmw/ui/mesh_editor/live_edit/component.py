@@ -41,7 +41,7 @@ HOST_NAMES = (
 #: The state the component owns (everything its code assigns).
 STATE_NAMES = (
     "_archive_refit_picker_active", "_bound_viewport_wait_since", "_hair_entry_generation",
-    "_pending_hair_start",
+    "_pending_hair_start", "_pending_tattoo_start", "_tattoo_export", "_tattoo_info", "_tattoo_model_lookup",
     "_rust_last_crash_at", "_rust_last_crash_session",
     "_rust_follows_keymap", "_rust_keymap_echo", "_shared_preview_settings_connected",
     "_live_texture_document_id", "_live_texture_updates", "_live_texture_keeping", "_shared_texture_checking",

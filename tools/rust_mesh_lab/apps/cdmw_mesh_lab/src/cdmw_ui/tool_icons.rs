@@ -116,6 +116,14 @@ pub(crate) enum CdmwIcon {
     Pin,
     Unpin,
     Capsule,
+    Tattoo,
+    Hide,
+    AddPicture,
+    PlaceOnSkin,
+    WrapAround,
+    Forward,
+    Backward,
+    Build,
 }
 
 const FRAME: &[Point] = &[(-6, -6), (6, -6), (6, 6), (-6, 6), (-6, -6)];
@@ -146,7 +154,8 @@ impl CdmwIcon {
             "Split" => Self::Split,
             "Edge Split" => Self::EdgeSplit,
             "Dissolve" => Self::Dissolve,
-            "Delete" | "Delete Selection" => Self::Delete,
+            "Delete" | "Delete Selection" | "Delete Tattoo" | "Remove Design"
+            | "Remove All Tattoos" | "Remove Sheet" => Self::Delete,
             "Subdivide" => Self::Subdivide,
             "Refine Smooth" => Self::RefineSmooth,
             "Loop Cut" => Self::LoopCut,
@@ -198,9 +207,12 @@ impl CdmwIcon {
             "Import Replacement…"
             | "Open Package in CDMW..."
             | "Install / Update Bridge in Blender"
-            | "Review Blender's return" => Self::Import,
+            | "Review Blender's return"
+            | "Open Tattoo Project…"
+            | "Start From a Sheet…" => Self::Import,
             "Export Rig GLB…"
             | "Edit in Blender"
+            | "Save Sheet as PNG…"
             | "Paint Weights in Blender (Experimental)..." => Self::Export,
             "Frame bone" => Self::FrameSelected,
             "Frame influence" => Self::Fit,
@@ -223,6 +235,7 @@ impl CdmwIcon {
             "Transfer from Reference" | "Copy shape" => Self::Duplicate,
             "Donor PAC from Game Archives..." | "From Game Archives..." => Self::Import,
             "Donor PAC File..."
+            | "Save Tattoo Project…"
             | "Load .paa clip..."
             | "Choose body PABV…"
             | "Choose head PABV…"
@@ -264,6 +277,14 @@ impl CdmwIcon {
             | "Restore profile assignment"
             | "Restore manual preview settings"
             | "Keep shape" => Self::Reset,
+            "Start Tattoos" | "Edit Tattoos" => Self::Tattoo,
+            "Hide Tattoos" => Self::Hide,
+            "Add Design…" => Self::AddPicture,
+            "Place on Body" => Self::PlaceOnSkin,
+            "Fit Once Around" => Self::WrapAround,
+            "Bring Forward" => Self::Forward,
+            "Send Back" => Self::Backward,
+            "Build Tattoo Mod…" => Self::Build,
             _ => return None,
         })
     }
@@ -617,6 +638,77 @@ impl CdmwIcon {
                 Dim(&[(-6, 2), (-6, 6), (6, 6), (6, 2)]),
                 Line(&[(0, 3), (0, -7)]),
                 Line(&[(-3, -4), (0, -7), (3, -4)]),
+            ],
+            Self::Tattoo => &[
+                Line(&[
+                    (0, -7),
+                    (4, -1),
+                    (5, 2),
+                    (3, 6),
+                    (0, 7),
+                    (-3, 6),
+                    (-5, 2),
+                    (-4, -1),
+                    (0, -7),
+                ]),
+                Dim(&[(-2, 2), (-1, 4), (1, 5)]),
+            ],
+            Self::Hide => &[
+                Dim(&[
+                    (-7, 0),
+                    (-4, -3),
+                    (0, -4),
+                    (4, -3),
+                    (7, 0),
+                    (4, 3),
+                    (0, 4),
+                    (-4, 3),
+                    (-7, 0),
+                ]),
+                Ring((0, 0), 2),
+                Line(&[(-6, 6), (6, -6)]),
+            ],
+            Self::AddPicture => &[
+                Line(&[(1, -5), (-7, -5), (-7, 6), (6, 6), (6, 1)]),
+                Dim(&[(-7, 4), (-3, 0), (0, 3), (2, 1), (6, 5)]),
+                Line(&[(5, -8), (5, -2)]),
+                Line(&[(2, -5), (8, -5)]),
+            ],
+            Self::PlaceOnSkin => &[
+                Line(&[
+                    (0, 5),
+                    (-4, -1),
+                    (-4, -4),
+                    (-2, -7),
+                    (2, -7),
+                    (4, -4),
+                    (4, -1),
+                    (0, 5),
+                ]),
+                Dot((0, -3)),
+                Dim(&[(-3, 5), (-7, 7), (7, 7), (3, 5)]),
+            ],
+            Self::WrapAround => &[
+                Dim(&[(-3, -7), (-3, 7)]),
+                Dim(&[(3, -7), (3, 7)]),
+                Arc((0, -2), 6, 20, 160),
+                Line(&[(-8, 2), (-6, 0), (-3, 1)]),
+                Line(&[(8, 2), (6, 0), (3, 1)]),
+            ],
+            Self::Forward => &[
+                Dim(&[(-3, 3), (-6, 3), (-6, -6), (3, -6), (3, -3)]),
+                Solid(&[(-3, -3), (6, -3), (6, 6), (-3, 6)]),
+            ],
+            Self::Backward => &[
+                Solid(&[(-6, -6), (3, -6), (3, -3), (-6, -3)]),
+                Solid(&[(-6, -3), (-3, -3), (-3, 3), (-6, 3)]),
+                Line(&[(-3, -3), (6, -3), (6, 6), (-3, 6), (-3, -3)]),
+            ],
+            Self::Build => &[
+                Line(&[(0, -7), (6, -4), (6, 4), (0, 7), (-6, 4), (-6, -4), (0, -7)]),
+                Dim(&[(-6, -4), (0, -1), (6, -4)]),
+                Dim(&[(0, -1), (0, 7)]),
+                Line(&[(-3, -6), (3, -3), (3, 0)]),
             ],
             Self::File => &[
                 Fill(&[(-5, -7), (1, -7), (5, -3), (5, 7), (-5, 7)]),

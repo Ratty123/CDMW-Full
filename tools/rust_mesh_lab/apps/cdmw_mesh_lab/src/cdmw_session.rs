@@ -777,10 +777,10 @@ pub const HOST_EDITOR_CONTROLS_CAPABILITY: &str = "host_editor_controls_v1";
 /// display); islands is the Mesh islands list's view and selection; document is the
 /// History list's cursor and the Reference pieces' View boxes; overlays is the view's
 /// diagnostic overlays, rig helpers and material inspection aids; capture draws the 3D
-/// view to a PNG in the session folder. The helper checks each action as its button
+/// view to a PNG in the session folder; tattoo is the Tattoos panel. The helper checks each action as its button
 /// checks it.
-pub const HOST_EDITOR_CONTROLS: [&str; 6] = [
-    "hair", "islands", "document", "overlays", "capture", "sculpt",
+pub const HOST_EDITOR_CONTROLS: [&str; 7] = [
+    "hair", "islands", "document", "overlays", "capture", "sculpt", "tattoo",
 ];
 
 /// The name of a control CDMW may send in `editor_control`, as the helper knows it.
@@ -2284,6 +2284,11 @@ impl CdmwBridge {
     /// folder, for it to keep them in the document's draft.
     pub fn publish_pbr_paint_edit_saved(&self, payload: Value) -> Result<(), SessionError> {
         self.publish_pbr_paint_event("pbr_paint_edit_saved", payload)
+    }
+
+    /// Tattoos' own events: what is placed, and a sheet to build a mod from.
+    pub fn publish_tattoo_event(&self, event: &str, payload: Value) -> Result<(), SessionError> {
+        self.publish_pbr_paint_event(event, payload)
     }
 
     fn publish_pbr_paint_event(&self, event: &str, payload: Value) -> Result<(), SessionError> {
@@ -4925,6 +4930,16 @@ fn reject_unexpected_initial_files(
             // Texture edits CDMW keeps in a draft are written here before the editor
             // starts when the draft is resumed (B pass 5, 2026-11-16).
             validate_live_texture_edits_directory(&entry.path())?;
+            continue;
+        }
+        if name == crate::cdmw_tattoo::TATTOO_DIR && file_type.is_dir() {
+            // The tattoo layout CDMW writes, and the project and sheets Tattoos keeps.
+            plain_files(
+                &entry.path(),
+                4096,
+                1 << 30,
+                crate::cdmw_tattoo::is_tattoo_file,
+            )?;
             continue;
         }
         if file_type.is_dir() && validate_pbr_paint_directory(&name, &entry.path())? {

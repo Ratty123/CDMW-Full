@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QStackedLayout,
@@ -150,6 +151,14 @@ class RustMeshEditorHostFrame(QFrame):
         self._status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._status_label.setWordWrap(True)
         status_layout.addWidget(self._status_label)
+        # Moves while something loads, so a wait never looks like nothing is happening.
+        self._loading_bar = QProgressBar(self._status_page)
+        self._loading_bar.setObjectName("MeshEditorRustHostLoading")
+        self._loading_bar.setRange(0, 0)
+        self._loading_bar.setTextVisible(False)
+        self._loading_bar.setFixedWidth(320)
+        self._loading_bar.setMaximumHeight(10)
+        status_layout.addWidget(self._loading_bar, 0, Qt.AlignmentFlag.AlignHCenter)
         retry_row = QHBoxLayout()
         retry_row.addStretch(1)
         self._retry_button = QPushButton("Retry", self._status_page)
@@ -481,6 +490,7 @@ class RustMeshEditorHostFrame(QFrame):
         self._editor_visible = False
         self._set_child_visible(False)
         self._status_label.setText("")
+        self._loading_bar.setVisible(False)
         self._retry_button.setVisible(False)
         self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)
@@ -491,6 +501,7 @@ class RustMeshEditorHostFrame(QFrame):
         self._editor_visible = False
         self._set_child_visible(False)
         self._status_label.setText(str(message or "Preparing Mesh Editor..."))
+        self._loading_bar.setVisible(True)
         self._retry_button.setVisible(False)
         self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)
@@ -501,6 +512,7 @@ class RustMeshEditorHostFrame(QFrame):
         self._editor_visible = False
         self._set_child_visible(False)
         self._status_label.setText(str(message or "Mesh Editor failed."))
+        self._loading_bar.setVisible(False)
         self._retry_button.setVisible(True)
         self._report_error_button.setVisible(False)
         self._pages.setCurrentWidget(self._status_page)

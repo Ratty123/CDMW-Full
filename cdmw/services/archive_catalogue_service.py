@@ -123,6 +123,17 @@ class _DmmDeliveryRelay(QObject):
     done = Signal(object)
 
 
+def served_ui_generation(service: object, own: int = 0) -> int:
+    """The generation to send with a new request from a caller that counts its own.
+
+    Every change of the game folder raises the oldest generation that is served, also
+    when the saved folder is read at start-up, so a private counter or a plain 0 can
+    be below it from the beginning.
+    """
+
+    return max(int(own), int(getattr(service, "minimum_ui_generation", 0) or 0))
+
+
 class ArchiveCatalogueService(QObject):
     """Expose worker requests/results without leaking process details to widgets."""
 
@@ -1368,4 +1379,4 @@ class ArchiveCatalogueService(QObject):
             raise KeyError("Archive query token is not available or has expired.") from exc
 
 
-__all__ = ["ArchiveCatalogueService"]
+__all__ = ["ArchiveCatalogueService", "served_ui_generation"]
