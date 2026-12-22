@@ -8125,6 +8125,9 @@ class RustMeshAuthoringSession:
     hair_skin_donor_mesh: ParsedMesh | None = None
     hair_start_mode: str = ""
     archive_refit_material_cache: dict[str, dict[str, object]] = field(default_factory=dict)
+    # Per material key: the bindings of parts that take a game material picked in
+    # Import Replacement (LOD 0 index to part), and what owns their files.
+    existing_material_sources: dict[str, tuple[dict[int, object], object]] = field(default_factory=dict)
     archive_refit_material_references: dict[str, dict[str, object]] = field(default_factory=dict)
     texture_unavailable_reason: str = ""
     # Which parts the editor opened textured (rust_texture_coverage); {} until written.

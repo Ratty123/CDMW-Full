@@ -365,8 +365,9 @@ def capture_existing_material_textures(mesh, state, archive_source, stop_event=N
                 continue
             for ref in wrapper.texture_refs:
                 path = _norm_key(ref.texture_path)
-                if (path.endswith(".dds") and path not in held and not ref.stock_runtime
-                        and not _is_placeholder_model_texture(path)):
+                # Shared detail and grime maps count too: Preview Core draws no layer
+                # of a wrapper that has a map missing.
+                if path.endswith(".dds") and path not in held and not _is_placeholder_model_texture(path):
                     paths.setdefault(path, ref.role)
 
     lookup = None
