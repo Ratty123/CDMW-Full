@@ -20,8 +20,9 @@ _BASE_CACHE_LOCK = threading.Lock()
 
 def _encode_prepared_base(path, output, name, width, height, *, on_log, stop_event):
     from cdmw.core.texture_native import encode_dds_with_directxtex, native_texture_backend_identity
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
+    width, height = material_dds_size(width, height, "BC7_UNORM")
     mip_count = max_mips_for_size(width, height)
     # Hash the prepared image, including source factors, alpha and atlas baking.
     # Paths/stat stamps alone would miss edits and change on every temporary build.

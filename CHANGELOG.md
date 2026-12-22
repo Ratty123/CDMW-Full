@@ -34,6 +34,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor** repairs meshes whose lower detail levels (LODs) were broken by CDMW 0.12.0-alpha.5 or older, which left only loose triangles in the distance. It says so when you open such a PAC. **Build Mod** and **Export PAC As** then rebuild those LODs from the full model, also when you change nothing else, and **Build Mod** has an option to turn this off. **Blender Bridge**'s **Game File...** and **Build Mod...** do the same.
 - **Create New Item** accepts a resized, turned or moved template that has cloth, jiggle bones or variant skeletons, and lists each warning once.
 - **AI connections** (experimental) can choose a hair reference and archive files for **Rig**, **Cloth** and **Refit** again. Every such request was refused once the game folder was set.
+- **Create New Item and Mesh Editor** now match imported parts to the correct rows of multi-row texture atlases. Preview and export automatically resize imported block-compressed maps to multiples of four without changing the source files.
 
 ## [0.12.0-alpha.15] - 2026-12-21
 

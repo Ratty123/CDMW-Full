@@ -315,7 +315,7 @@ def _encode_baked_map(source, png, role, *, material, stop_event, on_log=None):
     from PIL import Image, ImageOps
     from PySide6.QtCore import QUrl
     from cdmw.core.texture_native import encode_dds_with_directxtex
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     raise_if_cancelled(stop_event)
     with Image.open(QUrl(source).toLocalFile() or source) as image:
@@ -329,9 +329,10 @@ def _encode_baked_map(source, png, role, *, material, stop_event, on_log=None):
         pixels = Image.merge("RGB", (Image.new("L", pixels.size, 255), green, blue))
     pixels.save(png)
     dds = png.with_suffix(".dds")
-    report = encode_dds_with_directxtex(png, dds,
-        dds_format={"base": "BC7_UNORM", "normal": "BC5_UNORM", "material": "BC1_UNORM"}[role],
-        width=pixels.width, height=pixels.height, mip_count=max_mips_for_size(*pixels.size),
+    dds_format = {"base": "BC7_UNORM", "normal": "BC5_UNORM", "material": "BC1_UNORM"}[role]
+    width, height = material_dds_size(*pixels.size, dds_format)
+    report = encode_dds_with_directxtex(png, dds, dds_format=dds_format,
+        width=width, height=height, mip_count=max_mips_for_size(width, height),
         source_color_policy="ignore_srgb_metadata", on_log=on_log, stop_event=stop_event)
     raise_if_cancelled(stop_event)
     if not report or not dds.is_file() or not dds.stat().st_size:

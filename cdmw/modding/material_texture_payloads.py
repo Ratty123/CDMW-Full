@@ -984,7 +984,7 @@ def _build_texture_payload(
 ) -> bytes:
     from cdmw.core.texture_native import encode_dds_with_directxtex
     from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
-    from cdmw.domain.textures.output import max_mips_for_size
+    from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 
     def _source_image_dimensions(path: Path) -> tuple[int, int]:
         if path.suffix.lower() == ".png":
@@ -1012,7 +1012,12 @@ def _build_texture_payload(
     # level only, so such a source is re-encoded with every level.
     needs_mip_chain = source_info is not None and int(source_info.mip_count or 1) < max_mips_for_size(
         int(source_info.width), int(source_info.height))
-    if source_is_dds and not (needs_source_color_bake or needs_normal_bake or source_alpha_mode or needs_mip_chain):
+    needs_alignment = source_info is not None and material_dds_size(
+        source_info.width, source_info.height, source_info.dds_format
+    ) != (source_info.width, source_info.height)
+    if source_is_dds and not (
+        needs_source_color_bake or needs_normal_bake or source_alpha_mode or needs_mip_chain or needs_alignment
+    ):
         target_vpath = str(getattr(target_entry, "path", "") or "").replace("\\", "/").strip()
         _append_crimson_dds_validation_warnings(source_slot.source_path, vpath=target_vpath, report=report)
         original_info = parse_dds(original_texture_source_path(target_entry))
@@ -1036,7 +1041,7 @@ def _build_texture_payload(
             f"{source_slot.source_path.name}: re-encoding DDS source to add mip levels "
             f"(it has {int(source_info.mip_count or 1)}).",
         )
-    elif source_is_dds:
+    elif source_is_dds and not needs_alignment:
         adjustment = "color adjustment" if needs_source_color_bake else "material settings"
         _warn_once(
             report,
@@ -1094,11 +1099,9 @@ def _build_texture_payload(
         if normalized_size_mode == "original":
             output_width = int(original_info.width)
             output_height = int(original_info.height)
-            mip_count = max(1, min(max_mips_for_size(output_width, output_height), int(original_info.mip_count or 1)))
         else:
             output_width = int(source_width)
             output_height = int(source_height)
-            mip_count = max_mips_for_size(output_width, output_height)
         if (
             output_width < int(float(source_width) * 0.75)
             or output_height < int(float(source_height) * 0.75)
@@ -1108,9 +1111,10 @@ def _build_texture_payload(
                 f"{source_width}x{source_height}."
             )
         output_format = str(original_info.dds_format or "").strip() or "BC7_UNORM"
-        if source_info is not None and source_info.dds_format.upper() in {"BC7_UNORM", "BC7_UNORM_SRGB"}:
-            # Baking a material factor must not downgrade an authored BC7 DDS
-            # to the template's BC1/BC3, or discard its sRGB format tag.
+        if source_info is not None and (
+            needs_alignment or source_info.dds_format.upper() in {"BC7_UNORM", "BC7_UNORM_SRGB"}
+        ):
+            # Preserve the authored format and colour space on resize or BC7 factor bakes.
             output_format = source_info.dds_format
         if (str(source_slot.slot_kind or "").strip().lower() in {"base", "emissive"}
                 and output_format.upper().startswith(("BC4_", "BC5_", "R8_", "R8G8_"))):
@@ -1136,6 +1140,10 @@ def _build_texture_payload(
                     f"{source_png.name}: normal map output uses BC5_UNORM instead of template format {output_format}.",
                 )
                 output_format = "BC5_UNORM"
+        output_width, output_height = material_dds_size(output_width, output_height, output_format)
+        mip_count = max_mips_for_size(output_width, output_height)
+        if normalized_size_mode == "original":
+            mip_count = max(1, min(mip_count, int(original_info.mip_count or 1)))
         if str(source_slot.slot_kind or "").strip().lower() == "material_mask" and _dds_format_is_bc1(output_format):
             _force_png_alpha_opaque(prepared_png)
         if on_log:

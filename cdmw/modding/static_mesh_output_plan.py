@@ -37,8 +37,11 @@ def _atlas_uv_transform(
     fraction = _MATERIAL_ATLAS_UV_INSET_FRACTION if int(padding or 0) > 0 else 0.0
     inset_u = min(width * fraction, width * 0.25)
     inset_v = min(height * fraction, height * 0.25)
+    # Atlas rectangles count rows from the bottom. PAC UVs and the baked DDS
+    # count from the top. Move the tile without flipping the image inside it.
+    top = 1.0 - (float(rect.y) + height)
     return (
-        (float(rect.x) + inset_u, float(rect.y) + inset_v),
+        (float(rect.x) + inset_u, top + inset_v),
         (max(0.0, width - inset_u * 2.0), max(0.0, height - inset_v * 2.0)),
     )
 

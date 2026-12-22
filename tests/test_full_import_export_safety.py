@@ -21,7 +21,7 @@ from cdmw.modding.material_rebuilt_payloads import _bake_complete_swap_material_
 from cdmw.modding.material_replacer import ReplacementTextureSet, ReplacementTextureSlot, TextureReplacementReport
 from cdmw.modding.mesh_parser import SubMesh
 from cdmw.modding.pac_xml_profiles import infer_pac_xml_texture_role, pac_xml_texture_alias_matches_parameter
-from cdmw.modding.static_mesh_output_plan import _atlas_uv_transform
+from cdmw.modding.static_mesh_output_plan import _atlas_rects_for_source_groups, _atlas_uv_transform
 from cdmw.modding.static_mesh_runtime_builder import _rewrite_submesh_uvs_for_material_atlas
 from cdmw.modding.static_mesh_types import StaticMaterialAtlasRect, StaticOutputDrawSection
 
@@ -219,6 +219,33 @@ def test_material_atlas_extrudes_gutters_and_insets_uvs(tmp_path: Path) -> None:
             padding=8,
         )
     assert submesh.uvs == [offset, (offset[0] + scale[0], offset[1] + scale[1])]
+
+
+def test_three_material_pac_uvs_sample_their_baked_rows_without_flipping_tiles(tmp_path: Path) -> None:
+    names = ("strings", "skirt", "underwear")
+    rects = _atlas_rects_for_source_groups([([index], name) for index, name in enumerate(names)])
+    texture_sets = {}
+    for index, name in enumerate(names):
+        path = tmp_path / f"{name}.png"
+        image = Image.new("RGBA", (16, 16), (40 * index, 20, 0, 255))
+        image.paste((40 * index, 220, 0, 255), (0, 8, 16, 16))
+        image.save(path)
+        texture_sets[name] = ReplacementTextureSet(name, {"base": ReplacementTextureSlot(name, "base", path)})
+
+    report = TextureReplacementReport()
+    path = _bake_complete_swap_material_atlas_png(
+        target_name="Body", rects=rects, texture_sets=texture_sets, slot_kind="base", padding=8,
+        report=report, material_profile=get_complete_swap_material_profile("material_authority_detail_mask"),
+    )
+    assert path is not None and not report.errors
+    with Image.open(path) as atlas:
+        for index, name in enumerate(names):
+            part = SubMesh(vertices=[(0.0, 0.0, 0.0), (1.0, 0.0, 0.0)], uvs=[(0.5, 0.25), (0.5, 0.75)])
+            _rewrite_submesh_uvs_for_material_atlas(
+                part, rects[index], target_name="Body", source_index=index, source_material_name=name, padding=8,
+            )
+            samples = [atlas.getpixel((int(u * atlas.width), int(v * atlas.height))) for u, v in part.uvs]
+            assert samples == [(40 * index, 20, 0, 255), (40 * index, 220, 0, 255)]
 
 
 def test_material_atlas_rows_match_bottom_up_uv_rectangles(tmp_path: Path) -> None:
