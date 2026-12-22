@@ -156,7 +156,7 @@ def test_editing_a_sound_bank_writes_the_edited_bank_as_a_loose_mod(archive, mon
     class _Dialog:
         DialogCode = type("DialogCode", (), {"Accepted": 1})
 
-        def __init__(self, _parent, _title, model):
+        def __init__(self, _parent, _title, model, *, names=None):
             seen_models.append(model)
 
         def exec(self):
