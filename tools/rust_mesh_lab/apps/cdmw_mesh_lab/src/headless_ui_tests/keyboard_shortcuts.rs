@@ -2,7 +2,7 @@ use super::*;
 use crate::shortcuts::{Binding, NumpadKey, ShortcutAction};
 
 /// egui-winit on Windows reports Ctrl as both `ctrl` and `command`.
-const CTRL: egui::Modifiers = egui::Modifiers {
+pub(super) const CTRL: egui::Modifiers = egui::Modifiers {
     alt: false,
     ctrl: true,
     shift: false,
@@ -20,7 +20,7 @@ fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> Event {
     }
 }
 
-fn press(ui: &mut HeadlessUi, pressed: egui::Key, modifiers: egui::Modifiers) {
+pub(super) fn press(ui: &mut HeadlessUi, pressed: egui::Key, modifiers: egui::Modifiers) {
     ui.frame(vec![key(pressed, true, modifiers)]);
     ui.frame(vec![key(pressed, false, modifiers)]);
 }

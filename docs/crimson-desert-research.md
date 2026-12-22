@@ -835,6 +835,34 @@ an established CDMW export contract.
 Sources: [EyeCover investigation][eyecover], [underlying-part workflow][new-item],
 [lossless visibility edits][equipment-visibility], [transparency mask preparation][transparency-masks].
 
+### 4.5 Body and face tattoos
+
+Reviewed 2026-12-21 on game build `1.0.0.4090` (read-only archive inspection). A body
+tattoo is one DDS, `character/texture/cd_phm_00_nude_tattoo_*.dds`, shared by torso,
+neck and shoulders, and hands. Most are 2048 DXT5 with 12 mips. The colour is one ink
+value, (132, 130, 132), and the shape is in alpha. Female bodies wear the same `phm`
+textures; there are no `phw` tattoo files. Face tattoos are the separate
+`cd_phm_00_head_tattoo_*.dds`.
+
+Body skin parts carry a second UV pair as two half floats at bytes 12 to 15 of the
+40-byte PAC vertex record. For the torso it equals the first pair. For the neck and hands
+it maps the part into the shared tattoo sheet, and shipped tattoos drawn through it land
+on both sides of the wrist and shoulder seams. Cloth-bound records use those bytes for
+other data, so the pair is only read for known skin parts. Feet belong to the torso part: their upper sides and soles are
+islands of their own near the top of the sheet. The neck lies in its lower left corner and
+the hands in its lower right. Face tattoos use the head's first UV pair.
+
+The barbershop list is `customizationmeta/customizationtexturepalette.xml`, a document
+with several top-level elements: palette 54 is the male body, 50 the male face, 104 the
+female body and 100 the female face. Each row names its texture and its icon (256 DXT5,
+one mip). Colour, strength, placement and size are `DecorationParam` values, set in game.
+
+**Status:** Implemented as experimental replacement of an existing tattoo and its icon.
+In-game results, coloured sheets and additional palette rows are untested.
+
+Sources: [tattoo layout reader](../cdmw/services/mesh_tattoo_layout.py),
+[tattoo mod output](../cdmw/services/mesh_tattoo_export.py), [Tattoos workflow][mesh-editor].
+
 ## 5. Meshes, skeletons and character appearance
 
 ### 5.1 Mesh containers and exact output

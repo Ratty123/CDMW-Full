@@ -9,6 +9,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Added
 
+- **Mesh Editor** can place your own tattoos (experimental). **Tattoos (Experimental)** at the top opens Kliff's, Damiane's or Oongka's body or face with a **Tattoos** tab below **Parts**. Add a PNG or DDS, click the skin and drag it into place; the design continues across the shoulder, neck and wrist seams. You can resize, turn, mirror and layer designs, wrap one around an arm or leg, start from a finished tattoo texture, see the flat texture as you work and keep the work as a project file. **Build Tattoo Mod…** replaces one of the barbershop's tattoos and, if you like, its picture. Tattoo mods have not been tested in game. AI connections (experimental) can use the same tool: they can also draw a design from nothing, import photos, scans, SVG and other pictures or a finished tattoo from a mod or the game, place designs by the name of a body part and look at the result close up.
 - **Open set in Mesh Editor** now accepts all **Mesh** menu commands and **Auto Unwrap** without Free Edit, as long as the selection stays in one .pac file of the set. Extrude, Inset, Subdivide, Mirror, Fill Holes and the others are saved in the part's own .pac. If CDMW has to rebuild a part for this, that part uses the edited mesh at every detail level. This is experimental and has not been checked in game.
 - **Blender Bridge** adds whole outfits, a fit check and a shared rig. **Whole Outfits** finds armor sets and worn items by their in-game name and brings every piece in at once. Pieces of the same character hang on one rig instead of one each. **Compare & Fit** shows the original over your edit, goes back to it, and marks where the body comes through the clothes, also in every test pose. AI connections (experimental) can read the scene in Blender, add pieces and outfits, check the fit and restore an original.
 
@@ -28,6 +29,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mesh Editor** writes PAM models with several parts correctly after a UV, normal or topology edit. Earlier builds scrambled every part after the first. Build Mod now reads the result back and stops if its faces differ.
 - **Mesh Editor**'s experimental reshape of lower detail levels (LODs) also handles inflated and smoothed shapes, where vertices along a seam move apart.
 - **Create New Item** accepts a resized, turned or moved template that has cloth, jiggle bones or variant skeletons, and lists each warning once.
+- **AI connections** (experimental) can choose a hair reference and archive files for **Rig**, **Cloth** and **Refit** again. Every such request was refused once the game folder was set.
 
 ## [0.12.0-alpha.15] - 2026-12-21
 

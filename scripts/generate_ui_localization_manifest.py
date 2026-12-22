@@ -186,6 +186,8 @@ MANUAL_SOURCE_KEYS = frozenset(
         "Sword", "Axe", "Bow", "Dagger", "Mace", "Shield", "Wand",
         "Spear", "Hammer", "Musket", "Quiver", "Gauntlet", "Fan", "Fist",
         "Main weapon", "Second weapon", "Ranged", "(nowhere)", "case",
+        # The Tattoos menu takes its captions from the model table.
+        "Kliff's body", "Kliff's face", "Damiane's body", "Damiane's face", "Oongka's body", "Oongka's face",
         "{value_0} tiny", "{value_0} normal", "{value_0} large", "{value_0} risky (risky)",
         "Shortcut: {value_0}",
         "color, ui, emissive, impostor", "normal, height, vector, roughness, mask, unknown",

@@ -22,6 +22,7 @@ RUST_UI_FILES = (
     "cdmw_ui/morph_body_controls.rs", "cdmw_ui/morph_outfit_workflows.rs",
     "cdmw_ui/morph_workflow.rs", "cdmw_ui/refit_diagnostics.rs", "cdmw_ui/blender_bridge.rs",
     "cdmw_ui/morph_refit_extensions.rs", "cdmw_ui/viewport_shading.rs", "cdmw_ui/replacement_mapping.rs",
+    "cdmw_tattoo.rs", "cdmw_tattoo/panel.rs", "cdmw_tattoo_bake.rs", "cdmw_tattoo_project.rs",
     "cdmw_ui/top_menus.rs", "cdmw_ui/menu_layout.rs", "cdmw_ui/inspector.rs",
 )
 
@@ -177,6 +178,8 @@ def scan(root: Path) -> dict[str, list[dict[str, object]]]:
                 continue
             if not is_presentation_text(token.value):
                 continue
+            if index and items[index - 1].text == "b" and items[index - 1].end == token.start:
+                continue  # a byte string is file data, never text on screen
             key = normalized_template(token.value)
             origins[key].append({"path": relative.as_posix(),
                                  "line": source.count("\n", 0, token.start) + 1,

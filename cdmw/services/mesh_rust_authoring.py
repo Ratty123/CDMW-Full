@@ -2056,6 +2056,15 @@ def _validate_owned_session_tree(
             if pbr_entries is not None:
                 entry_count += pbr_entries
                 continue
+            from cdmw.services.mesh_tattoo_layout import TattooLayoutError, validate_session_entry as tattoo_entry
+
+            try:
+                tattoo_entries = tattoo_entry(item)
+            except TattooLayoutError as exc:
+                raise RustMeshProtocolError(str(exc)) from None
+            if tattoo_entries is not None:
+                entry_count += tattoo_entries
+                continue
         raise RustMeshProtocolError(f"Unexpected Mesh session entry: {name}")
     if entry_count > _SESSION_MAX_ENTRIES:
         raise RustMeshProtocolError("Mesh session contains too many owned entries")
@@ -8209,6 +8218,8 @@ class RustMeshAuthoringSession:
     #: The document's one history for mesh and texture edits (B item 4), set by the tab;
     #: every state sent to the editor merges it (``history_fields``).
     shared_history: object | None = field(default=None, init=False, repr=False)
+    #: Where this body's tattoos are kept between openings, set by the tab (``tattoo_flow``).
+    kept_tattoo_project: Path | None = field(default=None, init=False, repr=False)
 
 
 
@@ -9330,6 +9341,38 @@ class RustMeshAuthoringSession:
                    or bool(getattr(replacement, "neutral_coordinates", False)))
         return "neutral" if neutral else "source"
 
+    def _keep_tattoos(self) -> None:
+        """Keep the tattoos placed here for the next time this body is opened. They are no
+        mesh edit, so a Discard keeps them too; the Tattoos tool removes them."""
+
+        kept = self.kept_tattoo_project
+        if kept is None:
+            return
+        from cdmw.services.mesh_tattoo_export import keep_project
+
+        try:
+            keep_project(self.root, kept)
+        except OSError as exc:
+            _LOGGER.warning("The tattoos of this session could not be kept: %s", exc)
+
+    def _write_tattoo_layout(self, mesh: object) -> None:
+        """Give the helper's Tattoos tool this body's or head's tattoo UVs, when the
+        game draws tattoos on it. A mesh without them opens as before, without the tool."""
+
+        from cdmw.services.mesh_tattoo_layout import write_tattoo_layout
+
+        try:
+            shadow = self.shadow_service._session(self.shadow_session_id)
+            source = self.authoritative_service._session(self.authoritative_session_id)
+        except (AttributeError, KeyError):
+            return
+        path = str(getattr(source.base_mesh, "path", "") or "").lower()
+        # A set or refit joins several files, and a replacement has none of the file's records.
+        if (getattr(shadow, "archive_refit_context", None) is not None
+                or getattr(shadow, "replacement_state", None) is not None or not path.endswith(".pac")):
+            return
+        write_tattoo_layout(self.root, _mesh_lods(mesh)[0], bytes(source.original_data or b""))
+
     def _write_initial_manifest_files(
         self,
         *,
@@ -9378,6 +9421,8 @@ class RustMeshAuthoringSession:
             expected_root_identity=self.root_identity,
         )
         files_mark("channels")
+        self._write_tattoo_layout(mesh)
+        files_mark("tattoo_layout")
         material_synthesis = _RustMaterialSynthesisState()
         material_mesh = nullcontext(mesh)
         replacement = self.shadow_service._session(self.shadow_session_id).replacement_state
@@ -11793,6 +11838,7 @@ class RustMeshAuthoringSession:
 
     def _dispose_shadow(self) -> str:
         warning = ""
+        self._keep_tattoos()
         prefetch, self.morph_state_prefetch = self.morph_state_prefetch, None
         if prefetch is not None:
             prefetch[0].join()  # never close the session under a running morph query

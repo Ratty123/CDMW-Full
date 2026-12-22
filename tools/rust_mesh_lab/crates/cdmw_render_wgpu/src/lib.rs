@@ -81,6 +81,7 @@ struct CameraUniform {
     material_time: f32,
     wire_colour: vec4<f32>,
     point_colour: vec4<f32>,
+    // w: 1 when the view is drawn mirrored, which turns every triangle's winding.
     view_direction: vec4<f32>,
     camera_right: vec4<f32>,
     camera_up: vec4<f32>,
@@ -248,6 +249,11 @@ fn safe_normalize(value: vec3<f32>, fallback: vec3<f32>) -> vec3<f32> {
 
 fn shader_value(index: u32) -> f32 {
     return material.shader_controls[index / 4u][index % 4u];
+}
+
+// Whether the mesh's own front side is seen. A mirrored view turns the winding on screen.
+fn shows_front(front_facing: bool) -> bool {
+    return front_facing != (camera.view_direction.w > 0.5);
 }
 
 fn facing_normal(normal: vec3<f32>, front_facing: bool) -> vec3<f32> {
@@ -1826,17 +1832,17 @@ fn shade_surface_ex(
 
 @fragment
 fn fs_solid(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    return shade_surface(input, front_facing, false, false);
+    return shade_surface(input, shows_front(front_facing), false, false);
 }
 
 @fragment
 fn fs_cutout(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    return shade_surface_ex(input, front_facing, false, false, true);
+    return shade_surface_ex(input, shows_front(front_facing), false, false, true);
 }
 
 @fragment
 fn fs_emission(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    let emission = shade_surface(input, front_facing, false, true);
+    let emission = shade_surface(input, shows_front(front_facing), false, true);
     let coverage = select(emission.a, 1.0, material.translucency_factors.z > 0.5);
     return vec4<f32>(emission.rgb * coverage, emission.a);
 }
@@ -1881,7 +1887,7 @@ fn fs_effect_light(input: VertexOut, @builtin(front_facing) front_facing: bool) 
         + camera.effect_extra_lights_colour[2].w;
     if any_active <= 0.0 { discard; }
     var normal = normalize(input.normal);
-    if !front_facing { normal = -normal; }
+    if !shows_front(front_facing) { normal = -normal; }
     let view_dir = safe_normalize(-camera.view_direction.xyz, vec3<f32>(0.0, 0.0, 1.0));
     let albedo = textureSampleBias(base_texture, material_sampler, input.uv, MATERIAL_MIP_LOD_BIAS).rgb;
     var roughness = material.surface_factors.x;
@@ -1908,7 +1914,7 @@ fn fs_effect_light(input: VertexOut, @builtin(front_facing) front_facing: bool) 
 
 @fragment
 fn fs_blended(input: VertexOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    let surface = shade_surface(input, front_facing, false, false);
+    let surface = shade_surface(input, shows_front(front_facing), false, false);
     // The optional dual-source pipeline supplies RGB transmission. Adapters
     // without it still retain surface light with a scalar transmission estimate.
     let coverage = select(surface.a, 1.0, material.translucency_factors.z > 0.5 || shader_value(0u) == 7.0
@@ -3771,6 +3777,21 @@ fn view_direction_from_view_projection(view_projection: Mat4) -> Vec3 {
     (near - far).normalize_or(-Vec3::Z)
 }
 
+/// The camera's direction to the viewer, and 1 in w when the matrix mirrors what it shows.
+fn view_direction_uniform(view_projection: Mat4) -> [f32; 4] {
+    let mirrored = mirrors_the_view(view_projection);
+    view_direction_from_view_projection(view_projection)
+        .extend(if mirrored { 1.0 } else { 0.0 })
+        .to_array()
+}
+
+/// Whether a perspective camera shows its scene as in a mirror. Its right, up and forward
+/// directions are the matrix's rows, and a mirror turns their handedness.
+fn mirrors_the_view(view_projection: Mat4) -> bool {
+    let [right, up, _, forward] = [0, 1, 2, 3].map(|row| view_projection.row(row).truncate());
+    right.cross(up).dot(forward) > 0.0
+}
+
 /// A submitted frame. GPU waiting and file encoding belong on a worker.
 pub struct PendingFrameCapture {
     device: wgpu::Device,
@@ -4956,9 +4977,7 @@ impl WindowRenderer {
         camera_right: Vec3,
         camera_up: Vec3,
     ) {
-        let view_direction = view_direction_from_view_projection(view_projection)
-            .extend(0.0)
-            .to_array();
+        let view_direction = view_direction_uniform(view_projection);
         let camera_right = camera_right.normalize_or(Vec3::X).extend(0.0).to_array();
         let camera_up = camera_up.normalize_or(Vec3::Y).extend(0.0).to_array();
         let view_projection = view_projection.to_cols_array_2d();
@@ -9246,9 +9265,7 @@ async fn run_headless_render_smoke_internal(
         for mode in modes {
             let view_projection = headless_view_projection(&render_snapshot, width, height);
             camera_uniform.view_projection = view_projection.to_cols_array_2d();
-            camera_uniform.view_direction = view_direction_from_view_projection(view_projection)
-                .extend(0.0)
-                .to_array();
+            camera_uniform.view_direction = view_direction_uniform(view_projection);
             camera_uniform.view_mode = mode.shader_mode();
             queue.write_buffer(&camera_buffer, 0, bytemuck::bytes_of(&camera_uniform));
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -10907,9 +10924,7 @@ fn render_headless_readback_at_with_background(
     let depth =
         create_depth_target_with_sample_count(device, width, height, pipelines.sample_count);
     camera_uniform.view_projection = view_projection.to_cols_array_2d();
-    camera_uniform.view_direction = view_direction_from_view_projection(view_projection)
-        .extend(0.0)
-        .to_array();
+    camera_uniform.view_direction = view_direction_uniform(view_projection);
     camera_uniform.view_mode = view_mode.shader_mode();
     queue.write_buffer(camera_buffer, 0, bytemuck::bytes_of(camera_uniform));
     let bytes_per_row = padded_headless_bytes_per_row(width);
@@ -11936,11 +11951,11 @@ struct GlassOutput {
 @fragment
 fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> GlassOutput {
     var out: GlassOutput;
-    let surface = shade_surface(input, front_facing, false, false);
+    let surface = shade_surface(input, shows_front(front_facing), false, false);
     let coverage = select(surface.a, 1.0, material.translucency_factors.z > 0.5
         || shader_value(0u) == 7.0 || shader_value(0u) == 10.0 || shader_value(0u) == 11.0);
     out.surface = vec4<f32>(surface.rgb * coverage, surface.a);
-    out.transmission = shade_surface(input, front_facing, true, false);
+    out.transmission = shade_surface(input, shows_front(front_facing), true, false);
     return out;
 }
 "#
@@ -12202,11 +12217,11 @@ struct GlassOutput {
 @fragment
 fn fs_surface(input: VertexOut, @builtin(front_facing) front_facing: bool) -> GlassOutput {
     var out: GlassOutput;
-    let surface = shade_surface(input, front_facing, false, false);
+    let surface = shade_surface(input, shows_front(front_facing), false, false);
     let coverage = select(surface.a, 1.0, material.translucency_factors.z > 0.5
         || shader_value(0u) == 7.0 || shader_value(0u) == 10.0 || shader_value(0u) == 11.0);
     out.surface = vec4<f32>(surface.rgb * coverage, surface.a);
-    out.transmission = shade_surface(input, front_facing, true, false);
+    out.transmission = shade_surface(input, shows_front(front_facing), true, false);
     return out;
 }
 "#
@@ -17437,6 +17452,24 @@ mod tests {
         assert_eq!(isolated.selected_vertices, vec![1]);
         assert_eq!(isolated.fingerprint, "two-owner|material:7");
         assert!(isolate_material_snapshot(&snapshot, 99).is_err());
+    }
+
+    #[test]
+    fn a_mirrored_camera_is_told_apart_so_the_front_of_a_mesh_stays_its_front() {
+        let projection = Mat4::perspective_rh(0.8, 1.5, 0.01, 100.0);
+        let mirror = Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
+        for eye in [Vec3::new(1.0, 2.0, -4.0), Vec3::new(-3.0, -0.5, 1.0)] {
+            let camera = projection * Mat4::look_at_rh(eye, Vec3::ZERO, Vec3::Y);
+            let (straight, mirrored) = (
+                view_direction_uniform(camera),
+                view_direction_uniform(mirror * camera),
+            );
+            assert_eq!((straight[3], mirrored[3]), (0.0, 1.0));
+            let [straight, mirrored] = [straight, mirrored].map(|v| Vec3::from_slice(&v));
+            assert!(mirrored.abs_diff_eq(straight, 1.0e-3));
+        }
+        assert_eq!(view_direction_uniform(Mat4::IDENTITY)[3], 0.0);
+        assert!(!SHADER.contains("shade_surface(input, front_facing"));
     }
 
     #[test]

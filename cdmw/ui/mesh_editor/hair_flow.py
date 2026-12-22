@@ -34,6 +34,11 @@ def clear_hair_entry_status(tab) -> None:
             label.setText("")
         except RuntimeError:
             pass
+    from cdmw.ui.mesh_editor.entry_progress import entry_progress
+
+    progress = entry_progress(tab)
+    if progress is not None:
+        progress.clear()
 
 
 def arm_hair_entry_status_auto_clear(tab, clear_after_ms: int | None = None) -> None:
@@ -85,6 +90,10 @@ def build_hair_entry_bar(tab, *, close_button=None):
     tab.hair_entry_button = button
     tab.hair_entry_status = QLabel("", bar)
     tab.hair_entry_status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+    from cdmw.ui.mesh_editor.entry_progress import EntryProgress
+
+    tab.entry_progress = EntryProgress(tab, tab.hair_entry_status, bar)
+    layout.addWidget(tab.entry_progress.bar)
     # Status fills the middle; the bar's actions sit on the right.
     layout.addWidget(tab.hair_entry_status, 1)
     layout.addWidget(button)

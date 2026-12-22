@@ -33,6 +33,9 @@ mod cdmw_emission;
 mod cdmw_islands;
 mod cdmw_material_colours;
 mod cdmw_shader_controls;
+mod cdmw_tattoo;
+mod cdmw_tattoo_bake;
+mod cdmw_tattoo_project;
 mod cdmw_ui;
 mod cdmw_vertex_inspector;
 mod control_contract;
@@ -2788,6 +2791,7 @@ struct LabApplication {
     cdmw_jiggle: cdmw_jiggle::JiggleView,
     cdmw_history: cdmw_history::HistoryView,
     cdmw_pbr_paint: cdmw_pbr_paint::PbrPaintView,
+    cdmw_tattoo: cdmw_tattoo::TattooView,
     source_label: String,
     status: String,
     history: History,
@@ -3087,6 +3091,7 @@ impl LabApplication {
             cdmw_jiggle: cdmw_jiggle::JiggleView::default(),
             cdmw_history: cdmw_history::HistoryView::default(),
             cdmw_pbr_paint: cdmw_pbr_paint::PbrPaintView::default(),
+            cdmw_tattoo: cdmw_tattoo::TattooView::default(),
             source_label: "No asset loaded".to_owned(),
             status,
             history: History::new(HISTORY_BUDGET_BYTES),
@@ -3541,6 +3546,7 @@ impl LabApplication {
             (true, None) => {
                 self.cancel_active_gesture("Browse Archives is shown");
                 self.cdmw_pbr_paint.browsing_saved_active = self.cdmw_pbr_paint.active;
+                self.cdmw_tattoo.browsing_saved_active = self.cdmw_tattoo.is_active();
                 self.disarm_cdmw_pbr_paint();
                 self.cdmw_browsing = Some(self.cdmw_orbit_mode);
                 self.cdmw_orbit_mode = true;
@@ -3552,6 +3558,9 @@ impl LabApplication {
                     && std::mem::take(&mut self.cdmw_pbr_paint.browsing_saved_active)
                 {
                     self.cdmw_pbr_paint.active = true;
+                }
+                if std::mem::take(&mut self.cdmw_tattoo.browsing_saved_active) {
+                    let _ = self.start_cdmw_tattoos();
                 }
             }
             _ => {}
@@ -5267,6 +5276,7 @@ impl LabApplication {
         if !reuse_materials && self.cdmw_pbr_paint.session.is_some() {
             self.rebuild_pbr_paint_renderer_slots_and_sync();
         }
+        self.refresh_cdmw_tattoos(!reuse_materials);
         Ok(())
     }
 
@@ -6566,6 +6576,7 @@ impl LabApplication {
             self.handle_viewport_input(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
             self.draw_pbr_paint_viewport_overlay(ui, rectangle);
+            self.draw_cdmw_tattoo_overlay(ui, rectangle);
             ui.painter().text(
                 rectangle.left_top() + egui::vec2(12.0, 12.0),
                 egui::Align2::LEFT_TOP,
@@ -6886,12 +6897,17 @@ impl LabApplication {
                 UiAction::CdmwHistoryCursor { cursor, revision } => {
                     self.start_cdmw_history(cursor, revision)
                 }
-                UiAction::Undo | UiAction::Redo if self.cdmw_pbr_paint.gesture_active() => {
+                UiAction::Undo | UiAction::Redo
+                    if self.cdmw_pbr_paint.gesture_active()
+                        || self.cdmw_tattoo.gesture_active() =>
+                {
                     // A partially painted stroke is not an edit of the mesh.
                     self.status = "Wait for the active Mesh Editor stroke to finish.".to_owned();
                 }
                 UiAction::Undo => {
-                    if self.cdmw_pbr_paint.is_painting_active() {
+                    if self.cdmw_tattoo.is_active() {
+                        self.step_cdmw_tattoo_history(false);
+                    } else if self.cdmw_pbr_paint.is_painting_active() {
                         let undone = self
                             .cdmw_pbr_paint
                             .session
@@ -6919,7 +6935,9 @@ impl LabApplication {
                     self.projection = None;
                 }
                 UiAction::Redo => {
-                    if self.cdmw_pbr_paint.is_painting_active() {
+                    if self.cdmw_tattoo.is_active() {
+                        self.step_cdmw_tattoo_history(true);
+                    } else if self.cdmw_pbr_paint.is_painting_active() {
                         let redone = self
                             .cdmw_pbr_paint
                             .session
@@ -8113,6 +8131,9 @@ impl LabApplication {
             if self.handle_pbr_paint_pointer(&event, rectangle) {
                 continue;
             }
+            if self.handle_cdmw_tattoo_pointer(&event, rectangle) {
+                continue;
+            }
             match event {
                 ViewportPointerEvent::PrimaryPressed(point) => {
                     self.begin_primary_gesture(rectangle, point);
@@ -8826,7 +8847,9 @@ impl LabApplication {
         let reason = reason.into();
         let had_pbr = self.cdmw_pbr_paint.stroke_in_flight || self.cdmw_pbr_paint.uv_drag_active;
         self.cancel_pbr_paint_live_stroke();
-        let mut cancelled = self.cancel_hair_stroke() || had_pbr || had_navigator;
+        let had_tattoo = self.cancel_cdmw_tattoo_gesture();
+        let mut cancelled =
+            self.cancel_hair_stroke() || had_pbr || had_navigator || had_tattoo;
         if let Some(gesture) = self.selection_gesture.take()
             && let Some(mesh) = &mut self.mesh
         {
@@ -9296,6 +9319,7 @@ impl LabApplication {
         self.pending_egui_textures.clear();
         self.viewport_shading_hud.clear_textures();
         self.invalidate_pbr_paint_renderer_resources();
+        self.forget_cdmw_tattoo_slots();
     }
 
     fn finish_renderer_replacement(&mut self) {
@@ -10241,6 +10265,7 @@ impl ApplicationHandler for LabApplication {
         let changed = self.poll_loader()
             | self.poll_cdmw()
             | self.poll_pbr_paint()
+            | self.poll_cdmw_tattoos()
             | self.send_waiting_cdmw_finish();
         if self.cdmw_pending.is_some() {
             self.poll_pending_session(event_loop);
@@ -10283,6 +10308,7 @@ impl ApplicationHandler for LabApplication {
             .into_iter()
             .chain(self.material_redraw_deadline)
             .chain(self.cdmw_pbr_paint.persist.deadline())
+            .chain(self.cdmw_tattoo.deadline())
             .min();
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         if changed && let Some(window) = &self.window {

@@ -12,9 +12,9 @@ pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
 mod menu_layout;
+pub(crate) use menu_layout::{CdmwMenuRow, cdmw_tool_button_row, cdmw_tool_row};
 use menu_layout::{
-    CdmwMenuRow, CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_inset,
-    cdmw_tool_row, cdmw_tool_ui,
+    CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_inset, cdmw_tool_ui,
 };
 use tool_icons::CdmwIcon;
 mod morph_authoring;
@@ -1462,7 +1462,7 @@ fn cdmw_section<R>(
     .inner
 }
 
-fn cdmw_text_width(ui: &egui::Ui, text: String, style: egui::TextStyle) -> f32 {
+pub(crate) fn cdmw_text_width(ui: &egui::Ui, text: String, style: egui::TextStyle) -> f32 {
     ui.painter()
         .layout_no_wrap(text, style.resolve(ui.style()), ui.visuals().text_color())
         .size()
@@ -2380,6 +2380,7 @@ impl LabApplication {
             && self.edit_gesture.is_none()
             && !self.cdmw_pbr_paint.stroke_in_flight
             && !self.cdmw_pbr_paint.uv_drag_active
+            && !self.cdmw_tattoo.gesture_active()
             && !self.egui_context.text_edit_focused()
             && !egui::Popup::is_any_open(&self.egui_context)
             && !top_menus::cdmw_top_menu_open(&self.egui_context)
@@ -2592,45 +2593,42 @@ impl LabApplication {
         authoring: bool,
     ) {
         use crate::shortcuts::ShortcutAction as Shortcut;
-        let paint = self.cdmw_pbr_paint.active_history_counts();
+        let paint = self.cdmw_drawing_history_counts();
         let (undo_count, redo_count) = paint.unwrap_or((
             state_u64(&self.cdmw_state, "undo_count"),
             state_u64(&self.cdmw_state, "redo_count"),
         ));
-        let drawing = self.cdmw_pbr_paint.gesture_active();
+        let drawing = self.cdmw_drawing_gesture_active();
         let can_step = !busy && !drawing && (paint.is_some() || authoring);
+        let painting = paint.is_some() && !self.cdmw_tattoo.is_active();
         let steps = self.cdmw_step_summary();
         for (label, title, icon, action, shortcut, count, none) in [
             (
                 "Undo",
-                if paint.is_some() {
-                    "Undo Paint"
-                } else {
-                    "Undo"
-                },
+                if painting { "Undo Paint" } else { "Undo" },
                 CdmwSidebarIcon::Undo,
                 UiAction::Undo,
                 Shortcut::Undo,
                 undo_count,
-                if paint.is_some() {
+                if painting {
                     "No paint step to undo"
+                } else if paint.is_some() {
+                    "No tattoo step to undo"
                 } else {
                     "No Mesh Editor action to undo"
                 },
             ),
             (
                 "Redo",
-                if paint.is_some() {
-                    "Redo Paint"
-                } else {
-                    "Redo"
-                },
+                if painting { "Redo Paint" } else { "Redo" },
                 CdmwSidebarIcon::Redo,
                 UiAction::Redo,
                 Shortcut::Redo,
                 redo_count,
-                if paint.is_some() {
+                if painting {
                     "No paint step to redo"
+                } else if paint.is_some() {
+                    "No tattoo step to redo"
                 } else {
                     "No Mesh Editor action to redo"
                 },
@@ -2660,8 +2658,19 @@ impl LabApplication {
         }
     }
 
+    /// Undo and redo steps of 3D Paint or Tattoos, while one of them has the mouse.
+    pub(super) fn cdmw_drawing_history_counts(&self) -> Option<(u64, u64)> {
+        self.cdmw_tattoo
+            .active_history_counts()
+            .or_else(|| self.cdmw_pbr_paint.active_history_counts())
+    }
+
+    pub(super) fn cdmw_drawing_gesture_active(&self) -> bool {
+        self.cdmw_pbr_paint.gesture_active() || self.cdmw_tattoo.gesture_active()
+    }
+
     pub(super) fn cdmw_step_summary(&self) -> String {
-        let (cursor, undo_count, redo_count) = match self.cdmw_pbr_paint.active_history_counts() {
+        let (cursor, undo_count, redo_count) = match self.cdmw_drawing_history_counts() {
             Some((undo, redo)) => (undo, undo, redo),
             None => (
                 state_u64(&self.cdmw_state, "history_cursor"),
@@ -6163,7 +6172,11 @@ impl LabApplication {
             let authoring = state_bool(&self.cdmw_state, "authoring_enabled");
             let busy = self.cdmw_busy();
             let edit_allowed = !busy && (self.viewport_tool == ViewportTool::Select || authoring);
-            if edit_allowed || busy || self.cdmw_pbr_paint.is_painting_active() {
+            if edit_allowed
+                || busy
+                || self.cdmw_pbr_paint.is_painting_active()
+                || self.cdmw_tattoo.is_active()
+            {
                 self.handle_viewport_input(ui, rectangle, &response);
             } else {
                 self.handle_viewport_camera_only_input(rectangle);
@@ -6171,6 +6184,7 @@ impl LabApplication {
             self.highlight_cdmw_part_names_from_viewport(ui, rectangle, &response);
             self.paint_viewport_overlay(ui, rectangle);
             self.draw_pbr_paint_viewport_overlay(ui, rectangle);
+            self.draw_cdmw_tattoo_overlay(ui, rectangle);
             self.paint_rig_overlay(ui, rectangle);
             self.paint_hair_guides(ui, rectangle);
             if self.cdmw_busy() {

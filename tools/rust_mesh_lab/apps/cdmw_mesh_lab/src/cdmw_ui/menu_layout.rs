@@ -483,7 +483,7 @@ pub(super) struct CdmwMenuColumn {
 
 /// One command in a menu: a button with its icon, its name and its shortcut.
 #[derive(Clone)]
-pub(super) struct CdmwMenuRow<'a> {
+pub(crate) struct CdmwMenuRow<'a> {
     label: &'a str,
     icon: Option<CdmwIcon>,
     hint: Option<String>,
@@ -494,7 +494,7 @@ pub(super) struct CdmwMenuRow<'a> {
 }
 
 impl<'a> CdmwMenuRow<'a> {
-    pub(super) fn new(label: &'a str, enabled: bool) -> Self {
+    pub(crate) fn new(label: &'a str, enabled: bool) -> Self {
         Self {
             label,
             icon: CdmwIcon::for_command(label),
@@ -511,12 +511,12 @@ impl<'a> CdmwMenuRow<'a> {
         self
     }
 
-    pub(super) fn selected(mut self, selected: bool) -> Self {
+    pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
     }
 
-    pub(super) fn danger(mut self) -> Self {
+    pub(crate) fn danger(mut self) -> Self {
         self.danger = true;
         self
     }
@@ -609,7 +609,7 @@ impl<'a> CdmwMenuRow<'a> {
 
 /// Commands outside the menu columns, as one block across the panel. They share a
 /// line where their names fit, without their icons if need be, and wrap otherwise.
-pub(super) fn cdmw_tool_row(
+pub(crate) fn cdmw_tool_row(
     ui: &mut egui::Ui,
     mut rows: Vec<CdmwMenuRow<'_>>,
 ) -> Vec<egui::Response> {
@@ -864,7 +864,7 @@ impl CdmwMenuColumn {
 }
 
 /// One command across the panel, in a block of its own.
-pub(super) fn cdmw_tool_button_row(
+pub(crate) fn cdmw_tool_button_row(
     ui: &mut egui::Ui,
     label: &str,
     enabled: bool,

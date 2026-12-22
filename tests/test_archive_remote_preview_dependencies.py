@@ -115,6 +115,23 @@ def test_set_dependencies_include_every_models_materials_and_keep_selected_autho
     assert {entry.path for entry in ready[0].entries} == {entry.path for entry in (primary, lower, shoulder, *own)}
 
 
+def test_a_callers_own_count_is_raised_to_what_the_catalogue_still_serves() -> None:
+    # Setting the game folder raises the oldest generation served, past a caller that counts from 1.
+    service = _CatalogueService()
+    service.minimum_ui_generation = 4
+    provider = ArchiveRemotePreviewDependencyProvider(service)
+    model, sheet = _dto(1, "body.pac"), _dto(11, "body.dds")
+    ready = []
+    provider.ready.connect(lambda request_id, _snapshot: ready.append(request_id))
+    assert provider.request(model, ui_request_id=1)
+    service.result_ready.emit("association-1", "find_association_candidates",
+        ArchiveAssociationResult("session-a", 1, (sheet,), 1, False))
+    service.result_ready.emit("prepare-2", "prepare_entry", PrepareEntriesResult(
+        "session-a", (_prepared(model), _prepared(sheet)), 2, 2, 80))
+    assert [generation for _request, generation in service.requests] == [4, 4]
+    assert ready == [1]
+
+
 def test_set_dependency_cancel_ignores_late_component_completion() -> None:
     service = _CatalogueService()
     provider = ArchiveRemotePreviewDependencyProvider(service)

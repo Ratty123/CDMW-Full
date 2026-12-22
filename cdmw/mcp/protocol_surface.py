@@ -155,6 +155,27 @@ _PROMPTS: dict[str, dict[str, object]] = {
             "Show the user the draft's checks and warnings. Building and installing the mod is theirs to do.",
         ),
     },
+    "make_a_tattoo": {
+        "title": "Make a tattoo",
+        "description": "Draw or import a tattoo, put it on a character's skin and check it, for a mod the user tests.",
+        "arguments": [{"name": "tattoo", "description": "The tattoo the user wants and where on the body, or the "
+                                                        "picture to use.", "required": True}],
+        "steps": (
+            "Call app_state, then mesh_tattoo state. If no body or face is open, open the character's with "
+            "mesh_tattoo_open; ask the user which one when they did not say.",
+            "Get the design for: {tattoo}. Draw it with mesh_tattoo_draw, or bring the user's picture in with "
+            "mesh_tattoo_import. Look at the picture that comes back and improve the design with design_id until "
+            "it is good.",
+            "Put it on the skin with mesh_tattoo place and a spot (mesh_tattoo_spots lists them), then look at it "
+            "with mesh_tattoo_view from more than one side. Correct its size, turn and place with mesh_tattoo "
+            "update.",
+            "Show the user the result and change what they ask for. They can also move it by hand in the Mesh "
+            "Editor.",
+            "When they are happy, let them pick the game tattoo it replaces from mesh_tattoo_targets, and build the "
+            "mod with mesh_tattoo_export in a folder they name. Say that everyone who wears that tattoo gets the new "
+            "design, and that they must test it in game.",
+        ),
+    },
     "review_ai_changes": {
         "title": "Review what the AI app changed",
         "description": "List this session's calls and what they changed, so the user can check or undo them.",

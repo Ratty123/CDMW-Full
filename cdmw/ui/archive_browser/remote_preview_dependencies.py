@@ -27,7 +27,7 @@ from cdmw.domain.archives.catalogue_operations import (
 )
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
 from cdmw.models import ArchiveEntry, ArchiveEntryIdentity
-from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
+from cdmw.services.archive_catalogue_service import ArchiveCatalogueService, served_ui_generation
 
 
 MAX_ARCHIVE_PREVIEW_ENTRIES = 4096
@@ -419,7 +419,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                         entry_ids=bounded_scope_entry_ids,
                         limit=max(1, len(bounded_scope_entry_ids)),
                     ),
-                    ui_generation=int(ui_request_id),
+                    ui_generation=served_ui_generation(self._service, ui_request_id),
                 )
                 operation = "resolve_preferred_prefabs"
             else:
@@ -430,7 +430,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                         limit=MAX_ARCHIVE_PREVIEW_DEPENDENCIES,
                         purpose=ArchiveAssociationPurpose.PREVIEW,
                     ),
-                    ui_generation=int(ui_request_id),
+                    ui_generation=served_ui_generation(self._service, ui_request_id),
                 )
         except Exception as exc:
             self.failed.emit(int(ui_request_id), str(exc))
@@ -841,7 +841,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                     values=tuple(missing_paths),
                     limit=min(256, max(1, len(missing_paths) * 8)),
                 ),
-                ui_generation=pending.ui_request_id,
+                ui_generation=served_ui_generation(self._service, pending.ui_request_id),
             )
         except Exception:
             return False
@@ -997,7 +997,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                     entry_ids,
                     content_analysis_entry_id=pending.selected.entry_id if self._include_content_analysis else None,
                 ),
-                ui_generation=pending.ui_request_id,
+                ui_generation=served_ui_generation(self._service, pending.ui_request_id),
                 **({} if self._dmm_overlay else {"dmm_overlay": False}),
             )
         except Exception as exc:
@@ -1021,7 +1021,7 @@ class ArchiveRemotePreviewDependencyProvider(QObject):
                     ),
                     purpose=ArchiveAssociationPurpose.PREVIEW,
                 ),
-                ui_generation=pending.ui_request_id,
+                ui_generation=served_ui_generation(self._service, pending.ui_request_id),
             )
         except Exception as exc:
             self._fail_pending(str(exc))

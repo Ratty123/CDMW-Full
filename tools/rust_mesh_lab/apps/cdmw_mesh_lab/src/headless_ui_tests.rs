@@ -37,6 +37,7 @@ mod refit_extensions;
 mod replacement_weights_tests;
 mod rig_page_tests;
 mod side_panel_widths;
+mod tattoo_tab_tests;
 mod top_menus_tests;
 mod viewport_shading_tests;
 mod precision_controls {
@@ -2240,6 +2241,20 @@ fn two_part_application() -> Result<LabApplication, Box<dyn std::error::Error>> 
     application.mesh = Some(mesh);
     application.document = Some(Arc::new(document));
     application.projection = None;
+    Ok(application)
+}
+
+/// More parts than the Parts list has room for.
+fn many_part_application() -> Result<LabApplication, Box<dyn std::error::Error>> {
+    let mut application = two_part_application()?;
+    let document = Arc::make_mut(application.document.as_mut().ok_or("document")?);
+    let parts = &mut document.lods[0].submeshes;
+    for index in 2..60 {
+        let mut part = parts[0].clone();
+        part.name = format!("Part {index}");
+        parts.push(part);
+    }
+    application.mesh = Some(WorkingMesh::from_document(document)?);
     Ok(application)
 }
 

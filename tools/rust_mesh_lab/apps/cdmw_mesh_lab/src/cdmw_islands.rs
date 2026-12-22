@@ -305,7 +305,12 @@ impl LabApplication {
         self.select_island(part, faces);
     }
 
-    pub(super) fn draw_cdmw_islands(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
+    /// Gives the height the list leaves empty, or less than nothing when it scrolls.
+    pub(super) fn draw_cdmw_islands(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+    ) -> f32 {
         use crate::cdmw_ui::{cdmw_list_cell, cdmw_list_columns, cdmw_list_header};
         let parts = self.cdmw_state["mesh_islands"]["parts"]
             .as_array()
@@ -315,7 +320,7 @@ impl LabApplication {
             .as_str()
             .is_none_or(|mode| mode == "edit");
         ui.add_enabled_ui(!self.cdmw_busy() && editing, |ui| {
-            ScrollArea::vertical().id_salt("cdmw_mesh_islands").auto_shrink([false, false]).show(ui, |ui| {
+            let list = ScrollArea::vertical().id_salt("cdmw_mesh_islands").auto_shrink([false, false]).min_scrolled_height(0.0).show(ui, |ui| {
                 if parts.is_empty() {
                     ui.small(crate::localization::tr("Select a part, then an island to move, scale or edit it."));
                 }
@@ -390,7 +395,9 @@ impl LabApplication {
                     });
                 }
             });
-        });
+            list.inner_rect.height() - list.content_size.y
+        })
+        .inner
     }
 }
 

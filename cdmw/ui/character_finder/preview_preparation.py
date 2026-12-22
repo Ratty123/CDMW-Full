@@ -8,6 +8,7 @@ from cdmw.domain.archives.catalogue import ArchiveLookupKind, ArchiveLookupReque
 from cdmw.domain.archives.catalogue_operations import PrepareEntriesRequest, PrepareEntriesResult
 from cdmw.domain.archives.character_catalogue import CharacterCatalogDetailResult
 from cdmw.domain.character_finder import CharacterPreviewInputs
+from cdmw.services.archive_catalogue_service import served_ui_generation
 from cdmw.ui.archive_browser.remote_preview_dependencies import ArchivePreviewDependencySet, ArchiveRemotePreviewDependencyProvider
 
 
@@ -80,7 +81,8 @@ class CharacterPreviewPreparation(QObject):
             return
         try:
             self._request = self._service.resolve_entries(ArchiveLookupRequest(detail.session_id,
-                ArchiveLookupKind.ENTRY_IDS, entry_ids=extra, limit=len(extra)), ui_generation=self._token)
+                ArchiveLookupKind.ENTRY_IDS, entry_ids=extra, limit=len(extra)),
+                ui_generation=served_ui_generation(self._service, self._token))
             self.progress.emit(self._token, "finding_files", 0, len(extra))
         except Exception as error:
             self._failed(self._token, str(error))
@@ -122,7 +124,8 @@ class CharacterPreviewPreparation(QObject):
                 return
             try:
                 self._request = self._service.prepare_entries(PrepareEntriesRequest(detail.session_id,
-                    tuple(e.entry_id for e in self._extra_dtos)), ui_generation=self._token)
+                    tuple(e.entry_id for e in self._extra_dtos)),
+                    ui_generation=served_ui_generation(self._service, self._token))
                 self.progress.emit(self._token, "preparing_files", 0, len(self._extra_dtos))
             except Exception as error:
                 self._failed(self._token, str(error))

@@ -39,6 +39,11 @@ class MeshEditorSessionMixin(MeshEditorDraftChoiceMixin, MeshEditorArchiveMateri
         self.archive_session_open_pending = None
         if not isinstance(pending, Mapping):
             return
+        from cdmw.ui.mesh_editor.entry_progress import entry_progress
+
+        progress = entry_progress(self)
+        if progress is not None:
+            progress.end()
         if pending.get("prepared_result") is not None:
             self._discard_archive_session_result(pending["prepared_result"])
         lease = pending.get("material_package_lease")

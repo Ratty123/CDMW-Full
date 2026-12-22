@@ -587,21 +587,22 @@ impl LabApplication {
             A::YawPlus15 => actions.push(UiAction::OrbitYaw(15.0)),
             A::Undo | A::Redo => {
                 let undo = action == A::Undo;
-                let paint = self.cdmw_pbr_paint.active_history_counts();
+                let drawing = self.cdmw_drawing_history_counts();
                 let available = state_u64(
                     &self.cdmw_state,
                     if undo { "undo_count" } else { "redo_count" },
                 ) > 0;
-                if self.cdmw_pbr_paint.gesture_active() {
+                if self.cdmw_drawing_gesture_active() {
                     self.status = "Wait for the active Mesh Editor stroke to finish.".to_owned();
                 } else if busy {
                     self.status = busy_reason.to_owned();
-                } else if let Some((undos, redos)) = paint {
+                } else if let Some((undos, redos)) = drawing {
                     if (if undo { undos } else { redos }) == 0 {
-                        self.status = if undo {
-                            "No paint step to undo"
-                        } else {
-                            "No paint step to redo"
+                        self.status = match (undo, self.cdmw_tattoo.is_active()) {
+                            (true, true) => "No tattoo step to undo",
+                            (false, true) => "No tattoo step to redo",
+                            (true, false) => "No paint step to undo",
+                            (false, false) => "No paint step to redo",
                         }
                         .to_owned();
                     } else {
