@@ -587,7 +587,12 @@ class BlenderBridgePreviewRenderer:
         index = self.bodies.index() if self.bodies is not None else None
         if index is None:
             raise ValueError("Load the game archives in CDMW first.")
-        entry = self.bodies.entry(norm)
+        if kind == "outfit":
+            _name, rows = self.catalog.outfit_pieces(path)
+            outfit = [entry for entry in (self.bodies.entry(row["path"]) for row in rows) if entry is not None]
+            entry = outfit[0] if outfit else None
+        else:
+            entry = self.bodies.entry(norm)
         if entry is None:
             raise ValueError(f"{path} was not found in the loaded archives.")
 
@@ -611,7 +616,7 @@ class BlenderBridgePreviewRenderer:
             if not entries:
                 raise ValueError(f"No character mesh components were resolved in {entry.path}.")
         else:
-            entries = [entry]
+            entries = outfit if kind == "outfit" else [entry]
 
         key = self.cache_key(
             kind,

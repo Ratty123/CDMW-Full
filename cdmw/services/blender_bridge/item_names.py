@@ -16,6 +16,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .outfits import WornItem, parse_worn_items
+
 MAX_CATALOG_BYTES = 128 * 1024 * 1024
 _MAX_ALIAS_CHARS = 2048
 _NEGATIVE_CACHE_TTL_SECONDS = 2.0
@@ -241,20 +243,18 @@ def _find_catalog_json(workspace: Path, *, game_root: str = "") -> tuple[Path | 
     return found[0][2], found[0][3]
 
 
-def _parse_item_catalog(catalog_path: Path) -> tuple[dict[str, str], dict[str, str]]:
+def _read_item_catalog(catalog_path: Path) -> Mapping[str, Any]:
     try:
         stat = catalog_path.stat()
-    except OSError:
-        return {}, {}
-    if stat.st_size <= 0 or stat.st_size > MAX_CATALOG_BYTES:
-        return {}, {}
-    try:
+        if stat.st_size <= 0 or stat.st_size > MAX_CATALOG_BYTES:
+            return {}
         payload = json.loads(catalog_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}, {}
-    if not isinstance(payload, Mapping):
-        return {}, {}
+        return {}
+    return payload if isinstance(payload, Mapping) else {}
 
+
+def _catalog_names(payload: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
     display_names: dict[str, str] = {}
     alias_buckets: dict[str, list[str]] = {}
 
@@ -327,6 +327,7 @@ class ItemDisplayNameResolver:
         self._last_miss_at: float = 0.0
         self._display_names: dict[str, str] = {}
         self._search_aliases: dict[str, str] = {}
+        self._worn_items: tuple[WornItem, ...] = ()
         self._cached_merged_sig: tuple[str, int, int, str, int, int] | None = None
         self._cached_extra_raw: dict[str, str] | None = None
         self._cached_merged_display: dict[str, str] = {}
@@ -383,6 +384,7 @@ class ItemDisplayNameResolver:
                 self._last_miss_at = time.monotonic()
                 self._display_names = {}
                 self._search_aliases = {}
+                self._worn_items = ()
                 return self._display_names, self._search_aliases
 
         try:
@@ -399,13 +401,23 @@ class ItemDisplayNameResolver:
         except OSError:
             return {}, {}
 
-        display_names, search_aliases = _parse_item_catalog(catalog_path)
+        payload = _read_item_catalog(catalog_path)
+        display_names, search_aliases = _catalog_names(payload)
+        worn_items = parse_worn_items(payload.get("items") or ())
         with self._lock:
             self._cached_sig = sig
             self._last_miss_at = 0.0
             self._display_names = display_names
             self._search_aliases = search_aliases
+            self._worn_items = worn_items
             return self._display_names, self._search_aliases
+
+    def worn_items(self) -> tuple[WornItem, ...]:
+        """Everything a character wears, for `outfits.group_outfits`."""
+
+        self._ensure_loaded()
+        with self._lock:
+            return self._worn_items
 
     def _extra_map(self) -> Mapping[str, str]:
         if self._extra_names is None:

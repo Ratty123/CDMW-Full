@@ -13,6 +13,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+#: Marks text that is translated already. Without it Blender takes the German "Links" for the English word
+#: and translates it once more.
+TEXT_CONTEXT = "CDMW"
+
 _catalog: dict[str, str] | None = None
 
 _DIRECT = frozenset({"de", "fr", "it", "ja", "ko", "pl", "tr"})

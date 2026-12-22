@@ -184,11 +184,17 @@ def _restore_vertex_order(part, ids) -> None:
     part.faces = [tuple(ids[i] for i in face) for face in part.faces]
 
 
+def _vertex_sets(faces) -> set[tuple[int, ...]]:
+    """The vertices each face joins, without the faces that are only a line."""
+    return {tuple(sorted(face)) for face in faces if len(set(face)) == len(face)}
+
+
 def restore_repeated_faces(part, donor) -> bool:
     """Give back the triangles Blender dropped because others join the same vertices.
 
     A Blender mesh holds one face per set of vertices, so it removes repeated
-    triangles, opposite-facing copies included. When every face that came back
+    triangles, opposite-facing copies included, and any that are only a line.
+    When every face that came back
     is one of the donor's, and none is gone altogether, the Part takes the
     donor's faces again. Both must number their vertices the same way.
     """
@@ -199,7 +205,7 @@ def restore_repeated_faces(part, donor) -> bool:
         return Counter(min(tuple(face[i:]) + tuple(face[:i]) for i in range(3)) for face in faces)
 
     observed, expected = triangles(part.faces), triangles(donor.faces)
-    if ({tuple(sorted(face)) for face in observed} != {tuple(sorted(face)) for face in expected}
+    if (_vertex_sets(observed) != _vertex_sets(expected)
             or any(count > expected[face] for face, count in observed.items())):
         return False
     part.faces = [tuple(face) for face in donor.faces]

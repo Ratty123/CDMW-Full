@@ -626,7 +626,7 @@ def test_browse_and_hub_status_messages_round_trip_and_validate():
 
 
 def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
-    assert protocol.ADDON_VERSION == "3.1.3"
+    assert protocol.ADDON_VERSION == "3.2.0"
     assert "all" in protocol.BROWSE_CATEGORIES
     assert {"game_file", "dmm_mod", "live_preview"} <= set(protocol.EXPORT_MODES)
 
@@ -715,7 +715,7 @@ def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypa
         data=SimpleNamespace(objects=[]),
         ops=SimpleNamespace(object=SimpleNamespace(mode_set=lambda **_kw: None)),
         props=SimpleNamespace(),
-        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, AddonPreferences=object),
+        types=SimpleNamespace(Panel=object, Operator=object, PropertyGroup=object, UIList=object, Menu=object, AddonPreferences=object),
         utils=SimpleNamespace(),
         app=SimpleNamespace(translations=SimpleNamespace()),
     )
@@ -829,7 +829,7 @@ def test_addon_import_popup_metrics_and_preview_size(monkeypatch) -> None:
             PointerProperty=lambda **_kw: None,
             StringProperty=lambda **_kw: None,
         ),
-        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, AddonPreferences=_Operator),
+        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, Menu=_Operator, AddonPreferences=_Operator),
         utils=SimpleNamespace(),
         app=SimpleNamespace(translations=SimpleNamespace()),
     )
@@ -888,7 +888,6 @@ def test_addon_import_popup_metrics_and_preview_size(monkeypatch) -> None:
         ctx(1920, 1080), show_preview=False, dialog_width=1320
     )
     assert w_mid == 1320 and split_mid == 1.0
-    assert ui_mod._sidebar_preview_scale(ctx(1920, 1080, region_w=360)) >= 9.0
 
 
 def test_addon_search_coalescing_stale_drop_preview_cache_and_adaptive_timer(tmp_path, monkeypatch):
@@ -938,7 +937,7 @@ def test_addon_search_coalescing_stale_drop_preview_cache_and_adaptive_timer(tmp
             PointerProperty=lambda **_kw: None,
             StringProperty=lambda **_kw: None,
         ),
-        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, AddonPreferences=_Operator),
+        types=SimpleNamespace(Panel=_Operator, Operator=_Operator, PropertyGroup=_Operator, UIList=_Operator, Menu=_Operator, AddonPreferences=_Operator),
         utils=SimpleNamespace(previews=SimpleNamespace(new=lambda: {}, remove=lambda _c: None)),
         app=SimpleNamespace(translations=SimpleNamespace(), background=True, timers=SimpleNamespace(is_registered=lambda _fn: True)),
     )

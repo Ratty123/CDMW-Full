@@ -15,15 +15,19 @@ import pytest
 
 from cdmw.blender_addon.cdmw_blender_bridge import i18n
 from cdmw.blender_addon.cdmw_blender_bridge.core import checks
+from cdmw.blender_addon.cdmw_blender_bridge.core.names import SLOT_LABELS
 from cdmw.services.blender_bridge.hub import BODY_TARGETS
 from cdmw.services.blender_bridge.poses import POSE_NAMES
 
 ADDON = Path(__file__).resolve().parents[1] / "cdmw" / "blender_addon" / "cdmw_blender_bridge"
 STRINGS = ADDON / "strings"
 CATALOGS = ("de", "es-419", "es-ES", "fr", "it", "ja", "ko", "pl", "pt-BR", "tr", "zh-Hans", "zh-Hant")
-#: Character and rig names stay as the game names them; "Rig" is the same word in several languages.
-KEPT = frozenset(BODY_TARGETS) | {"Rig: {target}", "Animations"}
-_CATEGORY_LABELS = ("All", "Outfits", "Weapons", "Hair", "Characters", "Animations", "Props", "NPCs")
+_STARTER_LABELS = ("Kliff", "Damiane", "Oongka")
+#: Character and rig names stay as the game names them. The others are the same word in some languages.
+KEPT = frozenset(BODY_TARGETS) | frozenset(_STARTER_LABELS) | {
+    "Rig: {target}", "Animations", "Animation", "Pose: {pose}", "Textures", "Hammer", "Ring",
+}
+_FIX_LABELS = ("Apply", "Remove", "Bake", "Discard", "Fix")
 _MODE_LABELS = (
     "Animation Clip (.paa)",
     "Custom Model (Create New Item)",
@@ -49,12 +53,15 @@ def _source_strings() -> set[str]:
                 and isinstance(node.args[0].value, str)
             ):
                 found.add(node.args[0].value)
-    # ui.py also reaches tr() through a variable for these fixed lists, and plain_explanation() translates FRIENDLY_EXPLANATIONS.
+    # The add-on also reaches tr() through a variable for these fixed lists, and plain_explanation()
+    # translates FRIENDLY_EXPLANATIONS.
     return (
         found
         | set(POSE_NAMES)
         | set(BODY_TARGETS)
-        | set(_CATEGORY_LABELS)
+        | set(SLOT_LABELS.values())
+        | set(_STARTER_LABELS)
+        | set(_FIX_LABELS)
         | set(_MODE_LABELS)
         | set(checks.FRIENDLY_EXPLANATIONS.values())
     )

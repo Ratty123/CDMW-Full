@@ -300,7 +300,7 @@ class CdmwLink:
             return [event]
         if kind in {
             "rig_pull_request", "search_request", "asset_pull_request",
-            "local_import_request", "preview_request", "export_request", "config_update",
+            "local_import_request", "preview_request", "export_request", "config_update", "scene_report",
         }:
             return [{"kind": kind, "seq": message["seq"], "body": dict(body)}]
         if kind == "goodbye":

@@ -78,6 +78,7 @@ def _install_fake_bpy(monkeypatch, *, scene_state=None, objects=None, active_obj
             Operator=_Operator,
             PropertyGroup=_PropertyGroup,
             UIList=_Operator,
+            Menu=_Operator,
             AddonPreferences=_Operator,
         ),
         utils=SimpleNamespace(previews=SimpleNamespace(new=lambda: {}, remove=lambda _c: None)),
@@ -142,11 +143,10 @@ def _make_ui_scene_state(ui_mod):
         show_preview=False,
         preview_angle="front",
         attach_selected_rig=False,
-        show_quick_search=True,
         search_results=_FakeCollection(_SearchItem),
         search_index=0,
         batch_queue=_FakeCollection(_BatchItem),
-        send_target="__auto__",
+        on_existing="keep",
         include_textures=False,
         dmm_mod_title="Mod",
     )
@@ -200,6 +200,7 @@ def test_session_pull_batch_serial_queue_dedup_append_and_intervals(tmp_path: Pa
         st = sess.batch_status()
         assert st == {
             "active": True,
+            "stopping": False,
             "total": 3,
             "done": 0,
             "failed": 0,
@@ -281,7 +282,7 @@ def test_session_pull_batch_error_resilience_cancel_and_reset(tmp_path: Path, mo
         assert sess.batch_failed == 1
         assert sess.last_error == "1/3 failed: Two: Missing asset"
 
-        # 2) Cancel drops unstarted items while letting in-flight finish.
+        # 2) Stop drops unstarted items and ignores the answer that is still on its way.
         sent.clear()
         sess.pull_batch([
             {"kind": "mesh", "path": "b/one.pac", "label": "B1"},
@@ -289,12 +290,38 @@ def test_session_pull_batch_error_resilience_cancel_and_reset(tmp_path: Path, mo
             {"kind": "mesh", "path": "b/three.pac", "label": "B3"},
         ])
         dropped = sess.cancel_batch_pull()
-        assert dropped == 2
+        assert dropped == 3
         assert sess.pull_pending is True
-        assert sess.batch_total == 1
+        assert sess.batch_status()["active"] is False
+        assert sess.batch_status()["stopping"] is True
+        assert sess.cancel_batch_pull() == 0
         sess._handle({"type": "package_ready", "body": {"generation": 4, "files": []}})
         assert sess.pull_pending is False
+        assert loaded_gens == [1, 3]
         assert sent == ["b/one.pac"]
+
+        # 2b) A piece asked for while the stopped one is still out there waits its turn, then loads.
+        sent.clear()
+        sess.pull_batch([{"kind": "mesh", "path": "b/four.pac", "label": "B4"}])
+        sess.cancel_batch_pull()
+        sess.pull_batch([{"kind": "mesh", "path": "b/five.pac", "label": "B5"}])
+        assert sent == ["b/four.pac"]
+        sess._handle({"type": "package_ready", "body": {"generation": 5, "files": []}})
+        assert sent == ["b/four.pac", "b/five.pac"]
+        sess._handle({"type": "package_ready", "body": {"generation": 6, "files": []}})
+        assert loaded_gens == [1, 3, 6]
+        assert sess.last_error == ""
+
+        # 2c) What failed can be asked for again, and the details can be copied.
+        sent.clear()
+        sess.pull_batch([{"kind": "mesh", "path": "b/six.pac", "label": "B6"}])
+        sess._handle({"type": "package_ready", "body": {"generation": 7, "files": [], "error": "Broken file"}})
+        assert sess.last_error == "Broken file"
+        assert "mesh: b/six.pac" in sess.error_details() and "Broken file" in sess.error_details()
+        assert sess.retry_failed() == 1
+        assert sess.last_error == "" and sent == ["b/six.pac", "b/six.pac"]
+        sess._handle({"type": "package_ready", "body": {"generation": 8, "files": []}})
+        assert loaded_gens[-1] == 8 and sess.failed_pulls == []
 
         # 3) reset_scene_state clears batch queue & counters.
         sess.pull_batch([
@@ -440,9 +467,8 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
         })
         # Active armature was restored after attach_meshes_to_armature.
         assert fake_bpy.context.view_layer.objects.active is arm
-        # Cancelling item 3 must not retarget the in-flight item to another rig.
+        # Picking another rig meanwhile must not retarget the pieces still on their way.
         fake_bpy.context.view_layer.objects.active = other_rig
-        assert sess.cancel_batch_pull() == 1
         sess._handle({
             "type": "package_ready",
             "body": {
@@ -453,7 +479,19 @@ def test_session_batch_preserves_target_armature_across_items(tmp_path: Path, mo
                 ],
             },
         })
-
+        assert attached_to == [([mesh1], arm), ([mesh2], arm)]
+        # Stopping drops the third piece even though CDMW is already working on it.
+        assert sess.cancel_batch_pull() == 1
+        sess._handle({
+            "type": "package_ready",
+            "body": {
+                "generation": 3,
+                "files": [
+                    {"role": "package", "path": "pkg_1.json"},
+                    {"role": "asset", "asset_id": "a1", "path": "a1.glb"},
+                ],
+            },
+        })
         assert attached_to == [([mesh1], arm), ([mesh2], arm)]
         assert sess.batch_target_armature == ""
     finally:
@@ -641,17 +679,26 @@ def test_ui_multiselect_persistence_and_batch_operators(tmp_path: Path, monkeypa
         assert len(state.batch_queue) == 0
         assert [r.selected for r in state.search_results] == [False, False]
 
-        # 4) CDMW_OT_import_popup.execute uses batch_queue when non-empty, else single search_index.
+        # 4) Closing the window still brings along what was ticked.
         state.search_results[1].selected = True
         op_popup = ui_mod.CDMW_OT_import_popup()
         assert op_popup.execute(fake_bpy.context) == {"FINISHED"}
         assert len(batch_calls) == 2
         assert [i["path"] for i in batch_calls[1][0]] == ["h/hair.pac"]
-        assert single_calls == []
 
+        # "Done" only closes the window when nothing is ticked.
         state.search_index = 0
         assert op_popup.execute(fake_bpy.context) == {"FINISHED"}
-        assert len(single_calls) == 1 and single_calls[0][1] == "a/ub.pac"
+        assert len(batch_calls) == 2 and single_calls == []
+
+        # "Add to Scene" takes the highlighted one then, and asks about a piece that is already there.
+        assert op_batch.execute(fake_bpy.context) == {"FINISHED"}
+        assert [i["path"] for i in batch_calls[2][0]] == ["a/ub.pac"]
+        assert "on_existing" not in batch_calls[2][1]
+        monkeypatch.setattr(ui_mod, "_scene_sources", lambda: {"a/ub.pac"})
+        state.on_existing = "copy"
+        assert op_batch.execute(fake_bpy.context) == {"FINISHED"}
+        assert batch_calls[3][1]["on_existing"] == "copy"
 
         # 5) CDMW_OT_cancel_batch calls hub.cancel_batch_pull().
         op_cancel = ui_mod.CDMW_OT_cancel_batch()
