@@ -462,7 +462,11 @@ impl LabApplication {
                     .max_height((ui.available_height() - footer).max(1.0))
                     .auto_shrink([false, false])
                     .id_salt(("cdmw-settings-scroll", label))
-                    .show(ui, |ui| self.draw_cdmw_tool_page(ui, page, actions));
+                    .show(ui, |ui| {
+                        // The scroll bar lies over the contents, beside the cards.
+                        ui.set_max_width(ui.available_width() - 6.0);
+                        self.draw_cdmw_tool_page(ui, page, actions);
+                    });
                 if morph {
                     self.draw_cdmw_morph_footer(ui, actions);
                 }

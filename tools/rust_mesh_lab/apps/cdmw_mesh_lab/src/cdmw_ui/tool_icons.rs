@@ -22,7 +22,7 @@ enum Ink {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum CdmwIcon {
+pub(crate) enum CdmwIcon {
     SelectAll,
     SelectNone,
     SelectInvert,
@@ -92,6 +92,30 @@ pub(super) enum CdmwIcon {
     File,
     Import,
     Export,
+    Bone,
+    WeightColours,
+    PickPoint,
+    Brush,
+    Eraser,
+    BrushAdd,
+    BrushSubtract,
+    BrushSet,
+    BrushSmooth,
+    Plus,
+    Minus,
+    Flood,
+    Smooth,
+    Normalize,
+    Prune,
+    MirrorRight,
+    MirrorLeft,
+    Play,
+    Pause,
+    Apply,
+    Off,
+    Pin,
+    Unpin,
+    Capsule,
 }
 
 const FRAME: &[Point] = &[(-6, -6), (6, -6), (6, 6), (-6, 6), (-6, -6)];
@@ -175,7 +199,71 @@ impl CdmwIcon {
             | "Open Package in CDMW..."
             | "Install / Update Bridge in Blender"
             | "Review Blender's return" => Self::Import,
-            "Export Rig GLB…" | "Edit in Blender" => Self::Export,
+            "Export Rig GLB…"
+            | "Edit in Blender"
+            | "Paint Weights in Blender (Experimental)..." => Self::Export,
+            "Frame bone" => Self::FrameSelected,
+            "Frame influence" => Self::Fit,
+            "Select influenced vertices" => Self::SelectLinked,
+            "Skeleton" => Self::Bone,
+            "Weight colours" => Self::WeightColours,
+            "Pick bones in viewport" => Self::PickPoint,
+            "Add weight" => Self::BrushAdd,
+            "Subtract weight" => Self::BrushSubtract,
+            "Set weight" => Self::BrushSet,
+            "Smooth weights" => Self::BrushSmooth,
+            "Weight +" => Self::Plus,
+            "Weight -" => Self::Minus,
+            "Set / Flood" | "Paint whole model" | "Paint selection" => Self::Flood,
+            "Smooth Selected" => Self::Smooth,
+            "Normalize Weights" => Self::Normalize,
+            "Prune Tiny" => Self::Prune,
+            "Mirror L → R" => Self::MirrorRight,
+            "Mirror R → L" => Self::MirrorLeft,
+            "Transfer from Reference" | "Copy shape" => Self::Duplicate,
+            "Donor PAC from Game Archives..." | "From Game Archives..." => Self::Import,
+            "Donor PAC File..."
+            | "Load .paa clip..."
+            | "Choose body PABV…"
+            | "Choose head PABV…"
+            | "Choose weapon PAC…" => Self::File,
+            "Paint cloth" => Self::Brush,
+            "Erase cloth" => Self::Eraser,
+            "Pin brush" | "Pin selection" => Self::Pin,
+            "Unpin brush" | "Unpin selection" => Self::Unpin,
+            "Clear all pins"
+            | "Clear whole model"
+            | "Clear selection"
+            | "Clear clip"
+            | "Clear collision inputs"
+            | "Remove shape"
+            | "Delete copy" => Self::Delete,
+            "Play" | "Play preview" | "Resume preview" | "Preparing preview" => Self::Play,
+            "Pause" | "Pause preview" => Self::Pause,
+            "Apply cloth settings"
+            | "Apply contribution"
+            | "Apply profile edit"
+            | "Apply shape edits"
+            | "Use profile in preview"
+            | "Create / update guides" => Self::Apply,
+            "Disable cloth" | "Disable jiggle" => Self::Off,
+            "Scale all sizes" => Self::UvScale,
+            "Create weapon colliders" => Self::Capsule,
+            "Transfer from Original"
+            | "Reset bone"
+            | "Reset all poses"
+            | "Reset preview"
+            | "Reset bone settings"
+            | "Reset cloth preview settings"
+            | "Restore cloth"
+            | "Restore original jiggle"
+            | "Use whole-part contribution"
+            | "Restore source guides"
+            | "Restore source colliders"
+            | "Restore source shapes"
+            | "Restore profile assignment"
+            | "Restore manual preview settings"
+            | "Keep shape" => Self::Reset,
             _ => return None,
         })
     }
@@ -534,6 +622,122 @@ impl CdmwIcon {
                 Fill(&[(-5, -7), (1, -7), (5, -3), (5, 7), (-5, 7)]),
                 Line(&[(-5, -7), (1, -7), (5, -3), (5, 7), (-5, 7), (-5, -7)]),
                 Line(&[(1, -7), (1, -3), (5, -3)]),
+            ],
+            Self::Bone => &[
+                Fill(&[(-6, 6), (-4, -1), (6, -6), (1, 4)]),
+                Line(&[(-6, 6), (-4, -1), (6, -6), (1, 4), (-6, 6)]),
+                Line(&[(-4, -1), (1, 4)]),
+            ],
+            Self::WeightColours => &[
+                Line(FRAME),
+                Fill(&[(-2, -6), (2, -6), (2, 6), (-2, 6)]),
+                Solid(&[(2, -6), (6, -6), (6, 6), (2, 6)]),
+            ],
+            Self::PickPoint => &[
+                Dot((0, 0)),
+                Ring((0, 0), 4),
+                Line(&[(0, -7), (0, -4)]),
+                Line(&[(0, 4), (0, 7)]),
+                Line(&[(-7, 0), (-4, 0)]),
+                Line(&[(4, 0), (7, 0)]),
+            ],
+            Self::Brush => &[
+                Line(&[(6, -7), (-1, 1)]),
+                Solid(&[(-3, 0), (1, 3), (-1, 6), (-7, 7), (-5, 3)]),
+            ],
+            Self::Eraser => &[
+                Fill(&[(-7, 3), (-3, -1), (2, 4), (-1, 7), (-3, 7)]),
+                Line(&[(-7, 3), (2, -6), (7, -1), (-1, 7), (-3, 7), (-7, 3)]),
+                Line(&[(-3, -1), (2, 4)]),
+            ],
+            Self::BrushAdd => &[
+                Ring((0, 0), 7),
+                Line(&[(-3, 0), (3, 0)]),
+                Line(&[(0, -3), (0, 3)]),
+            ],
+            Self::BrushSubtract => &[Ring((0, 0), 7), Line(&[(-3, 0), (3, 0)])],
+            Self::BrushSet => &[
+                Ring((0, 0), 7),
+                Line(&[(-3, -2), (3, -2)]),
+                Line(&[(-3, 2), (3, 2)]),
+            ],
+            Self::BrushSmooth => &[
+                Ring((0, 0), 7),
+                Line(&[(-4, 1), (-2, -1), (0, 0), (2, 1), (4, -1)]),
+            ],
+            Self::Plus => &[Line(&[(-5, 0), (5, 0)]), Line(&[(0, -5), (0, 5)])],
+            Self::Minus => &[Line(&[(-5, 0), (5, 0)])],
+            Self::Flood => &[
+                Solid(&[(-4, 2), (4, 2), (3, 5), (0, 7), (-3, 5)]),
+                Line(&[
+                    (0, -7),
+                    (3, -2),
+                    (4, 2),
+                    (3, 5),
+                    (0, 7),
+                    (-3, 5),
+                    (-4, 2),
+                    (-3, -2),
+                    (0, -7),
+                ]),
+            ],
+            Self::Smooth => &[
+                Dim(&[(-7, 5), (-3, -6), (1, 5), (5, -6)]),
+                Line(&[
+                    (-7, 2),
+                    (-5, -1),
+                    (-3, -2),
+                    (-1, 0),
+                    (1, 2),
+                    (3, 1),
+                    (7, -3),
+                ]),
+            ],
+            Self::Normalize => &[
+                Line(&[(-7, -7), (7, -7)]),
+                Line(&[(-7, 7), (7, 7)]),
+                Solid(&[(-5, -7), (-1, -7), (-1, 7), (-5, 7)]),
+                Solid(&[(1, -7), (5, -7), (5, 7), (1, 7)]),
+            ],
+            Self::Prune => &[
+                Solid(&[(-7, -7), (-3, -7), (-3, 7), (-7, 7)]),
+                Dim(&[(1, 5), (5, 5)]),
+                Line(&[(0, -6), (6, 0)]),
+                Line(&[(6, -6), (0, 0)]),
+            ],
+            Self::MirrorRight => &[
+                Dim(&[(0, -7), (0, 7)]),
+                Line(&[(-7, 0), (7, 0)]),
+                Line(&[(4, -3), (7, 0), (4, 3)]),
+            ],
+            Self::MirrorLeft => &[
+                Dim(&[(0, -7), (0, 7)]),
+                Line(&[(-7, 0), (7, 0)]),
+                Line(&[(-4, -3), (-7, 0), (-4, 3)]),
+            ],
+            Self::Play => &[Solid(&[(-4, -6), (6, 0), (-4, 6)])],
+            Self::Pause => &[
+                Solid(&[(-5, -6), (-1, -6), (-1, 6), (-5, 6)]),
+                Solid(&[(1, -6), (5, -6), (5, 6), (1, 6)]),
+            ],
+            Self::Apply => &[Line(&[(-6, 1), (-2, 5), (6, -5)])],
+            Self::Off => &[Ring((0, 0), 6), Line(&[(-4, 4), (4, -4)])],
+            Self::Pin => &[
+                Solid(&[(-3, -7), (3, -7), (5, 0), (-5, 0)]),
+                Line(&[(0, 0), (0, 7)]),
+            ],
+            Self::Unpin => &[
+                Dim(&[(-3, -7), (3, -7), (5, 0), (-5, 0), (-3, -7)]),
+                Dim(&[(0, 0), (0, 7)]),
+                Line(&[(-6, 6), (6, -6)]),
+            ],
+            Self::Capsule => &[
+                Arc((0, -3), 4, 180, 360),
+                Arc((0, 3), 4, 0, 180),
+                Line(&[(-4, -3), (-4, 3)]),
+                Line(&[(4, -3), (4, 3)]),
+                Dim(&[(-4, -3), (4, -3)]),
+                Dim(&[(-4, 3), (4, 3)]),
             ],
         }
     }

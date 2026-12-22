@@ -17,7 +17,7 @@ const RIGHT_HEADERS: [&str; 10] = [
     "Glow (experimental)",
     "Shader experiments",
 ];
-const LANGUAGES: [&str; 13] = [
+pub(super) const LANGUAGES: [&str; 13] = [
     "de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant",
     "en",
 ];
@@ -144,7 +144,7 @@ fn the_inspector_fits_its_headers_in_every_language_up_to_15_pt() -> TestResult 
     Ok(())
 }
 
-fn assert_text_not_clipped(ui: &HeadlessUi, area: Rect, context: &str) {
+pub(super) fn assert_text_not_clipped(ui: &HeadlessUi, area: Rect, context: &str) {
     for clipped in &ui.output.shapes {
         if let egui::Shape::Text(text) = &clipped.shape {
             let rect = text.visual_bounding_rect();

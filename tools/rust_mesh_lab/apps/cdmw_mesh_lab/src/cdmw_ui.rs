@@ -12,11 +12,12 @@ pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
 mod menu_layout;
-use menu_layout::{
-    CdmwMenuRow, CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_row,
-    cdmw_tool_ui,
+pub(crate) use menu_layout::{
+    CdmwMenuRow, cdmw_menu_note, cdmw_menu_number_width, cdmw_panel_tools, cdmw_tool_button_row,
+    cdmw_tool_row,
 };
-use tool_icons::CdmwIcon;
+use menu_layout::{CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_ui};
+pub(crate) use tool_icons::CdmwIcon;
 mod morph_authoring;
 mod morph_body_controls;
 mod morph_outfit_workflows;
@@ -24,7 +25,7 @@ mod morph_workflow;
 mod refit_diagnostics;
 mod replacement_mapping;
 mod section_header;
-pub(crate) use section_header::CdmwSection;
+pub(crate) use section_header::{CdmwPanelCard, CdmwSection};
 mod tool_icons;
 mod tool_strip;
 pub(crate) mod top_menus;
@@ -4335,7 +4336,7 @@ impl LabApplication {
                 }));
             }
         });
-        self.draw_cdmw_physics_detection(ui, &selected, false);
+        self.draw_cdmw_physics_detection(ui, &selected);
     }
 
     /// The heading of one game file in an opened set's Parts list: a filled bar with
@@ -5131,7 +5132,7 @@ impl LabApplication {
         }
     }
 
-    fn selected_counts(&self) -> SelectedCounts {
+    pub(super) fn selected_counts(&self) -> SelectedCounts {
         let Some(mesh) = &self.mesh else {
             self.selected_counts_cache.set(None);
             return SelectedCounts::default();
@@ -5162,7 +5163,7 @@ impl LabApplication {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct SelectedCounts {
-    vertices: usize,
+    pub(super) vertices: usize,
     edges: usize,
     faces: usize,
 }

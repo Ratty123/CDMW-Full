@@ -178,20 +178,30 @@ impl LabApplication {
         let mut placement = self.weapon_placement();
         let mut changed = false;
         ui.add_enabled_ui(ready, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (tool, label) in [(ViewportTool::Move, "Move weapon"), (ViewportTool::Rotate, "Rotate weapon")] {
-                    if ui.add(egui::Button::new(label).selected(self.cdmw_jiggle.preview.weapon_tool == Some(tool)))
-                        .on_hover_text("Drag the weapon gizmo to test cloth contact. Weapon collisions must be enabled; preview placement is not exported.").clicked() {
-                        self.cdmw_jiggle.preview.weapon_tool = Some(tool);
-                        self.play_weapon_preview();
-                    }
+            let tools = [
+                (ViewportTool::Move, "Move weapon"),
+                (ViewportTool::Rotate, "Rotate weapon"),
+            ];
+            let current = self.cdmw_jiggle.preview.weapon_tool;
+            let rows = tools
+                .iter()
+                .map(|(tool, label)| CdmwMenuRow::new(label, ready).selected(current == Some(*tool)))
+                .collect();
+            for (response, (tool, _)) in cdmw_tool_row(ui, rows).into_iter().zip(tools) {
+                if response
+                    .on_hover_text(crate::localization::tr("Drag the weapon gizmo to test cloth contact. Weapon collisions must be enabled; preview placement is not exported."))
+                    .clicked()
+                {
+                    self.cdmw_jiggle.preview.weapon_tool = Some(tool);
+                    self.play_weapon_preview();
                 }
-            });
+            }
             for (label, values, step, limit, suffix) in [
                 ("Weapon preview position", &mut placement.offset, 0.01, 100.0, ""),
                 ("Weapon preview rotation", &mut placement.rotation, 1.0, 360.0, "°"),
             ] {
-                ui.label(label).on_hover_text("Place the weapon in model space. In-game sockets and weapon animation are not loaded.");
+                ui.label(crate::localization::tr(label))
+                    .on_hover_text(crate::localization::tr("Place the weapon in model space. In-game sockets and weapon animation are not loaded."));
                 ui.push_id(label, |ui| ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     ui.spacing_mut().button_padding.x = 2.0;

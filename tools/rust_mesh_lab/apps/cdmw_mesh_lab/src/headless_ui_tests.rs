@@ -35,6 +35,7 @@ mod parts_output_tests;
 mod refit_diagnostics;
 mod refit_extensions;
 mod replacement_weights_tests;
+mod panel_card_tests;
 mod rig_page_tests;
 mod side_panel_widths;
 mod tool_strip_tests;
@@ -521,7 +522,6 @@ mod guide_authoring_tests {
             "parts": [{"id": "guides:0", "index": 0, "included": true, "name": "cloth", "min_y": 0.0,
                        "max_y": 2.0, "lod_vertices": [1200, 800, 500, 200], "rule": null}]});
         ui.click_tool_button("Cloth")?;
-        ui.click("Experimental features")?;
         ui.click("Create cloth guides")?;
         ui.settle_layout();
         Ok(ui)
@@ -588,7 +588,10 @@ mod guide_authoring_tests {
         ui.application.cdmw_state["cloth_guides"]["reason"] =
             json!("Attach the matching skeleton.");
         ui.settle_layout();
-        ui.reveal("Attach the matching skeleton.")?;
+        assert_eq!(
+            ui.hover_text("Create cloth guides")?,
+            "Attach the matching skeleton."
+        );
         assert!(ui.label_rect("Create / update guides").is_none());
         Ok(())
     }
@@ -3221,6 +3224,7 @@ fn integrated_rig_controls_require_explicit_vertices_and_can_restore_source_weig
     ui.application.cdmw_state["skeleton"]["skinned"] = json!(false);
     ui.application.selection_domain = SelectionDomain::Vertex;
     ui.click("Select All")?;
+    ui.click("Copy weights")?;
     ui.last_actions.clear();
     ui.click("Transfer from Original")?;
     assert!(ui.last_actions.iter().any(|action| matches!(
@@ -3284,7 +3288,10 @@ fn integrated_weight_controls_follow_the_host_output_capability() -> TestResult 
         "palette_size": 2
     });
     ui.frame(Vec::new());
-    ui.reveal("Weight editing ready")?;
+    assert!(
+        ui.label_rect("Skin weights require an exact PAC LOD0 output route.")
+            .is_none()
+    );
     ui.last_actions.clear();
     ui.click("Weight +")?;
     assert!(ui.last_actions.iter().any(|action| matches!(
@@ -3366,7 +3373,7 @@ fn integrated_bone_overlay_requires_complete_hierarchy_and_paints_selected_weigh
         selection_revision
     );
     ui.open_rig_page();
-    ui.click("Selected vertex weights")?;
+    ui.click("Vertex weights")?;
     ui.reveal("SM 0 · V 2 · Root 0.750, Spine 0.250 · Σ 1.000")?;
 
     ui.application.cdmw_state["skeleton"]["selected_vertex_weights"] = json!([{
@@ -6721,9 +6728,11 @@ fn integrated_rig_controls_all_dispatch_and_bind_the_explicit_vertex_selection()
     ui.open_rig_page();
 
     ui.last_actions.clear();
-    ui.choose("Active bone", "0: Root", "1: Spine")?;
+    ui.click("0: Root")?;
+    ui.click("1: Spine")?;
     assert!(has_host_command(&ui.last_actions, "rig_select_bone"));
 
+    ui.click("Copy weights")?;
     for (label, command) in [
         ("Weight -", "rig_adjust_weight"),
         ("Weight +", "rig_adjust_weight"),
@@ -6800,8 +6809,7 @@ fn integrated_rig_inspection_links_names_search_frame_weights_and_selection() ->
         .clone();
     ui.open_rig_page();
     ui.reveal("character_body.pac")?;
-    ui.reveal("Rig loaded")?;
-    ui.reveal("character.pab")?;
+    ui.reveal("character.pab · Bones: 3")?;
     ui.reveal("2 influenced vertices · 1 part")?;
     assert_eq!(ui.application.cdmw_rig.positions.len(), 3);
     assert_ne!(

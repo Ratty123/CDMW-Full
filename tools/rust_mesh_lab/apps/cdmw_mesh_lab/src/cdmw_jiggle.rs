@@ -2,7 +2,10 @@
 pub(crate) mod native;
 pub(crate) mod weapon;
 use super::*;
-use crate::cdmw_ui::{state_bool, state_str, state_u64};
+use crate::cdmw_ui::{
+    CdmwIcon, CdmwMenuRow, CdmwPanelCard, cdmw_menu_note, cdmw_panel_tools, cdmw_tool_button_row,
+    cdmw_tool_row, state_bool, state_str, state_u64,
+};
 use cdmw_mesh::{Provenance, jiggle};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -131,6 +134,35 @@ enum Solver {
     Decoded,
     Approximate,
     Cloth,
+}
+
+/// What the decoded rig offers the cloth preview.
+struct ClothInputs {
+    available: bool,
+    /// For the current mode, guide cloth or spline.
+    rotation_available: bool,
+    cloth_rotation_available: bool,
+    spline_available: bool,
+    body_available: bool,
+    body_source: String,
+    body_reason: String,
+    body_shapes: u64,
+    weapon_shapes: u64,
+}
+
+impl ClothInputs {
+    fn shapes_available(&self) -> bool {
+        self.body_available || self.weapon_shapes > 0
+    }
+}
+
+/// What was pressed in the Motion preview card, which acts once the page is drawn.
+#[derive(Default)]
+struct MotionChoice {
+    play: bool,
+    reset: bool,
+    changed: bool,
+    show_shapes_changed: bool,
 }
 
 pub(super) struct Preview {
@@ -361,6 +393,7 @@ fn surface_normals(snapshot: &DrawSnapshot, sums: &mut [Vec3]) {
     }
 }
 
+/// The button that loads the volumes of `role`, from a file or from the game.
 fn collision_source_choice(
     ui: &mut egui::Ui,
     available: bool,
@@ -372,22 +405,30 @@ fn collision_source_choice(
         "body" => "Choose body PABV…",
         _ => "Choose head PABV…",
     };
-    ui.add_enabled_ui(available, |ui| {
-        ui.menu_button(label, |ui| {
-            if ui.button("External file…").clicked() {
-                actions.push(UiAction::ChooseClothCollisionInput { role });
-                ui.close();
-            }
-            if ui.button("Game archives…").clicked() {
-                actions.push(UiAction::CdmwCommand { command: "cloth_collision_input",
-                    arguments: json!({"role": role, "source": "archive"}), label: "Load collision input" });
-                ui.close();
-            }
-        }).response.on_hover_text(crate::localization::tr(if role == "weapon" {
-            "Shows an untextured weapon reference and fits its collision shapes automatically. Placement affects this preview only."
-        } else {
-            "Choose body/head PABV files or a weapon PAC for this preview. Inputs are not saved to the model or draft."
-        }));
+    let response = cdmw_tool_button_row(ui, label, available).on_hover_text(crate::localization::tr(if role == "weapon" {
+        "Shows an untextured weapon reference and fits its collision shapes automatically. Placement affects this preview only."
+    } else {
+        "Choose body/head PABV files or a weapon PAC for this preview. Inputs are not saved to the model or draft."
+    }));
+    egui::Popup::menu(&response).show(|ui| {
+        if ui
+            .button(crate::localization::tr("External file…"))
+            .clicked()
+        {
+            actions.push(UiAction::ChooseClothCollisionInput { role });
+            ui.close();
+        }
+        if ui
+            .button(crate::localization::tr("Game archives…"))
+            .clicked()
+        {
+            actions.push(UiAction::CdmwCommand {
+                command: "cloth_collision_input",
+                arguments: json!({"role": role, "source": "archive"}),
+                label: "Load collision input",
+            });
+            ui.close();
+        }
     });
 }
 
@@ -406,33 +447,41 @@ impl LabApplication {
             {
                 self.publish_mesh_snapshot();
             }
-            ui.label(crate::localization::tr(
-                state_str(&jiggle, "reason").unwrap_or("Blocked by Morph & Refit"),
-            ));
-            if let Some(reason) = state_str(transfer, "reason").filter(|text| !text.is_empty()) {
-                ui.small(crate::localization::tr(reason));
-            } else {
-                ui.small(crate::localization::tr(
-                    "Apply Transfer body jiggle in Morph & Refit > Fit to preview it here.",
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
+                ui.label(crate::localization::tr(
+                    state_str(&jiggle, "reason").unwrap_or("Blocked by Morph & Refit"),
                 ));
-            }
+                ui.small(crate::localization::tr(
+                    state_str(transfer, "reason")
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or(
+                            "Apply Transfer body jiggle in Morph & Refit > Fit to preview it here.",
+                        ),
+                ));
+            });
             return;
         }
         self.cdmw_jiggle.approximate_only = false;
-        self.draw_jiggle_regions_toggle(ui);
-        ui.separator();
+        // The reason is said once, and the sections it closes are grey below it.
         if !state_bool(&jiggle, "available") {
             if self.cdmw_jiggle.preview.scene.is_some()
                 || self.cdmw_jiggle.preview.pending.is_some()
             {
                 self.publish_mesh_snapshot();
             }
-            ui.label(crate::localization::tr(
+            let reason = crate::localization::tr(
                 state_str(&jiggle, "reason").unwrap_or("Jiggle editing is unavailable."),
-            ));
+            );
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| ui.label(&reason));
+            self.draw_jiggle_regions_toggle(ui);
+            for title in ["Jiggle amount", "Motion preview"] {
+                CdmwPanelCard::new(title)
+                    .refused(Some(reason.clone()))
+                    .show(ui, |_| {});
+            }
             return;
         }
-        ui.checkbox(&mut self.cdmw_jiggle.selected_only, "Selected parts");
+        self.draw_jiggle_regions_toggle(ui);
         let selected = self.selected_part_indices();
         let parts: Vec<Value> = jiggle["parts"]
             .as_array()
@@ -445,11 +494,55 @@ impl LabApplication {
             })
             .cloned()
             .collect();
+        if self.cdmw_jiggle.region_bone.is_some_and(|bone| {
+            !jiggle["bone_regions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|region| region["bone"].as_u64() == Some(u64::from(bone)))
+        }) {
+            self.cdmw_jiggle.region_bone = None;
+        }
+        let count = parts.len();
+        CdmwPanelCard::new("Jiggle amount")
+            .tag((count > 0).then(|| crate::localization::tr(format!("Parts: {count}"))))
+            .hint(crate::localization::tr(format!(
+                "{count} parts · applies to all {} LODs",
+                state_u64(&jiggle, "lod_count")
+            )))
+            .show(ui, |ui| {
+                self.draw_jiggle_amount(ui, actions, &jiggle, &parts)
+            });
         if parts.is_empty() {
             if self.cdmw_jiggle.preview.scene.is_some() {
                 self.publish_mesh_snapshot();
             }
-            ui.label("Select an included part with editable jiggle data.");
+            CdmwPanelCard::new("Motion preview")
+                .refused(Some(crate::localization::tr(
+                    "Select an included part with editable jiggle data.",
+                )))
+                .show(ui, |_| {});
+            return;
+        }
+        self.draw_jiggle_preview_controls(ui, &parts);
+    }
+
+    /// How much of the source jiggle the parts keep, or one bone's region of them.
+    fn draw_jiggle_amount(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        jiggle: &Value,
+        parts: &[Value],
+    ) {
+        ui.checkbox(
+            &mut self.cdmw_jiggle.selected_only,
+            crate::localization::tr("Selected parts"),
+        );
+        if parts.is_empty() {
+            ui.small(crate::localization::tr(
+                "Select an included part with editable jiggle data.",
+            ));
             return;
         }
         let ids: Vec<&str> = parts
@@ -460,14 +553,9 @@ impl LabApplication {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        if self.cdmw_jiggle.region_bone.is_some_and(|bone| {
-            !regions
-                .iter()
-                .any(|r| r["bone"].as_u64() == Some(u64::from(bone)))
-        }) {
-            self.cdmw_jiggle.region_bone = None;
-        }
         egui::ComboBox::from_id_salt("jiggle-contribution-region")
+            .width(ui.available_width())
+            .truncate()
             .selected_text(self.cdmw_jiggle.region_bone.and_then(|bone| regions.iter().find(|r| r["bone"].as_u64() == Some(u64::from(bone))))
                 .and_then(|r| r["name"].as_str()).map(str::to_owned)
                 .unwrap_or_else(|| crate::localization::tr("Whole selected parts")))
@@ -548,38 +636,44 @@ impl LabApplication {
                 rule["retained"].as_f64().unwrap_or(0.0) * 100.0
             };
         }
-        ui.small(format!(
-            "{} parts · applies to all {} LODs",
-            parts.len(),
-            state_u64(&jiggle, "lod_count")
-        ));
         if mixed {
             ui.small(crate::localization::tr(if slots.is_some() {
                 "Mixed regional amounts. Applying a change replaces only this bone's contribution on these parts."
             } else { "Mixed saved settings. Applying a change replaces them for these parts." }));
         }
-        if slots.is_none() {
-            ui.checkbox(&mut self.cdmw_jiggle.use_height, "Only below height")
-                .on_hover_text(
-                    "Uses displayed model coordinates. Choose the waist height for this model.",
-                );
-        }
-        if self.cdmw_jiggle.use_height && slots.is_none() {
-            ui.horizontal(|ui| {
-                ui.label("Below Y");
-                ui.add(crate::cdmw_ui::numeric::value(&mut self.cdmw_jiggle.height).speed(0.01));
-            });
-            ui.small(format!("Source height range: {min_y:.3} to {max_y:.3}"));
-        }
         let relative_available = parts
             .iter()
             .all(|part| state_bool(part, "relative_available"));
-        ui.add_enabled(relative_available, crate::cdmw_ui::numeric::slider(&mut self.cdmw_jiggle.retained_percent, 0.0..=100.0)
-            .text("Retain original %"))
-            .on_hover_text("Reductions preserve the source gradient. Final motion still needs in-game verification.")
-            .on_hover_text(crate::localization::tr(if slots.is_some() {
+        ui.add_enabled(
+            relative_available,
+            crate::cdmw_ui::numeric::slider(&mut self.cdmw_jiggle.retained_percent, 0.0..=100.0)
+                .text(crate::localization::tr("Retain original %")),
+        )
+        .on_hover_text(crate::localization::tr(
+            "Reductions preserve the source gradient. Final motion still needs in-game verification.",
+        ))
+        .on_hover_text(crate::localization::tr(if slots.is_some() {
             "Rounded to available byte steps. 0% removes this bone's share; other bones can still contribute."
-        } else { "Rounded to available byte steps. 100% keeps the source; 0% removes the vertex contribution." }));
+        } else {
+            "Rounded to available byte steps. 100% keeps the source; 0% removes the vertex contribution."
+        }));
+        if !relative_available {
+            ui.small(crate::localization::tr(
+                "This source encoding supports Disable / Restore only.",
+            ));
+        }
+        if slots.is_none() {
+            ui.checkbox(
+                &mut self.cdmw_jiggle.use_height,
+                crate::localization::tr("Only below height"),
+            )
+            .on_hover_text(crate::localization::tr(
+                "Uses displayed model coordinates. Choose the waist height for this model.",
+            ))
+            .on_hover_text(crate::localization::tr(format!(
+                "Source height range: {min_y:.3} to {max_y:.3}"
+            )));
+        }
         if slots.is_none()
             && parts.iter().any(|p| {
                 p["rule"]["bone_retained"]
@@ -595,48 +689,72 @@ impl LabApplication {
             }
             arguments
         };
-        if !relative_available {
-            ui.small("This source encoding supports Disable / Restore only.");
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(relative_available, egui::Button::new("Apply contribution"))
-                .on_hover_text("Contribution edits are saved with Build PAC and drafts.").clicked() {
+        cdmw_panel_tools(ui, "jiggle-amount", |ui, tools| {
+            if slots.is_none() && self.cdmw_jiggle.use_height {
+                tools.labelled_right(ui, "Below Y", |ui| {
+                    ui.add(
+                        crate::cdmw_ui::numeric::value(&mut self.cdmw_jiggle.height).speed(0.01),
+                    );
+                });
+            }
+            let below_y =
+                (slots.is_none() && self.cdmw_jiggle.use_height).then_some(self.cdmw_jiggle.height);
+            let apply = CdmwMenuRow::new("Apply contribution", relative_available);
+            if tools
+                .row(ui, apply)
+                .on_hover_text(crate::localization::tr(
+                    "Contribution edits are saved with Build PAC and drafts.",
+                ))
+                .clicked()
+            {
                 actions.push(UiAction::CdmwCommand {
                     command: "replacement_jiggle",
                     arguments: regional_arguments(json!({"part_ids": ids, "rule": {
-                        "below_y": (slots.is_none() && self.cdmw_jiggle.use_height).then_some(self.cdmw_jiggle.height),
+                        "below_y": below_y,
                         "retained": self.cdmw_jiggle.retained_percent / 100.0
                     }})),
                     label: "Set jiggle contribution",
                 });
             }
-            if ui.button("Disable jiggle").clicked() {
+            let (restore, restore_label) = if slots.is_some() {
+                (
+                    "Use whole-part contribution",
+                    "Restore regional contribution",
+                )
+            } else {
+                ("Restore original jiggle", "Restore original jiggle")
+            };
+            let edited = parts.iter().any(|part| !part["rule"].is_null());
+            let rows = vec![
+                CdmwMenuRow::new("Disable jiggle", true),
+                CdmwMenuRow::new(restore, edited),
+            ];
+            let pressed = tools.line(ui, rows);
+            if pressed[0].clicked() {
                 actions.push(UiAction::CdmwCommand {
                     command: "replacement_jiggle",
                     arguments: regional_arguments(json!({"part_ids": ids, "rule": {
-                        "below_y": (slots.is_none() && self.cdmw_jiggle.use_height).then_some(self.cdmw_jiggle.height)
+                        "below_y": below_y
                     }})),
                     label: "Disable jiggle",
                 });
             }
-            if ui.add_enabled(parts.iter().any(|part| !part["rule"].is_null()), egui::Button::new(
-                if slots.is_some() { crate::localization::tr("Use whole-part contribution") } else { crate::localization::tr("Restore original jiggle") })).clicked() {
+            if pressed[1].clicked() {
                 actions.push(UiAction::CdmwCommand {
                     command: "replacement_jiggle",
                     arguments: regional_arguments(json!({"part_ids": ids, "reset": true})),
-                    label: if slots.is_some() { "Restore regional contribution" } else { "Restore original jiggle" },
+                    label: restore_label,
                 });
             }
         });
-        self.draw_jiggle_preview_controls(ui, &parts);
     }
 
     /// Show jiggle regions, its tint and legend: shared by the PAC Jiggle view and
     /// Morph & Refit's transfer preview.
     fn draw_jiggle_regions_toggle(&mut self, ui: &mut egui::Ui) {
-        if ui.checkbox(&mut self.cdmw_jiggle.show_regions, "Show jiggle regions")
-            .on_hover_text("Experimental jiggle for body and clothing PAC meshes. Cloth bindings are not required.")
-            .on_hover_text("Current vertex contribution on visible parts. Colours do not prove live physics activation.").changed() {
+        if ui.checkbox(&mut self.cdmw_jiggle.show_regions, crate::localization::tr("Show jiggle regions"))
+            .on_hover_text(crate::localization::tr("Experimental jiggle for body and clothing PAC meshes. Cloth bindings are not required."))
+            .on_hover_text(crate::localization::tr("Current vertex contribution on visible parts. Colours do not prove live physics activation.")).changed() {
             if self.cdmw_jiggle.preview.scene.is_some() || self.cdmw_jiggle.preview.pending.is_some() {
                 self.refresh_jiggle_regions();
             } else {
@@ -650,7 +768,7 @@ impl LabApplication {
                         &mut self.cdmw_jiggle.region_opacity,
                         0.15..=0.85,
                     )
-                    .text("Region tint"),
+                    .text(crate::localization::tr("Region tint")),
                 )
                 .changed()
             {
@@ -677,21 +795,23 @@ impl LabApplication {
                     );
             });
         }
+        ui.add_space(4.0);
     }
 
     /// Morph & Refit's transfer preview: the outfit's byte-38 values after the transfer,
     /// on the Parts as shown. Vertex motion only; editing stays in Morph & Refit.
     fn draw_refit_jiggle_transfer_view(&mut self, ui: &mut egui::Ui, transfer: &Value) {
-        ui.colored_label(
-            crate::cdmw_ui::cdmw_warning_colour(ui),
-            crate::localization::tr("Morph & Refit jiggle transfer (Experimental)"),
-        );
-        if let Some(summary) = state_str(transfer, "summary").filter(|text| !text.is_empty()) {
-            ui.small(crate::localization::tr(summary));
-        }
-        ui.small(crate::localization::tr(
-            "Shows the values Build Mod writes, measured on the outfit as fitted here. Editor preview only; test in game.",
-        ));
+        cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
+            ui.label(crate::localization::tr(
+                "Morph & Refit jiggle transfer (Experimental)",
+            ))
+            .on_hover_text(crate::localization::tr(
+                "Shows the values Build Mod writes, measured on the outfit as fitted here. Editor preview only; test in game.",
+            ));
+            if let Some(summary) = state_str(transfer, "summary").filter(|text| !text.is_empty()) {
+                ui.small(crate::localization::tr(summary));
+            }
+        });
         self.cdmw_jiggle.approximate_only = true;
         self.draw_jiggle_regions_toggle(ui);
         let parts = transfer["overlay_parts"]
@@ -810,27 +930,58 @@ impl LabApplication {
             && jiggle["decoded"]["cloth"]["available"].as_bool() == Some(true);
         let weapon_available =
             !self.cdmw_busy() && jiggle["decoded"]["cloth"]["available"].as_bool() == Some(true);
-        ui.collapsing("Collision sources", |ui| {
-            for (role, label, default) in [("body", "Body volumes", if model_owned { "Model volumes" } else { "Rig defaults" }), ("head", "Head volumes", "No head override")] {
+        let count = inputs.as_object().map_or(0, serde_json::Map::len);
+        let unavailable =
+            (jiggle["decoded"]["cloth"]["available"].as_bool() != Some(true)).then(|| {
+                crate::localization::tr(
+                    jiggle["decoded"]["cloth"]["reason"]
+                        .as_str()
+                        .filter(|reason| !reason.is_empty())
+                        .unwrap_or("Cloth preview needs a decoded guide mesh."),
+                )
+            });
+        let card = CdmwPanelCard::new("Collision sources")
+            .closed()
+            .tag((count > 0).then(|| count.to_string()))
+            .hint(crate::localization::tr("Choose body/head PABV files or a weapon PAC for this preview. Inputs are not saved to the model or draft."))
+            .refused(unavailable.filter(|_| count == 0));
+        card.show(ui, |ui| {
+            let defaults = if model_owned {
+                "Model volumes"
+            } else {
+                "Rig defaults"
+            };
+            for (role, label, default) in [
+                ("body", "Body volumes", defaults),
+                ("head", "Head volumes", "No head override"),
+                ("weapon", "Weapon volumes", "Current rigid weapon parts"),
+            ] {
                 let source = inputs[role].as_str().unwrap_or(default);
                 let filename = source.rsplit(['/', '\\']).next().unwrap_or(source);
-                ui.label(format!("{label}: {filename}")).on_hover_text(source);
-                collision_source_choice(ui, available, role, actions);
+                ui.add(
+                    egui::Label::new(crate::localization::tr(format!("{label}: {filename}")))
+                        .truncate(),
+                )
+                .on_hover_text(crate::localization::tr(source));
+                let can_choose = if role == "weapon" {
+                    weapon_available
+                } else {
+                    available
+                };
+                collision_source_choice(ui, can_choose, role, actions);
             }
-            let source = inputs["weapon"].as_str().unwrap_or("Current rigid weapon parts");
-            let filename = source.rsplit(['/', '\\']).next().unwrap_or(source);
-            ui.label(format!("Weapon volumes: {filename}")).on_hover_text(source);
-            collision_source_choice(ui, weapon_available, "weapon", actions);
             if inputs["weapon"].is_string() {
                 self.draw_weapon_placement(ui, weapon_available, actions);
             }
-            let has_inputs = inputs.as_object().is_some_and(|values| !values.is_empty());
-            if ui.add_enabled(!self.cdmw_busy() && has_inputs, egui::Button::new("Clear collision inputs")).clicked() {
+            let can_clear = !self.cdmw_busy() && count > 0;
+            if cdmw_tool_button_row(ui, "Clear collision inputs", can_clear).clicked() {
                 actions.push(UiAction::CdmwCommand {
-                    command: "cloth_collision_input", arguments: json!({"clear": true}), label: "Clear collision inputs",
+                    command: "cloth_collision_input",
+                    arguments: json!({"clear": true}),
+                    label: "Clear collision inputs",
                 });
             }
-        }).header_response.on_hover_text("Choose body/head PABV files or a weapon PAC for this preview. Inputs are not saved to the model or draft.");
+        });
     }
 
     pub(super) fn choose_cloth_collision_input(&mut self, role: &'static str) {
@@ -881,37 +1032,7 @@ impl LabApplication {
         cloth: bool,
         actions: &mut Vec<UiAction>,
     ) {
-        ui.separator();
-        ui.label("Motion preview")
-            .on_hover_text("Preview settings are not exported. Reset preview to edit the surface.")
-            .on_hover_text(if cloth {
-                "Runtime profile activation and layer/world collisions are not simulated."
-            } else {
-                "Inter-part collisions and guide-cloth simulation are not included in this preview."
-            });
-        if (self.cdmw_jiggle.preview.solver == Solver::Cloth) != cloth {
-            self.publish_mesh_snapshot();
-            self.cdmw_jiggle.preview.solver = if cloth {
-                Solver::Cloth
-            } else {
-                Solver::Decoded
-            };
-        }
-        if !cloth
-            && self.cdmw_jiggle.approximate_only
-            && self.cdmw_jiggle.preview.solver != Solver::Approximate
-        {
-            self.publish_mesh_snapshot();
-            self.cdmw_jiggle.preview.solver = Solver::Approximate;
-        }
-        let ids = parts
-            .iter()
-            .filter_map(|p| p["index"].as_u64())
-            .collect::<Vec<_>>();
-        if ids != self.cdmw_jiggle.preview.parts {
-            self.publish_mesh_snapshot();
-            self.cdmw_jiggle.preview.parts = ids;
-        }
+        self.settle_motion_preview(parts, cloth);
         let collision_key = weapon::collision_key(&self.cdmw_state);
         let show_reference = cloth
             && !self.cdmw_busy()
@@ -925,244 +1046,48 @@ impl LabApplication {
                 && self.cdmw_jiggle.preview.play_when_ready);
         let was_inspecting = cloth && self.cdmw_jiggle.preview.show_colliders;
         let can_author = !self.cdmw_busy() && state_bool(&self.cdmw_state, "authoring_enabled");
-        let mut changed = false;
-        let mut show_shapes_changed = false;
-        let preview = &mut self.cdmw_jiggle.preview;
-        // Bone ordinals are meaningful only in the currently resolved rig.
-        if !cloth {
-            preview.native_bone_settings.retain(|bone, _| {
-                self.cdmw_state["jiggle"]["bone_regions"]
-                    .as_array()
-                    .is_some_and(|regions| {
-                        regions
-                            .iter()
-                            .any(|r| r["bone"].as_u64() == Some(u64::from(*bone)))
-                    })
+        let inputs = cloth.then(|| self.settle_cloth_preview(parts));
+
+        let simulated =
+            self.cdmw_jiggle.preview.scene.as_ref().map(|scene| {
+                crate::localization::tr(format!("{} simulated vertices", scene.moving))
             });
-        }
-        if !cloth && !self.cdmw_jiggle.approximate_only {
-            ui.horizontal_wrapped(|ui| {
-            for (solver, label) in [(Solver::Decoded, "Decoded bones"), (Solver::Approximate, "Approximate vertices")] {
-                if ui.add(egui::Button::new(label).selected(preview.solver == solver))
-                    .on_hover_text(if solver == Solver::Decoded {
-                        "Decoded solver with a procedural pose test and model bounds. Live game activation is not reproduced."
-                    } else {
-                        "Inter-part collisions and guide-cloth simulation are not included in this preview."
-                    })
-                    .clicked() && preview.solver != solver {
-                    preview.solver = solver;
-                    changed = true;
-                }
-            }
-        });
-        }
-        // Frame strokes count toward egui's layout size. Keep them present in
-        // every state so hovering a choice cannot make the row wrap and unwrap.
-        ui.horizontal_wrapped(|ui| {
-            for (motion, label) in [
-                (jiggle::Motion::UpDown, "Up / down"),
-                (jiggle::Motion::StartStop, "Start / stop"),
-                (jiggle::Motion::Turn, "Turning"),
-                (jiggle::Motion::Freehand(Vec3::ZERO), "Freehand"),
-            ] {
-                let selected = std::mem::discriminant(&preview.motion) == std::mem::discriminant(&motion);
-                if ui
-                    .add(egui::Button::new(label).selected(selected))
-                    .on_hover_text(if matches!(motion, jiggle::Motion::Freehand(_)) {
-                        "Play, then drag in the viewport to shake the preview. Release to let physics settle."
-                    } else { "" })
-                    .on_hover_text("Right mouse orbits; middle mouse pans. Reset clears the motion.")
-                    .clicked()
-                    && (!selected || preview.weapon_tool.is_some())
-                {
-                    preview.weapon_tool = None;
-                    preview.motion = motion;
-                    changed = true;
-                }
-            }
-        });
-        ui.checkbox(&mut preview.keep_centred, "Keep model centred")
-            .on_hover_text("Keeps the body's position and facing steady while motion still drives physics. For example, an up/down shake shows the jiggle without bouncing the whole model. Uncheck to see the full motion.");
-        ui.horizontal_wrapped(|ui| {
-            for (comparison, label) in [
-                (Comparison::Current, "Current flags"),
-                (Comparison::Original, "Original flags"),
-                (Comparison::Disabled, "All disabled"),
-            ] {
-                if ui
-                    .add(egui::Button::new(label).selected(preview.comparison == comparison))
-                    .clicked()
-                    && preview.comparison != comparison
-                {
-                    preview.comparison = comparison;
-                    changed = true;
-                }
-            }
-        });
-        if preview.solver == Solver::Decoded {
-            ui.collapsing("Bone solver settings", |ui| {
-                let bone = self.cdmw_jiggle.region_bone;
-                if !preview.native_bone_settings.is_empty() {
-                    ui.small(crate::localization::tr(format!("{} bones have independent preview settings.", preview.native_bone_settings.len())));
-                }
-                let mut values = bone.and_then(|index| preview.native_bone_settings.get(&index).copied())
-                    .unwrap_or(preview.native_settings.values);
-                let mut edited = false;
-                for (index, (label, max, help)) in BONE_SETTINGS.into_iter().enumerate() {
-                    edited |= ui.add(crate::cdmw_ui::numeric::slider(&mut values[index], 0.0..=max).text(label))
-                        .on_hover_text(crate::localization::tr(help)).changed();
-                }
-                if edited {
-                    if let Some(bone) = bone {
-                        if values == preview.native_settings.values { preview.native_bone_settings.remove(&bone); }
-                        else { preview.native_bone_settings.insert(bone, values); }
-                    } else { preview.native_settings.values = values; }
-                }
-                if ui.button("Reset bone settings").clicked() {
-                    if let Some(bone) = bone { preview.native_bone_settings.remove(&bone); }
-                    else {
-                        preview.native_settings.values = native::Settings::default().values;
-                        preview.native_bone_settings.clear();
-                    }
-                }
-            }).header_response.on_hover_text(crate::localization::tr(if self.cdmw_jiggle.region_bone.is_some() {
-                "Preview settings for the selected bone region. Other bones keep their own settings. These values are not exported."
+        let mut card = CdmwPanelCard::new("Motion preview")
+            .tag(simulated.clone())
+            .hint(crate::localization::tr(
+                "Preview settings are not exported. Reset preview to edit the surface.",
+            ))
+            .hint(crate::localization::tr(if cloth {
+                "Runtime profile activation and layer/world collisions are not simulated."
             } else {
-                "Shared preview settings. Regional overrides are retained; Reset bone settings clears them. These values are not exported."
+                "Inter-part collisions and guide-cloth simulation are not included in this preview."
             }));
-        } else if cloth {
-            let cloth_state = &self.cdmw_state["jiggle"]["decoded"]["cloth"];
-            let standalone = self.cdmw_state["jiggle"]["decoded"]["rig_mode"] == "rigid_attachment";
-            let spline_available = cloth_state["spline_available"].as_bool() == Some(true);
-            if !self.cdmw_cloth.profiles.has_loaded() {
-                let detected = self.cdmw_state["physics"]["parts"].as_array();
-                let has_cloth = parts.iter().any(|part| {
-                    detected
-                        .and_then(|rows| rows.iter().find(|row| row["index"] == part["index"]))
-                        .is_some_and(|row| row["kind"] == "cloth")
-                });
-                let spline = !has_cloth
-                    && (standalone
-                        || (!parts.is_empty()
-                            && parts.iter().all(|part| {
-                                detected
-                                    .and_then(|rows| {
-                                        rows.iter().find(|row| row["index"] == part["index"])
-                                    })
-                                    .is_some_and(|row| row["kind"] == "spline")
-                            })));
-                if preview.cloth_settings.spline != spline {
-                    preview.cloth_settings = crate::cdmw_cloth::preview::default_settings(spline);
-                }
-            }
-            let rotation_available = if preview.cloth_settings.spline {
-                spline_available
-            } else {
-                cloth_state["rotation_available"].as_bool() == Some(true)
-            };
-            if !rotation_available {
-                preview.cloth_settings.rotate_guides = false;
-            }
-            let body_source = cloth_state["body_collider_source"].as_str();
-            let body_available = cloth_state["body_collider_count"]
-                .as_u64()
-                .is_some_and(|count| count > 0)
-                && matches!(
-                    body_source,
-                    Some("pab_primary" | "pac_model" | "appearance")
-                );
-            if !body_available {
-                preview.cloth_settings.body_collisions = false;
-            }
-            let weapon_available = cloth_state["weapon_collider_count"]
-                .as_u64()
-                .is_some_and(|count| count > 0);
-            if !weapon_available {
-                preview.cloth_settings.weapon_collisions = false;
-            }
-            let shapes_available = body_available || weapon_available;
-            if !shapes_available {
-                preview.show_colliders = false;
-            }
-            ui.collapsing(if preview.cloth_settings.spline { "Spline preview settings" } else { "Cloth preview settings" }, |ui| {
-                let settings = &mut preview.cloth_settings;
-                // Keep the displayed sign consistent with raw profile XML.
-                let mut gravity = -settings.gravity;
-                if ui.add(crate::cdmw_ui::numeric::slider(&mut gravity, -100.0..=100.0).text("Gravity"))
-                    .on_hover_text("Negative pulls down; positive lifts up.").changed() {
-                    settings.gravity = -gravity;
-                }
-                ui.add(crate::cdmw_ui::numeric::slider(&mut settings.stretch, 0.0..=1.0).text("Stretch response"));
-                ui.add(crate::cdmw_ui::numeric::slider(&mut settings.bend, 0.0..=1.0).text("Bend response"));
-                if settings.spline {
-                    ui.add(crate::cdmw_ui::numeric::slider(&mut settings.restore_angle, 0.0..=1.0).text("Spring-back response"))
-                        .on_hover_text("Pulls the tail toward its original direction. Zero lets it hang freely; higher values make it return more strongly after a shake.");
-                }
-                ui.add(crate::cdmw_ui::numeric::slider(&mut settings.damping, 0.0..=10.0).text("Preview damping"));
-                ui.add(crate::cdmw_ui::numeric::slider(&mut settings.iterations, 1..=8).text("Solver iterations"));
-                ui.checkbox(&mut settings.use_vertex_alpha, "Use authored vertex alpha");
-                ui.add_enabled(rotation_available, egui::Checkbox::new(&mut settings.rotate_guides, "Guide rotation correction"))
-                    .on_disabled_hover_text("Guide rotation needs known orientation neighbors.");
-                if !settings.spline {
-                    ui.add_enabled(rotation_available && settings.rotate_guides,
-                    egui::Checkbox::new(&mut settings.single_edge_rotation, "Single-edge rotation"));
-                }
-                ui.add_enabled(body_available, egui::Checkbox::new(&mut settings.body_collisions, "Body collisions"))
-                    .on_hover_text(match body_source {
-                        Some("pac_model") => "Uses this model's authored collision volumes.",
-                        Some("appearance") => "Uses the explicitly selected body/head collision inputs.",
-                        _ => "Uses the matched rig's default volumes.",
-                    })
-                    .on_disabled_hover_text(cloth_state["body_collider_reason"].as_str().unwrap_or("Body collisions need supported model or rig volumes."));
-                if settings.body_collisions || settings.weapon_collisions {
-                    ui.add(crate::cdmw_ui::numeric::slider(&mut settings.collision_margin, 0.0..=0.1).text("Collision margin"));
-                }
-                let mut floor = settings.ground_height.is_some();
-                if ui.checkbox(&mut floor, "Preview floor").changed() { settings.ground_height = floor.then_some(0.0); }
-                if let Some(height) = &mut settings.ground_height {
-                    ui.horizontal(|ui| { ui.label("Floor height (Y)"); ui.add(crate::cdmw_ui::numeric::value(height).speed(0.01)); });
-                }
-                if ui.button("Reset cloth preview settings").clicked() {
-                    *settings = crate::cdmw_cloth::preview::default_settings(settings.spline);
-                    self.cdmw_cloth.profiles.clear_loaded();
-                }
-            }).header_response.on_hover_text(if preview.cloth_settings.spline {
-                "Experimental ordered spline chains with stretch, bend and angular spring-back."
-            } else {
-                "Experimental guide cloth with controlled motion and preview settings."
-            });
+        if let Some(simulated) = simulated {
+            card = card.hint(simulated);
+        }
+        let mut choice = MotionChoice::default();
+        card.show(ui, |ui| {
+            self.draw_motion_choices(ui, parts, inputs.as_ref(), &mut choice);
+        });
+        let mut changed = choice.changed;
+        if let Some(inputs) = &inputs {
+            self.draw_cloth_preview_settings(ui, inputs);
             changed |= crate::cdmw_cloth::profiles::draw(
                 ui,
                 &self.cdmw_state["physics_profiles"],
                 parts,
                 &mut self.cdmw_cloth.profiles,
-                &mut preview.cloth_settings,
-                cloth_state["available"].as_bool() == Some(true),
-                cloth_state["rotation_available"].as_bool() == Some(true),
-                spline_available,
+                &mut self.cdmw_jiggle.preview.cloth_settings,
+                inputs.available,
+                inputs.cloth_rotation_available,
+                inputs.spline_available,
                 actions,
                 can_author,
             );
-            show_shapes_changed = ui.add_enabled(shapes_available, egui::Checkbox::new(&mut preview.show_colliders, "Show collision shapes"))
-                .on_hover_text("Shows body shapes in blue and weapon shapes in gold, before playback or while paused.")
-                .on_disabled_hover_text("Load a weapon reference to test collisions with this cloth.").changed();
-            if shapes_available {
-                ui.small(format!(
-                    "Collision shapes: {} body · {} weapon",
-                    cloth_state["body_collider_count"].as_u64().unwrap_or(0),
-                    cloth_state["weapon_collider_count"].as_u64().unwrap_or(0)
-                ));
-            }
-        } else {
-            ui.add(
-                crate::cdmw_ui::numeric::slider(&mut preview.settings.softness, 0.0..=1.0)
-                    .text("Preview softness"),
-            );
-            ui.add(
-                crate::cdmw_ui::numeric::slider(&mut preview.settings.damping, 0.0..=1.0)
-                    .text("Preview damping"),
-            );
+        } else if self.cdmw_jiggle.preview.solver == Solver::Decoded {
+            self.draw_bone_solver_settings(ui);
         }
+
         if changed {
             self.cancel_pending_jiggle();
             if was_playing {
@@ -1186,7 +1111,7 @@ impl LabApplication {
                 self.cdmw_jiggle.preview.feedback = error.to_string();
             }
         }
-        if show_shapes_changed
+        if choice.show_shapes_changed
             && self.cdmw_jiggle.preview.show_colliders
             && self.cdmw_jiggle.preview.scene.is_none()
             && self.cdmw_jiggle.preview.pending.is_none()
@@ -1194,37 +1119,320 @@ impl LabApplication {
         {
             self.cdmw_jiggle.preview.feedback = error.to_string();
         }
-        let reason = if self.cdmw_busy() {
-            "Wait for the current operation."
+        if choice.play {
+            self.toggle_motion_preview(parts);
+        }
+        if choice.reset {
+            self.publish_mesh_snapshot();
+        }
+        if self.cdmw_jiggle.preview.playing {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
         } else if self.cdmw_jiggle.preview.pending.is_some() {
-            "Preparing decoded motion."
-        } else if self.cdmw_jiggle.preview.solver != Solver::Approximate
-            && self.cdmw_state["jiggle"]["decoded"]["available"].as_bool() != Some(true)
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
+    }
+
+    /// Keeps the preview to the open page's solver and to the parts it is about.
+    fn settle_motion_preview(&mut self, parts: &[Value], cloth: bool) {
+        if (self.cdmw_jiggle.preview.solver == Solver::Cloth) != cloth {
+            self.publish_mesh_snapshot();
+            self.cdmw_jiggle.preview.solver = if cloth {
+                Solver::Cloth
+            } else {
+                Solver::Decoded
+            };
+        }
+        if !cloth
+            && self.cdmw_jiggle.approximate_only
+            && self.cdmw_jiggle.preview.solver != Solver::Approximate
         {
-            self.cdmw_state["jiggle"]["decoded"]["reason"]
+            self.publish_mesh_snapshot();
+            self.cdmw_jiggle.preview.solver = Solver::Approximate;
+        }
+        let ids = parts
+            .iter()
+            .filter_map(|p| p["index"].as_u64())
+            .collect::<Vec<_>>();
+        if ids != self.cdmw_jiggle.preview.parts {
+            self.publish_mesh_snapshot();
+            self.cdmw_jiggle.preview.parts = ids;
+        }
+        // Bone ordinals are meaningful only in the currently resolved rig.
+        if !cloth {
+            self.cdmw_jiggle
+                .preview
+                .native_bone_settings
+                .retain(|bone, _| {
+                    self.cdmw_state["jiggle"]["bone_regions"]
+                        .as_array()
+                        .is_some_and(|regions| {
+                            regions
+                                .iter()
+                                .any(|r| r["bone"].as_u64() == Some(u64::from(*bone)))
+                        })
+                });
+        }
+    }
+
+    /// What the decoded rig offers the cloth preview. Settings it cannot follow go off.
+    fn settle_cloth_preview(&mut self, parts: &[Value]) -> ClothInputs {
+        let decoded = &self.cdmw_state["jiggle"]["decoded"];
+        let state = &decoded["cloth"];
+        let preview = &mut self.cdmw_jiggle.preview;
+        let spline_available = state["spline_available"].as_bool() == Some(true);
+        let cloth_rotation_available = state["rotation_available"].as_bool() == Some(true);
+        if !self.cdmw_cloth.profiles.has_loaded() {
+            let detected = self.cdmw_state["physics"]["parts"].as_array();
+            let kind_of = |part: &Value| {
+                detected
+                    .and_then(|rows| rows.iter().find(|row| row["index"] == part["index"]))
+                    .and_then(|row| row["kind"].as_str())
+            };
+            let has_cloth = parts.iter().any(|part| kind_of(part) == Some("cloth"));
+            let spline = !has_cloth
+                && (decoded["rig_mode"] == "rigid_attachment"
+                    || (!parts.is_empty()
+                        && parts.iter().all(|part| kind_of(part) == Some("spline"))));
+            if preview.cloth_settings.spline != spline {
+                preview.cloth_settings = crate::cdmw_cloth::preview::default_settings(spline);
+            }
+        }
+        let body_shapes = state["body_collider_count"].as_u64().unwrap_or(0);
+        let weapon_shapes = state["weapon_collider_count"].as_u64().unwrap_or(0);
+        let body_source = state["body_collider_source"].as_str().unwrap_or_default();
+        let inputs = ClothInputs {
+            available: state["available"].as_bool() == Some(true),
+            rotation_available: if preview.cloth_settings.spline {
+                spline_available
+            } else {
+                cloth_rotation_available
+            },
+            cloth_rotation_available,
+            spline_available,
+            body_available: body_shapes > 0
+                && matches!(body_source, "pab_primary" | "pac_model" | "appearance"),
+            body_source: body_source.to_owned(),
+            body_reason: state["body_collider_reason"]
+                .as_str()
+                .unwrap_or("Body collisions need supported model or rig volumes.")
+                .to_owned(),
+            body_shapes,
+            weapon_shapes,
+        };
+        if !inputs.rotation_available {
+            preview.cloth_settings.rotate_guides = false;
+        }
+        if !inputs.body_available {
+            preview.cloth_settings.body_collisions = false;
+        }
+        if inputs.weapon_shapes == 0 {
+            preview.cloth_settings.weapon_collisions = false;
+        }
+        if !inputs.shapes_available() {
+            preview.show_colliders = false;
+        }
+        inputs
+    }
+
+    /// Play and Reset first, then what is played and what it is compared with.
+    fn draw_motion_choices(
+        &mut self,
+        ui: &mut egui::Ui,
+        parts: &[Value],
+        inputs: Option<&ClothInputs>,
+        choice: &mut MotionChoice,
+    ) {
+        let reason = self.motion_preview_refusal(parts, inputs.is_some());
+        let approximate_only = self.cdmw_jiggle.approximate_only;
+        let preview = &mut self.cdmw_jiggle.preview;
+        let play = if preview.pending.is_some() {
+            "Preparing preview"
+        } else if preview.playing {
+            "Pause preview"
+        } else if preview.scene.is_some() && preview.feedback.is_empty() {
+            "Resume preview"
+        } else {
+            "Play preview"
+        };
+        cdmw_panel_tools(ui, "motion-preview-play", |ui, tools| {
+            choice.play = tools
+                .row(ui, CdmwMenuRow::new(play, reason.is_empty()))
+                .on_hover_text(crate::localization::tr(
+                    "Preview settings are not exported. Reset preview to edit the surface.",
+                ))
+                .on_disabled_hover_text(crate::localization::tr(&reason))
+                .clicked();
+            let can_reset = preview.scene.is_some() || preview.pending.is_some();
+            choice.reset = tools
+                .row(ui, CdmwMenuRow::new("Reset preview", can_reset))
+                .clicked();
+        });
+        // Transient work is already indicated by the button and host status.
+        // Inserting a status row here makes placement edits move the whole rail.
+        let transient = preview.pending.is_some()
+            || matches!(
+                reason.as_str(),
+                "" | "Wait for the current operation." | "Preparing decoded motion."
+            );
+        if !transient {
+            ui.small(crate::localization::tr(&reason));
+        }
+        if !preview.feedback.is_empty() {
+            ui.small(crate::localization::tr(&preview.feedback));
+        }
+        cdmw_panel_tools(ui, "motion-preview-choices", |ui, tools| {
+            tools.group(ui, "Motion");
+            let motions = [
+                (jiggle::Motion::UpDown, "Up / down"),
+                (jiggle::Motion::StartStop, "Start / stop"),
+                (jiggle::Motion::Turn, "Turning"),
+                (jiggle::Motion::Freehand(Vec3::ZERO), "Freehand"),
+            ];
+            let is_current = |motion: &jiggle::Motion| {
+                std::mem::discriminant(&preview.motion) == std::mem::discriminant(motion)
+            };
+            let rows = motions
+                .iter()
+                .map(|(motion, label)| CdmwMenuRow::new(label, true).selected(is_current(motion)))
+                .collect();
+            for (mut response, (motion, _)) in tools.line(ui, rows).into_iter().zip(motions) {
+                if matches!(motion, jiggle::Motion::Freehand(_)) {
+                    response = response.on_hover_text(crate::localization::tr(
+                        "Play, then drag in the viewport to shake the preview. Release to let physics settle.",
+                    ));
+                }
+                let selected =
+                    std::mem::discriminant(&preview.motion) == std::mem::discriminant(&motion);
+                if response
+                    .on_hover_text(crate::localization::tr(
+                        "Right mouse orbits; middle mouse pans. Reset clears the motion.",
+                    ))
+                    .clicked()
+                    && (!selected || preview.weapon_tool.is_some())
+                {
+                    preview.weapon_tool = None;
+                    preview.motion = motion;
+                    choice.changed = true;
+                }
+            }
+            tools.group(ui, "Compare");
+            let comparisons = [
+                (Comparison::Current, "Current flags"),
+                (Comparison::Original, "Original flags"),
+                (Comparison::Disabled, "All disabled"),
+            ];
+            let rows = comparisons
+                .iter()
+                .map(|(comparison, label)| {
+                    CdmwMenuRow::new(label, true).selected(preview.comparison == *comparison)
+                })
+                .collect();
+            for (response, (comparison, _)) in tools.line(ui, rows).into_iter().zip(comparisons) {
+                if response.clicked() && preview.comparison != comparison {
+                    preview.comparison = comparison;
+                    choice.changed = true;
+                }
+            }
+            if inputs.is_none() && !approximate_only {
+                tools.group(ui, "Method");
+                let solvers = [
+                    (
+                        Solver::Decoded,
+                        "Decoded bones",
+                        "Decoded solver with a procedural pose test and model bounds. Live game activation is not reproduced.",
+                    ),
+                    (
+                        Solver::Approximate,
+                        "Approximate vertices",
+                        "Inter-part collisions and guide-cloth simulation are not included in this preview.",
+                    ),
+                ];
+                let rows = solvers
+                    .iter()
+                    .map(|(solver, label, _)| {
+                        CdmwMenuRow::new(label, true).selected(preview.solver == *solver)
+                    })
+                    .collect();
+                for (response, (solver, _, tip)) in tools.line(ui, rows).into_iter().zip(solvers) {
+                    if response
+                        .on_hover_text(crate::localization::tr(tip))
+                        .clicked()
+                        && preview.solver != solver
+                    {
+                        preview.solver = solver;
+                        choice.changed = true;
+                    }
+                }
+            }
+        });
+        ui.checkbox(
+            &mut preview.keep_centred,
+            crate::localization::tr("Keep model centred"),
+        )
+        .on_hover_text(crate::localization::tr(
+            "Keeps the body's position and facing steady while motion still drives physics. For example, an up/down shake shows the jiggle without bouncing the whole model. Uncheck to see the full motion.",
+        ));
+        if let Some(inputs) = inputs {
+            choice.show_shapes_changed = ui
+                .add_enabled(
+                    inputs.shapes_available(),
+                    egui::Checkbox::new(
+                        &mut preview.show_colliders,
+                        crate::localization::tr("Show collision shapes"),
+                    ),
+                )
+                .on_hover_text(crate::localization::tr(format!(
+                    "Collision shapes: {} body · {} weapon",
+                    inputs.body_shapes, inputs.weapon_shapes
+                )))
+                .on_hover_text(crate::localization::tr(
+                    "Shows body shapes in blue and weapon shapes in gold, before playback or while paused.",
+                ))
+                .on_disabled_hover_text(crate::localization::tr(
+                    "Load a weapon reference to test collisions with this cloth.",
+                ))
+                .changed();
+        } else if preview.solver == Solver::Approximate {
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut preview.settings.softness, 0.0..=1.0)
+                    .text(crate::localization::tr("Preview softness")),
+            );
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut preview.settings.damping, 0.0..=1.0)
+                    .text(crate::localization::tr("Preview damping")),
+            );
+        }
+    }
+
+    /// Why the motion preview cannot play, or nothing when it can.
+    fn motion_preview_refusal(&self, parts: &[Value], cloth: bool) -> String {
+        let preview = &self.cdmw_jiggle.preview;
+        let decoded = &self.cdmw_state["jiggle"]["decoded"];
+        let is_rigid = decoded["rig_mode"] == "rigid_attachment";
+        if self.cdmw_busy() {
+            "Wait for the current operation."
+        } else if preview.pending.is_some() {
+            "Preparing decoded motion."
+        } else if preview.solver != Solver::Approximate
+            && decoded["available"].as_bool() != Some(true)
+        {
+            decoded["reason"]
                 .as_str()
                 .unwrap_or("Decoded motion needs a matching fixed-layout PAB skeleton.")
-        } else if cloth
-            && self.cdmw_state["jiggle"]["decoded"]["cloth"]["available"].as_bool() != Some(true)
-        {
-            self.cdmw_state["jiggle"]["decoded"]["cloth"]["reason"]
+        } else if cloth && decoded["cloth"]["available"].as_bool() != Some(true) {
+            decoded["cloth"]["reason"]
                 .as_str()
                 .unwrap_or("Cloth preview needs a decoded guide mesh.")
-        } else if !cloth
-            && self.cdmw_jiggle.preview.solver == Solver::Decoded
-            && self.cdmw_state["jiggle"]["decoded"]["rig_mode"] == "rigid_attachment"
-        {
+        } else if !cloth && preview.solver == Solver::Decoded && is_rigid {
             "Decoded bone motion needs a matching fixed-layout PAB skeleton."
         } else if cloth
-            && self.cdmw_jiggle.preview.cloth_settings.spline
-            && self.cdmw_state["jiggle"]["decoded"]["cloth"]["spline_available"].as_bool()
-                != Some(true)
+            && preview.cloth_settings.spline
+            && decoded["cloth"]["spline_available"].as_bool() != Some(true)
         {
             "Spline preview needs complete ordered guide chains with fixed roots."
-        } else if cloth
-            && !self.cdmw_jiggle.preview.cloth_settings.spline
-            && self.cdmw_state["jiggle"]["decoded"]["rig_mode"] == "rigid_attachment"
-        {
+        } else if cloth && !preview.cloth_settings.spline && is_rigid {
             "Standalone rigid attachment preview requires spline mode."
         } else if self.cdmw_state["replacement"]["comparison"]
             .as_str()
@@ -1240,92 +1448,195 @@ impl LabApplication {
         } else {
             ""
         }
-        .to_owned();
-        let preview_button_width = [
-            "Preparing preview",
-            "Pause preview",
-            "Resume preview",
-            "Play preview",
-        ]
-        .iter()
-        .map(|label| {
-            ui.painter()
-                .layout_no_wrap(
-                    crate::localization::tr(*label),
-                    egui::TextStyle::Button.resolve(ui.style()),
-                    ui.visuals().text_color(),
-                )
-                .size()
-                .x
-        })
-        .fold(0.0_f32, f32::max)
-            + 2.0 * ui.spacing().button_padding.x;
-        ui.horizontal_wrapped(|ui| {
-            let label = if self.cdmw_jiggle.preview.pending.is_some() {
-                "Preparing preview"
-            } else if self.cdmw_jiggle.preview.playing {
-                "Pause preview"
-            } else if self.cdmw_jiggle.preview.scene.is_some()
-                && self.cdmw_jiggle.preview.feedback.is_empty()
-            {
-                "Resume preview"
-            } else {
-                "Play preview"
-            };
-            if ui
-                .add_enabled(
-                    reason.is_empty(),
-                    egui::Button::new(label)
-                        .min_size(egui::vec2(preview_button_width, 0.0))
-                        .wrap_mode(egui::TextWrapMode::Extend),
-                )
-                .on_hover_text(
-                    "Preview settings are not exported. Reset preview to edit the surface.",
-                )
-                .on_disabled_hover_text(&reason)
-                .clicked()
-            {
-                if self.cdmw_jiggle.preview.playing {
-                    self.cdmw_jiggle.preview.playing = false;
-                    self.cdmw_jiggle.preview.manual_drag = None;
-                } else if self.cdmw_jiggle.preview.scene.is_some()
-                    && self.cdmw_jiggle.preview.feedback.is_empty()
-                {
-                    self.cdmw_jiggle.preview.playing = true;
-                    self.cdmw_jiggle.preview.last_tick = Instant::now();
-                } else if let Err(error) = self.start_jiggle_preview(parts) {
-                    self.cdmw_jiggle.preview.feedback = error.to_string();
-                }
-            }
-            if ui
-                .add_enabled(
-                    self.cdmw_jiggle.preview.scene.is_some()
-                        || self.cdmw_jiggle.preview.pending.is_some(),
-                    egui::Button::new("Reset preview"),
-                )
-                .clicked()
-            {
-                self.publish_mesh_snapshot();
-            }
-        });
-        // Transient work is already indicated by the button and host status.
-        // Inserting a status row here makes placement edits move the whole rail.
-        if !reason.is_empty() && !self.cdmw_busy() && self.cdmw_jiggle.preview.pending.is_none() {
-            ui.small(reason);
-        }
-        if let Some(scene) = &self.cdmw_jiggle.preview.scene {
-            ui.small(format!("{} simulated vertices", scene.moving));
-        }
-        if !self.cdmw_jiggle.preview.feedback.is_empty() {
-            ui.small(&self.cdmw_jiggle.preview.feedback);
-        }
+        .to_owned()
+    }
+
+    /// The Play button: pauses, resumes, or prepares and starts the preview.
+    fn toggle_motion_preview(&mut self, parts: &[Value]) {
         if self.cdmw_jiggle.preview.playing {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(16));
-        } else if self.cdmw_jiggle.preview.pending.is_some() {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            self.cdmw_jiggle.preview.playing = false;
+            self.cdmw_jiggle.preview.manual_drag = None;
+        } else if self.cdmw_jiggle.preview.scene.is_some()
+            && self.cdmw_jiggle.preview.feedback.is_empty()
+        {
+            self.cdmw_jiggle.preview.playing = true;
+            self.cdmw_jiggle.preview.last_tick = Instant::now();
+        } else if let Err(error) = self.start_jiggle_preview(parts) {
+            self.cdmw_jiggle.preview.feedback = error.to_string();
         }
+    }
+
+    /// The decoded solver's values, for all bones or for the chosen region's bone.
+    fn draw_bone_solver_settings(&mut self, ui: &mut egui::Ui) {
+        let bone = self.cdmw_jiggle.region_bone;
+        let preview = &mut self.cdmw_jiggle.preview;
+        CdmwPanelCard::new("Bone solver settings")
+            .closed()
+            .hint(crate::localization::tr(if bone.is_some() {
+                "Preview settings for the selected bone region. Other bones keep their own settings. These values are not exported."
+            } else {
+                "Shared preview settings. Regional overrides are retained; Reset bone settings clears them. These values are not exported."
+            }))
+            .show(ui, |ui| {
+                if !preview.native_bone_settings.is_empty() {
+                    ui.small(crate::localization::tr(format!(
+                        "{} bones have independent preview settings.",
+                        preview.native_bone_settings.len()
+                    )));
+                }
+                let mut values = bone
+                    .and_then(|index| preview.native_bone_settings.get(&index).copied())
+                    .unwrap_or(preview.native_settings.values);
+                let mut edited = false;
+                for (index, (label, max, help)) in BONE_SETTINGS.into_iter().enumerate() {
+                    edited |= ui
+                        .add(
+                            crate::cdmw_ui::numeric::slider(&mut values[index], 0.0..=max)
+                                .text(crate::localization::tr(label)),
+                        )
+                        .on_hover_text(crate::localization::tr(help))
+                        .changed();
+                }
+                if edited {
+                    if let Some(bone) = bone {
+                        if values == preview.native_settings.values {
+                            preview.native_bone_settings.remove(&bone);
+                        } else {
+                            preview.native_bone_settings.insert(bone, values);
+                        }
+                    } else {
+                        preview.native_settings.values = values;
+                    }
+                }
+                if cdmw_tool_button_row(ui, "Reset bone settings", true).clicked() {
+                    if let Some(bone) = bone {
+                        preview.native_bone_settings.remove(&bone);
+                    } else {
+                        preview.native_settings.values = native::Settings::default().values;
+                        preview.native_bone_settings.clear();
+                    }
+                }
+            });
+    }
+
+    /// How the guide cloth or the ordered spline chains react in the preview.
+    fn draw_cloth_preview_settings(&mut self, ui: &mut egui::Ui, inputs: &ClothInputs) {
+        let settings = &mut self.cdmw_jiggle.preview.cloth_settings;
+        let (title, hint) = if settings.spline {
+            (
+                "Spline preview settings",
+                "Experimental ordered spline chains with stretch, bend and angular spring-back.",
+            )
+        } else {
+            (
+                "Cloth preview settings",
+                "Experimental guide cloth with controlled motion and preview settings.",
+            )
+        };
+        let card = CdmwPanelCard::new(title)
+            .closed()
+            .hint(crate::localization::tr(hint));
+        card.show(ui, |ui| {
+            // Keep the displayed sign consistent with raw profile XML.
+            let mut gravity = -settings.gravity;
+            if ui
+                .add(
+                    crate::cdmw_ui::numeric::slider(&mut gravity, -100.0..=100.0)
+                        .text(crate::localization::tr("Gravity")),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Negative pulls down; positive lifts up.",
+                ))
+                .changed()
+            {
+                settings.gravity = -gravity;
+            }
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut settings.stretch, 0.0..=1.0)
+                    .text(crate::localization::tr("Stretch response")),
+            );
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut settings.bend, 0.0..=1.0)
+                    .text(crate::localization::tr("Bend response")),
+            );
+            if settings.spline {
+                ui.add(
+                    crate::cdmw_ui::numeric::slider(&mut settings.restore_angle, 0.0..=1.0)
+                        .text(crate::localization::tr("Spring-back response")),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Pulls the tail toward its original direction. Zero lets it hang freely; higher values make it return more strongly after a shake.",
+                ));
+            }
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut settings.damping, 0.0..=10.0)
+                    .text(crate::localization::tr("Preview damping")),
+            );
+            ui.add(
+                crate::cdmw_ui::numeric::slider(&mut settings.iterations, 1..=8)
+                    .text(crate::localization::tr("Solver iterations")),
+            );
+            ui.checkbox(
+                &mut settings.use_vertex_alpha,
+                crate::localization::tr("Use authored vertex alpha"),
+            );
+            ui.add_enabled(
+                inputs.rotation_available,
+                egui::Checkbox::new(
+                    &mut settings.rotate_guides,
+                    crate::localization::tr("Guide rotation correction"),
+                ),
+            )
+            .on_disabled_hover_text(crate::localization::tr(
+                "Guide rotation needs known orientation neighbors.",
+            ));
+            if !settings.spline {
+                ui.add_enabled(
+                    inputs.rotation_available && settings.rotate_guides,
+                    egui::Checkbox::new(
+                        &mut settings.single_edge_rotation,
+                        crate::localization::tr("Single-edge rotation"),
+                    ),
+                );
+            }
+            ui.add_enabled(
+                inputs.body_available,
+                egui::Checkbox::new(
+                    &mut settings.body_collisions,
+                    crate::localization::tr("Body collisions"),
+                ),
+            )
+            .on_hover_text(crate::localization::tr(match inputs.body_source.as_str() {
+                "pac_model" => "Uses this model's authored collision volumes.",
+                "appearance" => "Uses the explicitly selected body/head collision inputs.",
+                _ => "Uses the matched rig's default volumes.",
+            }))
+            .on_disabled_hover_text(crate::localization::tr(&inputs.body_reason));
+            if settings.body_collisions || settings.weapon_collisions {
+                ui.add(
+                    crate::cdmw_ui::numeric::slider(&mut settings.collision_margin, 0.0..=0.1)
+                        .text(crate::localization::tr("Collision margin")),
+                );
+            }
+            cdmw_panel_tools(ui, "cloth-preview-settings", |ui, tools| {
+                let mut floor = settings.ground_height.is_some();
+                let mut height = settings.ground_height.unwrap_or(0.0);
+                tools
+                    .checkbox_with(ui, &mut floor, "Preview floor", |ui, floor| {
+                        if floor {
+                            ui.add(crate::cdmw_ui::numeric::value(&mut height).speed(0.01))
+                                .on_hover_text(crate::localization::tr("Floor height (Y)"));
+                        }
+                    })
+                    .on_hover_text(crate::localization::tr("Floor height (Y)"));
+                settings.ground_height = floor.then_some(height);
+                let reset = CdmwMenuRow::new("Reset cloth preview settings", true);
+                if tools.row(ui, reset).clicked() {
+                    *settings = crate::cdmw_cloth::preview::default_settings(settings.spline);
+                    self.cdmw_cloth.profiles.clear_loaded();
+                }
+            });
+        });
     }
 
     fn start_jiggle_preview(&mut self, parts: &[Value]) -> Result<()> {

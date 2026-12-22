@@ -301,7 +301,7 @@ Body/head source overrides remain preview-only and can replace embedded model de
 
 ### Authored cloth profile preview
 
-`Authored cloth profile` shows the exact archive-sidecar assignments for the
+`Physics profile` shows the exact archive-sidecar assignments for the
 original PAC parts, including explicit empty assignments, without using renamed
 display labels as source identities. Choose a preview variant explicitly, then
 use `Use profile in preview` to load supported values. All selected parts must

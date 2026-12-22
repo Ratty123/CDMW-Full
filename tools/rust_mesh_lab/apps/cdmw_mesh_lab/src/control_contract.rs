@@ -894,10 +894,10 @@ rig.clip_scrub|rig_weights|command: "rig_clip_scrub"|UiAction::CdmwCommand
 rig.clip_step|rig_weights|"rig_clip_step"|UiAction::CdmwCommand
 rig.clip_clear|rig_weights|command: "rig_clip_clear"|UiAction::CdmwCommand
 rig.touch_up_brush|rig_weights|fn rig_brush_stroke|submit_rig_brush_stroke
-rig.smooth_selected|rig_weights|command: "rig_smooth_weights"|UiAction::CdmwCommand
+rig.smooth_selected|rig_weights|"rig_smooth_weights"|UiAction::CdmwCommand
 rig.flood|rig_weights|"Set / Flood"|"rig_set_weight"
-rig.prune_tiny|rig_weights|command: "rig_prune_weights"|UiAction::CdmwCommand
-rig.mirror|rig_weights|command: "rig_mirror_weights"|UiAction::CdmwCommand
+rig.prune_tiny|rig_weights|"rig_prune_weights"|UiAction::CdmwCommand
+rig.mirror|rig_weights|"rig_mirror_weights"|UiAction::CdmwCommand
 rig.reference_transfer|rig_weights|command: "rig_transfer_reference_weights"|UiAction::CdmwCommand
 rig.donor_from_archive|rig_weights|"Donor PAC from Game Archives..."|"Transfer weights from donor PAC"
 rig.donor_file|rig_weights|UiAction::ChooseCdmwRigDonor|choose_cdmw_rig_donor

@@ -25,12 +25,16 @@ mod authoring {
             if state.is_null() {
                 return;
             }
-            crate::localization::collapsing("Create cloth guides")
-                .id_salt("Create cloth guides (experimental)").show(ui, |ui| {
-                if !state_bool(&state, "available") {
-                    ui.label(crate::localization::tr(state_str(&state, "reason").unwrap_or("Guide creation is unavailable.")));
-                    return;
-                }
+            let refusal = (!state_bool(&state, "available")).then(|| {
+                crate::localization::tr(
+                    state_str(&state, "reason").unwrap_or("Guide creation is unavailable."),
+                )
+            });
+            CdmwPanelCard::new("Create cloth guides")
+                .closed()
+                .hint(crate::localization::tr("Builds a simulation mesh from a stored LOD, using the existing bones."))
+                .refused(refusal)
+                .show(ui, |ui| {
                 ui.checkbox(&mut self.cdmw_cloth.guides.selected_only, crate::localization::tr("Create guides for selected parts only"));
                 let selected = self.selected_part_indices();
                 let parts = state["parts"].as_array().into_iter().flatten()
@@ -58,14 +62,16 @@ mod authoring {
                     view.use_height = !rule["fixed_above"].is_null() || (rule.is_null() && !view.use_pins);
                     view.reduce_skinning = rule["reduce_skinning"].as_bool().unwrap_or(false);
                 }
+                let vertices: u64 = parts.iter().filter_map(|part| part["lod_vertices"][view.source_lod as usize].as_u64()).sum();
                 egui::ComboBox::from_id_salt("cloth-guide-source-lod")
+                    .width(ui.available_width())
                     .selected_text(crate::localization::tr(format!("Source LOD {}", view.source_lod))).show_ui(ui, |ui| {
                         for lod in 0..state_u64(&state, "lod_count") as u32 {
                             ui.selectable_value(&mut view.source_lod, lod, crate::localization::tr(format!("Source LOD {lod}")));
                         }
-                    });
-                let vertices: u64 = parts.iter().filter_map(|part| part["lod_vertices"][view.source_lod as usize].as_u64()).sum();
-                ui.small(crate::localization::tr(format!("{vertices} source vertices before welding; maximum 1,024 guides across all parts.")));
+                    })
+                    .response
+                    .on_hover_text(crate::localization::tr(format!("{vertices} source vertices before welding; maximum 1,024 guides across all parts.")));
                 // What the last build left out; the render mesh keeps these triangles.
                 for row in state["skipped_triangles"].as_array().into_iter().flatten() {
                     let (part, lod) = (state_str(row, "part").unwrap_or("?"), state_u64(row, "lod"));
@@ -77,12 +83,13 @@ mod authoring {
                         ui.small(crate::localization::tr(format!("Skipped {flat} triangles too thin to store on {part}, LOD {lod}")));
                     }
                 }
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut view.use_height, crate::localization::tr("Pin guides at or above Y"))
-                        .on_hover_text(crate::localization::tr("Height uses displayed model coordinates. Each disconnected piece needs an anchor."));
-                    if view.use_height {
-                        ui.add(crate::cdmw_ui::numeric::value(&mut view.height).speed(0.01));
-                    }
+                cdmw_panel_tools(ui, "guide-height", |ui, tools| {
+                    let height = &mut view.height;
+                    tools.checkbox_with(ui, &mut view.use_height, "Pin guides at or above Y", |ui, on| {
+                        if on {
+                            ui.add(crate::cdmw_ui::numeric::value(height).speed(0.01));
+                        }
+                    }).on_hover_text(crate::localization::tr("Height uses displayed model coordinates. Each disconnected piece needs an anchor."));
                 });
                 // A part with pins on the model uses those; a part without them keeps the pins
                 // its guides were made with (a reopened draft carries them in the rule).
@@ -108,27 +115,33 @@ mod authoring {
                 if !anchored {
                     ui.small(crate::localization::tr("Pin the guides by height or with painted pins."));
                 }
-                if ui.add_enabled(valid, egui::Button::new(crate::localization::tr("Create / update guides")))
-                    .on_hover_text(crate::localization::tr("Creates bindings at every stored LOD. Saved in drafts and Build Mod; game activation is unverified.")).clicked() {
-                    actions.push(UiAction::CdmwCommand { command: "replacement_guides",
-                        arguments: json!({"part_ids": ids, "source_lod": view.source_lod,
-                                          "fixed_above": view.use_height.then_some(view.height),
-                                          "use_pins": view.use_pins,
-                                          "reduce_skinning": view.reduce_skinning}),
-                        label: "Create cloth guides" });
-                }
-                if ui.add_enabled(enabled && parts.iter().any(|part| !part["rule"].is_null()),
-                                  egui::Button::new(crate::localization::tr("Restore source guides"))).clicked() {
-                    actions.push(UiAction::CdmwCommand { command: "replacement_guides",
-                        arguments: json!({"part_ids": ids, "reset": true}), label: "Restore source guides" });
-                }
-            }).header_response.on_hover_text(crate::localization::tr("Builds a simulation mesh from a stored LOD, using the existing bones."));
+                cdmw_panel_tools(ui, "cloth-guides", |ui, tools| {
+                    if tools.row(ui, CdmwMenuRow::new("Create / update guides", valid))
+                        .on_hover_text(crate::localization::tr("Creates bindings at every stored LOD. Saved in drafts and Build Mod; game activation is unverified."))
+                        .clicked() {
+                        actions.push(UiAction::CdmwCommand { command: "replacement_guides",
+                            arguments: json!({"part_ids": ids, "source_lod": view.source_lod,
+                                              "fixed_above": view.use_height.then_some(view.height),
+                                              "use_pins": view.use_pins,
+                                              "reduce_skinning": view.reduce_skinning}),
+                            label: "Create cloth guides" });
+                    }
+                    let created = parts.iter().any(|part| !part["rule"].is_null());
+                    if tools.row(ui, CdmwMenuRow::new("Restore source guides", enabled && created)).clicked() {
+                        actions.push(UiAction::CdmwCommand { command: "replacement_guides",
+                            arguments: json!({"part_ids": ids, "reset": true}), label: "Restore source guides" });
+                    }
+                });
+            });
         }
     }
 }
 pub(super) mod profiles {
     //! Separate raw profile authoring from converted preview presets.
     use crate::UiAction;
+    use crate::cdmw_ui::{
+        CdmwMenuRow, CdmwPanelCard, cdmw_panel_tools, cdmw_tool_button_row, cdmw_tool_row,
+    };
     use cdmw_mesh::cloth::Settings;
     use serde::Deserialize;
     use serde_json::{Value, json};
@@ -299,40 +312,62 @@ pub(super) mod profiles {
         json!([source["name"], source["path"], source["sha256"]]).to_string()
     }
 
+    /// What the source profile says where the mod does not set a value of its own.
+    fn draw_source_value(ui: &mut egui::Ui, text: &str) {
+        ui.small(crate::localization::tr(text));
+    }
+
     fn draw_collision_overrides(ui: &mut egui::Ui, source: &Value, view: &mut ProfileView) {
-        crate::localization::collapsing("Collision and attachment overrides").show(ui, |ui| {
-            for (key, label) in [
-                ("IsCloak", "Cloak behavior"),
-                ("UseBackStopCollision", "Backstop collisions"),
-                ("UseInputPositionCollision", "Input-position collisions"),
-                ("ShrinkWhenShieldIsInSocket", "Shrink around sheathed shield"),
-                ("UseLraConstraint", "Long-range attachments"),
-                ("SkipSelfMeshCollidable", "Skip own model collisions"),
-            ] {
-                ui.push_id(key, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        let raw = source["authored"][key.to_ascii_lowercase()].as_str();
-                        let original = raw.and_then(|text| text.parse::<f64>().ok())
-                            .filter(|value| *value == 0.0 || *value == 1.0);
-                        let mut overridden = view.edit_values.contains_key(key);
-                        let mut value = view.edit_values.get(key).copied().or(original).unwrap_or(0.0) == 1.0;
-                        ui.checkbox(&mut overridden, crate::localization::tr(format!("Override {label}")));
-                        if overridden {
-                            ui.checkbox(&mut value, crate::localization::tr("Enabled"));
-                            view.edit_values.insert(key.to_owned(), if value { 1.0 } else { 0.0 });
-                        } else {
-                            view.edit_values.remove(key);
-                            ui.small(crate::localization::tr(match (raw, original) {
-                                (_, Some(0.0)) => "Disabled in source",
-                                (_, Some(_)) => "Enabled in source",
-                                (Some(_), None) => "Invalid source value",
-                                (None, None) => "Source default",
-                            }));
-                        }
-                    });
-                });
-            }
-        }).header_response.on_hover_text(crate::localization::tr("Exports raw collision and attachment switches. The preview does not reproduce every game collision branch."));
+        let card = CdmwPanelCard::new("Collision and attachment overrides").closed()
+            .hint(crate::localization::tr("Exports raw collision and attachment switches. The preview does not reproduce every game collision branch."));
+        card.show(ui, |ui| {
+            cdmw_panel_tools(ui, "collision-overrides", |ui, tools| {
+                for (key, label) in [
+                    ("IsCloak", "Cloak behavior"),
+                    ("UseBackStopCollision", "Backstop collisions"),
+                    ("UseInputPositionCollision", "Input-position collisions"),
+                    (
+                        "ShrinkWhenShieldIsInSocket",
+                        "Shrink around sheathed shield",
+                    ),
+                    ("UseLraConstraint", "Long-range attachments"),
+                    ("SkipSelfMeshCollidable", "Skip own model collisions"),
+                ] {
+                    let raw = source["authored"][key.to_ascii_lowercase()].as_str();
+                    let original = raw
+                        .and_then(|text| text.parse::<f64>().ok())
+                        .filter(|value| *value == 0.0 || *value == 1.0);
+                    let mut overridden = view.edit_values.contains_key(key);
+                    let mut value = view
+                        .edit_values
+                        .get(key)
+                        .copied()
+                        .or(original)
+                        .unwrap_or(0.0)
+                        == 1.0;
+                    tools
+                        .checkbox_with(ui, &mut overridden, label, |ui, overridden| {
+                            if overridden {
+                                ui.checkbox(&mut value, crate::localization::tr("Enabled"));
+                                view.edit_values
+                                    .insert(key.to_owned(), if value { 1.0 } else { 0.0 });
+                            } else {
+                                view.edit_values.remove(key);
+                                draw_source_value(
+                                    ui,
+                                    match (raw, original) {
+                                        (_, Some(0.0)) => "Disabled in source",
+                                        (_, Some(_)) => "Enabled in source",
+                                        (Some(_), None) => "Invalid source value",
+                                        (None, None) => "Source default",
+                                    },
+                                );
+                            }
+                        })
+                        .on_hover_text(crate::localization::tr(format!("Override {label}")));
+                }
+            });
+        });
     }
 
     fn draw_authoring(
@@ -354,27 +389,32 @@ pub(super) mod profiles {
         if groups.is_empty() {
             return;
         }
-        crate::localization::collapsing("Edit profile for mod").show(ui, |ui| {
+        let card = CdmwPanelCard::new("Edit profile for mod").closed()
+            .hint(crate::localization::tr("Raw profile values. Saved with Build Mod and drafts; Apply and Restore support Undo."))
+            .hint(crate::localization::tr("Gravity: negative pulls down; positive lifts up."))
+            .hint(crate::localization::tr("Build Mod includes a cloned profile, the profile catalogue and this variant's assignment. Profile edits do not create cloth guides or physics/bone bindings."));
+        card.show(ui, |ui| {
             if groups.len() == 1 {
                 view.edit_group = groups[0]["id"].as_str().map(str::to_owned);
             }
             if groups.len() > 1 {
-                ui.horizontal_wrapped(|ui| {
-                    for (index, group) in groups.iter().enumerate() {
-                        let id = group["id"].as_str().unwrap_or_default();
-                        if ui.add(egui::Button::new(crate::localization::tr(format!("Profile group {}", index + 1)))
-                            .selected(view.edit_group.as_deref() == Some(id))).clicked() {
-                            view.edit_group = Some(id.to_owned());
-                        }
+                let ids = groups.iter().map(|group| group["id"].as_str().unwrap_or_default());
+                let names = (1..=groups.len()).map(|number| format!("Profile group {number}")).collect::<Vec<_>>();
+                let rows = names.iter().zip(ids.clone())
+                    .map(|(name, id)| CdmwMenuRow::new(name, true).selected(view.edit_group.as_deref() == Some(id)))
+                    .collect();
+                for (response, id) in cdmw_tool_row(ui, rows).into_iter().zip(ids) {
+                    if response.clicked() {
+                        view.edit_group = Some(id.to_owned());
                     }
-                });
+                }
             }
             let Some(group) = groups.iter().find(|group| group["id"].as_str() == view.edit_group.as_deref()) else {
                 ui.small(crate::localization::tr("Choose a profile group to edit.")); return;
             };
             let names = group["names"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
-            ui.label(crate::localization::tr(format!("Applies to all {} parts sharing this assignment", names.len())));
-            ui.small(crate::localization::tr(names.join(", ")));
+            ui.small(crate::localization::tr(format!("Applies to all {} parts sharing this assignment", names.len())))
+                .on_hover_text(crate::localization::tr(names.join(", ")));
             if let Some(reason) = group["reason"].as_str().filter(|reason| !reason.is_empty()) { ui.small(crate::localization::tr(reason)); }
             let sources = state["sources"].as_array().map(Vec::as_slice).unwrap_or(&[]);
             let key = json!([state["sidecar_sha256"], group["id"], group["rule"], sources]);
@@ -393,7 +433,7 @@ pub(super) mod profiles {
             let previous = view.edit_source.clone();
             let selected = sources.iter().find(|source| Some(source_key(source)) == view.edit_source)
                 .and_then(|source| source["name"].as_str()).unwrap_or("Choose source profile");
-            egui::ComboBox::from_id_salt("physics-profile-source").selected_text(crate::localization::tr(selected)).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("physics-profile-source").width(ui.available_width()).truncate().selected_text(crate::localization::tr(selected)).show_ui(ui, |ui| {
                 for source in sources {
                     ui.selectable_value(&mut view.edit_source, Some(source_key(source)),
                         crate::localization::tr(source["name"].as_str().unwrap_or("Profile")));
@@ -402,6 +442,7 @@ pub(super) mod profiles {
             if previous != view.edit_source { view.edit_values.clear(); }
             let source = sources.iter().find(|source| Some(source_key(source)) == view.edit_source);
             if let Some(source) = source {
+                cdmw_panel_tools(ui, "profile-overrides", |ui, tools| {
                 for (key, label, low, high, integer) in [
                     ("StretchingStiffness", "Stretch stiffness", 0.0, 1.0, false),
                     ("BendingStiffness", "Bend stiffness", 0.0, 1.0, false),
@@ -412,36 +453,36 @@ pub(super) mod profiles {
                     ("UseVertexAlphaPositionBlending", "Vertex alpha", 0.0, 1.0, true),
                     ("UseRotationCorrection", "Guide rotation", 0.0, 1.0, true),
                 ] {
-                    ui.horizontal(|ui| {
                         let raw = source["authored"][key.to_ascii_lowercase()].as_str();
                         let original = raw.and_then(|text| text.parse::<f64>().ok())
                             .filter(|number| number.is_finite());
                         let mut overridden = view.edit_values.contains_key(key);
                         let mut value = view.edit_values.get(key).copied()
                             .filter(|number| number.is_finite()).or(original).unwrap_or(low).clamp(low, high);
-                        ui.checkbox(&mut overridden, crate::localization::tr(format!("Override {label}")));
-                        if overridden {
-                            let mut control = crate::cdmw_ui::numeric::value(&mut value).range(low..=high).speed(if integer { 1.0 } else { 0.01 });
-                            if integer { control = control.max_decimals(0); }
-                            ui.add(control);
-                            // Invalid text entered into a numeric control must
-                            // never serialize as a null/nonfinite raw override.
-                            value = if value.is_finite() { value.clamp(low, high) } else { low };
-                            if integer { value = value.round(); }
-                            view.edit_values.insert(key.to_owned(), value);
-                        } else {
-                            view.edit_values.remove(key);
-                            ui.small(crate::localization::tr(match (raw, original) {
-                                (Some(text), Some(_)) => text,
-                                (Some(_), None) => "Invalid source value",
-                                (None, _) => "Source default",
-                            }));
-                        }
-                    });
-                }
+                        tools.checkbox_with(ui, &mut overridden, label, |ui, overridden| {
+                            if overridden {
+                                let mut control = crate::cdmw_ui::numeric::value(&mut value).range(low..=high).speed(if integer { 1.0 } else { 0.01 });
+                                if integer { control = control.max_decimals(0); }
+                                ui.add(control);
+                                // Invalid text entered into a numeric control must
+                                // never serialize as a null/nonfinite raw override.
+                                value = if value.is_finite() { value.clamp(low, high) } else { low };
+                                if integer { value = value.round(); }
+                                view.edit_values.insert(key.to_owned(), value);
+                            } else {
+                                view.edit_values.remove(key);
+                                draw_source_value(ui, match (raw, original) {
+                                    (Some(text), Some(_)) => text,
+                                    (Some(_), None) => "Invalid source value",
+                                    (None, _) => "Source default",
+                                });
+                            }
+                        }).on_hover_text(crate::localization::tr(format!("Override {label}")));
+                    }
+                });
                 draw_collision_overrides(ui, source, view);
-                if ui.add_enabled(enabled && group["available"].as_bool() == Some(true) && !view.edit_values.is_empty(),
-                    egui::Button::new(crate::localization::tr("Apply profile edit"))).clicked() {
+                let can_apply = enabled && group["available"].as_bool() == Some(true) && !view.edit_values.is_empty();
+                if cdmw_tool_button_row(ui, "Apply profile edit", can_apply).clicked() {
                     actions.push(UiAction::CdmwCommand {
                         command: "replacement_physics_profile",
                         arguments: json!({"group_id": group["id"], "rule": {
@@ -450,15 +491,12 @@ pub(super) mod profiles {
                     });
                 }
             } else { ui.small(crate::localization::tr("Choose a captured source profile before setting overrides.")); }
-            if ui.add_enabled(enabled && group["available"].as_bool() == Some(true) && group["rule"].is_object(),
-                egui::Button::new(crate::localization::tr("Restore profile assignment"))).clicked() {
+            let can_restore = enabled && group["available"].as_bool() == Some(true) && group["rule"].is_object();
+            if cdmw_tool_button_row(ui, "Restore profile assignment", can_restore).clicked() {
                 actions.push(UiAction::CdmwCommand { command: "replacement_physics_profile",
                     arguments: json!({"group_id": group["id"], "reset": true}), label: "Restore physics profile" });
             }
-        }).header_response
-            .on_hover_text(crate::localization::tr("Raw profile values. Saved with Build Mod and drafts; Apply and Restore support Undo."))
-            .on_hover_text(crate::localization::tr("Gravity: negative pulls down; positive lifts up."))
-            .on_hover_text(crate::localization::tr("Build Mod includes a cloned profile, the profile catalogue and this variant's assignment. Profile edits do not create cloth guides or physics/bone bindings."));
+        });
     }
 
     pub(crate) fn draw(
@@ -527,11 +565,19 @@ pub(super) mod profiles {
                 changed |= restore_manual(view, settings, rotation_available, spline_available);
             }
         }
-        crate::localization::collapsing("Authored physics profile").show(ui, |ui| {
-            if state["available"].as_bool() != Some(true) {
-                ui.small(crate::localization::tr(state["reason"].as_str().unwrap_or("Exact physics profiles are unavailable.")));
-                return;
-            }
+        let available = state["available"].as_bool() == Some(true);
+        let refusal = (!available).then(|| {
+            crate::localization::tr(
+                state["reason"]
+                    .as_str()
+                    .unwrap_or("Exact physics profiles are unavailable."),
+            )
+        });
+        let in_use = view
+            .loaded
+            .is_some()
+            .then(|| crate::localization::tr("Active"));
+        CdmwPanelCard::new("Physics profile").closed().tag(in_use).refused(refusal).show(ui, |ui| {
             if let Some(reason) = state["reason"].as_str().filter(|reason| !reason.is_empty()) {
                 ui.small(crate::localization::tr(reason));
             }
@@ -549,18 +595,22 @@ pub(super) mod profiles {
                 }
                 _ => {}
             }
-            ui.horizontal_wrapped(|ui| {
-                for variant in state["variants"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    let label = if variant.is_empty() { "Default variant".to_owned() } else { format!("Variant {variant}") };
-                    if ui.add(egui::Button::new(crate::localization::tr(label)).selected(view.variant.as_deref() == Some(variant)))
-                        .on_hover_text(crate::localization::tr("Profile variant (preview and mod edit)"))
-                        .on_hover_text(crate::localization::tr("Choose a preview variant. The active game variant is not known.")).clicked()
-                        && view.variant.as_deref() != Some(variant) {
-                        changed |= restore_manual(view, settings, rotation_available, spline_available);
-                        view.variant = Some(variant.to_owned());
-                    }
+            let variants = state["variants"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
+            let labels = variants.iter()
+                .map(|variant| if variant.is_empty() { "Default variant".to_owned() } else { format!("Variant {variant}") })
+                .collect::<Vec<_>>();
+            let rows = labels.iter().zip(&variants)
+                .map(|(label, variant)| CdmwMenuRow::new(label, true).selected(view.variant.as_deref() == Some(variant)))
+                .collect();
+            for (response, variant) in cdmw_tool_row(ui, rows).into_iter().zip(variants) {
+                if response
+                    .on_hover_text(crate::localization::tr("Profile variant (preview and mod edit)"))
+                    .on_hover_text(crate::localization::tr("Choose a preview variant. The active game variant is not known.")).clicked()
+                    && view.variant.as_deref() != Some(variant) {
+                    changed |= restore_manual(view, settings, rotation_available, spline_available);
+                    view.variant = Some(variant.to_owned());
                 }
-            });
+            }
             if let Some(variant) = view.variant.as_deref() {
                 for part in parts {
                     let row = state["parts"].as_array().and_then(|rows| rows.iter().find(|row| row["index"] == part["index"]));
@@ -573,7 +623,6 @@ pub(super) mod profiles {
                     ui.small(crate::localization::tr(format!("{name}: {}", if assignments.is_empty() { "Unassigned".to_owned() } else { assignments.join(", ") })));
                 }
             }
-            draw_authoring(ui, state, view, actions, can_author);
             let profile = match assigned_profile(state, parts, view.variant.as_deref()) {
                 Ok(profile) => profile,
                 Err(reason) => {
@@ -598,7 +647,8 @@ pub(super) mod profiles {
                     ui.small(crate::localization::tr("Spline preview needs complete ordered guide chains with fixed roots."));
                 }
             }
-            if ui.add_enabled(can_apply && (!preset.spline || spline_available), egui::Button::new(crate::localization::tr("Use profile in preview")))
+            let can_use = can_apply && (!preset.spline || spline_available);
+            if cdmw_tool_button_row(ui, "Use profile in preview", can_use)
                 .on_hover_text(crate::localization::tr("Loads gravity, damping, stretch, bend, spline spring-back, iterations, vertex alpha and supported guide rotation. Saved edits refresh a loaded profile."))
                 .on_hover_text(crate::localization::tr("Uses decoded initial stiffness conversion and a fixed preview clock. Other profile settings and live game activation are not reproduced. Changes are preview-only.")).clicked() {
                 let manual = view.loaded.as_ref().map(|(_, manual)| *manual).unwrap_or(*settings);
@@ -607,7 +657,7 @@ pub(super) mod profiles {
                 changed = true;
             }
             if view.loaded.is_some()
-                && ui.button(crate::localization::tr("Restore manual preview settings"))
+                && cdmw_tool_button_row(ui, "Restore manual preview settings", true)
                     .on_hover_text(crate::localization::tr("Profile starting values loaded. Preview sliders can adjust them.")).clicked() {
                     changed |= restore_manual(view, settings, rotation_available, spline_available);
                 }
@@ -615,12 +665,18 @@ pub(super) mod profiles {
                 ui.small(crate::localization::tr("Guide rotation cannot be applied without orientation neighbors."));
             }
         });
+        if available {
+            draw_authoring(ui, state, view, actions, can_author);
+        }
         changed
     }
 }
 
 use super::*;
-use crate::cdmw_ui::{state_bool, state_str, state_u64};
+use crate::cdmw_ui::{
+    CdmwIcon, CdmwMenuRow, CdmwPanelCard, cdmw_menu_note, cdmw_panel_tools, state_bool, state_str,
+    state_u64,
+};
 
 /// Whether the Parts list shows a physics badge for a part: not for no bindings, and
 /// not for "unknown" (nothing was inspected, e.g. a set's parts): the cell stays empty
@@ -775,7 +831,6 @@ pub(super) fn physics_lines(part: &Value) -> Vec<String> {
 }
 
 pub(super) struct ClothView {
-    experimental: bool,
     pub selected_only: bool,
     pub amount_percent: f64,
     pub use_height: bool,
@@ -789,7 +844,6 @@ pub(super) struct ClothView {
 impl Default for ClothView {
     fn default() -> Self {
         Self {
-            experimental: false,
             selected_only: false,
             amount_percent: 100.0,
             use_height: false,
@@ -803,63 +857,101 @@ impl Default for ClothView {
 }
 
 impl LabApplication {
-    pub(super) fn draw_cdmw_physics_detection(
-        &self,
-        ui: &mut egui::Ui,
-        indices: &[u32],
-        default_open: bool,
-    ) {
-        let rows: Vec<_> = self.cdmw_state["physics"]["parts"]
+    /// What the open files say about the physics of these parts.
+    fn detected_physics(&self, indices: &[u32]) -> Vec<&Value> {
+        self.cdmw_state["physics"]["parts"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|part| indices.contains(&(state_u64(part, "index") as u32)))
-            .collect();
+            .collect()
+    }
+
+    /// The physics of the selected parts, under the Parts list.
+    pub(super) fn draw_cdmw_physics_detection(&self, ui: &mut egui::Ui, indices: &[u32]) {
+        let rows = self.detected_physics(indices);
         if rows.is_empty() {
             return;
         }
         crate::localization::collapsing("Detected physics")
             .id_salt(ui.id().with("detected-physics"))
-            .default_open(default_open)
-            .show(ui, |ui| {
-                for part in &rows {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let name = state_str(part, "name").unwrap_or_default();
-                        ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate())
-                            .on_hover_text(name);
-                        for line in physics_lines(part) {
-                            ui.add(egui::Label::new(egui::RichText::new(line).small()).wrap());
-                        }
-                    });
-                    ui.add_space(4.0);
-                }
-            });
+            .show(ui, |ui| draw_physics_rows(ui, &rows));
+    }
+
+    /// The same in the Cloth panel, with the kind of physics on the heading.
+    fn draw_cloth_detection(&self, ui: &mut egui::Ui, indices: &[u32]) {
+        let rows = self.detected_physics(indices);
+        if rows.is_empty() {
+            return;
+        }
+        let kinds = rows
+            .iter()
+            .map(|part| physics_badge(part))
+            .collect::<std::collections::BTreeSet<_>>();
+        CdmwPanelCard::new("Detected physics")
+            .closed()
+            .tag(Some(kinds.into_iter().collect::<Vec<_>>().join(" · ")))
+            .show(ui, |ui| draw_physics_rows(ui, &rows));
     }
 
     pub(super) fn draw_cdmw_cloth_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         let cloth = self.cdmw_state["cloth"].clone();
+        let selected = self.selected_part_indices();
+        let parts: Vec<Value> = cloth["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|part| {
+                state_bool(part, "included")
+                    && (!self.cdmw_cloth.selected_only
+                        || selected.contains(&(state_u64(part, "index") as u32)))
+            })
+            .cloned()
+            .collect();
         let inspected = if self.cdmw_cloth.selected_only {
-            self.selected_part_indices()
+            selected
         } else {
-            cloth["parts"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|part| state_bool(part, "included"))
+            parts
+                .iter()
                 .map(|part| state_u64(part, "index") as u32)
                 .collect()
         };
-        self.draw_cdmw_physics_detection(ui, &inspected, true);
-        self.draw_cdmw_cloth_paint(ui, actions);
         // An imported model has no cloth bindings of its own: paint is all it can use here.
         if self.cdmw_cloth_paint.supported {
+            self.draw_cloth_detection(ui, &inspected);
+            self.draw_cdmw_cloth_paint(ui, actions);
             return;
         }
-        if !state_bool(&cloth, "available") {
-            ui.label(crate::localization::tr(
+        // The reason is said once, and the sections it closes are grey below it.
+        let refusal = (!state_bool(&cloth, "available")).then(|| {
+            crate::localization::tr(
                 state_str(&cloth, "reason").unwrap_or("Cloth influence is unavailable."),
-            ));
+            )
+        });
+        if let Some(reason) = &refusal {
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| ui.label(reason));
+        }
+        self.draw_cloth_detection(ui, &inspected);
+        let count = parts.len();
+        CdmwPanelCard::new("Cloth amount")
+            .tag(
+                (refusal.is_none() && count > 0)
+                    .then(|| crate::localization::tr(format!("Parts: {count}"))),
+            )
+            .hint(crate::localization::tr(format!(
+                "{count} parts · applies to all {} LODs",
+                state_u64(&cloth, "lod_count")
+            )))
+            .refused(refusal.clone())
+            .show(ui, |ui| self.draw_cloth_amount(ui, actions, &parts));
+        if refusal.is_none() && !parts.is_empty() {
+            self.draw_cloth_preview_controls(ui, &parts, actions);
+        } else {
+            CdmwPanelCard::new("Motion preview")
+                .refused(Some(refusal.unwrap_or_else(|| {
+                    crate::localization::tr("Select an included part with cloth bindings.")
+                })))
+                .show(ui, |_| {});
             let parts = self.cdmw_state["replacement"]["parts"]
                 .as_array()
                 .cloned()
@@ -877,32 +969,32 @@ impl LabApplication {
                 actions,
                 can_author,
             );
-            self.draw_cloth_experimental_controls(ui, actions);
-            return;
         }
+        ui.small(crate::localization::tr("Experimental features"));
+        self.draw_cdmw_cloth_paint(ui, actions);
+        self.draw_cdmw_guide_authoring(ui, actions);
+        self.draw_weapon_collision_authoring(ui, actions);
+        self.draw_cloth_collision_inputs(ui, actions);
+        self.draw_collision_volume_authoring(ui, actions);
+    }
+
+    /// How much of the cloth movement the parts keep, and from which height down.
+    fn draw_cloth_amount(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        parts: &[Value],
+    ) {
         ui.checkbox(
             &mut self.cdmw_cloth.selected_only,
             crate::localization::tr("Selected parts only"),
         );
-        let selected = self.selected_part_indices();
-        let parts: Vec<Value> = cloth["parts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|part| {
-                state_bool(part, "included")
-                    && (!self.cdmw_cloth.selected_only
-                        || selected.contains(&(state_u64(part, "index") as u32)))
-            })
-            .cloned()
-            .collect();
-        if parts.is_empty() {
-            ui.label(crate::localization::tr(
+        let Some(first) = parts.first() else {
+            ui.small(crate::localization::tr(
                 "Select an included part with cloth bindings.",
             ));
-            self.draw_cloth_experimental_controls(ui, actions);
             return;
-        }
+        };
         let ids: Vec<&str> = parts
             .iter()
             .filter_map(|part| part["id"].as_str())
@@ -911,14 +1003,10 @@ impl LabApplication {
             ids,
             parts.iter().map(|part| &part["rule"]).collect::<Vec<_>>()
         ]);
-        let mixed = parts.iter().any(|part| part["rule"] != parts[0]["rule"]);
+        let mixed = parts.iter().any(|part| part["rule"] != first["rule"]);
         if key != self.cdmw_cloth.key {
             self.cdmw_cloth.key = key;
-            let rule = if mixed {
-                &Value::Null
-            } else {
-                &parts[0]["rule"]
-            };
+            let rule = if mixed { &Value::Null } else { &first["rule"] };
             self.cdmw_cloth.amount_percent = rule["amount"].as_f64().unwrap_or(1.0) * 100.0;
             self.cdmw_cloth.use_height = rule["fixed_above"].as_f64().is_some();
             let min_y = parts
@@ -934,11 +1022,6 @@ impl LabApplication {
                 .unwrap_or((min_y + max_y) * 0.5);
             self.cdmw_cloth.fade = rule["fade"].as_f64().unwrap_or(0.0);
         }
-        ui.small(crate::localization::tr(format!(
-            "{} parts · applies to all {} LODs",
-            parts.len(),
-            state_u64(&cloth, "lod_count")
-        )));
         if mixed {
             ui.small(crate::localization::tr(
                 "Mixed saved settings. Apply replaces them for these parts.",
@@ -958,46 +1041,50 @@ impl LabApplication {
         .on_hover_text(crate::localization::tr(
             "Uses displayed model coordinates. Higher vertices stay fixed; lower vertices move.",
         ));
-        if self.cdmw_cloth.use_height {
-            ui.horizontal(|ui| {
-                ui.label(crate::localization::tr("Height (Y)"));
-                ui.add(crate::cdmw_ui::numeric::value(&mut self.cdmw_cloth.height).speed(0.01));
-            });
-            ui.horizontal(|ui| {
-                ui.label(crate::localization::tr("Fade below height"));
-                ui.add(
-                    crate::cdmw_ui::numeric::value(&mut self.cdmw_cloth.fade)
-                        .range(0.0..=f64::MAX)
-                        .speed(0.01),
-                );
-            });
-        }
-        if ui
-            .button(crate::localization::tr("Apply cloth settings"))
-            .on_hover_text(crate::localization::tr(
-                "Saved with Build PAC and drafts. Preview simulation remains approximate.",
-            ))
-            .clicked()
-        {
-            actions.push(UiAction::CdmwCommand {
-                command: "replacement_cloth",
-                arguments: json!({"part_ids": ids, "rule": {
-                    "amount": self.cdmw_cloth.amount_percent / 100.0,
-                    "fixed_above": self.cdmw_cloth.use_height.then_some(self.cdmw_cloth.height),
-                    "fade": if self.cdmw_cloth.use_height { self.cdmw_cloth.fade } else { 0.0 }
-                }}),
-                label: "Edit cloth influence",
-            });
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(crate::localization::tr("Disable cloth")).clicked() {
+        cdmw_panel_tools(ui, "cloth-amount", |ui, tools| {
+            if self.cdmw_cloth.use_height {
+                tools.labelled_right(ui, "Height (Y)", |ui| {
+                    ui.add(crate::cdmw_ui::numeric::value(&mut self.cdmw_cloth.height).speed(0.01));
+                });
+                tools.labelled_right(ui, "Fade below height", |ui| {
+                    ui.add(
+                        crate::cdmw_ui::numeric::value(&mut self.cdmw_cloth.fade)
+                            .range(0.0..=f64::MAX)
+                            .speed(0.01),
+                    );
+                });
+            }
+            if tools
+                .row(ui, CdmwMenuRow::new("Apply cloth settings", true))
+                .on_hover_text(crate::localization::tr(
+                    "Saved with Build PAC and drafts. Preview simulation remains approximate.",
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwCommand {
+                    command: "replacement_cloth",
+                    arguments: json!({"part_ids": ids, "rule": {
+                        "amount": self.cdmw_cloth.amount_percent / 100.0,
+                        "fixed_above": self.cdmw_cloth.use_height.then_some(self.cdmw_cloth.height),
+                        "fade": if self.cdmw_cloth.use_height { self.cdmw_cloth.fade } else { 0.0 }
+                    }}),
+                    label: "Edit cloth influence",
+                });
+            }
+            let edited = parts.iter().any(|part| !part["rule"].is_null());
+            let rows = vec![
+                CdmwMenuRow::new("Disable cloth", true),
+                CdmwMenuRow::new("Restore cloth", edited),
+            ];
+            let pressed = tools.line(ui, rows);
+            if pressed[0].clicked() {
                 actions.push(UiAction::CdmwCommand {
                     command: "replacement_cloth",
                     arguments: json!({"part_ids": ids, "rule": {"amount": 0.0, "fixed_above": null, "fade": 0.0}}),
                     label: "Disable cloth influence",
                 });
             }
-            if ui.add_enabled(parts.iter().any(|part| !part["rule"].is_null()), egui::Button::new(crate::localization::tr("Restore cloth"))).clicked() {
+            if pressed[1].clicked() {
                 actions.push(UiAction::CdmwCommand {
                     command: "replacement_cloth",
                     arguments: json!({"part_ids": ids, "reset": true}),
@@ -1005,64 +1092,87 @@ impl LabApplication {
                 });
             }
         });
-        self.draw_cloth_experimental_controls(ui, actions);
-        self.draw_cloth_preview_controls(ui, &parts, actions);
-    }
-
-    fn draw_cloth_experimental_controls(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
-        ui.separator();
-        if ui
-            .add(
-                egui::Button::new(crate::localization::tr("Experimental features"))
-                    .selected(self.cdmw_cloth.experimental),
-            )
-            .clicked()
-        {
-            self.cdmw_cloth.experimental = !self.cdmw_cloth.experimental;
-        }
-        if self.cdmw_cloth.experimental {
-            self.draw_weapon_collision_authoring(ui, actions);
-            self.draw_cloth_collision_inputs(ui, actions);
-            self.draw_collision_volume_authoring(ui, actions);
-            self.draw_cdmw_guide_authoring(ui, actions);
-        }
     }
 
     fn draw_weapon_collision_authoring(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         let state = self.cdmw_state["weapon_collisions"].clone();
-        let available = state_bool(&state, "available") && !self.cdmw_busy();
         let active = state_bool(&state, "active");
+        let editable = state_bool(&state, "available") || active;
         let cloth = &self.cdmw_state["jiggle"]["decoded"]["cloth"];
-        let preview_available = !self.cdmw_busy() && state_u64(cloth, "weapon_collider_count") > 0;
-        let preview_reason = state_str(cloth, "weapon_collider_reason")
-            .unwrap_or("Load a weapon reference to test collisions with this cloth.")
-            .to_owned();
-        crate::localization::collapsing("Weapon colliders").id_salt("Weapon colliders (experimental)").show(ui, |ui| {
-            if ui.add_enabled(preview_available, egui::Checkbox::new(
-                &mut self.cdmw_jiggle.preview.cloth_settings.weapon_collisions, crate::localization::tr("Weapon collisions")))
-                .on_hover_text(crate::localization::tr("Uses the fitted weapon shapes during cloth preview. Choosing a weapon creates these shapes automatically."))
-                .on_disabled_hover_text(crate::localization::tr(preview_reason)).changed() {
-                self.play_weapon_preview();
-            }
-            if state_bool(&state, "available") || active {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(available && !active, egui::Button::new(crate::localization::tr("Create weapon colliders"))).clicked() {
-                        actions.push(UiAction::CdmwCommand { command: "replacement_weapon_collisions",
-                            arguments: json!({"enabled": true}), label: "Create weapon colliders" });
-                    }
-                    if ui.add_enabled(active && !self.cdmw_busy(), egui::Button::new(crate::localization::tr("Restore source colliders"))).clicked() {
-                        actions.push(UiAction::CdmwCommand { command: "replacement_weapon_collisions",
-                            arguments: json!({"enabled": false}), label: "Restore source colliders" });
+        let has_weapon = state_u64(cloth, "weapon_collider_count") > 0;
+        let idle = !self.cdmw_busy();
+        let preview_reason = crate::localization::tr(
+            state_str(cloth, "weapon_collider_reason")
+                .unwrap_or("Load a weapon reference to test collisions with this cloth."),
+        );
+        CdmwPanelCard::new("Weapon colliders")
+            .closed()
+            .hint(crate::localization::tr("Weapon colliders (experimental)"))
+            .hint(crate::localization::tr("Fits capsules to included rigid weapon parts; cloth parts are excluded."))
+            .hint(crate::localization::tr("Saved with Build PAC and drafts. In-game collision activation remains unverified."))
+            .hint(crate::localization::tr("To test a weapon's own ribbon, override Skip own model collisions and turn Enabled off."))
+            .refused((!has_weapon && !editable).then(|| preview_reason.clone()))
+            .show(ui, |ui| {
+                if ui
+                    .add_enabled(
+                        idle && has_weapon,
+                        egui::Checkbox::new(
+                            &mut self.cdmw_jiggle.preview.cloth_settings.weapon_collisions,
+                            crate::localization::tr("Weapon collisions"),
+                        ),
+                    )
+                    .on_hover_text(crate::localization::tr("Uses the fitted weapon shapes during cloth preview. Choosing a weapon creates these shapes automatically."))
+                    .on_disabled_hover_text(preview_reason)
+                    .changed()
+                {
+                    self.play_weapon_preview();
+                }
+                let refusal = state["reason"]
+                    .as_str()
+                    .unwrap_or("No supported weapon collision geometry.");
+                let refusal = crate::localization::tr(refusal);
+                let needed = crate::localization::tr("Collider export needs an editable weapon PAC.");
+                let rows = [
+                    (
+                        "Create weapon colliders",
+                        idle && state_bool(&state, "available") && !active,
+                        true,
+                    ),
+                    ("Restore source colliders", idle && active, false),
+                ];
+                cdmw_panel_tools(ui, "weapon-colliders", |ui, tools| {
+                    for (label, enabled, create) in rows {
+                        let mut response = tools.row(ui, CdmwMenuRow::new(label, enabled));
+                        if !editable {
+                            response = response
+                                .on_disabled_hover_text(&needed)
+                                .on_disabled_hover_text(&refusal);
+                        }
+                        if response.clicked() {
+                            actions.push(UiAction::CdmwCommand {
+                                command: "replacement_weapon_collisions",
+                                arguments: json!({"enabled": create}),
+                                label,
+                            });
+                        }
                     }
                 });
-            } else {
-                ui.small(crate::localization::tr("Collider export needs an editable weapon PAC."))
-                    .on_hover_text(crate::localization::tr(state["reason"].as_str().unwrap_or("No supported weapon collision geometry.")));
+            });
+    }
+}
+
+/// Every detected line of the parts, each part in a frame of its own.
+fn draw_physics_rows(ui: &mut egui::Ui, rows: &[&Value]) {
+    for part in rows {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let name = state_str(part, "name").unwrap_or_default();
+            ui.add(egui::Label::new(egui::RichText::new(name).strong()).truncate())
+                .on_hover_text(name);
+            for line in physics_lines(part) {
+                ui.add(egui::Label::new(egui::RichText::new(line).small()).wrap());
             }
-        }).header_response
-            .on_hover_text(crate::localization::tr("Weapon colliders (experimental)"))
-            .on_hover_text(crate::localization::tr("Fits capsules to included rigid weapon parts; cloth parts are excluded."))
-            .on_hover_text(crate::localization::tr("Saved with Build PAC and drafts. In-game collision activation remains unverified."))
-            .on_hover_text(crate::localization::tr("To test a weapon's own ribbon, override Skip own model collisions and turn Enabled off."));
+        });
+        ui.add_space(4.0);
     }
 }
