@@ -36,17 +36,22 @@ def _material_binding(data):
     return value(root)
 
 
+def _carries_template_cloth(mesh, material):
+    """Whether cloth guides, jiggle or simulation assignments are left in a model."""
+    from cdmw.services.new_item_skinning import strip_template_material_physics, strip_template_vertex_physics
+
+    # Stripping is idempotent, so a model it would change still carries some.
+    return strip_template_vertex_physics(mesh) != mesh or (
+        material is not None and strip_template_material_physics(material) != material)
+
+
 def _audit_collision_only(path, data, mesh, material):
     """A replacement mesh keeps the template's rigid collision shape, never its cloth."""
     from cdmw.core.archive_hkx_copy import validate_hkx_copy_source
-    from cdmw.services.new_item_skinning import strip_template_material_physics, strip_template_vertex_physics
 
     try:
         validate_hkx_copy_source(data)
-        # Stripping is idempotent: an output it would change still carries
-        # template cloth guides, jiggle or simulation assignments.
-        if strip_template_vertex_physics(mesh) != mesh or (
-                material is not None and strip_template_material_physics(material) != material):
+        if _carries_template_cloth(mesh, material):
             raise ValueError('Copied template physics requires unchanged mesh geometry and skin/cloth bindings. Disable template physics for a replacement model.')
     except (UnicodeError, ValueError) as exc:
         raise IndependentItemError(f'{path}: {exc}') from exc
@@ -79,15 +84,18 @@ def audit_painted_cloth(path, mesh, material, snapshot, require):
         require(document)
 
 
-def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *, stop_event=None, cloth_painted=False):
+def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *, stop_event=None, cloth_painted=False,
+                       placed_template=False):
     """Keep the original physics graph together; a new mesh gets only its collision shape.
 
     ``cloth_painted`` marks a replacement whose cloth was painted for it. That cloth is
     audited with the mesh (:func:`audit_painted_cloth`); here only the collision file is.
+    ``placed_template`` marks the template's own mesh after a resize, turn or move.
     """
     from cdmw.core.archive_hkx_copy import validate_hkx_copy_source
     from cdmw.models import PbdProfileContext
     from cdmw.services.mesh_physics_profiles import _capture_document, _resolve_documents
+    from cdmw.services.new_item_template_model import is_placed_template
 
     prefix = 'character/bin__/meshphysics/'
     if not path.startswith(prefix):
@@ -102,14 +110,22 @@ def audit_physics_copy(path, data, outputs, mesh_bindings, snapshot, require, *,
     require(physics)
     if data != snapshot.payload(physics):
         raise IndependentItemError('Independent packages can only copy unchanged template physics.')
-    if outputs[model] != snapshot.payload(source):
+    shipped, mesh, material = snapshot.payload(source), outputs[model], outputs.get(xml_path(model))
+    replaced = mesh != shipped
+    if replaced and placed_template and is_placed_template(shipped, mesh):
+        # It still has its own cloth, so it is held to the rule for an unchanged one below.
+        try:
+            replaced = not _carries_template_cloth(mesh, material)
+        except (UnicodeError, ValueError) as exc:
+            raise IndependentItemError(f'{path}: {exc}') from exc
+    if replaced:
         if cloth_painted:
             try:
                 validate_hkx_copy_source(data)
             except ValueError as exc:
                 raise IndependentItemError(f'{path}: {exc}') from exc
         else:
-            _audit_collision_only(path, data, outputs[model], outputs.get(xml_path(model)))
+            _audit_collision_only(path, data, mesh, material)
         return
     try:
         validate_hkx_copy_source(data)

@@ -120,6 +120,57 @@ def topology_signature(faces_in_id_space: Iterable[Sequence[int]]) -> str:
     return digest.hexdigest()
 
 
+def repeated_triangles(faces_in_id_space: Iterable[Sequence[int]]) -> list[list[int]]:
+    """The vertex sets joined by more than one triangle, whichever way those face.
+
+    A Blender mesh keeps one face per vertex set, so an untouched model that
+    repeats triangles comes back without the copies.
+    """
+
+    seen: set[tuple[int, ...]] = set()
+    repeated: set[tuple[int, ...]] = set()
+    for face in faces_in_id_space:
+        for tri in triangulate(face):
+            key = tuple(sorted(int(i) for i in tri))
+            (repeated if key in seen else seen).add(key)
+    return [list(key) for key in sorted(repeated)]
+
+
+def _without_repeated(faces: Iterable[Sequence[int]], repeated: set[tuple[int, ...]]) -> tuple[str, set]:
+    kept, found = [], set()
+    for face in faces:
+        for tri in triangulate(face):
+            key = tuple(sorted(int(i) for i in tri))
+            if key in repeated:
+                found.add(key)
+            else:
+                kept.append(tri)
+    return topology_signature(kept), found
+
+
+def topology_record(faces_in_id_space: Sequence[Sequence[int]]) -> dict[str, Any]:
+    """What a package says about a Part's faces, for `same_topology` to judge a return by."""
+
+    record: dict[str, Any] = {"topology": topology_signature(faces_in_id_space)}
+    repeated = repeated_triangles(faces_in_id_space)
+    if repeated:
+        record["repeated_triangles"] = repeated
+        record["topology_once"] = _without_repeated(faces_in_id_space, set(map(tuple, repeated)))[0]
+    return record
+
+
+def same_topology(expected: Mapping[str, Any], faces_in_id_space: Sequence[Sequence[int]]) -> bool:
+    """Whether a Part still has the faces it was sent with, allowing for the copies Blender drops."""
+
+    if topology_signature(faces_in_id_space) == expected.get("topology"):
+        return True
+    repeated = {tuple(int(i) for i in row) for row in expected.get("repeated_triangles") or ()}
+    if not repeated:
+        return False
+    signature, found = _without_repeated(faces_in_id_space, repeated)
+    return found == repeated and signature == expected.get("topology_once")
+
+
 def max_influences_for(part: Mapping[str, Any]) -> int:
     """Conservative Part limit when no individual source vertex is known."""
 
@@ -265,10 +316,9 @@ def check_part(snapshot: Mapping[str, Any], expected: Mapping[str, Any]) -> list
 
     if ids is not None:
         id_faces = [[ids[i] for i in face] for face in faces]
-        signature = topology_signature(id_faces)
         unique_used = {ids[i] for i in used}
         ripped = _ripped_ids(ids, positions, weights)
-        if ripped or (expected.get("topology") and signature != expected.get("topology")) or (
+        if ripped or (expected.get("topology") and not same_topology(expected, id_faces)) or (
                 expected_count >= 0 and len(unique_used) != expected_count):
             out.append(finding("TOPOLOGY_CHANGED", name, f"{name}: vertices or faces were added, deleted or "
                                                          "reconnected. Send as Replacement or to Create New Item."))
@@ -474,5 +524,6 @@ __all__ = [
     "check_part", "check_scene", "finding", "limit_and_normalize", "max_influences_for",
     "influence_limits_for", "vertex_limit",
     "plain_explanation", "remap_to_palette", "split_normal_folds", "summarize", "topology_signature",
+    "repeated_triangles", "same_topology", "topology_record",
     "triangulate",
 ]

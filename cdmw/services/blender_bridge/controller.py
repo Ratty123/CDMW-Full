@@ -22,13 +22,15 @@ from cdmw.domain.mesh.blender_bridge import (
     fast_apply_decision,
     sync_state,
 )
+from cdmw.modding.mesh_neutral_appearance import displayed_skeleton
+from cdmw.services.mesh_displayed_space import displayed_appearance
 
 from . import launcher
 from .item_names import resolver_for_workspace
 from .link import CdmwLink, LinkStatus, pid_alive
 from .package import pac_part_facts, prepare_asset_glb, sync_normal_space_from_sidecar, write_package
 from .returns import (
-    ReturnRefused, StagedReturn, apply_staged_edit, import_staged_edit, review_summary, stage_return, texture_parts,
+    ReturnRefused, StagedReturn, apply_staged_edit, import_session_edit, review_summary, stage_return, texture_parts,
 )
 from .topology import apply_topology, review_topology
 from .texture_batch import prepare_texture_batch
@@ -397,7 +399,8 @@ class BlenderBridgeController:
         if skeleton is None or self.pose_source is None:
             return None
         try:
-            return self.pose_source(skeleton).payload()
+            # The poses turn each bone about where the exported rig rests.
+            return self.pose_source(displayed_skeleton(skeleton, displayed_appearance(session))).payload()
         except Exception as exc:  # noqa: BLE001 - poses are a preview aid; the edit still opens
             return {"poses": {"Rest": {}}, "order": ["Rest"], "sources": {}, "missing": {"*": str(exc)}}
 
@@ -554,7 +557,8 @@ class BlenderBridgeController:
         revision = int(service.session_view(authoring.shadow_session_id).revision)
         conflict = link.cdmw_changed_since_send(revision)
         original = service.working_mesh(authoring.shadow_session_id, clone=True)
-        edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
+        edited = (import_session_edit(authoring, staged.assets[0], link.package.get("parts", ()))
+                  if staged.route == "edit" else None)
         from cdmw.services.mesh_asset_context import is_item_set
 
         from .live_link import live_link_available
@@ -619,7 +623,8 @@ class BlenderBridgeController:
                     raise BlenderBridgeError(
                         f"Blender's return is for {pkg_source}, not the open Mesh Editor target ({orig_source})."
                     )
-        edited = import_staged_edit(staged.assets[0]) if staged.route == "edit" else None
+        edited = (import_session_edit(authoring, staged.assets[0], package.get("parts", ()))
+                  if staged.route == "edit" else None)
         from cdmw.services.mesh_asset_context import is_item_set
 
         from .live_link import live_link_available

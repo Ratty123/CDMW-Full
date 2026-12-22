@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import math
+from collections import Counter
 
 from cdmw.domain.mesh.operations import (
     MeshEditOperation,
@@ -33,6 +34,7 @@ __all__ = [
     "declare_recovered_operations",
     "recover_returned_vertex_splits",
     "require_returned_part_counts",
+    "restore_repeated_faces",
 ]
 
 #: PAC normal packing and Blender's custom-normal compression round a near-zero
@@ -182,6 +184,29 @@ def _restore_vertex_order(part, ids) -> None:
     part.faces = [tuple(ids[i] for i in face) for face in part.faces]
 
 
+def restore_repeated_faces(part, donor) -> bool:
+    """Give back the triangles Blender dropped because others join the same vertices.
+
+    A Blender mesh holds one face per set of vertices, so it removes repeated
+    triangles, opposite-facing copies included. When every face that came back
+    is one of the donor's, and none is gone altogether, the Part takes the
+    donor's faces again. Both must number their vertices the same way.
+    """
+    if list(part.faces) == list(donor.faces) or len(part.faces) > len(donor.faces):
+        return False
+
+    def triangles(faces):
+        return Counter(min(tuple(face[i:]) + tuple(face[:i]) for i in range(3)) for face in faces)
+
+    observed, expected = triangles(part.faces), triangles(donor.faces)
+    if ({tuple(sorted(face)) for face in observed} != {tuple(sorted(face)) for face in expected}
+            or any(count > expected[face] for face, count in observed.items())):
+        return False
+    part.faces = [tuple(face) for face in donor.faces]
+    part.face_count = len(part.faces)
+    return True
+
+
 def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
     """Resolve Blender's splits and row permutations before comparison or replay.
 
@@ -208,13 +233,19 @@ def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
         # writer copies rows by position. The donor's source_vertex_map may
         # name different records and must travel with the other channels.
         ids = getattr(part, "interchange_vertex_ids", None)
-        if not ids or len(part.vertices) != count or (len(ids) == count and all(i == n for i, n in enumerate(ids))):
-            continue
-        if len(ids) != count or sorted(ids) != list(range(count)):
-            raise ValueError(f"Part '{part.name}' needs one returned vertex per exported vertex.")
-        if recovered_mesh is mesh:
-            recovered_mesh = copy.deepcopy(mesh)
-        _restore_vertex_order(recovered_mesh.submeshes[index], ids)
+        if (ids and len(part.vertices) == count
+                and not (len(ids) == count and all(i == n for i, n in enumerate(ids)))):
+            if len(ids) != count or sorted(ids) != list(range(count)):
+                raise ValueError(f"Part '{part.name}' needs one returned vertex per exported vertex.")
+            if recovered_mesh is mesh:
+                recovered_mesh = copy.deepcopy(mesh)
+                part = recovered_mesh.submeshes[index]
+            _restore_vertex_order(part, ids)
+        if len(part.vertices) == count and len(part.faces) < len(donor.faces):
+            if recovered_mesh is mesh:
+                recovered_mesh = copy.deepcopy(mesh)
+                part = recovered_mesh.submeshes[index]
+            restore_repeated_faces(part, donor)
     if recovered:
         declare_recovered_operations(recovered_mesh, recovered, "split-vertex recovery", lod_index=lod_index)
     require_returned_part_counts(recovered_mesh, original)

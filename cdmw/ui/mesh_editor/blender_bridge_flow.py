@@ -613,7 +613,11 @@ def open_asset_resolver(tab, bodies=None):
         skeleton = getattr(service._session(session_id), "skeleton", None) or getattr(mesh, "interchange_skeleton", None)
         if skeleton is None:
             return "The open mesh has no skeleton to send."
-        return mesh, skeleton
+        try:
+            # Everything the archives send to Blender is in the bind pose, so this is too.
+            return session._source_coordinate_mesh(mesh), skeleton
+        except ValueError as exc:
+            return f"The open mesh cannot be placed with the archive models: {exc}"
 
     return resolve
 

@@ -54,7 +54,7 @@ def editor(tmp_path, monkeypatch, profile):
     from tests.test_mesh_rejection_logging import _Editor
     from tests.test_mesh_rust_authoring_exact_output import _open_exact_session, _request
 
-    _source, service, host = _open_exact_session(tmp_path / "session")
+    _source, service, host = _open_exact_session(tmp_path / "session", resolved_rig=True)
     ui = _Editor()
     ui._initialize_rust_editor_runtime_state()
     ui.standalone_rust_authoring_session = host
@@ -134,11 +134,9 @@ def test_export_then_import_with_an_added_piece_takes_the_real_host_path(editor,
     assert pending["source"] == "part.obj" and pending["sources"][-1] == "added_piece"
     assert len(pending["sources"]) == parts + 1
 
-    # The export keeps the game weights; the added piece has none. Apply, as its button,
-    # needs a weights choice then: Transfer from Original weights both from the part.
-    assert pending["rigged"] and not pending["weights"]["default"]
-    with pytest.raises(ValueError, match="Choose how to handle the imported weights"):
-        authoring_commands.replacement_apply(window, {})
+    # The export keeps the game weights, so Keep Imported Weights is the default. The added
+    # piece has none and goes onto the same part, so both take the part's weights.
+    assert pending["rigged"] and pending["weights"]["default"] == "preserve"
     assert "transfer" in [option["policy"] for option in pending["weights"]["options"] if option["enabled"]]
     applied = authoring_commands.replacement_apply(window, {"weights": "transfer"})
     assert applied["sent"] and len(applied["targets"]) == parts + 1 and all(applied["targets"])
@@ -153,6 +151,26 @@ def test_export_then_import_with_an_added_piece_takes_the_real_host_path(editor,
     # Every request the stand-in helper sent was answered as the helper expects.
     results = [m for m in editor.sent if m.get("event") == "command_result"]
     assert len(results) == 3 and all(m["ok"] for m in results)
+
+
+@pytest.mark.skipif(not native_mesh_core_available(), reason="the native mesh core is not built")
+def test_apply_asks_for_a_weights_choice_when_a_bone_is_not_the_games(editor, profile):
+    window = editor.window
+    exported = profile / "exchange" / "part.glb"
+    assert authoring_commands.mesh_export(window, {"path": str(exported)}) == {"sent": True, "busy": False}
+    _wait(lambda: exported.is_file() and not authoring_commands.replacement_state(window, {})["busy"])
+    model = profile / "renamed.glb"
+    model.write_bytes(exported.read_bytes().replace(b'"Bone 7"', b'"Tail 7"'))
+    assert authoring_commands.replacement_import(window, {"path": str(model)})["sent"]
+    pending = _wait(lambda: authoring_commands.replacement_state(window, {}).get("pending"))
+    assert pending["rigged"] and not pending["weights"]["default"]
+    with pytest.raises(ValueError, match="Choose how to handle the imported weights"):
+        authoring_commands.replacement_apply(window, {})
+    assert "transfer" in [option["policy"] for option in pending["weights"]["options"] if option["enabled"]]
+    assert authoring_commands.replacement_apply(window, {"weights": "transfer"})["sent"]
+    _idle(editor)
+    assert not editor.ui.responses, editor.ui.responses[-1][1]
+    assert authoring_commands.replacement_state(window, {})["has_import"]
 
 
 @pytest.mark.skipif(not native_mesh_core_available(), reason="the native mesh core is not built")

@@ -20,6 +20,7 @@ from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
 from cdmw.modding.mesh_importer import MeshRebuildReport
 from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.models import RunCancelled
+from cdmw.services.mesh_displayed_space import displayed_appearance
 from cdmw.services.mesh_service_state import (
     MeshExportSnapshot,
     MeshExportTextureSnapshot,
@@ -468,6 +469,7 @@ class MeshRebuildServiceMixin:
                 archive_refit_context=session.archive_refit_context,
                 replacement_state=session.replacement_state,
                 hair_state=session.hair_state,
+                displayed_appearance=displayed_appearance(session),
             )
 
     def _capture_texture_resources(

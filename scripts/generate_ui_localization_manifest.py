@@ -594,6 +594,12 @@ MANUAL_SOURCE_KEYS = frozenset(
         "Select an .app_xml, .pac/.pam/.pamlod, .prefabdata_xml, .prefab, or .pappt file first",
         "Wait for the current background task to finish",
         "Open a file with recovered Asset Family relationships first",
+        # A CDMW OBJ whose companion file does not name its bones (mesh_companion_rig.py), and a
+        # rebuilt PAM read back before it is written (mesh_pam_builder.py); both shown at run time.
+        "The companion file has weights but not which bones they belong to, so the weights come from the "
+        "original model's nearest surface.",
+        "The rebuilt PAM does not read back with the faces of {value_0}.",
+        "The rebuilt PAM reads back with {value_0} parts instead of {value_1}.",
     }
 )
 RETIRED_MANUAL_SOURCE_KEYS = frozenset({

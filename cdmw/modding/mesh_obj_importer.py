@@ -650,6 +650,28 @@ def validate_obj_sidecar_source_identity(mesh: ParsedMesh, original_data: bytes,
         _validate_obj_sidecar_raw_vertex_records(sidecar_payload, bytes(original_data or b""))
 
 
+def with_source_lod_identity(mesh: ParsedMesh, source: ParsedMesh) -> ParsedMesh:
+    """Give a package from the archives the LOD records of the file it was exported from.
+
+    An export from the archives does not know where its levels sit in the file
+    and writes -1. Call this once `validate_obj_sidecar_source_identity` has
+    shown that both come from the same bytes.
+    """
+    returned = tuple(getattr(mesh, "_cdmw_mesh_asset_lods", ()) or ())
+    recorded = tuple(getattr(source, "_cdmw_mesh_asset_lods", ()) or ())
+    if (
+        not getattr(mesh, "_cdmw_sidecar_source_asset_hash", "")
+        or not returned
+        or len(returned) != len(recorded)
+        or any(not isinstance(lod, dict) or lod.get("original_section_offset", -1) != -1 for lod in returned)
+        or len(mesh.submeshes) != len(source.submeshes)
+    ):
+        return mesh
+    known = copy.copy(mesh)
+    known._cdmw_mesh_asset_lods = copy.deepcopy(recorded)
+    return known
+
+
 def _validate_obj_sidecar_topology(mesh: ParsedMesh, sidecar_payload: dict[str, object]) -> None:
     if _obj_sidecar_allows_topology_change(sidecar_payload):
         return

@@ -878,6 +878,7 @@ def test_remaining_mesh_and_preview_callers_enable_inactivity_watchdog(monkeypat
         replacement_state=None,
         hair_state=None,
         archive_refit_context=None,
+        displayed_appearance=None,
         object_transform=SimpleNamespace(location=(0.0, 0.0, 0.0), rotation_degrees=(0.0, 0.0, 0.0), scale=(1.0, 1.0, 1.0), pivot=(0.0, 0.0, 0.0)),
         morph_session_revision=0,
         mesh_asset_source_hash="a" * 64,
