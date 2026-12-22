@@ -1669,7 +1669,28 @@ class MeshEditorRustProcessMixin:
             self._set_rust_status(
                 "Mesh Editor is ready. Changes remain isolated until Finish Edit Mesh."
             )
+        broken_lods = self._broken_lod_warning()
+        if broken_lods:
+            self._set_rust_status(broken_lods, error=True)
         self._sync_mesh_editor_backend_controls(has_active_session=True)
+
+    def _broken_lod_warning(self) -> str:
+        """Said when a mesh opens whose lower LODs an old CDMW version broke; empty otherwise."""
+        from cdmw.services.mesh_lod_output import broken_lod_parts
+
+        authoring = self.standalone_rust_authoring_session
+        try:
+            session = authoring.shadow_service._session(authoring.shadow_session_id)
+        except (AttributeError, KeyError, RuntimeError):
+            return ""
+        names = broken_lod_parts(session)
+        if not names:
+            return ""
+        shown = ", ".join(names[:3]) + (f" (+{len(names) - 3})" if len(names) > 3 else "")
+        return self.tr(
+            "An older CDMW version broke the lower LODs of these parts, so they fall apart in the distance: "
+            "{parts}. Finish Edit Mesh, then Build Mod to rebuild them from the full model."
+        ).format(parts=shown)
 
     def _start_next_rust_protocol_worker(self) -> None:
         if getattr(self, "_archive_refit_picker_active", False):

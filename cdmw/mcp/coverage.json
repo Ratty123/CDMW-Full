@@ -835,9 +835,16 @@
     {
       "id": "mesh.geometry",
       "area": "Mesh Editor",
-      "what": "A part's vertices, triangles, UVs (and extra UV sets), normals, tangents, vertex colours, bone indices and weights, morph target offsets and selection, on the shown LOD or a PAMLOD's stored level",
+      "what": "A part's vertices, triangles, UVs (and extra UV sets), normals, tangents, vertex colours, bone indices and weights, morph target offsets and selection, on the shown LOD or a PAC's or PAMLOD's stored level",
       "class": "read",
       "tool": "mesh.geometry"
+    },
+    {
+      "id": "mesh.lods",
+      "area": "Mesh Editor",
+      "what": "A PAC's stored LODs: counts per part, and the ones an older CDMW version broke",
+      "class": "read",
+      "tool": "mesh.lods"
     },
     {
       "id": "mesh.pbr_paint_state",
@@ -1588,7 +1595,7 @@
     {
       "id": "mesh.build_options",
       "area": "Mesh Editor",
-      "what": "Build Mod's mod manager, output choice, Include body and kept texture layers (mesh.build_mod sets name, folder, version, author, description and ZIP)",
+      "what": "Build Mod's mod manager, output choice, Include body, Rebuild broken LODs and kept texture layers (mesh.build_mod sets name, folder, version, author, description and ZIP)",
       "class": "output",
       "tool": "mesh.build_mod"
     },

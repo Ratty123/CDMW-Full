@@ -4335,6 +4335,29 @@ Only positions and shared bounds change. The reduced meshes keep their own
 triangles, normals, UVs, skin weights and physics records. Test seams, shading and
 animation in game, especially around folds and closely spaced surfaces.
 
+#### Rebuild broken LODs
+
+CDMW 0.12.0-alpha.5 and older wrote each lower LOD of a rebuilt part as every Nth
+triangle of the full model, so the part falls apart in the distance. Later versions
+write the full model at every LOD, but a file built earlier keeps the damage through
+a reshape, and so does every part an edit leaves alone.
+
+Mesh Editor recognises the pattern when a PAC opens (`cdmw/modding/pac_lod_repair.py`)
+and names the parts. The stored triangles must equal every Nth triangle of the full
+model, renumbered in order of first use, and the vertices must have the same positions
+or UVs. Loose triangles alone are not enough, because shipped parts have those too.
+
+- **Build Mod** shows **Rebuild broken LODs from the full model**, on by default, only
+  when a part is broken. The mesh needs **Finish Edit Mesh**, but no edit.
+- **Export PAC As…**, Edited results and Blender Bridge's direct export always rebuild them.
+- AI connections (experimental) list them with `mesh_lods`, and `mesh_build_mod` takes
+  `repair_lods`.
+
+A broken LOD gets the part's full model, vertex records included, so skin weights and
+physics lanes stay right and the file grows. Other LODs and parts keep their bytes. A
+file whose full model lost triangles after the damage can no longer be recognised;
+import the model into the original game file again instead. PAMLOD files are not checked.
+
 #### Keep layers underneath
 
 **Keep layers underneath (experimental)** stops an edited garment cutting the

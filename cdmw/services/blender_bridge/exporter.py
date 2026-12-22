@@ -115,7 +115,7 @@ class BlenderDirectExporter:
                 set(range(len(original_mesh.submeshes))),
             )
             if ext == ".pac":
-                return build_pac(merged, original_bytes), effective_route, warnings
+                return self._repaired(original_bytes, build_pac(merged, original_bytes), warnings), effective_route, warnings
             if ext == ".pam":
                 return build_pam(merged, original_bytes), effective_route, warnings
             if ext == ".pamlod":
@@ -147,7 +147,23 @@ class BlenderDirectExporter:
                 f"{removed:,} removed triangle(s) are gone from the close-up model. "
                 "The simpler models the game shows from far away still have them."
             )
-        return rebuilt, effective_route, warnings
+        return self._repaired(original_bytes, rebuilt, warnings), effective_route, warnings
+
+    @staticmethod
+    def _repaired(original_bytes: bytes, rebuilt: bytes, warnings: list[str]) -> bytes:
+        """The piece with the LODs rebuilt that a CDMW version before 0.12.0-alpha.6 broke."""
+        from cdmw.modding.pac_lod_repair import repair_edited_pac
+
+        try:
+            rebuilt, repaired = repair_edited_pac(original_bytes, rebuilt)
+        except ValueError as exc:
+            warnings.append(f"The broken LODs of this piece were not rebuilt: {exc}")
+            return rebuilt
+        if repaired:
+            warnings.append(
+                f"An older CDMW version broke the simpler models of {len(repaired)} part(s) that the game shows from "
+                "far away. They now use the full model.")
+        return rebuilt
 
     def inspect_dmm_material_transplants(
         self,

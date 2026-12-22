@@ -100,7 +100,7 @@ def mesh(editor, connect):
 def test_mesh_state_is_empty_until_a_mesh_is_open(connect) -> None:
     mcp = connect(SimpleNamespace(shell=SimpleNamespace(mesh_editor_tab=None)))
     assert mcp.ok("mesh_state") == {"documents": [], "open": False}
-    for tool, arguments in (("mesh_geometry", {"part": 0}), ("mesh_select_parts", {"parts": [0]}),
+    for tool, arguments in (("mesh_geometry", {"part": 0}), ("mesh_lods", {}), ("mesh_select_parts", {"parts": [0]}),
                             ("mesh_undo", {}), ("mesh_export", {"path": str(Path.home() / "nowhere-x.obj")}),
                             ("mesh_discard", {}), ("textures_stroke", {"points": [[0, 0]]})):
         error = mcp.error(tool, arguments)
@@ -326,6 +326,7 @@ def test_build_mod_presses_the_button_with_its_dialog_filled_and_reports_a_refus
 
     hair = [False, None]
     bodies, included = [()], []
+    broken, repairs = [()], []
 
     def press() -> None:  # the button's handler, cut down to its question and its dialog
         if hair[0]:  # a hairstyle gets the dialog in its hairstyle form
@@ -343,11 +344,12 @@ def test_build_mod_presses_the_button_with_its_dialog_filled_and_reports_a_refus
             return
         dialog = tab_direct_output.MeshModExportDialog(holder, title="Probe Mesh Mod", description="",
                                                        output_parent="", output_choice="", manager_profile="dmm",
-                                                       body_files=bodies[0])
+                                                       body_files=bodies[0], broken_lod_parts=broken[0])
         if dialog.exec() == dialog.DialogCode.Accepted:
             built.append((dialog.mod_name.text(), dialog.output_parent.text(), dialog.create_zip.isChecked(),
                           dialog.open_folder.isChecked()))
             included.append(dialog.include_body.isChecked())
+            repairs.append(dialog.repair_lods.isChecked())
             building[0] = True
 
     ui._start_mesh_mod_build_requested = press
@@ -387,6 +389,15 @@ def test_build_mod_presses_the_button_with_its_dialog_filled_and_reports_a_refus
     assert body["started"] and body["include_body"] and included[-1] is True
     bodies[0], building[0] = (), False
     del built[-1]
+    assert not body["rebuilds_broken_lods"]  # Nothing is broken, so nothing is offered.
+    # Broken LODs are rebuilt unless the call says no.
+    broken[0] = ("cloak",)
+    for more, rebuilds in (({}, True), ({"repair_lods": False}, False)):
+        answer = mcp.ok("mesh_build_mod", {"output_folder": str(out), "mod_name": "Old cloak", **more})
+        assert answer["rebuilds_broken_lods"] is rebuilds is repairs[-1]
+        building[0] = False
+        del built[-1]
+    broken[0] = ()
     # A hairstyle: its package mode, Hairstyle ID, barber icon and Send to DMM.
     hair[0], building[0] = True, False
     hairstyle = mcp.ok("mesh_build_mod", {"output_folder": str(out), "mod_name": "Braids"})
