@@ -85,12 +85,70 @@ fn undo_and_redo_step_the_tattoos_from_the_keyboard_and_the_top_bar() -> TestRes
     Ok(())
 }
 
+/// Where the layers of the sheet's picture are painted, and the page's clip there.
+fn sheet_layers(ui: &HeadlessUi) -> Vec<(Rect, Rect)> {
+    let textures = ui.application.egui_context.tex_manager();
+    let textures = textures.read();
+    let is_layer = |id| {
+        textures
+            .meta(id)
+            .is_some_and(|texture| texture.name.starts_with("cdmw-tattoo-sheet"))
+    };
+    ui.output
+        .shapes
+        .iter()
+        .filter(|clipped| is_layer(clipped.shape.texture_id()))
+        .map(|clipped| (clipped.shape.visual_bounding_rect(), clipped.clip_rect))
+        .collect()
+}
+
+#[test]
+fn the_sheet_is_shown_in_the_room_under_its_commands() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let mut ui = HeadlessUi::new_integrated_cdmw(
+        tattoo_application(folder.path()),
+        egui::vec2(1440.0, 900.0),
+    );
+    control(&mut ui, json!({"action": "start"}))?;
+    assert!(sheet_layers(&ui).is_empty());
+    ui.application.poll_cdmw_tattoos();
+    ui.settle_layout();
+    let [(picture, page), _] = sheet_layers(&ui)[..] else {
+        return Err("the skin and the ink".into());
+    };
+    let commands = ui.label_rect("Open Tattoo Project…").ok_or("commands")?;
+    assert!(picture.top() > commands.bottom() && page.contains_rect(picture));
+    let filled = picture
+        .width()
+        .max(picture.height() + commands.bottom() - page.top());
+    assert!(
+        picture.width() > 200.0 && filled > page.width() * 0.85,
+        "{picture:?} in {page:?}"
+    );
+    // In a low window it gets smaller, but never too small to read.
+    ui.size.y = 640.0;
+    ui.settle_layout();
+    let [(low, _), _] = sheet_layers(&ui)[..] else {
+        return Err("the skin and the ink".into());
+    };
+    assert!(
+        low.width() < picture.width() && low.width() >= 119.0,
+        "{low:?}"
+    );
+    ui.application.end_cdmw_tattoos();
+    ui.settle_layout();
+    assert!(sheet_layers(&ui).is_empty());
+    Ok(())
+}
+
 #[test]
 fn the_tab_has_only_the_colours_of_the_theme() -> TestResult {
     let folder = tempfile::tempdir()?;
     let mut ui = tattoo_ui(folder.path())?;
     ui.application.apply_cdmw_theme_payload(&grey_theme()?);
+    ui.application.poll_cdmw_tattoos();
     ui.settle_layout();
+    assert_eq!(sheet_layers(&ui).len(), 2);
     let view = ui.application.viewport_rect.ok_or("viewport")?;
     for control in ["Edit Tattoos", "Duplicate", "Open Tattoo Project…"] {
         ui.reveal(control)?;

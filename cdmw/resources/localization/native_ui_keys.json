@@ -2938,6 +2938,8 @@
   "The edit session is being prepared.",
   "The exact profile source is unavailable.",
   "The explicit selection includes vertices or Parts outside the exact-safe skin-weight subset",
+  "The flat picture that goes into the mod.",
+  "The flat picture that goes into the mod. The neck, hands and feet have their own places in it.",
   "The game spaces the veil's net by screen size: the net is finer at 3840 x 2160 and coarser at 1920 x 1080. Preview only.",
   "The hairstyle has no editable geometry at LOD0.",
   "The head reference has no usable scalp surface.",

@@ -104,8 +104,15 @@ def open_tattoo_model(tab, model: TattooModel, finished=None) -> None:
     already), otherwise with the reason it is not.
     """
 
+    from cdmw.ui.mesh_editor.entry_progress import entry_progress
     from cdmw.ui.mesh_editor.hair_flow import _launch_document
-    from cdmw.ui.mesh_editor.hair_reference_resolution import HairReferenceResolution
+    from cdmw.ui.mesh_editor.tab_rust_editor import (
+        hold_warmups_for_mesh_editor_open,
+        release_warmups_for_mesh_editor_open,
+    )
+    from cdmw.ui.mesh_editor.tattoo_body_lookup import READING, TattooBodyLookup
+
+    progress = entry_progress(tab)
 
     def done(error: str = "") -> None:
         if error:
@@ -118,37 +125,66 @@ def open_tattoo_model(tab, model: TattooModel, finished=None) -> None:
         return
     owner = _owner(tab)
     shell = getattr(owner, "shell", None)
-    if shell is None or getattr(getattr(owner, "archive", None), "archive_catalogue_service", None) is None:
-        done("Load the game archives first, then choose Tattoos again.")
+    archive = getattr(owner, "archive", None)
+    service = getattr(archive, "archive_catalogue_service", None)
+    if shell is None or service is None:
+        error = "Load the game archives first, then choose Tattoos again."
+        if progress is not None:
+            progress.end(error)
+        done(error)
         return
     previous = getattr(tab, "_tattoo_model_lookup", None)
     if previous is not None:
         previous.cancel()
+        previous.deleteLater()
     _status(tab, f"Opening {model.label} for tattoos...")
-    lookup = HairReferenceResolution(owner, tab)
+    hold_warmups_for_mesh_editor_open(archive, tab)
+    lookup = TattooBodyLookup(service, tab)
     tab._tattoo_model_lookup = lookup
+
+    def step(stage: str, completed: int, total: int) -> None:
+        if progress is None:
+            return
+        if stage == READING and total > 0:
+            progress.show_step(f"Opening {model.label}: reading its files ({completed} of {total})...", completed, total)
+        else:
+            progress.show_step(f"Opening {model.label}: finding its files...")
 
     def found(entry, dependencies, error) -> None:
         if getattr(tab, "_tattoo_model_lookup", None) is lookup:
             tab._tattoo_model_lookup = None
         lookup.deleteLater()
         if error or entry is None:
-            done(f"CDMW could not open {model.label}. {error} You can also open {model.path} from Browse Archives; "
-                 "its Mesh Editor has the Tattoos tool too.")
+            release_warmups_for_mesh_editor_open(archive)
+            error = (f"CDMW could not open {model.label}. {error} Choose it again to retry, or open {model.path} "
+                     "from Browse Archives; its Mesh Editor has the Tattoos tool too.")
+            if progress is not None:
+                progress.end(error)
+            done(error)
             return
         shell._open_archive_mesh_editor_with_dependencies(entry, dependencies)
         document, tool = _launch_document(shell, tab)
-        if _next_model_path(document) not in ("", model.path):
+        opens = _next_model_path(document) in ("", model.path)
+        if progress is not None:
+            if opens and document is tab and isinstance(tab.archive_session_open_pending, Mapping):
+                progress.show_step(f"Opening {model.label}: closing the open mesh first...")
+            elif not opens or document is not tab:
+                progress.end()
+        if not opens:
+            release_warmups_for_mesh_editor_open(archive)
             done(f"{model.label} was not opened. The document you were editing is unchanged.")
             return
         document._pending_tattoo_start = model.path
         shell._activate_tool_widget(tool)
         if getattr(document, "standalone_rust_ready", False):
             start_pending_tattoos(document)
+        if document._pending_tattoo_start is None:  # it was open already: nothing is loading
+            release_warmups_for_mesh_editor_open(archive)
         done()
 
     lookup.done.connect(found)
-    lookup.start("head" if model.part == FACE else "body", model.path, model.character)
+    lookup.progress.connect(step)
+    lookup.start(model.path)
 
 
 def start_pending_tattoos(tab) -> None:

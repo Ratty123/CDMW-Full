@@ -314,31 +314,59 @@ def test_a_cancelled_or_impossible_build_writes_nothing_and_says_why(tab, tmp_pa
     assert not list((tmp_path / "mods").iterdir())
 
 
+class _Signal:
+    def __init__(self):
+        self.slots = []
+
+    def connect(self, slot):
+        self.slots.append(slot)
+
+    def emit(self, *values):
+        for slot in self.slots:
+            slot(*values)
+
+
+def _lookups(monkeypatch, start):
+    """Stands in for the archive: ``start(lookup, path)`` answers with its signals."""
+
+    from cdmw.ui.mesh_editor import tattoo_body_lookup
+
+    made = []
+
+    class _Lookup:
+        def __init__(self, _service, _parent):
+            self.done, self.progress, self.cancelled = _Signal(), _Signal(), False
+            made.append(self)
+
+        def start(self, path):
+            start(self, path)
+
+        def cancel(self):
+            self.cancelled = True
+
+        def deleteLater(self):
+            pass
+
+    monkeypatch.setattr(tattoo_body_lookup, "TattooBodyLookup", _Lookup)
+    return made
+
+
 def test_a_body_opens_with_the_tool_on(tab, monkeypatch):
-    from cdmw.ui.mesh_editor import hair_reference_resolution, tattoo_flow
+    from cdmw.ui.mesh_editor import tattoo_flow
 
     asked = []
 
-    class _Lookup:
-        def __init__(self, _owner, _parent):
-            self.done = SimpleNamespace(connect=lambda slot: setattr(self, "found", slot))
+    def start(lookup, path):
+        asked.append(path)
+        lookup.done.emit(SimpleNamespace(path=path), "files", "" if "damian" in path or "phw" in path else "It is not there.")
 
-        def start(self, role, path, character):
-            asked.append((role, path, character))
-            self.found(SimpleNamespace(path=path), "files", "" if character == "Damiane" else "It is not there.")
-
-        def cancel(self):
-            pass
-
-        deleteLater = cancel
-
-    monkeypatch.setattr(hair_reference_resolution, "HairReferenceResolution", _Lookup)
+    _lookups(monkeypatch, start)
     results = []
     model = tattoo_flow.tattoo_model("damiane", "body")
     tab._current_target_entry = lambda: None
     tattoo_flow.open_tattoo_model(tab, model, results.append)
     shell = tab.window().shell
-    assert asked == [("body", model.path, "Damiane")] and results == [""]
+    assert asked == [model.path] and results == [""]
     assert shell.opened[0][0].path == model.path and shell.shown == [tab]
     # The start waits until the opened document shows that body.
     assert not tab.sent and tab._pending_tattoo_start == model.path
@@ -369,10 +397,13 @@ def test_a_body_opens_with_the_tool_on(tab, monkeypatch):
 
 
 def test_a_body_is_asked_for_in_a_program_that_knows_its_game_folder(app, tmp_path, monkeypatch):
-    """Reading the saved game folder at start-up already raises the oldest request the catalogue serves."""
+    """Reading the saved game folder at start-up already raises the oldest request the catalogue serves.
+
+    The body is asked for by its path: the character catalogue would list every character first.
+    """
 
     from cdmw.app.events import AppEventBus
-    from cdmw.domain.archives.catalogue import ArchiveSessionHandle
+    from cdmw.domain.archives.catalogue import ArchiveLookupKind, ArchiveSessionHandle
     from cdmw.services.service_container import ServiceContainer
     from cdmw.services.settings_service import create_settings
     from cdmw.ui.main_window import MainWindow
@@ -388,21 +419,129 @@ def test_a_body_is_asked_for_in_a_program_that_knows_its_game_folder(app, tmp_pa
         service = window.archive.archive_catalogue_service
         asked, answers = [], []
         client = window.archive.archive_backend_client
-        monkeypatch.setattr(type(client), "capabilities", ("character_catalog_v1",))
-        monkeypatch.setattr(client, "submit",
-                            lambda _operation, payload, **sent: asked.append((payload.key, sent["ui_generation"])))
+        monkeypatch.setattr(client, "submit", lambda operation, payload, **sent: asked.append(
+            (operation, payload.kind, payload.values, sent["ui_generation"])))
         service._sessions["s"] = ArchiveSessionHandle("s", str(tmp_path / "game"), "f", 1, 3, False)
         service._current_session_id = "s"
         tab, model = QWidget(window), tattoo_flow.tattoo_model("Kliff", "body")
         tattoo_flow.open_tattoo_model(tab, model, answers.append)
         assert service.minimum_ui_generation > 0
-        assert asked == [(f"asset:{model.path}", service.minimum_ui_generation)] and not answers
+        assert asked == [("resolve_entries", ArchiveLookupKind.EXACT_PATHS, (model.path,),
+                          service.minimum_ui_generation)] and not answers
         # Another game folder drops the lookup: the user is told, and can choose the body again.
         window.archive.archive_package_root_edit.setText(str(tmp_path / "other"))
         assert len(answers) == 1 and "could not open Kliff's body" in answers[0]
-        assert "Try again." in answers[0]
+        assert "Choose it again to retry" in answers[0]
     finally:
         window._finalize_close()
+        window.deleteLater()
+        app.processEvents()
+
+
+def test_the_copy_the_game_reads_is_looked_up_by_its_path(app, monkeypatch):
+    from PySide6.QtCore import QObject, Signal
+
+    from cdmw.domain.archives.catalogue import ArchiveLookupResult
+    from cdmw.ui.mesh_editor import tattoo_body_lookup as lookups
+
+    class _Service(QObject):
+        batch_ready, result_ready = Signal(str, str, object), Signal(str, str, object)
+        request_failed, request_cancelled = Signal(str, object), Signal(str)
+        current_session = SimpleNamespace(session_id="s")
+        copies = ()
+
+        def resolve_entries(self, request, *, ui_generation):
+            self.request = request
+            return "r"
+
+        def answer(self):
+            self.result_ready.emit("r", "resolve_entries", ArchiveLookupResult("s", self.copies, len(self.copies), False))
+
+    asked = []
+
+    class _Files:
+        """The related files of the entry it is asked for."""
+
+        def __init__(self, _service, _parent, **_options):
+            self.ready, self.failed, self.progress = _Signal(), _Signal(), _Signal()
+
+        def request(self, entry, *, ui_request_id):
+            asked.append(entry.entry_id)
+            self.progress.emit(ui_request_id, "preparing_files", 1, 2)
+            found = SimpleNamespace(path=entry.path, prepared_path=None if entry.entry_id == 3 else Path("copy"))
+            self.ready.emit(ui_request_id, SimpleNamespace(
+                truncated=False, selected_entry=found, entries=(found,), entries_by_normalized_path={},
+                entries_by_basename={}))
+
+        def cancel(self, **_options):
+            pass
+
+    monkeypatch.setattr(lookups, "ArchiveRemotePreviewDependencyProvider", _Files)
+
+    def copy(number, path="Character/Body.pac", active=False):
+        return SimpleNamespace(entry_id=number, session_id="s", path=path, is_active_override=active)
+
+    def look(*copies):
+        service, answers, steps = _Service(), [], []
+        service.copies = copies
+        lookup = lookups.TattooBodyLookup(service)
+        lookup.done.connect(lambda *answer: answers.append(answer))
+        lookup.progress.connect(lambda *step: steps.append(step))
+        lookup.start("character/body.pac")
+        assert service.request.values == ("character/body.pac",) and not answers
+        service.answer()
+        return answers, steps
+
+    [(entry, files, error)], steps = look(copy(1), copy(2, active=True), copy(9, "character/body.pac.bak"))
+    assert asked == [2] and not error and files.selected_entry is entry and files.remote
+    assert steps == [("finding_files", 0, 0), ("preparing_files", 1, 2)]
+    [(entry, _files, error)], _steps = look()
+    assert entry is None and "have no file character/body.pac" in error
+    [(entry, _files, error)], _steps = look(copy(3))
+    assert entry is None and "incomplete" in error
+
+
+def test_the_mesh_editor_shows_what_it_is_doing_from_the_click(app, tmp_path, monkeypatch):
+    from cdmw.ui.mesh_editor import tattoo_flow
+    from cdmw.ui.mesh_editor.tab import MeshEditorTab
+
+    window = _Owner(tmp_path)
+    editor = MeshEditorTab(settings=QSettings(str(tmp_path / "ui.ini"), QSettings.Format.IniFormat), parent=window)
+    made = _lookups(monkeypatch, lambda lookup, _path: lookup.progress.emit("finding_files", 0, 0))
+    host, bar = editor.standalone_native_host_frame, editor.entry_progress.bar
+
+    def choose(label):
+        next(action for action in editor.tattoo_entry_button.menu().actions() if action.text() == label).trigger()
+
+    try:
+        assert not editor.empty_state.isHidden() and bar.isHidden() and host._loading_bar.isHidden()
+        choose("Damiane's body")
+        # Nothing was open, so the page says it too, with a bar that keeps moving.
+        assert editor.empty_state.isHidden() and not bar.isHidden() and not host._loading_bar.isHidden()
+        assert "Damiane's body: finding" in host._status_label.text() == editor.hair_entry_status.text()
+        assert bar.maximum() == 0
+        made[-1].progress.emit("preparing_files", 3, 9)
+        assert "(3 of 9)" in editor.hair_entry_status.text() and (bar.value(), bar.maximum()) == (3, 9)
+        # It is not there: the page is as it was, and says why.
+        made[-1].done.emit(None, None, "It is not there.")
+        assert not editor.empty_state.isHidden() and bar.isHidden() and host._loading_bar.isHidden()
+        assert "It is not there." in editor.empty_status_label.text() and not editor.hair_entry_status.text()
+
+        # Another choice drops the lookup before it.
+        choose("Kliff's body")
+        choose("Kliff's face")
+        assert made[-2].cancelled and not made[-1].cancelled
+        # The open mesh closes first: that is said until the new one loads.
+        face = tattoo_flow.tattoo_model("Kliff", "face")
+        editor.archive_session_open_pending = {"entry": SimpleNamespace(path=face.path)}
+        made[-1].done.emit(SimpleNamespace(path=face.path), "files", "")
+        assert "closing the open mesh first" in editor.hair_entry_status.text() and not bar.isHidden()
+        assert "closing the open mesh first" in host._status_label.text()
+        # The user keeps that mesh after all.
+        editor._discard_queued_archive_session_open()
+        assert bar.isHidden() and not editor.hair_entry_status.text()
+    finally:
+        editor.archive_session_open_pending = None
         window.deleteLater()
         app.processEvents()
 

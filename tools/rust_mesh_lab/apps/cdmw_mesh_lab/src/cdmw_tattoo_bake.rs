@@ -804,6 +804,18 @@ impl SheetMap {
         map
     }
 
+    /// How much of each pixel is skin when the sheet is shown `side` pixels wide.
+    pub fn skin_shares(&self, side: u32) -> Vec<f32> {
+        let step = self.size / side;
+        let share = 1.0 / (step * step) as f32;
+        let mut shares = vec![0.0_f32; side as usize * side as usize];
+        for texel in &self.texels {
+            let (x, y) = (texel % self.size / step, texel / self.size / step);
+            shares[(y * side + x) as usize] += share;
+        }
+        shares
+    }
+
     #[cfg(test)]
     pub fn covered_texels(&self) -> usize {
         self.texels.len()

@@ -219,7 +219,9 @@ fn the_parts_list_is_above_every_tab() -> TestResult {
 
 #[test]
 fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() -> TestResult {
-    let mut ui = menu_ui()?;
+    let mut ui =
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1440.0, 980.0));
+    ui.settle_layout();
     let divider = |ui: &HeadlessUi| -> Result<Rect, Error> {
         Ok(ui
             .application
@@ -255,7 +257,7 @@ fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() ->
     assert!(divider(&ui)?.center().y < floor - 80.0);
 
     let mut other =
-        HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1200.0, 700.0));
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1200.0, 700.0));
     cdmw_layout::restore(
         &other.application.egui_context,
         &json!({"parts_share": share}),
@@ -267,6 +269,34 @@ fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() ->
         (place - share).abs() < 0.05,
         "{place} for a share of {share}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_few_parts_take_no_more_room_than_they_fill() -> TestResult {
+    let mut ui = menu_ui()?;
+    let row = ui
+        .application
+        .egui_context
+        .global_style()
+        .spacing
+        .interact_size
+        .y;
+    let last = |ui: &HeadlessUi| ui.label_rect("1: Part B").map(|label| label.bottom());
+    let commands = ui.label_rect("Duplicate").ok_or("the commands")?;
+    let list = last(&ui).ok_or("the last part")?;
+    // The commands follow the last part, and the tabs follow the commands.
+    assert!(commands.top() - list < row, "{list} and {commands:?}");
+    assert!(ui.parts_bottom() - commands.bottom() < row);
+    ui.actions_from_click("Mesh islands")?;
+    ui.settle_layout();
+    assert!(ui.parts_bottom() < ui.size.y * 0.25);
+
+    // More parts get their share of the panel, and scroll in it.
+    let mut many =
+        HeadlessUi::new_integrated_cdmw(many_part_application()?, egui::vec2(1440.0, 980.0));
+    many.settle_layout();
+    assert!(many.parts_bottom() > many.size.y * 0.4);
     Ok(())
 }
 

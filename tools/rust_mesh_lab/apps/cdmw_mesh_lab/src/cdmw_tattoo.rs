@@ -167,6 +167,8 @@ pub(super) struct TattooView {
     coarse: Option<DetailMaps>,
     fine: Option<DetailMaps>,
     slots: HashMap<u32, (usize, u32)>,
+    /// The sheet as the tab shows it.
+    picture: Option<picture::SheetPicture>,
     preview_dirty: bool,
     settle_at: Option<Instant>,
     last_sync: Option<Instant>,
@@ -208,6 +210,7 @@ impl Default for TattooView {
             coarse: None,
             fine: None,
             slots: HashMap::new(),
+            picture: None,
             preview_dirty: false,
             settle_at: None,
             last_sync: None,
@@ -808,6 +811,7 @@ impl LabApplication {
         self.cdmw_tattoo.coarse = None;
         self.cdmw_tattoo.fine = None;
         self.cdmw_tattoo.slots.clear();
+        self.cdmw_tattoo.picture = None;
         self.cdmw_tattoo.settle_at = None;
         self.cdmw_tattoo.preview_dirty = false;
         self.cdmw_configured_materials_sig = None;
@@ -839,6 +843,7 @@ impl LabApplication {
                     return;
                 }
                 self.cdmw_tattoo.skin = Some(skin);
+                self.cdmw_tattoo.picture = None;
                 self.cdmw_tattoo.coarse = None;
                 self.cdmw_tattoo.fine = None;
                 self.cdmw_tattoo.slots.clear();
@@ -906,7 +911,8 @@ impl LabApplication {
         );
         let ink = (!tattoos.keep_colours).then_some(SHOWN_INK_RGB);
         let sheet = &sheet;
-        let tinted = std::thread::scope(|scope| {
+        let (tinted, picture) = std::thread::scope(|scope| {
+            let picture = scope.spawn(|| picture::small_ink(sheet, size, ink.is_none()));
             let workers = maps
                 .skins
                 .iter()
@@ -914,11 +920,18 @@ impl LabApplication {
                     scope.spawn(move || (skin.submesh, skin.tint_skin(colour, sheet, size, ink)))
                 })
                 .collect::<Vec<_>>();
-            workers
+            let tinted = workers
                 .into_iter()
                 .filter_map(|worker| worker.join().ok())
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (tinted, picture.join().ok())
         });
+        if let Some(picture) = picture {
+            self.cdmw_tattoo
+                .picture
+                .get_or_insert_with(|| picture::SheetPicture::new(&self.egui_context, &maps.sheet))
+                .set_ink(picture);
+        }
         for (submesh, rgba8) in tinted {
             if let Err(error) = self.show_tattooed_skin(submesh, size, rgba8) {
                 self.cdmw_tattoo.message =
@@ -1586,6 +1599,7 @@ impl LabApplication {
 }
 
 mod panel;
+mod picture;
 
 /// Places on the skin by name.
 mod spots;

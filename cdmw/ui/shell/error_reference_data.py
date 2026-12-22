@@ -43357,7 +43357,7 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_DESIGNS} designs.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 334
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 337
     }
   },
   {
@@ -43365,8 +43365,8 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_TATTOOS} placed tattoos.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1176,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 396
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1189,
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 423
     }
   },
   {
@@ -44018,7 +44018,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive dependencies belong to a different mesh source",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 184
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 189
     }
   },
   {
@@ -44026,7 +44026,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive loader returned an invalid result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 459
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 464
     }
   },
   {
@@ -45470,10 +45470,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "CDMW could not open {model.label}. {error} You can also open {model.path} from Browse Archives; its Mesh Editor has the Tattoos tool too.",
+    "message": "CDMW could not open {model.label}. {error} Choose it again to retry, or open {model.path} from Browse Archives; its Mesh Editor has the Tattoos tool too.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 136
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 159
     }
   },
   {
@@ -46527,7 +46527,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/mesh_hair_output.py": 360,
       "cdmw/services/mesh_rust_hair.py": 490,
-      "cdmw/ui/mesh_editor/hair_flow.py": 283
+      "cdmw/ui/mesh_editor/hair_flow.py": 292
     }
   },
   {
@@ -47303,7 +47303,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not add {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1398
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1411
     }
   },
   {
@@ -47447,7 +47447,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1495
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1508
     }
   },
   {
@@ -47503,7 +47503,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1492
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1505
     }
   },
   {
@@ -47559,7 +47559,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not use {name}: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1447
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1460
     }
   },
   {
@@ -48471,7 +48471,7 @@ MESSAGE_REFERENCE = [
     "message": "End 3D PBR Paint before you use Tattoos.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 755
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 758
     }
   },
   {
@@ -51303,7 +51303,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair setup cancelled. The current scene is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 137
+      "cdmw/ui/mesh_editor/hair_flow.py": 146
     }
   },
   {
@@ -52728,7 +52728,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/mesh_item_set_editing.py": 261,
       "cdmw/services/mesh_item_set_references.py": 49,
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 176
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 181
     }
   },
   {
@@ -53543,7 +53543,15 @@ MESSAGE_REFERENCE = [
     "message": "Load the game archives first, then choose Tattoos again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 122
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 131
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Load the game archives first.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/mesh_editor/tattoo_body_lookup.py": 49
     }
   },
   {
@@ -53977,7 +53985,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor archive load failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 610
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 615
     }
   },
   {
@@ -53994,7 +54002,7 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/ui/mesh_editor/tab_rust_process.py": 2051,
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1044
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1049
     }
   },
   {
@@ -54002,7 +54010,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor cannot open: {preflight_reason}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 689
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 694
     }
   },
   {
@@ -54011,7 +54019,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/mesh_editor/shell_bridge.py": 1399,
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 191
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 196
     }
   },
   {
@@ -54141,7 +54149,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor file load failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 848
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 853
     }
   },
   {
@@ -58337,7 +58345,7 @@ MESSAGE_REFERENCE = [
     "message": "Open a registered hairstyle before changing references.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 313
+      "cdmw/ui/mesh_editor/hair_flow.py": 322
     }
   },
   {
@@ -58345,7 +58353,7 @@ MESSAGE_REFERENCE = [
     "message": "Open a registered hairstyle before entering Hair.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 227
+      "cdmw/ui/mesh_editor/hair_flow.py": 236
     }
   },
   {
@@ -60655,7 +60663,7 @@ MESSAGE_REFERENCE = [
     "message": "Place a tattoo first.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1536
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1549
     }
   },
   {
@@ -60711,7 +60719,7 @@ MESSAGE_REFERENCE = [
     "message": "Prepared editor geometry belongs to another archive target",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 179
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 184
     }
   },
   {
@@ -61367,7 +61375,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview child window could not be attached to CDMW",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/rust_host.py": 356
+      "cdmw/ui/mesh_editor/rust_host.py": 365
     }
   },
   {
@@ -61375,7 +61383,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview child-window validation failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/rust_host.py": 359
+      "cdmw/ui/mesh_editor/rust_host.py": 368
     }
   },
   {
@@ -61667,7 +61675,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview status parse failed: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1230
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1235
     }
   },
   {
@@ -61675,7 +61683,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview status read failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1221
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1226
     }
   },
   {
@@ -62124,7 +62132,7 @@ MESSAGE_REFERENCE = [
     "message": "Reference selection cancelled; the current hairstyle is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 331
+      "cdmw/ui/mesh_editor/hair_flow.py": 340
     }
   },
   {
@@ -65306,7 +65314,7 @@ MESSAGE_REFERENCE = [
     "message": "Switch to LOD 0 to place tattoos.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 740
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 743
     }
   },
   {
@@ -65469,7 +65477,7 @@ MESSAGE_REFERENCE = [
     "message": "Tattoos are off: {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 727
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 730
     }
   },
   {
@@ -65653,7 +65661,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view could not show the tattoos: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 925
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 938
     }
   },
   {
@@ -65977,7 +65985,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor session is no longer open.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 223
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 259
     }
   },
   {
@@ -66553,7 +66561,7 @@ MESSAGE_REFERENCE = [
     "message": "The current Finish must stop before another mesh file can open.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 721
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 726
     }
   },
   {
@@ -66561,7 +66569,7 @@ MESSAGE_REFERENCE = [
     "message": "The current Finish must stop before another mesh session can open.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 691
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 696
     }
   },
   {
@@ -66689,7 +66697,7 @@ MESSAGE_REFERENCE = [
     "message": "The editor or archive changed during reference selection.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 335
+      "cdmw/ui/mesh_editor/hair_flow.py": 344
     }
   },
   {
@@ -66858,7 +66866,7 @@ MESSAGE_REFERENCE = [
     "message": "The head and body found for this change are no longer waiting; ask for them again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 321
+      "cdmw/ui/mesh_editor/hair_flow.py": 330
     }
   },
   {
@@ -66955,6 +66963,14 @@ MESSAGE_REFERENCE = [
     "recovery": "configuration",
     "sources": {
       "cdmw/services/mesh_pbr_paint_edit.py": 258
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "The loaded archives have no file {self._path}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/mesh_editor/tattoo_body_lookup.py": 68
     }
   },
   {
@@ -67818,7 +67834,7 @@ MESSAGE_REFERENCE = [
     "message": "The tattoos kept for this body could not be opened: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 190
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 226
     }
   },
   {
@@ -72292,7 +72308,7 @@ MESSAGE_REFERENCE = [
     "message": "entry must be ArchiveEntry",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 166
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 171
     }
   },
   {
@@ -74552,7 +74568,7 @@ MESSAGE_REFERENCE = [
     "message": "it has no see-through parts, so it would cover the whole body",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1424
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1437
     }
   },
   {
@@ -75545,7 +75561,7 @@ MESSAGE_REFERENCE = [
     "message": "mesh must be ParsedMesh",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 685
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 690
     }
   },
   {
@@ -78822,7 +78838,7 @@ MESSAGE_REFERENCE = [
     "message": "preview error: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1272
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1277
     }
   },
   {
@@ -78904,7 +78920,7 @@ MESSAGE_REFERENCE = [
     "message": "preview process error; retry scheduled.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1356
+      "cdmw/ui/mesh_editor/tab_session_runtime.py": 1361
     }
   },
   {
@@ -81069,7 +81085,7 @@ MESSAGE_REFERENCE = [
     "message": "the file is too large for a picture",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 658
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 661
     }
   },
   {
@@ -81077,7 +81093,7 @@ MESSAGE_REFERENCE = [
     "message": "the file is too large for a tattoo project",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1463
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1476
     }
   },
   {
@@ -82761,7 +82777,7 @@ MESSAGE_REFERENCE = [
     "message": "{model.label} was not opened. The document you were editing is unchanged.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tattoo_flow.py": 142
+      "cdmw/ui/mesh_editor/tattoo_flow.py": 175
     }
   },
   {
@@ -83195,7 +83211,8 @@ MESSAGE_REFERENCE = [
     "message": "{self._path} has incomplete or ambiguous dependencies.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_reference_resolution.py": 113
+      "cdmw/ui/mesh_editor/hair_reference_resolution.py": 113,
+      "cdmw/ui/mesh_editor/tattoo_body_lookup.py": 75
     }
   },
   {
@@ -127168,6 +127185,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/mesh_editor/__init__.py",
     "cdmw/ui/mesh_editor/blender_bridge_flow.py",
     "cdmw/ui/mesh_editor/documents.py",
+    "cdmw/ui/mesh_editor/entry_progress.py",
     "cdmw/ui/mesh_editor/hair_context_preparation.py",
     "cdmw/ui/mesh_editor/hair_flow.py",
     "cdmw/ui/mesh_editor/hair_reference_picker.py",
@@ -127196,6 +127214,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/mesh_editor/tab_rust_process.py",
     "cdmw/ui/mesh_editor/tab_session_runtime.py",
     "cdmw/ui/mesh_editor/tab_support.py",
+    "cdmw/ui/mesh_editor/tattoo_body_lookup.py",
     "cdmw/ui/mesh_editor/tattoo_flow.py",
     "cdmw/ui/mesh_editor/workspace_lazy_panels.py",
     "cdmw/ui/mesh_editor/workspace_reports.py",
@@ -132637,6 +132656,9 @@ SOURCE_COVERAGE = {
   "cdmw/ui/mesh_editor/editor_commands.py": {},
   "cdmw/ui/mesh_editor/editor_controls.py": {},
   "cdmw/ui/mesh_editor/elided_label.py": {},
+  "cdmw/ui/mesh_editor/entry_progress.py": {
+    "display": 2
+  },
   "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": {
     "diagnostic_field": 2,
     "display": 3,
@@ -132963,8 +132985,12 @@ SOURCE_COVERAGE = {
     "validation": 1
   },
   "cdmw/ui/mesh_editor/tab_ui_state.py": {},
+  "cdmw/ui/mesh_editor/tattoo_body_lookup.py": {
+    "diagnostic_field": 5
+  },
   "cdmw/ui/mesh_editor/tattoo_flow.py": {
-    "diagnostic_field": 3,
+    "diagnostic_field": 5,
+    "diagnostic_text": 1,
     "dialog": 1,
     "display": 1,
     "raise": 2
@@ -135169,6 +135195,7 @@ SOURCE_COVERAGE = {
     "native_handoff": 4,
     "native_message": 1
   },
+  "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/picture.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/spots.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": {
     "native_handoff": 18,

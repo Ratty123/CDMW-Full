@@ -1,4 +1,5 @@
 //! The Tattoos tab beside the 3D view.
+use super::picture::thumbnail;
 use super::*;
 use crate::cdmw_ui::{CdmwMenuRow, cdmw_text_width, cdmw_tool_button_row, cdmw_tool_row};
 
@@ -22,6 +23,7 @@ impl LabApplication {
             self.draw_tattoo_message(ui);
             return;
         }
+        let page_top = ui.cursor().top();
         let active = self.cdmw_tattoo.active;
         let [edit, hide] = tool_row(
             ui,
@@ -59,7 +61,32 @@ impl LabApplication {
         self.draw_tattoo_message(ui);
         section("Designs").show_unindented(ui, |ui| self.draw_tattoo_designs(ui));
         section("On the body").show_unindented(ui, |ui| self.draw_placed_tattoos(ui));
-        section("Tattoo sheet").show_unindented(ui, |ui| self.draw_tattoo_output(ui));
+        section("Tattoo sheet").show_unindented(ui, |ui| {
+            self.draw_tattoo_output(ui);
+            self.draw_tattoo_sheet_picture(ui, page_top);
+        });
+    }
+
+    /// The flat sheet with its skin, as large as the room left under the commands.
+    fn draw_tattoo_sheet_picture(&self, ui: &mut egui::Ui, page_top: f32) {
+        let Some(picture) = &self.cdmw_tattoo.picture else {
+            return;
+        };
+        const LEAST: f32 = 120.0;
+        const MOST: f32 = 512.0;
+        const MARGIN: f32 = 12.0;
+        let widest = ui.available_width().min(MOST);
+        // From the top of the page, so scrolling does not change it.
+        let left = ui.clip_rect().height() - (ui.cursor().top() - page_top) - MARGIN;
+        let side = left.clamp(LEAST.min(widest), widest);
+        ui.vertical_centered(|ui| {
+            picture
+                .show(ui, side, self.cdmw_tattoo.keep_colours)
+                .on_hover_text(crate::localization::tr(match self.cdmw_tattoo.kind() {
+                    Some(TattooKind::Face) => "The flat picture that goes into the mod.",
+                    _ => "The flat picture that goes into the mod. The neck, hands and feet have their own places in it.",
+                }));
+        });
     }
 
     fn draw_tattoo_message(&self, ui: &mut egui::Ui) {
@@ -483,35 +510,4 @@ fn tool_row<const N: usize>(ui: &mut egui::Ui, rows: [CdmwMenuRow<'_>; N]) -> [e
         unreachable!()
     };
     responses
-}
-
-/// The design as ink on a light skin tone, so dark and clear parts both read.
-fn thumbnail(context: &egui::Context, id: u64, png: &[u8], paper: bool) -> egui::TextureHandle {
-    const SIDE: u32 = 104;
-    const SKIN: f32 = 214.0;
-    let image = decode_png_rgba8(png).map_or_else(
-        |_| egui::ColorImage::filled([1, 1], Color32::GRAY),
-        |(width, height, rgba)| {
-            let scale = SIDE as f32 / width.max(height) as f32;
-            let size = |side: u32| ((side as f32 * scale).round() as u32).max(1);
-            let (w, h) = (size(width), size(height));
-            let mut small = resize_rgba8_bilinear(&rgba, width, height, w, h);
-            for pixel in small.chunks_exact_mut(4) {
-                let mut alpha = pixel[3] as f32 / 255.0;
-                if paper {
-                    alpha *= 1.0 - pixel[..3].iter().copied().min().unwrap_or(0) as f32 / 255.0;
-                }
-                for value in &mut pixel[..3] {
-                    *value = (*value as f32 * alpha + SKIN * (1.0 - alpha)) as u8;
-                }
-                pixel[3] = 255;
-            }
-            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &small)
-        },
-    );
-    context.load_texture(
-        format!("cdmw-tattoo-design-{id}"),
-        image,
-        egui::TextureOptions::LINEAR,
-    )
 }

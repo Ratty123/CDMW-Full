@@ -73,6 +73,11 @@ fn islands_id() -> egui::Id {
     egui::Id::new("cdmw-parts-show-islands")
 }
 
+/// The height the Parts list needed the last time it was drawn.
+fn parts_needed_id() -> egui::Id {
+    egui::Id::new("cdmw-parts-needed-height")
+}
+
 /// Shows a tab under the Parts list, expanding the Inspector when it is collapsed.
 pub(crate) fn open_cdmw_inspector_tab(context: &egui::Context, tab: CdmwInspectorTab) {
     context.data_mut(|data| data.insert_temp(tab_id(), tab));
@@ -154,28 +159,34 @@ impl LabApplication {
                     self.draw_cdmw_hair_inspector(ui, actions, busy);
                     return;
                 }
-                let list = Self::draw_cdmw_parts_split(ui);
+                let (list, room) = Self::draw_cdmw_parts_split(ui);
                 // The divider sets the height; the contents fill it and must not
                 // push the divider down.
                 let mut area = ui.new_child(egui::UiBuilder::new().max_rect(list));
                 area.set_clip_rect(list.expand2(egui::vec2(4.0, 0.0)).intersect(ui.clip_rect()));
-                self.draw_cdmw_parts_area(&mut area, actions, busy);
+                self.draw_cdmw_parts_area(&mut area, actions, busy, room);
                 ui.advance_cursor_after_rect(list);
                 ui.add_space(4.0);
                 self.draw_cdmw_inspector_tabs(ui, actions, busy);
             });
     }
 
-    /// Draws the divider under the Parts list and gives the room above it.
-    fn draw_cdmw_parts_split(ui: &mut egui::Ui) -> egui::Rect {
+    /// Draws the divider under the Parts list. Gives the list's place above it, and the
+    /// height its share of the panel would let it have.
+    fn draw_cdmw_parts_split(ui: &mut egui::Ui) -> (egui::Rect, f32) {
+        const GAP: f32 = 4.0;
         let whole = ui.available_rect_before_wrap();
         let row = ui.spacing().interact_size.y;
         // Both halves keep some rows, whatever the window's height.
         let least = (row * 6.0).min(whole.height() * 0.5);
         let most = (whole.height() - row * 5.0).max(least);
-        let height = (whole.height() * crate::cdmw_layout::parts_share(ui.ctx()))
+        let share = (whole.height() * crate::cdmw_layout::parts_share(ui.ctx()))
             .clamp(least, most)
             .round();
+        // A few parts take no more than they fill: the tabs below get the rest.
+        let height = ui
+            .data(|data| data.get_temp::<f32>(parts_needed_id()))
+            .map_or(share, |needed| share.min(needed + GAP));
         let mut list = whole;
         list.set_height(height);
         let grab = ui.style().interaction.resize_grab_radius_side;
@@ -205,8 +216,19 @@ impl LabApplication {
             widgets.noninteractive.bg_stroke
         };
         ui.painter().hline(whole.x_range(), list.bottom(), stroke);
-        list.max.y -= 4.0;
-        list
+        list.max.y -= GAP;
+        (list, share - GAP)
+    }
+
+    /// Remembers how tall the list has to be for the next frame; `spare` is how much of
+    /// this frame's height it left empty, or less than nothing when it scrolls.
+    fn fit_cdmw_parts(ui: &egui::Ui, spare: f32, least: f32) {
+        let needed = (ui.max_rect().height() - spare).ceil().max(least);
+        let before = ui.data(|data| data.get_temp::<f32>(parts_needed_id()));
+        if before.is_none_or(|before| (before - needed).abs() > 0.5) {
+            ui.data_mut(|data| data.insert_temp(parts_needed_id(), needed));
+            ui.ctx().request_repaint();
+        }
     }
 
     fn draw_cdmw_collapse_inspector(ui: &mut egui::Ui) {
@@ -247,7 +269,14 @@ impl LabApplication {
             });
     }
 
-    fn draw_cdmw_parts_area(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>, busy: bool) {
+    /// `room` is the height the list may have; `ui` holds no more of it than was needed.
+    fn draw_cdmw_parts_area(
+        &mut self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        busy: bool,
+        room: f32,
+    ) {
         let mut islands = ui
             .data(|data| data.get_temp::<bool>(islands_id()))
             .unwrap_or(false);
@@ -282,13 +311,14 @@ impl LabApplication {
             });
         });
         ui.data_mut(|data| data.insert_temp(islands_id(), islands));
-        ui.add_enabled_ui(!busy, |ui| {
+        let row = ui.spacing().interact_size.y;
+        let below_header = room - (ui.cursor().top() - ui.max_rect().top());
+        let spare = ui.add_enabled_ui(!busy, |ui| {
             if islands {
-                self.draw_cdmw_islands(ui, actions);
-                return;
+                return self.draw_cdmw_islands(ui, actions);
             }
             // In a short panel the buttons scroll with the list instead of covering it.
-            let fixed = ui.available_height() > ui.spacing().interact_size.y * 8.0;
+            let fixed = below_header > row * 8.0;
             if fixed {
                 egui::Panel::bottom("cdmw_parts_commands")
                     .resizable(false)
@@ -299,9 +329,10 @@ impl LabApplication {
                     }))
                     .show(ui, |ui| self.draw_cdmw_part_commands(ui, actions));
             }
-            ScrollArea::vertical()
+            let list = ScrollArea::vertical()
                 .id_salt("cdmw_parts_list")
                 .auto_shrink([false, false])
+                .min_scrolled_height(0.0)
                 .show(ui, |ui| {
                     self.draw_cdmw_parts(ui, actions, parts);
                     if !self.cdmw_reference_pieces.is_empty() {
@@ -313,7 +344,11 @@ impl LabApplication {
                         self.draw_cdmw_part_commands(ui, actions);
                     }
                 });
+            list.inner_rect.height() - list.content_size.y
         });
+        // The islands come and go with the selection, so that list keeps a few rows.
+        let least = if islands { row * 6.0 } else { 0.0 };
+        Self::fit_cdmw_parts(ui, spare.inner, least);
     }
 
     /// Selecting, hiding and colouring parts: what is needed less often than the list.

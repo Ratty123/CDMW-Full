@@ -212,6 +212,28 @@ fn game_ink_has_one_colour_and_kept_colours_are_the_pictures_own() {
 }
 
 #[test]
+fn the_sheet_in_the_tab_is_the_saved_one_made_small() {
+    let mut view = view(half_png(40, 40));
+    put(&mut view, front(0.3, 0.0), 0.06, false, false);
+    let map = SheetMap::build(&skin(), 1024);
+    let sheet = map.draw(&TattooView::sources(&view.designs, &view.tattoos), None);
+    let inked = sheet.iter().map(|texel| f64::from(texel[3])).sum::<f64>() / 4.0;
+    for own_colours in [false, true] {
+        let small = picture::small_ink(&sheet, 1024, own_colours);
+        assert_eq!(small.size, [512, 512]);
+        let alpha = |pixel: &Color32| f64::from(pixel.a()) / 255.0;
+        let shown = small.pixels.iter().map(alpha).sum::<f64>();
+        assert!(inked > 100.0 && (shown - inked).abs() < inked * 0.02);
+        let white = |pixel: &Color32| pixel.r() == pixel.a() && pixel.g() == pixel.a();
+        assert_eq!(small.pixels.iter().all(white), !own_colours);
+    }
+    let shares = map.skin_shares(512);
+    let covered = shares.iter().sum::<f32>() * 4.0;
+    assert!((covered - map.covered_texels() as f32).abs() < 1.0);
+    assert!(shares.iter().all(|share| (0.0..=1.0).contains(share)));
+}
+
+#[test]
 fn a_wrapped_design_goes_round_the_limb_and_a_flat_one_stops_at_its_side() {
     let size = 512;
     let limb = find_limb(&skin(), Vec3::new(0.3, 0.1, RADIUS), Vec3::Z).unwrap();
