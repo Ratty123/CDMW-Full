@@ -9,7 +9,9 @@ from cdmw.core.material_shader_controls import (BAKED_CONVERSION_SHADERS, contro
                                                 equipment_glass_needs_bake)
 from cdmw.domain.mesh.replacement import bound_part_indices
 from cdmw.domain.mesh.shader_controls import GLASS_FAMILIES, family_for, preview_factors, veil_layer_inputs, veil_layer_texture
-from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name, material_binding_names
+from cdmw.services.mesh_replacement_materials import (
+    _sidecar_text, material_binding_name, material_binding_names, material_source_files,
+)
 from cdmw.services.shader_controls_preview import EFFECT_NORMAL_PARAMETER, publish_preview_texture, attach_source_masks, shader_control_diagnostic, preview_material_variant
 
 
@@ -22,7 +24,7 @@ def stage_shader_preview(authoring, mesh, state, payload, presentations, stop_ev
     original = parse_mesh(session.original_data, state.target_path)
     selected_names = dict(shader_settings(state, original))
     source_names = material_binding_names(state)
-    files = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
+    files = material_source_files(state)
     files.update({file.path.replace("\\", "/").casefold(): file for file in state.companion_files})
     baked_names = set()
     for path, file in files.items():

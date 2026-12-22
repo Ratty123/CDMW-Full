@@ -361,12 +361,17 @@ def capture_existing_material_textures(mesh, state, archive_source, stop_event=N
             continue
         xml, _ = decode_pac_xml_payload(file.data)
         for wrapper in parse_pac_xml_profile(xml, file.path).wrappers:
-            if wrapper.wrapper_name.strip().casefold() not in owners:
-                continue
+            owned = wrapper.wrapper_name.strip().casefold() in owners
             for ref in wrapper.texture_refs:
                 path = _norm_key(ref.texture_path)
-                if (path.endswith(".dds") and path not in held and not ref.stock_runtime
-                        and not _is_placeholder_model_texture(path)):
+                if not path.endswith(".dds") or path in held:
+                    continue
+                # Shared detail and grime maps count too: Preview Core draws no layers
+                # at all when one map in the file is missing. That includes the game's
+                # tiny constant maps, which Imported Materials names on other parts.
+                if _is_placeholder_model_texture(path):
+                    paths.setdefault(path, "constant")
+                elif owned:
                     paths.setdefault(path, ref.role)
 
     lookup = None

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import logging
 from contextlib import contextmanager
-from dataclasses import fields, replace
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Sequence
@@ -14,6 +15,8 @@ from cdmw.core.common import RunCancelled, raise_if_cancelled
 from cdmw.domain.mesh.replacement import bound_part_indices
 from cdmw.services.mesh_replacement_materials import _sidecar_text, material_binding_name
 from cdmw.services.mesh_rust_preview_package import conserve_preview_core_material_graph
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _has_material_edit(part):
@@ -271,10 +274,11 @@ def _apply_restaged_textures_to_payload(payload, levels, ordered, added, added_p
         graph["materials"] = [row for row in graph["materials"] if (row["lod_index"], row["material_index"]) not in owners]
 
 
-def _bake_edited_native_layers(authoring, mesh, payload, owners, stop_event, colours=None):
+def _bake_edited_native_layers(authoring, mesh, payload, owners, stop_event, colours=None, sources=None):
     """Material controls consume the same composed maps as before GPU layers.
 
     ``colours`` maps (lod, material index) to that part's edited material colours.
+    ``sources`` maps a LOD 0 part drawn with another game material to that material's bindings.
     """
     from cdmw.services.mesh_rust_authoring import (
         _mesh_lods, _mesh_texture_payloads, _mesh_material_presentations, _RustMaterialSynthesisState,
@@ -290,7 +294,11 @@ def _bake_edited_native_layers(authoring, mesh, payload, owners, stop_event, col
     ordered = sorted(owners)
     levels = _mesh_lods(mesh)
     from cdmw.services.mesh_material_colours import recolour_preview_parameters
-    local.submeshes = [recolour_preview_parameters(copy.copy(levels[lod][index]), (colours or {}).get((lod, index)))
+    def bound(lod, index):
+        part, source = levels[lod][index], (sources or {}).get(index) if lod == 0 else None
+        return copy.copy(part) if source is None else _part_with_material(part, source)
+
+    local.submeshes = [recolour_preview_parameters(bound(lod, index), (colours or {}).get((lod, index)))
                        for lod, index in ordered]
     local.lod_levels = [local.submeshes]
     for part in local.submeshes:
@@ -481,6 +489,177 @@ def _stage_companion_dds_materials(authoring, mesh, state, key, stop_event):
     authoring.archive_refit_material_cache[key] = payload
 
 
+#: What a Preview Core job reads to compose a material. Rigs, physics and other
+#: meshes among a target's dependencies only add companions the job would draw.
+_NATIVE_MATERIAL_SUFFIXES = frozenset({".dds", ".pac_xml", ".pami", ".prefab", ".xml"})
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeExistingMaterials:
+    """The target's own parts, bound to Preview Core layers of the mapped wrappers.
+
+    ``folder`` and ``lease`` own the DDS files and the package the bindings name.
+    Both go with this object.
+    """
+
+    parts: tuple[object, ...]
+    folder: TemporaryDirectory
+    lease: object
+
+
+def _native_existing_materials(authoring, state, stop_event):
+    """Compose the transplanted wrappers as Browse composes an untouched part's.
+
+    The job reads the target's original mesh, whose part names the wrappers keep, and
+    this edit's frozen files. None when Preview Core cannot give the file a complete
+    graph; the caller then shows the wrappers' plain textures.
+    """
+
+    import threading
+    from types import SimpleNamespace
+    from cdmw.domain.mesh.replacement import ReplacementFile
+    from cdmw.modding.mesh_parser import parse_mesh
+    from cdmw.rendering.native_preview_core import find_native_preview_core_binary
+    from cdmw.services.mesh_preview_material_source import prepare_item_set_material_source
+    from cdmw.services.mesh_replacement_import import archive_entry
+
+    if state.target_location is None or find_native_preview_core_binary() is None:
+        return None
+    original_data = authoring.shadow_service._session(authoring.shadow_session_id).original_data
+    if not original_data:
+        return None
+    target_file = ReplacementFile(state.target_path, original_data, state.target_location)
+    target = archive_entry(target_file)
+    normalized = lambda path: path.replace("\\", "/").strip("/").casefold()
+    # A companion replaces the archive file at its path; the target stays the original mesh.
+    files = {normalized(file.path): file
+             for file in (*state.existing_material_textures, *state.dependencies, *state.companion_files)
+             if Path(file.path).suffix.casefold() in _NATIVE_MATERIAL_SUFFIXES}
+    files[normalized(target_file.path)] = target_file
+    folder = TemporaryDirectory(prefix="cdmw-existing-materials-", ignore_cleanup_errors=True)
+    try:
+        # The binding step admits texture files only from the job cache's own dds folder.
+        prepared_root = Path(folder.name) / "dds"
+        prepared_root.mkdir()
+        entries = []
+        for index, file in enumerate(files.values()):
+            raise_if_cancelled(stop_event)
+            # A generated map has no archive location; it is read from its prepared file.
+            entry = target if file is target_file else archive_entry(file) or replace(target, path=file.path)
+            path = prepared_root / f"{index}{Path(file.path).suffix}"
+            path.write_bytes(file.data)
+            entry = replace(entry, prepared_path=path, prepared_sha256=hashlib.sha256(file.data).hexdigest(),
+                            prepared_size=len(file.data))
+            entries.append(entry)
+        selected = entries[-1]
+        context = SimpleNamespace(
+            selected_entry=selected, entries=tuple(entries), remote=True,
+            entry_matching=lambda entry: selected if entry.identity == selected.identity else None,
+        )
+        mesh = parse_mesh(original_data, state.target_path)
+        lease = prepare_item_set_material_source(
+            mesh, context, Path(folder.name), stop_event or threading.Event(), require_existing_inputs=False)
+        if lease is not None:
+            return _NativeExistingMaterials(tuple(mesh.submeshes), folder, lease)
+    except RunCancelled:
+        folder.cleanup()
+        raise
+    except Exception:
+        # An optional preview must not prevent a valid wrapper transplant.
+        _LOGGER.warning("existing_material_preview_core_failed path=%s", state.target_path, exc_info=True)
+    folder.cleanup()
+    return None
+
+
+def _part_with_material(part, source):
+    """``part``'s geometry drawn with the material bindings of ``source``."""
+    from cdmw.modding.mesh_parser import SubMesh
+    from cdmw.services.mesh_dotnet_material_bindings import _DOTNET_PREVIEW_MATERIAL_ATTRS
+
+    result = SubMesh(name=source.name, material=source.material, vertices=part.vertices, faces=part.faces,
+                     uvs=part.uvs, normals=part.normals)
+    for name in (*_DOTNET_PREVIEW_MATERIAL_ATTRS, "texture"):
+        if hasattr(source, name) and not name.startswith("preview_vertex_"):
+            setattr(result, name, getattr(source, name))
+    return result
+
+
+def _plain_existing_material_parts(state, parts, folder, stop_event):
+    """Bind each part's wrapper textures alone: no tint, dye or layers."""
+    from types import SimpleNamespace
+    from cdmw.core.archive_model_texture_semantics import _is_placeholder_model_texture
+    from cdmw.services.mesh_export_materials import attach_pac_xml_fallback_textures
+    from cdmw.services.mesh_replacement_materials import material_binding_names
+
+    bindings = material_binding_names(state)
+    # A constant map is no colour or relief of its own; it only completes the layers.
+    textures = (f for f in state.existing_material_textures if not _is_placeholder_model_texture(f.path))
+    by_path = {f.path.replace("\\", "/").strip("/").casefold(): (f,)
+               for f in (*state.dependencies, *textures, *state.companion_files)}
+    cloned_parts = []
+    for source in parts:
+        part = copy.copy(source)
+        part.material = material_binding_name(part, bindings)
+        # Clear stale original texture overrides so donor wrapper textures win.
+        part.preview_native_material_overrides = {}
+        part.preview_material_texture_inputs = ()
+        part.preview_material_parameters = ()
+        for attr in (
+            "preview_texture_path",
+            "preview_texture_dds_path",
+            "preview_base_texture_default_path",
+            "preview_normal_texture_path",
+            "preview_normal_texture_dds_path",
+            "preview_normal_texture_default_path",
+            "preview_material_texture_path",
+            "preview_material_texture_dds_path",
+            "preview_material_texture_default_path",
+            "preview_emissive_texture_path",
+            "preview_emissive_texture_dds_path",
+            "preview_emissive_texture_default_path",
+            "preview_height_texture_path",
+            "preview_height_texture_dds_path",
+            "preview_height_texture_default_path",
+            "texture",
+        ):
+            if hasattr(part, attr):
+                setattr(part, attr, "")
+        part.texture_slots = []
+        cloned_parts.append(part)
+    attach_pac_xml_fallback_textures(
+        SimpleNamespace(path=state.target_path),
+        SimpleNamespace(submeshes=cloned_parts),
+        folder,
+        by_path=by_path,
+        read_entry=lambda file: file.data,
+        stop_event=stop_event,
+    )
+    slot_attributes = {
+        "base": ("preview_texture_dds_path", "preview_texture_path"),
+        "diffuse": ("preview_texture_dds_path", "preview_texture_path"),
+        "albedo": ("preview_texture_dds_path", "preview_texture_path"),
+        "normal": ("preview_normal_texture_dds_path", "preview_normal_texture_path"),
+        "material": ("preview_material_texture_dds_path", "preview_material_texture_path"),
+        "specular": ("preview_material_texture_dds_path", "preview_material_texture_path"),
+        "emissive": ("preview_emissive_texture_dds_path", "preview_emissive_texture_path"),
+        "height": ("preview_height_texture_dds_path", "preview_height_texture_path"),
+    }
+    for part in cloned_parts:
+        for slot_kind, slot_path in getattr(part, "texture_slots", ()) or ():
+            targets = slot_attributes.get(str(slot_kind or "").strip().lower())
+            if targets is None or not slot_path:
+                continue
+            dds_attr, std_attr = targets
+            path_str = str(slot_path)
+            if not getattr(part, std_attr, ""):
+                setattr(part, std_attr, path_str)
+            if path_str.lower().endswith(".dds") and not getattr(part, dds_attr, ""):
+                setattr(part, dds_attr, path_str)
+            if std_attr == "preview_texture_path" and not getattr(part, "texture", ""):
+                part.texture = path_str
+    return cloned_parts
+
+
 def _stage_existing_archive_materials(
     authoring,
     mesh,
@@ -494,111 +673,103 @@ def _stage_existing_archive_materials(
 
     if not existing_indices:
         return
-    from types import SimpleNamespace
-    from cdmw.services.mesh_export_materials import attach_pac_xml_fallback_textures
-    from cdmw.services.mesh_replacement_materials import material_binding_name, material_binding_names
-    from cdmw.services.mesh_rust_authoring import (
-        _mesh_lods,
-        _mesh_material_presentations,
-        _mesh_texture_payloads,
-        _RustMaterialSynthesisState,
-    )
+    from cdmw.services.mesh_preview_material_source import unedited_preview_core_material_source
+    from cdmw.services.mesh_rust_authoring import _mesh_lods
 
     lods = _mesh_lods(mesh)
     if not lods or not lods[0]:
         return
-    bindings = material_binding_names(state)
-    by_path = {f.path.replace("\\", "/").strip("/").casefold(): (f,)
-               for f in (*state.dependencies, *state.existing_material_textures, *state.companion_files)}
-
-    with TemporaryDirectory(prefix="cdmw-existing-preview-") as tmp_dir:
-        tex_dir = Path(tmp_dir) / "tex"
-        subset = copy.copy(mesh)
-        cloned_parts: list[object] = []
-        for idx in existing_indices:
-            part = copy.copy(lods[0][idx])
-            part.material = material_binding_name(part, bindings)
-            # Clear stale original texture overrides so donor wrapper textures win.
-            part.preview_native_material_overrides = {}
-            part.preview_material_texture_inputs = ()
-            part.preview_material_parameters = ()
-            for attr in (
-                "preview_texture_path",
-                "preview_texture_dds_path",
-                "preview_base_texture_default_path",
-                "preview_normal_texture_path",
-                "preview_normal_texture_dds_path",
-                "preview_normal_texture_default_path",
-                "preview_material_texture_path",
-                "preview_material_texture_dds_path",
-                "preview_material_texture_default_path",
-                "preview_emissive_texture_path",
-                "preview_emissive_texture_dds_path",
-                "preview_emissive_texture_default_path",
-                "preview_height_texture_path",
-                "preview_height_texture_dds_path",
-                "preview_height_texture_default_path",
-                "texture",
-            ):
-                if hasattr(part, attr):
-                    setattr(part, attr, "")
-            part.texture_slots = []
-            cloned_parts.append(part)
-        subset.submeshes = cloned_parts
-        subset.lod_levels = [cloned_parts]
+    native = _native_existing_materials(authoring, state, stop_event)
+    layered = {}
+    if native is not None:
+        indices = bound_part_indices(mesh, state)
+        for part in state.parts:
+            index = indices[part.part_id]
+            source = native.parts[part.target_index]
+            # The editor matches a layer row to its part by material name.
+            if index in existing_indices and lods[0][index].material and unedited_preview_core_material_source(source):
+                layered[index] = source
+    for sources in ((layered, {}) if layered else ({},)):
         try:
-            attach_pac_xml_fallback_textures(
-                SimpleNamespace(path=state.target_path),
-                subset,
-                tex_dir,
-                by_path=by_path,
-                read_entry=lambda file: file.data,
-                stop_event=stop_event,
-            )
-            _slot_attr_map = {
-                "base": ("preview_texture_dds_path", "preview_texture_path"),
-                "diffuse": ("preview_texture_dds_path", "preview_texture_path"),
-                "albedo": ("preview_texture_dds_path", "preview_texture_path"),
-                "normal": ("preview_normal_texture_dds_path", "preview_normal_texture_path"),
-                "material": ("preview_material_texture_dds_path", "preview_material_texture_path"),
-                "specular": ("preview_material_texture_dds_path", "preview_material_texture_path"),
-                "emissive": ("preview_emissive_texture_dds_path", "preview_emissive_texture_path"),
-                "height": ("preview_height_texture_dds_path", "preview_height_texture_path"),
-            }
-            for part in cloned_parts:
-                for slot_kind, slot_path in getattr(part, "texture_slots", ()) or ():
-                    targets = _slot_attr_map.get(str(slot_kind or "").strip().lower())
-                    if targets is None or not slot_path:
-                        continue
-                    dds_attr, std_attr = targets
-                    path_str = str(slot_path)
-                    if not getattr(part, std_attr, ""):
-                        setattr(part, std_attr, path_str)
-                    if path_str.lower().endswith(".dds") and not getattr(part, dds_attr, ""):
-                        setattr(part, dds_attr, path_str)
-                    if std_attr == "preview_texture_path" and not getattr(part, "texture", ""):
-                        part.texture = path_str
-            synthesis = _RustMaterialSynthesisState()
-            added = _mesh_texture_payloads(
-                authoring.root,
-                subset,
-                expected_root_identity=authoring.root_identity,
-                stop_event=stop_event,
-                synthesis_state=synthesis,
-            )
-            if not added:
-                return
-            added_presentations = _mesh_material_presentations(
-                subset, generated_overrides=synthesis.presentation_overrides,
-            )
-            ordered = [(0, idx) for idx in existing_indices]
-            _apply_restaged_textures_to_payload(payload, lods, ordered, added, added_presentations, set(ordered))
+            with TemporaryDirectory(prefix="cdmw-existing-preview-") as folder:
+                staged = _stage_existing_parts(
+                    authoring, mesh, state, payload, existing_indices, sources, Path(folder), stop_event)
         except RunCancelled:
             raise
         except (OSError, ValueError, RuntimeError):
             # A missing optional preview must not prevent a valid wrapper transplant.
             raise_if_cancelled(stop_event)
+            continue
+        if staged and sources:
+            # Glow, Translucency and Shader edits compose these parts' maps again.
+            authoring.existing_material_sources[payload["key"]] = (sources, native)
+        if staged:
             return
+
+
+def _stage_existing_parts(authoring, mesh, state, payload, indices, layered, folder, stop_event):
+    from cdmw.services.mesh_preview_material_source import preview_core_material_contract
+    from cdmw.services.mesh_rust_authoring import (
+        _mesh_lods, _mesh_material_presentations, _mesh_texture_payloads, _RustMaterialSynthesisState,
+    )
+    from cdmw.services.mesh_rust_preview_package import (
+        _PREVIEW_CORE_LAYER_RESOURCE_ROLES, _composite_preview_core_material_graph,
+    )
+
+    lods = _mesh_lods(mesh)
+    plain = [index for index in indices if index not in layered]
+    plain_parts = dict(zip(plain, _plain_existing_material_parts(
+        state, [lods[0][index] for index in plain], folder, stop_event))) if plain else {}
+    subset = copy.copy(mesh)
+    subset.submeshes = [_part_with_material(lods[0][index], layered[index]) if index in layered else plain_parts[index]
+                        for index in indices]
+    subset.lod_levels = [subset.submeshes]
+    synthesis = _RustMaterialSynthesisState()
+    added = _mesh_texture_payloads(
+        authoring.root,
+        subset,
+        expected_root_identity=authoring.root_identity,
+        stop_event=stop_event,
+        synthesis_state=synthesis,
+    )
+    added_presentations = _mesh_material_presentations(subset, generated_overrides=synthesis.presentation_overrides)
+    graph = None
+    if layered:
+        # Layers the session already holds are reused, and keep their file names.
+        retained = [{"file": layer[role]}
+                    for material in (payload.get("preview_core_material_graph") or {}).get("materials", ())
+                    for layer in material["layers"] for role in _PREVIEW_CORE_LAYER_RESOURCE_ROLES if layer.get(role)]
+        graph = _composite_preview_core_material_graph(
+            authoring.root, subset, [*payload["textures"], *added, *retained], added_presentations, "full",
+            authoring.root_identity, lambda: stop_event is not None and stop_event.is_set())
+    if not added and graph is None:
+        return False
+    ordered = [(0, index) for index in indices]
+    _apply_restaged_textures_to_payload(payload, lods, ordered, added, added_presentations, set(ordered))
+    if graph is not None:
+        _add_material_graph_rows(payload, graph, lods, ordered, preview_core_material_contract(subset))
+    return True
+
+
+def _add_material_graph_rows(payload, graph, levels, ordered, contract):
+    """Move a staged subset's layer rows onto the mesh's parts and join them to the payload's graph."""
+    slots = {(row["lod_index"], row["material_index"]): row["material_slot_index"]
+             for row in payload["material_presentations"]}
+    for row in graph["materials"]:
+        lod, index = ordered[row["material_index"]]
+        row.update(lod_index=lod, material_index=index, material_slot_index=slots.get((lod, index), index),
+                   material_name=levels[lod][index].material[:256])
+    current = payload.get("preview_core_material_graph")
+    if not current or not current["materials"]:
+        payload["preview_core_material_graph"] = graph
+        payload["material_contract"] = contract
+        return
+    current["materials"].extend(graph["materials"])
+    current["copied_resource_count"] += graph["copied_resource_count"]
+    before, after = payload["material_contract"]["conservation"], contract["conservation"]
+    before["conserved"] = before["conserved"] and after["conserved"]
+    for name in ("declared_parameter_count", "transported_parameter_count"):
+        before[name] += after[name]
 
 
 def stage_replacement_materials(authoring, mesh, state, stop_event=None):
@@ -631,7 +802,8 @@ def stage_replacement_materials(authoring, mesh, state, stop_event=None):
              if (rules.get(index) if lod == 0 else names.get(material_binding_name(part, bindings))) is not None}, stop_event,
             colours={(lod, index): value for lod, level in enumerate(_mesh_lods(mesh)) for index, part in enumerate(level)
                      if (value := (edited_colours.get(index) if lod == 0
-                                   else colour_names.get(material_binding_name(part, bindings)))) is not None})
+                                   else colour_names.get(material_binding_name(part, bindings)))) is not None},
+            sources=authoring.existing_material_sources.get(source_key, ({}, None))[0])
         for lod_index, level in enumerate(_mesh_lods(mesh)):
             for index, part in enumerate(level):
                 value = rules.get(index) if lod_index == 0 else names.get(material_binding_name(part, bindings))
