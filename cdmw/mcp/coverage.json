@@ -2904,6 +2904,48 @@
       "tool": "blender_bridge.pulled_assets"
     },
     {
+      "id": "blender_bridge.find",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Search models, characters, animations and whole outfits to add to Blender",
+      "class": "read",
+      "tool": "blender_bridge.find"
+    },
+    {
+      "id": "blender_bridge.scene",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Read the pieces, checks, imports and errors shown in Blender's CDMW tab",
+      "class": "read",
+      "tool": "blender_bridge.scene"
+    },
+    {
+      "id": "blender_bridge.scene_fit",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Compare pieces in Blender with their originals and find where the body comes through",
+      "class": "read",
+      "tool": "blender_bridge.scene_fit"
+    },
+    {
+      "id": "blender_bridge.scene_add",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Add to Scene: import a model or a whole outfit into Blender",
+      "class": "edit",
+      "tool": "blender_bridge.scene_add"
+    },
+    {
+      "id": "blender_bridge.scene_show",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Show Original and Show Body Clipping in Blender",
+      "class": "edit",
+      "tool": "blender_bridge.scene_show"
+    },
+    {
+      "id": "blender_bridge.scene_restore",
+      "area": "Mesh Editor: Blender Bridge",
+      "what": "Go Back to Original in Blender",
+      "class": "edit",
+      "tool": "blender_bridge.scene_restore"
+    },
+    {
       "id": "blender_bridge.inspect_provenance",
       "area": "Mesh Editor: Blender Bridge",
       "what": "Read cdmw_* extras provenance embedded in a local .glb or .gltf file",

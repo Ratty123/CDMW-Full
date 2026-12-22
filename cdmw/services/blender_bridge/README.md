@@ -15,12 +15,13 @@ stays the only writer of game formats. Blender never imports `cdmw`.
 | One link folder, registry row, mailbox, liveness | `link.py` |
 | Package writer: tagged GLB, `package.json`, private companion | `package.py` |
 | Stage, verify, review and apply a return | `returns.py` |
-| Rebuild a deletion-only edit on the source's own vertex records for direct export | `deleted_faces.py` |
+| Rebuild a deletion-only edit on the source's own vertex records for direct export | `deleted_faces.py`, `cdmw/modding/mesh_face_removal.py` |
 | Hand a return to Import Replacement or Create New Item | `handoff.py` |
 | Launch Blender detached; stage, build, validate and install the extension | `launcher.py` |
 | Blender-first hub (Pull Rig/Body, search, local import, direct export, Send to Create New Item) | `hub.py` |
 | Archive mesh/character/animation search & GLB preparation | `catalog.py` |
 | Item display-name & localized search-alias resolution from CDMW's item catalogue | `item_names.py` |
+| Whole outfits and worn items by their in-game name, and the models each one brings | `outfits.py` |
 | Headless background engine (`cdmw --bridge-daemon`) when CDMW GUI is closed | `daemon.py` |
 | Direct safe `.pac`/`.pam`/`.pamlod`/`.paa` & DMM overlay/loose mod writer | `exporter.py` |
 | Live offscreen preview rendering & disk LRU cache (`preview_request`) | `preview.py` |
@@ -58,14 +59,21 @@ for the multi-link and delayed-reply cases.
   Blender can join one. Only CDMW writes it. The hub row has `kind: "hub"`.
 - Messages: Blender to CDMW `hello` (including `addon_version`), `loaded`, `status`, `rig_pull_request`,
   `search_request` (with `category` & `hide_lods`), `asset_pull_request` (with
-  import `options`: `load_textures`, `texture_max_dimension`, `load_skeleton`, `load_poses`, `rig_display`, `material_preview`, `attach_selected_rig`), `local_import_request`, `preview_request` (`kind`, `path`, `size`, `yaw_degrees`, `pitch_degrees`), `export_request`, `config_update`,
-  `return_ready` (including `texture_warnings`), `goodbye`; CDMW to Blender `package_ready` (including `send_options`, `material_provenance`, `material_provenance_by_name`, `piece_source_path`, and per-part `weights_omitted` / `source_part_index` / `normal_space`), `hub_status` (including `bundled_addon_version`),
+  import `options`: `load_textures`, `texture_max_dimension`, `load_skeleton`, `load_poses`, `rig_display`, `material_preview`, `attach_selected_rig`, `copy`, `item_name`, `body`), `local_import_request`, `preview_request` (`kind`, `path`, `size`, `yaw_degrees`, `pitch_degrees`), `export_request`, `config_update`,
+  `return_ready` (including `texture_warnings`), `scene_report`, `goodbye`; CDMW to Blender `package_ready` (including `send_options`, `material_provenance`, `material_provenance_by_name`, `piece_source_path`, and per-part `weights_omitted` / `source_part_index` / `normal_space`), `hub_status` (including `bundled_addon_version`),
   `search_results`, `preview_ready` (PNG thumbnail + `.paa` summary or cache metadata), `export_result`, `texture_update`, `return_result`,
-  `cdmw_changed`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
+  `cdmw_changed`, `scene_command`, `link_closing`. Routes: `auto`, `edit`, `replacement`,
   `new_item`, `animation`. Export modes: `game_file`, `dmm_mod`, `live_preview`.
   Outcomes: `applied`, `refused`, `discarded`, `superseded`.
+- `asset_pull_request` with kind `outfit` is answered by a `package_ready` of kind
+  `outfit_pieces`: no files, only the archive path and item name of each model. Blender
+  then asks for them one by one. `copy` (2 to 99) gives a second copy an asset id of its own.
+- `scene_command` (`report`, `fit`, `add`, `show`, `restore`) asks the add-on about the scene
+  for an AI connection; the add-on answers with one `scene_report` that carries the same
+  `request_id`. CDMW sends it only to an add-on whose hello names `scene_commands_v1`.
+  The commands never send, export or delete anything.
 - Selective `Edit in Blender` & Exact Edit round-trips: `controller.edit_in_blender` accepts `include_textures`, `texture_max_dimension`, `include_rig`, `include_poses`, `rig_display` (`stick` | `hidden` | `octahedral`), `material_preview`, and `pieces` (Item Set submesh selection). `cdmw/modding/material_layer_bake.py` composites legacy dye/detail, Ver2 multi-layer `_colorBlendingMaskTexture` / `_detailMaskTexture`, BlendHeight, Eye, Hair, Skin ORM, and OpenGL `+Y` normal maps (with batched DirectXTex DDS decoding, ORM packing, and emissive factors) into cached PNGs at the chosen bake size alongside direct `dds_textures`, `alpha_cutout`/`doubleSided` flags, and `.pac_xml` fallbacks when `include_textures` is enabled; `sync_normal_space_from_sidecar` keeps sidecar `normal_space` synced across `controller.py` and `catalog.py`, while omitted skin weights, textures, cloth bindings, and unselected Item Set pieces are preserved from CDMW's private companion copy on return.
-- Kitbashing, provenance & **Edit in CDMW**: `cdmw/services/mesh_export_materials.py` embeds read-only `cdmw_game_material` provenance (`source_mesh_path`, `sidecar_path`, `wrapper_name`, `shader`, authoritative `baked_preview` / `baked_preview_roles`) across archive, local, session, and `Edit in Blender` pulls even with `include_textures=False`. `catalog.py` (`ArchiveMeshCatalog`) binds Preview Core layered materials when native core is available, `item_names.py` (`ItemDisplayNameResolver`) provides read-only item display names & localized search aliases, `daemon.py` runs the headless read-only Hub via `cdmw --bridge-daemon` (`gui_running: false`) and yields promptly when CDMW GUI starts, and `hub.py` persists `blender_bridge_private/pulled_index.json` across restarts so **Edit in CDMW** routes edits, whole-piece worn-set deletions (single-piece redirect back onto the editing link or clear multi-piece guidance), and donor kitbashes into Mesh Editor, Existing Game Materials, Create New Item, or Clip Editor. `exporter.py` (`BlenderDirectExporter`) writes single game files and DMM mod folders without touching `.paz`/`.pamt` archives and performs unambiguous 1:1 `.pac_xml` shader transplanting (`inspect_dmm_material_transplants`).
+- Kitbashing, provenance & **Send to CDMW**: `cdmw/services/mesh_export_materials.py` embeds read-only `cdmw_game_material` provenance (`source_mesh_path`, `sidecar_path`, `wrapper_name`, `shader`, authoritative `baked_preview` / `baked_preview_roles`) across archive, local, session, and `Edit in Blender` pulls even with `include_textures=False`. `catalog.py` (`ArchiveMeshCatalog`) binds Preview Core layered materials when native core is available, `item_names.py` (`ItemDisplayNameResolver`) provides read-only item display names & localized search aliases, `daemon.py` runs the headless read-only Hub via `cdmw --bridge-daemon` (`gui_running: false`) and yields promptly when CDMW GUI starts, and `hub.py` persists `blender_bridge_private/pulled_index.json` across restarts so **Send to CDMW** routes edits, whole-piece worn-set deletions (single-piece redirect back onto the editing link or clear multi-piece guidance), and donor kitbashes into Mesh Editor, Existing Game Materials, Create New Item, or Clip Editor. `exporter.py` (`BlenderDirectExporter`) writes single game files and DMM mod folders without touching `.paz`/`.pamt` archives and performs unambiguous 1:1 `.pac_xml` shader transplanting (`inspect_dmm_material_transplants`).
 - A hello that does not come within 60 s ends the link as "Blender did not
   answer"; a stale heartbeat (10 s) with a dead pid ends it as "Blender closed".
 - The protocol and rule modules under `cdmw/blender_addon/cdmw_blender_bridge/core/`
@@ -133,8 +141,11 @@ Review offers direct Apply for an eligible single model with one unambiguous
 part or a one-to-one name match. The existing replacement writer preserves
 target materials and validates transferred PAC cloth data against the decoded
 guide tables for every LOD. A rejected transfer leaves the source intact.
-Direct export writes moved vertices and deleted faces. It refuses added, joined
-or kitbashed geometry and points to **Edit in CDMW**.
+Direct export writes moved vertices and deleted faces. When the exact PAC writer
+refuses a deletion, for example because the close-up model would end with fewer triangles
+than the next simpler one, each removed triangle is folded onto one that stays and every
+count in the file is kept. It refuses added, joined or kitbashed geometry and points to
+**Send to CDMW**.
 Import Replacement provides manual mapping within the sent subset. A worn-set
 piece reopened on its own uses its local part indices.
 
@@ -150,6 +161,15 @@ The [installed-asset checks](../../../scripts/mesh_verification/README.md)
 exercise Blender, hair generation, fitting, materials and movement inputs.
 They build separate packages to compare in DMM and preserve the original
 mount. An in-game comparison is still required for clearance in motion.
+
+## Outfits
+
+The game data has no record of an outfit. `outfits.py` groups worn items whose internal
+name agrees without its slot and material words and whose display names share a word of
+their own. A family with one slot twice is split by material, or left as single items.
+The models come from the items' own prefabs through `item_sets.worn_set_members`, for one
+wearer: the body most pieces in the Blender scene were made for, else the one most of the
+outfit's prefabs name.
 
 ## Add-on packaging
 
@@ -177,11 +197,12 @@ Keep the levels apart; none of them is in-game proof.
 - Automated tests without Blender use owned fixtures and a fake Blender peer
   (`tests/test_blender_bridge_*.py`, `tests/blender_bridge_helpers.py`).
 - The real-Blender proof is recorded per version in `tests/blender_bridge_proofs/`
-  and listed in the add-on's `tested_versions.json`. Today that is Blender 5.1.1,
-  23 bridge tests in five suites (most start a real Blender; the texture suite also uses a fake peer) and one
-  windowed test, at source commit
-  `ab07ab3e7`, on owned fixtures only. Other Blender versions show an "untested
+  and listed in the add-on's `tested_versions.json`: Blender 5.1.1 on Windows and
+  Blender 5.3.1 on Linux, each with one windowed test, on owned fixtures only. Each
+  proof names its suites and source commit. Other Blender versions show an "untested
   version" note.
+- Tests with several pieces in one scene run a background Blender against the real Hub
+  (`tests/test_blender_bridge_scene_blender.py`, `tests/blender_bridge_scene_driver.py`).
 - Cloth guide data, test poses and Create New Item hand-off were checked on owned
   fixtures. Real game characters, jiggle and Live Link with the game are not covered.
 - Regenerate the proof with `scripts/test_blender_bridge.ps1` (needs an explicit

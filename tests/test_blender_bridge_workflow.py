@@ -120,7 +120,7 @@ def test_auto_target_uses_selection_when_active_object_is_deselected(scene, monk
 def test_pending_search_cannot_import_the_previous_result_and_refresh_follows_path(scene, monkeypatch):
     ui, state, context, hub, _ = scene
     imports = []
-    monkeypatch.setattr(hub, "pull_asset", lambda kind, path, **_kw: imports.append(path))
+    monkeypatch.setattr(hub, "pull_batch", lambda items, **_kw: imports.extend(i["path"] for i in items) or 1)
     hub.search_results = [{"path": "a.pac"}, {"path": "b.pac"}]
     ui._sync_search_results(hub)
     state.search_index = 1
@@ -128,7 +128,8 @@ def test_pending_search_cannot_import_the_previous_result_and_refresh_follows_pa
     op = ui.CDMW_OT_import_asset()
     op.path = op.kind = ""
     assert op.execute(context) == {"CANCELLED"}
-    assert ui.CDMW_OT_import_popup().execute(context) == {"CANCELLED"}
+    assert ui.CDMW_OT_import_batch().execute(context) == {"CANCELLED"}
+    assert ui.CDMW_OT_import_popup().execute(context) == {"FINISHED"}
     assert not imports
     hub.search_pending = False
     hub.search_results = [{"path": "b.pac"}, {"path": "a.pac"}]
@@ -175,14 +176,16 @@ def test_select_finding_uses_correct_mesh_and_does_not_guess_vertex_ids(scene):
     assert objects[1].selected and not other.selected
 
 
-def test_check_results_belong_to_one_asset_and_one_package(scene):
+def test_findings_show_on_the_piece_they_are_about(scene):
     ui, _, _, hub, _ = scene
+    pieces = ui.pieces
+    pieces._state.rows = [pieces.Row(hub.link_id, key, key, key.title(), "game") for key in ("vest", "skirt")]
     finding = {"code": "HARD_EDGE", "severity": "block", "part": "Skirt"}
-    ui._remember_checks(hub, "vest", {"findings": [finding]})
-    assert ui._checked_issues(hub, "vest") == [finding]
-    assert ui._checked_issues(hub, "skirt") == []
-    hub.generation += 1
-    assert ui._checked_issues(hub, "vest") == []
+    pieces.remember_for(hub, "vest", {"findings": [finding, {"code": "NOT_RETURNED", "severity": "info"}]})
+    vest, skirt = pieces.rows()
+    assert pieces.report_for(vest)["issues"] == [finding]
+    assert pieces.describe(vest) == ("blocked", 1)
+    assert pieces.report_for(skirt) == {} and pieces.describe(skirt) == ("clean", 0)
 
 
 def test_late_or_duplicate_export_receipts_do_not_replace_latest_result(scene):
@@ -197,31 +200,48 @@ def test_late_or_duplicate_export_receipts_do_not_replace_latest_result(scene):
     assert hub.last_export_result["ok"]
 
 
-def test_background_blender_target_enum_survives_removal_of_earlier_item(tmp_path):
-    # Blender stores EnumProperty values as integers, even with string identifiers.
+def test_the_chosen_piece_stays_chosen_when_an_earlier_one_is_removed(tmp_path):
+    # Blender stores the choice as a position in the list, which another piece can slide into.
     code = """
 import sys, bpy
-from types import SimpleNamespace
-sys.path.insert(0, sys.argv[-1])
-from cdmw_blender_bridge import ui
+from pathlib import Path
+sys.path.insert(0, sys.argv[-2])
+from cdmw_blender_bridge import pieces, session, ui
 ui.register()
 try:
-    choices = ["__auto__", "a", "b", "c"]
-    hub = SimpleNamespace(pulled_assets=choices, send_target_choices=lambda: [(k,k,k) for k in choices])
-    ui._hub = lambda: hub
-    state = bpy.context.scene.cdmw_bridge
-    state.send_target = 'b'
-    assert state.send_target == "b"
-    choices.remove("a")
-    assert state.send_target == "b", state.send_target
-    choices.remove("b")
-    assert state.send_target == "__missing__", state.send_target
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj)
+    link = "CDMW-12345678"
+    (Path(sys.argv[-1]) / link).mkdir()
+    hub = session.BridgeSession(Path(sys.argv[-1]) / link, link)
+    hub.state = "connected"
+    for number, name in enumerate("abc"):
+        obj = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+        obj["cdmw_link_id"], obj["cdmw_asset_id"], obj["cdmw_part_index"] = link, name, 0
+        bpy.context.scene.collection.objects.link(obj)
+        hub.pulled_assets[name] = {"stem": name, "display_name": name.upper()}
+    pieces.refresh(force=True)
+    state = pieces.list_state()
+    assert [row.label for row in state.rows] == ["A", "B", "C"]
+    state.index = 1
+    assert pieces.target(bpy.context) == (hub, "b")
+    assert [o.name for o in bpy.context.selected_objects] == ["b"], "a click in the list selects the piece"
+    bpy.data.objects.remove(bpy.data.objects["a"])
+    pieces.refresh(force=True)
+    assert pieces.target(bpy.context) == (hub, "b")
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.data.objects["c"].select_set(True)
+    bpy.context.view_layer.objects.active = bpy.data.objects["c"]
+    assert pieces.follow_selection() and pieces.target(bpy.context) == (hub, "c")
+    bpy.data.objects.remove(bpy.data.objects["c"])
+    pieces.refresh(force=True)
+    assert pieces.target(bpy.context) == (hub, "b")
 finally:
     ui.unregister()
 """
     run = subprocess.run(
         [blender_executable(), "--background", "--factory-startup", "--python-exit-code", "31",
-         "--python-expr", code, "--", str(ADDON_PARENT)],
+         "--python-expr", code, "--", str(ADDON_PARENT), str(tmp_path)],
         env={**os.environ, "BLENDER_USER_RESOURCES": str(tmp_path / "profile")},
         capture_output=True, text=True, errors="replace", timeout=70,
     )

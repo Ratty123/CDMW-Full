@@ -115,9 +115,9 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
   panel has no chooser of its own.
 - **Send options** offers **Full**, **Mesh + textures** and **Mesh only**.
   Mesh only sends geometry and UVs. Both mesh presets leave the rig in CDMW.
-  In Blender, check **Send Target** before sending a return. If its link closed,
-  choose another target. **Check** in **Export & Mod** locates problems on the
-  selected asset when the original vertex IDs are available.
+  In Blender, choose the piece under **In This Scene** and click **Send to CDMW**.
+  Problems show under the list by themselves, and **Show Me** selects the vertices
+  when the original vertex IDs are available.
 - The panel shows the link (Not linked, Exporting for Blender, Starting Blender,
   Waiting for Blender, Connected, Blender did not answer, Blender closed, Link
   closed, Link stopped: protocol error) and the sync state (In sync, Edited in

@@ -17,6 +17,8 @@ from typing import Any, Iterable, Mapping
 import bpy
 
 from .core import checks, features, glb_verify
+from .core.names import slot_name
+from .i18n import tr
 
 ID_ATTRIBUTE = glb_verify.VERTEX_ID_ATTRIBUTE
 TAG_KEYS = ("cdmw_link_id", "cdmw_generation", "cdmw_asset_id", "cdmw_part_index", "cdmw_role")
@@ -24,6 +26,10 @@ FLIP_NODE_LABEL = "CDMW DirectX to OpenGL normal"
 REFERENCE_COLLECTION = "CDMW Reference"
 RIG_COLLECTION = "CDMW Rig"
 ROOT_COLLECTION = "CDMW"
+#: On an artist's own mesh: the asset id of the piece it was added to.
+ADDED_TO = "cdmw_added_to"
+#: On an imported mesh: the shape keys that were on when it came, and how far.
+SHAPE_VALUES_KEY = "cdmw_shape_values"
 
 
 # -- feature detection -----------------------------------------------------------
@@ -169,6 +175,10 @@ def tag_objects(created: Iterable, package: Mapping[str, Any], asset: Mapping[st
         if source_path:
             obj["cdmw_source_path"] = source_path
         obj["cdmw_matrix"] = [v for column in obj.matrix_world for v in column]
+        keys = obj.data.shape_keys.key_blocks[1:] if getattr(obj.data, "shape_keys", None) else ()
+        on = {key.name: float(key.value) for key in keys if abs(key.value) > 1e-6}
+        if on:
+            obj.data[SHAPE_VALUES_KEY] = on
         tagged.append(obj)
     return tagged
 
@@ -292,6 +302,20 @@ def _collection_name(prefix: str, label: str, fallback: str) -> str:
     return _truncate_id_name(f"{prefix}/{clean}")
 
 
+def _asset_collection(prefix: str, label: str, asset: Mapping[str, Any], parent):
+    """The collection of one asset. One item can bring several models, and each needs its own."""
+
+    asset_id = str(asset["asset_id"])
+    stem = str(asset.get("stem") or asset_id)
+    name = ""
+    for detail in ("", slot_name(stem, tr), stem, asset_id):
+        name = _collection_name(prefix, f"{label} · {detail}" if detail else label, asset_id)
+        there = bpy.data.collections.get(name)
+        if there is None or not any(str(obj.get("cdmw_asset_id") or asset_id) != asset_id for obj in there.objects):
+            break
+    return _collection(name, parent)
+
+
 def _piece_collection_labels(rows: Iterable[Mapping[str, Any]], fallback_asset_id: str) -> dict[str, str]:
     by_piece: dict[str, tuple[str, str]] = {}
     for row in rows:
@@ -369,7 +393,7 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
     piece_labels = _piece_collection_labels(rows.values(), str(asset["asset_id"]))
     target = None
     if len(pieces) <= 1:
-        target = _collection(_collection_name(col_prefix, asset_label, str(asset["asset_id"])), parent_col)
+        target = _asset_collection(col_prefix, asset_label, asset, parent_col)
         _move_to(created, target)
     else:
         tagged_set = set(tagged)
@@ -391,9 +415,10 @@ def load_asset(glb_path: Path | str, package: Mapping[str, Any], asset: Mapping[
         store_material_provenance(obj, row)
         wire_pbr_material(obj, rows.values())
     _activate_collection(target if (len(pieces) <= 1 and target is not None) else parent_col)
-    from . import textures
+    from . import originals, textures
 
     textures.mark_sources(tagged, hash_cache=image_hashes)
+    originals.remember(tagged)
     return created
 
 
@@ -408,6 +433,7 @@ def fuse_character_armatures(objects: Iterable, character_name: str, *, rig_disp
     root = _collection(ROOT_COLLECTION)
     char_col = _collection(f"{ROOT_COLLECTION}/{character_name}", root)
     primary.name = f"{character_name}_Rig"
+    primary["cdmw_rig"] = True
     _move_to([primary], char_col)
     configure_imported_armatures([primary], rig_display=rig_display)
     secondary = set(armatures[1:])
@@ -463,24 +489,41 @@ def attach_meshes_to_armature(imported_objects: Iterable, target_armature) -> in
     return attached
 
 
-def load_rig(glb_path: Path | str, *, rig_display: str = "stick") -> list:
-    """A pulled rig: its armature is selectable (`CDMW Rig`), its body a non-selectable reference."""
+def load_rig(glb_path: Path | str, *, target: str = "", rig_display: str = "stick") -> list:
+    """A pulled rig: its armature is selectable (`CDMW Rig`), its body a non-selectable reference.
 
+    Asking for the same rig again refreshes the body instead of stacking a second one.
+    """
+
+    from . import shared_rig
+
+    if target:
+        remove_objects([o for o in bpy.data.objects if str(o.get("cdmw_rig_target") or "") == target])
     created = import_glb(glb_path)
     armatures = [obj for obj in created if obj.type == "ARMATURE"]
-    rig = _collection(RIG_COLLECTION)
-    _move_to(armatures, rig)
-    configure_imported_armatures(armatures, rig_display=rig_display)
-    reference = _collection(REFERENCE_COLLECTION)
     others = [obj for obj in created if obj.type != "ARMATURE"]
+    configure_imported_armatures(armatures, rig_display=rig_display)
+    if shared_rig.join(created, name=shared_rig.rig_name(target)) is None:
+        _move_to(armatures, _collection(RIG_COLLECTION))
+        for obj in armatures:
+            obj["cdmw_rig"] = True
+    else:
+        armatures = [obj for obj in armatures if _is_alive(obj)]
+    reference = _collection(REFERENCE_COLLECTION)
     _move_to(others, reference)
     reference.hide_select = True
     for obj in others:
         obj["cdmw_reference"] = True
+        obj["cdmw_rig_target"] = target
         obj.hide_select = True
-    for obj in armatures:
-        obj["cdmw_rig"] = True
-    return created
+    return [*armatures, *others]
+
+
+def _is_alive(obj) -> bool:
+    try:
+        return bool(obj.name)
+    except ReferenceError:
+        return False
 
 
 def load_reference(glb_path: Path | str) -> list:
@@ -636,6 +679,16 @@ def _part_key(obj) -> tuple[str, int] | None:
     return str(source.get("cdmw_asset_id", "")), int(source["cdmw_part_index"])
 
 
+def remove_objects(objects: Iterable) -> None:
+    """Delete objects and any mesh only they used."""
+
+    for obj in list(objects):
+        data = obj.data if obj.type == "MESH" else None
+        bpy.data.objects.remove(obj, do_unlink=True)
+        if data is not None and data.users == 0:
+            bpy.data.meshes.remove(data)
+
+
 def update_in_place(tagged: list, created: list) -> list:
     """Swap freshly imported Parts onto the existing tagged objects; discard the rest."""
 
@@ -660,12 +713,7 @@ def update_in_place(tagged: list, created: list) -> list:
                 else:
                     target["cdmw_matrix"] = [v for column in obj.matrix_world for v in column]
                 updated.append(target)
-    for obj in created:
-        if obj.name in bpy.data.objects and obj not in updated:
-            data = obj.data if obj.type == "MESH" else None
-            bpy.data.objects.remove(obj, do_unlink=True)
-            if data is not None and data.users == 0:
-                bpy.data.meshes.remove(data)
+    remove_objects(obj for obj in created if obj.name in bpy.data.objects and obj not in updated)
     return updated
 
 
@@ -830,6 +878,68 @@ def object_mode():
             bpy.context.view_layer.objects.active = active
             if bpy.ops.object.mode_set.poll():
                 bpy.ops.object.mode_set(mode=restore)
+
+
+class _Pause:
+    """What `paused_editing` puts back; `forget()` keeps the state the import left instead."""
+
+    restore = True
+
+    def forget(self) -> None:
+        self.restore = False
+
+
+@contextmanager
+def paused_editing():
+    """Leave Edit, Sculpt or Paint Mode while CDMW changes the scene, then return to it.
+
+    Imported objects take over the selection. Going back to Edit Mode with them selected
+    would open them for editing as well, so the selection comes back too.
+    """
+
+    pause = _Pause()
+    mode = str(getattr(bpy.context, "mode", "OBJECT") or "OBJECT")
+    if mode == "OBJECT" or not bpy.ops.object.mode_set.poll():
+        yield pause
+        return
+    view_objects = bpy.context.view_layer.objects
+    active = getattr(view_objects.active, "name", "")
+    selected = [obj.name for obj in view_objects if obj.select_get()]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    try:
+        yield pause
+    finally:
+        # The list still has empty places for objects the import removed until Blender catches up.
+        bpy.context.view_layer.update()
+        view_objects = bpy.context.view_layer.objects
+        restore = _MODE_RESTORE.get(mode)
+        if pause.restore and restore and active in view_objects:
+            for obj in view_objects:
+                obj.select_set(obj.name in selected)
+            view_objects.active = view_objects[active]
+            if bpy.ops.object.mode_set.poll():
+                bpy.ops.object.mode_set(mode=restore)
+
+
+def push_undo(message: str) -> bool:
+    """Give a scene change made outside an operator its own Undo step.
+
+    The bridge loads packages from a timer, where Blender records nothing by itself: one
+    Ctrl+Z would jump back past every import since the last thing the artist did.
+    """
+
+    if getattr(bpy.app, "background", False):
+        return False
+    windows = getattr(getattr(bpy.context, "window_manager", None), "windows", ()) or ()
+    window = next(iter(windows), None)
+    if window is None:
+        return False
+    try:
+        with bpy.context.temp_override(window=window):
+            bpy.ops.ed.undo_push(message=_truncate_id_name(message))
+    except (RuntimeError, TypeError, AttributeError):
+        return False
+    return True
 
 
 @contextmanager
@@ -1109,12 +1219,16 @@ def _is_active_cdmw_part(obj, live_ids: set[str]) -> bool:
     return bool(lid and lid in live_ids)
 
 
-def user_models(link_id: str) -> list:
-    """Meshes the artist made: selected ones first, never an active CDMW Part or reference."""
+def user_models(link_id: str, *, skip: Iterable[str] = ()) -> list:
+    """Meshes the artist made: selected ones first, never an active CDMW Part or reference.
+
+    `skip` names meshes that already belong to something else, such as a part added to a piece.
+    """
 
     live_ids = _active_cdmw_link_ids(link_id)
     candidates = [obj for obj in bpy.data.objects if obj.type == "MESH" and not _is_active_cdmw_part(obj, live_ids)
-                  and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects]
+                  and not obj.get("cdmw_reference") and obj.name in bpy.context.view_layer.objects
+                  and obj.name not in skip]
     selected = [obj for obj in candidates if obj.select_get()]
     return selected or candidates
 
@@ -1268,7 +1382,13 @@ def snapshot(obj) -> dict[str, Any]:
         transform_changed = False
     shape_keys = []
     if mesh.shape_keys:
-        shape_keys = [{"name": k.name, "value": float(k.value)} for k in mesh.shape_keys.key_blocks[1:]]
+        # A key that is on because the file came that way is not an edit: CDMW has the same Basis and key.
+        came = dict(mesh.get(SHAPE_VALUES_KEY) or {})
+        for key in mesh.shape_keys.key_blocks[1:]:
+            value = 0.0 if key.mute else float(key.value)
+            if abs(value - float(came.get(key.name, 0.0))) < 1e-6:
+                value = 0.0
+            shape_keys.append({"name": key.name, "value": value})
     unreturned = [layer.name for layer in mesh.uv_layers[2:]]
     return {
         "object": obj.name, "asset_id": str(obj.get("cdmw_asset_id", "")),
@@ -1300,6 +1420,13 @@ def _id_key(value: Any) -> int:
     return id(value)
 
 
+def _rides_on(obj, armature_ids: set[int]) -> bool:
+    if getattr(obj, "parent", None) is not None and _id_key(obj.parent) in armature_ids:
+        return True
+    return any(getattr(mod, "type", "") == "ARMATURE" and getattr(mod, "object", None) is not None
+               and _id_key(mod.object) in armature_ids for mod in (getattr(obj, "modifiers", None) or ()))
+
+
 def associated_extra_objects(parts: Iterable, link_id: str) -> list:
     """Untagged visible user meshes that belong with `parts` (same asset collection, parented, rigged, or co-selected)."""
 
@@ -1329,12 +1456,21 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             if col is not scene_col and col is not root_col:
                 keep_cols.append(col)
                 asset_col_ids.add(_id_key(col))
-    any_part_selected = any(
-        callable(getattr(obj, "select_get", None)) and obj.select_get()
-        for obj in parts_list
-    )
     target_asset_ids = {str(o.get("cdmw_asset_id") or "") for o in parts_list} - {""}
+    # A mesh selected together with one piece goes with it. With several selected it could be any of them.
+    selected_ids = {
+        str(o.get("cdmw_asset_id") or "") for o in getattr(bpy.data, "objects", ()) or ()
+        if getattr(o, "type", "") == "MESH" and "cdmw_part_index" in o.keys() and not o.get("cdmw_reference")
+        and callable(getattr(o, "select_get", None)) and o.select_get()
+    }
+    only_this_selected = bool(selected_ids) and selected_ids <= target_asset_ids
     target_char_stems = {str(o.get("cdmw_character_stem") or "") for o in parts_list} - {""}
+
+    shared_by_others = shared_starter_rig and any(
+        str(obj.get("cdmw_asset_id") or "") not in target_asset_ids and _is_active_cdmw_part(obj, live_ids)
+        and str(obj.get("cdmw_link_id") or "") == str(link_id) and _rides_on(obj, armature_ids)
+        for obj in getattr(bpy.data, "objects", ()) or () if getattr(obj, "type", "") == "MESH"
+    )
 
     associated = []
     for obj in getattr(bpy.data, "objects", ()) or ():
@@ -1344,6 +1480,9 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             continue
         is_active = _is_active_cdmw_part(obj, live_ids)
         same_link = str(obj.get("cdmw_link_id") or "") == str(link_id)
+        added_to = str(obj.get(ADDED_TO) or "")
+        if added_to and not is_active and added_to not in target_asset_ids:
+            continue
         if is_active and same_link and str(obj.get("cdmw_asset_id") or "") in target_asset_ids:
             continue
         if vl_objects is not None and getattr(obj, "name", "") not in vl_objects:
@@ -1378,7 +1517,7 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
             for mod in (getattr(obj, "modifiers", None) or ())
         )
         co_selected = bool(
-            any_part_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
+            only_this_selected and callable(getattr(obj, "select_get", None)) and obj.select_get()
         )
         if is_active and same_link:
             # Guard same-character siblings and standalone pulls sharing a CDMW Starter Rig from accidental
@@ -1388,6 +1527,12 @@ def associated_extra_objects(parts: Iterable, link_id: str) -> list:
                 if in_col or parent_is_part or co_selected:
                     associated.append(obj)
             elif in_col or parent_match or arm_mod_match or co_selected:
+                associated.append(obj)
+        elif added_to:
+            associated.append(obj)
+        elif shared_by_others:
+            # Being on the armature says nothing about which of its pieces a mesh belongs to.
+            if in_col or parent_is_part or co_selected:
                 associated.append(obj)
         elif in_col or parent_match or arm_mod_match or co_selected:
             associated.append(obj)

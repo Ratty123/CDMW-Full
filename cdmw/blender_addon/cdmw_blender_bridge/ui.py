@@ -1,4 +1,6 @@
-"""Crimson Desert Blender Studio (v3): 3-drawer N-panel, Add-on Preferences, and File menus.
+"""Crimson Desert Blender Studio (v3): operators, the browse window, Add-on Preferences and File menus.
+
+The CDMW tab itself is in `panel.py`.
 
 Every geometry- or weight-changing operator is registered with `UNDO`.
 Zero raw link IDs or internal protocol jargon in the primary artist UI.
@@ -10,27 +12,24 @@ import json
 import os
 import re
 import subprocess
-import textwrap
 from pathlib import Path
 
 import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from . import autofix, blender_io, poses, previews, rig_tools, session
-from .core import checks, protocol, registry
+from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools, session
+from .core import checks, registry
+from .core.names import SLOT_LABELS, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
-from .i18n import tr
+from .i18n import TEXT_CONTEXT, tr
 
 _workspace: Path | None = None
-_last_checks: dict[str, dict] = {}
 _import_popup_width: int = 0
 _suppress_search_updates: bool = False
 _suppress_selection_updates: bool = False
 _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
-_SEND_TARGET_ITEMS_CACHE: list[tuple[str, str, str, int]] = []
-_SEND_TARGET_NUMBERS: dict[str, int] = {"__auto__": 0}
 _TEXTURE_SIZES = [(str(pixels), label, f"{pixels} px") for pixels, label in TEXTURE_LIMITS]
 
 _STARTER_TARGETS = {
@@ -40,14 +39,15 @@ _STARTER_TARGETS = {
 }
 
 _CATEGORY_ITEMS = [
-    ("all", "All", "Show all asset types"),
-    ("outfits", "Outfits", "Armor, clothing, and body parts (.pac)"),
-    ("weapons", "Weapons", "Weapons and shields (.pac/.pam)"),
-    ("hair", "Hair", "Hairstyles and facial hair (.pac)"),
-    ("characters", "Characters", "Complete characters (.app_xml)"),
-    ("animations", "Animations", "Character motion clips (.paa)"),
-    ("props", "Props", "Environment props and static meshes (.pam)"),
-    ("npcs", "NPCs", "Creatures and NPC meshes"),
+    ("all", tr("All"), tr("Show all asset types")),
+    ("sets", tr("Whole Outfits"), tr("Complete outfits and single items by their in-game name")),
+    ("outfits", tr("Armor & Clothing"), tr("Armor, clothing, and body parts (.pac)")),
+    ("weapons", tr("Weapons"), tr("Weapons and shields (.pac/.pam)")),
+    ("hair", tr("Hair"), tr("Hairstyles and facial hair (.pac)")),
+    ("characters", tr("Characters"), tr("Complete characters (.app_xml)")),
+    ("animations", tr("Animations"), tr("Character motion clips (.paa)")),
+    ("props", tr("Props"), tr("Environment props and static meshes (.pam)")),
+    ("npcs", tr("NPCs"), tr("Creatures and NPC meshes")),
 ]
 
 
@@ -255,6 +255,8 @@ def _active_target_session(
 
 
 def _category_to_kind(category: str) -> str:
+    if category == "sets":
+        return "outfit"
     if category == "characters":
         return "character"
     if category == "animations":
@@ -263,34 +265,19 @@ def _category_to_kind(category: str) -> str:
 
 
 def _export_session(context, link_id):
-    """Menu commands follow the active object. A panel or open dialog stays on its original link."""
-    return _resolve_session(link_id) if link_id else _active_target_session(context, _edit(), _hub())
-
-
-def _panel_target(current, ctx):
-    if current.link_kind == "hub" and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
-        return ctx["asset_id"]
-    return "__auto__"
-
-
-def _remember_checks(current, target, summary):
-    _last_checks[current.link_id] = {
-        "target": target, "generation": current.generation, "findings": summary.get("findings", ()),
-    }
-
-
-def _checked_issues(current, target):
-    record = _last_checks.get(current.link_id)
-    if not record or record["target"] != target or record["generation"] != current.generation:
-        return []
-    return [f for f in record["findings"] if f.get("severity") != checks.INFO]
+    """Menu commands follow the panel's list. A panel or open dialog stays on its original link."""
+    return _resolve_session(link_id) if link_id else pieces.target(context)[0]
 
 
 def _export_target(operator, context):
+    """The piece a button names, or the one chosen in the panel's list."""
+
     if operator.target_asset_id not in ("", "__auto__"):
         return operator.target_asset_id
-    state = getattr(context.scene, "cdmw_bridge", None)
-    return state.send_target if state is not None else "__auto__"
+    row = pieces.selected()
+    if row is not None and (not operator.link_id or operator.link_id == row.link_id):
+        return row.target
+    return "__auto__"
 
 
 def _pin_export(operator, context, current):
@@ -315,6 +302,8 @@ def _row_to_kind(item) -> str:
         return "character"
     if ext == ".paa":
         return "animation"
+    if ext == ".outfit":
+        return "outfit"
     return "mesh"
 
 
@@ -327,6 +316,7 @@ def _pull_options(state) -> dict:
             "rig_display": "stick",
             "material_preview": False,
             "attach_selected_rig": False,
+            "share_rig": True,
         }
     load_tex = bool(state.load_textures)
     load_skel = bool(state.load_skeleton)
@@ -338,6 +328,7 @@ def _pull_options(state) -> dict:
         "rig_display": str(getattr(state, "rig_display", "stick") or "stick"),
         "material_preview": bool(getattr(state, "auto_material_preview", True)) and load_tex,
         "attach_selected_rig": bool(state.attach_selected_rig),
+        "share_rig": bool(getattr(state, "share_rig", True)),
     }
 
 
@@ -450,53 +441,53 @@ def _on_search_item_selected_changed(self, context) -> None:
         _remove_from_batch_queue(state, path)
 
 
+def _chosen_items(state, hub) -> list[dict[str, str]]:
+    """The ticked files, or the highlighted one when nothing is ticked."""
+
+    ticked = [
+        {
+            "kind": str(getattr(item, "kind", "mesh") or "mesh"),
+            "path": str(getattr(item, "path", "") or ""),
+            "label": _readable(str(getattr(item, "path", "") or ""), str(getattr(item, "name", "") or ""),
+                               str(getattr(item, "display_name", "") or "")),
+        }
+        for item in getattr(state, "batch_queue", ())
+        if str(getattr(item, "path", "") or "").strip()
+    ]
+    if ticked or state is None or _archive_pending(state, hub):
+        return ticked
+    if 0 <= state.search_index < len(state.search_results):
+        item = state.search_results[state.search_index]
+        if item.path:
+            return [{"kind": _row_to_kind(item), "path": item.path,
+                     "label": _readable(item.path, item.name, item.display_name)}]
+    return []
+
+
 def _start_batch_import(operator, hub, state) -> bool:
     if hub is None:
         operator.report({"ERROR"}, tr("Connect to CDMW first."))
         return False
-    if state is None or len(state.batch_queue) == 0:
-        operator.report({"WARNING"}, tr("Select one or more assets first."))
-        return False
-    items = [
-        {
-            "kind": str(getattr(item, "kind", "mesh") or "mesh"),
-            "path": str(getattr(item, "path", "") or ""),
-            "label": str(getattr(item, "display_name", "") or getattr(item, "name", "") or getattr(item, "path", "")),
-        }
-        for item in state.batch_queue
-        if str(getattr(item, "path", "") or "").strip()
-    ]
+    items = _chosen_items(state, hub)
     if not items:
-        operator.report({"WARNING"}, tr("Select one or more assets first."))
+        operator.report({"WARNING"}, tr("Choose something in the list first."))
         return False
-    queued = hub.pull_batch(items, options=_pull_options(state))
+    options = _pull_options(state)
+    sources = _scene_sources()
+    if any(_is_in_scene(item["path"], sources) for item in items):
+        options["on_existing"] = str(getattr(state, "on_existing", "keep") or "keep")
+    queued = hub.pull_batch(items, options=options)
     if queued:
         _clear_batch_queue(state)
-    if queued == 1:
-        operator.report({"INFO"}, tr("Requesting asset from CDMW."))
-    elif queued > 1:
-        operator.report({"INFO"}, tr("Requesting {count} assets from CDMW.", count=queued))
     return queued > 0
-
-
-def _draw_batch_progress(layout, hub) -> None:
-    if hub is None or not hasattr(hub, "batch_status"):
-        return
-    bstat = hub.batch_status()
-    if not (bstat.get("active") and int(bstat.get("total", 0)) > 1):
-        return
-    row = layout.row(align=True)
-    total = int(bstat["total"])
-    done = min(int(bstat.get("done", 0)) + 1, total)
-    row.label(text=tr("Importing {done}/{total}...", done=done, total=total), icon="TIME")
-    if int(bstat.get("remaining", 0)) > 1:
-        row.operator("cdmw.bridge_cancel_batch", text=tr("Cancel"), icon="CANCEL")
 
 
 def _populate_list_from_bookmarks(state, source: str) -> None:
     global _suppress_selection_updates
     bookmarks = session.load_bookmarks(bridge_root())
-    rows = bookmarks.get("favorites" if source == "FAVORITES" else "recents", ())
+    wanted = str(getattr(state, "search_query", "") or "").casefold().split()
+    rows = [row for row in bookmarks.get("favorites" if source == "FAVORITES" else "recents", ())
+            if all(word in f"{row.get('name', '')} {row.get('path', '')}".casefold() for word in wanted)]
     queued_paths = _batch_paths(state)
     _suppress_selection_updates = True
     try:
@@ -506,9 +497,11 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
             path = str(row.get("path", "") or "")
             kind = str(row.get("kind", "mesh") or "mesh")
             item.path = path
-            item.name = str(row.get("name", "") or path.rsplit("/", 1)[-1])
-            item.display_name = item.name
-            item.ext = ".app_xml" if kind == "character" else (".paa" if kind == "animation" else Path(path).suffix.lower())
+            item.name = path.rsplit("/", 1)[-1]
+            item.display_name = str(row.get("name", "") or item.name)
+            item.label = _readable(path, item.name, item.display_name)
+            item.ext = {"character": ".app_xml", "animation": ".paa", "outfit": ".outfit"}.get(
+                kind, Path(path).suffix.lower())
             item.category = kind.title()
             item.selected = path in queued_paths
     finally:
@@ -536,8 +529,11 @@ def _sync_search_results(current: session.BridgeSession) -> None:
             item = state.search_results.add()
             path = str(row.get("path", "") or "")
             item.path = path
-            item.name = str(row.get("name", "") or "")
+            slots = row.get("slots") or ()
+            item.name = ", ".join(tr(SLOT_LABELS[slot]) for slot in slots if slot in SLOT_LABELS) if slots else str(
+                row.get("name", "") or "")
             item.display_name = str(row.get("display_name", "") or "")
+            item.label = _readable(path, item.name, item.display_name)
             item.ext = str(row.get("ext", "") or "")
             item.category = str(row.get("category", "") or "")
             item.selected = path in queued_paths
@@ -547,24 +543,8 @@ def _sync_search_results(current: session.BridgeSession) -> None:
     _request_selected_preview(state)
 
 
-def _send_target_items(state, _context) -> list[tuple[str, str, str, int]]:
-    hub = _hub() or _current()
-    if hub is not None and hub.pulled_assets:
-        choices = hub.send_target_choices()
-    else:
-        choices = [
-            ("__auto__", tr("Auto (selection)"), tr("Send the selected or edited CDMW asset"))
-        ]
-    # Blender stores the number, not the identifier. A row index would
-    # silently switch the target after a different mesh was deleted.
-    _SEND_TARGET_ITEMS_CACHE[:] = [
-        (aid, label, description, _SEND_TARGET_NUMBERS.setdefault(aid, len(_SEND_TARGET_NUMBERS)))
-        for aid, label, description in choices
-    ]
-    saved = state.get("send_target", 0) if state is not None else 0
-    if saved and all(row[3] != saved for row in _SEND_TARGET_ITEMS_CACHE):
-        _SEND_TARGET_ITEMS_CACHE.append(("__missing__", tr("Import or select a mesh to export."), "", saved))
-    return _SEND_TARGET_ITEMS_CACHE
+def _can_search(hub) -> bool:
+    return hub.state == "connected" and hub.archives_loaded
 
 
 def _request_current_search(state) -> None:
@@ -572,7 +552,7 @@ def _request_current_search(state) -> None:
         _populate_list_from_bookmarks(state, state.browse_source)
         return
     hub = _hub()
-    if hub is not None and hub.state == "connected" and hub.archives_loaded:
+    if hub is not None and _can_search(hub):
         kind = _category_to_kind(state.browse_category)
         hub.request_search(
             kind,
@@ -589,6 +569,34 @@ def _on_search_filter_changed(self, _context) -> None:
     _request_current_search(self)
 
 
+#: How long typing has to pause before the list follows it.
+_SEARCH_PAUSE_SECONDS = 0.3
+
+
+def _search_after_typing() -> None:
+    state = getattr(getattr(bpy.context, "scene", None), "cdmw_bridge", None)
+    if state is not None:
+        _request_current_search(state)
+
+
+def _on_search_typed(self, _context) -> None:
+    """The list follows the search box while the artist is still typing."""
+
+    if _suppress_search_updates:
+        return
+    timers = getattr(getattr(bpy, "app", None), "timers", None)
+    if timers is None:
+        _request_current_search(self)
+        return
+    hub = _hub()
+    if hub is not None and _can_search(hub) and self.browse_source not in {"FAVORITES", "RECENTS"}:
+        # What the list still shows answers the old words, so nothing can be added from it.
+        hub.search_pending = True
+    if timers.is_registered(_search_after_typing):
+        timers.unregister(_search_after_typing)
+    timers.register(_search_after_typing, first_interval=_SEARCH_PAUSE_SECONDS)
+
+
 def _on_browse_source_changed(self, _context) -> None:
     if _suppress_search_updates:
         return
@@ -597,6 +605,19 @@ def _on_browse_source_changed(self, _context) -> None:
 
 def _on_search_index_changed(self, _context) -> None:
     _request_selected_preview(self)
+
+
+def _on_rig_display_changed(self, _context) -> None:
+    """The setting covers the rigs already in the scene as well as the next import."""
+
+    for obj in bpy.data.objects:
+        if getattr(obj, "type", "") == "ARMATURE" and not obj.get("cdmw_reference") and (
+            obj.get("cdmw_rig") or obj.get("cdmw_link_id")
+        ):
+            if self.rig_display == "hidden":
+                blender_io.configure_imported_armatures([obj], rig_display="hidden")
+            else:
+                blender_io.set_rig_display_type(obj, self.rig_display)
 
 
 def _on_preview_angle_changed(self, _context) -> None:
@@ -609,9 +630,10 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
     auto_start_engine: BoolProperty(
-        name="Auto-start headless CDMW engine",
-        description="Start CDMW silently in the background when CDMW GUI is closed",
+        name=tr("Start CDMW in the background when it is closed"),
+        description="Lets you add game files without opening the CDMW window",
         default=True,
+        translation_context=TEXT_CONTEXT,
     )
     cdmw_folder: StringProperty(
         name="CDMW Folder",
@@ -663,6 +685,7 @@ class CDMWBridgeSearchItem(bpy.types.PropertyGroup):
     path: StringProperty()
     name: StringProperty()
     display_name: StringProperty()
+    label: StringProperty()
     ext: StringProperty()
     category: StringProperty()
     selected: BoolProperty(
@@ -673,11 +696,40 @@ class CDMWBridgeSearchItem(bpy.types.PropertyGroup):
     )
 
 
+def _readable(path: str, name: str, display_name: str) -> str:
+    """The in-game name when there is one, else the file name in plain words."""
+
+    if display_name and display_name != name:
+        return display_name
+    if path.lower().endswith((".pac", ".pam", ".pamlod")):
+        return friendly_name(path, tr)
+    return display_name or name or path
+
+
+def _scene_sources() -> set[str]:
+    """Archive paths of the pieces in this scene, and the characters they came with."""
+
+    found = {row.source_path.replace("\\", "/").strip("/").lower() for row in pieces.rows() if row.source_path}
+    hub = _hub()
+    live = {row.key for row in pieces.rows()}
+    for aid, info in dict(getattr(hub, "pulled_assets", None) or {}).items():
+        if aid in live and info.get("character_stem"):
+            found.add(f"{info['character_stem']}.app_xml".lower())
+    return found
+
+
+def _is_in_scene(path: str, sources: set[str]) -> bool:
+    clean = path.replace("\\", "/").strip("/").lower()
+    return clean in sources or (clean.endswith(".app_xml") and clean.rsplit("/", 1)[-1] in sources)
+
+
 def _result_icon(item) -> str:
     ext = str(getattr(item, "ext", "") or "").lower()
     cat = str(getattr(item, "category", "") or "").lower()
     if ext == ".app_xml" or cat == "characters":
         return "ARMATURE_DATA"
+    if ext == ".outfit":
+        return "OUTLINER_COLLECTION"
     if ext == ".paa" or cat == "animations":
         return "ACTION"
     if cat == "weapons":
@@ -703,40 +755,64 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
         items=_CATEGORY_ITEMS,
         default="all",
         update=_on_search_filter_changed,
+        translation_context=TEXT_CONTEXT,
     )
     search_query: StringProperty(
         name="Search",
         description="Filter meshes, outfits, characters, or animations by name or path",
-        update=_on_search_filter_changed,
+        options={"TEXTEDIT_UPDATE"},
+        update=_on_search_typed,
     )
     hide_lods: BoolProperty(
-        name="Hide LODs",
+        name=tr("Hide LODs"),
         description="Hide _lod and .pamlod entries from search results",
         default=True,
         update=_on_search_filter_changed,
+        translation_context=TEXT_CONTEXT,
     )
-    load_textures: BoolProperty(name="Textures", default=False)
+    load_textures: BoolProperty(name=tr("Textures"), default=False, translation_context=TEXT_CONTEXT)
     texture_max_dimension: EnumProperty(
         name="Texture limit",
         description="Longest edge of imported textures. CDMW uses the saved mesh export setting",
         items=[("0", "CDMW", "Use CDMW's mesh export texture limit"), *_TEXTURE_SIZES],
         default="0",
     )
-    load_skeleton: BoolProperty(name="Skeleton & Weights", default=True)
-    load_poses: BoolProperty(name="Test Poses", default=True)
+    load_skeleton: BoolProperty(name=tr("Skeleton & Weights"), default=True, translation_context=TEXT_CONTEXT)
+    load_poses: BoolProperty(name=tr("Test Poses"), default=True, translation_context=TEXT_CONTEXT)
     rig_display: EnumProperty(
         name="Rig Display",
         items=[
-            ("stick", "Stick", "Thin stick bones (recommended)"),
-            ("hidden", "Hidden", "Hide armature in viewport while keeping weights"),
-            ("octahedral", "Octahedral", "Blender default octahedral bones"),
+            ("stick", tr("Stick"), tr("Thin stick bones (recommended)")),
+            ("hidden", tr("Hidden"), tr("Hide armature in viewport while keeping weights")),
+            ("octahedral", tr("Octahedral"), tr("Blender default octahedral bones")),
         ],
         default="stick",
+        update=_on_rig_display_changed,
+        translation_context=TEXT_CONTEXT,
+    )
+    share_rig: BoolProperty(
+        name=tr("Share One Rig"),
+        description="Put pieces of the same character on one armature, so they pose together",
+        default=True,
+        translation_context=TEXT_CONTEXT,
+    )
+    on_existing: EnumProperty(
+        name="Already in the scene",
+        description="What to do with a piece that is already in this scene",
+        items=[
+            ("keep", tr("Keep Mine"), tr("Leave the piece in the scene as it is")),
+            ("replace", tr("Replace"), tr("Throw away the piece in the scene and add the untouched one")),
+            ("copy", tr("Add a Second Copy"), tr("Add the untouched one beside the piece in the scene")),
+        ],
+        default="keep",
+        options={"SKIP_SAVE"},
+        translation_context=TEXT_CONTEXT,
     )
     auto_material_preview: BoolProperty(
-        name="Material Preview",
+        name=tr("Material Preview"),
         description="Switch Solid viewport to Material Preview when textures are loaded",
         default=True,
+        translation_context=TEXT_CONTEXT,
     )
     show_preview: BoolProperty(
         name="Live Preview",
@@ -747,30 +823,35 @@ class CDMWBridgeSceneState(bpy.types.PropertyGroup):
     preview_angle: EnumProperty(
         name="View",
         items=[
-            ("front", "Front", "Front view"),
-            ("back", "Back", "Back view"),
-            ("left", "Left", "Left side view"),
-            ("right", "Right", "Right side view"),
+            ("front", tr("Front"), "Front view"),
+            ("back", tr("Back"), "Back view"),
+            ("left", tr("Left"), "Left side view"),
+            ("right", tr("Right"), "Right side view"),
         ],
         default="front",
         update=_on_preview_angle_changed,
+        translation_context=TEXT_CONTEXT,
     )
     attach_selected_rig: BoolProperty(
-        name="Attach to Selected Rig",
+        name=tr("Attach to Selected Rig"),
         description="Bind imported mesh onto the active Armature instead of creating a new rig",
         default=False,
+        translation_context=TEXT_CONTEXT,
     )
-    show_quick_search: BoolProperty(name="Quick Archive Search", default=False)
     search_results: CollectionProperty(type=CDMWBridgeSearchItem)
     search_index: IntProperty(default=0, update=_on_search_index_changed)
     batch_queue: CollectionProperty(type=CDMWBridgeBatchItem)
-    send_target: EnumProperty(
-        name="Send Target",
-        description="Which pulled scene asset to inspect or export",
-        options={"SKIP_SAVE"},
-        items=_send_target_items,
+    include_textures: BoolProperty(
+        name="Include modified textures",
+        description="Send the textures you painted along with the shape",
+        default=False,
     )
-    include_textures: BoolProperty(name="Include modified textures", default=False)
+    weight_donor: PointerProperty(
+        name="Copy weights from",
+        description="The mesh to copy weights from. Leave it empty to use the body",
+        type=getattr(bpy.types, "Object", None),
+        poll=lambda state, obj: _is_donor(state, obj),
+    )
     dmm_mod_title: StringProperty(
         name="Mod Name",
         description="Folder name created in DMM Mods folder",
@@ -784,12 +865,17 @@ class CDMW_UL_search_results(bpy.types.UIList):
         if self.layout_type in {"DEFAULT", "COMPACT"}:
             row = layout.row(align=True)
             row.prop(item, "selected", text="")
-            label = item.display_name or item.name or item.path
-            row.label(text=label, icon=item_icon)
-            sub = row.row(align=True)
+            split = row.split(factor=0.62, align=True)
+            name = split.row(align=True)
+            name.label(text=item.label or item.display_name or item.name or item.path, icon=item_icon)
+            if _is_in_scene(item.path, _scene_sources()):
+                mark = name.row(align=True)
+                mark.alignment = "RIGHT"
+                mark.label(text=tr("In scene"), icon="CHECKMARK")
+            sub = split.row(align=True)
             sub.alignment = "RIGHT"
-            badge = item.category or item.ext.lstrip(".").upper()
-            sub.label(text=badge)
+            sub.active = False
+            sub.label(text=item.name if item.label != item.name else item.category)
         elif self.layout_type == "GRID":
             layout.alignment = "CENTER"
             layout.prop(item, "selected", text="")
@@ -950,6 +1036,24 @@ class CDMW_OT_set_category(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class CDMW_OT_set_source(bpy.types.Operator):
+    bl_idname = "cdmw.bridge_set_source"
+    bl_label = "Favorites or Recent"
+    bl_description = "Show your favorites or what you added last. Click again to go back to all game files"
+    source: EnumProperty(items=[("ARCHIVE", "Archives", ""), ("FAVORITES", "Favorites", ""), ("RECENTS", "Recents", "")])
+
+    @classmethod
+    def description(cls, context, properties):
+        return tr("Favorites") if properties.source == "FAVORITES" else tr("Recently added")
+
+    def execute(self, context):
+        state = getattr(context.scene, "cdmw_bridge", None)
+        if state is None:
+            return {"CANCELLED"}
+        state.browse_source = "ARCHIVE" if state.browse_source == self.source else self.source
+        return {"FINISHED"}
+
+
 class CDMW_OT_toggle_favorite(bpy.types.Operator):
     bl_idname = "cdmw.bridge_toggle_favorite"
     bl_label = "Bookmark"
@@ -992,8 +1096,8 @@ class CDMW_OT_import_asset(bpy.types.Operator):
         if not target_path:
             self.report({"WARNING"}, tr("Select an asset from the list first."))
             return {"CANCELLED"}
-        hub.pull_asset(kind or "mesh", target_path, options=_pull_options(state))
-        self.report({"INFO"}, tr("Requesting asset from CDMW."))
+        label = _readable(target_path, target_path.rsplit("/", 1)[-1], "")
+        hub.pull_batch([{"kind": kind or "mesh", "path": target_path, "label": label}], options=_pull_options(state))
         return {"FINISHED"}
 
 
@@ -1045,8 +1149,8 @@ class CDMW_OT_batch_select(bpy.types.Operator):
 
 class CDMW_OT_import_batch(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_batch"
-    bl_label = "Batch Import"
-    bl_description = "Import all checked assets from the browse list in sequence"
+    bl_label = "Add to Scene"
+    bl_description = "Add the ticked pieces, or the highlighted one when nothing is ticked"
 
     def execute(self, context):
         hub = _hub()
@@ -1058,8 +1162,8 @@ class CDMW_OT_import_batch(bpy.types.Operator):
 
 class CDMW_OT_cancel_batch(bpy.types.Operator):
     bl_idname = "cdmw.bridge_cancel_batch"
-    bl_label = "Cancel Batch"
-    bl_description = "Cancel remaining queued imports (lets the current item finish)"
+    bl_label = "Stop"
+    bl_description = "Stop adding pieces. What is already in the scene stays"
 
     def execute(self, context):
         hub = _hub()
@@ -1067,9 +1171,7 @@ class CDMW_OT_cancel_batch(bpy.types.Operator):
             return {"CANCELLED"}
         dropped = int(hub.cancel_batch_pull() or 0)
         if dropped > 0:
-            self.report({"INFO"}, tr("Cancelled {count} remaining imports.", count=dropped))
-        else:
-            self.report({"INFO"}, tr("No queued imports left to cancel."))
+            self.report({"INFO"}, tr("Stopped. {count} pieces were not added.", count=dropped))
         return {"FINISHED"}
 
 
@@ -1081,7 +1183,8 @@ def _draw_texture_limit(layout, state):
 
 class CDMW_OT_resize_textures(bpy.types.Operator):
     bl_idname = "cdmw.bridge_resize_textures"
-    bl_label = "Resize Selected Textures"
+    bl_label = tr("Resize Selected Textures")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Use smaller working copies or restore the original import on selected meshes"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -1089,6 +1192,7 @@ class CDMW_OT_resize_textures(bpy.types.Operator):
         name="Texture limit",
         items=[("0", tr("Original size"), "Restore the image imported into Blender"), *_TEXTURE_SIZES],
         default="2048",
+        translation_context=TEXT_CONTEXT,
     )
 
     @classmethod
@@ -1161,16 +1265,20 @@ def _draw_preview_box(layout, state, *, icon_scale: float = 8.0) -> None:
     icon_id = int(snap.get("icon_id", 0) or 0)
     if icon_id > 0:
         box.template_icon(icon_value=icon_id, scale=icon_scale)
-    elif status == "loading":
-        box.label(text=tr("Rendering preview in CDMW..."), icon="TIME")
-    elif status == "error":
-        err = str(snap.get("error", "") or "")
-        box.label(text=tr("Preview unavailable: {error}", error=err) if err else tr("Preview unavailable."), icon="ERROR")
     else:
-        box.label(text=tr("Select an asset to preview."), icon="IMAGE_DATA")
+        # As tall as the picture, so the buttons below stay where they are when it arrives.
+        note = box.column()
+        note.scale_y = icon_scale
+        if status == "loading":
+            note.label(text=tr("Rendering preview in CDMW..."), icon="TIME")
+        elif status == "error":
+            err = str(snap.get("error", "") or "")
+            note.label(text=tr("Preview unavailable: {error}", error=err) if err else tr("Preview unavailable."),
+                       icon="ERROR")
+        else:
+            note.label(text=tr("Select an asset to preview."), icon="IMAGE_DATA")
     summary = str(snap.get("summary", "") or "").strip()
-    if summary:
-        box.label(text=summary, icon="INFO")
+    box.label(text=summary, icon="INFO" if summary else "BLANK1")
 
 
 def _ui_scale(context) -> float:
@@ -1215,19 +1323,10 @@ def _import_popup_metrics(
     return width, 1.0, list_rows, 12.0
 
 
-def _sidebar_preview_scale(context) -> float:
-    scale = _ui_scale(context)
-    region = getattr(context, "region", None)
-    raw_w = int(getattr(region, "width", 0) or 0)
-    if raw_w <= 0:
-        return 9.0
-    region_logical_w = raw_w / scale
-    return round(max(7.5, min(16.0, (region_logical_w - 48.0) / 20.0)), 1)
-
-
 class CDMW_OT_import_popup(bpy.types.Operator):
     bl_idname = "cdmw.bridge_import_popup"
-    bl_label = "Crimson Desert Game Archives..."
+    bl_label = tr("Add from Game")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Browse and import Crimson Desert outfits, weapons, characters, and animations"
 
     def invoke(self, context, event):
@@ -1255,7 +1354,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         show_preview = bool(getattr(state, "show_preview", True)) if state is not None else True
         width, _split_factor, _list_rows, _icon_scale = _import_popup_metrics(context, show_preview=show_preview)
         _import_popup_width = width
-        return context.window_manager.invoke_props_dialog(self, width=width)
+        # The list stays open while pieces are added, so the usual OK button only closes it.
+        return context.window_manager.invoke_props_dialog(self, width=width, confirm_text=tr("Done"))
 
     def draw(self, context):
         layout = self.layout
@@ -1263,6 +1363,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         state = getattr(context.scene, "cdmw_bridge", None)
         if state is None:
             return
+        session.set_popup_region(getattr(context, "region_popup", None))
         if hub is None:
             layout.label(text=tr("CDMW engine is starting or disconnected."), icon="INFO")
             row = layout.row(align=True)
@@ -1271,29 +1372,28 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             row.operator("cdmw.bridge_connect", text=tr("Connect"), icon="FILE_REFRESH")
             return
 
-        src_row = layout.row(align=True)
-        src_row.prop(state, "browse_source", expand=True)
-        src_row.prop(state, "show_preview", toggle=True, icon="SHADING_RENDERED")
-        src_row.operator("cdmw.bridge_import_local", text=tr("Local File..."), icon="FILE_FOLDER")
+        top = layout.row(align=True)
+        top.scale_y = 1.15
+        top.prop(state, "search_query", text="", icon="VIEWZOOM",
+                 placeholder=tr("Search {count} game files", count=f"{hub.archive_entries:,}")
+                 if hub.archive_entries else tr("Search game files"))
+        kinds = top.row(align=True)
+        kinds.ui_units_x = 8
+        kinds.enabled = state.browse_source == "ARCHIVE"
+        kinds.prop(state, "browse_category", text="")
+        for source, icon in (("FAVORITES", "SOLO_ON"), ("RECENTS", "RECOVER_LAST")):
+            top.operator("cdmw.bridge_set_source", text="", icon=icon,
+                         depress=state.browse_source == source).source = source
+        top.separator()
+        top.prop(state, "show_preview", text="", toggle=True, icon="SHADING_RENDERED")
+        top.operator("cdmw.bridge_import_local", text="", icon="FILE_FOLDER")
 
-        if state.browse_source == "ARCHIVE":
-            if not hub.archives_loaded:
-                layout.label(text=tr("Set your Game Folder in CDMW or Add-on Preferences to browse archives."), icon="INFO")
-                return
-            cats = layout.row(align=True)
-            for key, label, _desc in _CATEGORY_ITEMS:
-                op = cats.operator("cdmw.bridge_set_category", text=tr(label), depress=(state.browse_category == key))
-                op.category = key
-
-            search_row = layout.row(align=True)
-            search_row.prop(state, "search_query", text="", icon="VIEWZOOM")
-            search_row.prop(state, "hide_lods", toggle=True)
-            search_row.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
-            if hub.search_error:
-                layout.label(text=hub.search_error, icon="ERROR")
-            if _archive_pending(state, hub):
-                layout.label(text=tr("Waiting for CDMW engine..."), icon="TIME")
-                return
+        if state.browse_source == "ARCHIVE" and not hub.archives_loaded:
+            layout.label(text=tr("CDMW is loading the game files...") if hub.game_root
+                         else tr("Set your Game Folder in Settings to browse archives."), icon="INFO")
+            return
+        if hub.search_error and state.browse_source == "ARCHIVE":
+            layout.label(text=hub.search_error, icon="ERROR")
 
         show_preview = bool(getattr(state, "show_preview", True))
         _width, split_factor, list_rows, icon_scale = _import_popup_metrics(
@@ -1303,74 +1403,105 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         )
         if show_preview:
             split = layout.split(factor=split_factor)
-            left = split.column(align=True)
-            right = split.column(align=True)
-            left.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=list_rows)
-            _draw_preview_box(right, state, icon_scale=icon_scale)
+            left = split.column()
+            right = split.column()
         else:
-            list_row = layout.row()
-            list_row.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=list_rows)
+            left = right = layout.column()
+        left.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=list_rows)
+        self._draw_list_footer(left, state, hub)
+        if show_preview:
+            _draw_preview_box(right, state, icon_scale=icon_scale)
+        self._draw_choice(right, state, hub)
+        self._draw_options(layout, state)
 
+    @staticmethod
+    def _draw_list_footer(layout, state, hub) -> None:
+        row = layout.row(align=True)
+        ticked = len(state.batch_queue)
+        if _archive_pending(state, hub):
+            row.label(text=tr("Searching..."), icon="TIME")
+        elif ticked:
+            row.label(text=tr("{count} ticked", count=ticked), icon="CHECKBOX_HLT")
+        elif not len(state.search_results):
+            row.label(text=tr("Nothing found."), icon="INFO")
+        else:
+            total = hub.search_total if state.browse_source == "ARCHIVE" else len(state.search_results)
+            row.label(text=tr("Showing {shown} of {total}", shown=len(state.search_results), total=f"{total:,}"))
+        tick = row.row(align=True)
+        tick.enabled = len(state.search_results) > 0
+        tick.operator("cdmw.bridge_batch_select", text=tr("Tick All"), icon="CHECKBOX_HLT").action = "ALL"
+        clear = row.row(align=True)
+        clear.enabled = ticked > 0
+        clear.operator("cdmw.bridge_batch_select", text=tr("Clear"), icon="X").action = "CLEAR"
+        row.prop(state, "hide_lods", toggle=True)
+
+    @staticmethod
+    def _draw_choice(layout, state, hub) -> None:
+        items = _chosen_items(state, hub)
         if 0 <= state.search_index < len(state.search_results):
             item = state.search_results[state.search_index]
-            if item.display_name and item.display_name != item.name:
-                title_row = layout.row(align=True)
-                title_row.label(text=item.display_name, icon="MESH_DATA")
-            info_row = layout.row(align=True)
-            info_row.label(text=item.path, icon="FILE")
-            info_row.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
+            title = layout.row(align=True)
+            title.label(text=item.label or item.name, icon=_result_icon(item))
+            title.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
+            path = layout.row()
+            path.active = False
+            path.label(text=item.name if item.ext == ".outfit" else item.path)
+        sources = _scene_sources()
+        clashes = [item for item in items if _is_in_scene(item["path"], sources)]
+        if clashes:
+            box = layout.box().column(align=True)
+            box.label(text=tr("{name} is already in this scene.", name=clashes[0]["label"]) if len(clashes) == 1
+                      else tr("{count} of these are already in this scene.", count=len(clashes)), icon="INFO")
+            box.row(align=True).prop(state, "on_existing", expand=True)
+            if state.on_existing == "copy" and any(item["kind"] != "mesh" for item in clashes):
+                box.label(text=tr("Only single pieces can be added twice. Characters are left as they are."))
+        add = layout.row(align=True)
+        add.scale_y = 1.5
+        add.enabled = bool(items)
+        label = tr("Add {count} to Scene", count=len(items)) if len(items) > 1 else tr("Add to Scene")
+        add.operator("cdmw.bridge_import_batch", text=label, icon="IMPORT", depress=bool(items))
+        panel.draw_progress(layout, hub)
+        if hub.last_error:
+            layout.label(text=hub.last_error, icon="ERROR")
 
-        batch_count = len(state.batch_queue)
-        batch_row = layout.row(align=True)
-        sel_sub = batch_row.row(align=True)
-        sel_sub.enabled = len(state.search_results) > 0
-        sel_op = sel_sub.operator("cdmw.bridge_batch_select", text=tr("Select Shown"), icon="CHECKBOX_HLT")
-        sel_op.action = "ALL"
-        clr_sub = batch_row.row(align=True)
-        clr_sub.enabled = batch_count > 0
-        clr_op = clr_sub.operator("cdmw.bridge_batch_select", text=tr("Clear"), icon="X")
-        clr_op.action = "CLEAR"
-        imp_sub = batch_row.row(align=True)
-        imp_sub.enabled = batch_count > 0
-        imp_label = tr("Batch Import ({count})", count=batch_count) if batch_count > 0 else tr("Batch Import")
-        imp_sub.operator("cdmw.bridge_import_batch", text=imp_label, icon="IMPORT")
-        _draw_batch_progress(layout, hub)
-
-        opts_box = layout.box()
-        opts = opts_box.row(align=True)
-        opts.prop(state, "load_textures")
-        opts.prop(state, "load_skeleton")
-        pose_col = opts.row(align=True)
-        pose_col.enabled = bool(state.load_skeleton)
-        pose_col.prop(state, "load_poses")
-
-        opts2 = opts_box.row(align=True)
-        rig_col = opts2.row(align=True)
-        rig_col.enabled = bool(state.load_skeleton)
-        rig_col.prop(state, "rig_display", text=tr("Rig"))
-        tex_prev_col = opts2.row(align=True)
-        tex_prev_col.enabled = bool(state.load_textures)
-        tex_prev_col.prop(state, "auto_material_preview")
-        opts2.prop(state, "attach_selected_rig")
-        _draw_texture_limit(opts_box, state)
+    @staticmethod
+    def _draw_options(layout, state) -> None:
+        header, body = layout.panel("cdmw_import_options", default_closed=True)
+        header.label(text=tr("Import Options"))
+        if body is None:
+            return
+        row = body.row(align=True)
+        row.prop(state, "load_skeleton")
+        sub = row.row(align=True)
+        sub.enabled = bool(state.load_skeleton)
+        sub.prop(state, "load_poses")
+        sub.prop(state, "share_rig")
+        sub.prop(state, "attach_selected_rig")
+        row = body.row(align=True)
+        row.prop(state, "load_textures")
+        sub = row.row(align=True)
+        sub.enabled = bool(state.load_textures)
+        sub.prop(state, "auto_material_preview")
+        _draw_texture_limit(body, state)
+        row = body.row(align=True)
+        row.enabled = bool(state.load_skeleton)
+        row.label(text=tr("Rig Display"))
+        row.prop(state, "rig_display", expand=True)
 
     def execute(self, context):
+        """Done: pieces that were ticked but not added yet still come along."""
+
+        session.set_popup_region(None)
         hub = _hub()
         state = getattr(context.scene, "cdmw_bridge", None)
         if hub is None or state is None:
             return {"CANCELLED"}
-        if _archive_pending(state, hub):
-            self.report({"INFO"}, tr("Waiting for CDMW engine..."))
-            return {"CANCELLED"}
         if len(state.batch_queue) > 0:
             return {"FINISHED"} if _start_batch_import(self, hub, state) else {"CANCELLED"}
-        if 0 <= state.search_index < len(state.search_results):
-            item = state.search_results[state.search_index]
-            if item.path:
-                hub.pull_asset(_row_to_kind(item), item.path, options=_pull_options(state))
-                self.report({"INFO"}, tr("Requesting asset from CDMW."))
-                return {"FINISHED"}
-        return {"CANCELLED"}
+        return {"FINISHED"}
+
+    def cancel(self, context):
+        session.set_popup_region(None)
 
 
 class CDMW_OT_pull_rig(bpy.types.Operator):
@@ -1391,6 +1522,14 @@ class CDMW_OT_pull_rig(bpy.types.Operator):
 
 # -- rigging & weights operators (Milestone 3) ----------------------------------
 
+def _picked_donor(context):
+    return getattr(getattr(context.scene, "cdmw_bridge", None), "weight_donor", None)
+
+
+def _is_donor(_state, obj) -> bool:
+    return rig_tools.can_give_weights(obj)
+
+
 class CDMW_OT_auto_bind(bpy.types.Operator):
     bl_idname = "cdmw.bridge_auto_bind"
     bl_label = "Auto-Bind to Rig"
@@ -1398,12 +1537,11 @@ class CDMW_OT_auto_bind(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        targets = rig_tools.selected_meshes(context)
+        targets, donor = rig_tools.weight_transfer_pair(context, picked=_picked_donor(context))
         if not targets:
             self.report({"WARNING"}, tr("Select a mesh first."))
             return {"CANCELLED"}
         armature = rig_tools.find_target_armature(context, targets)
-        donor = rig_tools.find_donor_mesh(context, targets)
         current = _resolve_session()
         pkg = current.package if current is not None else {}
         try:
@@ -1422,11 +1560,10 @@ class CDMW_OT_transfer_weights(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        targets = rig_tools.selected_meshes(context)
+        targets, donor = rig_tools.weight_transfer_pair(context, picked=_picked_donor(context))
         if not targets:
             self.report({"WARNING"}, tr("Select a mesh first."))
             return {"CANCELLED"}
-        donor = rig_tools.find_donor_mesh(context, targets)
         armature = rig_tools.find_target_armature(context, targets)
         current = _resolve_session()
         pkg = current.package if current is not None else {}
@@ -1530,14 +1667,12 @@ class CDMW_OT_check(bpy.types.Operator):
         current = _export_session(context, self.link_id)
         if current is None:
             return {"CANCELLED"}
-        route = self.route
-        ctx = current.detect_export_context(self.target_asset_id)
-        if route == "auto":
-            route = str(ctx["route"])
-        target = _panel_target(current, ctx) if self.target_asset_id == "__auto__" else self.target_asset_id
+        target = _export_target(self, context)
+        ctx = current.detect_export_context(target)
+        route = str(ctx["route"]) if self.route == "auto" else self.route
         summary = current.check(route, asset_id=target)
-        _remember_checks(current, target, summary)
-        issues = _checked_issues(current, target)
+        pieces.remember_for(current, target, summary)
+        issues = [f for f in summary.get("findings", ()) if f.get("severity") != checks.INFO]
         if issues:
             self.report({"WARNING"}, checks.plain_explanation(issues[0], translate=tr))
         else:
@@ -1547,7 +1682,7 @@ class CDMW_OT_check(bpy.types.Operator):
 
 class CDMW_OT_send(bpy.types.Operator):
     bl_idname = "cdmw.bridge_send"
-    bl_label = "Edit in CDMW"
+    bl_label = "Send to CDMW"
     bl_description = "Send the active asset back into CDMW's Mesh Editor, Create New Item, or Clip Editor"
     route: StringProperty(default="auto")
     include_textures: BoolProperty(name="Include modified textures", default=False)
@@ -1559,19 +1694,20 @@ class CDMW_OT_send(bpy.types.Operator):
         if current is None:
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
+        target = _export_target(self, context)
         route = self.route
         if route == "auto":
-            route = str(current.detect_export_context(self.target_asset_id)["route"])
+            route = str(current.detect_export_context(target)["route"])
         if current.link_kind == "hub" and not getattr(current, "gui_running", True) and cdmw_launch_config() is not None:
             target_id = (
-                current.active_pulled_asset_id(self.target_asset_id or "")
+                current.active_pulled_asset_id(target or "")
                 if route not in {"new_item", "animation"}
-                else (self.target_asset_id if self.target_asset_id and self.target_asset_id != "__auto__" else None)
+                else (target if target != "__auto__" else None)
             )
-            summary = current.check(route, asset_id=target_id or self.target_asset_id)
+            summary = current.check(route, asset_id=target_id or target)
             if summary["blocked"]:
-                _remember_checks(current, self.target_asset_id, summary)
-                self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
+                pieces.remember_for(current, target, summary)
+                self.report({"WARNING"}, tr("Not sent yet: fix what the CDMW panel shows first."))
                 return {"CANCELLED"}
             ok, err = _spawn_cdmw_gui()
             if not ok:
@@ -1580,19 +1716,18 @@ class CDMW_OT_send(bpy.types.Operator):
             session.queue_send_when_gui_ready(
                 route,
                 include_textures=self.include_textures,
-                asset_id=target_id or self.target_asset_id,
+                asset_id=target_id or target,
             )
             session.set_user_disconnected(False)
             ensure_timer()
             self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
             return {"FINISHED"}
         try:
-            message = current.send_return(route, include_textures=self.include_textures, asset_id=self.target_asset_id)
+            message = current.send_return(route, include_textures=self.include_textures, asset_id=target)
         except session.SendRefused as exc:
-            _remember_checks(current, self.target_asset_id, exc.summary)
-            self.report({"WARNING"}, tr("Send is blocked: fix the checks in the CDMW panel."))
+            pieces.remember_for(current, target, exc.summary)
+            self.report({"WARNING"}, tr("Not sent yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
-        _last_checks.pop(current.link_id, None)
         sent_body = message.get("body", {}) if isinstance(message, dict) else {}
         tex_warns = list(sent_body.get("texture_warnings") or ())
         if tex_warns:
@@ -1604,11 +1739,12 @@ class CDMW_OT_send(bpy.types.Operator):
 
 class CDMW_OT_export_dmm_mod(bpy.types.Operator):
     bl_idname = "cdmw.bridge_export_dmm_mod"
-    bl_label = "Crimson Desert DMM Mod..."
+    bl_label = tr("Crimson Desert DMM Mod...")
+    bl_translation_context = TEXT_CONTEXT
     bl_description = "Build a ready-to-enable DMM mod folder directly from Blender"
 
-    mod_title: StringProperty(name="Mod Name", default="My_CrimsonDesert_Mod")
-    output_dir: StringProperty(name="DMM Mods Folder", subtype="DIR_PATH", default="")
+    mod_title: StringProperty(name=tr("Mod Name"), default="My_CrimsonDesert_Mod", translation_context=TEXT_CONTEXT)
+    output_dir: StringProperty(name=tr("DMM Mods Folder"), subtype="DIR_PATH", default="", translation_context=TEXT_CONTEXT)
     target_asset_id: StringProperty(default="__auto__")
     link_id: StringProperty(default="")
 
@@ -1618,7 +1754,7 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current is not None and current.link_kind != "hub":
-            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            self.report({"WARNING"}, tr("Send this back to CDMW and build the mod there."))
             return {"CANCELLED"}
         prefs = addon_preferences()
         if not self.output_dir:
@@ -1643,15 +1779,15 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current.link_kind != "hub":
-            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            self.report({"WARNING"}, tr("Send this back to CDMW and build the mod there."))
             return {"CANCELLED"}
         aid = _export_target(self, context)
         out_dir = _abspath(self.output_dir)
         try:
             current.export_direct("dmm_mod", output_path=out_dir, mod_title=self.mod_title, target_asset_id=aid)
         except session.SendRefused as exc:
-            _remember_checks(current, aid, exc.summary)
-            self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
+            pieces.remember_for(current, aid, exc.summary)
+            self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Building DMM mod..."))
         return {"FINISHED"}
@@ -1672,7 +1808,7 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current is not None and current.link_kind != "hub":
-            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            self.report({"WARNING"}, tr("Send this back to CDMW and build the mod there."))
             return {"CANCELLED"}
         ctx = _pin_export(self, context, current)
         if not ctx:
@@ -1690,15 +1826,15 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
             self.report({"ERROR"}, tr("Not connected to CDMW."))
             return {"CANCELLED"}
         if current.link_kind != "hub":
-            self.report({"WARNING"}, tr("Use Edit in CDMW to finish and build mods from an Edit in Blender session."))
+            self.report({"WARNING"}, tr("Send this back to CDMW and build the mod there."))
             return {"CANCELLED"}
         aid = _export_target(self, context)
         out_path = _abspath(self.filepath)
         try:
             current.export_direct("game_file", output_path=out_path, target_asset_id=aid)
         except session.SendRefused as exc:
-            _remember_checks(current, aid, exc.summary)
-            self.report({"WARNING"}, tr("Export blocked: fix the issues shown in Export & Mod."))
+            pieces.remember_for(current, aid, exc.summary)
+            self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
         self.report({"INFO"}, tr("Exporting game file..."))
         return {"FINISHED"}
@@ -1729,7 +1865,7 @@ class CDMW_OT_autofix(bpy.types.Operator):
     target_asset_id: StringProperty(default="__auto__")
 
     def invoke(self, context, event):
-        if self.fixer in autofix.CONFIRM_FIXERS:
+        if self.fixer in autofix.CONFIRM_FIXERS and self.fixer not in checks.DISCARDING_FIXERS.values():
             return context.window_manager.invoke_confirm(self, event)
         return self.execute(context)
 
@@ -1737,7 +1873,9 @@ class CDMW_OT_autofix(bpy.types.Operator):
         current = _resolve_session(self.link_id)
         if current is None:
             return {"CANCELLED"}
-        selected_target = _export_target(self, context) if current.link_kind == "hub" else "__auto__"
+        selected_target = _export_target(self, context)
+        if current.link_kind != "hub" and selected_target != session.MODEL_TARGET:
+            selected_target = "__auto__"
         ctx = current.detect_export_context(selected_target, inspect_mesh=False)
         if ctx["kind"] in {"none", "animation"}:
             return {"CANCELLED"}
@@ -1746,11 +1884,11 @@ class CDMW_OT_autofix(bpy.types.Operator):
         if current.link_kind == "hub" and aid and ctx.get("kind") != "new_item":
             parts = [o for o in parts if str(o.get("cdmw_asset_id")) == aid]
         pkg = current.package
-        if parts:
+        if parts and ctx["kind"] != "new_item":
             extras = blender_io.associated_extra_objects(parts, current.link_id)
             targets = [*parts, *extras]
         else:
-            targets = blender_io.user_models(current.link_id)
+            targets = current.own_models()
         if pkg:
             pkg = {**pkg, "_target_link_id": current.link_id}
         else:
@@ -1763,10 +1901,12 @@ class CDMW_OT_autofix(bpy.types.Operator):
             }
         if getattr(current, "rig", None) and current.rig.get("bones") and not pkg.get("rig_bones"):
             pkg = {**pkg, "rig_bones": list(current.rig.get("bones") or ())}
-        result = autofix.run_fixer(self.fixer, targets, pkg, confirmed=True)
-        ctx = current.detect_export_context(selected_target)
-        recheck_id = (ctx.get("asset_id") or None) if current.link_kind == "hub" else None
-        _remember_checks(current, _panel_target(current, ctx), current.check(ctx["route"], asset_id=recheck_id))
+        try:
+            result = autofix.run_fixer(self.fixer, targets, pkg, confirmed=True)
+        except (RuntimeError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        pieces.remember_for(current, selected_target, {"findings": current.detect_export_context(selected_target)["issues"]})
         self.report({"INFO"}, tr("Auto-Fix changed {count} items.", count=result["total"]))
         return {"FINISHED"}
 
@@ -1839,7 +1979,8 @@ class CDMW_OT_pose(bpy.types.Operator):
         if current is None:
             return {"CANCELLED"}
         try:
-            poses.apply_pose(blender_io.tagged_parts(current.link_id), current.package, self.pose)
+            parts = blender_io.tagged_parts(current.link_id)
+            poses.apply_pose([*parts, *clipping.bodies()], current.package, self.pose)
         except KeyError as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
@@ -1873,15 +2014,20 @@ def _link_targets(link_id: str) -> list[str]:
 
 class CDMW_PT_settings_popover(bpy.types.Panel):
     bl_idname = "CDMW_PT_settings_popover"
-    bl_label = "CDMW Settings"
+    bl_label = tr("CDMW Settings")
+    bl_translation_context = TEXT_CONTEXT
     bl_space_type = "VIEW_3D"
     bl_region_type = "WINDOW"
 
     def draw(self, context):
         layout = self.layout
         prefs = addon_preferences()
-        hub = _hub()
         current = _current()
+        state = getattr(context.scene, "cdmw_bridge", None)
+        if state is not None:
+            layout.label(text=tr("Rig Display"))
+            layout.row().prop(state, "rig_display", expand=True)
+            _draw_texture_limit(layout, state)
         if prefs is not None:
             layout.label(text=tr("Folders"))
             layout.prop(prefs, "cdmw_folder", text=tr("CDMW Folder"))
@@ -1897,313 +2043,6 @@ class CDMW_PT_settings_popover(bpy.types.Panel):
             row.operator("cdmw.bridge_disconnect", text=tr("Disconnect"), icon="X")
         else:
             row.operator("cdmw.bridge_connect", text=tr("Connect"), icon="FILE_REFRESH")
-        if hub is not None and (hub.last_error or current and current.last_error):
-            layout.label(text=(hub.last_error or current.last_error), icon="ERROR")
-
-
-class CDMW_PT_bridge(bpy.types.Panel):
-    bl_idname = "CDMW_PT_bridge"
-    bl_label = "Crimson Desert (Experimental)"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "CDMW"
-
-    def draw(self, context):
-        layout = self.layout
-        hub = _hub()
-        current = _current()
-        row = layout.row(align=True)
-        if hub is not None and hub.archives_loaded:
-            row.label(text=tr("Ready (Crimson Desert)"), icon="CHECKMARK")
-        elif current is not None and current.state == "connected":
-            row.label(text=tr("Connected to CDMW"), icon="LINKED")
-        elif session.is_daemon_starting():
-            row.label(text=tr("Starting CDMW engine..."), icon="SORTTIME")
-        else:
-            row.label(text=tr("Engine offline"), icon="INFO")
-        row.popover(panel="CDMW_PT_settings_popover", text="", icon="PREFERENCES")
-        if (
-            hub is not None
-            and getattr(hub, "bundled_addon_version", "")
-            and tuple(int(p) for p in re.findall(r"\d+", str(hub.bundled_addon_version)))
-            > tuple(int(p) for p in re.findall(r"\d+", str(protocol.ADDON_VERSION)))
-        ):
-            layout.label(
-                text=tr("Bridge update available in CDMW (v{version}).", version=hub.bundled_addon_version),
-                icon="ERROR",
-            )
-
-        target = _active_target_session(context, _edit(), hub)
-        if target is not None:
-            state = getattr(getattr(context, "scene", None), "cdmw_bridge", None)
-            selected_target = state.send_target if (state is not None and target.link_kind == "hub") else "__auto__"
-            ctx = target.detect_export_context(selected_target, inspect_mesh=False)
-            if ctx["kind"] != "none":
-                send_row = layout.row(align=True)
-                send_row.scale_y = 1.15
-                top_send = send_row.operator("cdmw.bridge_send", text=tr("Edit in CDMW"), icon="SCREEN_BACK")
-                top_send.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
-                top_send.link_id = target.link_id
-                top_send.target_asset_id = _panel_target(target, ctx)
-                top_send.include_textures = bool(state.include_textures) if state is not None else False
-
-
-class CDMW_PT_import(bpy.types.Panel):
-    bl_idname = "CDMW_PT_import"
-    bl_label = "Import"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "CDMW"
-    bl_parent_id = "CDMW_PT_bridge"
-
-    def draw(self, context):
-        layout = self.layout
-        hub = _hub()
-        state = getattr(context.scene, "cdmw_bridge", None)
-        if state is None:
-            return
-        top = layout.row(align=True)
-        top.scale_y = 1.2
-        top.operator("cdmw.bridge_import_popup", text=tr("Browse Archives..."), icon="VIEWZOOM")
-        top.operator("cdmw.bridge_import_local", text=tr("Local File..."), icon="FILE_FOLDER")
-        _draw_batch_progress(layout, hub)
-        layout.prop(state, "load_textures")
-        _draw_texture_limit(layout, state)
-        layout.operator("cdmw.bridge_resize_textures", text=tr("Resize Selected Textures..."), icon="IMAGE_DATA")
-
-        if hub is not None:
-            targets = [t for t in _link_targets(hub.link_id) if t != "open_asset"]
-            if targets:
-                starter_box = layout.box()
-                starter_box.label(text=tr("Character Starters"), icon="ARMATURE_DATA")
-                flow = starter_box.row(align=True)
-                for target in targets[:3]:
-                    op = flow.operator("cdmw.bridge_pull_rig", text=tr(_STARTER_TARGETS.get(target, target)))
-                    op.target = target
-                for extra in targets[3:6]:
-                    starter_box.operator("cdmw.bridge_pull_rig", text=extra).target = extra
-
-        layout.prop(state, "show_quick_search", toggle=True, icon="DOWNARROW_HLT" if state.show_quick_search else "RIGHTARROW")
-        if state.show_quick_search:
-            if hub is None:
-                layout.label(text=tr("Connect to CDMW first."), icon="INFO")
-                return
-            layout.row().prop(state, "browse_source", expand=True)
-            if state.browse_source == "ARCHIVE":
-                if not hub.archives_loaded:
-                    layout.label(text=tr("Set your Game Folder in Settings to browse archives."), icon="INFO")
-                    return
-                frow = layout.row(align=True)
-                frow.prop(state, "browse_category", text="")
-                frow.prop(state, "hide_lods", text=tr("No LOD"), toggle=True)
-                qrow = layout.row(align=True)
-                qrow.prop(state, "search_query", text="", icon="VIEWZOOM")
-                qrow.operator("cdmw.bridge_search", text="", icon="FILE_REFRESH")
-                if getattr(hub, "search_error", ""):
-                    layout.label(text=hub.search_error, icon="ERROR")
-                if _archive_pending(state, hub):
-                    layout.label(text=tr("Waiting for CDMW engine..."), icon="TIME")
-                    return
-            layout.template_list("CDMW_UL_search_results", "", state, "search_results", state, "search_index", rows=5)
-            batch_count = len(state.batch_queue)
-            if len(state.search_results) > 0 or batch_count > 0:
-                brow = layout.row(align=True)
-                sel_col = brow.row(align=True)
-                sel_col.enabled = len(state.search_results) > 0
-                sel_col.operator("cdmw.bridge_batch_select", text=tr("Select Shown"), icon="CHECKBOX_HLT").action = "ALL"
-                clr_col = brow.row(align=True)
-                clr_col.enabled = batch_count > 0
-                clr_col.operator("cdmw.bridge_batch_select", text=tr("Clear"), icon="X").action = "CLEAR"
-            arow = layout.row(align=True)
-            if batch_count > 0:
-                arow.operator(
-                    "cdmw.bridge_import_batch",
-                    text=tr("Batch Import ({count})", count=batch_count),
-                    icon="IMPORT",
-                )
-            else:
-                imp_col = arow.row(align=True)
-                imp_col.enabled = not hub.pull_pending and len(state.search_results) > 0
-                imp_col.operator("cdmw.bridge_import_asset", text=tr("Import Selected"), icon="IMPORT")
-            arow.operator("cdmw.bridge_toggle_favorite", text="", icon="SOLO_ON")
-            arow.prop(state, "show_preview", text="", icon="SHADING_RENDERED", toggle=True)
-            if getattr(state, "show_preview", True):
-                _draw_preview_box(layout, state, icon_scale=_sidebar_preview_scale(context))
-            orow = layout.row(align=True)
-            orow.prop(state, "load_skeleton")
-            pcol = layout.row(align=True)
-            pcol.enabled = bool(state.load_skeleton)
-            pcol.prop(state, "load_poses")
-            pcol.prop(state, "rig_display", text=tr("Rig"))
-            tprev_col = layout.row(align=True)
-            tprev_col.enabled = bool(state.load_textures)
-            tprev_col.prop(state, "auto_material_preview")
-            layout.prop(state, "attach_selected_rig")
-
-
-class CDMW_PT_rig(bpy.types.Panel):
-    bl_idname = "CDMW_PT_rig"
-    bl_label = "Rig & Weights"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "CDMW"
-    bl_parent_id = "CDMW_PT_bridge"
-    bl_options = {"DEFAULT_CLOSED"}
-
-    def draw(self, context):
-        layout = self.layout
-        current = _resolve_session()
-        targets = rig_tools.selected_meshes(context)
-        pkg = current.package if current is not None else {}
-        caps = rig_tools.influence_caps(targets, pkg)
-        cap = "/".join(map(str, caps))
-        arm = rig_tools.find_target_armature(context, targets)
-        info = layout.box()
-        rig_label = arm.name if arm is not None else tr("None in scene")
-        info.label(text=tr("Rig: {name} | Limit: {cap} bones", name=rig_label, cap=cap), icon="BONE_DATA")
-        if arm is not None:
-            rdisp = info.row(align=True)
-            is_hidden = bool(arm.hide_viewport or arm.hide_get())
-            rdisp.operator(
-                "cdmw.bridge_rig_display",
-                text=tr("Show Rig") if is_hidden else tr("Hide Rig"),
-                icon="HIDE_ON" if is_hidden else "HIDE_OFF",
-            ).mode = "toggle_hide"
-            dt = str(getattr(arm.data, "display_type", "STICK") or "STICK")
-            stick_op = rdisp.operator("cdmw.bridge_rig_display", text=tr("Stick"), depress=(dt == "STICK" and not is_hidden))
-            stick_op.mode = "stick"
-            oct_op = rdisp.operator("cdmw.bridge_rig_display", text=tr("Octahedral"), depress=(dt == "OCTAHEDRAL" and not is_hidden))
-            oct_op.mode = "octahedral"
-
-        col = layout.column(align=True)
-        col.operator("cdmw.bridge_auto_bind", text=tr("Auto-Bind to Rig"), icon="CON_ARMATURE")
-        col.operator("cdmw.bridge_transfer_weights", text=tr("Transfer Weights from Body"), icon="MOD_DATA_TRANSFER")
-        clean_op = col.operator("cdmw.bridge_clean_weights", text=tr("Clean & Limit ({count} Bones)", count=cap), icon="GROUP_VERTEX")
-        clean_op.max_influences = max(caps)
-        mrow = col.row(align=True)
-        mrow.operator("cdmw.bridge_mirror_weights", text=tr("Mirror L -> R"), icon="MOD_MIRROR").direction = "L_TO_R"
-        mrow.operator("cdmw.bridge_mirror_weights", text=tr("Mirror R -> L"), icon="MOD_MIRROR").direction = "R_TO_L"
-
-        pose_source = _edit() or _hub()
-        if pose_source is not None:
-            names = poses.pose_names(pose_source.package)
-            if len(names) > 1:
-                pbox = layout.box()
-                pbox.label(text=tr("Test Pose: {pose}", pose=poses.active_pose(blender_io.tagged_parts(pose_source.link_id))))
-                grid = pbox.grid_flow(columns=3, align=True)
-                for name in names:
-                    op = grid.operator("cdmw.bridge_pose", text=tr(name))
-                    op.pose = name
-                    op.link_id = pose_source.link_id
-
-
-class CDMW_PT_export(bpy.types.Panel):
-    bl_idname = "CDMW_PT_export"
-    bl_label = "Export & Mod"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "CDMW"
-    bl_parent_id = "CDMW_PT_bridge"
-
-    def draw(self, context):
-        layout = self.layout
-        hub = _hub()
-        edit = _edit()
-        state = getattr(context.scene, "cdmw_bridge", None)
-        target_session = _active_target_session(context, edit, hub)
-        if target_session is None:
-            layout.label(text=tr("Waiting for CDMW engine..."), icon="INFO")
-            return
-
-        selected_target = state.send_target if (state is not None and target_session.link_kind == "hub") else "__auto__"
-        if state is not None and hub is not None and target_session is hub and (
-            len(hub.pulled_assets) > 1 or selected_target != "__auto__"
-        ):
-            layout.prop(state, "send_target")
-
-        ctx = target_session.detect_export_context(selected_target, inspect_mesh=False)
-        selected_target = _panel_target(target_session, ctx)
-        card = layout.box()
-        if ctx["kind"] == "none":
-            card.label(text=tr("Import or select a mesh to export."), icon="INFO")
-            return
-
-        card.label(text=f"{ctx['label']}", icon="ACTION" if ctx["kind"] == "animation" else "MESH_DATA")
-        issues = list(ctx.get("issues") or ()) or _checked_issues(target_session, selected_target)
-        card.label(
-            text=tr(ctx["mode_label"]),
-            icon="ERROR" if issues or not ctx["ready"] else "INFO",
-        )
-        if ctx.get("is_kitbash"):
-            if ctx.get("extra_count"):
-                card.label(text=tr("Kitbash: {count} added part(s)", count=int(ctx["extra_count"])), icon="OUTLINER_OB_MESH")
-            if ctx.get("kitbash_donors"):
-                card.label(
-                    text=tr("Donor shaders: {donors}", donors=", ".join(ctx["kitbash_donors"][:3])),
-                    icon="MATERIAL",
-                )
-            card.label(text=tr("Use Edit in CDMW for Existing Game Materials & dye support."), icon="INFO")
-        if ctx.get("baked_preview_warnings"):
-            card.label(
-                text=tr("Painted over a baked preview texture (flattens layered dye shader if re-imported)."),
-                icon="ERROR",
-            )
-
-        for found in issues[:6]:
-            line = card.row(align=True)
-            line.label(text=checks.plain_explanation(found, translate=tr), icon="ERROR")
-            if found.get("elements"):
-                sel = line.operator("cdmw.bridge_select", text="", icon="RESTRICT_SELECT_OFF")
-                sel.part, sel.elements = found["part"], ",".join(map(str, found["elements"]))
-                sel.link_id = target_session.link_id
-                sel.target_asset_id = selected_target
-                sel.use_vertex_ids = str(found.get("code") or "") in {"HARD_EDGE", "UV_SEAM_ADDED"}
-            if found.get("fixer"):
-                fix = line.operator("cdmw.bridge_autofix", text=tr("Fix"))
-                fix.fixer = found["fixer"]
-                fix.link_id = target_session.link_id
-                fix.target_asset_id = selected_target
-
-        actions = layout.column(align=True)
-        actions.scale_y = 1.15
-        check_op = actions.operator("cdmw.bridge_check", icon="VIEWZOOM")
-        check_op.link_id = target_session.link_id
-        check_op.target_asset_id = selected_target
-        if ctx["kind"] != "new_item" and target_session.link_kind == "hub":
-            dmm_op = actions.operator("cdmw.bridge_export_dmm_mod", text=tr("Build DMM Mod..."), icon="PACKAGE")
-            dmm_op.link_id = target_session.link_id
-            dmm_op.target_asset_id = selected_target
-            file_op = actions.operator("cdmw.bridge_export_game_file", text=tr("Export Game File..."), icon="EXPORT")
-            file_op.link_id = target_session.link_id
-            file_op.target_asset_id = selected_target
-        elif ctx["kind"] != "new_item" and target_session.link_kind != "hub":
-            actions.label(text=tr("Send back to Mesh Editor to apply and build your mod."), icon="INFO")
-
-        if state is not None and ctx["kind"] in {"mesh_edit", "mesh_replacement"}:
-            actions.prop(state, "include_textures")
-        send_op = actions.operator("cdmw.bridge_send", text=tr("Edit in CDMW"), icon="SCREEN_BACK")
-        send_op.route = "auto" if ctx["kind"] in {"mesh_edit", "mesh_replacement"} else ctx["route"]
-        send_op.link_id = target_session.link_id
-        send_op.target_asset_id = selected_target
-        send_op.include_textures = bool(state.include_textures) if state is not None else False
-
-        if hub is not None and hub.live_link_available:
-            actions.operator("cdmw.bridge_live_preview", text=tr("Preview in Game"), icon="PLAY")
-
-        res = target_session.last_result
-        if getattr(target_session, "export_asset_id", "") == ctx.get("asset_id"):
-            res = target_session.last_export_result or res
-        if res and (res.get("message") or res.get("warnings") or res.get("reasons")):
-            rbox = layout.box()
-            if res.get("message"):
-                for idx, chunk in enumerate(textwrap.wrap(str(res["message"]), width=46) or [str(res["message"])]):
-                    rbox.label(text=chunk, icon=("CHECKMARK" if res.get("ok") else "ERROR") if idx == 0 else "NONE")
-            for warn_text in (res.get("warnings") or ())[:4]:
-                for idx, chunk in enumerate(textwrap.wrap(str(warn_text), width=46) or [str(warn_text)]):
-                    rbox.label(text=chunk, icon="ERROR" if idx == 0 else "NONE")
-            for reason_text in (res.get("reasons") or ())[:4]:
-                for idx, chunk in enumerate(textwrap.wrap(str(reason_text), width=46) or [str(reason_text)]):
-                    rbox.label(text=chunk, icon="INFO" if idx == 0 else "NONE")
 
 
 def _menu_func_import(self, context):
@@ -2228,6 +2067,7 @@ CLASSES = (
     CDMW_OT_disconnect,
     CDMW_OT_search,
     CDMW_OT_set_category,
+    CDMW_OT_set_source,
     CDMW_OT_toggle_favorite,
     CDMW_OT_import_asset,
     CDMW_OT_batch_select,
@@ -2252,17 +2092,22 @@ CLASSES = (
     CDMW_OT_select,
     CDMW_OT_pose,
     CDMW_PT_settings_popover,
-    CDMW_PT_bridge,
-    CDMW_PT_import,
-    CDMW_PT_rig,
-    CDMW_PT_export,
 )
+
+
+# The tab uses the operators above, so it can only be loaded once they exist.
+from . import panel  # noqa: E402
+from .panel import CDMW_PT_bridge, CDMW_PT_fit, CDMW_PT_rig, CDMW_PT_textures  # noqa: E402,F401
+
+CLASSES += panel.CLASSES
 
 
 def register() -> None:
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.cdmw_bridge = PointerProperty(type=CDMWBridgeSceneState)
+    bpy.types.WindowManager.cdmw_pieces = PointerProperty(type=panel.CDMWBridgePieceList)
+    pieces.reset()
     bpy.types.TOPBAR_MT_file_import.append(_menu_func_import)
     if hasattr(bpy.types, "TOPBAR_MT_file_export"):
         bpy.types.TOPBAR_MT_file_export.append(_menu_func_export)
@@ -2272,10 +2117,15 @@ def register() -> None:
         bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(session.on_load_post)
+    for name in ("undo_post", "redo_post"):
+        handlers = getattr(bpy.app.handlers, name, None)
+        if handlers is not None and session.on_undo not in handlers:
+            handlers.append(session.on_undo)
     ensure_timer()
 
 
 def unregister() -> None:
+    clipping.turn_off()
     session.unregister_search_callback(_sync_search_results)
     previews.clear()
     if hasattr(bpy.types, "TOPBAR_MT_file_import"):
@@ -2286,6 +2136,10 @@ def unregister() -> None:
         bpy.app.handlers.depsgraph_update_post.remove(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(session.on_load_post)
+    for name in ("undo_post", "redo_post"):
+        handlers = getattr(bpy.app.handlers, name, None)
+        if handlers is not None and session.on_undo in handlers:
+            handlers.remove(session.on_undo)
     if bpy.app.timers.is_registered(session.pump_all):
         bpy.app.timers.unregister(session.pump_all)
     for current in session.active_sessions():
@@ -2293,5 +2147,7 @@ def unregister() -> None:
     session.unregister_exit_handler()
     if hasattr(bpy.types.Scene, "cdmw_bridge"):
         del bpy.types.Scene.cdmw_bridge
+    if hasattr(getattr(bpy.types, "WindowManager", None), "cdmw_pieces"):
+        del bpy.types.WindowManager.cdmw_pieces
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

@@ -1815,7 +1815,7 @@ structure, vertex identity, Part names, influence limits) before import.
 - *Same-topology return is exact on the tested inputs.* A no-edit round trip through the bridge's own Blender import
   and export rebuilds PAC, PAM and PAMLOD byte-identical, and a posed Blender sends the Rest mesh back
   byte-identical. Evidence: byte-exact round trip on owned synthetic fixtures in Blender 5.1.1, recorded at
-  `ab07ab3e7`. Open: real game meshes, other Blender versions.
+  `ab07ab3e7`, and in Blender 5.3.1, recorded at `84cc77f`. Open: Blender versions other than these two.
 - *Topology changes.* A changed vertex or face set requires a reviewed replacement. If CDMW can uniquely
   match the parts, Apply uses the original game materials directly. Manual mapping is available for other
   cases. Vertex identity is compared in ID space, so regrouping a quad into two triangles alone is harmless.
@@ -1846,6 +1846,13 @@ structure, vertex identity, Part names, influence limits) before import.
   selected meshes to smaller copies of the imported images. These are authoring
   controls. The 8192 option establishes no in-game maximum for a material slot.
   Applying a returned texture to an existing DDS retains the destination dimensions.
+- *Several pieces in one scene.* Add-on 3.2.0 hangs pieces of the same character on one shared rig, brings in the
+  pieces of an armor set or worn item found by its in-game name, and keeps the untouched mesh of each piece for
+  comparing and going back. Evidence: 11 tests in a real Blender 5.3.1 on owned fixtures, and a separate check with
+  shipped Kliff armor pieces in 5.1.1 and 5.3.1. Open: a whole shipped outfit from the search to Build Mod.
+- *Body clipping check.* The add-on marks body points that lie outside the clothes, in the current pose and in every
+  test pose. It compares the two meshes in Blender. It knows nothing about the game's own cloth simulation or hidden
+  body sections, so a marked point is a place to look at, not proof of clipping in game.
 
 **Cloth-physics preservation.** A cloth-bound PAC part allows four bone influences. A large move, more than
 five percent of the part's size, pauses Fast Apply. Same-topology edits preserve the original guide records.
@@ -1875,18 +1882,19 @@ slice that would have built it recorded that this would need refit-aware applies
 Blender's geometry under it; the Review says so and Fast Apply pauses. Worn sets are not stopped: only the pieces
 Blender changed are applied, copied onto the working mesh so each Part keeps its source-file identity.
 
-**Status:** Experimental. Tested with Blender 5.1.1 only (23 bridge tests in five suites, most of them in a real Blender and one in a
-visible window, owned fixtures, `ab07ab3e7`). Blender 4.5 LTS is the manifest minimum, but no other version has a
-proof. Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
+**Status:** Experimental. Tested with Blender 5.1.1 on Windows (23 bridge tests in five suites, `ab07ab3e7`) and Blender 5.3.1 on
+Linux (50 tests in six suites, `84cc77f`), most of them in a real Blender and one in a visible window, with owned
+fixtures. The new panel of add-on 3.2.0 has not been run on Windows. Blender 4.5 LTS is the manifest minimum, but no
+other version has a proof. Other versions show an "untested version" note. Live checks above used separate Mesh Editor outputs.
 
 **Open questions.** Whether cloth and jiggle data that survive the round trip behave in game; the real game
 characters and clips through the Blender-first pull; the Mesh Editor Apply and Build Mod chain on cloth bytes at
 every stored LOD; an Archive Refit return gate; behaviour with a user's own Blender add-ons; Live Link with the
 game (runtime disabled), the add-on's presence in a packaged build, and
-the add-on's translated text (its 12 catalogs are checked without Blender only, and its operator labels and check messages are not yet translatable).
+the add-on's translated text (only German was looked at in a running Blender, and most button tooltips are still English).
 
 Sources: Blender Bridge service (`cdmw/services/blender_bridge/`), add-on (`cdmw/blender_addon/cdmw_blender_bridge/`),
-pure rules (`cdmw/domain/mesh/blender_bridge.py`), proof (`tests/blender_bridge_proofs/blender-5.1.1.json`),
+pure rules (`cdmw/domain/mesh/blender_bridge.py`), proofs (`tests/blender_bridge_proofs/`),
 [Mesh Editor notes][mesh-editor].
 
 ## 6. Cloth, jiggle and collision physics
