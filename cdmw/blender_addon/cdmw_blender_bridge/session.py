@@ -1857,7 +1857,7 @@ class BridgeSession:
                     "severity": "block",
                     "code": "ID_MISSING",
                     "part": ctx["label"],
-                    "message": "Custom models export as DMM mods via Edit in CDMW (Create New Item).",
+                    "message": "Custom models export as DMM mods via Send to CDMW (Create New Item).",
                 }],
                 "route": "new_item",
             })
@@ -1923,7 +1923,7 @@ class BridgeSession:
                     break
             if has_foreign_material:
                 export_warnings.append(
-                    "Kitbashed parts from another pulled CDMW asset were exported; use Edit in CDMW -> Existing Game Materials if direct export cannot transplant donor shaders."
+                    "Kitbashed parts from another pulled CDMW asset were exported; use Send to CDMW, then Existing Game Materials, if direct export cannot transplant donor shaders."
                 )
             tex_hash_cache: dict[int, str] = {}
             b_warns, _ = textures.modified_baked_preview_warnings([*parts, *extras], hash_cache=tex_hash_cache)
@@ -1931,7 +1931,7 @@ class BridgeSession:
                 export_warnings.extend(b_warns)
             elif textures.has_changed_textures([*parts, *extras], hash_cache=tex_hash_cache):
                 export_warnings.append(
-                    "Modified Blender textures are not included in geometry-only direct export; use Edit in CDMW with Include modified textures to update textures."
+                    "Modified Blender textures are not included in geometry-only direct export; tick Send changed textures and click Send to CDMW to update textures."
                 )
         payload_route = "auto" if ctx.get("missing_package_meta") else route
         payload = {

@@ -475,10 +475,10 @@ class BlenderBridgeController:
             "ok": False,
             "mode": mode,
             "output_path": "",
-            "message": "Direct export from an Edit in Blender session uses Edit in CDMW -> Build Mod.",
+            "message": "Direct export from an Edit in Blender session uses Send to CDMW, then Build Mod in CDMW.",
             "warnings": [],
         })
-        self.message = "Use Edit in CDMW -> Build Mod to export from Edit in Blender."
+        self.message = "Click Send to CDMW in Blender, then use Build Mod here."
         return {"kind": "export_failed", "mode": mode, "output_path": "", "text": self.message}
 
     def poll(self) -> list[dict[str, Any]]:

@@ -1,28 +1,61 @@
 # CDMW Bridge (Blender add-on)
 
-The Blender side of CDMW's Blender Bridge (v3.1.3 — Crimson Desert Blender Studio).
-Blender loads it as an extension (`cdmw_blender_bridge/blender_manifest.toml`: id
-`cdmw_blender_bridge`, name "CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
+The Blender side of CDMW's Blender Bridge (version 3.2.0). Blender loads it as an
+extension (`cdmw_blender_bridge/blender_manifest.toml`: id `cdmw_blender_bridge`, name
+"CDMW Bridge", minimum Blender 4.5.0). CDMW's service is
 `cdmw/services/blender_bridge/`; its README holds the link contract.
 
-When CDMW is open, the add-on auto-connects to its always-on Hub; when CDMW is closed
-and `auto_start_engine` is enabled in Add-on Preferences, it starts `cdmw --bridge-daemon`
-silently in the background (or use Settings popover / **Launch CDMW**). Use the `CDMW`
-3D Viewport sidebar (**Import**, **Rig & Weights**, **Export & Mod** drawers plus
-Preferences/Settings popover) or `File -> Import` (`Crimson Desert Game Archives...` /
-`Crimson Desert Local File...`) and `File -> Export` (`Crimson Desert DMM Mod...` /
-`Crimson Desert Game File...`) to browse categories (`All`, `Outfits`, `Weapons`,
-`Hair`, `Characters`, `Animations`, `Props`, `NPCs`), inspect live CDMW-rendered previews, hide `_lod` clutter, bookmark
-Favorites/Recents, check multiple assets across searches/categories for sequential **Batch Import**, import `.pac`/`.pam`/`.pamlod`/`.paa`/`.cdmw` files with selective toggles (`Textures`, `Skeleton & Weights`, `Test Poses`, `Rig Display` defaulting to `Stick`, `Material Preview`), auto-bind/transfer/limit/mirror
-weights (`rig_tools.py`), kitbash parts across pulls with preserved `cdmw_game_material` provenance and automatic Replacement switching, and build DMM mods (with unambiguous 1:1 `.pac_xml` shader transplanting) or game files directly via CDMW's exporter, or finish in Mesh Editor via **Edit in CDMW**.
+When CDMW is open, the add-on connects to its Hub by itself. When it is closed and
+**Start CDMW in the background when it is closed** is on in the add-on's preferences,
+the add-on starts `cdmw --bridge-daemon` without a window.
+
+## The panel
+
+The **CDMW** tab in the 3D Viewport sidebar, from top to bottom:
+
+- The connection, with the settings behind the gear (rig display, texture limit,
+  preferences). Errors, import progress and results show right below it, with
+  **Try Again** and **Copy Details** for an import that failed.
+- **Add from Game...** opens the browse window; the folder button opens a local
+  `.pac`, `.pam`, `.pamlod`, `.paa` or `.cdmw` file; **Kliff**, **Damiane** and
+  **Oongka** add that character's body and rig.
+- **In This Scene** lists every piece and which ones are edited, hidden or blocked.
+  The chosen row is what every button below works on, and a click selects its meshes.
+- Under the list, the chosen piece's problems. Checks run by themselves after an
+  edit. Every fix is one Undo step; a fix that could lose the shape on screen offers
+  both ways (**Bake** or **Discard**, **Apply** or **Remove**).
+- **Send to CDMW**, **Build Mod...** and **Game File...**.
+- **Rig & Weights** (weights from a picked mesh or from the body, Auto-Bind, Clean Up,
+  Mirror, test poses), **Compare & Fit** and **Textures**, closed until needed.
+
+The browse window searches while you type and stays open while it imports. It shows
+CDMW's live previews, Favorites, Recents and the categories, and keeps what is ticked
+across searches. **Whole Outfits** lists worn items and the sets they form by their
+in-game name. `File > Import` and `File > Export` offer the same.
+
+## Pieces already in the scene
+
+A piece that is imported again keeps the edited one unless **Replace** or **Second
+copy** is chosen. A second copy has an asset id of its own (`-c2`). Each import is one
+Undo step. Pieces whose skeletons match bone for bone hang on one shared rig
+(`shared_rig.py`); a rig standing elsewhere or with other bones stays separate.
+
+Each tagged object keeps the mesh it came with in a custom property (`originals.py`).
+**Show Original** draws it see-through over the edit, and **Go Back to Original** puts
+shape, weights and position back. Painted textures stay.
+
+**Show Body Clipping** (`clipping.py`) marks points of the reference body that have
+clothing just under them and none over them. The game's own pieces let some skin through
+because the game hides it, so each point is also tested against the untouched pieces:
+red is new, yellow was there before. Only the body's own points are tested.
 
 ## Texture resolution
 
-In **CDMW > Import**, enable **Textures**. **Texture limit** follows the saved
-CDMW mesh export setting, or choose 512, 1K, 2K, 4K or 8K for imports from
-Blender. A lower cap reduces the images in the GLB before Blender loads it.
+Tick **Load textures with pieces** under **Textures**. **Texture limit**, behind the
+gear, follows the saved CDMW mesh export setting, or choose 512, 1K, 2K, 4K or 8K for
+imports from Blender. A lower cap reduces the images in the GLB before Blender loads it.
 
-In Object Mode select the meshes and choose **Resize Selected Textures...**.
+In Object Mode select the meshes and choose **Resize Textures...**.
 The add-on uses packed working copies for local Image Texture nodes and keeps
 unselected meshes on their own maps. Choose **Original size** to restore the
 images Blender received. If the import was capped at 1K, restoring reaches 1K.
@@ -35,24 +68,23 @@ you want all the imported detail.
 
 ## Queued imports and returns
 
-**Send Target** follows the selected asset when other links close. If that
-asset closes, choose another target. File menu export uses the selected
-linked object and keeps that link for the duration of the dialog. **Check**
-in **Export & Mod** reports problems for the intended asset and package.
-Vertex selection requires unique part identities and original vertex IDs.
+The chosen row stays chosen when other links close or pieces are removed. File menu
+export uses the selected linked object and keeps that link for the duration of the
+dialog. **Show Me** on a problem requires unique part identities and original vertex IDs.
 
 After changing an archive search, wait for the new results before importing.
 The selection follows the archive path across sorting and refreshes.
 
-Archive pulls, local imports and Starter Rig requests share one queue. Each group
-keeps the rig selected when it was queued. Cancelling leaves the current import
-running. A missing rig or a failed package is reported against the affected item.
+Archive pulls, outfits, local imports and character bodies share one queue. Each group
+keeps the rig selected when it was queued. An outfit is answered with its models, which
+then load one by one. Stopping drops what has not started and ignores the import on its
+way. A missing rig or a failed package is reported against the affected item.
 
 The add-on records the submitted pieces and modified texture hashes when you
 send. You can keep editing during Review. Later edits and paint omitted from
 the send remain pending when CDMW accepts that return.
 
-Enable **Include modified textures** for paint and linked metallic or roughness
+Tick **Send changed textures** for paint and linked metallic or roughness
 changes. With the standard glTF Separate Color and optional Multiply nodes,
 the add-on accounts for the retained source factors when baking a change into
 the returned map. It warns when a change would clip, uses an unsupported graph
@@ -66,12 +98,18 @@ Undo step as the mesh.
 ```
 cdmw_blender_bridge/
   __init__.py             register / unregister (bpy imported lazily, ADDON_VERSION)
-  blender_manifest.toml   extension manifest (version 3.1.3)
+  blender_manifest.toml   extension manifest (version 3.2.0)
   tested_versions.json    Blender versions with a passing proof on disk
   launch.py               entry point CDMW passes to Blender (--python, reveals N-panel)
-  ui.py                   Preferences, 1-line header + 3 drawers, File Import/Export menus
+  ui.py                   Preferences, scene options, operators, browse window, File menus
+  panel.py                the sidebar panel and its three subpanels
+  pieces.py               the list of pieces, the chosen one, checks that run by themselves
   session.py              linked session, daemon auto-start, bookmarks, auto-export context
-  blender_io.py           glTF import/export with pinned options; tags; rig attach; Stick rig default
+  remote.py               the few commands an AI connection may send (experimental)
+  blender_io.py           glTF import/export with pinned options; tags; rig attach; undo steps
+  shared_rig.py           one armature for pieces with the same skeleton
+  originals.py            the untouched mesh of each piece: show it, measure against it, go back
+  clipping.py             where the body comes through the clothes
   previews.py             live textured preview cache (`bpy.utils.previews`) from CDMW
   rig_tools.py            Auto-Bind, Transfer Weights, Clean & Limit (6/4), Mirror L/R
   autofix.py              undoable Auto-Fixers
@@ -80,7 +118,7 @@ cdmw_blender_bridge/
   i18n.py                 tr(): interface strings
   strings/<catalog>.json  translated interface strings, one file per catalog
   core/                   pure Python 3.11, no bpy and no cdmw; CDMW imports it too
-    protocol.py mailbox.py registry.py checks.py features.py glb_verify.py textures.py
+    protocol.py mailbox.py registry.py checks.py features.py glb_verify.py names.py textures.py
 ```
 
 Rules: `core/` never imports `bpy` or `cdmw`; the rest of the add-on never imports
@@ -92,7 +130,11 @@ operator is registered with `UNDO`. Nothing here saves Blender preferences.
 Only versions listed in `tested_versions.json` are "tested"; any other version
 shows an "untested version" note and must pass the feature check on its glTF
 options. Run `scripts/test_blender_bridge.ps1 -Blender <blender.exe> [-WithWindow]`
-to prove a version. Today: 5.1.1.
+to prove a version. Today: 5.1.1 (Windows) and 5.3.1 (Linux).
+
+`tests/test_blender_bridge_scene_blender.py` drives several pieces in one scene through
+CDMW's real Hub: shared rig, importing again, fixes, weights, compare, body clipping,
+outfits and the AI commands.
 
 ## Interface text and translation catalogs
 
@@ -120,10 +162,14 @@ part before `_`:
 | anything else, or the Interface translation switch off | English |
 
 `i18n.catalog_for` implements this table and `tests/test_blender_bridge_i18n.py` checks it and every
-catalog (all source strings, placeholders, no English fallback) without Blender. The mapping has not
-been tried in a running Blender, and `bpy.app.translations.locale` for Automatic is unconfirmed.
+catalog (all source strings, placeholders, no English fallback) without Blender. German was also
+looked at in a running Blender 5.3.1; the other languages were not, and
+`bpy.app.translations.locale` for Automatic is unconfirmed.
 
-All panel strings wrapped in `tr()`, mode labels, category labels, `Auto (selection)`, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
+Text set through `tr()` as a label also passes `translation_context` (`i18n.TEXT_CONTEXT`). Without
+it Blender translates the translation again: German "Links" (left) became "Verknüpfungen".
+
+All panel strings wrapped in `tr()`, mode, category and slot labels, `core/checks.py` friendly explanations (`FRIENDLY_EXPLANATIONS`), and `rig_tools.py` user-facing error messages are translated across all 12 non-English catalogs (`tests/test_blender_bridge_i18n.py`). Raw internal diagnostic fallback strings and internal enum keys remain English.
 
 `strings/` is copied with the rest of the add-on by `launcher.stage_addon` and
 included by `blender extension build` (the manifest excludes only `__pycache__/`,
