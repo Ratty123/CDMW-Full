@@ -43464,7 +43464,7 @@ MESSAGE_REFERENCE = [
     "message": "A selected part has no assignment in this variant.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 241
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 254
     }
   },
   {
@@ -43472,7 +43472,7 @@ MESSAGE_REFERENCE = [
     "message": "A selected profile could not be resolved from its exact source.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 253
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 266
     }
   },
   {
@@ -43763,7 +43763,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous jiggle vertex ownership.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1445
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1756
     }
   },
   {
@@ -44244,7 +44244,6 @@ MESSAGE_REFERENCE = [
     "message": "Authoring is unavailable under the current output policy",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3174,
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/keyboard.rs": 437
     }
   },
@@ -44382,7 +44381,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1421,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6124
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5034
     }
   },
   {
@@ -44399,7 +44398,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1403,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6111
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5021
     }
   },
   {
@@ -44776,8 +44775,8 @@ MESSAGE_REFERENCE = [
     "message": "Blocked by Morph & Refit",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 639,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 410
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 695,
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 452
     }
   },
   {
@@ -44785,7 +44784,7 @@ MESSAGE_REFERENCE = [
     "message": "Body and garment Parts must be different",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4366
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3276
     }
   },
   {
@@ -45619,7 +45618,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW mesh upload failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9530
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9529
     }
   },
   {
@@ -46399,7 +46398,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a second point farther along the selected rope: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 100
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 105
     }
   },
   {
@@ -46833,7 +46832,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth guide data could not be decoded; its availability is unknown.",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 547
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 593
     }
   },
   {
@@ -46857,7 +46856,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth influence is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 862
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 928
     }
   },
   {
@@ -46889,7 +46888,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth paint display failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 689
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 743
     }
   },
   {
@@ -47313,7 +47312,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not anchor Bend: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 88
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 93
     }
   },
   {
@@ -47337,7 +47336,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not capture edit; rolled back: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8783
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8782
     }
   },
   {
@@ -47489,7 +47488,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save editor layout: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2467
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2272
     }
   },
   {
@@ -47529,7 +47528,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not start Bend: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 111
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_bend.rs": 116
     }
   },
   {
@@ -47537,7 +47536,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not start tool: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8402
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8401
     }
   },
   {
@@ -47825,7 +47824,7 @@ MESSAGE_REFERENCE = [
     "message": "Decoded bone motion needs a matching fixed-layout PAB skeleton.",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1344
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1655
     }
   },
   {
@@ -47977,7 +47976,7 @@ MESSAGE_REFERENCE = [
     "message": "Deleting whole parts requires Free Edit. To remove a part from the exported PAC, untick Include instead.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5630
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4540
     }
   },
   {
@@ -48105,7 +48104,7 @@ MESSAGE_REFERENCE = [
     "message": "Drag the weapon gizmo to test cloth contact. Weapon collisions must be enabled; preview placement is not exported.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle/weapon.rs": 184
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle/weapon.rs": 192
     }
   },
   {
@@ -48129,7 +48128,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate jiggle part.",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1423
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1734
     }
   },
   {
@@ -48523,7 +48522,7 @@ MESSAGE_REFERENCE = [
     "message": "Every bone of the attached skeleton, with the reason a bone cannot be weighted.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1332
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1452
     }
   },
   {
@@ -48819,7 +48818,7 @@ MESSAGE_REFERENCE = [
     "message": "Exact physics profiles are unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 532
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 573
     }
   },
   {
@@ -49373,7 +49372,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish the current operation before previewing jiggle.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1355
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1666
     }
   },
   {
@@ -49981,7 +49980,7 @@ MESSAGE_REFERENCE = [
     "message": "Focus loss cancelled the active gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10243
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10242
     }
   },
   {
@@ -50463,7 +50462,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layer visibility cannot change in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5998
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4908
     }
   },
   {
@@ -50471,7 +50470,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layers cannot be activated in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5980
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4890
     }
   },
   {
@@ -50487,7 +50486,7 @@ MESSAGE_REFERENCE = [
     "message": "Gesture rollback failed: {error}",
     "recovery": "recovery",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8863
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8862
     }
   },
   {
@@ -50711,7 +50710,7 @@ MESSAGE_REFERENCE = [
     "message": "Guide creation is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 31
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 30
     }
   },
   {
@@ -50751,7 +50750,7 @@ MESSAGE_REFERENCE = [
     "message": "Guide rotation cannot be applied without orientation neighbors.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 615
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 665
     }
   },
   {
@@ -51868,7 +51867,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid cloth vertex byte.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1406
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1717
     }
   },
   {
@@ -52252,7 +52251,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid jiggle vertex byte.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 75
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 78
     }
   },
   {
@@ -52326,7 +52325,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid preview part.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1373
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1684
     }
   },
   {
@@ -52334,7 +52333,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid preview vertex count.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 64
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 67
     }
   },
   {
@@ -52455,7 +52454,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid source value",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 328
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 361
     }
   },
   {
@@ -52875,7 +52874,7 @@ MESSAGE_REFERENCE = [
     "message": "Jiggle editing is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 431
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 473
     }
   },
   {
@@ -53134,7 +53133,7 @@ MESSAGE_REFERENCE = [
     "message": "Jiggle vertex ownership changed.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1467
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1778
     }
   },
   {
@@ -56182,7 +56181,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or incomplete cloth vertex bytes.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1398
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1709
     }
   },
   {
@@ -56190,7 +56189,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or incomplete jiggle vertex bytes.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 68
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 71
     }
   },
   {
@@ -57070,7 +57069,7 @@ MESSAGE_REFERENCE = [
     "message": "Motion preview stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1649
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1960
     }
   },
   {
@@ -57655,7 +57654,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching bones",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1394
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1514
     }
   },
   {
@@ -57767,7 +57766,7 @@ MESSAGE_REFERENCE = [
     "message": "No supported weapon collision geometry.",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 1061
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 1132
     }
   },
   {
@@ -60062,7 +60061,7 @@ MESSAGE_REFERENCE = [
     "message": "Paint the mirrored vertices with the mirrored bone too. Refused when the mirrored bone is not in this PAC's palette.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1165
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1409
     }
   },
   {
@@ -60713,7 +60712,7 @@ MESSAGE_REFERENCE = [
     "message": "Pose preview could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1778
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 2001
     }
   },
   {
@@ -60721,7 +60720,7 @@ MESSAGE_REFERENCE = [
     "message": "Pose preview is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1495
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1684
     }
   },
   {
@@ -60753,7 +60752,7 @@ MESSAGE_REFERENCE = [
     "message": "Preserve each vertex's local offset from the body. This mode can bend a connected piece. Inward tightening requires Surface or Rigid component.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4630
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3540
     }
   },
   {
@@ -61677,7 +61676,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview requires unchanged source vertex ownership.",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1239
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1447
     }
   },
   {
@@ -61894,7 +61893,7 @@ MESSAGE_REFERENCE = [
     "message": "Profile assignments are unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 235
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 248
     }
   },
   {
@@ -61902,7 +61901,7 @@ MESSAGE_REFERENCE = [
     "message": "Profile part assignments are unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 226
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 239
     }
   },
   {
@@ -61910,7 +61909,7 @@ MESSAGE_REFERENCE = [
     "message": "Profile values are unsupported by the cloth preview.",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 588
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 637
     }
   },
   {
@@ -62142,7 +62141,7 @@ MESSAGE_REFERENCE = [
     "message": "Reference materials failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9491
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9490
     }
   },
   {
@@ -62479,7 +62478,7 @@ MESSAGE_REFERENCE = [
     "message": "Render guide bindings exist, but their guide mesh is missing.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 749
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 805
     }
   },
   {
@@ -62591,7 +62590,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement is unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4834
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3744
     }
   },
   {
@@ -62687,7 +62686,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires captured .pac_xml sidecar for Existing Game Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4976
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3886
     }
   },
   {
@@ -62743,7 +62742,7 @@ MESSAGE_REFERENCE = [
     "message": "Reset topology edits before previewing jiggle.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1439
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1750
     }
   },
   {
@@ -63335,7 +63334,7 @@ MESSAGE_REFERENCE = [
     "message": "Resize cancelled the active gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10230
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10229
     }
   },
   {
@@ -63615,7 +63614,7 @@ MESSAGE_REFERENCE = [
     "message": "Rig inspection cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2902
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2637
     }
   },
   {
@@ -63655,7 +63654,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5129
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4039
     }
   },
   {
@@ -63935,7 +63934,7 @@ MESSAGE_REFERENCE = [
     "message": "Select a visible part with verified jiggle data.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1429
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1740
     }
   },
   {
@@ -64217,7 +64216,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected parts use different profiles. Preview one assignment at a time.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 261
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 274
     }
   },
   {
@@ -64233,7 +64232,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection cancelled: {error}",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8467
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8466
     }
   },
   {
@@ -64241,7 +64240,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection commit failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8769
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8768
     }
   },
   {
@@ -64249,7 +64248,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8301
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8300
     }
   },
   {
@@ -64257,7 +64256,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection highlight failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8915
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8914
     }
   },
   {
@@ -65051,7 +65050,7 @@ MESSAGE_REFERENCE = [
     "message": "Standalone rigid attachment preview requires spline mode.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1228
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1436
     }
   },
   {
@@ -66739,7 +66738,7 @@ MESSAGE_REFERENCE = [
     "message": "The exact profile source is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 258
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 271
     }
   },
   {
@@ -66908,7 +66907,7 @@ MESSAGE_REFERENCE = [
     "message": "The host did not provide an editable skeleton hierarchy",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9789
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9788
     }
   },
   {
@@ -67748,7 +67747,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy bone counts do not match",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9817
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9816
     }
   },
   {
@@ -67756,7 +67755,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains a duplicate bone index",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9830
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9829
     }
   },
   {
@@ -67764,7 +67763,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains a parent cycle",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9879
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9878
     }
   },
   {
@@ -67772,7 +67771,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an invalid bone index",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9828
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9827
     }
   },
   {
@@ -67780,7 +67779,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an invalid parent index",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9865
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9864
     }
   },
   {
@@ -67788,7 +67787,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an out-of-range bone position",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9849
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9848
     }
   },
   {
@@ -67796,7 +67795,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy has no parent-child segments to draw",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9896
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9895
     }
   },
   {
@@ -67804,7 +67803,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy is incomplete or has no root",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9872
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9871
     }
   },
   {
@@ -67812,7 +67811,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy is truncated, so its overlay is disabled",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9792
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9791
     }
   },
   {
@@ -67820,7 +67819,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton parser reported an incomplete hierarchy",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9799
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9798
     }
   },
   {
@@ -68553,7 +68552,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5236
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4146
     }
   },
   {
@@ -68673,7 +68672,7 @@ MESSAGE_REFERENCE = [
     "message": "This variant explicitly leaves a selected part without a profile.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 246
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 259
     }
   },
   {
@@ -68713,7 +68712,7 @@ MESSAGE_REFERENCE = [
     "message": "Tightness requires Surface or Rigid component mode on every selected garment.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4665
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3575
     }
   },
   {
@@ -68737,7 +68736,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool change cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2908
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2643
     }
   },
   {
@@ -68745,7 +68744,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool commit failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8814
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8813
     }
   },
   {
@@ -68753,7 +68752,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool failed and was rolled back: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8735
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8734
     }
   },
   {
@@ -68921,7 +68920,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 6406
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5312
     }
   },
   {
@@ -69974,7 +69973,7 @@ MESSAGE_REFERENCE = [
     "message": "Unverified source vertex ownership.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 59
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 62
     }
   },
   {
@@ -70014,7 +70013,7 @@ MESSAGE_REFERENCE = [
     "message": "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3526
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2696
     }
   },
   {
@@ -70382,7 +70381,7 @@ MESSAGE_REFERENCE = [
     "message": "Weight display failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 710
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 764
     }
   },
   {
@@ -70390,7 +70389,7 @@ MESSAGE_REFERENCE = [
     "message": "Weight display is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 174
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 177
     }
   },
   {
@@ -70398,7 +70397,7 @@ MESSAGE_REFERENCE = [
     "message": "Weight editing is not available for this mesh.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1139
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1384
     }
   },
   {
@@ -72302,7 +72301,7 @@ MESSAGE_REFERENCE = [
     "message": "embedded parent window is invalid: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10108
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10107
     }
   },
   {
@@ -72850,7 +72849,7 @@ MESSAGE_REFERENCE = [
     "message": "frame failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9696
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9695
     }
   },
   {
@@ -74138,7 +74137,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid Rust product control row",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs": 356
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs": 358
     }
   },
   {
@@ -74202,7 +74201,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid control contract row",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs": 625
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs": 627
     }
   },
   {
@@ -78583,7 +78582,7 @@ MESSAGE_REFERENCE = [
     "message": "pending Mesh Editor helper could not announce itself: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10171
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10170
     }
   },
   {
@@ -82121,7 +82120,7 @@ MESSAGE_REFERENCE = [
     "message": "window creation failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10117
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10116
     }
   },
   {
@@ -83366,7 +83365,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5220
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4130
     }
   },
   {
@@ -83374,7 +83373,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5198
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4108
     }
   },
   {
@@ -83590,7 +83589,7 @@ MESSAGE_REFERENCE = [
     "message": "· texture warning: {warning}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9546
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9545
     }
   },
   {
@@ -135371,13 +135370,14 @@ SOURCE_COVERAGE = {
     "native_message": 1
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/tool_icons.rs": {},
+  "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/tool_strip.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/top_menus.rs": {
     "native_message": 4
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/viewport_shading.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": {
     "native_handoff": 1,
-    "native_message": 20
+    "native_message": 19
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_vertex_inspector.rs": {
     "native_handoff": 7,

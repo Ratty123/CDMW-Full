@@ -31,6 +31,7 @@ mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod new_item_handoff;
+mod panel_card_tests;
 mod parts_output_tests;
 mod refit_diagnostics;
 mod refit_extensions;
@@ -38,6 +39,7 @@ mod replacement_weights_tests;
 mod rig_page_tests;
 mod side_panel_widths;
 mod tattoo_tab_tests;
+mod tool_strip_tests;
 mod top_menus_tests;
 mod viewport_shading_tests;
 mod precision_controls {
@@ -521,7 +523,6 @@ mod guide_authoring_tests {
             "parts": [{"id": "guides:0", "index": 0, "included": true, "name": "cloth", "min_y": 0.0,
                        "max_y": 2.0, "lod_vertices": [1200, 800, 500, 200], "rule": null}]});
         ui.click_tool_button("Cloth")?;
-        ui.click("Experimental features")?;
         ui.click("Create cloth guides")?;
         ui.settle_layout();
         Ok(ui)
@@ -588,7 +589,10 @@ mod guide_authoring_tests {
         ui.application.cdmw_state["cloth_guides"]["reason"] =
             json!("Attach the matching skeleton.");
         ui.settle_layout();
-        ui.reveal("Attach the matching skeleton.")?;
+        assert_eq!(
+            ui.hover_text("Create cloth guides")?,
+            "Attach the matching skeleton."
+        );
         assert!(ui.label_rect("Create / update guides").is_none());
         Ok(())
     }
@@ -670,7 +674,6 @@ fn vertex_inspector_tab_keeps_the_viewport_tool_active_and_stops_when_hidden() -
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1400.0, 1000.0));
     assert!(!ui.application.vertex_inspector.open);
-    ui.click_tool_button("Transform")?;
     ui.click_tool_button("Move")?;
     ui.open_tab(CdmwInspectorTab::Vertex);
     assert!(ui.application.vertex_inspector.open);
@@ -833,7 +836,6 @@ fn vertex_inspector_weight_form_tracks_the_operation_and_preserves_dispatch() ->
 fn vertex_inspector_tab_preserves_draft_and_sections_across_layouts() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 1100.0));
-    ui.click_tool_button("Transform")?;
     ui.click_tool_button("Move")?;
     ui.open_tab(CdmwInspectorTab::Vertex);
     seed_vertex_inspection(&mut ui, 2);
@@ -894,183 +896,6 @@ fn vertex_inspector_read_only_page_still_opens_but_cannot_dispatch_edits() -> Te
         &ui.actions_from_click("Apply to 2 vertices")?,
         "vertex_edit"
     ));
-    Ok(())
-}
-
-#[test]
-fn integrated_expanded_tool_tabs_fit_labels_and_keep_navigation_above_settings() -> TestResult {
-    for (size, font, density) in [
-        (egui::vec2(1800.0, 1100.0), 10.0, "compact"),
-        (egui::vec2(1000.0, 650.0), 18.0, "comfortable"),
-    ] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, size);
-        ui.application
-            .apply_cdmw_theme_payload(&json!({"font_point_size":font,"density":density}));
-        ui.settle_layout();
-        for group in ["Transform", "Sculpt", "Physics"] {
-            ui.click_tool_button(group)?;
-        }
-        let style = ui
-            .application
-            .egui_context
-            .style_of(ui.application.egui_context.theme());
-        let line_height = ui
-            .application
-            .egui_context
-            .fonts_mut(|fonts| fonts.row_height(&style.text_styles[&egui::TextStyle::Button]));
-        for label in [
-            "Move", "Rotate", "Scale", "Grab", "Smooth", "Inflate", "Pinch", "Cloth", "Jiggle",
-        ] {
-            let text = ui.reveal(label)?;
-            let button = ui
-                .output
-                .shapes
-                .iter()
-                .filter_map(|clipped| match &clipped.shape {
-                    egui::Shape::Rect(shape)
-                        if shape.rect.contains_rect(text) && shape.stroke.width > 0.0 =>
-                    {
-                        Some(shape.rect)
-                    }
-                    _ => None,
-                })
-                .min_by(|a, b| a.area().total_cmp(&b.area()))
-                .ok_or("tool button")?;
-            // Buttons fill their grid column, so they may be wider than their
-            // name, but never wider than the rail.
-            let rail = ui.application.viewport_rect.ok_or("viewport")?.left();
-            assert!(
-                button.width() >= text.width() && button.right() <= rail,
-                "{label} does not fit its column in the rail: {button:?} vs {text:?}, rail {rail}"
-            );
-            // In the narrow rail a long name wraps between its words onto a
-            // second line, never more.
-            assert!(
-                button.height()
-                    <= style
-                        .spacing
-                        .interact_size
-                        .y
-                        .max(line_height * 2.0 + style.spacing.button_padding.y * 2.0)
-                        + 2.0,
-                "{label} should stay a compact tab of at most two lines: {button:?}"
-            );
-        }
-        ui.click_tool_button("Move")?;
-        ui.reveal("Transform")?;
-        let settings_top = ui.reveal("Axis step")?.top();
-        for label in ["Move", "Rotate", "Scale"] {
-            assert!(
-                ui.label_rect(label).ok_or(label)?.bottom() < settings_top,
-                "{label} must stay above the open settings"
-            );
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn integrated_tool_pages_keep_compact_widths_in_all_presentations() -> TestResult {
-    for (size, font, density) in [
-        (egui::vec2(1440.0, 1000.0), 10.0, "compact"),
-        (egui::vec2(1000.0, 650.0), 18.0, "comfortable"),
-    ] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, size);
-        ui.application
-            .apply_cdmw_theme_payload(&json!({"font_point_size":font,"density":density}));
-        ui.settle_layout();
-        for section in ["Transform", "Sculpt", "Physics"] {
-            ui.click_tool_button(section)?;
-        }
-        for presentation in ["expanded", "flyout", "pinned"] {
-            let compact = presentation != "expanded";
-            if presentation == "flyout" {
-                ui.click_sidebar("Collapse Tools")?;
-            }
-            for label in [
-                "Select",
-                "Move",
-                "Rotate",
-                "Scale",
-                "Grab",
-                "Smooth",
-                "Inflate",
-                "Pinch",
-                "Cloth",
-                "Jiggle",
-                "Morph & Refit",
-            ] {
-                if compact {
-                    ui.click_sidebar(label)?;
-                    if presentation == "pinned" {
-                        ui.click_sidebar(&format!("Pin {label} settings"))?;
-                    }
-                } else {
-                    ui.click_tool_button(if label == "Select" {
-                        "Selection"
-                    } else {
-                        label
-                    })?;
-                }
-                let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-                let rail = if compact {
-                    ui.sidebar_button("Expand Tools")
-                        .ok_or("rail")?
-                        .rect
-                        .right()
-                        + 6.0
-                } else {
-                    0.0
-                };
-                let mut flyout_bounds = None;
-                let panel_right = if presentation == "flyout" {
-                    let area = egui::AreaState::load(
-                        &ui.application.egui_context,
-                        egui::Id::new(("cdmw-tool-window", label)),
-                    )
-                    .ok_or("flyout")?
-                    .rect();
-                    assert!(
-                        viewport.expand(1.0).contains_rect(area),
-                        "{label} must stay in the content area: {area:?} vs {viewport:?}"
-                    );
-                    flyout_bounds = Some(area);
-                    area.right()
-                } else {
-                    viewport.left()
-                };
-                let max_panel_width = if presentation == "expanded" && font >= 18.0 {
-                    480.0
-                } else {
-                    340.0
-                };
-                assert!(
-                    panel_right - rail <= max_panel_width,
-                    "{label} expanded beyond a compact width at font {font}, presentation={presentation}: flyout={flyout_bounds:?}, rail={rail}, viewport={viewport:?}"
-                );
-                for clipped in &ui.output.shapes {
-                    if let egui::Shape::Text(text) = &clipped.shape {
-                        let rect = text.visual_bounding_rect();
-                        if clipped.clip_rect.left() >= rail - 2.0
-                            && clipped.clip_rect.right() <= panel_right + 6.0
-                            && clipped.clip_rect.width() > 100.0
-                            && rect.intersects(clipped.clip_rect)
-                        {
-                            assert!(
-                                rect.right() <= clipped.clip_rect.right() + 1.0,
-                                "{label} has horizontally clipped text {:?} at font {font}, presentation={presentation}: {rect:?} vs {:?}",
-                                text.galley.job.text,
-                                clipped.clip_rect
-                            );
-                        }
-                    }
-                }
-                if compact {
-                    ui.click_sidebar(&format!("Close {label} settings"))?;
-                }
-            }
-        }
-    }
     Ok(())
 }
 
@@ -1142,7 +967,7 @@ fn integrated_theme_button_readability_for_supplied_palettes() -> TestResult {
             .apply_cdmw_theme_payload(&json!({"theme": key, "palette": palette}));
         ui.frame(Vec::new());
         ui.frame(Vec::new());
-        ui.click_tool_button("Selection")?;
+        ui.click_tool_button("Select")?;
         ui.click("Face")?;
         ui.frame(vec![Event::PointerMoved(egui::pos2(0.0, 0.0))]);
         for label in [
@@ -1443,10 +1268,6 @@ impl HeadlessUi {
     // and persistence tests use new_integrated_cdmw to exercise closed defaults.
     fn new_integrated_cdmw_for_controls(application: LabApplication, size: egui::Vec2) -> Self {
         let mut ui = Self::new_integrated_cdmw(application, size);
-        for label in ["Transform", "Sculpt", "Physics"] {
-            ui.click_tool_button(label).expect("open tool section");
-        }
-        ui.scroll_tool_rail(2_000.0);
         ui.scroll_inspector(2_000.0);
         ui
     }
@@ -1543,37 +1364,9 @@ impl HeadlessUi {
         self.frame(Vec::new());
     }
 
+    /// Picks a tool in the rail, whether or not the rail shows its name.
     fn click_tool_button(&mut self, label: &str) -> TestResult {
-        self.scroll_tool_rail(2_000.0);
-        for _ in 0..32 {
-            if let Some(row) = self.tool_row(label) {
-                self.click_at(row.center());
-                self.settle_layout();
-                return Ok(());
-            }
-            self.scroll_tool_rail(-120.0);
-        }
-        Err(format!("missing tool row {label:?}").into())
-    }
-
-    fn tool_row(&self, label: &str) -> Option<Rect> {
-        let left = self.application.viewport_rect?.left();
-        // A tool name can also be a dropdown value (for example Smooth falloff).
-        self.output
-            .shapes
-            .iter()
-            .filter_map(|clipped| {
-                let egui::Shape::Text(text) = &clipped.shape else {
-                    return None;
-                };
-                let rect = text.visual_bounding_rect();
-                (text.galley.job.text == label
-                    && rect.right() < left
-                    && clipped.clip_rect.right() <= left + 5.0
-                    && clipped.clip_rect.contains_rect(rect))
-                .then_some(rect)
-            })
-            .min_by(|a, b| a.top().total_cmp(&b.top()))
+        self.click_sidebar(label)
     }
 
     fn label_rect(&self, label: &str) -> Option<Rect> {
@@ -1851,8 +1644,9 @@ impl HeadlessUi {
 
     fn reveal(&mut self, label: &str) -> Result<Rect, Box<dyn std::error::Error>> {
         self.frame(Vec::new());
+        // Buttons without a name on them. The Select tool shares its name with a menu.
         if self.integrated_cdmw
-            && ["Undo", "Redo"].contains(&label)
+            && label != "Select"
             && let Some(button) = self.sidebar_button(label)
         {
             return Ok(button.rect);
@@ -1976,25 +1770,28 @@ impl HeadlessUi {
             .read_response(egui::Id::new(("cdmw-sidebar-button", label)))
     }
 
-    fn tool_window_rect(&self, label: &str) -> Result<Rect, Box<dyn std::error::Error>> {
-        egui::AreaState::load(
-            &self.application.egui_context,
-            egui::Id::new(("cdmw-tool-window", label)),
-        )
-        .map(|area| area.rect())
-        .ok_or_else(|| format!("missing {label} window").into())
+    /// The panel beside the rail that holds the settings of the larger tools.
+    fn tool_panel_rect(&self) -> Option<Rect> {
+        let context = &self.application.egui_context;
+        ["Cloth", "Jiggle", "Rig & Weights", "Morph & Refit"]
+            .iter()
+            .any(|tool| {
+                self.sidebar_button(&format!("Close {tool} settings"))
+                    .is_some()
+            })
+            .then(|| egui::containers::panel::PanelState::load(context, "cdmw_tool_rail".into()))
+            .flatten()
+            .map(|panel| panel.outer_rect)
     }
 
-    fn drag_tool_window(&mut self, label: &str, delta: egui::Vec2) -> TestResult {
-        let start = self.tool_window_rect(label)?.left_top() + egui::vec2(20.0, 16.0);
-        let end = start + delta;
-        self.frame(vec![Event::PointerMoved(start)]);
-        self.frame(vec![pointer_button(start, PointerButton::Primary, true)]);
-        self.frame(vec![Event::PointerMoved(start + delta * 0.5)]);
-        self.frame(vec![Event::PointerMoved(end)]);
-        self.frame(vec![pointer_button(end, PointerButton::Primary, false)]);
-        self.settle_layout();
-        Ok(())
+    /// The options of the active tool, across the top.
+    fn tool_strip_rect(&self) -> Rect {
+        egui::containers::panel::PanelState::load(
+            &self.application.egui_context,
+            "cdmw_tool_strip".into(),
+        )
+        .expect("the tool options strip")
+        .outer_rect
     }
 
     fn click_sidebar(&mut self, label: &str) -> TestResult {
@@ -2007,7 +1804,11 @@ impl HeadlessUi {
                 self.settle_layout();
                 return Ok(());
             }
-            let rail_header = self.sidebar_button("Expand Tools").ok_or("icon rail")?.rect;
+            let rail_header = self
+                .sidebar_button("Show tool names")
+                .or_else(|| self.sidebar_button("Hide tool names"))
+                .ok_or("tool rail")?
+                .rect;
             let distance = if self
                 .sidebar_button(label)
                 .is_some_and(|response| response.rect.top() < rail_header.bottom())
@@ -2079,6 +1880,35 @@ impl HeadlessUi {
     ) -> Result<Vec<UiAction>, Box<dyn std::error::Error>> {
         self.last_actions.clear();
         self.click(label)?;
+        Ok(std::mem::take(&mut self.last_actions))
+    }
+
+    /// Clicks an option of the active tool. Its name may also stand elsewhere.
+    fn click_in_strip(&mut self, label: &str) -> TestResult {
+        self.frame(Vec::new());
+        let strip = self.tool_strip_rect();
+        self.click_where(label, |rect| strip.contains_rect(rect))?;
+        self.settle_layout();
+        Ok(())
+    }
+
+    /// Picks one of an option's values, which a narrow strip puts in a list.
+    fn pick_in_strip(&mut self, current: &str, next: &str) -> TestResult {
+        if self.click_in_strip(next).is_err() {
+            self.click_in_strip(current)?;
+            let strip = self.tool_strip_rect();
+            self.click_where(next, |rect| rect.top() >= strip.bottom())?;
+            self.settle_layout();
+        }
+        Ok(())
+    }
+
+    fn actions_from_strip(
+        &mut self,
+        label: &str,
+    ) -> Result<Vec<UiAction>, Box<dyn std::error::Error>> {
+        self.last_actions.clear();
+        self.click_in_strip(label)?;
         Ok(std::mem::take(&mut self.last_actions))
     }
 
@@ -2659,22 +2489,18 @@ fn integrated_cdmw_layout_keeps_product_surfaces_reachable_across_sizes() -> Tes
             "View",
             "Blender",
             "Output: Exact",
-            "Tools",
-            "Selection",
-            "Transform",
-            "Sculpt",
-            "Physics",
-            "Rig",
             "Move",
             "Rotate",
             "Scale",
             "Grab",
+            "Bend",
             "Smooth",
             "Inflate",
             "Pinch",
-            "Morph & Refit",
             "Cloth",
             "Jiggle",
+            "Rig & Weights",
+            "Morph & Refit",
             "Parts",
             "Mesh islands",
             "Material",
@@ -2709,7 +2535,7 @@ fn integrated_cdmw_layout_keeps_product_surfaces_reachable_across_sizes() -> Tes
 }
 
 #[test]
-fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
+fn integrated_wide_layout_compacts_chrome_and_groups_the_tools() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1_440.0, 900.0),
@@ -2744,33 +2570,34 @@ fn integrated_wide_layout_compacts_chrome_and_groups_tool_rows() -> TestResult {
         "the status is not in the compact footer: {ready:?}"
     );
 
-    for labels in [
-        ["Move", "Rotate", "Scale"],
-        ["Grab", "Bend", "Smooth"],
-        ["Inflate", "Pinch", ""],
+    // Tools of a kind touch; the next kind keeps its distance.
+    let tool = |label: &str| ui.sidebar_button(label).map(|button| button.rect);
+    for (above, below, joined) in [
+        ("Select", "Move", false),
+        ("Move", "Rotate", true),
+        ("Rotate", "Scale", true),
+        ("Scale", "Grab", false),
+        ("Grab", "Bend", true),
+        ("Bend", "Smooth", true),
+        ("Smooth", "Inflate", true),
+        ("Inflate", "Pinch", true),
+        ("Pinch", "Cloth", false),
+        ("Cloth", "Jiggle", true),
+        ("Jiggle", "Rig & Weights", false),
+        ("Rig & Weights", "Morph & Refit", false),
     ] {
-        ui.reveal(labels[0])?;
-        ui.settle_layout();
-        let first_y = ui.tool_row(labels[0]).ok_or(labels[0])?.center().y;
-        for label in labels.into_iter().filter(|label| !label.is_empty()) {
-            let y = ui.tool_row(label).ok_or(label)?.center().y;
-            assert!(
-                (y - first_y).abs() < 2.0,
-                "{label} at {y} is not grouped with its tool row at {first_y}"
-            );
-        }
+        let first = tool(above).ok_or(above)?;
+        let second = tool(below).ok_or(below)?;
+        let gap = second.top() - first.bottom();
+        assert!(
+            if joined { gap.abs() < 0.5 } else { gap > 4.0 },
+            "{above} and {below} are {gap} apart"
+        );
     }
-
-    let collapsed =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1_440.0, 900.0));
-    assert!(
-        collapsed.label_rect("Morph & Refit").is_some(),
-        "the complete collapsed tool index should be visible without scrolling at 900 points"
-    );
     let viewport = ui.application.viewport_rect.ok_or("viewport")?;
     assert!(
-        viewport.height() > 800.0,
-        "wide chrome leaves too little viewport height: {viewport:?}"
+        viewport.height() > 800.0 && viewport.left() < 50.0,
+        "wide chrome leaves too little of the view: {viewport:?}"
     );
 
     // Large text no longer fits on one line, so Output and Finish take a second one.
@@ -2827,35 +2654,26 @@ fn integrated_sidebar_toggles_reclaim_space_without_changing_the_edit_session() 
         let tool_before = ui.application.cdmw_rail_page;
         ui.last_actions.clear();
 
-        ui.click_sidebar("Collapse Tools")?;
-        let tools_hidden = ui.application.viewport_rect.ok_or("viewport")?;
-        assert!(tools_hidden.width() > viewport.width() + 200.0);
-        assert!(ui.sidebar_button("Expand Tools").is_some());
-        assert!(ui.label_rect("Tools").is_none());
-        assert!(ui.label_rect("Parts").is_some());
+        ui.click_sidebar("Show tool names")?;
+        let named = ui.application.viewport_rect.ok_or("viewport")?;
+        assert!(named.width() < viewport.width() - 60.0);
+        assert!(ui.sidebar_button("Hide tool names").is_some());
+        assert!(ui.label_rect("Rig & Weights").is_some());
+        ui.click_sidebar("Hide tool names")?;
+        assert!(ui.label_rect("Rig & Weights").is_none());
 
         ui.click_sidebar("Collapse Inspector")?;
-        let both_hidden = ui.application.viewport_rect.ok_or("viewport")?;
-        assert!(both_hidden.width() > tools_hidden.width() + 230.0);
-        assert!(both_hidden.width() > size.x - 110.0);
+        let hidden = ui.application.viewport_rect.ok_or("viewport")?;
+        assert!(hidden.width() > viewport.width() + 230.0);
+        assert!(hidden.width() > size.x - 110.0);
         assert!(ui.sidebar_button("Expand Inspector").is_some());
         assert!(ui.label_rect("Parts").is_none());
         assert!(ui.label_rect("Finish Edit Mesh").is_some());
 
-        ui.click_sidebar("Expand Tools")?;
         ui.click_sidebar("Expand Inspector")?;
         let restored = ui.application.viewport_rect.ok_or("viewport")?;
         assert!((restored.width() - viewport.width()).abs() < 1.0);
         assert!(ui.label_rect("Parts").is_some());
-        assert!(
-            ui.label_rect("Move").is_some(),
-            "expanded sections must survive hiding"
-        );
-
-        ui.click_sidebar("Collapse Tools")?;
-        ui.click_sidebar("Collapse Inspector")?;
-        ui.click_sidebar("Expand Tools")?;
-        ui.click_sidebar("Expand Inspector")?;
         assert_eq!(format!("{:?}", ui.application.mesh), mesh_before);
         assert_eq!(format!("{:?}", ui.application.document), document_before);
         assert_eq!(ui.application.cdmw_state, state_before);
@@ -2875,681 +2693,43 @@ fn integrated_sidebar_toggles_reclaim_space_without_changing_the_edit_session() 
 }
 
 #[test]
-fn integrated_sidebar_flyouts_use_available_height_and_full_content_width() -> TestResult {
-    for (size, font, density) in [
-        (egui::vec2(1440.0, 900.0), 10.0, "compact"),
-        (egui::vec2(1000.0, 650.0), 18.0, "comfortable"),
-    ] {
-        let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, size);
-        ui.application
-            .apply_cdmw_theme_payload(&json!({"font_point_size":font,"density":density}));
-        ui.settle_layout();
-        ui.click_sidebar("Collapse Tools")?;
-        ui.click_sidebar("Select")?;
-        let area = egui::AreaState::load(
-            &ui.application.egui_context,
-            egui::Id::new(("cdmw-tool-window", "Select")),
-        )
-        .ok_or("flyout")?
-        .rect();
-        assert!(
-            ui.label_rect("Operation").is_some(),
-            "Select's last setting should fit without scrolling: {area:?}"
-        );
-        let clip = ui
-            .output
-            .shapes
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == "Shape" => Some(shape.clip_rect),
-                _ => None,
-            })
-            .ok_or("Shape clip")?;
-        assert!(
-            area.right() - clip.right() < 16.0,
-            "content must use the flyout width: area={area:?}, clip={clip:?}"
-        );
-        ui.click_sidebar("Move")?;
-        ui.click_sidebar("Select")?;
-        assert!(
-            ui.label_rect("Operation").is_some(),
-            "a previous short tool must not limit the next tool's height"
-        );
-        ui.click_sidebar("Close Select settings")?;
-        ui.click_sidebar("Close Move settings")?;
-        ui.click_sidebar("Morph & Refit")?;
-        ui.click("Setup")?;
-        for _ in 0..12 {
-            if ui.label_rect("Choose Parts").is_some() {
-                break;
-            }
-            ui.scroll_tool_window("Morph & Refit", -100.0)?;
-        }
-        ui.click("Choose Parts")?;
-        for _ in 0..12 {
-            if ui.label_rect("Open Selection tool").is_some() {
-                break;
-            }
-            ui.scroll_tool_window("Morph & Refit", -100.0)?;
-        }
-        ui.reveal("Open Selection tool")?;
-        assert!(
-            ui.label_rect("Reset").is_some(),
-            "scrolling Setup must retain its actions"
-        );
-        ui.click("Open Selection tool")?;
-        assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
-        assert!(ui.sidebar_button("Close Select settings").is_some());
-        assert!(ui.sidebar_button("Close Morph & Refit settings").is_some());
-    }
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_icons_open_switch_close_and_pin_existing_tools() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
-        triangle_application()?,
-        egui::vec2(1440.0, 980.0),
-    );
-    ui.click_sidebar("Collapse Tools")?;
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    for (label, page) in [
-        ("Select", CdmwRailPage::Select),
-        ("Move", CdmwRailPage::Move),
-        ("Rotate", CdmwRailPage::Rotate),
-        ("Scale", CdmwRailPage::Scale),
-        ("Grab", CdmwRailPage::Grab),
-        ("Smooth", CdmwRailPage::Smooth),
-        ("Inflate", CdmwRailPage::Inflate),
-        ("Pinch", CdmwRailPage::Pinch),
-        ("Cloth", CdmwRailPage::Cloth),
-        ("Jiggle", CdmwRailPage::Jiggle),
-        ("Morph & Refit", CdmwRailPage::MorphRefit),
-    ] {
-        ui.click_sidebar(label)?;
-        assert_eq!(ui.application.cdmw_rail_page, Some(page));
-        assert!(
-            ui.sidebar_button(&format!("Close {label} settings"))
-                .is_some(),
-            "{label}"
-        );
-        assert_eq!(ui.application.viewport_rect, Some(viewport));
-        ui.click_sidebar(label)?;
-        assert!(
-            ui.sidebar_button(&format!("Close {label} settings"))
-                .is_none(),
-            "{label} should close on a second click"
-        );
-        assert_eq!(ui.application.cdmw_rail_page, Some(page));
-    }
-    ui.click_sidebar("Rig & Weights")?;
-    assert_eq!(
-        ui.application.cdmw_rail_page,
-        Some(CdmwRailPage::RigWeights)
-    );
-    assert!(ui.label_rect("Sidebars").is_none());
-    ui.click_sidebar("Move")?;
-    ui.click_sidebar("Rotate")?;
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Rotate);
-    ui.click_sidebar("Pin Rotate settings")?;
-    assert!(
-        ui.application
-            .viewport_rect
-            .ok_or("pinned viewport")?
-            .width()
-            < viewport.width() - 240.0
-    );
-    ui.click_sidebar("Unpin Rotate settings")?;
-    assert_eq!(ui.application.viewport_rect, Some(viewport));
-    ui.click_sidebar("Close Rotate settings")?;
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Rotate);
-    assert!(!ui.application.cdmw_orbit_mode);
-    ui.choose_display("Faces + Wire")?;
-    ui.click_sidebar("Move")?;
-    ui.click_sidebar("Rotate")?;
-    ui.click_sidebar("Pin Rotate settings")?;
-    ui.click_sidebar("Close Rotate settings")?;
-    ui.click_sidebar("Close Move settings")?;
-    assert_eq!(ui.application.viewport_rect, Some(viewport));
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Rotate);
-    ui.click_sidebar("Move")?;
-    assert_eq!(
-        ui.application.viewport_rect,
-        Some(viewport),
-        "reopening closed settings starts with a flyout"
-    );
-    assert!(ui.sidebar_button("Pin Move settings").is_some());
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_floating_panels_move_independently_and_keep_their_positions() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
-    ui.click_sidebar("Collapse Tools")?;
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    let baseline = ui
-        .application
-        .mesh
-        .as_ref()
-        .ok_or("mesh")?
-        .structural_fingerprint();
-    let selection = ui
-        .application
-        .mesh
-        .as_ref()
-        .ok_or("mesh")?
-        .selection
-        .clone();
-    let history = ui.application.history.undo_len();
-    let camera = ui.application.camera.revision();
-    ui.click_sidebar("Move")?;
-    let original = ui.tool_window_rect("Move")?;
-    ui.drag_tool_window("Move", egui::vec2(320.0, 110.0))?;
-    let moved = ui.tool_window_rect("Move")?;
-    assert!(
-        (moved.left() - original.left() - 320.0).abs() < 1.0,
-        "{original:?} -> {moved:?}"
-    );
-    assert!(
-        (moved.top() - original.top() - 110.0).abs() < 1.0,
-        "{original:?} -> {moved:?}"
-    );
-    // Dragging a numeric setting belongs to its widget, not the window or mesh.
-    let value = ui.label_rect("0.020").ok_or("Axis step value")?.center();
-    let step = ui.application.transform_translate_step;
-    ui.frame(vec![Event::PointerMoved(value)]);
-    ui.frame(vec![pointer_button(value, PointerButton::Primary, true)]);
-    ui.frame(vec![Event::PointerMoved(value + egui::vec2(30.0, 0.0))]);
-    ui.frame(vec![pointer_button(
-        value + egui::vec2(30.0, 0.0),
-        PointerButton::Primary,
-        false,
-    )]);
-    ui.settle_layout();
-    assert_ne!(ui.application.transform_translate_step, step);
-    assert_eq!(ui.tool_window_rect("Move")?, moved);
-    ui.click_sidebar("Rotate")?;
-    assert!(ui.sidebar_button("Close Move settings").is_some());
-    assert!(ui.sidebar_button("Close Rotate settings").is_some());
-    assert_eq!(ui.application.viewport_rect, Some(viewport));
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Rotate);
-    let rotate = ui.tool_window_rect("Rotate")?;
-    ui.drag_tool_window("Rotate", egui::vec2(0.0, 240.0))?;
-    assert!(ui.tool_window_rect("Rotate")?.top() > rotate.top() + 239.0);
-    assert_eq!(ui.tool_window_rect("Move")?, moved);
-
-    // An open tool's icon brings its settings forward and activates the tool.
-    // The next click closes just that panel, retaining the active tool.
-    ui.click_sidebar("Move")?;
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-    assert!(ui.sidebar_button("Close Move settings").is_some());
-    ui.click_sidebar("Move")?;
-    assert!(ui.sidebar_button("Close Move settings").is_none());
-    assert!(ui.sidebar_button("Close Rotate settings").is_some());
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-    ui.click_sidebar("Move")?;
-    assert_eq!(ui.tool_window_rect("Move")?, moved);
-
-    ui.click_sidebar("Pin Move settings")?;
-    let docked_viewport = ui.application.viewport_rect.ok_or("docked viewport")?;
-    assert!(docked_viewport.width() < viewport.width() - 240.0);
-    assert!(ui.sidebar_button("Close Rotate settings").is_some());
-    ui.click_sidebar("Pin Rotate settings")?;
-    assert!(ui.sidebar_button("Unpin Rotate settings").is_some());
-    assert!(ui.sidebar_button("Pin Move settings").is_some());
-    assert_eq!(ui.application.viewport_rect, Some(docked_viewport));
-    assert_eq!(ui.tool_window_rect("Move")?, moved);
-    ui.click_sidebar("Unpin Rotate settings")?;
-    assert_eq!(ui.application.viewport_rect, Some(viewport));
-    // Focusing the background window changes Escape's target, not the tool.
-    ui.click_at(moved.left_top() + egui::vec2(20.0, 16.0));
-    ui.frame(vec![
-        key_event(egui::Key::Escape, true),
-        key_event(egui::Key::Escape, false),
-    ]);
-    ui.settle_layout();
-    assert!(ui.sidebar_button("Close Move settings").is_none());
-    assert!(ui.sidebar_button("Close Rotate settings").is_some());
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-    assert_eq!(
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .structural_fingerprint(),
-        baseline
-    );
-    assert_eq!(
-        ui.application.mesh.as_ref().ok_or("mesh")?.selection,
-        selection
-    );
-    assert_eq!(ui.application.history.undo_len(), history);
-    assert_eq!(ui.application.camera.revision(), camera);
-    assert_eq!(ui.application.cdmw_transaction_attempts, 0);
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_floating_move_survives_viewport_edits_and_gesture_cancellation() -> TestResult
-{
-    let root = tempdir()?;
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 900.0));
-    ui.application
-        .handle_actions(vec![UiAction::SelectAllVertices]);
-    ui.application.cdmw_bridge = Some(CdmwBridge::for_test(
-        root.path().to_path_buf(),
-        "floating-move",
-        1,
-        0,
-    ));
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Move")?;
-    ui.click_sidebar("Cloth")?;
-    ui.click_sidebar("Move")?;
-    let rectangle = ui.application.viewport_rect.ok_or("viewport")?;
-    let mesh = ui.application.mesh.as_ref().ok_or("mesh")?;
-    let baseline = mesh.structural_fingerprint();
-    let pivot = OrbitCamera::selected_center(mesh).ok_or("pivot")?;
-    let center = ui
-        .application
-        .camera
-        .project(pivot, rectangle)
-        .ok_or("center")?
-        .screen;
-    let start = egui::pos2(center.x, center.y);
-    let end = start + egui::vec2(20.0, -8.0);
-    for label in ["Move", "Cloth"] {
-        assert!(
-            !ui.tool_window_rect(label)?.contains(start),
-            "gizmo must be exposed"
-        );
-    }
-    ui.frame(vec![
-        Event::PointerMoved(start),
-        pointer_button(start, PointerButton::Primary, true),
-    ]);
-    ui.frame(vec![Event::PointerMoved(end)]);
-    assert!(ui.application.edit_gesture.is_some());
-    assert_ne!(
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .structural_fingerprint(),
-        baseline
-    );
-    ui.frame(vec![
-        key_event(egui::Key::Escape, true),
-        key_event(egui::Key::Escape, false),
-    ]);
-    ui.frame(vec![pointer_button(end, PointerButton::Primary, false)]);
-    ui.settle_layout();
-    assert!(ui.application.edit_gesture.is_none());
-    assert_eq!(
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .structural_fingerprint(),
-        baseline
-    );
-    assert!(ui.sidebar_button("Close Move settings").is_some());
-    assert!(ui.sidebar_button("Close Cloth settings").is_some());
-    assert_eq!(ui.application.cdmw_transaction_attempts, 0);
-
-    ui.drag(
-        &[center, center + Vec2::new(20.0, -8.0)],
-        PointerButton::Primary,
-    );
-    ui.settle_layout();
-    assert_ne!(
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .structural_fingerprint(),
-        baseline
-    );
-    assert_eq!(ui.application.history.undo_len(), 2);
-    assert_eq!(ui.application.cdmw_transaction_attempts, 1);
-    assert!(ui.application.cdmw_pending_request.is_some());
-    assert!(
-        ui.sidebar_button("Close Move settings")
-            .ok_or("Move panel")?
-            .enabled()
-    );
-    assert!(ui.sidebar_button("Close Cloth settings").is_some());
-    assert!(!ui.sidebar_button("Move").ok_or("Move tool")?.enabled());
-    ui.click_sidebar("Close Move settings")?;
-    assert!(ui.sidebar_button("Close Move settings").is_none());
-    assert!(ui.sidebar_button("Close Cloth settings").is_some());
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-    assert_eq!(ui.application.cdmw_transaction_attempts, 1);
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_inactive_brush_panels_do_not_clamp_the_active_tool() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Smooth")?;
-    ui.click_sidebar("Pinch")?;
-    ui.click_sidebar("Inflate")?;
-    ui.application.brush_strength = -0.6;
-    ui.settle_layout();
-    assert_eq!(ui.application.brush_strength, -0.6);
-    for label in ["Smooth", "Pinch", "Inflate"] {
-        assert!(
-            ui.sidebar_button(&format!("Close {label} settings"))
-                .is_some()
-        );
-    }
-    ui.click_sidebar("Smooth")?;
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Smooth);
-    assert_eq!(ui.application.brush_strength, 0.01);
-    assert!(ui.sidebar_button("Close Inflate settings").is_some());
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_moved_panels_stay_reachable_after_resize_and_font_changes() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Move")?;
-    ui.drag_tool_window("Move", egui::vec2(620.0, 480.0))?;
-    ui.size = egui::vec2(1000.0, 650.0);
-    ui.application
-        .apply_cdmw_theme_payload(&json!({"font_point_size":18.0,"density":"comfortable"}));
-    ui.settle_layout();
-    ui.click_sidebar("Cloth")?;
-    for label in ["Move", "Cloth"] {
-        let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-        let area = ui.tool_window_rect(label)?;
-        assert!(
-            viewport.expand(1.0).contains_rect(area),
-            "{label}: {area:?} vs {viewport:?}"
-        );
-        let close = ui
-            .sidebar_button(&format!("Close {label} settings"))
-            .ok_or("close")?;
-        assert!(close.interact_rect.contains(close.rect.center()));
-    }
-    ui.drag_tool_window("Cloth", egui::vec2(-800.0, -800.0))?;
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    assert!(
-        viewport
-            .expand(1.0)
-            .contains_rect(ui.tool_window_rect("Cloth")?)
-    );
-    // Pinning one page leaves the other floating within the reduced viewport.
-    ui.click_sidebar("Pin Cloth settings")?;
-    let viewport = ui.application.viewport_rect.ok_or("pinned viewport")?;
-    assert!(
-        viewport
-            .expand(1.0)
-            .contains_rect(ui.tool_window_rect("Move")?),
-        "Move after pinning: {:?} vs {viewport:?}",
-        ui.tool_window_rect("Move")?
-    );
-    ui.click_sidebar("Close Move settings")?;
-    assert!(ui.sidebar_button("Close Cloth settings").is_some());
-    Ok(())
-}
-
-#[test]
-fn integrated_transform_fields_fit_the_viewport_beside_a_docked_panel() -> TestResult {
-    for tool in ["Move", "Rotate", "Scale"] {
-        let mut ui =
-            HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1000.0, 650.0));
-        ui.application
-            .apply_cdmw_theme_payload(&json!({"font_point_size": 18.0, "density": "comfortable"}));
-        ui.settle_layout();
-        ui.click_sidebar("Collapse Tools")?;
-        ui.click_sidebar(tool)?;
-        ui.click_sidebar("Cloth")?;
-        ui.click_sidebar("Pin Cloth settings")?;
-        let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-        let area = ui.tool_window_rect(tool)?;
-        assert!(
-            viewport.expand(1.0).contains_rect(area),
-            "{tool}: {area:?} vs {viewport:?}"
-        );
-        let close = ui
-            .sidebar_button(&format!("Close {tool} settings"))
-            .ok_or("close")?;
-        assert!(close.interact_rect.contains(close.rect.center()));
-    }
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_flyout_owns_pointer_scroll_and_nested_popups() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 900.0));
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Select")?;
-    let camera = ui.application.camera.revision();
-    let geometry = ui
-        .application
-        .mesh
-        .as_ref()
-        .ok_or("mesh")?
-        .geometry_revision;
-    let flyout = egui::AreaState::load(
-        &ui.application.egui_context,
-        egui::Id::new(("cdmw-tool-window", "Select")),
-    )
-    .ok_or("flyout")?
-    .rect();
-    let point = flyout.left_top() + egui::vec2(10.0, 10.0);
-    for button in [
-        PointerButton::Primary,
-        PointerButton::Secondary,
-        PointerButton::Middle,
-    ] {
-        ui.frame(vec![
-            Event::PointerMoved(point),
-            pointer_button(point, button, true),
-        ]);
-        assert!(
-            !ui.application.raw_primary_captured
-                && !ui.application.raw_orbit_captured
-                && !ui.application.raw_pan_captured
-        );
-        ui.frame(vec![
-            Event::PointerMoved(point + egui::vec2(2.0, 2.0)),
-            pointer_button(point, button, false),
-        ]);
-    }
-    ui.frame(vec![
-        Event::PointerMoved(flyout.center()),
-        wheel_event(-120.0),
-    ]);
-    assert_eq!(ui.application.camera.revision(), camera);
-    assert_eq!(
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .geometry_revision,
-        geometry
-    );
-    assert!(ui.sidebar_button("Close Select settings").is_some());
-    ui.click("Click")?;
-    assert!(egui::Popup::is_any_open(&ui.application.egui_context));
-    ui.click("Rectangle")?;
-    assert_eq!(ui.application.selection_tool, SelectionTool::Rectangle);
-    assert!(ui.sidebar_button("Close Select settings").is_some());
-    ui.choose("Shape", "Rectangle", "Click")?;
-    ui.click_sidebar("Cloth")?;
-    ui.click_sidebar("Select")?;
-    let vertex = ui.projected_point(SelectionDomain::Vertex)?;
-    assert!(
-        !flyout.contains(egui::pos2(vertex.x, vertex.y)),
-        "fixture must expose the picked vertex beside the flyout"
-    );
-    ui.click_at(egui::pos2(vertex.x, vertex.y));
-    ui.settle_layout();
-    assert!(ui.sidebar_button("Close Select settings").is_some());
-    assert!(ui.sidebar_button("Close Cloth settings").is_some());
-    assert!(
-        !ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .selection
-            .vertices
-            .is_empty()
-    );
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
-    assert_eq!(ui.application.camera.revision(), camera);
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_compact_controls_fit_small_windows_and_respect_availability() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
-        triangle_application()?,
-        egui::vec2(1000.0, 650.0),
-    );
-    ui.application
-        .apply_cdmw_theme_payload(&json!({"font_point_size": 18.0, "density": "comfortable"}));
-    ui.settle_layout();
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Morph & Refit")?;
-    let area = egui::AreaState::load(
-        &ui.application.egui_context,
-        egui::Id::new(("cdmw-tool-window", "Morph & Refit")),
-    )
-    .ok_or("flyout")?
-    .rect();
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    assert!(
-        area.left() >= viewport.left() - 1.0 && area.right() <= viewport.right() + 1.0,
-        "{area:?} outside {viewport:?}"
-    );
-    assert!(
-        area.top() >= viewport.top() - 1.0 && area.bottom() <= viewport.bottom() + 1.0,
-        "{area:?} outside {viewport:?}"
-    );
-    ui.application.cdmw_state["authoring_enabled"] = json!(false);
-    ui.settle_layout();
-    assert!(!ui.sidebar_button("Move").ok_or("Move")?.enabled());
-    ui.click_sidebar("Close Morph & Refit settings")?;
-    ui.click_sidebar("Expand Tools")?;
-    ui.click_sidebar("Collapse Tools")?;
-    assert!(ui.sidebar_button("Select").ok_or("Select")?.enabled());
-    // The View menu stays there for a read-only mesh.
-    ui.choose_display("Wire")?;
-    assert_eq!(ui.application.view_mode, ViewMode::Wireframe);
-    ui.application.cdmw_pending_request = Some(CdmwPendingRequest {
-        request_id: 10,
-        event: "command_result",
-        label: "Slow topology".to_owned(),
-        origin: None,
-    });
-    ui.settle_layout();
-    assert!(!ui.sidebar_button("Select").ok_or("Select")?.enabled());
-    ui.click_sidebar("Collapse Inspector")?;
-    ui.click_sidebar("Expand Inspector")?;
-    ui.click_sidebar("Expand Tools")?;
-    assert!(ui.label_rect("Tools").is_some());
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_preserves_settings_and_escape_respects_nested_settings() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 980.0));
-    ui.click_tool_button("Selection")?;
-    ui.choose("Shape", "Click", "Brush")?;
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Select")?;
-    assert!(ui.label_rect("Brush").is_some());
-    ui.click_sidebar("Pin Select settings")?;
-    assert!(ui.label_rect("Brush").is_some());
-    ui.click_sidebar("Unpin Select settings")?;
-    ui.click("Brush")?;
-    assert!(egui::Popup::is_any_open(&ui.application.egui_context));
-    ui.press_escape();
-    assert!(!egui::Popup::is_any_open(&ui.application.egui_context));
-    assert!(ui.sidebar_button("Close Select settings").is_some());
-    ui.press_escape();
-    assert!(ui.sidebar_button("Close Select settings").is_none());
-    ui.click_sidebar("Expand Tools")?;
-    ui.reveal("Brush")?;
-    assert_eq!(ui.application.selection_tool, SelectionTool::Brush);
-    Ok(())
-}
-
-#[test]
-fn integrated_sidebar_hair_inspector_reopens_and_restores_mesh_rail_preference() -> TestResult {
-    let mut ui =
-        HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1280.0, 900.0));
-    ui.click_sidebar("Collapse Tools")?;
-    ui.click_sidebar("Move")?;
-    let (state, _) = cdmw_hair::tests::fixture();
-    ui.application.hair.state = Some(state);
-    ui.settle_layout();
-    assert!(ui.sidebar_button("Expand Tools").is_none());
-    assert!(ui.sidebar_button("Close Move settings").is_none());
-    ui.click_sidebar("Collapse Inspector")?;
-    assert!(ui.sidebar_button("Expand Inspector").is_some());
-    ui.click_sidebar("Expand Inspector")?;
-    assert!(ui.label_rect("Parts").is_some());
-    ui.application.hair.state = None;
-    ui.settle_layout();
-    assert!(ui.sidebar_button("Expand Tools").is_some());
-    assert!(ui.sidebar_button("Close Move settings").is_none());
-    assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-    Ok(())
-}
-
-#[test]
 fn integrated_selection_display_camera_history_and_output_controls_change_real_state_or_route()
 -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1_440.0, 980.0),
     );
-    ui.click_tool_button("Selection")?;
+    ui.click_tool_button("Select")?;
 
     for (label, expected) in [
         ("Edge", SelectionDomain::Edge),
         ("Face", SelectionDomain::Face),
         ("Vertex", SelectionDomain::Vertex),
     ] {
-        ui.click_in_rail(label)?;
+        ui.click_in_strip(label)?;
         assert_eq!(ui.application.selection_domain, expected);
     }
-    for (current, next, expected) in [
-        ("Click", "Brush", SelectionTool::Brush),
-        ("Brush", "Rectangle", SelectionTool::Rectangle),
-        ("Rectangle", "Lasso", SelectionTool::Lasso),
-        ("Lasso", "Click", SelectionTool::Click),
+    for (next, expected) in [
+        ("Brush", SelectionTool::Brush),
+        ("Rectangle", SelectionTool::Rectangle),
+        ("Lasso", SelectionTool::Lasso),
+        ("Click", SelectionTool::Click),
     ] {
-        ui.choose("Shape", current, next)?;
+        ui.click_in_strip(next)?;
         assert_eq!(ui.application.selection_tool, expected);
     }
-    for (current, next, expected) in [
-        ("Replace", "Add", SelectionOperation::Add),
-        ("Add", "Subtract", SelectionOperation::Subtract),
-        ("Subtract", "Toggle", SelectionOperation::Toggle),
-        ("Toggle", "Replace", SelectionOperation::Replace),
+    for (next, expected) in [
+        ("Add", SelectionOperation::Add),
+        ("Subtract", SelectionOperation::Subtract),
+        ("Toggle", SelectionOperation::Toggle),
+        ("Replace", SelectionOperation::Replace),
     ] {
-        ui.choose("Operation", current, next)?;
+        ui.click_in_strip(next)?;
         assert_eq!(ui.application.selection_operation, expected);
     }
-    ui.click_in_rail("X-Ray")?;
+    ui.click_in_strip("X-Ray")?;
     assert!(!ui.application.selection_visible_only);
-    let viewport = ui.application.viewport_rect.ok_or("viewport")?;
-    ui.click_where("Visible", |rectangle| {
-        rectangle.center().x < viewport.left()
-    })?;
+    ui.click_in_strip("Visible")?;
     assert!(ui.application.selection_visible_only);
 
     // Without textures the session drew Faces in place of Solid (Textured); once
@@ -4059,6 +3239,7 @@ fn integrated_rig_controls_require_explicit_vertices_and_can_restore_source_weig
     ui.application.cdmw_state["skeleton"]["skinned"] = json!(false);
     ui.application.selection_domain = SelectionDomain::Vertex;
     ui.click("Select All")?;
+    ui.click("Copy weights")?;
     ui.last_actions.clear();
     ui.click("Transfer from Original")?;
     assert!(ui.last_actions.iter().any(|action| matches!(
@@ -4122,7 +3303,10 @@ fn integrated_weight_controls_follow_the_host_output_capability() -> TestResult 
         "palette_size": 2
     });
     ui.frame(Vec::new());
-    ui.reveal("Weight editing ready")?;
+    assert!(
+        ui.label_rect("Skin weights require an exact PAC LOD0 output route.")
+            .is_none()
+    );
     ui.last_actions.clear();
     ui.click("Weight +")?;
     assert!(ui.last_actions.iter().any(|action| matches!(
@@ -4204,7 +3388,7 @@ fn integrated_bone_overlay_requires_complete_hierarchy_and_paints_selected_weigh
         selection_revision
     );
     ui.open_rig_page();
-    ui.click("Selected vertex weights")?;
+    ui.click("Vertex weights")?;
     ui.reveal("SM 0 · V 2 · Root 0.750, Spine 0.250 · Σ 1.000")?;
 
     ui.application.cdmw_state["skeleton"]["selected_vertex_weights"] = json!([{
@@ -4888,7 +4072,7 @@ fn integrated_sections_start_closed_and_morph_selection_returns_to_saved_section
     assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Select));
     assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
     assert!(!ui.application.cdmw_orbit_mode);
-    ui.reveal("Shape")?;
+    ui.click_in_strip("Vertex")?;
     ui.click_tool_button("Morph & Refit")?;
     ui.reveal("Load garments...")?;
     ui.reveal("2 · Part B")?;
@@ -4906,7 +4090,7 @@ fn integrated_sections_start_closed_and_morph_selection_returns_to_saved_section
 }
 
 #[test]
-fn integrated_selection_heading_opens_controls_and_activates_viewport_selection() -> TestResult {
+fn integrated_selection_tool_shows_its_options_and_activates_viewport_selection() -> TestResult {
     for (size, authoring) in [
         (egui::vec2(1440.0, 980.0), true),
         (egui::vec2(1000.0, 650.0), false),
@@ -4914,28 +4098,13 @@ fn integrated_selection_heading_opens_controls_and_activates_viewport_selection(
         let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, size);
         ui.application.cdmw_state["authoring_enabled"] = json!(authoring);
         ui.frame(Vec::new());
-        assert!(ui.label_rect("Shape").is_none());
-        ui.click_tool_button("Selection")?;
+        assert!(ui.click_in_strip("Face").is_err());
+        ui.click_tool_button("Select")?;
         assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Select));
         assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
         assert!(!ui.application.cdmw_orbit_mode);
-        assert!(
-            ui.tool_row("Select").is_none(),
-            "redundant Select button remains"
-        );
-        for label in [
-            "Vertex",
-            "Edge",
-            "Face",
-            "Shape",
-            "Operation",
-            "Visible",
-            "X-Ray",
-        ] {
-            ui.reveal(label)?;
-        }
-        ui.click("Face")?;
-        ui.click("X-Ray")?;
+        ui.click_in_strip("Face")?;
+        ui.pick_in_strip("Visible", "X-Ray")?;
         let point = ui.projected_point(SelectionDomain::Face)?;
         ui.click_at(egui::pos2(point.x, point.y));
         assert_eq!(
@@ -4949,10 +4118,10 @@ fn integrated_selection_heading_opens_controls_and_activates_viewport_selection(
             1
         );
 
-        ui.click_tool_button("Selection")?;
+        ui.click_tool_button("Select")?;
         assert_eq!(ui.application.cdmw_rail_page, None);
         assert!(ui.application.cdmw_orbit_mode);
-        assert!(ui.label_rect("Shape").is_none());
+        assert!(ui.click_in_strip("Face").is_err());
         assert_eq!(
             ui.application
                 .mesh
@@ -4963,84 +4132,20 @@ fn integrated_selection_heading_opens_controls_and_activates_viewport_selection(
                 .len(),
             1
         );
-        ui.click_tool_button("Selection")?;
+        ui.click_tool_button("Select")?;
         assert_eq!(ui.application.selection_domain, SelectionDomain::Face);
         assert!(!ui.application.selection_visible_only);
-        ui.reveal("Shape")?;
+        ui.click_in_strip("Face")?;
 
         if authoring {
-            ui.click_tool_button("Transform")?;
             ui.click_tool_button("Move")?;
             assert_eq!(ui.application.viewport_tool, ViewportTool::Move);
-            assert!(ui.label_rect("Shape").is_none());
-            ui.click_tool_button("Selection")?;
+            assert!(ui.click_in_strip("Face").is_err());
+            ui.click_tool_button("Select")?;
             assert_eq!(ui.application.viewport_tool, ViewportTool::Select);
-            ui.reveal("Shape")?;
+            ui.click_in_strip("Face")?;
         }
     }
-    Ok(())
-}
-
-#[test]
-fn integrated_tool_buttons_toggle_and_sections_collapse_without_geometry_changes() -> TestResult {
-    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
-        triangle_application()?,
-        egui::vec2(1440.0, 980.0),
-    );
-    let before = ui
-        .application
-        .mesh
-        .as_ref()
-        .ok_or("mesh")?
-        .vertices()
-        .map(|(_, v)| v.position)
-        .collect::<Vec<_>>();
-    ui.reveal("Rig")?;
-    for (label, page) in [
-        ("Selection", CdmwRailPage::Select),
-        ("Move", CdmwRailPage::Move),
-        ("Rotate", CdmwRailPage::Rotate),
-        ("Scale", CdmwRailPage::Scale),
-        ("Grab", CdmwRailPage::Grab),
-        ("Smooth", CdmwRailPage::Smooth),
-        ("Inflate", CdmwRailPage::Inflate),
-        ("Pinch", CdmwRailPage::Pinch),
-        ("Cloth", CdmwRailPage::Cloth),
-        ("Jiggle", CdmwRailPage::Jiggle),
-        ("Morph & Refit", CdmwRailPage::MorphRefit),
-    ] {
-        ui.click_tool_button(label)?;
-        assert_eq!(ui.application.cdmw_rail_page, Some(page));
-        ui.click_tool_button(label)?;
-        assert_eq!(ui.application.cdmw_rail_page, None, "{label}");
-        assert!(ui.application.cdmw_orbit_mode);
-    }
-    for (heading, child) in [
-        ("Transform", "Move"),
-        ("Sculpt", "Grab"),
-        ("Physics", "Cloth"),
-    ] {
-        ui.click_tool_button(heading)?;
-        for _ in 0..16 {
-            ui.frame(Vec::new());
-        }
-        assert!(
-            ui.label_rect(child).is_none(),
-            "{heading} did not collapse {child}"
-        );
-        ui.click_tool_button(heading)?;
-        ui.reveal(child)?;
-    }
-    assert_eq!(
-        before,
-        ui.application
-            .mesh
-            .as_ref()
-            .ok_or("mesh")?
-            .vertices()
-            .map(|(_, v)| v.position)
-            .collect::<Vec<_>>()
-    );
     Ok(())
 }
 
@@ -6557,7 +5662,8 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
 }
 
 #[test]
-fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_target() -> TestResult {
+fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_target() -> TestResult
+{
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
         egui::vec2(1440.0, 980.0),
@@ -6760,10 +5866,14 @@ fn integrated_replacement_plain_pbr_follows_mapped_materials() -> TestResult {
         )), "{apply:?}");
     }
     ui.click("Keep Original Materials")?;
-    assert!(ui.actions_from_click("Apply Replacement")?.iter().any(|action| matches!(action,
-        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
-            if arguments.get("plain_pbr").is_none()
-    )));
+    assert!(
+        ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(action,
+                UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                    if arguments.get("plain_pbr").is_none()
+            ))
+    );
     Ok(())
 }
 
@@ -7339,29 +6449,10 @@ fn integrated_refit_apply_never_broadens_an_empty_selection_to_all_garments() ->
 }
 
 #[test]
-fn integrated_morph_header_has_a_collapse_arrow_and_remembers_its_sections() -> TestResult {
+fn integrated_morph_tool_closes_on_a_second_click_and_remembers_its_sections() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1440.0, 1000.0));
-    let title = ui.reveal("Morph & Refit")?;
-    let arrow = ui
-        .output
-        .shapes
-        .iter()
-        .find_map(|clipped| {
-            let egui::Shape::Path(path) = &clipped.shape else {
-                return None;
-            };
-            let bounds = Rect::from_points(&path.points);
-            (path.closed
-                && path.points.len() == 3
-                && bounds.right() < title.left()
-                && title.left() - bounds.right() < 20.0
-                && (bounds.center().y - title.center().y).abs() < title.height() * 0.5)
-                .then_some(bounds)
-        })
-        .ok_or("Morph & Refit collapse arrow")?;
-    ui.click_at(arrow.center());
-    ui.settle_layout();
+    ui.click_tool_button("Morph & Refit")?;
     assert_eq!(
         ui.application.cdmw_rail_page,
         Some(CdmwRailPage::MorphRefit)
@@ -7380,24 +6471,15 @@ fn integrated_morph_header_has_a_collapse_arrow_and_remembers_its_sections() -> 
 
 #[test]
 fn integrated_morph_slider_definition_stays_inside_each_panel() -> TestResult {
-    for (presentation, size, font) in [
-        ("expanded", egui::vec2(1000.0, 650.0), 18.0),
-        ("pinned", egui::vec2(1000.0, 650.0), 18.0),
-        ("floating", egui::vec2(1440.0, 1400.0), 18.0),
+    for (size, font) in [
+        (egui::vec2(1000.0, 650.0), 18.0),
+        (egui::vec2(1440.0, 1400.0), 18.0),
     ] {
         let mut ui = HeadlessUi::new_integrated_cdmw(triangle_application()?, size);
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size":font,"density":"comfortable"}));
         ui.settle_layout();
-        if presentation == "expanded" {
-            ui.click_tool_button("Morph & Refit")?;
-        } else {
-            ui.click_sidebar("Collapse Tools")?;
-            ui.click_sidebar("Morph & Refit")?;
-            if presentation == "pinned" {
-                ui.click_sidebar("Pin Morph & Refit settings")?;
-            }
-        }
+        ui.click_tool_button("Morph & Refit")?;
         ui.open_morph_creator(false)?;
         for label in [
             "Profile name",
@@ -7410,19 +6492,11 @@ fn integrated_morph_slider_definition_stays_inside_each_panel() -> TestResult {
             "Mirror",
             "Add Slider",
         ] {
-            let text = if presentation == "floating" {
-                ui.reveal_in_tool_window("Morph & Refit", label)?
-            } else {
-                ui.reveal(label)?
-            };
-            let right = if presentation == "floating" {
-                ui.tool_window_rect("Morph & Refit")?.right()
-            } else {
-                ui.application.viewport_rect.ok_or("viewport")?.left()
-            };
+            let text = ui.reveal(label)?;
+            let right = ui.application.viewport_rect.ok_or("viewport")?.left();
             assert!(
                 text.right() <= right,
-                "{presentation}: {label} spills into the viewport"
+                "{size:?}: {label} spills into the viewport"
             );
             for clipped in &ui.output.shapes {
                 if let egui::Shape::Text(text) = &clipped.shape {
@@ -7433,7 +6507,7 @@ fn integrated_morph_slider_definition_stays_inside_each_panel() -> TestResult {
                     {
                         assert!(
                             rect.right() <= clipped.clip_rect.right() + 1.0,
-                            "{presentation}: {:?} is horizontally clipped: {rect:?} vs {:?}",
+                            "{size:?}: {:?} is horizontally clipped: {rect:?} vs {:?}",
                             text.galley.job.text,
                             clipped.clip_rect
                         );
@@ -7674,9 +6748,11 @@ fn integrated_rig_controls_all_dispatch_and_bind_the_explicit_vertex_selection()
     ui.open_rig_page();
 
     ui.last_actions.clear();
-    ui.choose("Active bone", "0: Root", "1: Spine")?;
+    ui.click("0: Root")?;
+    ui.click("1: Spine")?;
     assert!(has_host_command(&ui.last_actions, "rig_select_bone"));
 
+    ui.click("Copy weights")?;
     for (label, command) in [
         ("Weight -", "rig_adjust_weight"),
         ("Weight +", "rig_adjust_weight"),
@@ -7753,8 +6829,7 @@ fn integrated_rig_inspection_links_names_search_frame_weights_and_selection() ->
         .clone();
     ui.open_rig_page();
     ui.reveal("character_body.pac")?;
-    ui.reveal("Rig loaded")?;
-    ui.reveal("character.pab")?;
+    ui.reveal("character.pab · Bones: 3")?;
     ui.reveal("2 influenced vertices · 1 part")?;
     assert_eq!(ui.application.cdmw_rig.positions.len(), 3);
     assert_ne!(
@@ -8330,7 +7405,8 @@ fn integrated_panel_scroll_cannot_zoom_or_interrupt_the_next_selection_click() -
     for tool_rail in [true, false] {
         let mut ui =
             HeadlessUi::new_integrated_cdmw(triangle_application()?, egui::vec2(1_280.0, 900.0));
-        ui.click("Selection")?;
+        // The panel beside the rail stays open while its tool selects in the view.
+        ui.click_tool_button(if tool_rail { "Rig & Weights" } else { "Select" })?;
         let viewport = ui.application.viewport_rect.ok_or("viewport")?;
         let point = ui.projected_point(SelectionDomain::Vertex)?;
         let camera_revision = ui.application.camera.revision();
@@ -8372,11 +7448,9 @@ fn integrated_selection_release_keeps_side_text_stable_and_blocks_pending_edits(
         1,
         0,
     ));
-    ui.click_tool_button("Selection")?;
-    // Keep the Selection heading on screen after scrolling down to its settings.
-    ui.scroll_tool_rail(2_000.0);
+    ui.click_tool_button("Select")?;
     let side_text = |ui: &HeadlessUi| {
-        ["Selection", "Parts"].map(|label| {
+        ["Vertex", "Parts"].map(|label| {
             ui.output.shapes.iter().find_map(|clipped| {
                 let egui::Shape::Text(text) = &clipped.shape else {
                     return None;
@@ -8456,7 +7530,7 @@ fn integrated_selection_settles_to_selected_and_inflate_needs_no_selection() -> 
         triangle_application()?,
         egui::vec2(1_280.0, 900.0),
     );
-    selection_ui.click_tool_button("Selection")?;
+    selection_ui.click_tool_button("Select")?;
     let point = selection_ui.projected_point(SelectionDomain::Vertex)?;
     selection_ui.click_at(egui::pos2(point.x, point.y));
     assert!(
@@ -8699,7 +7773,7 @@ fn integrated_painted_symmetry_control_drives_one_mirrored_grab_stroke() -> Test
         egui::vec2(1_280.0, 900.0),
     );
     ui.click("Grab")?;
-    ui.choose("Symmetry", "Off", "X")?;
+    ui.pick_in_strip("Off", "X")?;
     assert_eq!(ui.application.sculpt_symmetry, SculptSymmetry::X);
     ui.application.brush_radius = 40.0;
     ui.frame(Vec::new());
@@ -8778,7 +7852,7 @@ fn integrated_controls_paint_hover_pressed_selected_disabled_progress_and_failur
     ui.application.status = "Slow topology in progress".to_owned();
     ui.frame(Vec::new());
     assert!(ui.label_rect("Slow topology in progress").is_some());
-    let select = ui.reveal("Selection")?;
+    let select = ui.sidebar_button("Select").ok_or("Select")?.rect;
     ui.click_at(select.center());
     assert_eq!(
         ui.application.cdmw_rail_page,
@@ -11676,7 +10750,7 @@ fn browse_shown_around_an_edit_hides_the_editor_s_panels_and_gives_them_back() -
     ui.settle_layout();
     ui.application.cdmw_orbit_mode = false;
     assert!(
-        ui.click_tool_button("Transform").is_ok(),
+        ui.click_tool_button("Move").is_ok(),
         "the editor's tool rail is drawn"
     );
     ui.application.set_cdmw_browsing(true);
@@ -11686,7 +10760,7 @@ fn browse_shown_around_an_edit_hides_the_editor_s_panels_and_gives_them_back() -
         "clicks orbit while Browse is shown"
     );
     assert!(
-        ui.click_tool_button("Transform").is_err(),
+        ui.click_tool_button("Move").is_err(),
         "a panel was drawn while Browse is shown"
     );
     ui.application.set_cdmw_browsing(false);
@@ -11695,10 +10769,7 @@ fn browse_shown_around_an_edit_hides_the_editor_s_panels_and_gives_them_back() -
         !ui.application.cdmw_orbit_mode,
         "the mode from before is given back"
     );
-    assert!(
-        ui.click_tool_button("Transform").is_ok(),
-        "the panels came back"
-    );
+    assert!(ui.click_tool_button("Move").is_ok(), "the panels came back");
     Ok(())
 }
 

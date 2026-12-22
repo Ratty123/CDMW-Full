@@ -14,7 +14,7 @@ other visual overlays are unaffected.
 - [Edit, export, and reopen](#edit-export-and-reopen)
 - [Parts and appearance](#parts-and-appearance)
 - [Opening meshes and preparing sessions](#opening-meshes-and-preparing-sessions)
-- [Collapsible panels and tool icons](#collapsible-panels-and-tool-icons)
+- [Tools, options strip and panels](#tools-options-strip-and-panels)
 - [Hair creation](#hair-creation)
 - [Replacement workflow](#replacement-workflow)
 - [Cloth influence](#cloth-influence)
@@ -89,8 +89,9 @@ samplers and animation clips require GLB for exchange.
 Split OBJ exports retain each part's source identity, rig, scene graph and existing
 clips in its companion. A single split part cannot rebuild an entire game mesh.
 
-Tools, Inspector and pinned tool panel widths, plus floating tool positions,
-are saved in CDMW's user `.cfg` and restored for new editor sessions. The helper
+The widths of the panel beside the tool rail and of the Inspector, and whether the
+rail shows tool names, are saved in CDMW's user `.cfg` and restored for new editor
+sessions. The helper
 receives them in the initial theme's `layout` field and publishes bounded,
 session/generation-correlated `layout_changed` events. These presentation events
 bypass authoring workers, mesh revisions and Undo/Redo. The shared
@@ -707,22 +708,47 @@ The active game variant is not inferred. These captured sources support explicit
 selection for cloth preview and reversible companion-file output through the [Authored
 physics profiles](#authored-physics-profiles) workflow below.
 
-## Collapsible panels and tool icons
+## Tools, options strip and panels
 
-Use the arrow in each panel header to collapse it independently. **Tools** becomes
-a narrow icon rail; **Inspector** leaves a slim edge handle. Their expand arrows
-stay available, including while an operation is busy. These controls work in
-Classic, Compact, and detached Mesh Editor windows. Hair mode uses Inspector.
+The tools are one column of icons on the left. Select stands first, then the tools
+that move the selection (Move, Rotate, Scale), the ones that shape the mesh (Grab, Bend,
+Smooth, Inflate, Pinch), Cloth and Jiggle, Rig & Weights, and Morph & Refit. Tools of a
+kind are joined. Hover an icon for its name and shortcut, or click the arrow at the top
+of the rail to show the names beside the icons; the choice is remembered. In a short
+window the icons get smaller before the rail scrolls.
+
+Click a tool to use it. Click it again, or press Escape, to return to **Orbit**, where a
+drag in the view turns the model.
+
+The strip under the top bar names the active tool and holds its options: what Select
+picks and how, the distances, angles or factors of Move, Rotate and Scale with their
+**Apply** button, and the size, strength, falloff and symmetry of a brush. Options that
+do not fit as buttons become lists, and in a narrow window the strip takes a second
+line. It says why a tool is unavailable, for instance while another command runs. The
+strip is there for every tool, so the view does not jump when you change tools.
+
+Cloth, Jiggle, Rig & Weights and Morph & Refit have more settings than fit in a line.
+They open in one panel beside the rail, with a close button in its header. While they
+work on the selection, the strip keeps the selection options at hand. Drag the edge
+of the panel to change its width. The other tools leave that room to the view.
+
+Cloth, Jiggle and Rig & Weights are columns of cards. Click a card's heading to fold or
+open it; the less used ones start closed. What a card is about stands at the right of its
+heading, for example the number of parts, or the number of vertices that need a look in
+**Check weights**. Hover the heading for an explanation. When the open mesh cannot use a
+tool, such as Cloth for a set, a note at the top of the panel gives the reason once and
+the cards it closes are grey. A single grey card has its reason in its tooltip.
+
+In code these are `CdmwPanelCard` (`section_header.rs`) and `cdmw_panel_tools`
+(`menu_layout.rs`), which draws commands the way the menus do. A new command needs an
+icon in `tool_icons.rs`, and explanations belong in tooltips, not between the controls.
+
+The arrow beside the **Inspector** hides or shows it, also while an operation is busy.
+These controls work in Classic, Compact, and detached Mesh Editor windows. Hair mode has
+its own tools in the Inspector, so the rail and the strip make room for them.
 Hair Tools and Close share a compact row above the editor. Close retains its
 unsaved-changes confirmation; the embedded workspace fills the remaining height
 without a separate Close row or outer padding below the viewport.
-
-Click a tool icon to select it and open its settings. Several floating tool
-panels can stay open together, including while you edit in the viewport. Drag a
-panel by its header to place it anywhere within the editor's content area; its
-position is remembered when you close and reopen it. Hover an icon for its name.
-The icons are grouped as in the expanded rail: Selection, Transform, Sculpt, Physics,
-Rig, and Morph & Refit.
 
 ### Top bar menus
 
@@ -749,36 +775,8 @@ repeated. Only one unpinned menu is open at a time.
 step. Its button, such as **Output: Exact**, always shows the current route. Hair Tools
 keeps only the Select and View menus.
 
-Clicking an already-open tool's icon activates that tool and brings its panel
-forward. Clicking again while that tool and panel are current closes just that
-panel. Each panel also has its own close button. Closing or moving settings keeps
-the selected tool active; focusing another panel does not change the tool.
-Escape closes the front floating panel after any focused control or active
-gesture has handled cancellation; with nothing left to close it returns to Orbit.
-**Orbit** exits the active tool.
-
-The pin button docks that panel beside the rail and reserves viewport space. One panel
-can be docked at a time; pinning another returns the previous one to a floating window.
-Unpin returns to floating settings; closing affects only that panel. Short windows
-scroll the icons and settings while keeping their header controls available. Panels stay
-within the available content area after resizing. Expanded tools use compact tabs that
-size to their labels and wrap into rows. Each group's settings appear below all its
-tabs, keeping related tools together.
-
-**Selection** opens its controls and activates viewport selection directly from the
-section heading. Collapse it to return to Orbit; the selection settings and selected
-mesh elements are retained. The compact rail still provides its **Select** shortcut.
-
-Clicking the active tab retains the existing toggle-to-Orbit behavior. Floating panels
-grow with their contents up to the available editor height and use the full panel width.
-Expanded and pinned panels start narrower; tool rows wrap at larger font sizes, and
-action buttons size to their labels.
-Move, Rotate and Scale place labels above their number fields so the complete
-controls remain reachable beside a docked panel and at larger text sizes.
-
-Collapsing panels preserves their widths and open sections, tool settings, mesh
-selection, history, and output inclusion. Layout choices last for the current
-editor window; a new editor process starts with both panels expanded.
+Changing tools and hiding panels preserves panel widths and open sections, tool
+settings, mesh selection, history, and output inclusion.
 The app navigation has a separate arrow button that remains visible when its
 navigation is hidden.
 
@@ -1740,7 +1738,7 @@ automatically and game collision activation remains unverified.
 
 #### Collision shapes (experimental)
 
-With **Experimental features** on, **Collision shapes** lists the volumes of each
+**Collision shapes**, under **Experimental features**, lists the volumes of each
 editable set: **This model's shapes** (the PAC's own embedded set) and the body
 and head PABV files loaded under **Collision sources**. Each row shows the bone,
 the kind and the current sizes and position.
@@ -1775,18 +1773,16 @@ is unverified.
 
 #### Weapon collisions
 
-In **Cloth**, click **Experimental features** below the influence controls to show
-**Weapon colliders**, **Collision sources** and **Create cloth guides** inline.
-Click it again to hide them. Cloth settings and motion preview remain in the same
-panel. The weapon PAC picker appears once, in **Collision sources**.
+In **Cloth**, **Cloth pins**, **Create cloth guides**, **Weapon colliders**,
+**Collision sources** and **Collision shapes** are closed cards under **Experimental
+features**. The weapon PAC picker appears once, in **Collision sources**.
 
 **Weapon colliders > Weapon collisions** is a preview switch for supported single-root weapon
 PACs. Capsules are fitted around included rigid parts; guide-bound ribbons are excluded.
-It can run together with **Body collisions**. **Show collision shapes**, directly below
-the preview settings and profile headings, draws body shapes
+It can run together with **Body collisions**. **Show collision shapes**, in **Motion preview**, draws body shapes
 in blue and weapon shapes in gold, through the mesh, following **Keep model centred**.
 It prepares a paused view before playback, so volumes inside a cloak can be inspected
-without starting the simulation. The panel shows how many shapes are available; Reset
+without starting the simulation. Its tooltip says how many shapes are available; Reset
 clears the inspection view.
 
 For character cloth, **Collision sources**, directly below **Weapon colliders**, offers
@@ -1822,8 +1818,7 @@ a sword loaded as a cloak's preview reference does not become part of that cloak
 The writer currently supports verified, rigid, single weapon roots and preserves all
 render LOD geometry. Unsupported layouts or attachments are rejected with a reason.
 
-For a weapon's own ribbon, **Authored physics profile > Edit profile for mod > Collision
-and attachment overrides > Skip own model collisions** exposes the stored
+For a weapon's own ribbon, **Edit profile for mod > Collision and attachment overrides > Skip own model collisions** exposes the stored
 `SkipSelfMeshCollidable` flag. Explicitly overriding it to disabled exports `0` to that
 weapon's cloned profile. This does not change the shared source profile. These exported
 shapes and flags are experimental: live collider registration and collision eligibility
@@ -2034,15 +2029,15 @@ shared PAC LOD reader validates record ownership without requiring cloth binding
 
 ### Creating cloth guides on existing bones
 
-In **Physics > Cloth**, click **Experimental features**, then expand **Create cloth guides**. This
+In **Cloth**, open **Create cloth guides** under **Experimental features**. This
 requires a guide-free PAC with a decoded 2-, 3- or 4-LOD layout and a matching
 skeleton. Select the parts to affect and enable **Create guides for selected
 parts only** when appropriate. Choose a **Source LOD** and **Pin guides at or
 above Y**, then **Create / update guides**. Pin height uses displayed neutral
 coordinates; generated positions remain in the PAC source frame.
 
-Painted pins are the second way to hold guides. Under **Cloth pins
-(experimental)**, **Pin brush** and **Unpin brush** paint the per-vertex
+Painted pins are the second way to hold guides. Under **Cloth
+pins**, **Pin brush** and **Unpin brush** paint the per-vertex
 `cloth_pin` attribute along a viewport stroke (`cloth_pin_set`, with Undo),
 **Pin selection** and **Unpin selection** set it on the selected vertices,
 **Clear all pins** removes it, and **Show cloth pins** draws the pinned vertices.
@@ -2084,7 +2079,7 @@ structure and preservation, not in-game activation, appearance or solver parity.
 
 ### Authored physics profiles
 
-In **Physics > Cloth**, expand **Authored physics profile** and choose a variant.
+In **Cloth**, open **Physics profile** and choose a variant.
 Assignments come from the exact captured PAC sidecar and profile catalogue,
 including explicit empty variants. The active in-game variant is not inferred.
 **Use profile in preview** loads supported settings after decoded stiffness
@@ -2110,9 +2105,9 @@ jiggle to a model without those bindings.
 
 #### Editing profile output
 
-Expand **Edit profile for mod**, choose the shared assignment group if there is
-more than one, and choose a captured source profile. Each group lists every
-affected part; a shared owner changes as one unit. Empty variants can receive
+Choosing a variant adds the **Edit profile for mod** card. Open it, choose the shared
+assignment group if there is more than one, and choose a captured source profile. Each
+group lists every affected part; a shared owner changes as one unit. Empty variants can receive
 an explicit assignment through their existing owner. Tick the raw XML values to
 override: stretching/bending stiffness, spring-back stiffness (`RestoreAngleStiffness`), damping, gravity, iteration count,
 vertex-alpha blending or guide rotation. Unticked values retain the source.
@@ -2125,7 +2120,7 @@ values. Preview stiffness coefficients are never copied into raw XML overrides.
 
 **Collision and attachment overrides** exposes cloak behavior, backstop
 collisions, input-position collisions, shrinking around a sheathed shield and
-long-range attachments. Tick **Override** to replace the captured value, then
+long-range attachments. Tick a switch to override the captured value, then
 use **Enabled** to choose on or off. Unselected switches retain their original
 XML. Closing this section keeps selected overrides. These switches use the same
 Apply/Restore, history, draft and mod-output path as the other profile values.
@@ -2596,7 +2591,7 @@ automatic-resolution failure (including missing dependencies, ambiguous matches,
 invalid or empty skeletons) and keeps weight editing disabled until the exact PAC LOD0,
 palette, source-map, and record-layout requirements are satisfied.
 
-Rig & Weights sits in its own **Rig** group of the tool rail, after Physics.
+Rig & Weights has its own icon in the tool rail, after Cloth and Jiggle.
 It was hidden from 2026-09-07 to 2026-11-08 with no recorded defect and returned
 with the replacement weight choices below.
 
@@ -2669,7 +2664,8 @@ helper that does not report palette membership shows the plain list without filt
 
 #### Weight diagnostics and the vertex table
 
-**Weight diagnostics** has four one-click selectors with live counts:
+**Check weights** has four one-click selectors with live counts. Its heading shows how many
+vertices need a look:
 
 | Selector | Selects |
 | --- | --- |
@@ -2681,7 +2677,7 @@ helper that does not report palette membership shows the plain list without filt
 A selector is disabled at zero. The lists are bounded at 131,072 vertices; beyond that
 selecting takes the first part and a note says so.
 
-**Selected vertex weights** is a collapsible, paged table (32 vertices a page, **Previous**
+**Vertex weights** is a closed card with a paged table (32 vertices a page, **Previous**
 and **Next**) of at most the host's 256 summarised rows. Each row shows the vertex's
 influences, total and its **cap 6** or **cap 4**; invalid rows are tinted. Typing a
 weight on a bone sets it and the vertex's other bones share the rest. Each such edit is one
@@ -2689,8 +2685,8 @@ Undo step, with the record proof above.
 
 #### Touch-up brush and cleanup
 
-**Touch-up and cleanup** is for quick fixes; **Paint Weights in Blender...** is for heavy
-painting.
+**Paint weights** and **Selected vertices** are for quick fixes; **Paint Weights in
+Blender...** is for heavy painting.
 
 - **Add weight**, **Subtract weight**, **Set weight** and **Smooth weights** are
   viewport brushes (**Brush size px**, **Brush strength**, default 0.1). Add, Subtract and
@@ -2804,14 +2800,13 @@ authored body cannot be loaded, Fit reports the fallback to the current body
 and clears the previous reference and its weight transfer in one Undo step.
 In Build Mod, Restore clears an unfinished jiggle part selection.
 
-**Morph & Refit** uses a collapsible arrow header in the expanded Tools panel,
-matching the other tool groups. Click its header to open or close the settings;
-closing returns to Orbit navigation. The tool groups start collapsed. Morph & Refit opens directly to
+**Morph & Refit** opens in the panel beside the tool rail. Click its icon to open or
+close it; closing returns to Orbit navigation. It opens directly to
 **Setup**, with **Fit**, **Shape** and **Saved** tabs. Arrows between Setup, Fit and
 Shape show their order; Saved stands apart. **Part colors**, **Island colors** and
 **Open Parts on hover** are in the **⋯** menu above the Parts list. The selected tab, nested page
-and drafts stay available when returning from another tool or moving between expanded,
-pinned and floating settings. Closing panels preserves geometry and selection.
+and drafts stay available when returning from another tool. Closing the panel
+preserves geometry and selection.
 
 Each page fills its recommended next action with the theme accent, and only while that
 action is enabled. The same emphasis marks **Bake** while a preview is active, a pending
@@ -2884,9 +2879,8 @@ the source and selection details in the scrolling area.
 Tab navigation remains available while these operations are pending, while conflicting
 actions stay disabled. Correction comparison also remains accessible in this strip.
 
-Slider definition labels and fields use separate rows to fit the expanded panel, pinned
-settings, and floating windows without horizontal clipping. Short windows scroll
-vertically. The preview warning means that topology and definition changes are locked
+Slider definition labels and fields use separate rows to fit the panel without
+horizontal clipping. Short windows scroll vertically. The preview warning means that topology and definition changes are locked
 until Reset or Bake; it does not mean the topology is incompatible.
 
 Framing a small selection retains the complete mesh's camera clipping range.
@@ -4069,8 +4063,8 @@ keys where one exists), Blender-style defaults, chord parsing and the override m
 Shortcuts...** (View menu and Hair Tools). A shortcut does what clicking its control
 does and is refused with that control's disabled reason. Keys wait while a text field has
 focus, a popup or the delete guidance is open, or a gesture runs; Escape cancels the
-gesture, then closes an open top menu, then the front floating panel, then returns to
-Orbit.
+gesture, then closes an open top menu, then returns to Orbit, which also closes the
+panel beside the tool rail.
 
 Defaults: Q/G/R/S Select/Move/Rotate/Scale, Shift+G Grab, Shift+S Smooth, I Inflate,
 P Pinch, Shift+W Bend; 1/2/3 Vertex/Edge/Face, B Rectangle, C Brush, A all, Alt+A clear,

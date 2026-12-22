@@ -1919,7 +1919,7 @@ blobs. Earlier versions remain readable; removing the new rules or downgrading t
 schema fails. The normal replacement transaction, undo/redo, rebuild validation and
 `MeshDirectOutputWorker` loose-mod route carry the generated companions. A profile-only
 edit leaves the PAC byte-identical. Single-file PAC export is disabled when profile
-companions are needed. The Cloth panel's **Authored cloth profile > Edit profile for
+companions are needed. The Cloth panel's **Edit profile for
 mod** controls dispatch Apply/Restore through `mesh_rust_physics_profiles.py` and the
 existing shadow replacement transaction. Variants and complete shared assignment groups
 are explicit.

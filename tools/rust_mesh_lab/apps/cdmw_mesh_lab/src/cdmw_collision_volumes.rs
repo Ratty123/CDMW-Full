@@ -6,7 +6,10 @@
 //! differences from the source as one explicit command.
 
 use super::*;
-use crate::cdmw_ui::state_bool;
+use crate::cdmw_ui::{
+    CdmwMenuRow, CdmwPanelCard, cdmw_menu_number_width, cdmw_panel_tools, cdmw_tool_button_row,
+    cdmw_tool_row, state_bool,
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct VolumeDraft {
@@ -204,27 +207,37 @@ impl LabApplication {
         let sources = state["sources"].as_array().cloned().unwrap_or_default();
         let idle = !self.cdmw_busy();
         let authoring = idle && state_bool(&self.cdmw_state, "authoring_enabled");
-        crate::localization::collapsing("Collision shapes").id_salt("Collision shapes (experimental)").show(ui, |ui| {
-            if sources.is_empty() {
-                ui.small(crate::localization::tr(state["reason"].as_str().filter(|r| !r.is_empty())
-                    .unwrap_or("This model has no collision shapes. Load body or head volumes under Collision sources to edit them.")));
-                return;
-            }
+        let refusal = sources.is_empty().then(|| {
+            crate::localization::tr(state["reason"].as_str().filter(|r| !r.is_empty())
+                .unwrap_or("This model has no collision shapes. Load body or head volumes under Collision sources to edit them."))
+        });
+        let shapes = sources
+            .iter()
+            .filter_map(|source| source["rows"].as_array())
+            .map(Vec::len)
+            .sum::<usize>();
+        CdmwPanelCard::new("Collision shapes").closed()
+            .tag((shapes > 0).then(|| shapes.to_string()))
+            .hint(crate::localization::tr("Resize, move, copy or remove the shapes cloth collides with. In-game collision with edited shapes is untested."))
+            .refused(refusal)
+            .show(ui, |ui| {
             let view = &mut self.cdmw_collision;
             if view.source.as_ref().is_none_or(|current| !sources.iter().any(|s| s["source"].as_str() == Some(current))) {
                 view.source = sources[0]["source"].as_str().map(str::to_owned);
             }
-            ui.horizontal_wrapped(|ui| {
-                for source in &sources {
-                    let id = source["source"].as_str().unwrap_or_default();
-                    let mut label = source_label(source);
-                    if !source["edit"].is_null() { label.push_str(" *"); }
-                    if ui.add(egui::Button::new(label).selected(view.source.as_deref() == Some(id)))
-                        .on_hover_text(id).clicked() {
-                        view.source = Some(id.to_owned());
-                    }
+            let names = sources.iter().map(|source| {
+                let edited = if source["edit"].is_null() { "" } else { " *" };
+                format!("{}{edited}", source_label(source))
+            }).collect::<Vec<_>>();
+            let ids = sources.iter().map(|source| source["source"].as_str().unwrap_or_default());
+            let rows = names.iter().zip(ids.clone())
+                .map(|(name, id)| CdmwMenuRow::new(name, true).selected(view.source.as_deref() == Some(id)))
+                .collect();
+            for (response, id) in cdmw_tool_row(ui, rows).into_iter().zip(ids) {
+                if response.on_hover_text(id).clicked() {
+                    view.source = Some(id.to_owned());
                 }
-            });
+            }
             let Some(source) = sources.iter().find(|s| s["source"].as_str() == view.source.as_deref()).cloned() else { return };
             if state_bool(&source, "shared") {
                 ui.small(crate::localization::tr("Every model on this body uses these volumes. Build Mod ships the edited file, which changes them all and conflicts with other mods that ship it."));
@@ -241,7 +254,9 @@ impl LabApplication {
             if let Some(reason) = source["reason"].as_str().filter(|r| !r.is_empty()) {
                 ui.small(crate::localization::tr(reason));
             }
-            egui::ScrollArea::vertical().id_salt("collision-volume-rows").max_height(160.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("collision-volume-rows").max_height(160.0).show(ui, |ui| ui.with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
+                // Clear of the scroll bar, which lies over the right edge.
+                ui.set_max_width(ui.available_width() - 8.0);
                 for (index, row) in rows.iter().enumerate() {
                     let removed = view.volumes.get(index).is_some_and(|v| v.removed);
                     let mut text = egui::RichText::new(row_label(row, index));
@@ -256,40 +271,51 @@ impl LabApplication {
                         view.selected = Some(Selection::Copy(index));
                     }
                 }
-            });
+            }));
             let shape_of = |template: usize| rows.get(template).and_then(|row| row["shape"].as_str()).unwrap_or("mesh").to_owned();
             match view.selected {
                 Some(Selection::Volume(index)) if index < view.volumes.len() => {
                     let shape = shape_of(index);
                     let draft = &mut view.volumes[index];
                     ui.add_enabled_ui(!draft.removed, |ui| draw_values(ui, &shape, &mut draft.parameters, &mut draft.position));
-                    ui.horizontal_wrapped(|ui| {
-                        let label = if draft.removed { "Keep shape" } else { "Remove shape" };
-                        if ui.add_enabled(available, egui::Button::new(crate::localization::tr(label))).clicked() {
-                            draft.removed = !draft.removed;
-                        }
-                        if ui.add_enabled(available && !draft.removed, egui::Button::new(crate::localization::tr("Copy shape")))
-                            .on_hover_text(crate::localization::tr("Adds a copy on the same bone. Move or resize it after copying.")).clicked() {
-                            let copy = CopyDraft { template: index, parameters: draft.parameters.clone(), position: draft.position };
-                            view.copies.push(copy);
-                            view.selected = Some(Selection::Copy(view.copies.len() - 1));
-                        }
-                    });
+                    let label = if draft.removed { "Keep shape" } else { "Remove shape" };
+                    let rows = vec![
+                        CdmwMenuRow::new("Copy shape", available && !draft.removed),
+                        CdmwMenuRow::new(label, available),
+                    ];
+                    let mut pressed =
+                        cdmw_panel_tools(ui, "shape-commands", |ui, tools| tools.line(ui, rows)).into_iter();
+                    let copied = pressed.next().is_some_and(|response| response
+                        .on_hover_text(crate::localization::tr("Adds a copy on the same bone. Move or resize it after copying."))
+                        .clicked());
+                    if pressed.next().is_some_and(|response| response.clicked()) {
+                        draft.removed = !draft.removed;
+                    } else if copied {
+                        let copy = CopyDraft { template: index, parameters: draft.parameters.clone(), position: draft.position };
+                        view.copies.push(copy);
+                        view.selected = Some(Selection::Copy(view.copies.len() - 1));
+                    }
                 }
                 Some(Selection::Copy(index)) if index < view.copies.len() => {
                     let shape = shape_of(view.copies[index].template);
                     let copy = &mut view.copies[index];
                     draw_values(ui, &shape, &mut copy.parameters, &mut copy.position);
-                    if ui.add_enabled(available, egui::Button::new(crate::localization::tr("Delete copy"))).clicked() {
+                    if cdmw_tool_button_row(ui, "Delete copy", available).clicked() {
                         view.copies.remove(index);
                         view.selected = None;
                     }
                 }
                 _ => { ui.small(crate::localization::tr("Choose a shape to resize, move, copy or remove it.")); }
             }
-            ui.horizontal(|ui| {
-                ui.add(crate::cdmw_ui::numeric::value(&mut view.scale).range(0.05..=20.0).speed(0.01));
-                if ui.add_enabled(available, egui::Button::new(crate::localization::tr("Scale all sizes")))
+            let arguments = edit_arguments(&source, &view.volumes, &view.copies);
+            let pending = arguments["changes"].as_array().is_some_and(|rows| !rows.is_empty())
+                || arguments["copies"].as_array().is_some_and(|rows| !rows.is_empty());
+            cdmw_panel_tools(ui, "collision-shapes", |ui, tools| {
+                let scale = CdmwMenuRow::new("Scale all sizes", available);
+                if tools.row_with(ui, scale, |ui| {
+                    ui.add(crate::cdmw_ui::numeric::value(&mut view.scale).range(0.05..=20.0).speed(0.01)
+                        .quiet().compact_width(cdmw_menu_number_width(ui)));
+                })
                     .on_hover_text(crate::localization::tr("Multiplies every shape's radius, height and box size; mesh shapes keep their size.")).clicked() {
                     let factor = view.scale;
                     // An authored zero stays as it is: scaling must not turn it into an edit.
@@ -301,24 +327,17 @@ impl LabApplication {
                         copy.parameters.iter_mut().for_each(scaled);
                     }
                 }
-            });
-            let arguments = edit_arguments(&source, &view.volumes, &view.copies);
-            let pending = arguments["changes"].as_array().is_some_and(|rows| !rows.is_empty())
-                || arguments["copies"].as_array().is_some_and(|rows| !rows.is_empty());
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(available && pending, egui::Button::new(crate::localization::tr("Apply shape edits")))
+                if tools.row(ui, CdmwMenuRow::new("Apply shape edits", available && pending))
                     .on_hover_text(crate::localization::tr("Saved with Build Mod and drafts; Undo applies. The cloth preview uses the edited shapes.")).clicked() {
                     actions.push(UiAction::CdmwCommand { command: "replacement_collision_volumes", arguments,
                         label: "Edit collision shapes" });
                 }
-                if ui.add_enabled(idle && !source["edit"].is_null(),
-                    egui::Button::new(crate::localization::tr("Restore source shapes"))).clicked() {
+                if tools.row(ui, CdmwMenuRow::new("Restore source shapes", idle && !source["edit"].is_null())).clicked() {
                     actions.push(UiAction::CdmwCommand { command: "replacement_collision_volumes",
                         arguments: json!({"source": source["source"], "reset": true}), label: "Restore collision shapes" });
                 }
             });
-        }).header_response
-            .on_hover_text(crate::localization::tr("Resize, move, copy or remove the shapes cloth collides with. In-game collision with edited shapes is untested."));
+        });
     }
 }
 

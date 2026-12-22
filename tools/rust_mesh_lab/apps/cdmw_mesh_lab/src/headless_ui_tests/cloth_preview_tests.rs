@@ -21,7 +21,7 @@ mod profiles {
             state["profiles"][0]["preview"]["single_edge_rotation"] = json!(true);
         }
         ui.frame(Vec::new());
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Use profile in preview")?;
         assert!(ui.application.cdmw_jiggle.preview.cloth_settings.spline);
@@ -37,7 +37,7 @@ mod profiles {
         wait(&mut ui)?;
         advance(&mut ui)?;
         ui.click("Edit profile for mod")?;
-        ui.click("Override Spring-back stiffness")?;
+        ui.click("Spring-back stiffness")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         let mut rule = profile_command(&actions)["rule"].clone();
         assert_eq!(rule["values"], json!({"RestoreAngleStiffness": 0.025}));
@@ -164,18 +164,18 @@ mod profiles {
             ui.application.cdmw_state["physics_profiles"]["sources"][0]["authored"]
                 [key.to_ascii_lowercase()] = json!(value.to_string());
         }
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Edit profile for mod")?;
         ui.click("Collision and attachment overrides")?;
         for (_, label, _) in fields {
-            ui.click(&format!("Override {label}"))?;
+            ui.click(label)?;
         }
-        let cloak = ui.reveal("Override Cloak behavior")?;
+        let cloak = ui.reveal("Cloak behavior")?;
         let next = ui
-            .label_rect("Override Backstop collisions")
+            .label_rect("Backstop collisions")
             .ok_or("next collision row")?;
-        // The value checkbox can wrap below its long override label.
+        // The value is at the end of its row, or below it where the name needs the room.
         ui.click_where("Enabled", |rect| {
             rect.top() >= cloak.top() - 2.0 && rect.bottom() < next.top()
         })?;
@@ -190,7 +190,7 @@ mod profiles {
         ui.application.cdmw_state["physics_profiles"]["groups"][0]["rule"] = rule.clone();
         ui.frame(Vec::new());
         ui.click("Collision and attachment overrides")?;
-        ui.click("Override Damping")?;
+        ui.click("Damping")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         let mut expected = rule["values"].clone();
         expected["Damping"] = json!(0.8);
@@ -213,7 +213,7 @@ mod profiles {
     fn collision_overrides_require_an_explicit_choice_for_invalid_source_flags() -> TestResult {
         let (_root, mut ui, _) = fixture()?;
         editable_profiles(&mut ui);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Edit profile for mod")?;
         ui.click("Collision and attachment overrides")?;
@@ -221,10 +221,10 @@ mod profiles {
             ui.application.cdmw_pending_request = None;
             ui.application.cdmw_state["physics_profiles"]["sources"][0]["authored"]["iscloak"] =
                 json!(raw);
-            ui.frame(Vec::new());
+            ui.settle_layout();
             ui.reveal("Invalid source value")?;
             assert!(ui.label_rect("Invalid source value").is_some());
-            ui.click("Override Cloak behavior")?;
+            ui.click("Cloak behavior")?;
             let actions = ui.actions_from_click("Apply profile edit")?;
             assert_eq!(
                 profile_command(&actions)["rule"]["values"],
@@ -244,7 +244,7 @@ mod profiles {
         ui.application.cdmw_state["physics_profiles"]["sources"][0]["authored"]["gravity"] =
             json!("20");
         ui.application.cdmw_jiggle.preview.cloth_settings.gravity = 3.0;
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Use profile in preview")?;
         assert_eq!(
@@ -286,7 +286,7 @@ mod profiles {
         );
 
         ui.click("Edit profile for mod")?;
-        ui.click("Override Gravity")?;
+        ui.click("Gravity")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         assert_eq!(
             profile_command(&actions)["rule"]["values"],
@@ -304,7 +304,7 @@ mod profiles {
     {
         let (_root, mut ui, _) = fixture()?;
         editable_profiles(&mut ui);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         assert!(
             ui.label_rect("Authored cloth guides: 3 (1 fixed)")
                 .is_some()
@@ -319,7 +319,7 @@ mod profiles {
         // Metadata editing remains useful even when this source has no guides.
         ui.click("Variant 0")?;
         ui.click("Edit profile for mod")?;
-        ui.click("Override Damping")?;
+        ui.click("Damping")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         assert_eq!(
             profile_command(&actions)["rule"]["values"],
@@ -346,7 +346,7 @@ mod profiles {
         let (_root, mut ui, _) = fixture()?;
         editable_profiles(&mut ui);
         let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Use profile in preview")?;
         assert_eq!(
@@ -358,8 +358,8 @@ mod profiles {
             ui.label_rect("Applies to all 3 parts sharing this assignment")
                 .is_some()
         );
-        ui.click("Override Stretch stiffness")?;
-        ui.click("Override Iterations")?;
+        ui.click("Stretch stiffness")?;
+        ui.click("Iterations")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         let args = profile_command(&actions);
         assert_eq!(args["group_id"], "shared:0");
@@ -395,12 +395,12 @@ mod profiles {
             .as_array_mut()
             .unwrap()
             .push(second);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Edit profile for mod")?;
         assert!(ui.label_rect("Apply profile edit").is_none());
         ui.click("Profile group 2")?;
-        ui.click("Override Damping")?;
+        ui.click("Damping")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         assert_eq!(profile_command(&actions)["group_id"], "separate:0");
         ui.application.cdmw_pending_request = None;
@@ -409,7 +409,7 @@ mod profiles {
         assert!(ui.label_rect("Apply profile edit").is_none());
         ui.click("Choose source profile")?;
         ui.click("Lower_Leather")?;
-        ui.click("Override Damping")?;
+        ui.click("Damping")?;
         let actions = ui.actions_from_click("Apply profile edit")?;
         let args = profile_command(&actions);
         assert_eq!(args["group_id"], "shared:1");
@@ -422,16 +422,16 @@ mod profiles {
     fn profile_nonfinite_sources_are_displayed_safely_and_never_sent_as_null() -> TestResult {
         let (_root, mut ui, _) = fixture()?;
         editable_profiles(&mut ui);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Edit profile for mod")?;
         for raw in ["NaN", "inf", "-Infinity", "1e999", "invalid"] {
             ui.application.cdmw_pending_request = None;
             ui.application.cdmw_state["physics_profiles"]["sources"][0]["authored"]["damping"] =
                 json!(raw);
-            ui.frame(Vec::new());
+            ui.settle_layout();
             assert!(ui.label_rect("Invalid source value").is_some(), "{raw}");
-            ui.click("Override Damping")?;
+            ui.click("Damping")?;
             let actions = ui.actions_from_click("Apply profile edit")?;
             let value = profile_command(&actions)["rule"]["values"]["Damping"]
                 .as_f64()
@@ -459,7 +459,7 @@ mod profiles {
             .preview
             .cloth_settings
             .ground_height = Some(-10.0);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         assert!(ui.label_rect("Use profile in preview").is_none());
         ui.click("Variant 0")?;
         ui.click("Use profile in preview")?;
@@ -520,10 +520,10 @@ mod profiles {
         let (_root, mut ui, _) = fixture()?;
         source_profiles(&mut ui);
         ui.application.cdmw_jiggle.preview.cloth_settings.gravity = 3.0;
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.click("Use profile in preview")?;
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.application.cdmw_state["physics_profiles"]["parts"][0]["bindings"][0]["profile"] =
             json!("");
         ui.frame(Vec::new());
@@ -531,7 +531,7 @@ mod profiles {
             ui.application.cdmw_jiggle.preview.cloth_settings.gravity,
             3.0
         );
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         assert!(ui.label_rect("Use profile in preview").is_none());
         Ok(())
     }
@@ -545,7 +545,7 @@ mod profiles {
         ui.application.cdmw_state["cloth"]["available"] = json!(false);
         ui.application.cdmw_state["cloth"]["reason"] = json!("No cloth bindings.");
         ui.frame(Vec::new());
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         assert!(ui.label_rect("lower.xml").is_some());
         ui.click("Use profile in preview")?; // The visible control is disabled.
@@ -561,7 +561,7 @@ mod profiles {
     fn spline_missing_and_mixed_assignments_never_supply_cloth_settings() -> TestResult {
         let (_root, mut ui, _) = fixture()?;
         source_profiles(&mut ui);
-        ui.click("Authored physics profile")?;
+        ui.click("Physics profile")?;
         ui.click("Variant 0")?;
         ui.application.cdmw_state["physics_profiles"]["profiles"][0]["preview"] = Value::Null;
         ui.application.cdmw_state["physics_profiles"]["profiles"][0]["reason"] =
@@ -596,6 +596,7 @@ mod profiles {
 #[test]
 fn physics_detection_shows_spline_evidence_without_a_preview_rig() -> TestResult {
     let (_root, mut ui, _) = fixture()?;
+    ui.click_tool_button("Cloth")?; // Closed, so this is the list under Parts.
     let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
     ui.application.cdmw_state["physics"] = json!({"parts": [{
         "index": 0, "name": "Sword tail", "kind": "spline", "mode_source": "profile",
@@ -735,7 +736,7 @@ fn physics_detection_keeps_unknown_guides_distinct_from_no_bindings() -> TestRes
     ui.application
         .handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
     ui.settle_layout();
-    ui.click("Detected physics")?;
+    ui.click_in_rail("Detected physics")?;
     ui.reveal("Physics: Guide bindings")?;
     ui.reveal("Unknown guide layout")?;
     assert!(ui.label_rect("Physics: Spline").is_none());
@@ -932,7 +933,6 @@ fn standalone_spline_play_pause_disable_and_reset_keep_authored_mesh_unchanged()
         ui.application.mesh.as_ref().unwrap().draw_snapshot(),
         authored
     );
-    ui.click("Experimental features")?;
     ui.click("Collision sources")?;
     let actions = ui.actions_from_click("Choose body PABV…")?;
     assert!(
@@ -1158,9 +1158,14 @@ fn comparisons_pause_settings_and_reset_preserve_authored_mesh_without_jiggle_fl
     assert_eq!(alpha.positions[2], disabled.positions[2]);
     assert_eq!(alpha.positions[1], original.positions[1]);
     ui.click("Preview floor")?;
-    assert!(ui.label_rect("Floor height (Y)").is_some());
+    let floor = |ui: &HeadlessUi| {
+        let preview = &ui.application.cdmw_jiggle.preview;
+        preview.cloth_settings.ground_height
+    };
+    assert_eq!(floor(&ui), Some(0.0));
+    assert!(ui.hover_text("Preview floor")?.contains("Floor height (Y)"));
     ui.click("Reset cloth preview settings")?;
-    assert!(ui.label_rect("Floor height (Y)").is_none());
+    assert_eq!(floor(&ui), None);
     ui.click("Reset preview")?;
     assert!(ui.application.cdmw_jiggle.preview.scene.is_none());
     assert!(!ui.application.cdmw_jiggle.preview.playing);
@@ -1328,26 +1333,38 @@ fn appearance_body_collision_control_uses_owned_volumes_and_preserves_authored_m
 }
 
 #[test]
-fn cloth_experimental_button_expands_inline_without_interrupting_preview() -> TestResult {
+fn experimental_cloth_sections_stand_folded_and_open_without_interrupting_preview() -> TestResult {
     let (_root, mut ui, _) = fixture()?;
     ui.application.cdmw_state["cloth_guides"] =
         json!({"available": false, "reason": "Guides already exist."});
     ui.frame(Vec::new());
     let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
-    assert!(ui.label_rect("Cloth amount").is_some());
+    // Every section can be seen at once, in this order, and the less used ones are closed.
+    let mut above = f32::NEG_INFINITY;
     for label in [
+        "Cloth amount",
+        "Motion preview",
+        "Cloth preview settings",
+        "Physics profile",
+        "Experimental features",
+        "Create cloth guides",
         "Weapon colliders",
         "Collision sources",
-        "Create cloth guides",
-        "Wind preview",
+        "Collision shapes",
     ] {
-        assert!(
-            ui.label_rect(label).is_none(),
-            "{label} stays hidden until requested"
-        );
+        let top = ui.label_rect(label).ok_or(label)?.top();
+        assert!(top > above, "{label} is out of order");
+        above = top;
     }
-    ui.click("Cloth preview settings")?;
+    assert!(ui.label_rect("Wind preview").is_none());
     assert!(ui.label_rect("Choose weapon PAC…").is_none());
+    // A section that cannot be used stays closed, and its heading says why.
+    assert_eq!(
+        ui.hover_text("Create cloth guides")?,
+        "Guides already exist."
+    );
+    ui.click("Create cloth guides")?;
+    assert!(ui.label_rect("Create / update guides").is_none());
     ui.click("Play preview")?;
     wait(&mut ui)?;
     advance(&mut ui)?;
@@ -1361,22 +1378,8 @@ fn cloth_experimental_button_expands_inline_without_interrupting_preview() -> Te
         .frame
         .clone();
     ui.application.cdmw_cloth.amount_percent = 72.5;
-    ui.click("Experimental features")?;
-    ui.reveal("Cloth amount")?;
-    assert!(ui.label_rect("Cloth amount").is_some());
-    assert_eq!(ui.application.cdmw_cloth.amount_percent, 72.5);
-    for label in [
-        "Weapon colliders",
-        "Collision sources",
-        "Create cloth guides",
-    ] {
-        assert!(
-            ui.label_rect(label).is_some(),
-            "missing experimental section {label}"
-        );
-    }
-    assert!(ui.application.cdmw_jiggle.preview.playing);
-    assert!(ui.application.cdmw_jiggle.preview.pending.is_none());
+    ui.click("Collision sources")?;
+    assert!(ui.label_rect("Choose weapon PAC…").is_some());
     assert_eq!(
         ui.application
             .cdmw_jiggle
@@ -1388,20 +1391,10 @@ fn cloth_experimental_button_expands_inline_without_interrupting_preview() -> Te
         frame
     );
     ui.click("Collision sources")?;
-    assert!(ui.label_rect("Choose weapon PAC…").is_some());
-    ui.click("Experimental features")?;
-    ui.reveal("Cloth amount")?;
-    assert!(ui.label_rect("Cloth amount").is_some());
-    assert_eq!(ui.application.cdmw_cloth.amount_percent, 72.5);
     assert!(ui.label_rect("Choose weapon PAC…").is_none());
-    for label in [
-        "Weapon colliders",
-        "Collision sources",
-        "Create cloth guides",
-    ] {
-        assert!(ui.label_rect(label).is_none());
-    }
+    assert_eq!(ui.application.cdmw_cloth.amount_percent, 72.5);
     assert!(ui.application.cdmw_jiggle.preview.playing);
+    assert!(ui.application.cdmw_jiggle.preview.pending.is_none());
     assert_eq!(
         ui.application.mesh.as_ref().unwrap().draw_snapshot(),
         authored
@@ -1413,7 +1406,6 @@ fn cloth_experimental_button_expands_inline_without_interrupting_preview() -> Te
 fn collision_input_controls_choose_roles_even_with_model_volumes() -> TestResult {
     let (_root, mut ui, _) = fixture()?;
     let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
-    ui.click("Experimental features")?;
     ui.click("Collision sources")?;
     for (role, suffix) in [("body", "PABV"), ("head", "PABV"), ("weapon", "PAC")] {
         ui.click(&format!("Choose {role} {suffix}…"))?;
@@ -1479,7 +1471,6 @@ fn weapon_export_controls_work_without_guides_and_restore_when_geometry_is_unava
     ui.application.cdmw_state["cloth"]["available"] = json!(false);
     ui.application.cdmw_state["weapon_collisions"] = json!({"available": true, "active": false});
     ui.frame(Vec::new());
-    ui.click("Experimental features")?;
     ui.click("Weapon colliders")?;
     let actions = ui.actions_from_click("Create weapon colliders")?;
     assert!(actions.iter().any(|action| matches!(action,
@@ -1513,7 +1504,6 @@ fn collision_shapes_send_only_their_changes_and_restore() -> TestResult {
                     {"source": "character/model/1_pc/1_phm/phm_01.pabv", "role": "body", "shared": true,
                      "available": true, "reason": "", "sha256": "cd", "edit": null, "rows": []}]});
     ui.frame(Vec::new());
-    ui.click("Experimental features")?;
     ui.click("Collision shapes")?;
     // Nothing edited yet: nothing to apply.
     assert!(ui.actions_from_click("Apply shape edits")?.is_empty());
@@ -1551,7 +1541,7 @@ fn game_models_paint_pins_only_and_pin_strokes_become_pin_commands() -> TestResu
     let state = ui.application.cdmw_state.clone();
     ui.application.cdmw_cloth_paint.update(&state);
     ui.frame(Vec::new());
-    ui.click("Cloth pins (experimental)")?;
+    ui.click("Cloth pins")?;
     assert!(ui.label_rect("Paint whole model").is_none());
     ui.click("Pin brush")?;
     assert_eq!(ui.application.cloth_pin_brush_value(), Some(true));
@@ -1596,7 +1586,6 @@ fn weapon_collision_preview_and_overlay_follow_centring_without_authoring_edits(
         .frame
         .clone();
     ui.click("Reset preview")?;
-    ui.click("Experimental features")?;
     ui.click("Weapon colliders")?;
     ui.click("Weapon collisions")?;
     assert!(
@@ -1693,7 +1682,10 @@ fn cloak_collision_shapes_prepare_without_playback_and_show_both_sources() -> Te
         ui.label_rect("Body collisions").is_none(),
         "preview settings stay collapsed"
     );
-    ui.reveal("Collision shapes: 3 body · 1 weapon")?;
+    assert!(
+        ui.hover_text("Show collision shapes")?
+            .contains("Collision shapes: 3 body · 1 weapon")
+    );
     ui.click("Show collision shapes")?;
     wait(&mut ui)?;
     assert!(!ui.application.cdmw_jiggle.preview.playing);
@@ -1723,7 +1715,6 @@ fn cloak_collision_shapes_prepare_without_playback_and_show_both_sources() -> Te
     assert_eq!(ui.application.jiggle_collider_lines().len(), 672);
     ui.click("Cloth preview settings")?;
     ui.click("Body collisions")?;
-    ui.click("Experimental features")?;
     ui.click("Weapon colliders")?;
     ui.click("Weapon collisions")?;
     assert!(
@@ -1806,9 +1797,8 @@ fn weapon_reference_load_place_clear_and_preview_controls_keep_cloak_unchanged()
     assert_eq!(display.positions.len(), authored.positions.len() + 3);
     assert_eq!(display.indices.len(), authored.indices.len() + 3);
     assert_eq!(display.triangle_materials.last(), Some(&u32::MAX));
-    ui.click("Experimental features")?;
     ui.click("Weapon colliders")?;
-    assert!(ui.label_rect("Create weapon colliders").is_none());
+    assert!(ui.actions_from_click("Create weapon colliders")?.is_empty());
     ui.click("Weapon collisions")?;
     assert!(
         ui.application
@@ -1902,7 +1892,6 @@ fn weapon_placement_rows_keep_vertical_positions_at_different_values_and_fonts()
         load_weapon_reference(root.path(), &mut ui, &mut payload, 0.)?;
         wait(&mut ui)?;
         advance(&mut ui)?;
-        ui.click("Experimental features")?;
         ui.click("Collision sources")?;
         ui.reveal("Clear collision inputs")?;
         let mut baseline: Option<(f32, f32, f32)> = None;
@@ -2173,7 +2162,6 @@ fn weapon_rotation_gizmo_and_contacts_use_the_same_placement() -> TestResult {
     load_weapon_reference(root.path(), &mut ui, &mut payload, 0.2)?;
     wait(&mut ui)?;
     advance(&mut ui)?;
-    ui.click("Experimental features")?;
     ui.click("Collision sources")?;
     ui.click("Rotate weapon")?;
     let authored = ui.application.mesh.as_ref().unwrap().draw_snapshot();
@@ -2245,7 +2233,6 @@ fn weapon_drag_holds_the_current_body_pose_and_failed_save_keeps_the_scene() -> 
         .unwrap()
         .frame
         .positions[0];
-    ui.click("Experimental features")?;
     ui.click("Collision sources")?;
     ui.click("Move weapon")?;
     let before = ui.application.weapon_placement();

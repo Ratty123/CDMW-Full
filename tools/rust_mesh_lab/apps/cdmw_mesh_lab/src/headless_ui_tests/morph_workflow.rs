@@ -65,29 +65,6 @@ impl HeadlessUi {
         )
     }
 
-    pub(super) fn scroll_tool_window(&mut self, label: &str, distance: f32) -> TestResult {
-        let area = self.tool_window_rect(label)?;
-        let position = egui::pos2(area.center().x, area.top() + (area.height() * 0.4));
-        self.frame(vec![Event::PointerMoved(position), wheel_event(distance)]);
-        self.settle_layout();
-        Ok(())
-    }
-
-    /// `reveal` scrolls the docked rail and Inspector; a floating tool window scrolls itself.
-    pub(super) fn reveal_in_tool_window(
-        &mut self,
-        window: &str,
-        label: &str,
-    ) -> Result<Rect, Box<dyn std::error::Error>> {
-        for _ in 0..16 {
-            if let Some(rect) = self.label_rect(label) {
-                return Ok(rect);
-            }
-            self.scroll_tool_window(window, -120.0)?;
-        }
-        self.reveal(label)
-    }
-
     pub(super) fn open_morph_shape(&mut self, tab: &str) -> TestResult {
         self.click("Shape")?;
         if self.label_rect("Back to sliders").is_some() {
@@ -973,7 +950,7 @@ fn workflow_parts_display_controls_are_outside_morph_and_available_without_its_r
             "{label} must not remain in Morph & Refit"
         );
     }
-    ui.click_tool_button("Selection")?;
+    ui.click_tool_button("Select")?;
     ui.open_parts_menu()?;
     assert!(!crate::cdmw_layout::auto_open_parts_on_hover(
         &ui.application.egui_context
@@ -2090,36 +2067,25 @@ fn workflow_tabs_show_only_the_selected_task_and_keep_drafts() -> TestResult {
 }
 
 #[test]
-fn workflow_actions_stay_visible_across_tabs_and_panel_presentations() -> TestResult {
-    for presentation in ["expanded", "pinned", "floating"] {
+fn workflow_actions_stay_visible_across_tabs_and_window_sizes() -> TestResult {
+    for size in [egui::vec2(1000.0, 650.0), egui::vec2(1440.0, 980.0)] {
         let mut ui = super::morph_authoring::authoring_ui()?;
-        ui.size = egui::vec2(1000.0, 650.0);
+        ui.size = size;
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size":18.0,"density":"comfortable"}));
         ui.application.cdmw_state["morph_refit"]["unbaked"] = json!(true);
         ui.settle_layout();
-        if presentation != "expanded" {
-            ui.click_sidebar("Collapse Tools")?;
-            ui.click_sidebar("Morph & Refit")?;
-            if presentation == "pinned" {
-                ui.click_sidebar("Pin Morph & Refit settings")?;
-            }
-        }
         for tab in ["Setup", "Fit", "Shape", "Saved"] {
             ui.click(tab)?;
             for delta in [-2_000.0, 2_000.0] {
-                if presentation == "floating" {
-                    ui.scroll_tool_window("Morph & Refit", delta)?;
-                } else {
-                    ui.scroll_tool_rail(delta);
-                }
+                ui.scroll_tool_rail(delta);
                 for label in ["Reset", "Bake"] {
                     let rect = ui
                         .label_rect(label)
-                        .ok_or_else(|| format!("{presentation}/{tab}: {label} scrolled away"))?;
+                        .ok_or_else(|| format!("{size:?}/{tab}: {label} scrolled away"))?;
                     assert!(
                         rect.bottom() <= ui.size.y,
-                        "{presentation}: footer outside window"
+                        "{size:?}: footer outside window"
                     );
                 }
             }
@@ -2146,10 +2112,10 @@ fn workflow_actions_stay_visible_across_tabs_and_panel_presentations() -> TestRe
         for label in ["Save slider", "Discard base"] {
             let rect = ui
                 .label_rect(label)
-                .ok_or_else(|| format!("{presentation}: missing {label}"))?;
+                .ok_or_else(|| format!("{size:?}: missing {label}"))?;
             assert!(
                 rect.bottom() <= ui.size.y,
-                "{presentation}: pending slider footer outside window"
+                "{size:?}: pending slider footer outside window"
             );
         }
     }
@@ -2284,40 +2250,22 @@ fn workflow_compact_sections_keep_order_captured_targets_and_active_summaries() 
 
 #[test]
 fn workflow_compact_fit_long_names_and_scope_stay_inside_narrow_panels() -> TestResult {
-    for presentation in ["expanded", "pinned", "floating"] {
+    for size in [egui::vec2(1000.0, 750.0), egui::vec2(1440.0, 980.0)] {
         let mut ui = super::morph_authoring::authoring_ui()?;
-        ui.size = egui::vec2(1000.0, 750.0);
+        ui.size = size;
         ui.application
             .apply_cdmw_theme_payload(&json!({"font_point_size": 18.0, "density": "comfortable"}));
         Arc::make_mut(ui.application.document.as_mut().ok_or("document")?).lods[0].submeshes[2]
             .name = "CD_PHM_00_Vest_Acc_0013_long_material_and_part_name".into();
         ui.settle_layout();
-        if presentation != "expanded" {
-            ui.click_sidebar("Collapse Tools")?;
-            ui.click_sidebar("Morph & Refit")?;
-            if presentation == "pinned" {
-                ui.click_sidebar("Pin Morph & Refit settings")?;
-            }
-        }
         ui.settle_layout();
         let setup = ui.reveal("Setup")?;
         ui.click_where("Fit", |rect| {
             (rect.center().y - setup.center().y).abs() < setup.height()
         })?;
-        if presentation == "floating" {
-            let review = ui.reveal_in_tool_window("Morph & Refit", "Review parts")?;
-            ui.click_at(review.center());
-            ui.settle_layout();
-            ui.scroll_tool_window("Morph & Refit", -200.0)?;
-        } else {
-            ui.click("Review parts")?;
-            ui.scroll_tool_rail(-200.0);
-        }
-        let right = if presentation == "floating" {
-            ui.tool_window_rect("Morph & Refit")?.right()
-        } else {
-            ui.application.viewport_rect.ok_or("viewport")?.left()
-        };
+        ui.click("Review parts")?;
+        ui.scroll_tool_rail(-200.0);
+        let right = ui.application.viewport_rect.ok_or("viewport")?.left();
         for clipped in &ui.output.shapes {
             if let egui::Shape::Text(text) = &clipped.shape {
                 let rect = text.visual_bounding_rect();
@@ -2327,7 +2275,7 @@ fn workflow_compact_fit_long_names_and_scope_stay_inside_narrow_panels() -> Test
                 {
                     assert!(
                         rect.right() <= clipped.clip_rect.right() + 1.0,
-                        "{presentation}: {:?} clips horizontally",
+                        "{size:?}: {:?} clips horizontally",
                         text.galley.job.text
                     );
                 }

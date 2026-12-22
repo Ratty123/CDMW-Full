@@ -1,6 +1,7 @@
 //! The Tattoos tab: when it is there, what it looks like, and Undo while it is used.
 
 use super::keyboard_shortcuts::{CTRL, press};
+use super::tool_strip_tests::strip_says;
 use super::top_menus_tests::{assert_theme_colours, grey_theme};
 use super::*;
 use crate::cdmw_tattoo::tests::{solid_png, tattoo_application};
@@ -64,6 +65,28 @@ fn only_a_body_has_the_tab_and_starting_the_tool_shows_it() -> TestResult {
     ui.open_tab(CdmwInspectorTab::Material);
     control(&mut ui, json!({"action": "start"}))?;
     assert!(ui.label_rect("Edit Tattoos").is_some());
+    Ok(())
+}
+
+#[test]
+fn the_strip_names_the_tattoos_until_a_tool_is_picked() -> TestResult {
+    let settings = "Its settings are in the Tattoos tab on the right.";
+    let folder = tempfile::tempdir()?;
+    let mut ui = tattoo_ui(folder.path())?;
+    assert!(strip_says(&ui, "Tattoos") && strip_says(&ui, settings));
+    ui.click_sidebar("Select")?;
+    assert!(!ui.application.cdmw_tattoo.is_active());
+    assert!(strip_says(&ui, "Select") && !strip_says(&ui, settings));
+    // The tool waits in the rail while the tattoos have the mouse, and one click takes
+    // it back.
+    ui.application.start_cdmw_tattoos()?;
+    ui.settle_layout();
+    assert!(strip_says(&ui, "Tattoos"));
+    ui.click_sidebar("Select")?;
+    assert!(!ui.application.cdmw_tattoo.is_active());
+    assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Select));
+    assert!(strip_says(&ui, "Select"));
+    assert_eq!(tattoos(&ui), 1);
     Ok(())
 }
 

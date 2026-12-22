@@ -126,7 +126,7 @@ fn island_controls_colours_and_swatches_match_without_editing() -> TestResult {
     assert_eq!(ui.application.view_mode, ViewMode::SolidWire);
     assert!(!ui.application.cdmw_part_colours_applied);
     assert!(island_colour_swatch(&ui, "Island 1 · 1 faces", c0).is_none());
-    ui.click_tool_button("Selection")?;
+    ui.click_tool_button("Select")?;
     ui.choose_display("Island colors")?;
     assert!(ui.application.cdmw_island_colours_active());
     ui.choose_display("Part colors")?;

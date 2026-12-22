@@ -98,6 +98,7 @@ fn rig_bone_list_filters_by_palette_all_and_weighted() -> TestResult {
 #[test]
 fn rig_diagnostic_selectors_select_the_listed_vertices() -> TestResult {
     let mut ui = rig_ui()?;
+    ui.click("Check weights")?;
     let actions = ui.actions_from_click("Zero-Weight (1)")?;
     assert!(
         actions
@@ -131,6 +132,7 @@ fn rig_diagnostic_selectors_select_the_listed_vertices() -> TestResult {
 #[test]
 fn rig_pose_and_clip_controls_dispatch_preview_only_commands() -> TestResult {
     let mut ui = rig_ui()?;
+    ui.click("Pose test")?;
     let actions = ui.actions_from_click("Pose preview")?;
     assert_eq!(
         command_arguments(&actions, "rig_pose_preview"),
@@ -171,7 +173,7 @@ fn rig_pose_and_clip_controls_dispatch_preview_only_commands() -> TestResult {
 #[test]
 fn rig_weight_table_shows_capacity_and_routes_inline_edits_with_the_selection() -> TestResult {
     let mut ui = rig_ui()?;
-    ui.click("Selected vertex weights")?;
+    ui.click("Vertex weights")?;
     ui.reveal("SM 0 · V 1 · Root 0.750, Spine 0.250 · Σ 1.000")?;
     ui.reveal("cap 4")?;
     let routed = ui
@@ -358,6 +360,7 @@ fn rig_cleanup_buttons_dispatch_selection_commands() -> TestResult {
         command_arguments(&actions, "rig_mirror_weights"),
         Some(&json!({"direction": "r_to_l"}))
     );
+    ui.click("Copy weights")?;
     ui.click("Choose a Part")?;
     ui.click("Cape")?;
     let actions = ui.actions_from_click("Transfer from Reference")?;
@@ -458,6 +461,7 @@ fn a_playing_clip_steps_on_frames_alone_and_pause_waits_for_the_frame_in_flight(
         1,
         0,
     ));
+    ui.click("Pose test")?;
     ui.application.cdmw_state["rig_pose"]["clip"]["playing"] = json!(true);
     ui.application.tick_rig_clip();
     assert!(
@@ -501,12 +505,14 @@ fn rig_game_archive_clip_and_donor_pac_buttons_name_their_source() -> TestResult
     ui.application.cdmw_state["skeleton"]["parts"] = json!([
         {"index": 0, "name": "Body", "vertex_count": 3, "weighted_vertex_count": 3}]);
     ui.frame(Vec::new());
+    ui.click("Pose test")?;
     let actions = ui.actions_from_click("From Game Archives...")?;
     assert_eq!(
         command_arguments(&actions, "rig_clip_load"),
         Some(&json!({"source": "archive"}))
     );
     // One weighted Part has no other open Part to copy from, but an outside donor still works.
+    ui.click("Copy weights")?;
     ui.reveal("Donor PAC File...")?;
     let actions = ui.actions_from_click("Donor PAC from Game Archives...")?;
     assert_eq!(
