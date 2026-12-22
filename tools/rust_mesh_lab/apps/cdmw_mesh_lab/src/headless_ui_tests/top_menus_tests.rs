@@ -178,6 +178,14 @@ fn every_menu_stays_inside_a_small_window_and_scrolls_to_its_last_control() -> T
                 Rect::from_min_size(Pos2::ZERO, size).contains_rect(area),
                 "{menu:?} leaves the window at {size:?}: {area:?}"
             );
+            for shape in &ui.output.shapes {
+                let drawn = shape.shape.visual_bounding_rect();
+                let own = area.expand(1.0).contains_rect(shape.clip_rect);
+                assert!(
+                    !own || !drawn.is_finite() || drawn.right() <= area.right() + 1.0,
+                    "{menu:?} is cut off at {size:?}: {drawn:?} in {area:?}"
+                );
+            }
             let last = ui.reveal(last)?;
             assert!(area.contains_rect(last), "{menu:?}: {last:?} in {area:?}");
             ui.close_menu();
@@ -259,5 +267,108 @@ fn the_parts_divider_is_dragged_saved_and_keeps_its_share_in_another_window() ->
         (place - share).abs() < 0.05,
         "{place} for a share of {share}"
     );
+    Ok(())
+}
+
+/// Every colour `shape` is painted with.
+fn painted_colours(shape: &egui::Shape, colours: &mut Vec<Color32>) {
+    use egui::Shape;
+    use egui::epaint::ColorMode;
+    let path = |mode: &ColorMode, colours: &mut Vec<Color32>| {
+        if let ColorMode::Solid(colour) = mode {
+            colours.push(*colour);
+        }
+    };
+    match shape {
+        Shape::Vec(shapes) => shapes
+            .iter()
+            .for_each(|shape| painted_colours(shape, colours)),
+        Shape::Rect(rect) => colours.extend([rect.fill, rect.stroke.color]),
+        Shape::Circle(circle) => colours.extend([circle.fill, circle.stroke.color]),
+        Shape::Ellipse(ellipse) => colours.extend([ellipse.fill, ellipse.stroke.color]),
+        Shape::LineSegment { stroke, .. } => colours.push(stroke.color),
+        Shape::Path(line) => {
+            colours.push(line.fill);
+            path(&line.stroke.color, colours);
+        }
+        Shape::Text(text) => colours.extend(
+            text.galley
+                .rows
+                .iter()
+                .flat_map(|row| &row.visuals.mesh.vertices)
+                .map(|vertex| match text.override_text_color {
+                    Some(colour) => colour,
+                    None if vertex.color == Color32::PLACEHOLDER => text.fallback_color,
+                    None => vertex.color,
+                }),
+        ),
+        Shape::Mesh(mesh) => colours.extend(mesh.vertices.iter().map(|vertex| vertex.color)),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
+    // With a theme of greys, anything that is not grey did not come from the theme.
+    let palettes: serde_json::Map<String, Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/ui-theme-palettes.json"
+    )))?;
+    let mut palette = palettes["graphite"].clone();
+    for colour in palette.as_object_mut().ok_or("palette")?.values_mut() {
+        let rgb =
+            u32::from_str_radix(colour.as_str().ok_or("colour")?.trim_start_matches('#'), 16)?;
+        let [_, r, g, b] = rgb.to_be_bytes().map(u32::from);
+        let grey = (r + g + b) / 3;
+        *colour = json!(format!("#{grey:02x}{grey:02x}{grey:02x}"));
+    }
+    let mut ui = menu_ui()?;
+    ui.application.cdmw_state["replacement"]["groups"] = json!([{"id": "a", "name": "a.pac"}]);
+    ui.application.cdmw_state["replacement"]["parts"] =
+        json!([{"index": 0, "asset_id": "a"}, {"index": 1, "asset_id": "a"}]);
+    ui.application
+        .apply_cdmw_theme_payload(&json!({"theme": "graphite", "palette": palette}));
+    // The overlay colours are the user's own, and the View menu shows them.
+    for overlay in [
+        &mut ui.application.overlay_wire_colour,
+        &mut ui.application.overlay_vertex_colour,
+        &mut ui.application.overlay_selection_colour,
+        &mut ui.application.overlay_live_selection_colour,
+        &mut ui.application.viewport_background_colour,
+        &mut ui.application.viewport_grid_colour,
+    ] {
+        *overlay = Color32::GRAY;
+    }
+    ui.settle_layout();
+    for group in ["Transform", "Sculpt", "Physics", "Rig"] {
+        ui.click_tool_button(group)?;
+    }
+    ui.settle_layout();
+    let view = ui.application.viewport_rect.ok_or("viewport")?;
+    for menu in CdmwTopMenu::ALL {
+        press_button(&mut ui, menu)?;
+        let area = ui.menu_rect(menu).ok_or_else(|| menu.label().to_owned())?;
+        for clipped in &ui.output.shapes {
+            let drawn = clipped
+                .shape
+                .visual_bounding_rect()
+                .intersect(clipped.clip_rect);
+            // The gizmo and the shading previews over the model have colours of their own.
+            let in_menu = area.expand(1.0).contains_rect(clipped.clip_rect);
+            if !drawn.is_positive() || (view.contains_rect(drawn) && !in_menu) {
+                continue;
+            }
+            let mut colours = Vec::new();
+            painted_colours(&clipped.shape, &mut colours);
+            for colour in colours {
+                let [r, g, b, _] = colour.to_array();
+                assert!(
+                    r.abs_diff(g) <= 1 && g.abs_diff(b) <= 1,
+                    "{menu:?} open: {colour:?} at {drawn:?} is not a colour of the theme"
+                );
+            }
+        }
+        ui.close_menu();
+    }
     Ok(())
 }

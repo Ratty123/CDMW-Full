@@ -1725,26 +1725,34 @@ impl HeadlessUi {
     /// Clicks a control under one heading of a menu, for a name that two of its
     /// columns share.
     fn click_in_menu_column(&mut self, heading: &str, label: &str) -> TestResult {
-        let column = |ui: &Self, label: &str| ui.uncovered_label_rect(label);
-        let top = column(self, heading).ok_or_else(|| format!("missing column {heading:?}"))?;
+        self.reveal(heading)?;
+        // In a short window the control may be further down than its heading.
+        for _ in 0..12 {
+            if let Some(target) = self.label_rect_in_menu_column(heading, label) {
+                self.click_at(target.center());
+                self.settle_layout();
+                return Ok(());
+            }
+            self.scroll_menu(CdmwTopMenu::View, -40.0);
+        }
+        Err(format!("missing {label:?} under {heading:?}").into())
+    }
+
+    fn label_rect_in_menu_column(&self, heading: &str, label: &str) -> Option<Rect> {
+        let top = self.uncovered_label_rect(heading)?;
         let next = ["Camera", "Show", "Display", "Overlay appearance"]
             .into_iter()
-            .filter_map(|other| column(self, other))
+            .filter_map(|other| self.uncovered_label_rect(other))
             .filter(|other| {
                 (other.center().y - top.center().y).abs() < 4.0 && other.left() > top.left() + 4.0
             })
             .map(|other| other.left())
             .fold(f32::INFINITY, f32::min);
-        let target = self
-            .label_rect_where(label, |rect| {
-                rect.top() > top.bottom()
-                    && rect.left() > top.left() - 12.0
-                    && rect.right() < next - 4.0
-            })
-            .ok_or_else(|| format!("missing {label:?} under {heading:?}"))?;
-        self.click_at(target.center());
-        self.settle_layout();
-        Ok(())
+        self.label_rect_where(label, |rect| {
+            rect.top() > top.bottom()
+                && rect.left() > top.left() - 12.0
+                && rect.right() < next - 4.0
+        })
     }
 
     fn choose_display(&mut self, mode: &str) -> TestResult {

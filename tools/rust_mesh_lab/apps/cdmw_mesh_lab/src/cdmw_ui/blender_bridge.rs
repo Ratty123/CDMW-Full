@@ -5,7 +5,7 @@
 //! commands. Nothing here applies geometry: Apply asks CDMW, which applies
 //! the verified return as one Undo step.
 
-use super::menu_layout::cdmw_menu_card;
+use super::menu_layout::{cdmw_menu_card, cdmw_tool_button_row};
 use super::*;
 use egui::Button;
 
@@ -154,14 +154,14 @@ impl LabApplication {
         actions: &mut Vec<UiAction>,
     ) {
         let bridge = self.cdmw_blender_bridge.clone();
-        cdmw_menu_card(ui, "Connection", CdmwMenuTone::Blue, |ui| {
+        cdmw_menu_card(ui, "Connection", |ui| {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(crate::localization::tr(
                         "Experimental: test edited meshes in game.",
                     ))
                     .small()
-                    .color(ui.visuals().warn_fg_color),
+                    .color(cdmw_warning_colour(ui)),
                 )
                 .wrap(),
             );
@@ -180,11 +180,7 @@ impl LabApplication {
                     ui.small(crate::localization::tr(text));
                 }
             }
-            if ui
-                .add_enabled(
-                    !self.cdmw_busy(),
-                    Button::new(crate::localization::tr("Install / Update Bridge in Blender")).wrap(),
-                )
+            if cdmw_tool_button_row(ui, "Install / Update Bridge in Blender", !self.cdmw_busy())
                 .on_hover_text(crate::localization::tr(
                     "Installs the CDMW Bridge extension into your Blender. Nothing else in Blender changes.",
                 ))
@@ -197,7 +193,7 @@ impl LabApplication {
                 });
             }
         });
-        cdmw_menu_card(ui, "Send options", CdmwMenuTone::Green, |ui| {
+        cdmw_menu_card(ui, "Send options", |ui| {
             let blocked = self.cdmw_blender_bridge_blocked_reason();
             let (pieces_arg, piece_selection_empty) = self.draw_cdmw_blender_send_options(ui);
             let edit_blocked_reason = blocked.clone().or_else(|| {
@@ -205,11 +201,7 @@ impl LabApplication {
                     crate::localization::tr("Select at least one piece to send to Blender.")
                 })
             });
-            let edit = ui
-                .add_enabled(
-                    edit_blocked_reason.is_none(),
-                    Button::new(crate::localization::tr("Edit in Blender")).wrap(),
-                )
+            let edit = cdmw_tool_button_row(ui, "Edit in Blender", edit_blocked_reason.is_none())
                 .on_hover_text(crate::localization::tr(
                     "Open this mesh in Blender, or send it to the Blender already linked.",
                 ));
@@ -235,7 +227,7 @@ impl LabApplication {
                 });
             }
         });
-        cdmw_menu_card(ui, "Edits from Blender", CdmwMenuTone::Violet, |ui| {
+        cdmw_menu_card(ui, "Edits from Blender", |ui| {
             let mut fast = state_bool(&bridge, "fast_apply");
             if ui
                 .add_enabled(
@@ -262,12 +254,7 @@ impl LabApplication {
                 .filter(|value| !value.is_null());
             if review.is_none()
                 && waiting.is_some()
-                && ui
-                    .add_enabled(
-                        !self.cdmw_busy(),
-                        Button::new(crate::localization::tr("Review Blender's return")).wrap(),
-                    )
-                    .clicked()
+                && cdmw_tool_button_row(ui, "Review Blender's return", !self.cdmw_busy()).clicked()
             {
                 actions.push(UiAction::CdmwCommand {
                     command: "blender_bridge_review",
@@ -279,11 +266,7 @@ impl LabApplication {
                 self.draw_cdmw_blender_bridge_review(ui, actions, &review);
             }
             if state_bool(&bridge, "pending_cloth_drop")
-                && ui
-                    .add_enabled(
-                        !self.cdmw_busy(),
-                        Button::new(crate::localization::tr("Drop old cloth binding")).wrap(),
-                    )
+                && cdmw_tool_button_row(ui, "Drop old cloth binding", !self.cdmw_busy())
                     .on_hover_text(crate::localization::tr(
                         "The replaced Parts become plain skeletal mesh until you bind cloth again in Cloth / Guides.",
                     ))
@@ -358,44 +341,49 @@ impl LabApplication {
         let mut selected_pieces: Option<Vec<String>> = None;
         let mut selection_empty = false;
 
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .small_button(crate::localization::tr("Full"))
-                .on_hover_text(crate::localization::tr(
-                    "Send mesh, textures, skeleton, weights, and test poses.",
-                ))
+        // Each preset: textures, and the skeleton with its weights and poses.
+        let presets = [
+            (
+                "Full",
+                "Send mesh, textures, skeleton, weights, and test poses.",
+                (true, true),
+            ),
+            (
+                "Mesh + textures",
+                "Send mesh and textures only; original skeleton and weights stay in CDMW.",
+                (true, false),
+            ),
+            (
+                "Mesh only",
+                "Send geometry and UVs only; original textures, skeleton, and weights stay in CDMW.",
+                (false, false),
+            ),
+        ];
+        let chosen = |textures: bool, rig: bool| {
+            self.cdmw_blender_include_textures == textures
+                && self.cdmw_blender_material_preview == textures
+                && self.cdmw_blender_include_rig == rig
+                && self.cdmw_blender_include_poses == rig
+        };
+        let rows = presets
+            .iter()
+            .map(|(label, _, (textures, rig))| {
+                CdmwMenuRow::new(label, true).selected(chosen(*textures, *rig))
+            })
+            .collect();
+        for (response, (_, tooltip, (textures, rig))) in
+            cdmw_tool_row(ui, rows).into_iter().zip(presets)
+        {
+            if response
+                .on_hover_text(crate::localization::tr(tooltip))
                 .clicked()
             {
-                self.cdmw_blender_include_textures = true;
-                self.cdmw_blender_include_rig = true;
-                self.cdmw_blender_include_poses = true;
-                self.cdmw_blender_material_preview = true;
+                self.cdmw_blender_include_textures = textures;
+                self.cdmw_blender_material_preview = textures;
+                self.cdmw_blender_include_rig = rig;
+                self.cdmw_blender_include_poses = rig;
             }
-            if ui
-                .small_button(crate::localization::tr("Mesh + textures"))
-                .on_hover_text(crate::localization::tr(
-                    "Send mesh and textures only; original skeleton and weights stay in CDMW.",
-                ))
-                .clicked()
-            {
-                self.cdmw_blender_include_textures = true;
-                self.cdmw_blender_include_rig = false;
-                self.cdmw_blender_include_poses = false;
-                self.cdmw_blender_material_preview = true;
-            }
-            if ui
-                .small_button(crate::localization::tr("Mesh only"))
-                .on_hover_text(crate::localization::tr(
-                    "Send geometry and UVs only; original textures, skeleton, and weights stay in CDMW.",
-                ))
-                .clicked()
-            {
-                self.cdmw_blender_include_textures = false;
-                self.cdmw_blender_include_rig = false;
-                self.cdmw_blender_include_poses = false;
-                self.cdmw_blender_material_preview = false;
-            }
-        });
+        }
 
         ui.checkbox(
             &mut self.cdmw_blender_include_textures,
@@ -421,40 +409,43 @@ impl LabApplication {
         );
 
         if self.cdmw_blender_include_rig {
-            ui.horizontal_wrapped(|ui| {
-                ui.small(crate::localization::tr("Rig display:"));
-                for (mode, label) in [
-                    ("stick", crate::localization::tr("Stick")),
-                    ("hidden", crate::localization::tr("Hidden")),
-                    ("octahedral", crate::localization::tr("Octahedral")),
-                ] {
-                    if ui
-                        .selectable_label(self.cdmw_blender_rig_display == mode, label)
-                        .clicked()
-                    {
-                        self.cdmw_blender_rig_display = mode.to_owned();
-                    }
+            ui.small(crate::localization::tr("Rig display:"));
+            let modes = [
+                ("stick", "Stick"),
+                ("hidden", "Hidden"),
+                ("octahedral", "Octahedral"),
+            ];
+            let rows = modes
+                .iter()
+                .map(|(mode, label)| {
+                    CdmwMenuRow::new(label, true).selected(self.cdmw_blender_rig_display == *mode)
+                })
+                .collect();
+            for (response, (mode, _)) in cdmw_tool_row(ui, rows).into_iter().zip(modes) {
+                if response.clicked() {
+                    self.cdmw_blender_rig_display = mode.to_owned();
                 }
-            });
+            }
         }
 
         if piece_rows.len() > 1 {
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
-                ui.small(crate::localization::tr("Pieces:"));
-                if ui.small_button(crate::localization::tr("All")).clicked() {
-                    self.cdmw_blender_excluded_pieces.clear();
+            ui.small(crate::localization::tr("Pieces:"));
+            let choices = cdmw_tool_row(
+                ui,
+                vec![
+                    CdmwMenuRow::new("All", true),
+                    CdmwMenuRow::new("First only", true),
+                ],
+            );
+            if choices.iter().any(egui::Response::clicked) {
+                self.cdmw_blender_excluded_pieces.clear();
+            }
+            if choices[1].clicked() {
+                for (piece_id, _label, _hover_path) in piece_rows.iter().skip(1) {
+                    self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
                 }
-                if ui
-                    .small_button(crate::localization::tr("First only"))
-                    .clicked()
-                {
-                    self.cdmw_blender_excluded_pieces.clear();
-                    for (piece_id, _label, _hover_path) in piece_rows.iter().skip(1) {
-                        self.cdmw_blender_excluded_pieces.insert(piece_id.clone());
-                    }
-                }
-            });
+            }
             for (piece_id, label, hover_path) in &piece_rows {
                 let mut included = !self.cdmw_blender_excluded_pieces.contains(piece_id);
                 let resp = ui

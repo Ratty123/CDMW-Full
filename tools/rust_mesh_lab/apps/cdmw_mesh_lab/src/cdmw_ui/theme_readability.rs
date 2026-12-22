@@ -57,6 +57,29 @@ fn every_theme_distinguishes_controls_states_and_status_text() {
             "{key}: selected label"
         );
 
+        // Shortcuts on the menus' buttons, the captions between them, and headings.
+        let (hint, strip) = (visuals.weak_text_color(), visuals.faint_bg_color);
+        for (name, colour, background) in [
+            ("shortcut", hint, button),
+            ("caption", hint, panel),
+            ("heading", visuals.strong_text_color(), strip),
+            (
+                "warning",
+                cdmw_readable_in(&visuals, visuals.warn_fg_color),
+                panel,
+            ),
+        ] {
+            let contrast = cdmw_contrast(colour, background);
+            assert!(contrast >= 4.5, "{key}: {name} {contrast:.2}:1");
+        }
+        // The lines between joined buttons are there, and quieter than an outline.
+        let line = cdmw_contrast(cdmw_soft_line(&visuals, button).color, button);
+        let outline = cdmw_contrast(visuals.widgets.inactive.bg_stroke.color, button);
+        assert!(
+            line >= 1.3 && line < outline,
+            "{key}: line {line:.2}, outline {outline:.2}"
+        );
+
         // Values read as fields, and slider rails and fills stand out from the panel.
         assert!(
             cdmw_contrast(text, visuals.text_edit_bg_color()) >= 4.5,

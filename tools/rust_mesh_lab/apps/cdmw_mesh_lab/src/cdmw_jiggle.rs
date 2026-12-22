@@ -683,7 +683,7 @@ impl LabApplication {
     /// on the Parts as shown. Vertex motion only; editing stays in Morph & Refit.
     fn draw_refit_jiggle_transfer_view(&mut self, ui: &mut egui::Ui, transfer: &Value) {
         ui.colored_label(
-            crate::cdmw_ui::cdmw_readable(ui, egui::Color32::from_rgb(240, 190, 95)),
+            crate::cdmw_ui::cdmw_warning_colour(ui),
             crate::localization::tr("Morph & Refit jiggle transfer (Experimental)"),
         );
         if let Some(summary) = state_str(transfer, "summary").filter(|text| !text.is_empty()) {

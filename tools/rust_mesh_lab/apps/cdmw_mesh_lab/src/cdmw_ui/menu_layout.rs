@@ -1,6 +1,8 @@
-//! What the top bar's menus are built from: a title bar, cards with a coloured
-//! heading, groups with a caption, and one row for each command.
+//! What the top bar's menus are built from: a title bar, cards with a heading, and
+//! commands drawn as buttons that join into blocks. Every colour here is one of the
+//! theme's own, or a step between two of them.
 
+use super::tool_icons::CdmwIcon;
 use super::*;
 use std::ops::Range;
 
@@ -9,65 +11,12 @@ const CARD_MARGIN: f32 = 8.0;
 /// The gap after every card and note, and so the menu's margin under the last one.
 const CARD_GAP: f32 = 8.0;
 const HINT_GAP: f32 = 18.0;
-const HINT_PADDING: f32 = 5.0;
+const CORNER: u8 = 4;
 
-/// Each section of a menu keeps its own colour, so it is found again at a glance.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CdmwMenuTone {
-    Blue,
-    Green,
-    Amber,
-    Violet,
-}
-
-impl CdmwMenuTone {
-    const ALL: [Self; 4] = [Self::Blue, Self::Green, Self::Amber, Self::Violet];
-
-    pub(super) fn colour(self, visuals: &egui::Visuals) -> Color32 {
-        cdmw_readable_in(
-            visuals,
-            match self {
-                Self::Blue => Color32::from_rgb(95, 175, 245),
-                Self::Green => Color32::from_rgb(95, 200, 145),
-                Self::Amber => Color32::from_rgb(236, 178, 84),
-                Self::Violet => Color32::from_rgb(186, 152, 245),
-            },
-        )
-    }
-}
-
-/// The panel's colour with `amount` of blue in it. A light theme's own selection
-/// colour is nearly white, so it takes less of a stronger blue.
-pub(super) fn cdmw_blue_tint(visuals: &egui::Visuals, amount: f32) -> Color32 {
-    if visuals.dark_mode {
-        cdmw_mix(visuals.selection.bg_fill, visuals.panel_fill, amount)
-    } else {
-        cdmw_mix(
-            CdmwMenuTone::Blue.colour(visuals),
-            visuals.panel_fill,
-            amount * 0.4,
-        )
-    }
-}
-
-/// The menu's own background: tinted, so it does not read as part of the side
-/// panel under it.
-fn cdmw_menu_fill(visuals: &egui::Visuals) -> Color32 {
-    cdmw_blue_tint(visuals, 0.16)
-}
-
-fn cdmw_menu_card_fill(visuals: &egui::Visuals) -> Color32 {
-    let (light, amount) = if visuals.dark_mode {
-        (visuals.text_color(), 0.05)
-    } else {
-        (Color32::WHITE, 0.85)
-    };
-    cdmw_mix(light, cdmw_menu_fill(visuals), amount)
-}
-
-/// A line on the menu's background, `amount` of the way to the text colour.
-fn cdmw_menu_line(visuals: &egui::Visuals, amount: f32) -> Color32 {
-    cdmw_mix(visuals.text_color(), cdmw_menu_fill(visuals), amount)
+/// A line on `fill` that is there without standing out, in the theme's outline colour.
+pub(super) fn cdmw_soft_line(visuals: &egui::Visuals, fill: Color32) -> egui::Stroke {
+    let outline = visuals.widgets.inactive.bg_stroke.color;
+    egui::Stroke::new(1.0, cdmw_mix(outline, fill, 0.4))
 }
 
 /// The room around a menu's cards; the last card brings the bottom margin itself.
@@ -78,22 +27,23 @@ pub(super) fn cdmw_menu_margin() -> egui::Margin {
     }
 }
 
-/// The window every menu is drawn in.
+/// The window every menu is drawn in: the theme's popup colour inside its strong
+/// outline, over a shadow, so it stands off the side panel under it.
 pub(super) fn cdmw_menu_frame(ui: &egui::Ui) -> egui::Frame {
     let visuals = ui.visuals();
     egui::Frame::popup(ui.style())
         .inner_margin(0.0)
-        .corner_radius(8.0)
-        .fill(cdmw_menu_fill(visuals))
+        .corner_radius(6.0)
+        .fill(visuals.window_fill)
         .stroke(egui::Stroke::new(
-            1.5,
-            cdmw_mix(CdmwMenuTone::Blue.colour(visuals), visuals.panel_fill, 0.75),
+            1.0,
+            visuals.widgets.hovered.bg_stroke.color,
         ))
         .shadow(egui::Shadow {
-            offset: [0, 8],
-            blur: 28,
-            spread: 6,
-            color: Color32::from_black_alpha(if visuals.dark_mode { 150 } else { 70 }),
+            offset: [0, 6],
+            blur: 24,
+            spread: 4,
+            color: Color32::from_black_alpha(if visuals.dark_mode { 150 } else { 60 }),
         })
 }
 
@@ -103,7 +53,6 @@ pub(super) struct CdmwMenuTitle {
     background: egui::layers::ShapeIdx,
     text: egui::layers::ShapeIdx,
     title: String,
-    font: egui::FontId,
     top: egui::Pos2,
     height: f32,
 }
@@ -111,14 +60,9 @@ pub(super) struct CdmwMenuTitle {
 impl CdmwMenuTitle {
     pub(super) fn reserve(ui: &mut egui::Ui, title: &str) -> Self {
         let title = crate::localization::tr(title);
-        let font = cdmw_menu_font(ui, 1.4);
-        let width = ui
-            .painter()
-            .layout_no_wrap(title.clone(), font.clone(), Color32::PLACEHOLDER)
-            .size()
-            .x;
+        let width = cdmw_text_width(ui, title.clone(), egui::TextStyle::Heading);
         let button = ui.spacing().interact_size.y.max(24.0);
-        let height = button + 8.0;
+        let height = button + 6.0;
         let top = ui.cursor().left_top();
         let (background, text) = (
             ui.painter().add(egui::Shape::Noop),
@@ -134,7 +78,6 @@ impl CdmwMenuTitle {
             background,
             text,
             title,
-            font,
             top,
             height,
         }
@@ -143,26 +86,36 @@ impl CdmwMenuTitle {
     /// Paints the bar as wide as the menu became, and returns where it is.
     pub(super) fn paint(self, ui: &egui::Ui) -> egui::Rect {
         let visuals = ui.visuals();
-        let fill = cdmw_blue_tint(visuals, 0.62);
-        let colour = cdmw_text_on(visuals, fill);
         let rect = egui::Rect::from_min_size(
             self.top,
             egui::vec2(ui.min_rect().right() - self.top.x, self.height),
         );
         let corners = egui::CornerRadius {
-            nw: 7,
-            ne: 7,
+            nw: 5,
+            ne: 5,
             sw: 0,
             se: 0,
         };
-        let galley = ui.painter().layout_no_wrap(self.title, self.font, colour);
+        let colour = visuals.strong_text_color();
+        let galley = ui.painter().layout_no_wrap(
+            self.title,
+            egui::TextStyle::Heading.resolve(ui.style()),
+            colour,
+        );
         let place = egui::pos2(
-            rect.left() + MENU_MARGIN + 4.0,
+            rect.left() + MENU_MARGIN + 2.0,
             rect.center().y - galley.size().y * 0.5,
         );
         ui.painter().set(
             self.background,
-            egui::Shape::rect_filled(rect, corners, fill),
+            egui::Shape::Vec(vec![
+                egui::Shape::rect_filled(rect, corners, visuals.faint_bg_color),
+                egui::Shape::hline(
+                    rect.x_range(),
+                    rect.bottom(),
+                    cdmw_soft_line(visuals, visuals.faint_bg_color),
+                ),
+            ]),
         );
         ui.painter()
             .set(self.text, egui::Shape::galley(place, galley, colour));
@@ -170,73 +123,49 @@ impl CdmwMenuTitle {
     }
 }
 
-/// The theme's text colour, or black or white where that cannot be read on `fill`.
-fn cdmw_text_on(visuals: &egui::Visuals, fill: Color32) -> Color32 {
-    let text = visuals.strong_text_color();
-    if cdmw_contrast(text, fill) >= 4.5 {
-        text
-    } else if cdmw_contrast(Color32::WHITE, fill) >= cdmw_contrast(Color32::BLACK, fill) {
-        Color32::WHITE
-    } else {
-        Color32::BLACK
-    }
-}
-
-/// The normal text font at `scale` times its size.
-fn cdmw_menu_font(ui: &egui::Ui, scale: f32) -> egui::FontId {
-    let mut font = egui::TextStyle::Body.resolve(ui.style());
-    font.size *= scale;
-    font
-}
-
 fn cdmw_menu_card_frame(ui: &egui::Ui) -> egui::Frame {
     let visuals = ui.visuals();
     egui::Frame::NONE
         .inner_margin(CARD_MARGIN)
-        .corner_radius(6.0)
-        .fill(cdmw_menu_card_fill(visuals))
-        .stroke(egui::Stroke::new(1.0, cdmw_menu_line(visuals, 0.16)))
+        .corner_radius(CORNER)
+        .fill(visuals.panel_fill)
+        .stroke(cdmw_soft_line(visuals, visuals.panel_fill))
 }
 
-/// A card's title in its colour, over a line. Returns the width it needs.
-fn cdmw_menu_heading(ui: &mut egui::Ui, title: &str, tone: CdmwMenuTone) -> f32 {
-    let colour = tone.colour(ui.visuals());
+/// A card's title in a strip across its top. Returns the width it needs.
+fn cdmw_menu_heading(ui: &mut egui::Ui, title: &str) -> f32 {
+    let visuals = ui.visuals();
+    let (strip, colour) = (visuals.faint_bg_color, visuals.strong_text_color());
+    let line = cdmw_soft_line(visuals, strip);
     let galley = ui.painter().layout_no_wrap(
         crate::localization::tr(title),
-        cdmw_menu_font(ui, 1.2),
+        egui::TextStyle::Button.resolve(ui.style()),
         colour,
     );
-    let mark = 4.0;
-    let inset = ui.spacing().button_padding.x.max(4.0);
-    let width = mark + inset + galley.size().x;
-    let height = galley.size().y + 6.0;
+    let width = galley.size().x;
     let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width().max(width), height),
+        egui::vec2(ui.available_width().max(width), galley.size().y),
         egui::Sense::hover(),
     );
     response
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, galley.text()));
+    // The strip fills the card's own margin around the text.
+    let bar = egui::Rect::from_min_max(
+        rect.min - egui::vec2(CARD_MARGIN, CARD_MARGIN),
+        rect.max + egui::vec2(CARD_MARGIN, 5.0),
+    );
+    let text = egui::pos2(rect.left(), bar.center().y - galley.size().y * 0.5);
+    let corners = egui::CornerRadius {
+        nw: CORNER,
+        ne: CORNER,
+        sw: 0,
+        se: 0,
+    };
     let painter = ui.painter();
-    let centre = rect.center().y - 1.0;
-    painter.rect_filled(
-        egui::Rect::from_center_size(
-            egui::pos2(rect.left() + mark * 0.5, centre),
-            egui::vec2(mark, galley.size().y * 0.8),
-        ),
-        2.0,
-        colour,
-    );
-    painter.galley(
-        egui::pos2(rect.left() + mark + inset, centre - galley.size().y * 0.5),
-        galley,
-        colour,
-    );
-    painter.hline(
-        rect.x_range(),
-        rect.bottom(),
-        egui::Stroke::new(1.0, colour.gamma_multiply(0.45)),
-    );
-    ui.add_space(3.0);
+    painter.rect_filled(bar, corners, strip);
+    painter.hline(bar.x_range(), bar.bottom(), line);
+    painter.galley(text, galley, colour);
+    ui.add_space(CARD_MARGIN + 3.0);
     width.ceil()
 }
 
@@ -244,38 +173,167 @@ fn cdmw_menu_heading(ui: &mut egui::Ui, title: &str, tone: CdmwMenuTone) -> f32 
 pub(super) fn cdmw_menu_card<R>(
     ui: &mut egui::Ui,
     title: &str,
-    tone: CdmwMenuTone,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let response = cdmw_menu_card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        cdmw_menu_heading(ui, title, tone);
+        cdmw_menu_heading(ui, title);
         body(ui)
     });
     ui.add_space(CARD_GAP - ui.spacing().item_spacing.y);
     response.inner
 }
 
-/// A line of text and buttons about the whole menu, under or over its cards.
+/// A line of text and buttons about the whole menu, under or over its cards, after
+/// `icon`. A warning's icon has the theme's warning colour.
 pub(super) fn cdmw_menu_note<R>(
     ui: &mut egui::Ui,
-    tone: CdmwMenuTone,
+    icon: Option<CdmwIcon>,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let visuals = ui.visuals();
-    let colour = tone.colour(visuals);
-    let fill = cdmw_mix(colour, cdmw_menu_fill(visuals), 0.10);
-    let response = egui::Frame::NONE
-        .inner_margin(egui::Margin::symmetric(10, 6))
-        .corner_radius(6.0)
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0, colour.gamma_multiply(0.45)))
+    let response = cdmw_menu_card_frame(ui)
+        .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(body).inner
+            ui.horizontal_wrapped(|ui| {
+                if let Some(icon) = icon {
+                    let side = cdmw_icon_side(ui);
+                    let height = ui.spacing().interact_size.y;
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(side, height), egui::Sense::hover());
+                    let colour = if icon == CdmwIcon::Warning {
+                        cdmw_warning_colour(ui)
+                    } else {
+                        ui.visuals().text_color()
+                    };
+                    icon.paint(ui.painter(), rect, side, colour);
+                }
+                body(ui)
+            })
+            .inner
         });
     ui.add_space(CARD_GAP - ui.spacing().item_spacing.y);
     response.inner
+}
+
+/// The width of a command's icon, which follows the text.
+pub(super) fn cdmw_icon_side(ui: &egui::Ui) -> f32 {
+    (egui::TextStyle::Button.resolve(ui.style()).size * 1.2).round()
+}
+
+/// The height of a command's button: a little more than a plain control.
+pub(super) fn cdmw_tool_height(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y + 5.0
+}
+
+/// The room before a command's name: its icon, and the gaps around that.
+pub(super) fn cdmw_tool_inset(ui: &egui::Ui) -> f32 {
+    ui.spacing().button_padding.x + cdmw_icon_side(ui) + 6.0
+}
+
+/// Where one button of a block is drawn. It takes no room from `ui` itself, because
+/// the block has given each button its place already.
+pub(super) fn cdmw_tool_ui(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    enabled: bool,
+    id: impl egui::AsIdSalt,
+) -> egui::Ui {
+    let mut child = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(rect));
+    if !enabled {
+        child.disable();
+    }
+    child
+}
+
+/// Buttons that touch and share one outline, as the commands of a group do. Which
+/// corners are round is known once the block is complete, so `finish` paints it.
+#[derive(Default)]
+pub(super) struct CdmwToolBlock {
+    cells: Vec<CdmwToolCell>,
+    /// The button the keyboard is on.
+    focus: Option<(egui::Rect, egui::Stroke)>,
+}
+
+struct CdmwToolCell {
+    rect: egui::Rect,
+    background: egui::layers::ShapeIdx,
+    /// The painter the cell was drawn with, which fades a disabled one.
+    painter: egui::Painter,
+    fill: Color32,
+    selected: bool,
+}
+
+impl CdmwToolBlock {
+    /// Adds the button at `rect` and returns the colour for what is drawn on it.
+    pub(super) fn add(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        response: &egui::Response,
+        selected: bool,
+    ) -> Color32 {
+        let visuals = ui.style().interact_selectable(response, selected);
+        if response.has_focus() {
+            let focus = egui::Stroke::new(1.0, ui.visuals().hyperlink_color);
+            self.focus = Some((rect.shrink(1.0), focus));
+        }
+        self.cells.push(CdmwToolCell {
+            rect,
+            background: ui.painter().add(egui::Shape::Noop),
+            painter: ui.painter().clone(),
+            fill: visuals.weak_bg_fill,
+            selected,
+        });
+        visuals.text_color()
+    }
+
+    pub(super) fn finish(&mut self, ui: &egui::Ui) {
+        let cells = std::mem::take(&mut self.cells);
+        let visuals = ui.visuals();
+        let line = cdmw_soft_line(visuals, visuals.widgets.inactive.weak_bg_fill);
+        // The accent around what is chosen, for the themes whose selection colour is
+        // close to their buttons.
+        let accent = cdmw_mix(visuals.hyperlink_color, visuals.selection.bg_fill, 0.5);
+        let mut chosen = Vec::new();
+        for cell in &cells {
+            let rect = cell.rect;
+            let beside = |side: egui::Vec2| {
+                let point = rect.center() + rect.size() * 0.5 * side + side * 2.0;
+                cells.iter().any(|other| other.rect.contains(point))
+            };
+            let (left, right) = (beside(-egui::Vec2::X), beside(egui::Vec2::X));
+            let (above, below) = (beside(-egui::Vec2::Y), beside(egui::Vec2::Y));
+            let round = |joined: bool| if joined { 0 } else { CORNER };
+            let corners = egui::CornerRadius {
+                nw: round(left || above),
+                ne: round(right || above),
+                sw: round(left || below),
+                se: round(right || below),
+            };
+            cell.painter.set(
+                cell.background,
+                egui::Shape::rect_filled(rect, corners, cell.fill),
+            );
+            // Two buttons share the line between them.
+            let mut outline = rect;
+            outline.min.x -= if left { line.width } else { 0.0 };
+            outline.min.y -= if above { line.width } else { 0.0 };
+            ui.painter()
+                .rect_stroke(outline, corners, line, egui::StrokeKind::Inside);
+            if cell.selected {
+                chosen.push((outline, corners));
+            }
+        }
+        for (rect, corners) in chosen {
+            ui.painter()
+                .rect_stroke(rect, corners, (1.0, accent), egui::StrokeKind::Inside);
+        }
+        if let Some((rect, stroke)) = self.focus.take() {
+            ui.painter()
+                .rect_stroke(rect, CORNER, stroke, egui::StrokeKind::Inside);
+        }
+    }
 }
 
 /// The columns of one menu, each a card. Rows fill their column, and a column is
@@ -386,13 +444,15 @@ impl CdmwMenuColumns {
                                 let width = measured + if index == last { spare } else { 0.0 };
                                 ui.set_width(width);
                                 let top = ui.cursor().top();
-                                let tone = CdmwMenuTone::ALL[index % CdmwMenuTone::ALL.len()];
                                 let mut column = CdmwMenuColumn {
                                     id: self.id.with(index),
                                     width,
-                                    natural: cdmw_menu_heading(ui, titles[index], tone),
+                                    natural: cdmw_menu_heading(ui, titles[index]),
+                                    block: CdmwToolBlock::default(),
+                                    started: false,
                                 };
                                 content(ui, index, &mut column);
+                                column.block.finish(ui);
                                 let used = egui::vec2(column.natural, ui.cursor().top() - top);
                                 ui.add_space((height - used.y).max(0.0));
                                 if (used.x - measured).abs() > 0.5
@@ -415,25 +475,34 @@ pub(super) struct CdmwMenuColumn {
     id: egui::Id,
     width: f32,
     natural: f32,
+    /// The buttons of the group that is being drawn.
+    block: CdmwToolBlock,
+    /// Something is drawn already, so the next group keeps its distance.
+    started: bool,
 }
 
-/// One command in a menu: a full-width row with its shortcut at the right end.
+/// One command in a menu: a button with its icon, its name and its shortcut.
+#[derive(Clone)]
 pub(super) struct CdmwMenuRow<'a> {
     label: &'a str,
+    icon: Option<CdmwIcon>,
     hint: Option<String>,
     enabled: bool,
     selected: bool,
     danger: bool,
+    centred: bool,
 }
 
 impl<'a> CdmwMenuRow<'a> {
     pub(super) fn new(label: &'a str, enabled: bool) -> Self {
         Self {
             label,
+            icon: CdmwIcon::for_command(label),
             hint: None,
             enabled,
             selected: false,
             danger: false,
+            centred: false,
         }
     }
 
@@ -452,6 +521,15 @@ impl<'a> CdmwMenuRow<'a> {
         self
     }
 
+    /// The room before the name.
+    fn inset(&self, ui: &egui::Ui) -> f32 {
+        if self.icon.is_some() {
+            cdmw_tool_inset(ui)
+        } else {
+            ui.spacing().button_padding.x + 2.0
+        }
+    }
+
     pub(super) fn natural_width(&self, ui: &egui::Ui) -> f32 {
         let text = cdmw_text_width(
             ui,
@@ -459,170 +537,273 @@ impl<'a> CdmwMenuRow<'a> {
             egui::TextStyle::Button,
         );
         let hint = self.hint.as_ref().map_or(0.0, |hint| {
-            HINT_GAP + HINT_PADDING + cdmw_text_width(ui, hint.clone(), egui::TextStyle::Small)
+            HINT_GAP + cdmw_text_width(ui, hint.clone(), egui::TextStyle::Small)
         });
-        (text + hint + ui.spacing().button_padding.x * 2.0).ceil()
+        (self.inset(ui) + text + hint + ui.spacing().button_padding.x + 2.0).ceil()
     }
 
-    pub(super) fn show(self, ui: &mut egui::Ui, width: f32) -> egui::Response {
+    /// Draws the button over `rect`, and takes clicks in its first `clickable` points.
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        block: &mut CdmwToolBlock,
+        rect: egui::Rect,
+        clickable: f32,
+    ) -> egui::Response {
         let text = crate::localization::tr(self.label);
-        ui.add_enabled_ui(self.enabled, |ui| {
-            let size = egui::vec2(width, ui.spacing().interact_size.y);
-            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::WidgetType::Button,
-                    ui.is_enabled(),
-                    self.selected,
-                    &text,
-                )
-            });
-            if ui.is_rect_visible(rect) {
-                let visuals = ui.style().interact_selectable(&response, self.selected);
-                if self.selected || response.hovered() || response.has_focus() {
-                    ui.painter().rect(
-                        rect,
-                        visuals.corner_radius,
-                        visuals.weak_bg_fill,
-                        if response.has_focus() {
-                            visuals.bg_stroke
-                        } else {
-                            egui::Stroke::NONE
-                        },
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                let padding = ui.spacing().button_padding.x;
-                ui.painter().text(
-                    egui::pos2(rect.left() + padding, rect.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &text,
-                    egui::TextStyle::Button.resolve(ui.style()),
-                    if self.danger {
-                        cdmw_danger_colour(ui.visuals())
-                    } else {
-                        visuals.text_color()
-                    },
-                );
-                if let Some(hint) = self.hint {
-                    cdmw_menu_key(ui, rect, hint);
-                }
-            }
-            response
-        })
-        .inner
+        let ui = &mut cdmw_tool_ui(ui, rect, self.enabled, self.label);
+        let id = ui.id().with("cdmw-menu-command");
+        let response = ui.interact(
+            rect.with_max_x(rect.left() + clickable),
+            id,
+            egui::Sense::click(),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Button,
+                ui.is_enabled(),
+                self.selected,
+                &text,
+            )
+        });
+        let mut colour = block.add(ui, rect, &response, self.selected);
+        if self.danger {
+            colour = cdmw_danger_colour(ui.visuals());
+        }
+        let padding = ui.spacing().button_padding.x;
+        if let Some(icon) = self.icon {
+            let side = cdmw_icon_side(ui);
+            let place = egui::Rect::from_min_size(
+                egui::pos2(rect.left() + padding, rect.top()),
+                egui::vec2(side, rect.height()),
+            );
+            icon.paint(ui.painter(), place, side, colour);
+        }
+        let (place, align) = if self.centred && self.icon.is_none() {
+            (rect.center(), egui::Align2::CENTER_CENTER)
+        } else {
+            (
+                egui::pos2(rect.left() + self.inset(ui), rect.center().y),
+                egui::Align2::LEFT_CENTER,
+            )
+        };
+        ui.painter().text(
+            place,
+            align,
+            &text,
+            egui::TextStyle::Button.resolve(ui.style()),
+            colour,
+        );
+        if let Some(hint) = self.hint {
+            ui.painter().text(
+                egui::pos2(rect.right() - padding - 2.0, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                hint,
+                egui::TextStyle::Small.resolve(ui.style()),
+                ui.visuals().weak_text_color(),
+            );
+        }
+        response
     }
 }
 
-/// A shortcut at the right end of its row, drawn as a key.
-fn cdmw_menu_key(ui: &egui::Ui, row: egui::Rect, hint: String) {
-    let visuals = ui.visuals();
-    let galley = ui.painter().layout_no_wrap(
-        hint,
-        egui::TextStyle::Small.resolve(ui.style()),
-        visuals.weak_text_color(),
-    );
-    let key = egui::Align2::RIGHT_CENTER.anchor_size(
-        egui::pos2(row.right() - 2.0, row.center().y),
-        egui::vec2(
-            galley.size().x + HINT_PADDING * 2.0,
-            (galley.size().y + 3.0).min(row.height() - 2.0),
-        ),
-    );
-    ui.painter().rect(
-        key,
-        3.0,
-        cdmw_menu_fill(visuals),
-        egui::Stroke::new(1.0, cdmw_menu_line(visuals, 0.22)),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().galley(
-        key.center() - galley.size() * 0.5,
-        galley,
-        visuals.weak_text_color(),
-    );
+/// Commands outside the menu columns, as one block across the panel. They share a
+/// line where their names fit, without their icons if need be, and wrap otherwise.
+pub(super) fn cdmw_tool_row(
+    ui: &mut egui::Ui,
+    mut rows: Vec<CdmwMenuRow<'_>>,
+) -> Vec<egui::Response> {
+    let width = ui.available_width();
+    let on_one_line = |ui: &egui::Ui, rows: &[CdmwMenuRow<'_>]| {
+        rows.iter().map(|row| row.natural_width(ui)).sum::<f32>() <= width
+    };
+    if !on_one_line(ui, &rows) {
+        let plain: Vec<_> = rows
+            .iter()
+            .map(|row| CdmwMenuRow {
+                icon: None,
+                ..row.clone()
+            })
+            .collect();
+        if on_one_line(ui, &plain) {
+            rows = plain;
+        }
+    }
+    let mut column = CdmwMenuColumn {
+        id: ui.id().with("cdmw-tool-row"),
+        width,
+        natural: 0.0,
+        block: CdmwToolBlock::default(),
+        started: false,
+    };
+    let mut lines: Vec<(Vec<CdmwMenuRow<'_>>, Vec<f32>)> = Vec::new();
+    for mut row in rows {
+        row.centred = true;
+        let natural = row.natural_width(ui);
+        match lines.last_mut() {
+            Some((line, widths)) if widths.iter().sum::<f32>() + natural <= width => {
+                line.push(row);
+                widths.push(natural);
+            }
+            _ => lines.push((vec![row], vec![natural])),
+        }
+    }
+    let responses = lines
+        .into_iter()
+        .flat_map(|(line, widths)| {
+            let widest = widths.iter().copied().fold(0.0, f32::max);
+            let equal = widest * widths.len() as f32 <= width;
+            column.cells(ui, line, (!equal).then_some(&widths[..]))
+        })
+        .collect();
+    column.end_block(ui);
+    ui.add_space(ui.spacing().item_spacing.y);
+    responses
 }
 
 impl CdmwMenuColumn {
     /// Makes the column at least `width` wide on the next pass.
     pub(super) fn fit(&mut self, width: f32) {
+        self.started = true;
         self.natural = self.natural.max(width.ceil());
     }
 
-    pub(super) fn row(&mut self, ui: &mut egui::Ui, row: CdmwMenuRow<'_>) -> egui::Response {
-        let natural = row.natural_width(ui);
+    /// The place of the next row of buttons, straight under the one before it.
+    fn next_row(&mut self, ui: &mut egui::Ui, natural: f32) -> egui::Rect {
         self.fit(natural);
-        row.show(ui, self.width.max(natural))
+        let size = egui::vec2(self.width.max(natural), cdmw_tool_height(ui));
+        let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
+        let rect = ui.allocate_space(size).1;
+        ui.spacing_mut().item_spacing.y = spacing;
+        rect
     }
 
-    /// A command with its numbers beside it at the column's right edge.
+    pub(super) fn row(&mut self, ui: &mut egui::Ui, row: CdmwMenuRow<'_>) -> egui::Response {
+        debug_assert_ne!(row.icon, None, "{}", row.label);
+        let natural = row.natural_width(ui);
+        let rect = self.next_row(ui, natural);
+        row.show(ui, &mut self.block, rect, rect.width())
+    }
+
+    /// Commands side by side in one row, each as wide as the others, or all in the
+    /// proportions of `widths` where those are given.
+    pub(super) fn cells(
+        &mut self,
+        ui: &mut egui::Ui,
+        rows: Vec<CdmwMenuRow<'_>>,
+        widths: Option<&[f32]>,
+    ) -> Vec<egui::Response> {
+        let natural: Vec<f32> = rows.iter().map(|row| row.natural_width(ui)).collect();
+        let shares = widths.map_or_else(
+            || vec![natural.iter().copied().fold(0.0, f32::max); rows.len()],
+            <[f32]>::to_vec,
+        );
+        let total: f32 = shares.iter().sum();
+        let rect = self.next_row(ui, total);
+        let mut left = rect.left();
+        rows.into_iter()
+            .zip(&shares)
+            .map(|(mut row, share)| {
+                row.centred |= widths.is_none();
+                let width = rect.width() * share / total;
+                let cell = egui::Rect::from_min_size(
+                    egui::pos2(left.round(), rect.top()),
+                    egui::vec2((left + width).round() - left.round(), rect.height()),
+                );
+                left += width;
+                row.show(ui, &mut self.block, cell, cell.width())
+            })
+            .collect()
+    }
+
+    /// A command with its numbers inside its button, at the right end.
     pub(super) fn row_with(
         &mut self,
         ui: &mut egui::Ui,
         row: CdmwMenuRow<'_>,
         numbers: impl FnOnce(&mut egui::Ui),
     ) -> egui::Response {
-        let id = self.id.with(row.label);
-        let spacing = ui.spacing().item_spacing.x;
-        let room = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or_default();
+        debug_assert_ne!(row.icon, None, "{}", row.label);
+        let enabled = row.enabled;
         let natural = row.natural_width(ui);
-        ui.horizontal(|ui| {
-            let response = row.show(ui, (self.width - room - spacing).max(natural));
-            let used = ui.horizontal(|ui| numbers(ui)).response.rect.width().ceil();
-            if (used - room).abs() > 0.5 {
-                ui.data_mut(|data| data.insert_temp(id, used));
-                ui.ctx().request_repaint();
-            }
-            self.fit(natural + spacing + used);
-            response
-        })
-        .inner
+        let id = self.id.with(row.label);
+        let room = ui
+            .data(|data| data.get_temp::<egui::Vec2>(id))
+            .unwrap_or_default();
+        let rect = self.next_row(ui, natural + HINT_GAP * 0.5 + room.x);
+        let clickable = (rect.width() - room.x - 6.0).max(natural);
+        let response = row.show(ui, &mut self.block, rect, clickable);
+        self.settings(ui, rect, id, room, enabled, numbers);
+        response
     }
 
-    /// The small caption and line that start a group of rows in this column.
+    /// Draws the numbers of a row at its right end and remembers how wide they are.
+    fn settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: egui::Rect,
+        id: egui::Id,
+        room: egui::Vec2,
+        enabled: bool,
+        controls: impl FnOnce(&mut egui::Ui),
+    ) {
+        // As tall as the controls, because some of them go to the top of their place.
+        let place = egui::Rect::from_min_max(
+            egui::pos2(row.right() - room.x - 3.0, row.top()),
+            row.max - egui::vec2(3.0, 0.0),
+        )
+        .shrink2(egui::vec2(
+            0.0,
+            (row.height() - room.y.max(ui.spacing().interact_size.y)) * 0.5,
+        ));
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt(id)
+                .max_rect(place)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        child.spacing_mut().item_spacing.x = 3.0;
+        // egui makes a list box taller than a number; here both fit the row.
+        let text = child.text_style_height(&egui::TextStyle::Button);
+        let interact = child.spacing().interact_size.y;
+        child.spacing_mut().button_padding.y = ((interact - text) * 0.5).max(0.0);
+        if !enabled {
+            child.disable();
+        }
+        controls(&mut child);
+        let used = child.min_rect().size().ceil();
+        if (used - room).abs().max_elem() > 0.5 {
+            ui.data_mut(|data| data.insert_temp(id, used));
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Ends the block of buttons before anything that is not one of them.
+    fn end_block(&mut self, ui: &mut egui::Ui) {
+        self.block.finish(ui);
+    }
+
+    /// The caption over the next block of buttons.
     pub(super) fn group(&mut self, ui: &mut egui::Ui, caption: &str) {
+        self.end_block(ui);
+        if self.started {
+            ui.add_space(6.0);
+        }
         let colour = ui.visuals().weak_text_color();
         let galley = ui.painter().layout_no_wrap(
             crate::localization::tr(caption),
             egui::TextStyle::Small.resolve(ui.style()),
             colour,
         );
-        let padding = ui.spacing().button_padding.x;
         let text = galley.size();
-        self.fit(padding + text.x + HINT_GAP);
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(self.width.max(padding + text.x), text.y + 7.0),
-            egui::Sense::hover(),
-        );
+        self.natural = self.natural.max((text.x + 4.0).ceil());
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(text.x + 4.0, text.y + 1.0), egui::Sense::hover());
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Label, true, galley.text())
         });
-        let base = rect.bottom() - 1.0 - text.y * 0.5;
-        ui.painter().hline(
-            (rect.left() + padding + text.x + 6.0)..=rect.right(),
-            base,
-            egui::Stroke::new(1.0, cdmw_menu_line(ui.visuals(), 0.18)),
-        );
-        ui.painter().galley(
-            egui::pos2(rect.left() + padding, base - text.y * 0.5),
-            galley,
-            colour,
-        );
-    }
-
-    /// A caption with controls after it.
-    pub(super) fn labelled(
-        &mut self,
-        ui: &mut egui::Ui,
-        label: &str,
-        controls: impl FnOnce(&mut egui::Ui),
-    ) {
-        let row = ui.horizontal(|ui| {
-            ui.add_space(ui.spacing().button_padding.x);
-            ui.label(crate::localization::tr(label));
-            controls(ui);
-        });
-        self.fit(row.response.rect.width());
+        ui.painter()
+            .galley(rect.min + egui::vec2(2.0, 0.0), galley, colour);
     }
 
     /// A caption with controls at the column's right edge, which line up between rows.
@@ -632,22 +813,35 @@ impl CdmwMenuColumn {
         label: &str,
         controls: impl FnOnce(&mut egui::Ui),
     ) {
+        self.end_block(ui);
         let id = self.id.with(("controls", label));
-        let spacing = ui.spacing().item_spacing.x;
-        let room = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or_default();
-        ui.horizontal(|ui| {
-            ui.add_space(ui.spacing().button_padding.x);
-            let left = ui.cursor().left();
-            ui.label(crate::localization::tr(label));
-            let caption = ui.cursor().left() - left + ui.spacing().button_padding.x;
-            ui.add_space((self.width - caption - room).max(0.0));
-            let used = ui.horizontal(controls).response.rect.width().ceil();
-            if (used - room).abs() > 0.5 {
-                ui.data_mut(|data| data.insert_temp(id, used));
-                ui.ctx().request_repaint();
-            }
-            self.fit(caption + spacing + used);
+        let room = ui
+            .data(|data| data.get_temp::<egui::Vec2>(id))
+            .unwrap_or_default();
+        let text = crate::localization::tr(label);
+        let caption = cdmw_text_width(ui, text.clone(), egui::TextStyle::Body) + 2.0;
+        let natural = caption + HINT_GAP * 0.5 + room.x + 3.0;
+        self.fit(natural);
+        let size = egui::vec2(self.width.max(natural), cdmw_tool_height(ui) - 1.0);
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), &text)
         });
+        ui.painter().text(
+            egui::pos2(rect.left() + 2.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            &text,
+            egui::TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        );
+        self.settings(
+            ui,
+            rect.with_max_x(rect.right() + 3.0),
+            id,
+            room,
+            true,
+            controls,
+        );
     }
 
     pub(super) fn checkbox(
@@ -656,15 +850,26 @@ impl CdmwMenuColumn {
         value: &mut bool,
         label: &str,
     ) -> egui::Response {
+        self.end_block(ui);
         let response = ui
             .scope(|ui| {
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                ui.spacing_mut().interact_size.y = cdmw_tool_height(ui) - 2.0;
                 ui.checkbox(value, crate::localization::tr(label))
             })
             .inner;
         self.fit(response.rect.width());
         response
     }
+}
+
+/// One command across the panel, in a block of its own.
+pub(super) fn cdmw_tool_button_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    enabled: bool,
+) -> egui::Response {
+    cdmw_tool_row(ui, vec![CdmwMenuRow::new(label, enabled)]).remove(0)
 }
 
 pub(super) fn cdmw_menu_number_width(ui: &egui::Ui) -> f32 {

@@ -14,7 +14,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 ### Changed
 
 - **Parts** in an opened set shows each .pac file as a filled row with its name and number of parts, and its parts indented below. Click the file name to select all its parts, or the arrow to fold them away.
-- **Mesh Editor** has one top bar with **Select**, **Mesh**, **UV**, **View**, **Blender** and **Output** menus. Each menu shows all its commands and settings at once, in cards with coloured headings instead of nested sections, and can be pinned open. Nothing was removed: topology, cleanup and normals are under **Mesh**, display settings under **View**, and **Cloth** and **Jiggle** under **Physics** in the tool rail. **Select All**, **Clear**, **Invert** and the 15° turns now take one more click with the mouse; their shortcuts are unchanged.
+- **Mesh Editor** has one top bar with **Select**, **Mesh**, **UV**, **View**, **Blender** and **Output** menus. Each menu shows all its commands and settings at once, as grouped buttons with icons instead of nested sections, and can be pinned open. Nothing was removed: topology, cleanup and normals are under **Mesh**, display settings under **View**, and **Cloth** and **Jiggle** under **Physics** in the tool rail. **Select All**, **Clear**, **Invert** and the 15° turns now take one more click with the mouse; their shortcuts are unchanged.
+- **Mesh Editor** menus, tool list, section headings and **Parts** use only the colours of your theme, and each section has a heading bar. Right-click a number inside a menu to choose its increment.
 - **Mesh Editor** always shows the **Parts** list, with **Material**, **Vertex**, **Layers**, **History** and **Paint** as tabs below it. A waiting replacement adds an **Import** tab. Drag the divider to resize the list; its place is remembered. Status messages share one line at the bottom.
 
 ## [0.12.0-alpha.15] - 2026-12-21

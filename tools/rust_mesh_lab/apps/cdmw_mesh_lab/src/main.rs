@@ -6151,7 +6151,7 @@ impl LabApplication {
                     }
                 }
                 ui.separator();
-                egui::CollapsingHeader::new(crate::localization::tr("3D PBR Paint (experimental)"))
+                crate::cdmw_ui::CdmwSection::new(crate::localization::tr("3D PBR Paint (experimental)"))
                     .default_open(false)
                     .show(ui, |ui| {
                         self.draw_cdmw_pbr_paint_section(ui);

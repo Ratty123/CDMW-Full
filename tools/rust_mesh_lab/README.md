@@ -640,7 +640,8 @@ renderer output, not in-game parity.
 ## User interface
 
 Editable Mesh Editor numbers share direct entry, focused wheel/arrow adjustment,
-and a per-control **⋮** increment menu with presets and custom steps. Sliders
+and a per-control **⋮** increment menu with presets and custom steps, which a right
+click opens for the numbers inside the top menus' buttons. Sliders
 and number dragging respect that step without rounding idle or typed values.
 Every slider track spans its panel below the number, menu and label, keeping
 alignment and theme styling consistent across material and physics controls.

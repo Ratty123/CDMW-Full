@@ -163,7 +163,8 @@ above is unchanged. Service contract: [Blender Bridge service](../../services/bl
 Click a number to type an exact value and press Enter to apply it. While the
 number is focused, hover it and use the mouse wheel or Up/Down to adjust it.
 The **⋮** menu beside each number selects its increment, including **0.1**,
-**0.5**, **1**, smaller steps and a custom increment. Number dragging and sliders
+**0.5**, **1**, smaller steps and a custom increment. A number inside a menu's button
+has no **⋮**; right-click it for the same choices. Number dragging and sliders
 use the selected increment; typing remains independent of it. Each control
 remembers its increment for the editor session. Count fields use whole numbers
 and all existing limits still apply. Scrolling an unfocused control scrolls
@@ -737,10 +738,10 @@ Commands and settings that are not viewport tools are in the top bar's menus:
 | **Output** | **Exact** / **Free Edit**, the route status, the Free Edit package folder, exports and **Open Package in CDMW...** |
 
 A menu shows everything it holds at once under its own title bar. Each section is a
-card with a coloured heading, and small captions group the commands inside it. The
-cards wrap to the window, and the menu scrolls only when the window is too small.
-Clicking outside or pressing Escape closes
-it; a click outside does nothing else. The pin in its title bar keeps it open while you work in the
+card, and its commands are buttons with an icon that join into captioned groups. All
+of it is drawn in the colours of the application's theme. The cards wrap to the window,
+and the menu scrolls only when the window is too small. Clicking outside or pressing
+Escape closes it; a click outside does nothing else. The pin in its title bar keeps it open while you work in the
 viewport. A command closes an unpinned menu, except the steps that are usually
 repeated. Only one unpinned menu is open at a time.
 

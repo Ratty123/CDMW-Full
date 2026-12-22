@@ -608,6 +608,7 @@
   "Click to highlight this garment and edit its strength. Ctrl-click to select several.",
   "Click to select every part of this file",
   "Click to type. Scroll or use Up/Down while focused. Choose an increment with ⋮.",
+  "Click to type. Scroll or use Up/Down while focused. Right-click to choose an increment.",
   "Click visible hair. Ctrl-click adds or removes locks. Drag empty space for a marquee.",
   "Clicked {value_0}, active target is {value_1}",
   "Clip",

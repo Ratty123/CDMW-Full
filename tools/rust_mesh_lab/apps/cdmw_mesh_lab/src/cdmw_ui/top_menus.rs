@@ -6,6 +6,7 @@
 //! inside an egui menu would close the menu around it.
 
 use super::menu_layout::*;
+use super::tool_icons::CdmwIcon;
 use super::*;
 use crate::shortcuts::ShortcutAction as Shortcut;
 use egui::{Button, ComboBox, ScrollArea};
@@ -442,7 +443,7 @@ impl LabApplication {
                 let frame = cdmw_menu_frame(ui);
                 let margin = frame.total_margin().sum().x + MENU_MARGIN * 2.0;
                 frame.show(ui, |ui| {
-                    ui.spacing_mut().scroll.floating = false;
+                    cdmw_keep_scroll_bars(ui);
                     let title = CdmwMenuTitle::reserve(ui, menu.title());
                     egui::Frame::NONE
                         .inner_margin(cdmw_menu_margin())
@@ -450,9 +451,7 @@ impl LabApplication {
                             ScrollArea::vertical()
                                 .id_salt("cdmw-top-menu-scroll")
                                 .show(ui, |ui| {
-                                    let scroll = ui.spacing().scroll.bar_width
-                                        + ui.spacing().scroll.bar_inner_margin
-                                        + ui.spacing().scroll.bar_outer_margin;
+                                    let scroll = ui.spacing().scroll.allocated_width();
                                     let available = bounds.width() - margin - scroll;
                                     if self.draw_cdmw_top_menu_body(ui, menu, available, actions)
                                         && !kept
@@ -559,7 +558,7 @@ impl LabApplication {
         if !self.cdmw_show_busy_controls()
             && let Some(reason) = self.rail_page_refusal(page)
         {
-            cdmw_menu_note(ui, CdmwMenuTone::Amber, |ui| {
+            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
                 ui.label(crate::localization::tr(reason));
             });
         }
@@ -726,18 +725,18 @@ impl LabApplication {
             },
         );
         if self.cdmw_has_item_set() {
-            let (tone, text) = match targets.output_refusal {
-                Some(reason) => (CdmwMenuTone::Amber, reason),
+            let (icon, text) = match targets.output_refusal {
+                Some(reason) => (CdmwIcon::Warning, reason),
                 None => (
-                    CdmwMenuTone::Blue,
+                    CdmwIcon::Info,
                     "Changes are saved in the part's own .pac file. A rebuilt part uses the edited mesh at every detail level.",
                 ),
             };
-            cdmw_menu_note(ui, tone, |ui| {
+            cdmw_menu_note(ui, Some(icon), |ui| {
                 ui.label(crate::localization::tr(text));
             });
         } else if !self.cdmw_free_edit() {
-            cdmw_menu_note(ui, CdmwMenuTone::Amber, |ui| {
+            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
                 ui.label(crate::localization::tr(
                     "Greyed commands change the vertex count, so they need Free Edit output.",
                 ));
@@ -868,6 +867,7 @@ impl LabApplication {
                 ui.add(
                     numeric::value(&mut distance)
                         .speed(0.001)
+                        .quiet()
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Extrude distance"));
@@ -903,6 +903,7 @@ impl LabApplication {
                     numeric::value(&mut amount)
                         .speed(0.01)
                         .range(0.01..=0.95)
+                        .quiet()
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Inset amount"));
@@ -982,6 +983,7 @@ impl LabApplication {
                     numeric::value(&mut strength)
                         .speed(0.01)
                         .range(0.0..=1.0)
+                        .quiet()
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Smooth strength"));
@@ -989,6 +991,7 @@ impl LabApplication {
                     numeric::value(&mut passes)
                         .speed(1)
                         .range(1..=12)
+                        .quiet()
                         .compact_width(width * 0.7),
                 )
                 .on_hover_text(crate::localization::tr("Smooth passes"));
@@ -1009,6 +1012,7 @@ impl LabApplication {
                     numeric::value(&mut factor)
                         .speed(0.01)
                         .range(0.001..=0.999)
+                        .quiet()
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Cut position"));
@@ -1016,6 +1020,7 @@ impl LabApplication {
                     numeric::value(&mut cuts)
                         .speed(1)
                         .range(1..=16)
+                        .quiet()
                         .compact_width(width * 0.7),
                 )
                 .on_hover_text(crate::localization::tr("Loop cuts"));
@@ -1047,6 +1052,7 @@ impl LabApplication {
                     numeric::value(&mut threshold)
                         .speed(0.00001)
                         .range(0.000001..=1.0)
+                        .quiet()
                         .compact_width(width * 1.3),
                 )
                 .on_hover_text(crate::localization::tr("Weld distance"));
@@ -1095,6 +1101,7 @@ impl LabApplication {
                         numeric::value(&mut distance)
                             .speed(0.00001)
                             .range(0.000001..=1.0)
+                            .quiet()
                             .compact_width(width),
                     )
                     .on_hover_text(crate::localization::tr("Merge distance"));
@@ -1124,35 +1131,34 @@ impl LabApplication {
             }
         }
         self.cdmw_cleanup_merge_distance = distance;
-        column.group(ui, "Mirror");
-        column.labelled(ui, "Mirror Copy", |ui| {
-            for (name, label, axis) in [
-                ("X", "Mirror X", "x"),
-                ("Y", "Mirror Y", "y"),
-                ("Z", "Mirror Z", "z"),
-            ] {
-                if ui
-                    .add_enabled(
-                        refusal.is_none() && targets.output_refusal.is_none() && selected,
-                        Button::new(crate::localization::tr(name)),
-                    )
-                    .on_hover_text(crate::localization::tr(label))
-                    .on_disabled_hover_text(crate::localization::tr(
-                        refusal
-                            .as_deref()
-                            .or(targets.output_refusal)
-                            .unwrap_or("Select mesh elements or Parts to mirror"),
-                    ))
-                    .clicked()
-                {
-                    actions.push(UiAction::CdmwMeshAction {
-                        action: "mirror",
-                        label,
-                        params: json!({"axis": axis}),
-                    });
-                }
+        column.group(ui, "Mirror Copy");
+        let ready = refusal.is_none() && targets.output_refusal.is_none() && selected;
+        let axes = [
+            ("X", "Mirror X", "x"),
+            ("Y", "Mirror Y", "y"),
+            ("Z", "Mirror Z", "z"),
+        ];
+        let buttons = axes.map(|(name, _, _)| CdmwMenuRow::new(name, ready));
+        for (response, (_, label, axis)) in
+            column.cells(ui, buttons.into(), None).into_iter().zip(axes)
+        {
+            if response
+                .on_hover_text(crate::localization::tr(label))
+                .on_disabled_hover_text(crate::localization::tr(
+                    refusal
+                        .as_deref()
+                        .or(targets.output_refusal)
+                        .unwrap_or("Select mesh elements or Parts to mirror"),
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::CdmwMeshAction {
+                    action: "mirror",
+                    label,
+                    params: json!({"axis": axis}),
+                });
             }
-        });
+        }
     }
 
     fn draw_cdmw_normals_commands(
@@ -1223,7 +1229,7 @@ impl LabApplication {
         }
         if static_exact {
             ui.colored_label(
-                cdmw_readable(ui, Color32::from_rgb(245, 190, 75)),
+                cdmw_warning_colour(ui),
                 crate::localization::tr("PAM and PAMLOD files store no normals or tangents. The game computes them from the faces."),
             );
         }
@@ -1267,7 +1273,7 @@ impl LabApplication {
                                     numeric::value(&mut self.cdmw_uv_scale_factor)
                                         .speed(0.01)
                                         .range(0.001..=100.0)
-                                        .compact_width(width),
+                                        .quiet().compact_width(width),
                                 )
                                 .on_hover_text(crate::localization::tr("Scale factor"));
                             })
@@ -1289,41 +1295,34 @@ impl LabApplication {
                             close |= cdmw_uv_command(ui, column, actions, label, params, enabled, &blocked);
                         }
                         column.group(ui, "Move");
-                        column.labelled(ui, "Move step", |ui| {
+                        column.labelled_right(ui, "Move step", |ui| {
                             ui.add(
                                 numeric::value(&mut self.cdmw_uv_offset_step)
                                     .speed(0.005)
                                     .range(0.0001..=10.0)
-                                    .compact_width(width),
+                                    .quiet().compact_width(width),
                             );
                         });
                         // Stepping is repeated by nature, so the menu stays open for it.
                         let offset = self.cdmw_uv_offset_step;
-                        let steps = ui.horizontal(|ui| {
-                            ui.add_space(ui.spacing().button_padding.x);
-                            for (label, uv) in [
-                                ("U-", [-offset, 0.0]),
-                                ("U+", [offset, 0.0]),
-                                ("V-", [0.0, -offset]),
-                                ("V+", [0.0, offset]),
-                            ] {
-                                if ui
-                                    .add_enabled(
-                                        enabled,
-                                        Button::new(crate::localization::tr(label)),
-                                    )
-                                    .on_disabled_hover_text(&blocked)
-                                    .clicked()
-                                {
-                                    actions.push(UiAction::CdmwMeshAction {
-                                        action: "uv_transform",
-                                        label: "Move UV",
-                                        params: json!({"offset": uv}),
-                                    });
-                                }
+                        let steps = [
+                            ("U-", [-offset, 0.0]),
+                            ("U+", [offset, 0.0]),
+                            ("V-", [0.0, -offset]),
+                            ("V+", [0.0, offset]),
+                        ];
+                        let buttons = steps.map(|(label, _)| CdmwMenuRow::new(label, enabled));
+                        for (response, (_, uv)) in
+                            column.cells(ui, buttons.into(), None).into_iter().zip(steps)
+                        {
+                            if response.on_disabled_hover_text(&blocked).clicked() {
+                                actions.push(UiAction::CdmwMeshAction {
+                                    action: "uv_transform",
+                                    label: "Move UV",
+                                    params: json!({"offset": uv}),
+                                });
                             }
-                        });
-                        column.fit(steps.response.rect.width());
+                        }
                     }
                     1 => {
                         for (label, params) in [
@@ -1401,7 +1400,7 @@ impl LabApplication {
                             });
                             close = true;
                         }
-                        column.labelled(ui, "Texture px", |ui| {
+                        column.labelled_right(ui, "Texture px", |ui| {
                             for (label, value) in [
                                 ("W", &mut self.cdmw_uv_pixel_width),
                                 ("H", &mut self.cdmw_uv_pixel_height),
@@ -1411,7 +1410,7 @@ impl LabApplication {
                                     numeric::value(value)
                                         .speed(1)
                                         .range(1..=32768)
-                                        .compact_width(width),
+                                        .quiet().compact_width(width),
                                 );
                             }
                         });
@@ -1434,7 +1433,7 @@ impl LabApplication {
             },
         );
         if let Some(feedback) = &self.cdmw_uv_feedback {
-            cdmw_menu_note(ui, CdmwMenuTone::Green, |ui| {
+            cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
                 ui.label(crate::localization::tr(format!("Result: {feedback}")));
             });
         }
@@ -1466,7 +1465,7 @@ impl LabApplication {
                 _ => self.draw_cdmw_overlay_appearance(ui, column),
             },
         );
-        cdmw_menu_note(ui, CdmwMenuTone::Blue, |ui| {
+        cdmw_menu_note(ui, None, |ui| {
             if ui
                 .button(crate::localization::tr("Keyboard Shortcuts..."))
                 .clicked()
@@ -1535,21 +1534,23 @@ impl LabApplication {
         let close = actions.len() > before;
         column.group(ui, "Turn");
         // Turning goes in steps, so the menu stays open for it.
-        let turn = ui.horizontal(|ui| {
-            for (label, degrees, shortcut) in [
-                ("Yaw -15°", -15.0, Shortcut::YawMinus15),
-                ("Yaw +15°", 15.0, Shortcut::YawPlus15),
-            ] {
-                let mut response = ui.button(crate::localization::tr(label));
-                if let Some(hint) = self.shortcut_tooltip(shortcut) {
-                    response = response.on_hover_text(hint);
-                }
-                if response.clicked() {
-                    actions.push(UiAction::OrbitYaw(degrees));
-                }
+        let turns = [
+            ("Yaw -15°", -15.0, Shortcut::YawMinus15),
+            ("Yaw +15°", 15.0, Shortcut::YawPlus15),
+        ];
+        let buttons = turns.map(|(label, _, _)| CdmwMenuRow::new(label, true));
+        for (mut response, (_, degrees, shortcut)) in column
+            .cells(ui, buttons.into(), None)
+            .into_iter()
+            .zip(turns)
+        {
+            if let Some(hint) = self.shortcut_tooltip(shortcut) {
+                response = response.on_hover_text(hint);
             }
-        });
-        column.fit(turn.response.rect.width());
+            if response.clicked() {
+                actions.push(UiAction::OrbitYaw(degrees));
+            }
+        }
         close
     }
 
@@ -1612,7 +1613,6 @@ impl LabApplication {
     fn draw_cdmw_display_modes(&mut self, ui: &mut egui::Ui, column: &mut CdmwMenuColumn) {
         // Two short columns, read downwards, instead of one list of sixteen.
         let rows = CDMW_VIEW_MODES.len().div_ceil(2);
-        let spacing = ui.spacing().item_spacing.x;
         let widths = [0, 1].map(|side| {
             CDMW_VIEW_MODES
                 .iter()
@@ -1621,42 +1621,47 @@ impl LabApplication {
                 .map(|(_, label)| CdmwMenuRow::new(label, true).natural_width(ui))
                 .fold(0.0_f32, f32::max)
         });
-        column.fit(widths[0] + spacing + widths[1]);
         for index in 0..rows {
-            ui.horizontal(|ui| {
-                for (side, width) in widths.into_iter().enumerate() {
-                    let Some((mode, label)) = CDMW_VIEW_MODES.get(side * rows + index).copied()
-                    else {
-                        continue;
-                    };
-                    let islands = label == "Island colors";
-                    let enabled = (!cdmw_view_mode_needs_textures(mode)
+            let modes: Vec<_> = [index, rows + index]
+                .into_iter()
+                .filter_map(|index| CDMW_VIEW_MODES.get(index).copied())
+                .collect();
+            let buttons = modes
+                .iter()
+                .map(|(mode, label)| {
+                    let islands = *label == "Island colors";
+                    let enabled = (!cdmw_view_mode_needs_textures(*mode)
                         || self.cdmw_textured_mode_available)
                         && (!islands || self.cdmw_state["mesh_islands"]["color_faces"].is_array());
-                    let active = self.view_mode == mode
-                        && (mode != ViewMode::PartId || self.cdmw_island_colours == islands);
-                    if CdmwMenuRow::new(label, enabled)
-                        .selected(active)
-                        .show(ui, width)
-                        .on_disabled_hover_text(crate::localization::tr(
-                            &self.cdmw_textured_mode_reason,
-                        ))
-                        .clicked()
-                    {
-                        if islands {
-                            self.set_cdmw_island_colours(true);
-                        } else {
-                            self.set_cdmw_display_mode(mode);
-                        }
+                    let active = self.view_mode == *mode
+                        && (*mode != ViewMode::PartId || self.cdmw_island_colours == islands);
+                    CdmwMenuRow::new(label, enabled).selected(active)
+                })
+                .collect();
+            for (response, (mode, label)) in column
+                .cells(ui, buttons, Some(&widths[..modes.len()]))
+                .into_iter()
+                .zip(modes)
+            {
+                if response
+                    .on_disabled_hover_text(crate::localization::tr(
+                        &self.cdmw_textured_mode_reason,
+                    ))
+                    .clicked()
+                {
+                    if label == "Island colors" {
+                        self.set_cdmw_island_colours(true);
+                    } else {
+                        self.set_cdmw_display_mode(mode);
                     }
                 }
-            });
+            }
         }
         if !self.cdmw_textured_mode_available {
             ui.label(
                 RichText::new(crate::localization::tr(&self.cdmw_textured_mode_reason))
                     .small()
-                    .color(cdmw_readable(ui, Color32::from_rgb(230, 170, 90))),
+                    .color(cdmw_warning_colour(ui)),
             );
         }
     }
@@ -1707,36 +1712,28 @@ impl LabApplication {
     /// folder dialog was asked for.
     fn draw_cdmw_output_menu(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) -> bool {
         let comparing = self.cdmw_morph_comparison_active();
-        cdmw_menu_card(ui, "How Finish saves", CdmwMenuTone::Blue, |ui| {
+        cdmw_menu_card(ui, "How Finish saves", |ui| {
             ui.add_enabled_ui(!comparing, |ui| {
                 self.draw_cdmw_output_policy(ui, actions, false);
             });
         });
-        cdmw_menu_card(ui, "Export…", CdmwMenuTone::Green, |ui| {
+        cdmw_menu_card(ui, "Export…", |ui| {
             self.draw_cdmw_export_buttons(ui, actions, comparing);
         });
         if !self.cdmw_returns_to_new_item() {
-            cdmw_menu_card(
-                ui,
-                "Continue an exported package",
-                CdmwMenuTone::Violet,
-                |ui| {
-                    if ui
-                        .add_enabled(
-                            state_bool(&self.cdmw_state, "authoring_enabled") && !comparing,
-                            Button::new(crate::localization::tr("Open Package in CDMW...")).wrap(),
-                        )
-                        .on_disabled_hover_text(crate::localization::tr(if comparing {
-                            "Turn outfit corrections back on to continue editing."
-                        } else {
-                            "This session is read-only; choose an editable output route first"
-                        }))
-                        .clicked()
-                    {
-                        actions.push(UiAction::ChooseCdmwImportPackage);
-                    }
-                },
-            );
+            cdmw_menu_card(ui, "Continue an exported package", |ui| {
+                let enabled = state_bool(&self.cdmw_state, "authoring_enabled") && !comparing;
+                if cdmw_tool_button_row(ui, "Open Package in CDMW...", enabled)
+                    .on_disabled_hover_text(crate::localization::tr(if comparing {
+                        "Turn outfit corrections back on to continue editing."
+                    } else {
+                        "This session is read-only; choose an editable output route first"
+                    }))
+                    .clicked()
+                {
+                    actions.push(UiAction::ChooseCdmwImportPackage);
+                }
+            });
         }
         actions.iter().any(|action| {
             matches!(
@@ -1754,31 +1751,27 @@ impl LabApplication {
         actions: &mut Vec<UiAction>,
         comparing: bool,
     ) {
-        ui.add_enabled_ui(!self.cdmw_busy() && !comparing, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (format, label) in [
-                    ("glb", "GLB (.glb)"),
-                    ("fbx", "FBX (.fbx)"),
-                    ("obj", "OBJ (.obj)"),
-                ] {
-                    if ui.button(label).clicked() {
-                        actions.push(UiAction::ChooseCdmwExport(format));
-                    }
-                }
-            });
-            ui.small(crate::localization::tr(
-                "Keep the companion files to import your edits back into CDMW.",
-            ));
-        });
+        let ready = !self.cdmw_busy() && !comparing;
+        let formats = [
+            ("glb", "GLB (.glb)"),
+            ("fbx", "FBX (.fbx)"),
+            ("obj", "OBJ (.obj)"),
+        ];
+        let rows = formats.map(|(_, label)| CdmwMenuRow::new(label, ready));
+        for (response, (format, _)) in cdmw_tool_row(ui, rows.into()).into_iter().zip(formats) {
+            if response.clicked() {
+                actions.push(UiAction::ChooseCdmwExport(format));
+            }
+        }
+        ui.small(crate::localization::tr(
+            "Keep the companion files to import your edits back into CDMW.",
+        ));
         if self.cdmw_state.get("replacement").is_none() {
             return;
         }
         let rig_export = &self.cdmw_state["replacement"]["rig_export"];
         let ready = rig_export["available"].as_bool().unwrap_or(false);
-        let response = ui.add_enabled(
-            ready && !self.cdmw_busy(),
-            Button::new(crate::localization::tr("Export Rig GLB…")),
-        );
+        let response = cdmw_tool_button_row(ui, "Export Rig GLB…", ready && !self.cdmw_busy());
         if response.clicked() {
             actions.push(UiAction::ChooseCdmwRigExport);
         }

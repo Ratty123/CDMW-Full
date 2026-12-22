@@ -12,13 +12,20 @@ pub(crate) use delete_guidance::driven_by_automation;
 pub(crate) use morph_refit_extensions::RefitExtensionEdits;
 pub(crate) mod keyboard;
 mod menu_layout;
-use menu_layout::{CdmwMenuTone, cdmw_blue_tint};
+use menu_layout::{
+    CdmwMenuRow, CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_inset,
+    cdmw_tool_row, cdmw_tool_ui,
+};
+use tool_icons::CdmwIcon;
 mod morph_authoring;
 mod morph_body_controls;
 mod morph_outfit_workflows;
 mod morph_workflow;
 mod refit_diagnostics;
 mod replacement_mapping;
+mod section_header;
+pub(crate) use section_header::CdmwSection;
+mod tool_icons;
 pub(crate) mod top_menus;
 #[cfg(test)]
 pub(crate) use refit_diagnostics::cdmw_pose_display_deformation_reference;
@@ -45,6 +52,7 @@ pub(crate) mod numeric {
         suffix: String,
         min_decimals: usize,
         compact_width: Option<f32>,
+        quiet: bool,
     }
 
     pub(crate) fn value<N: Numeric>(value: &mut N) -> Number<'_> {
@@ -64,6 +72,7 @@ pub(crate) mod numeric {
             suffix: String::new(),
             min_decimals: 0,
             compact_width: None,
+            quiet: false,
         }
     }
 
@@ -85,6 +94,13 @@ pub(crate) mod numeric {
             self.compact_width = Some(width);
             self
         }
+
+        /// Leaves out the increment button. A right click opens its choices instead.
+        pub(crate) fn quiet(mut self) -> Self {
+            self.quiet = true;
+            self
+        }
+
         pub(crate) fn range<N: Numeric>(mut self, range: RangeInclusive<N>) -> Self {
             self.range = range.start().to_f64()..=range.end().to_f64();
             self
@@ -161,45 +177,47 @@ pub(crate) mod numeric {
             .0
     }
 
-    fn increment(ui: &mut Ui, id: egui::Id, step: &mut f64, integer: bool) {
-        menu(ui, "⋮", |ui| {
-            ui.label(crate::localization::tr("Custom increment"));
-            let mut custom = *step;
+    fn increment_choices(ui: &mut Ui, step: &mut f64, integer: bool) {
+        ui.label(crate::localization::tr("Custom increment"));
+        let mut custom = *step;
+        if ui
+            .add(
+                egui::DragValue::new(&mut custom)
+                    .range(if integer { 1.0..=1e12 } else { 1e-9..=1e12 })
+                    .speed(*step / 10.0)
+                    .max_decimals(if integer { 0 } else { 9 })
+                    .custom_parser(parse),
+            )
+            .changed()
+            && custom.is_finite()
+            && custom > 0.0
+        {
+            *step = if integer {
+                custom.round().max(1.0)
+            } else {
+                custom
+            };
+        }
+        ui.separator();
+        ui.label(crate::localization::tr("Increment"));
+        for candidate in [
+            0.000001, 0.0001, 0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 100.0,
+        ] {
+            if integer && candidate < 1.0 {
+                continue;
+            }
             if ui
-                .add(
-                    egui::DragValue::new(&mut custom)
-                        .range(if integer { 1.0..=1e12 } else { 1e-9..=1e12 })
-                        .speed(*step / 10.0)
-                        .max_decimals(if integer { 0 } else { 9 })
-                        .custom_parser(parse),
-                )
-                .changed()
-                && custom.is_finite()
-                && custom > 0.0
+                .selectable_value(step, candidate, candidate.to_string())
+                .clicked()
             {
-                *step = if integer {
-                    custom.round().max(1.0)
-                } else {
-                    custom
-                };
+                ui.close();
             }
-            ui.separator();
-            ui.label(crate::localization::tr("Increment"));
-            for candidate in [
-                0.000001, 0.0001, 0.001, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0, 100.0,
-            ] {
-                if integer && candidate < 1.0 {
-                    continue;
-                }
-                if ui
-                    .selectable_value(step, candidate, candidate.to_string())
-                    .clicked()
-                {
-                    ui.close();
-                }
-            }
-        })
-        .on_hover_text(crate::localization::tr(format!("Increment: {step}")));
+        }
+    }
+
+    fn increment(ui: &mut Ui, id: egui::Id, step: &mut f64, integer: bool) {
+        menu(ui, "⋮", |ui| increment_choices(ui, step, integer))
+            .on_hover_text(crate::localization::tr(format!("Increment: {step}")));
         ui.data_mut(|data| data.insert_temp(id, *step));
     }
 
@@ -377,9 +395,11 @@ pub(crate) mod numeric {
                         };
                         ui.spacing_mut().interact_size = old_size;
                         response.on_hover_text(format!("{old}{}", self.suffix))
-                    } else { ui.add(drag) }.on_hover_text(crate::localization::tr(
+                    } else { ui.add(drag) }.on_hover_text(crate::localization::tr(if self.quiet {
+                        "Click to type. Scroll or use Up/Down while focused. Right-click to choose an increment."
+                    } else {
                         "Click to type. Scroll or use Up/Down while focused. Choose an increment with ⋮."
-                    ));
+                    }));
                     ui.visuals_mut().widgets = button_widgets;
                     if cancel {
                         next = old;
@@ -401,7 +421,14 @@ pub(crate) mod numeric {
                         ui.data_mut(|data| data.remove::<String>(response.id));
                         ui.ctx().request_repaint();
                     }
-                    increment(ui, id, &mut step, self.integer);
+                    if self.quiet {
+                        egui::Popup::context_menu(&response)
+                            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                            .show(|ui| increment_choices(ui, &mut step, self.integer));
+                        ui.data_mut(|data| data.insert_temp(id, step));
+                    } else {
+                        increment(ui, id, &mut step, self.integer);
+                    }
                     if !self.text.is_empty() { response |= ui.label(self.text); }
                     response
                 };
@@ -856,223 +883,241 @@ fn cdmw_sidebar_button_with_tooltip(
             egui::StrokeKind::Inside,
         );
         let stroke = egui::Stroke::new((side / 22.0).clamp(1.4, 2.0), visuals.fg_stroke.color);
-        let center = rect.center();
-        let radius = side * 0.28;
-        let p = |x: f32, y: f32| center + egui::vec2(x, y) * radius;
-        let line = |a: [f32; 2], b: [f32; 2]| {
-            painter.line_segment([p(a[0], a[1]), p(b[0], b[1])], stroke);
-        };
-        let path = |points: &[[f32; 2]]| {
-            painter.add(egui::Shape::line(
-                points.iter().map(|v| p(v[0], v[1])).collect(),
-                stroke,
-            ));
-        };
-        let curve = |points: [[f32; 2]; 4]| {
-            painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
-                points.map(|point| p(point[0], point[1])),
-                false,
-                Color32::TRANSPARENT,
-                stroke,
-            ));
-        };
-        let square = |a: [f32; 2], b: [f32; 2]| {
-            painter.rect_stroke(
-                egui::Rect::from_two_pos(p(a[0], a[1]), p(b[0], b[1])),
-                0.0,
-                stroke,
-                egui::StrokeKind::Inside,
-            );
-        };
-        match icon {
-            CdmwSidebarIcon::Chevron(right) => {
-                let direction = if right { 1.0 } else { -1.0 };
-                path(&[
-                    [-0.4 * direction, -0.7],
-                    [0.4 * direction, 0.0],
-                    [-0.4 * direction, 0.7],
-                ]);
-            }
-            CdmwSidebarIcon::Close => {
-                line([-0.6, -0.6], [0.6, 0.6]);
-                line([-0.6, 0.6], [0.6, -0.6]);
-            }
-            CdmwSidebarIcon::Pin => {
-                path(&[
-                    [-0.5, -0.9],
-                    [0.5, -0.9],
-                    [0.4, -0.1],
-                    [0.7, 0.3],
-                    [-0.7, 0.3],
-                    [-0.4, -0.1],
-                    [-0.5, -0.9],
-                ]);
-                line([0.0, 0.3], [0.0, 1.0]);
-            }
-            CdmwSidebarIcon::More => {
-                for x in [-0.7, 0.0, 0.7] {
-                    painter.circle_filled(p(x, 0.0), radius * 0.17, stroke.color);
-                }
-            }
-            CdmwSidebarIcon::Undo | CdmwSidebarIcon::Redo => {
-                // An arrow that turns back; Redo is its mirror image.
-                let side = if matches!(icon, CdmwSidebarIcon::Undo) {
-                    1.0
-                } else {
-                    -1.0
-                };
-                path(&[
-                    [-0.45 * side, -0.85],
-                    [-0.95 * side, -0.35],
-                    [-0.45 * side, 0.15],
-                ]);
-                line([-0.95 * side, -0.35], [0.3 * side, -0.35]);
-                curve([
-                    [0.3 * side, -0.35],
-                    [1.15 * side, -0.35],
-                    [1.15 * side, 0.8],
-                    [0.3 * side, 0.8],
-                ]);
-                line([0.3 * side, 0.8], [-0.35 * side, 0.8]);
-            }
-            CdmwSidebarIcon::Page(page) => match page {
-                CdmwRailPage::Select => path(&[
-                    [-0.62, -0.95],
-                    [0.78, 0.18],
-                    [0.02, 0.18],
-                    [-0.41, 0.84],
-                    [-0.62, -0.95],
-                ]),
-                CdmwRailPage::Move => {
-                    line([-1.0, 0.0], [1.0, 0.0]);
-                    line([0.0, -1.0], [0.0, 1.0]);
-                    for direction in [-1.0, 1.0] {
-                        path(&[
-                            [direction * 0.65, -0.35],
-                            [direction, 0.0],
-                            [direction * 0.65, 0.35],
-                        ]);
-                        path(&[
-                            [-0.35, direction * 0.65],
-                            [0.0, direction],
-                            [0.35, direction * 0.65],
-                        ]);
-                    }
-                }
-                CdmwRailPage::Rotate => {
-                    let points: Vec<_> = (0..33)
-                        .map(|i| {
-                            let angle = 0.5 + i as f32 * 5.4 / 32.0;
-                            [angle.cos() * 0.9, angle.sin() * 0.9]
-                        })
-                        .collect();
-                    path(&points);
-                    path(&[[0.48, -0.57], [0.85, -0.34], [0.98, -0.73]]);
-                }
-                CdmwRailPage::Scale => {
-                    square([-0.95, 0.22], [-0.22, 0.95]);
-                    line([-0.13, 0.13], [0.9, -0.9]);
-                    path(&[[0.27, -0.9], [0.9, -0.9], [0.9, -0.27]]);
-                }
-                CdmwRailPage::Grab => {
-                    curve([[-0.2, 1.0], [-0.42, 1.0], [-0.47, 0.87], [-0.58, 0.67]]);
-                    line([-0.58, 0.67], [-1.0, -0.06]);
-                    curve([[-1.0, -0.06], [-1.12, -0.3], [-0.83, -0.38], [-0.55, 0.04]]);
-                    line([-0.55, 0.04], [-0.55, -0.65]);
-                    curve([
-                        [-0.55, -0.65],
-                        [-0.55, -0.95],
-                        [-0.23, -0.95],
-                        [-0.23, -0.65],
-                    ]);
-                    path(&[[-0.23, -0.65], [-0.23, -0.12], [-0.23, -0.87]]);
-                    curve([[-0.23, -0.87], [-0.23, -1.15], [0.1, -1.15], [0.1, -0.87]]);
-                    path(&[[0.1, -0.87], [0.1, -0.12], [0.1, -0.7]]);
-                    curve([[0.1, -0.7], [0.1, -0.98], [0.43, -0.98], [0.43, -0.7]]);
-                    path(&[[0.43, -0.7], [0.43, -0.05], [0.43, -0.43]]);
-                    curve([[0.43, -0.43], [0.43, -0.68], [0.76, -0.68], [0.76, -0.43]]);
-                    line([0.76, -0.43], [0.76, 0.0]);
-                    curve([[0.76, 0.0], [0.8, 0.38], [0.68, 0.67], [0.43, 0.94]]);
-                    curve([[0.43, 0.94], [0.38, 1.02], [0.06, 1.0], [-0.2, 1.0]]);
-                }
-                CdmwRailPage::Bend => {
-                    curve([[-0.85, 0.8], [-0.85, -0.9], [0.7, -0.9], [0.7, 0.45]]);
-                    painter.circle_filled(p(-0.85, 0.8), radius * 0.16, stroke.color);
-                    path(&[[0.35, 0.1], [0.7, 0.45], [1.0, 0.05]]);
-                }
-                CdmwRailPage::Smooth => {
-                    curve([[-1.0, 0.1], [-0.65, -0.52], [-0.37, -0.52], [0.0, 0.0]]);
-                    curve([[0.0, 0.0], [0.37, 0.52], [0.65, 0.52], [1.0, -0.1]]);
-                }
-                CdmwRailPage::Inflate => {
-                    painter.circle_stroke(center, radius * 0.5, stroke);
-                    for direction in [-1.0, 1.0] {
-                        line([direction * 0.73, 0.0], [direction * 1.1, 0.0]);
-                        path(&[
-                            [direction * 0.91, -0.2],
-                            [direction * 1.1, 0.0],
-                            [direction * 0.91, 0.2],
-                        ]);
-                        line([0.0, direction * 0.73], [0.0, direction * 1.1]);
-                        path(&[
-                            [-0.2, direction * 0.91],
-                            [0.0, direction * 1.1],
-                            [0.2, direction * 0.91],
-                        ]);
-                    }
-                }
-                CdmwRailPage::Pinch => {
-                    for direction in [-1.0, 1.0] {
-                        line([direction, 0.0], [direction * 0.26, 0.0]);
-                        path(&[
-                            [direction * 0.53, -0.27],
-                            [direction * 0.26, 0.0],
-                            [direction * 0.53, 0.27],
-                        ]);
-                        line([0.0, direction], [0.0, direction * 0.26]);
-                        path(&[
-                            [-0.27, direction * 0.53],
-                            [0.0, direction * 0.26],
-                            [0.27, direction * 0.53],
-                        ]);
-                    }
-                }
-                CdmwRailPage::Cloth => {
-                    line([-1.0, 0.7], [-0.48, -0.72]);
-                    curve([[-0.48, -0.72], [-0.3, -1.05], [0.0, -1.0], [0.22, -0.72]]);
-                    curve([[0.22, -0.72], [0.4, -0.51], [0.68, -0.55], [0.82, -0.6]]);
-                    line([0.82, -0.6], [1.0, 0.8]);
-                    curve([[1.0, 0.8], [0.64, 1.08], [0.27, 1.08], [0.07, 0.88]]);
-                    curve([[0.07, 0.88], [-0.42, 0.53], [-0.7, 0.33], [-1.0, 0.7]]);
-                    line([0.22, -0.72], [0.07, 0.88]);
-                }
-                CdmwRailPage::Jiggle => {
-                    path(&[[-0.6, -0.5], [0.0, -1.0], [0.6, -0.5]]);
-                    path(&[[-0.6, 0.5], [0.0, 1.0], [0.6, 0.5]]);
-                    curve([[-0.9, 0.0], [-0.3, -0.6], [0.3, 0.6], [0.9, 0.0]]);
-                }
-                CdmwRailPage::MorphRefit => {
-                    for [x, y] in [[-0.75, -0.75], [0.75, -0.75], [0.75, 0.75], [-0.75, 0.75]] {
-                        painter.circle_stroke(p(x, y), radius * 0.18, stroke);
-                    }
-                    curve([[-0.5, -0.74], [-0.17, -0.5], [0.17, -0.5], [0.5, -0.74]]);
-                    curve([[0.74, -0.5], [0.5, -0.17], [0.5, 0.17], [0.74, 0.5]]);
-                    curve([[0.5, 0.74], [0.17, 0.5], [-0.17, 0.5], [-0.5, 0.74]]);
-                    curve([[-0.74, 0.5], [-0.5, 0.17], [-0.5, -0.17], [-0.74, -0.5]]);
-                }
-                CdmwRailPage::RigWeights => {
-                    painter.circle_stroke(center, radius * 0.7, stroke);
-                }
-                // These open from the top bar and the Inspector, not from the rail.
-                CdmwRailPage::VertexParameters
-                | CdmwRailPage::Topology
-                | CdmwRailPage::Cleanup
-                | CdmwRailPage::Normals
-                | CdmwRailPage::Uv => {}
-            },
-        }
+        cdmw_paint_sidebar_icon(painter, icon, rect.center(), side * 0.28, stroke);
     }
     response.on_hover_text(tooltip)
+}
+
+/// Draws `icon` about `radius` points around `center`.
+fn cdmw_paint_sidebar_icon(
+    painter: &egui::Painter,
+    icon: CdmwSidebarIcon,
+    center: egui::Pos2,
+    radius: f32,
+    stroke: egui::Stroke,
+) {
+    let p = |x: f32, y: f32| center + egui::vec2(x, y) * radius;
+    let line = |a: [f32; 2], b: [f32; 2]| {
+        painter.line_segment([p(a[0], a[1]), p(b[0], b[1])], stroke);
+    };
+    let path = |points: &[[f32; 2]]| {
+        painter.add(egui::Shape::line(
+            points.iter().map(|v| p(v[0], v[1])).collect(),
+            stroke,
+        ));
+    };
+    let curve = |points: [[f32; 2]; 4]| {
+        painter.add(egui::epaint::CubicBezierShape::from_points_stroke(
+            points.map(|point| p(point[0], point[1])),
+            false,
+            Color32::TRANSPARENT,
+            stroke,
+        ));
+    };
+    let square = |a: [f32; 2], b: [f32; 2]| {
+        painter.rect_stroke(
+            egui::Rect::from_two_pos(p(a[0], a[1]), p(b[0], b[1])),
+            0.0,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+    };
+    match icon {
+        CdmwSidebarIcon::Chevron(right) => {
+            let direction = if right { 1.0 } else { -1.0 };
+            path(&[
+                [-0.4 * direction, -0.7],
+                [0.4 * direction, 0.0],
+                [-0.4 * direction, 0.7],
+            ]);
+        }
+        CdmwSidebarIcon::Close => {
+            line([-0.6, -0.6], [0.6, 0.6]);
+            line([-0.6, 0.6], [0.6, -0.6]);
+        }
+        CdmwSidebarIcon::Pin => {
+            path(&[
+                [-0.5, -0.9],
+                [0.5, -0.9],
+                [0.4, -0.1],
+                [0.7, 0.3],
+                [-0.7, 0.3],
+                [-0.4, -0.1],
+                [-0.5, -0.9],
+            ]);
+            line([0.0, 0.3], [0.0, 1.0]);
+        }
+        CdmwSidebarIcon::More => {
+            for x in [-0.7, 0.0, 0.7] {
+                painter.circle_filled(p(x, 0.0), radius * 0.17, stroke.color);
+            }
+        }
+        CdmwSidebarIcon::Undo | CdmwSidebarIcon::Redo => {
+            // An arrow that turns back; Redo is its mirror image.
+            let side = if matches!(icon, CdmwSidebarIcon::Undo) {
+                1.0
+            } else {
+                -1.0
+            };
+            path(&[
+                [-0.45 * side, -0.85],
+                [-0.95 * side, -0.35],
+                [-0.45 * side, 0.15],
+            ]);
+            line([-0.95 * side, -0.35], [0.3 * side, -0.35]);
+            curve([
+                [0.3 * side, -0.35],
+                [1.15 * side, -0.35],
+                [1.15 * side, 0.8],
+                [0.3 * side, 0.8],
+            ]);
+            line([0.3 * side, 0.8], [-0.35 * side, 0.8]);
+        }
+        CdmwSidebarIcon::Page(page) => match page {
+            CdmwRailPage::Select => path(&[
+                [-0.62, -0.95],
+                [0.78, 0.18],
+                [0.02, 0.18],
+                [-0.41, 0.84],
+                [-0.62, -0.95],
+            ]),
+            CdmwRailPage::Move => {
+                line([-1.0, 0.0], [1.0, 0.0]);
+                line([0.0, -1.0], [0.0, 1.0]);
+                for direction in [-1.0, 1.0] {
+                    path(&[
+                        [direction * 0.65, -0.35],
+                        [direction, 0.0],
+                        [direction * 0.65, 0.35],
+                    ]);
+                    path(&[
+                        [-0.35, direction * 0.65],
+                        [0.0, direction],
+                        [0.35, direction * 0.65],
+                    ]);
+                }
+            }
+            CdmwRailPage::Rotate => {
+                let points: Vec<_> = (0..33)
+                    .map(|i| {
+                        let angle = 0.5 + i as f32 * 5.4 / 32.0;
+                        [angle.cos() * 0.9, angle.sin() * 0.9]
+                    })
+                    .collect();
+                path(&points);
+                path(&[[0.48, -0.57], [0.85, -0.34], [0.98, -0.73]]);
+            }
+            CdmwRailPage::Scale => {
+                square([-0.95, 0.22], [-0.22, 0.95]);
+                line([-0.13, 0.13], [0.9, -0.9]);
+                path(&[[0.27, -0.9], [0.9, -0.9], [0.9, -0.27]]);
+            }
+            CdmwRailPage::Grab => {
+                curve([[-0.2, 1.0], [-0.42, 1.0], [-0.47, 0.87], [-0.58, 0.67]]);
+                line([-0.58, 0.67], [-1.0, -0.06]);
+                curve([[-1.0, -0.06], [-1.12, -0.3], [-0.83, -0.38], [-0.55, 0.04]]);
+                line([-0.55, 0.04], [-0.55, -0.65]);
+                curve([
+                    [-0.55, -0.65],
+                    [-0.55, -0.95],
+                    [-0.23, -0.95],
+                    [-0.23, -0.65],
+                ]);
+                path(&[[-0.23, -0.65], [-0.23, -0.12], [-0.23, -0.87]]);
+                curve([[-0.23, -0.87], [-0.23, -1.15], [0.1, -1.15], [0.1, -0.87]]);
+                path(&[[0.1, -0.87], [0.1, -0.12], [0.1, -0.7]]);
+                curve([[0.1, -0.7], [0.1, -0.98], [0.43, -0.98], [0.43, -0.7]]);
+                path(&[[0.43, -0.7], [0.43, -0.05], [0.43, -0.43]]);
+                curve([[0.43, -0.43], [0.43, -0.68], [0.76, -0.68], [0.76, -0.43]]);
+                line([0.76, -0.43], [0.76, 0.0]);
+                curve([[0.76, 0.0], [0.8, 0.38], [0.68, 0.67], [0.43, 0.94]]);
+                curve([[0.43, 0.94], [0.38, 1.02], [0.06, 1.0], [-0.2, 1.0]]);
+            }
+            CdmwRailPage::Bend => {
+                curve([[-0.85, 0.8], [-0.85, -0.9], [0.7, -0.9], [0.7, 0.45]]);
+                painter.circle_filled(p(-0.85, 0.8), radius * 0.16, stroke.color);
+                path(&[[0.35, 0.1], [0.7, 0.45], [1.0, 0.05]]);
+            }
+            CdmwRailPage::Smooth => {
+                curve([[-1.0, 0.1], [-0.65, -0.52], [-0.37, -0.52], [0.0, 0.0]]);
+                curve([[0.0, 0.0], [0.37, 0.52], [0.65, 0.52], [1.0, -0.1]]);
+            }
+            CdmwRailPage::Inflate => {
+                painter.circle_stroke(center, radius * 0.5, stroke);
+                for direction in [-1.0, 1.0] {
+                    line([direction * 0.73, 0.0], [direction * 1.1, 0.0]);
+                    path(&[
+                        [direction * 0.91, -0.2],
+                        [direction * 1.1, 0.0],
+                        [direction * 0.91, 0.2],
+                    ]);
+                    line([0.0, direction * 0.73], [0.0, direction * 1.1]);
+                    path(&[
+                        [-0.2, direction * 0.91],
+                        [0.0, direction * 1.1],
+                        [0.2, direction * 0.91],
+                    ]);
+                }
+            }
+            CdmwRailPage::Pinch => {
+                for direction in [-1.0, 1.0] {
+                    line([direction, 0.0], [direction * 0.26, 0.0]);
+                    path(&[
+                        [direction * 0.53, -0.27],
+                        [direction * 0.26, 0.0],
+                        [direction * 0.53, 0.27],
+                    ]);
+                    line([0.0, direction], [0.0, direction * 0.26]);
+                    path(&[
+                        [-0.27, direction * 0.53],
+                        [0.0, direction * 0.26],
+                        [0.27, direction * 0.53],
+                    ]);
+                }
+            }
+            CdmwRailPage::Cloth => {
+                line([-1.0, 0.7], [-0.48, -0.72]);
+                curve([[-0.48, -0.72], [-0.3, -1.05], [0.0, -1.0], [0.22, -0.72]]);
+                curve([[0.22, -0.72], [0.4, -0.51], [0.68, -0.55], [0.82, -0.6]]);
+                line([0.82, -0.6], [1.0, 0.8]);
+                curve([[1.0, 0.8], [0.64, 1.08], [0.27, 1.08], [0.07, 0.88]]);
+                curve([[0.07, 0.88], [-0.42, 0.53], [-0.7, 0.33], [-1.0, 0.7]]);
+                line([0.22, -0.72], [0.07, 0.88]);
+            }
+            CdmwRailPage::Jiggle => {
+                path(&[[-0.6, -0.5], [0.0, -1.0], [0.6, -0.5]]);
+                path(&[[-0.6, 0.5], [0.0, 1.0], [0.6, 0.5]]);
+                curve([[-0.9, 0.0], [-0.3, -0.6], [0.3, 0.6], [0.9, 0.0]]);
+            }
+            CdmwRailPage::MorphRefit => {
+                for [x, y] in [[-0.75, -0.75], [0.75, -0.75], [0.75, 0.75], [-0.75, 0.75]] {
+                    painter.circle_stroke(p(x, y), radius * 0.18, stroke);
+                }
+                curve([[-0.5, -0.74], [-0.17, -0.5], [0.17, -0.5], [0.5, -0.74]]);
+                curve([[0.74, -0.5], [0.5, -0.17], [0.5, 0.17], [0.74, 0.5]]);
+                curve([[0.5, 0.74], [0.17, 0.5], [-0.17, 0.5], [-0.5, 0.74]]);
+                curve([[-0.74, 0.5], [-0.5, 0.17], [-0.5, -0.17], [-0.74, -0.5]]);
+            }
+            CdmwRailPage::RigWeights => {
+                // A bone between its two joints.
+                painter.circle_stroke(p(-0.65, 0.65), radius * 0.3, stroke);
+                painter.circle_stroke(p(0.7, -0.7), radius * 0.22, stroke);
+                path(&[
+                    [-0.6, 0.3],
+                    [-0.35, -0.2],
+                    [0.5, -0.6],
+                    [0.2, 0.35],
+                    [-0.3, 0.6],
+                ]);
+            }
+            // These open from the top bar and the Inspector, not from the rail.
+            CdmwRailPage::VertexParameters
+            | CdmwRailPage::Topology
+            | CdmwRailPage::Cleanup
+            | CdmwRailPage::Normals
+            | CdmwRailPage::Uv => {}
+        },
+    }
 }
 const REFIT_BODY_COLOUR: Color32 = Color32::from_rgb(100, 190, 245);
 const REFIT_ARMOR_COLOUR: Color32 = Color32::from_rgb(240, 190, 95);
@@ -1341,6 +1386,16 @@ pub(crate) fn cdmw_danger_colour(visuals: &egui::Visuals) -> Color32 {
         .unwrap_or(visuals.strong_text_color())
 }
 
+/// The theme's warning colour, readable on its panels.
+pub(crate) fn cdmw_warning_colour(ui: &egui::Ui) -> Color32 {
+    cdmw_readable(ui, ui.visuals().warn_fg_color)
+}
+
+/// The theme's error colour, readable on its panels.
+pub(crate) fn cdmw_error_colour(ui: &egui::Ui) -> Color32 {
+    cdmw_readable(ui, ui.visuals().error_fg_color)
+}
+
 /// The slider rail: the theme's control outline, lifted to at least 3:1 against the panel.
 pub(crate) fn cdmw_slider_rail(visuals: &egui::Visuals) -> Color32 {
     let outline = visuals.widgets.inactive.bg_stroke.color;
@@ -1354,7 +1409,7 @@ pub(crate) fn cdmw_slider_rail(visuals: &egui::Visuals) -> Color32 {
 fn cdmw_step_heading(ui: &mut egui::Ui, title: &str, done: bool, current: bool) {
     ui.horizontal(|ui| {
         if done {
-            ui.colored_label(cdmw_readable(ui, REFIT_READY_COLOUR), "✔");
+            ui.colored_label(cdmw_readable(ui, ui.visuals().hyperlink_color), "✔");
         }
         let text = RichText::new(crate::localization::tr(title)).strong();
         ui.label(if current {
@@ -1430,11 +1485,10 @@ fn cdmw_panel_title_width(ui: &egui::Ui, title: &str) -> f32 {
         + cdmw_text_width(ui, crate::localization::tr(title), egui::TextStyle::Body)
 }
 
+/// The room around a tool button's name: its icon, the padding, and 2 pt of slack
+/// so that rounded glyph widths never break a name in the middle of a word.
 fn cdmw_tool_button_padding_x(ui: &egui::Ui) -> f32 {
-    // Horizontal button padding plus 2 pt slack for subpixel glyph rounding
-    // so single-line or single-word tool labels never break mid-word inside
-    // `Button::wrap()`.
-    ui.spacing().button_padding.x * 2.0 + 2.0
+    cdmw_tool_inset(ui) + ui.spacing().button_padding.x + 2.0
 }
 
 /// The width a tool button needs to show its translated name on one line.
@@ -1442,13 +1496,6 @@ fn cdmw_tool_button_width(ui: &egui::Ui, label: &str) -> f32 {
     (cdmw_text_width(ui, crate::localization::tr(label), egui::TextStyle::Button)
         + cdmw_tool_button_padding_x(ui))
     .ceil()
-}
-
-/// How a rail group lays out its tool buttons: equal columns in the panel's width.
-struct CdmwToolGrid {
-    /// Each column's width.
-    columns: Vec<f32>,
-    rows: usize,
 }
 
 /// The width a tool button needs for its longest word, the narrowest it can
@@ -1465,37 +1512,68 @@ fn cdmw_tool_button_word_width(ui: &egui::Ui, label: &str) -> f32 {
 /// The height of a tool button `width` wide: its name wrapped between words
 /// to fit, and never less than one row.
 fn cdmw_tool_button_height(ui: &egui::Ui, label: &str, width: f32) -> f32 {
-    let padding = ui.spacing().button_padding;
     let text = ui
         .painter()
         .layout(
             crate::localization::tr(label),
             egui::TextStyle::Button.resolve(ui.style()),
             ui.visuals().text_color(),
-            (width - padding.x * 2.0).max(1.0),
+            (width - cdmw_tool_button_padding_x(ui) + 2.0).max(1.0),
         )
         .size()
         .y;
-    (text + padding.y * 2.0)
-        .max(ui.spacing().interact_size.y)
+    (text + ui.spacing().button_padding.y * 2.0)
+        .max(cdmw_tool_height(ui))
         .ceil()
 }
 
-impl CdmwToolGrid {
-    /// The tool index shown at `row`, `column`, if any.
-    fn index(&self, row: usize, column: usize) -> usize {
-        row * self.columns.len() + column
-    }
+/// One tool of the left panel: a button in `block` with the tool's icon and name.
+fn cdmw_tool_button(
+    ui: &mut egui::Ui,
+    block: &mut CdmwToolBlock,
+    place: egui::Rect,
+    page: CdmwRailPage,
+    text: String,
+    enabled: bool,
+    selected: bool,
+) -> egui::Response {
+    let id = ("cdmw-tool", cdmw_rail_page_label(page));
+    let ui = &mut cdmw_tool_ui(ui, place, enabled, id);
+    let response = ui.interact(place, ui.id().with("button"), egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, selected, &text)
+    });
+    let colour = block.add(ui, place, &response, selected);
+    let side = cdmw_icon_side(ui);
+    let padding = ui.spacing().button_padding.x;
+    cdmw_paint_sidebar_icon(
+        ui.painter(),
+        CdmwSidebarIcon::Page(page),
+        egui::pos2(place.left() + padding + side * 0.5, place.center().y),
+        side * 0.42,
+        egui::Stroke::new((side / 12.0).clamp(1.0, 2.0), colour),
+    );
+    let galley = ui.painter().layout(
+        text,
+        egui::TextStyle::Button.resolve(ui.style()),
+        colour,
+        (place.width() - cdmw_tool_inset(ui) - padding).max(1.0),
+    );
+    let at = egui::pos2(
+        place.left() + cdmw_tool_inset(ui),
+        place.center().y - galley.size().y * 0.5,
+    );
+    ui.painter().galley(at, galley, colour);
+    response
 }
 
-/// Lays out tool buttons in equal-width columns (at most three per row) inside
+/// How many tool buttons to put in a row (at most three), all equally wide, inside
 /// `available` width. Rows are balanced (four buttons make two rows of two, not
 /// three and one) so the layout stays orderly at every panel width. When only
 /// one full-label column fits in a group of three or more tools, two equal
 /// columns are used if every longest single word fits cleanly without
 /// mid-word breaks.
-fn cdmw_tool_grid(ui: &egui::Ui, labels: &[&str], available: f32) -> CdmwToolGrid {
-    let spacing = ui.spacing().item_spacing.x;
+fn cdmw_tool_grid(ui: &egui::Ui, labels: &[&str], available: f32) -> usize {
     let count = labels.len().max(1);
     let widest_full = labels
         .iter()
@@ -1505,11 +1583,7 @@ fn cdmw_tool_grid(ui: &egui::Ui, labels: &[&str], available: f32) -> CdmwToolGri
         .iter()
         .map(|label| cdmw_tool_button_word_width(ui, label))
         .fold(0.0_f32, f32::max);
-    let column_width = |columns: usize| {
-        ((available - spacing * (columns - 1) as f32) / columns as f32)
-            .floor()
-            .max(1.0)
-    };
+    let column_width = |columns: usize| (available / columns as f32).floor().max(1.0);
     let max_columns = count.min(3);
     let mut columns = (1..=max_columns)
         .rev()
@@ -1522,10 +1596,19 @@ fn cdmw_tool_grid(ui: &egui::Ui, labels: &[&str], available: f32) -> CdmwToolGri
     if columns == 1 && count > 2 && widest_word <= column_width(2) {
         columns = 2;
     }
-    CdmwToolGrid {
-        columns: vec![column_width(columns); columns],
-        rows: count.div_ceil(columns),
-    }
+    columns
+}
+
+const CDMW_SCROLL_BAR_OPACITY: f32 = 0.35;
+
+/// Gives the scroll bars in `ui` their own room beside the contents, always in view.
+pub(crate) fn cdmw_keep_scroll_bars(ui: &mut egui::Ui) {
+    let scroll = &mut ui.spacing_mut().scroll;
+    // egui's own solid bar has the full text colour, which no theme uses for one.
+    scroll.floating_width = scroll.bar_width;
+    scroll.floating_allocated_width =
+        scroll.bar_inner_margin + scroll.bar_width + scroll.bar_outer_margin;
+    scroll.dormant_handle_opacity = CDMW_SCROLL_BAR_OPACITY;
 }
 
 /// The outer width a side panel needs to show rows of these content widths
@@ -1714,29 +1797,6 @@ fn cdmw_paint_file_arrow(ui: &egui::Ui, rect: egui::Rect, open: bool, colour: Co
             .collect(),
         colour,
         egui::Stroke::NONE,
-    ));
-}
-
-/// A sheet of paper with a folded corner.
-fn cdmw_paint_file_icon(ui: &egui::Ui, rect: egui::Rect, colour: Color32) {
-    let half = egui::vec2(rect.height() * 0.23, rect.height() * 0.3);
-    let centre = rect.center();
-    let at = |x: f32, y: f32| centre + egui::vec2(x, y) * half;
-    let stroke = egui::Stroke::new(1.4, colour);
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![
-            at(-1.0, -1.0),
-            at(0.2, -1.0),
-            at(1.0, -0.35),
-            at(1.0, 1.0),
-            at(-1.0, 1.0),
-        ],
-        colour.gamma_multiply(0.22),
-        stroke,
-    ));
-    ui.painter().add(egui::Shape::line(
-        vec![at(0.2, -1.0), at(0.2, -0.35), at(1.0, -0.35)],
-        stroke,
     ));
 }
 
@@ -2041,6 +2101,10 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
     if let Some(scrollbar) = metric("scrollbar") {
         style.spacing.scroll.bar_width = scrollbar as f32;
     }
+    // A scroll bar is drawn in the text colour. Faded, it is about as strong as the
+    // theme's outlines, like the application's own.
+    style.spacing.scroll.active_handle_opacity = CDMW_SCROLL_BAR_OPACITY;
+    style.spacing.scroll.interact_handle_opacity = 0.5;
     // Controls follow the text and its padding, not a fixed height.
     style.spacing.interact_size.y = font_size + 2.0 * style.spacing.button_padding.y;
     for (text_style, size, family) in [
@@ -2671,12 +2735,12 @@ impl LabApplication {
             "Ready"
         };
         let colour = match status_label {
-            "Selected" => Color32::from_rgb(96, 210, 135),
-            "Live" => Color32::from_rgb(245, 190, 75),
-            _ => Color32::from_gray(170),
+            "Selected" => ui.visuals().strong_text_color(),
+            "Live" => cdmw_warning_colour(ui),
+            _ => ui.visuals().weak_text_color(),
         };
         ui.colored_label(
-            cdmw_readable(ui, colour),
+            colour,
             RichText::new(crate::localization::tr(status_label)).strong(),
         );
         ui.separator();
@@ -2689,8 +2753,7 @@ impl LabApplication {
             || self.status.to_ascii_lowercase().contains("rejected")
             || self.status.to_ascii_lowercase().contains("error");
         let text = if failed {
-            RichText::new(crate::localization::tr(&self.status))
-                .color(cdmw_readable(ui, Color32::from_rgb(245, 105, 105)))
+            RichText::new(crate::localization::tr(&self.status)).color(cdmw_error_colour(ui))
         } else {
             RichText::new(crate::localization::tr(&self.status))
         };
@@ -3298,35 +3361,40 @@ impl LabApplication {
                         if !direct_selection {
                             let labels: Vec<&str> =
                                 tools.iter().map(|(_, label, _)| *label).collect();
-                            let grid = cdmw_tool_grid(ui, &labels, ui.available_width());
-                            for row in 0..grid.rows {
-                                // A wrapped name makes its row taller; every
-                                // button of the row gets that height.
-                                let height = grid
-                                    .columns
+                            let columns = cdmw_tool_grid(ui, &labels, ui.available_width());
+                            let mut block = CdmwToolBlock::default();
+                            let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.y);
+                            for row in tools.chunks(columns) {
+                                // A wrapped name makes the row taller for all of it.
+                                let width = ui.available_width() / columns as f32;
+                                let height = row
                                     .iter()
-                                    .enumerate()
-                                    .filter_map(|(column, &width)| {
-                                        let (_, label, _) = tools.get(grid.index(row, column))?;
-                                        Some(cdmw_tool_button_height(ui, label, width))
-                                    })
+                                    .map(|(_, label, _)| cdmw_tool_button_height(ui, label, width))
                                     .fold(0.0_f32, f32::max);
-                                ui.horizontal(|ui| {
-                                    for (column, &width) in grid.columns.iter().enumerate() {
-                                        let Some(&tool) = tools.get(grid.index(row, column)) else {
-                                            continue;
-                                        };
-                                        self.draw_cdmw_tool_tab(
-                                            ui,
-                                            tool,
-                                            egui::vec2(width, height),
-                                            busy,
-                                            authoring,
-                                            policy_reason,
-                                        );
-                                    }
-                                });
+                                let (_, place) =
+                                    ui.allocate_space(egui::vec2(ui.available_width(), height));
+                                for (column, &tool) in row.iter().enumerate() {
+                                    let edge = |column: usize| {
+                                        (place.left() + width * column as f32).round()
+                                    };
+                                    let cell = egui::Rect::from_x_y_ranges(
+                                        edge(column)..=edge(column + 1),
+                                        place.y_range(),
+                                    );
+                                    self.draw_cdmw_tool_tab(
+                                        ui,
+                                        tool,
+                                        cell,
+                                        &mut block,
+                                        busy,
+                                        authoring,
+                                        policy_reason,
+                                    );
+                                }
                             }
+                            ui.spacing_mut().item_spacing.y = spacing;
+                            block.finish(ui);
+                            ui.add_space(3.0);
                         }
                         // Keep the navigation together instead of inserting a
                         // settings page between rows of related tool buttons.
@@ -3362,39 +3430,13 @@ impl LabApplication {
         group.openness > 0.0 && (direct_selection || active)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn draw_cdmw_tool_tab(
         &mut self,
         ui: &mut egui::Ui,
         (page, label, tool): (CdmwRailPage, &str, Option<ViewportTool>),
-        size: egui::Vec2,
-        busy: bool,
-        authoring: bool,
-        policy_reason: &str,
-    ) {
-        // Every button is one grid column wide and as tall as its row; a
-        // longer name (a "Preparing" note) wraps inside it.
-        ui.allocate_ui_with_layout(
-            size,
-            egui::Layout::top_down_justified(egui::Align::Center),
-            |ui| {
-                ui.set_width(size.x);
-                self.draw_cdmw_tool_tab_button(
-                    ui,
-                    (page, label, tool),
-                    size,
-                    busy,
-                    authoring,
-                    policy_reason,
-                );
-            },
-        );
-    }
-
-    fn draw_cdmw_tool_tab_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        (page, label, tool): (CdmwRailPage, &str, Option<ViewportTool>),
-        size: egui::Vec2,
+        place: egui::Rect,
+        block: &mut CdmwToolBlock,
         busy: bool,
         authoring: bool,
         policy_reason: &str,
@@ -3407,8 +3449,7 @@ impl LabApplication {
                 crate::localization::tr(label),
                 crate::localization::tr("Preparing")
             );
-            let response = ui
-                .add(Button::new(text).min_size(size).wrap())
+            let response = cdmw_tool_button(ui, block, place, page, text, true, false)
                 .on_hover_text(crate::localization::tr(&reason));
             if response.clicked() {
                 self.status = crate::localization::tr(&reason);
@@ -3416,15 +3457,11 @@ impl LabApplication {
             return;
         }
         let requires_authoring = !matches!(page, CdmwRailPage::Select | CdmwRailPage::RigWeights);
-        let mut response = ui.add_enabled(
-            !busy
-                && (!requires_authoring || authoring)
-                && (!self.cdmw_morph_comparison_active() || page == CdmwRailPage::Select),
-            Button::new(crate::localization::tr(label))
-                .selected(active)
-                .min_size(size)
-                .wrap(),
-        );
+        let enabled = !busy
+            && (!requires_authoring || authoring)
+            && (!self.cdmw_morph_comparison_active() || page == CdmwRailPage::Select);
+        let text = crate::localization::tr(label);
+        let mut response = cdmw_tool_button(ui, block, place, page, text, enabled, active);
         if let Some(hint) =
             keyboard::rail_page_action(page).and_then(|action| self.shortcut_tooltip(action))
         {
@@ -3580,24 +3617,31 @@ impl LabApplication {
         if heading {
             ui.label(RichText::new(crate::localization::tr("Output")).strong());
         }
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(!replacement, Button::new(crate::localization::tr("Exact")).selected(exact)).clicked() && !exact {
-                actions.push(UiAction::CdmwCommand {
-                    command: "configure_output_policy",
-                    arguments: json!({"policy": "exact_game_asset", "destination": ""}),
-                    label: "Switch to exact output",
-                });
-            }
-            if ui
-                .add_enabled(free_edit_refusal.is_none(), Button::new(crate::localization::tr("Free Edit")).selected(free_edit))
-                .on_hover_text(crate::localization::tr("Allows adding and removing geometry. Choose a folder for a new OBJ package."))
-                .on_disabled_hover_text(crate::localization::tr(free_edit_refusal.unwrap_or("")))
-                .clicked()
-                && !free_edit
-            {
-                actions.push(UiAction::ChooseCdmwFreeEdit);
-            }
-        });
+        let policies = cdmw_tool_row(
+            ui,
+            vec![
+                CdmwMenuRow::new("Exact", !replacement).selected(exact),
+                CdmwMenuRow::new("Free Edit", free_edit_refusal.is_none()).selected(free_edit),
+            ],
+        );
+        if policies[0].clicked() && !exact {
+            actions.push(UiAction::CdmwCommand {
+                command: "configure_output_policy",
+                arguments: json!({"policy": "exact_game_asset", "destination": ""}),
+                label: "Switch to exact output",
+            });
+        }
+        if policies[1]
+            .clone()
+            .on_hover_text(crate::localization::tr(
+                "Allows adding and removing geometry. Choose a folder for a new OBJ package.",
+            ))
+            .on_disabled_hover_text(crate::localization::tr(free_edit_refusal.unwrap_or("")))
+            .clicked()
+            && !free_edit
+        {
+            actions.push(UiAction::ChooseCdmwFreeEdit);
+        }
         let ready = state_bool(&self.cdmw_state, "output_destination_ready");
         let reason = state_str(&self.cdmw_state, "output_policy_reason").unwrap_or("");
         let summary = self.cdmw_output_summary().1;
@@ -3816,30 +3860,22 @@ impl LabApplication {
                     crate::cdmw_ui::numeric::value(&mut self.transform_translate_step).speed(0.001),
                 );
                 let step = self.transform_translate_step;
-                ui.horizontal_wrapped(|ui| {
-                    for (label, axis, sign) in [
-                        ("-X", "x", -1.0),
-                        ("+X", "x", 1.0),
-                        ("-Y", "y", -1.0),
-                        ("+Y", "y", 1.0),
-                        ("-Z", "z", -1.0),
-                        ("+Z", "z", 1.0),
-                    ] {
-                        if ui
-                            .add_enabled(selected, Button::new(crate::localization::tr(label)))
-                            .clicked()
-                        {
-                            let mut delta = [0.0_f32; 3];
-                            let index = match axis {
-                                "x" => 0,
-                                "y" => 1,
-                                _ => 2,
-                            };
-                            delta[index] = step * sign;
-                            actions.push(UiAction::Nudge(Vec3::from_array(delta)));
-                        }
+                let steps = [
+                    ("-X", Vec3::NEG_X),
+                    ("+X", Vec3::X),
+                    ("-Y", Vec3::NEG_Y),
+                    ("+Y", Vec3::Y),
+                    ("-Z", Vec3::NEG_Z),
+                    ("+Z", Vec3::Z),
+                ];
+                let rows = steps.map(|(label, _)| CdmwMenuRow::new(label, selected));
+                for (response, (_, direction)) in
+                    cdmw_tool_row(ui, rows.into()).into_iter().zip(steps)
+                {
+                    if response.clicked() {
+                        actions.push(UiAction::Nudge(direction * step));
                     }
-                });
+                }
             }
         }
         if !selected {
@@ -4428,7 +4464,7 @@ impl LabApplication {
             }
             self.draw_cdmw_refit_feedback(ui, actions, &bound_garments);
             if state_bool(&refit, "distance_warning") {
-                egui::CollapsingHeader::new(RichText::new(crate::localization::tr("Initial binding warning")).color(cdmw_readable(ui, REFIT_ARMOR_COLOUR)))
+                crate::cdmw_ui::CdmwSection::new(RichText::new(crate::localization::tr("Initial binding warning")).color(cdmw_readable(ui, REFIT_ARMOR_COLOUR)))
                     .id_salt("refit-binding-warning").show(ui, |ui| {
                         ui.label(crate::localization::tr("Initial binding: some garment vertices were far from the body. Check alignment and scale."));
                     });
@@ -4717,10 +4753,21 @@ impl LabApplication {
         go_to_setup
     }
 
-    /// Import Replacement, with its two scopes. Its tooltip says why it is unavailable.
+    /// The button for importing a replacement, where this session can have one.
+    fn cdmw_import_replacement_row(&self) -> Option<CdmwMenuRow<'static>> {
+        let replacement = self.cdmw_state.get("replacement")?;
+        let available = replacement["available"].as_bool().unwrap_or(false);
+        Some(CdmwMenuRow::new(
+            "Import Replacement…",
+            available && !self.cdmw_busy() && self.cdmw_replacement_editing(),
+        ))
+    }
+
+    /// The two scopes of Import Replacement, under its `button`. The tooltip says why
+    /// it is unavailable.
     fn draw_cdmw_import_replacement(
         &self,
-        ui: &mut egui::Ui,
+        button: egui::Response,
         actions: &mut Vec<UiAction>,
         selected: &[u32],
     ) {
@@ -4740,47 +4787,37 @@ impl LabApplication {
             })
             .map(|row| row["id"].clone())
             .collect();
-        let button = ui
-            .add_enabled_ui(
-                available && !self.cdmw_busy() && self.cdmw_replacement_editing(),
-                |ui| {
-                    ui.menu_button(crate::localization::tr("Import Replacement…"), |ui| {
-                        if experimental {
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                crate::localization::tr("Experimental"),
-                            );
-                        }
-                        for (scope, title) in
-                            [("entire", "Entire Mesh"), ("selected", "Selected Parts")]
-                        {
-                            if ui
-                                .add_enabled(
-                                    scope == "entire" || !selected_ids.is_empty(),
-                                    Button::new(crate::localization::tr(title)),
-                                )
-                                .clicked()
-                            {
-                                actions.push(UiAction::CdmwCommand {
-                                    command: "replacement_choose",
-                                    arguments: json!({
-                                        "scope": scope,
-                                        "part_ids": if scope == "selected" {
-                                            selected_ids.clone()
-                                        } else {
-                                            Vec::new()
-                                        },
-                                    }),
-                                    label: "Import replacement",
-                                });
-                                ui.close();
-                            }
-                        }
-                    })
-                    .response
-                },
-            )
-            .inner;
+        egui::Popup::menu(&button).show(|ui| {
+            if experimental {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    crate::localization::tr("Experimental"),
+                );
+            }
+            for (scope, title) in [("entire", "Entire Mesh"), ("selected", "Selected Parts")] {
+                if ui
+                    .add_enabled(
+                        scope == "entire" || !selected_ids.is_empty(),
+                        Button::new(crate::localization::tr(title)),
+                    )
+                    .clicked()
+                {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "replacement_choose",
+                        arguments: json!({
+                            "scope": scope,
+                            "part_ids": if scope == "selected" {
+                                selected_ids.clone()
+                            } else {
+                                Vec::new()
+                            },
+                        }),
+                        label: "Import replacement",
+                    });
+                    ui.close();
+                }
+            }
+        });
         if !available {
             let mut reason = crate::localization::tr(
                 replacement["reason"]
@@ -5440,9 +5477,14 @@ impl LabApplication {
                 let colour = ui.style().interact(&toggle).fg_stroke.color;
                 cdmw_paint_file_arrow(ui, arrow, open, colour);
                 let (icon, _) =
-                    ui.allocate_exact_size(egui::vec2(side * 0.8, side), egui::Sense::hover());
-                let tone = CdmwMenuTone::Blue.colour(ui.visuals());
-                cdmw_paint_file_icon(ui, icon, tone);
+                    ui.allocate_exact_size(egui::vec2(side * 0.7, side), egui::Sense::hover());
+                ui.add_space(4.0);
+                CdmwIcon::File.paint(
+                    ui.painter(),
+                    icon,
+                    cdmw_icon_side(ui),
+                    ui.visuals().strong_text_color(),
+                );
                 let count = crate::localization::tr(format!("Parts: {}", indices.len()));
                 let mut font = egui::TextStyle::Body.resolve(ui.style());
                 font.size *= 1.08;
@@ -5545,8 +5587,8 @@ impl LabApplication {
             egui::Shape::Rect(egui::epaint::RectShape::new(
                 row.response.rect.expand2(egui::vec2(2.0, 1.0)),
                 4.0,
-                cdmw_blue_tint(visuals, 0.45),
-                egui::Stroke::new(1.0, cdmw_blue_tint(visuals, 0.85)),
+                visuals.faint_bg_color,
+                cdmw_soft_line(visuals, visuals.faint_bg_color),
                 egui::StrokeKind::Inside,
             )),
         );
@@ -5996,7 +6038,7 @@ impl LabApplication {
                 .on_hover_text(crate::localization::tr("Layers organise loaded assets. Adding or removing geometry would prevent saving the original game files."));
         } else if !paste_available {
             ui.colored_label(
-                cdmw_readable(ui, Color32::from_rgb(245, 190, 75)),
+                cdmw_warning_colour(ui),
                 crate::localization::tr(no_writer(
                     "Adding geometry needs Free Edit: export a new OBJ package to a folder.",
                 )),

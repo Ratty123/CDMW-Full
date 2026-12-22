@@ -141,7 +141,7 @@ impl LabApplication {
             .resizable(true)
             .show(root_ui, |ui| {
                 // Keep the scrollbar out of the inspector controls' hitboxes.
-                ui.spacing_mut().scroll.floating = false;
+                cdmw_keep_scroll_bars(ui);
                 if self.hair.active() {
                     self.draw_cdmw_hair_inspector(ui, actions, busy);
                     return;
@@ -414,49 +414,52 @@ impl LabApplication {
         let selected = self.selected_part_indices();
         let busy = self.cdmw_busy();
         let editing = self.cdmw_replacement_editing();
-        ui.horizontal_wrapped(|ui| {
-            self.draw_cdmw_import_replacement(ui, actions, &selected);
-            ui.add_enabled_ui(!busy && editing, |ui| {
-                for (action, title, label) in [
-                    ("duplicate", "Duplicate", "Duplicate part"),
-                    ("delete", "Delete", "Delete part"),
-                ] {
-                    let reason = self.cdmw_part_action_reason(action);
-                    let explain_delete = action == "delete" && !selected.is_empty();
-                    let button = if action == "delete" {
-                        cdmw_danger_button(ui, crate::localization::tr(title))
-                    } else {
-                        Button::new(crate::localization::tr(title))
-                    };
-                    if !ui
-                        .add_enabled(reason.is_none() || explain_delete, button)
-                        .on_disabled_hover_text(crate::localization::tr(reason.unwrap_or_default()))
-                        .clicked()
-                    {
-                        continue;
-                    }
-                    if action == "delete" {
-                        actions.extend(self.cdmw_part_delete_action());
-                        continue;
-                    }
-                    actions.push(UiAction::CdmwCommand {
-                        command: "topology",
-                        arguments: json!({
-                            "action": action,
-                            "selection": {
-                                "source_indices": selected,
-                                "vertices_by_submesh": {},
-                                "edges_by_submesh": {},
-                                "faces_by_submesh": {},
-                            },
-                            "params": {},
-                            "label": label,
-                        }),
-                        label,
-                    });
-                }
-            });
+        let commands = ["duplicate", "delete"].map(|action| {
+            let reason = self.cdmw_part_action_reason(action);
+            // Deleting stays on for a selection that can't go, to say why.
+            let explains = action == "delete" && !selected.is_empty();
+            (
+                action,
+                reason,
+                !busy && editing && (reason.is_none() || explains),
+            )
         });
+        let import = self.cdmw_import_replacement_row();
+        let imports = import.is_some();
+        let mut rows: Vec<_> = import.into_iter().collect();
+        rows.push(CdmwMenuRow::new("Duplicate", commands[0].2));
+        rows.push(CdmwMenuRow::new("Delete", commands[1].2).danger());
+        let mut buttons = cdmw_tool_row(ui, rows).into_iter();
+        if imports && let Some(button) = buttons.next() {
+            self.draw_cdmw_import_replacement(button, actions, &selected);
+        }
+        for (button, (action, reason, _)) in buttons.zip(commands) {
+            if !button
+                .on_disabled_hover_text(crate::localization::tr(reason.unwrap_or_default()))
+                .clicked()
+            {
+                continue;
+            }
+            if action == "delete" {
+                actions.extend(self.cdmw_part_delete_action());
+                continue;
+            }
+            actions.push(UiAction::CdmwCommand {
+                command: "topology",
+                arguments: json!({
+                    "action": action,
+                    "selection": {
+                        "source_indices": selected,
+                        "vertices_by_submesh": {},
+                        "edges_by_submesh": {},
+                        "faces_by_submesh": {},
+                    },
+                    "params": {},
+                    "label": "Duplicate part",
+                }),
+                label: "Duplicate part",
+            });
+        }
         ui.add_enabled_ui(!busy, |ui| self.draw_cdmw_replacement_view(ui, actions));
     }
 

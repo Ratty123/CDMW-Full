@@ -4382,9 +4382,9 @@ impl LabApplication {
 
         if let Some(warning) = self.cdmw_pbr_paint.overlap_warning.clone() {
             let colour = if warning.blocks_clean_paint {
-                Color32::from_rgb(255, 170, 90)
+                crate::cdmw_ui::cdmw_error_colour(ui)
             } else {
-                Color32::from_rgb(220, 200, 140)
+                crate::cdmw_ui::cdmw_warning_colour(ui)
             };
             ui.label(egui::RichText::new(crate::localization::tr(&warning.text)).color(colour))
                 .on_hover_text(crate::localization::tr(

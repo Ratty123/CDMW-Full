@@ -154,7 +154,7 @@ impl LabApplication {
             return;
         }
         ui.separator();
-        egui::CollapsingHeader::new(crate::localization::tr("Port & build options (Experimental)"))
+        crate::cdmw_ui::CdmwSection::new(crate::localization::tr("Port & build options (Experimental)"))
             .id_salt("cdmw-refit-extensions")
             .default_open(false)
             .show(ui, |ui| {
@@ -634,7 +634,7 @@ impl LabApplication {
                 active_parts.join(" · ")
             )
         };
-        egui::CollapsingHeader::new(title)
+        crate::cdmw_ui::CdmwSection::new(title)
             .id_salt("cdmw-refit-batch")
             .default_open(false)
             .show(ui, |ui| {
