@@ -42795,7 +42795,7 @@ MESSAGE_REFERENCE = [
     "message": "'file' names a texture inside the mod in 'path'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 178
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 183
     }
   },
   {
@@ -45459,7 +45459,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW does not read {ending or 'this'} pictures here. It reads {', '.join(PICTURE_ENDINGS)}, and a mod's folder or .zip.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 129
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 134
     }
   },
   {
@@ -50511,7 +50511,7 @@ MESSAGE_REFERENCE = [
     "message": "Give exactly one of path, data or game_tattoo.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 176
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 181
     }
   },
   {
@@ -50519,7 +50519,7 @@ MESSAGE_REFERENCE = [
     "message": "Give exactly one of tattoo_id, spot, point, whole, design_id or sheet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 261
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 266
     }
   },
   {
@@ -65399,7 +65399,7 @@ MESSAGE_REFERENCE = [
     "message": "Tattoos is off. mesh_tattoo start turns it on.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 268
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 273
     }
   },
   {
@@ -65703,7 +65703,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor did not keep the design.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 72
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 77
     }
   },
   {
@@ -65743,7 +65743,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor did not take it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 39
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 44
     }
   },
   {
@@ -66307,7 +66307,7 @@ MESSAGE_REFERENCE = [
     "message": "The camera cannot look there.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 429
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 432
     }
   },
   {
@@ -66531,7 +66531,7 @@ MESSAGE_REFERENCE = [
     "message": "The drawing has no ink. White counts as clear skin unless white_is_clear is false.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 97
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 102
     }
   },
   {
@@ -66844,7 +66844,7 @@ MESSAGE_REFERENCE = [
     "message": "The loaded archives have no tattoo {wanted}. mesh_tattoo_targets lists the game's.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 144
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 149
     }
   },
   {
@@ -67756,7 +67756,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no body or face tattoo texture in this mod.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 118
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 123
     }
   },
   {
@@ -67812,7 +67812,7 @@ MESSAGE_REFERENCE = [
     "message": "There is no tattoo change to {action}.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 246
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 249
     }
   },
   {
@@ -68265,7 +68265,7 @@ MESSAGE_REFERENCE = [
     "message": "This is a tattoo project. mesh_tattoo open_project brings it back with every tattoo still movable.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 126
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 131
     }
   },
   {
@@ -71606,7 +71606,7 @@ MESSAGE_REFERENCE = [
     "message": "data is too large for one message. Give the picture's path instead.",
     "recovery": "limits",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 151
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 156
     }
   },
   {
@@ -71614,7 +71614,7 @@ MESSAGE_REFERENCE = [
     "message": "data must be a picture file in base64.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 157
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 162
     }
   },
   {
@@ -74490,7 +74490,7 @@ MESSAGE_REFERENCE = [
     "message": "keep_colours must be true or false",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 277
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 280
     }
   },
   {
@@ -74586,7 +74586,7 @@ MESSAGE_REFERENCE = [
     "message": "layer must be front, forward, backward or back",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 486
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 489
     }
   },
   {
@@ -78351,7 +78351,7 @@ MESSAGE_REFERENCE = [
     "message": "path must be the full path of an existing file or folder.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 113
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 118
     }
   },
   {
@@ -81921,7 +81921,7 @@ MESSAGE_REFERENCE = [
     "message": "whole must be front, back, left or right",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 388
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": 391
     }
   },
   {
@@ -82299,7 +82299,7 @@ MESSAGE_REFERENCE = [
     "message": "{key} is for a design. A finished sheet is taken as it is; pass as: design to take a part of it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 212
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 217
     }
   },
   {
@@ -82307,7 +82307,7 @@ MESSAGE_REFERENCE = [
     "message": "{key} is for a view of the body.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tattoo_design_tools.py": 265
+      "cdmw/mcp/mesh_tattoo_design_tools.py": 270
     }
   },
   {
@@ -134759,8 +134759,8 @@ SOURCE_COVERAGE = {
     "native_message": 3
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/host.rs": {
-    "native_handoff": 16,
-    "native_message": 12
+    "native_handoff": 17,
+    "native_message": 13
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": {
     "native_handoff": 4,

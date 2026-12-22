@@ -32,7 +32,7 @@ class _Editor:
         self.root, self.kind, self.sent, self.given = root, "body", [], []
         self.designs: list[dict] = []
         self.base: str | None = None
-        self.refuse, self.on = "", True
+        self.refuse, self.on, self.modes = "", True, ["textured"]
 
     def answer(self, _call, arguments, answer_s=0.0):
         self.sent.append({key: value for key, value in arguments.items() if key != "path"})
@@ -54,16 +54,18 @@ class _Editor:
         elif action == "spots":
             extra = {"spots": [{"spot": "nape", "point": [0, 1.5, 0.1], "normal": [0, 0, 1]}]}
         elif action == "look":
-            extra = {"look": {"target": [0, 1, 0], "eye": [0, 1, 1], "distance": 1.0}}
+            extra = {"look": {"target": [0, 1, 0], "eye": [0, 1, 1], "view_mode": self.modes[0]}}
+            self.modes = self.modes[1:] or self.modes
         elif action in ("sheet", "design_picture"):
             name = "sheet-1.png" if action == "sheet" else "design-1.png"
             (self.root / "tattoo").mkdir(parents=True, exist_ok=True)
             pixels = np.zeros((64, 64, 4), np.uint8)
             pixels[:32, :, 3] = 255
             Image.fromarray(pixels).save(self.root / "tattoo" / name)
-            extra = {"sheet" if action == "sheet" else "picture": {"file": f"tattoo/{name}", "width": 64, "height": 64}}
-        return {"ok": True, "state": {"on": self.on, "kind": self.kind, "designs": self.designs,
-                                      "base_sheet": self.base, "tattoos": [{"tattoo_id": 7, "width_cm": 12.0}], "keep_colours": False, **extra}}
+            extra = {"sheet" if action == "sheet" else "picture": {"file": f"tattoo/{name}"}}
+        state = {"on": self.on, "kind": self.kind, "designs": self.designs, "base_sheet": self.base,
+                 "tattoos": [{"tattoo_id": 7, "width_cm": 12.0}], "keep_colours": False}
+        return {"ok": True, "state": {**state, **extra}}
 
 
 @pytest.fixture
@@ -258,6 +260,19 @@ def test_looking_turns_the_view_there_and_returns_its_picture(editor, monkeypatc
     with pytest.raises(ToolError, match="mesh_tattoo start"):
         _run("view", {"sheet": True})
     assert editor.sent == [{"action": "state"}], "looking turns nothing on"
+
+
+def test_a_picture_waits_for_the_skins_textures_or_says_that_it_shows_no_ink(editor, monkeypatch):
+    from cdmw.mcp import mesh_tattoo_design_tools as tools
+    from cdmw.mcp import view_tools
+
+    monkeypatch.setattr(view_tools, "_capture_mesh_editor", lambda call, side: ImageResult(b"view", {}))
+    monkeypatch.setattr(tools.time, "sleep", lambda seconds: None)
+    editor.modes = ["faces", "faces", "textured"]
+    assert "note" not in _run("view", {"spot": "nape"}).facts and len(editor.sent) == 3
+    monkeypatch.setattr(tools, "_TEXTURES_S", 0.0)
+    editor.modes = ["faces"]
+    assert "shows no ink" in _run("view", {"spot": "nape"}).facts["note"]
 
 
 @pytest.mark.parametrize(("arguments", "reason"), [

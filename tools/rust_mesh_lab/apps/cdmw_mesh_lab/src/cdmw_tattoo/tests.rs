@@ -843,6 +843,9 @@ fn a_tattoo_stands_upright_at_a_new_place_and_keeps_its_way_when_it_is_slid() {
             placed.up
         );
     }
+    let unknown = json!({"action": "place", "design_id": 99, "point": side});
+    let refused = app.apply_editor_control("tattoo", &unknown);
+    assert_eq!(refused.message, "There is no design 99.");
     // A copy that has nowhere to go is not left behind.
     let nowhere = json!({"action": "duplicate", "tattoo_id": id, "spot": "left_wing"});
     assert!(!app.apply_editor_control("tattoo", &nowhere).ok);

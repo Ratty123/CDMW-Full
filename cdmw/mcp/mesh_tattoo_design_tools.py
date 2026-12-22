@@ -17,6 +17,7 @@ import binascii
 import re
 import shutil
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -31,6 +32,10 @@ from cdmw.mcp.tools import ON_WORKER, Tool, object_schema
 MAX_DATA_CHARS = 14 * 1024 * 1024
 _PICTURE_SIDE = 768
 _WHOLE = ("front", "back", "left", "right")
+#: The view modes that show the skin's texture, and the ink with it.
+_INK_MODES = ("textured", "game_outdoor", "base_color")
+#: A body that has just opened may still be loading its textures.
+_TEXTURES_S = 8.0
 
 
 def _state(call, arguments: dict[str, object]) -> dict[str, object]:
@@ -277,12 +282,24 @@ def _view(call):
                            {**facts, "source_px": [width, height]})
     look = {key: a[key] for key in (*placed, "size_cm", "around_degrees", "other_side") if a.get(key) is not None}
     state = _state(call, {"action": "look", **look})
+    deadline = time.monotonic() + _TEXTURES_S
+    while not (shows_ink := _view_mode(state) in _INK_MODES) and time.monotonic() < deadline:
+        call.check_cancelled()
+        time.sleep(0.25)
+        state = _state(call, {"action": "look", **look})
     picture = _capture_mesh_editor(call, side)
     shown = {key: value for key, value in picture.facts.items() if key != "view"}
     tattoo = next((dict(row) for row in state.get("tattoos") or () if row.get("tattoo_id") == a.get("tattoo_id")), None)
     picture.facts = {"shows": placed[0], **look, "camera": state.get("look"), **shown,
                      **({"tattoo": tattoo} if tattoo else {})}
+    if not shows_ink:
+        picture.facts["note"] = ("The body's textures are not loaded, so this picture shows no ink. Look again later, or "
+                                 "use sheet true for the flat texture.")
     return picture
+
+
+def _view_mode(state: dict[str, object]) -> str:
+    return str(dict(state.get("look") or {}).get("view_mode") or "")
 
 
 def mesh_tattoo_design_tools() -> list[Tool]:

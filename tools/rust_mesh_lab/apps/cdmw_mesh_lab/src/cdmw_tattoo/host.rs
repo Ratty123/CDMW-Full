@@ -203,6 +203,9 @@ impl LabApplication {
             }
             "place" => {
                 let design = id(a, "design_id")?;
+                if self.cdmw_tattoo.design(design).is_none() {
+                    return Err(format!("There is no design {design}."));
+                }
                 let hit = self
                     .tattoo_host_place(a, None)?
                     .ok_or("place needs spot (a name from spots), point ([x, y, z] in the mesh's units) or view ([across, down] from 0 to 1 in the 3D view).")?;
