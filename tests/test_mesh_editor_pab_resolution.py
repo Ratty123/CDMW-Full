@@ -344,3 +344,34 @@ def test_archive_pab_resolution_reaches_the_initial_rig_controls(
         tab.close_standalone_session()
         tab.deleteLater()
         app.processEvents()
+
+
+@pytest.mark.parametrize("nude_prefab", [True, False])
+def test_an_outfit_piece_whose_bones_fit_two_rigs_opens_on_its_characters_own(tmp_path: Path, nude_prefab: bool) -> None:
+    character = "2_mon/cd_m0001_00_twofeet/cd_m0001_00_knight"
+    rigs = ("character/model/1_pc/1_phm/phm_01.pab", "character/model/1_pc/2_phw/phw_01.pab")
+    payloads = {f"character/model/{character}/cd_m0001_00_knight_cloak_0001.pac":
+                _with_resolvable_bone_palette(_pac_fixture(skinned=True), _BONE_HASHES),
+                **{rig: _pab(_BONE_HASHES) for rig in rigs}}
+    if nude_prefab:
+        payloads[f"character/prefab/{character}/cd_m0001_00_knight_nude_0001.prefabdata_xml"] = (
+            b'<PrefabData><SkeletonName FileName="1_pc/1_phm/phm_01.pab"/></PrefabData>')
+    by_path = {}
+    for index, (path, payload) in enumerate(payloads.items()):
+        prepared = tmp_path / f"{index}.bin"
+        prepared.write_bytes(payload)
+        by_path[path] = (ArchiveEntry(
+            path=path, pamt_path=tmp_path / "0.pamt", paz_file=tmp_path / "0.paz", offset=index * 10000,
+            comp_size=len(payload), orig_size=len(payload), flags=0, paz_index=0,
+            prepared_path=prepared, prepared_sha256=sha256(payload).hexdigest()),)
+    worker = MeshArchiveSessionLoadWorker(
+        1, next(iter(by_path.values()))[0], session_id="outfit", archive_entries_by_normalized_path=by_path,
+        archive_entries_by_basename={rows[0].basename: rows for rows in by_path.values()})
+    loaded, errors = [], []
+    worker.loaded.connect(lambda _request, result: loaded.append(result))
+    worker.error.connect(lambda _request, message: errors.append(message))
+    worker.run()
+
+    assert not errors
+    session = loaded[0].service._session(loaded[0].view.session_id)
+    assert session.skeleton_source == (rigs[0] if nude_prefab else "")

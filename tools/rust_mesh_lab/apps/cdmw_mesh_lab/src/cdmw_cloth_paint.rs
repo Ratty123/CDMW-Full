@@ -257,6 +257,13 @@ impl LabApplication {
     pub(super) fn draw_cdmw_cloth_paint(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         let view = &self.cdmw_cloth_paint;
         if !view.supported && !view.pins_supported {
+            // An open set: pins hold guides, and those are made in one file on its own.
+            if !view.reason.is_empty() {
+                CdmwPanelCard::new("Cloth pins")
+                    .closed()
+                    .refused(Some(crate::localization::tr(&view.reason)))
+                    .show(ui, |_| {});
+            }
             return;
         }
         // Another tool, or another selection mode, ends the cloth brush.

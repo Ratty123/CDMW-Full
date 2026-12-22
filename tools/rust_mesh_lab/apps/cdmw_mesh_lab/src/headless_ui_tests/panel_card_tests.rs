@@ -4,8 +4,7 @@
 use super::side_panel_widths::{LANGUAGES, assert_text_not_clipped, language};
 use super::*;
 
-const WHY: &str =
-    "Open one piece on its own for this. A set opened together offers Material colours.";
+const WHY: &str = "Open one piece on its own for this. A set opened together offers Material colours, Glow, Include, Cloth amount and Jiggle amount.";
 
 /// The panels, and the cards that start closed in each while `one_piece` is open.
 const CLOSED: [(&str, &[&str]); 3] = [
@@ -115,13 +114,13 @@ fn one_piece(ui: &mut HeadlessUi) {
     show(ui);
 }
 
-/// The host's state for a set opened together, which none of these tools can edit.
+/// The host's state for a set opened together: how much cloth and jiggle to keep can be
+/// edited, and everything that needs one file on its own cannot.
 fn a_set(ui: &mut HeadlessUi) {
     one_piece(ui);
     let state = &mut ui.application.cdmw_state;
     let refused = json!({"available": false, "reason": WHY, "parts": [], "sources": []});
     for key in [
-        "cloth",
         "cloth_guides",
         "weapon_collisions",
         "collision_volumes",
@@ -130,9 +129,13 @@ fn a_set(ui: &mut HeadlessUi) {
     ] {
         state[key] = refused.clone();
     }
-    state["jiggle"] = refused.clone();
+    state["cloth"]["one_piece_reason"] = json!(WHY);
+    state["cloth_paint"] = json!({"supported": false, "pins_supported": false, "reason": WHY});
+    state["jiggle"]["one_piece_reason"] = json!(WHY);
+    state["jiggle"]["bone_regions"] = json!([]);
     state["jiggle"]["decoded"] = refused.clone();
     state["jiggle"]["decoded"]["cloth"] = refused;
+    state["jiggle"]["decoded"]["cloth"]["weapon_collider_reason"] = json!(WHY);
     show(ui);
 }
 
@@ -165,15 +168,16 @@ fn an_opened_set_says_why_once_and_greys_the_cards_it_closes() -> TestResult {
             "Cloth",
             1,
             &[
-                "Cloth amount",
                 "Motion preview",
                 "Physics profile",
+                "Cloth pins",
                 "Create cloth guides",
+                "Weapon colliders",
                 "Collision sources",
                 "Collision shapes",
             ][..],
         ),
-        ("Jiggle", 1, &["Jiggle amount", "Motion preview"][..]),
+        ("Jiggle", 1, &["Motion preview"][..]),
         // Weights can be edited in a set. Only the pose test needs one piece.
         ("Rig & Weights", 0, &["Pose test"][..]),
     ] {
@@ -195,6 +199,26 @@ fn an_opened_set_says_why_once_and_greys_the_cards_it_closes() -> TestResult {
         }
     }
     assert!(ui.label_rect("Pose preview").is_none());
+    Ok(())
+}
+
+#[test]
+fn an_opened_set_can_still_change_how_much_cloth_and_jiggle_its_parts_keep() -> TestResult {
+    let mut ui = card_ui(&json!({"font_point_size": 9.0}))?;
+    a_set(&mut ui);
+    for (tool, button, sent) in [
+        ("Cloth", "Disable cloth", "replacement_cloth"),
+        ("Jiggle", "Disable jiggle", "replacement_jiggle"),
+    ] {
+        ui.click_tool_button(tool)?;
+        let actions = ui.actions_from_click(button)?;
+        assert!(
+            actions.iter().any(|action| matches!(action,
+                UiAction::CdmwCommand { command, arguments, .. }
+                    if *command == sent && arguments["part_ids"] == json!(["part:0"]))),
+            "{tool}"
+        );
+    }
     Ok(())
 }
 

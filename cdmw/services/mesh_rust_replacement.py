@@ -25,12 +25,13 @@ def replacement_ui_state(authoring):
     experimental = authoring.neutral_appearance is not None or bool(state and state.neutral_appearance is not None)
     reason = ""
     blocked_by = ""
-    from cdmw.services.mesh_asset_context import is_item_set, PART_ATTRIBUTE, ASSET_ATTRIBUTE, item_set_bindings
+    from cdmw.services.mesh_asset_context import (
+        ASSET_ATTRIBUTE, ITEM_SET_REASON, PART_ATTRIBUTE, is_item_set, item_set_bindings)
     editing_set = is_item_set(session.archive_refit_context)
     if editing_set:
         # Import Replacement and the per-part panels that need one file. Material colours,
-        # Glow and Include work on a set and do not take this reason.
-        reason = "Open one piece on its own for this. A set opened together offers Material colours, Glow and Include."
+        # Glow, Include, Cloth amount and Jiggle amount work on a set and do not take this reason.
+        reason = ITEM_SET_REASON
         blocked_by = "item_set"
     elif session.archive_refit_context is not None:
         reason = "Finish Morph & Refit, then choose Start next edit pass before changing part inclusion or importing replacements."
@@ -375,6 +376,12 @@ def run_replacement_command(authoring, command, args, stop_event):
         from cdmw.services.mesh_material_colours import set_item_set_emission, set_item_set_material_colours
         handler = set_item_set_material_colours if command == "replacement_material_colours" else set_item_set_emission
         result = handler(authoring, args)
+        authoring.replacement_comparison = "edit"
+        return result
+    if command in {"replacement_cloth", "replacement_jiggle"} and is_item_set(
+            service._session(session_id).archive_refit_context):
+        from cdmw.services.mesh_item_set_physics import set_item_set_physics
+        result = set_item_set_physics(authoring, command, args)
         authoring.replacement_comparison = "edit"
         return result
     if command == "replacement_cancel":

@@ -2,6 +2,7 @@
 
 from PySide6.QtWidgets import QFileDialog, QWidget
 
+from cdmw.services.mesh_asset_context import is_item_set
 from cdmw.ui.archive_browser.workflow_dependencies import archive_workflow_dependency_context
 from cdmw.ui.shell.tab_registry import DetachedToolWindow
 
@@ -92,6 +93,9 @@ def prepare_replacement_event(tab, session, event):
         if tab.standalone_rust_authoring_session is not session or tab.standalone_rust_closing:
             raise ValueError("The mesh session closed during replacement selection.")
         return {**event, "arguments": args}
+    if command in {"replacement_cloth", "replacement_jiggle"} and is_item_set(
+            session.shadow_service._session(session.shadow_session_id).archive_refit_context):
+        return {**event, "arguments": args}  # A set's files are in the session already.
     target = tab._current_target_entry()
     if target is None:
         raise ValueError("Open an archive mesh before importing a replacement.")

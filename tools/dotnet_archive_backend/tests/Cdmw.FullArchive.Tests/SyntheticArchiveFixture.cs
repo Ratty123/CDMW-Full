@@ -232,6 +232,32 @@ internal sealed class SyntheticArchiveFixture : IAsyncDisposable
         return fixture;
     }
 
+    public static async Task<SyntheticArchiveFixture> CreateBossOutfitRigAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"cdmw-full-archive-boss-rig-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var fixture = new SyntheticArchiveFixture(root);
+        const string boss = "2_mon/cd_m0001_00_twofeet/cd_m0001_00_duke/cd_m0001_00_duke";
+        const string other = "2_mon/cd_m0001_00_twofeet/cd_m0001_00_witch/cd_m0001_00_witch";
+        const string fairy = "2_mon/cd_m0001_00_twofeet/cd_m0001_00_fairy/cd_m0001_00_fairy";
+        static byte[] Nude(string rig, string body) => Encoding.UTF8.GetBytes(
+            $"<BodyPrefabData><SkeletonName FileName=\"{rig}\"/><Mesh FileName=\"{body}\"/></BodyPrefabData>");
+        await BuildPackageAsync(root, "0009",
+        [
+            ($"character/model/{boss}_cloak_0001_sub01.pac", "PAC boss belt"u8.ToArray()),
+            ($"character/model/{boss}_nude_0001.pac", "PAC boss body"u8.ToArray()),
+            ($"character/model/{other}_cloak_0001.pac", "PAC witch cloak"u8.ToArray()),
+            ($"character/model/{fairy}_cloak_0001.pac", "PAC fairy cloak"u8.ToArray()),
+            ($"character/model/{fairy}.pab", "PAB fairy"u8.ToArray()),
+            ($"character/prefab/{fairy}_nude_0001.prefabdata_xml", Nude("1_pc/1_phm/PHM_01.pab", $"character/model/{fairy}_nude_0001.pac")),
+            ("character/identityskeleton.pab", "PAB identity"u8.ToArray()),
+            ("character/model/1_pc/1_phm/phm_01.pab", "PAB human male"u8.ToArray()),
+            ("character/model/1_pc/2_phw/phw_01.pab", "PAB human female"u8.ToArray()),
+            ($"character/prefab/{boss}_nude_0001.prefabdata_xml", Nude("1_pc/1_phm/PHM_01.pab", $"character/model/{boss}_nude_0001.pac")),
+        ]).ConfigureAwait(false);
+        return fixture;
+    }
+
     public static async Task<SyntheticArchiveFixture> CreateOpaquePayloadsAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), $"cdmw-full-archive-opaque-{Guid.NewGuid():N}");

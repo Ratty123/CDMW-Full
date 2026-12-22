@@ -22,8 +22,46 @@ def source_part_index(current, source_descriptors):
     return matches[0] if len(matches) == 1 else -1
 
 
+def cloth_source_metadata(data, appearance, levels=None):
+    """Guides and per-part cloth and jiggle bindings of one PAC. ``levels`` reuses its parsed LODs."""
+    try:
+        guides = decode_pac_cloth_guides(data)
+        guide_state = ({"status": "available", "guide_count": len(guides.vertices),
+                        "fixed_count": guides.channel_b.count(255),
+                        **inspect_guide_profile_admission(guides.metadata_flags, len(guides.vertices))}
+                       if guides and guides.vertices else {"status": "absent", "guide_count": 0})
+    except ValueError as exc:
+        guide_state = {"status": "unsupported", "reason": str(exc)}
+    try:
+        levels = levels or pac_cloth_lods(data)
+        displayed = appearance.to_neutral(levels[0]) if appearance is not None else levels[0]
+        rows = []
+        for index, part in enumerate(levels[0].submeshes):
+            bindings = [[pac_cloth_binding(data, offset) for offset in level.submeshes[index].source_vertex_offsets]
+                        for level in levels]
+            heights = [point[1] for point, offset in zip(displayed.submeshes[index].vertices, part.source_vertex_offsets, strict=True)
+                       if pac_cloth_binding(data, offset) is not None]
+            counts = [sum(binding is not None for binding in level) for level in bindings]
+            rows.append({"source_count": len(heights), "lod_counts": counts,
+                         "lod_vertices": [len(level.submeshes[index].vertices) for level in levels],
+                         "source_jiggle_counts": [sum(data[offset + PAC_JIGGLE_OFFSET] & PAC_JIGGLE_MASK != PAC_JIGGLE_MASK
+                                                     for offset in level.submeshes[index].source_vertex_offsets)
+                                                  for level in levels],
+                         "max_guide_index": max((slot for level in bindings for binding in level
+                                                 if binding is not None for slot in binding[1]), default=-1),
+                         "min_y": min(heights, default=0.0), "max_y": max(heights, default=0.0)})
+        metadata = {"parts": rows, "source_parts": levels[0].submeshes,
+                    "lod_count": len(levels), "reason": "", "guides": guide_state}
+    except ValueError as exc:
+        metadata = {"parts": [], "lod_count": 0, "reason": str(exc), "guides": guide_state}
+    return metadata
+
+
 def cloth_ui_state(authoring, replacement):
     session = authoring.shadow_service._session(authoring.shadow_session_id)
+    if replacement.get("item_set"):
+        from cdmw.services.mesh_item_set_physics import item_set_cloth_ui_state
+        return item_set_cloth_ui_state(authoring, replacement)
     state = session.replacement_state
     reason = replacement["reason"]
     blocked_by = ""
@@ -47,36 +85,7 @@ def cloth_ui_state(authoring, replacement):
     appearance = state.neutral_appearance if state and state.neutral_appearance is not None else authoring.neutral_appearance
     cached = authoring.cloth_source_cache
     if cached is None or cached[0] is not data or cached[1] is not appearance:
-        try:
-            guides = decode_pac_cloth_guides(data)
-            guide_state = ({"status": "available", "guide_count": len(guides.vertices),
-                            "fixed_count": guides.channel_b.count(255),
-                            **inspect_guide_profile_admission(guides.metadata_flags, len(guides.vertices))}
-                           if guides and guides.vertices else {"status": "absent", "guide_count": 0})
-        except ValueError as exc:
-            guide_state = {"status": "unsupported", "reason": str(exc)}
-        try:
-            levels = pac_cloth_lods(data)
-            displayed = appearance.to_neutral(levels[0]) if appearance is not None else levels[0]
-            rows = []
-            for index, part in enumerate(levels[0].submeshes):
-                bindings = [[pac_cloth_binding(data, offset) for offset in level.submeshes[index].source_vertex_offsets]
-                            for level in levels]
-                heights = [point[1] for point, offset in zip(displayed.submeshes[index].vertices, part.source_vertex_offsets, strict=True)
-                           if pac_cloth_binding(data, offset) is not None]
-                counts = [sum(binding is not None for binding in level) for level in bindings]
-                rows.append({"source_count": len(heights), "lod_counts": counts,
-                             "lod_vertices": [len(level.submeshes[index].vertices) for level in levels],
-                             "source_jiggle_counts": [sum(data[offset + PAC_JIGGLE_OFFSET] & PAC_JIGGLE_MASK != PAC_JIGGLE_MASK
-                                                         for offset in level.submeshes[index].source_vertex_offsets)
-                                                      for level in levels],
-                             "max_guide_index": max((slot for level in bindings for binding in level
-                                                     if binding is not None for slot in binding[1]), default=-1),
-                             "min_y": min(heights, default=0.0), "max_y": max(heights, default=0.0)})
-            metadata = {"parts": rows, "source_parts": levels[0].submeshes,
-                        "lod_count": len(levels), "reason": "", "guides": guide_state}
-        except ValueError as exc:
-            metadata = {"parts": [], "lod_count": 0, "reason": str(exc), "guides": guide_state}
+        metadata = cloth_source_metadata(data, appearance)
         authoring.cloth_source_cache = (data, appearance, metadata)
     else:
         metadata = cached[2]
@@ -127,16 +136,18 @@ def physics_detection_ui_state(replacement, cloth, jiggle, profiles):
     for profile in profiles.get("profiles", ()):
         by_path.setdefault(profile["path"].casefold(), set()).add(
             profile.get("authored", {}).get("simulationmode", "").casefold())
-    guides = cloth.get("guides", {})
+    file_guides = cloth.get("guides", {})
     rows = []
     for part in replacement["parts"]:
         source = inspected.get(part["id"])
+        # The files of a set each have their own guide mesh.
+        guides = source.get("guides", file_guides) if source else file_guides
         guide_counts = source["lod_counts"] if source else []
         jiggle_source = jiggle_parts.get(part["id"])
         jiggle_counts = (jiggle_source["lod_counts"] if jiggle_source else
                          [0] * len(guide_counts) if jiggle.get("lod_count") == len(guide_counts) else [])
         source_only = cloth.get("source_only", False)
-        if source_only and source:
+        if source and (source_only or replacement.get("item_set")):
             jiggle_counts = source["source_jiggle_counts"]
         kind, mode_source, reason = "unknown", "", ""
         assignments = []
@@ -160,7 +171,8 @@ def physics_detection_ui_state(replacement, cloth, jiggle, profiles):
             elif not assignments:
                 kind = guides["default_profile_mode"]
                 mode_source = "pac_default"
-                reason = profiles.get("reason") or "profile_assignment_missing"
+                reason = (profile_parts.get(part["id"], {}).get("reason", profiles.get("reason"))
+                          or "profile_assignment_missing")
             else:
                 modes = {assignment["mode"] for assignment in assignments if assignment["profile"]}
                 variants = [assignment["variant"] for assignment in assignments]
@@ -186,7 +198,8 @@ def physics_detection_ui_state(replacement, cloth, jiggle, profiles):
         decoded = jiggle.get("decoded", {})
         preview_reason = ""
         if any(guide_counts) and not source_only:
-            preview_reason = ("spline_preview_approximate" if kind == "spline" else
+            preview_reason = (cloth["one_piece_reason"] if cloth.get("one_piece_reason") else
+                              "spline_preview_approximate" if kind == "spline" else
                               decoded.get("reason") if not decoded.get("available") else
                               decoded.get("cloth", {}).get("reason", ""))
         rows.append({"id": part["id"], "index": part["index"], "name": part["name"],

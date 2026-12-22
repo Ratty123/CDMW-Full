@@ -708,21 +708,26 @@ public sealed class ArchiveLookupService(
         // phw_01.pab). Keep that descriptor in the bounded closure so its rig is
         // prepared too. The mesh resolver still verifies the PAC palette against
         // the PAB and settles rig ties with the descriptor.
-        foreach (var folder in playerFolders)
+        var descriptorPaths = playerFolders.SelectMany(folder => new[] { "", "cd_" }.Select(prefix =>
+            $"character/prefab/1_pc/{folder}/nude/{prefix}{playerFamily}_00_nude_00_0001.prefabdata_xml")).ToList();
+        if (parts.Length >= 6 && parts[2] == "2_mon"
+            && dependencyIndex.FindEntryIdsByBasename(index, parts[4] + ".pab", 1, cancellationToken).EntryIds.Count == 0)
         {
-            foreach (var prefix in new[] { "", "cd_" })
+            // A humanoid boss's outfit pieces ship no PAB and name none; the nude
+            // prefab of the same character names the rig all of them are built on.
+            // A character with a PAB of its own keeps that one.
+            descriptorPaths.Add($"character/prefab/2_mon/{parts[3]}/{parts[4]}/{parts[4]}_nude_0001.prefabdata_xml");
+        }
+        foreach (var descriptorPath in descriptorPaths)
+        {
+            var descriptors = new HashSet<long>();
+            incomplete |= AddExactPathMatches(index, descriptorPath, descriptors, cancellationToken);
+            foreach (var descriptorId in descriptors)
             {
-                var descriptors = new HashSet<long>();
-                incomplete |= AddExactPathMatches(index,
-                    $"character/prefab/1_pc/{folder}/nude/{prefix}{playerFamily}_00_nude_00_0001.prefabdata_xml",
-                    descriptors, cancellationToken);
-                foreach (var descriptorId in descriptors)
-                {
-                    if (ids.Contains(descriptorId)) continue;
-                    if (ids.Count >= MaximumPreviewLookupResults) { incomplete = true; break; }
-                    ids.Add(descriptorId);
-                    familySkeletonDescriptorIds.Add(descriptorId);
-                }
+                if (ids.Contains(descriptorId)) continue;
+                if (ids.Count >= MaximumPreviewLookupResults) { incomplete = true; break; }
+                ids.Add(descriptorId);
+                familySkeletonDescriptorIds.Add(descriptorId);
             }
         }
         return incomplete;

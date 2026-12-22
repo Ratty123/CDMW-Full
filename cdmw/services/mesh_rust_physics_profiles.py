@@ -109,6 +109,9 @@ def _cloth_geometry(data):
 def physics_profiles_ui_state(authoring, replacement):
     """Project retained sources using original PAC part names and target indices."""
     session = authoring.shadow_service._session(authoring.shadow_session_id)
+    if replacement.get("item_set"):
+        from cdmw.services.mesh_item_set_physics import item_set_profiles_ui_state
+        return item_set_profiles_ui_state(authoring, replacement)
     incoming = authoring.physics_profile_context
     state = session.replacement_state
     data = session.original_data

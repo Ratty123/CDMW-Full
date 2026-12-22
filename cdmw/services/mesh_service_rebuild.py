@@ -845,6 +845,9 @@ class MeshRebuildServiceMixin:
             result = build_with_rebuilt_parts(snapshot, build_exact)
         else:
             result = build_exact(snapshot)
+        if snapshot.asset_physics_rules:
+            from cdmw.services.mesh_item_set_physics import apply_item_set_physics
+            result = apply_item_set_physics(result, snapshot)
         if snapshot.asset_part_inclusion:
             from cdmw.services.mesh_item_set_output import apply_part_inclusion
             result = apply_part_inclusion(result, snapshot)

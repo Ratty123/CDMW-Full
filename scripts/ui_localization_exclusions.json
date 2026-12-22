@@ -712,5 +712,17 @@
     "symbol": "payload",
     "source": "{value_0}.spline2d",
     "reason": "Archive spline resource identity passed to a payload reader, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/mesh_item_set_physics.py",
+    "symbol": "item_set_cloth_ui_state",
+    "source": "guides",
+    "reason": "State field name read by the Rust editor, not a user-facing message."
+  },
+  {
+    "path": "cdmw/services/mesh_item_set_physics.py",
+    "symbol": "item_set_cloth_ui_state",
+    "source": "rule",
+    "reason": "State field name read by the Rust editor, not a user-facing message."
   }
 ]

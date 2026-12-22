@@ -8163,6 +8163,7 @@ class RustMeshAuthoringSession:
     cloth_guide_layout_cache: tuple | None = field(default=None, repr=False)
     cloth_guide_output_cache: tuple | None = field(default=None, repr=False)
     jiggle_source_cache: tuple[bytes, object, dict[str, object]] | None = field(default=None, repr=False)
+    item_set_physics_cache: dict[str, dict[str, object]] = field(default_factory=dict, repr=False)
     cloth_collision_inputs: dict[str, tuple[str, object]] = field(default_factory=dict, repr=False)
     # Archive path and exact bytes of body/head PABV inputs picked from the game
     # archives: the sources collision volume edits are made against.

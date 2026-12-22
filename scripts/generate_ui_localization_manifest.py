@@ -54,7 +54,18 @@ _DECLARED_PYTHON_UI_RETURN_METHODS = {
     }),
 }
 
-MANUAL_SOURCE_KEYS = frozenset(
+# Reasons the host sends the Rust editor from a constant or a helper, where the scan finds no sink.
+NATIVE_REASON_KEYS = frozenset(
+    {
+        # mesh_asset_context.py, ITEM_SET_REASON.
+        "Open one piece on its own for this. A set opened together offers Material colours, Glow, Include, "
+        "Cloth amount and Jiggle amount.",
+        # mesh_item_set_physics.py, _jiggle_blocked.
+        "Morph & Refit transfers the body's jiggle to this set. Restore the original jiggle there to edit it here.",
+    }
+)
+
+MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
     {
         # The Mesh Editor's History names a texture edit so (shared_edit_history.py, B item 4);
         # the Rust editor translates the label it is sent.
@@ -2255,14 +2266,15 @@ def _native_ui_keys(manifest: dict[str, object]) -> list[str]:
     """Select only source keys delivered to the Rust helper."""
     return [
         entry["key"] for entry in manifest["entries"]
-        if entry["key"] == "Undo replacement operations before adding geometry layers." or any(
+        if entry["key"] == "Undo replacement operations before adding geometry layers."
+        or entry["key"] in NATIVE_REASON_KEYS or any(
             origin["sink"] == "rust-presentation"
             or origin["path"].startswith((
                 "cdmw/services/mesh_rust_", "cdmw/services/mesh_shader_controls", "cdmw/services/mesh_material_colours",
                 "cdmw/services/mesh_emission", "cdmw/services/mesh_service_morph",
                 "cdmw/services/mesh_morph_profiles", "cdmw/services/mesh_service_body_controls",
                 "cdmw/services/mesh_hair_color", "cdmw/services/mesh_skin_import_policy",
-                "cdmw/services/mesh_replacement_skinning",
+                "cdmw/services/mesh_replacement_skinning", "cdmw/services/mesh_item_set_physics",
             ))
             for origin in entry["origins"]
         )

@@ -12,6 +12,10 @@ ASSET_ATTRIBUTE = "_cdmw_mesh_asset_id"
 PART_ATTRIBUTE = "_cdmw_mesh_asset_part_id"
 ORIGIN_ATTRIBUTE = "_cdmw_mesh_asset_origin_id"
 
+#: Why Import Replacement and the panels that need one file are closed while a set is open.
+ITEM_SET_REASON = ("Open one piece on its own for this. A set opened together offers Material colours, Glow, Include, "
+                   "Cloth amount and Jiggle amount.")
+
 
 @dataclass(frozen=True, slots=True)
 class MeshAsset:
@@ -52,6 +56,9 @@ class MeshAssetContext:
     material_colour_files: tuple[tuple[str, object, bytes], ...] = ()
     # Glow of a set's pieces: ((asset_id, folded wrapper name, EmissionChoice), ...).
     emissions: tuple[tuple[str, str, object], ...] = ()
+    # Cloth amount and Jiggle amount of a set's parts: ((source part id, PacClothRule or
+    # None, PacJiggleRule or None), ...), sorted. Written into each part's own file.
+    physics_rules: tuple[tuple[str, object, object], ...] = ()
     # Optional, versioned Morph & Refit records ((key, JSON-ready dict), ...), sorted:
     # jiggle transfer, body hiding and cross-body settings. Drafts without them load
     # unchanged; an older app ignores them.

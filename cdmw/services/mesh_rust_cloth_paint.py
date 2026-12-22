@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from cdmw.services.mesh_asset_context import ITEM_SET_REASON, is_item_set
+
 CLOTH_PAINT_ARGUMENTS = frozenset({"selection", "value", "whole_model"})
 
 
@@ -35,6 +37,13 @@ def cloth_paint_state(session, cache=None) -> dict[str, object]:
     if cached is not None and cached[0] == key:
         return cached[1]
     pin_parts, pinned = _pin_rows(mesh)
+    if is_item_set(getattr(session, "archive_refit_context", None)):
+        # Pins only hold the guides Create cloth guides builds, and that needs one file.
+        state = {"supported": False, "pins_supported": False, "pinned_vertex_count": pinned, "pin_parts": pin_parts,
+                 "reason": ITEM_SET_REASON}
+        if cache is not None:
+            cache.cloth_paint = key, state
+        return state
     if str(getattr(session, "mesh_format", "") or "").casefold() == "pac":
         state = {"supported": False, "pins_supported": True, "pinned_vertex_count": pinned, "pin_parts": pin_parts,
                  "reason": "Cloth paint is for models imported in Create New Item. "
@@ -121,6 +130,8 @@ def run_cloth_pin_command(authoring, args: Mapping[str, object]) -> dict[str, ob
         raise RustMeshValidationError("Pin a selection, not the whole model: pinned cloth cannot move.")
     selection = authoring._apply_explicit_rig_selection(args, allowed=CLOTH_PIN_ARGUMENTS, command="cloth_pin_set")
     session = authoring.shadow_service._session(authoring.shadow_session_id)
+    if pinned and is_item_set(session.archive_refit_context):
+        raise RustMeshValidationError(ITEM_SET_REASON)
     submeshes = session.working_mesh.submeshes
     vertices = {index: set(rows) for index, rows in selection.vertex_map().items()}
     if whole_model:

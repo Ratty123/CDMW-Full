@@ -276,6 +276,13 @@ class MeshArchiveSessionLoadWorker(QObject):
                     skeleton_resolution_reason = str(
                         getattr(skeleton_report, "reason", "") or ""
                     ).strip()
+                    if skeleton_entry is None:
+                        # Humanoid bosses share bone names with the player rigs.
+                        from cdmw.services.mesh_refit_reference_lookup import character_skeleton_entry
+                        skeleton_entry = character_skeleton_entry(
+                            self.entry, skeleton_report, self.archive_entries_by_normalized_path, read_dependency)
+                        if skeleton_entry is not None:
+                            skeleton_resolution_reason = "Named by the character's own nude prefab."
                     if not skeleton_resolution_reason:
                         blockers = tuple(
                             getattr(skeleton_report, "blocking_errors", ()) or ()

@@ -489,7 +489,9 @@ _PANEL_TOOLS = (
     ("replacement", "mesh.part_options", "Part options",
      "The Inspector's per-part options, as its controls send them ('part_ids' as mesh_panels' replacement "
      "section lists them; parts sharing a material change together), and Import Replacement's fit, compare and "
-     "reset. shader_controls are the Shader experiments: its 'texture_files' gives a texture slot a file."),
+     "reset. shader_controls are the Shader experiments: its 'texture_files' gives a texture slot a file. "
+     "In a set opened together (experimental), cloth and jiggle change how much each part keeps; guides, "
+     "physics_profile, collision_volumes and weapon_collisions need one piece opened alone."),
 )
 
 
@@ -793,7 +795,9 @@ def mesh_edit_tools() -> list[Tool]:
                          "bone influence, morph_refit, geometry_layers, cloth, jiggle, physics, collisions, "
                          "replacement (with each part's id), shader_controls, material_colours (each part's "
                          "colour rows with original and alpha, and its edits), emission, translucency, hair, "
-                         "mesh_islands. 'sections' picks some; 'available' lists them all.",
+                         "mesh_islands. In a set opened together, cloth, jiggle and physics_profiles cover every "
+                         "part, and 'one_piece_reason' says what needs one piece opened alone "
+                         "(experimental). 'sections' picks some; 'available' lists them all.",
              input_schema=object_schema({"sections": {"type": "array", "maxItems": 32,
                                                       "items": {"type": "string", "maxLength": 64}}}),
              effect=READ, route="service:RustMeshAuthoringSession.state_payload", handler=_panels,
