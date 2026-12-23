@@ -14,6 +14,7 @@ from typing import Iterable, Mapping, Sequence
 from uuid import uuid4
 
 from cdmw.core.atomic_file import atomic_write_bytes
+from cdmw.core.filesystem import filesystem_path
 from cdmw.domain.mesh import (
     DEVELOPER_OVERRIDABLE_REBUILD_BLOCKERS,
     MESH_EDIT_ACTIONS,
@@ -766,7 +767,7 @@ def _published_by_an_untouched_close(project_root: Path, generation: str, recove
         return False
     root = Path(project_root)
     try:
-        descriptor = json.loads((root / "mesh_layer_project.json").read_text(encoding="utf-8"))
+        descriptor = json.loads(filesystem_path(root / "mesh_layer_project.json").read_text(encoding="utf-8"))
         if not isinstance(descriptor, Mapping) or str(descriptor.get("current_generation") or "") != generation:
             return False
         if str(descriptor.get("previous_generation") or ""):
@@ -774,7 +775,7 @@ def _published_by_an_untouched_close(project_root: Path, generation: str, recove
         digest = str(descriptor.get("current_generation_manifest_sha256") or "").strip().lower()
         if not digest or journal.generation_digest(root, generation) != digest:
             return False
-        payload = json.loads((root / generation / "generation.json").read_text(encoding="utf-8"))
+        payload = json.loads(filesystem_path(root / generation / "generation.json").read_text(encoding="utf-8"))
         current = journal.read_journal(root)
     except (OSError, TypeError, ValueError):
         return False

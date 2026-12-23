@@ -8,6 +8,7 @@ import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
+from cdmw.core.filesystem import filesystem_path, resolve_logical_path
 from cdmw.domain.archives.filters import archive_entry_game_root
 from cdmw.domain.mesh.export_validation import MeshExportValidationReport
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
@@ -283,10 +284,10 @@ def save_archive_refit_context(context, project_root, stop_event):
         digest = hashlib.sha256(asset.source.original_data).hexdigest()
         relative = f"archive-refit-sources/{digest}.bin"
         path = project_root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
+        filesystem_path(path.parent).mkdir(parents=True, exist_ok=True)
+        if not filesystem_path(path).exists():
             atomic_write_bytes(path, asset.source.original_data)
-        elif path.stat().st_size != len(asset.source.original_data) or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        elif filesystem_path(path).stat().st_size != len(asset.source.original_data) or hashlib.sha256(filesystem_path(path).read_bytes()).hexdigest() != digest:
             raise ValueError("Archive Refit draft source checksum failed")
         entry = asset.entry
         reference = {}
@@ -343,8 +344,8 @@ def _save_colour_file(asset, entry, data, project_root):
     digest = hashlib.sha256(data).hexdigest()
     relative = f"archive-refit-sources/{digest}.bin"
     path = project_root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
+    filesystem_path(path.parent).mkdir(parents=True, exist_ok=True)
+    if not filesystem_path(path).exists():
         atomic_write_bytes(path, data)
     return {"asset": asset, "entry": _entry_payload(entry), "source": relative, "sha256": digest, "size": len(data)}
 
@@ -356,10 +357,10 @@ def _load_colour_files(rows, context, project_root):
     assets = {asset.asset_id for asset in context.assets}
     result = []
     for row in rows:
-        path = (project_root / str(row["source"])).resolve(strict=True)
+        path = resolve_logical_path(project_root / str(row["source"]), strict=True)
         if row.get("asset") not in assets or not path.is_relative_to(project_root.resolve()):
             raise ValueError("Item set draft material file is unavailable or outside the project")
-        data = path.read_bytes()
+        data = filesystem_path(path).read_bytes()
         if len(data) != int(row["size"]) or len(data) > 16 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != row["sha256"]:
             raise ValueError("Item set draft material file checksum failed")
         raw_entry = dict(row["entry"])
@@ -383,12 +384,12 @@ def load_archive_refit_context(payload, project_root):
     assets = []
     service = MeshService()
     for item in payload["assets"]:
-        path = (project_root / str(item["source"])).resolve(strict=True)
-        if not path.is_relative_to(project_root.resolve()) or path.stat().st_size != int(item["size"]):
+        path = resolve_logical_path(project_root / str(item["source"]), strict=True)
+        if not path.is_relative_to(project_root.resolve()) or filesystem_path(path).stat().st_size != int(item["size"]):
             raise ValueError("Archive Refit draft source is unavailable or outside the project")
-        if not 0 < path.stat().st_size <= 256 * 1024 * 1024:
+        if not 0 < filesystem_path(path).stat().st_size <= 256 * 1024 * 1024:
             raise ValueError("Archive Refit draft source size is invalid")
-        data = path.read_bytes()
+        data = filesystem_path(path).read_bytes()
         if hashlib.sha256(data).hexdigest() != item["sha256"]:
             raise ValueError("Archive Refit draft source checksum failed")
         raw_entry = dict(item["entry"])
@@ -517,7 +518,7 @@ def _material_file_hash(path, stop_event=None):
     from cdmw.domain.cancellation import raise_if_cancelled
 
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
+    with filesystem_path(path).open("rb") as handle:
         while chunk := handle.read(1024 * 1024):
             if stop_event is not None:
                 raise_if_cancelled(stop_event, "Archive Refit material copy cancelled")
@@ -541,9 +542,9 @@ def save_archive_refit_materials(snapshot, project_root, stop_event):
             raise_if_cancelled(stop_event, "Archive Refit material copy cancelled")
             source = Path(value)
             with app_temp_cache_use(source):
-                if not source.is_file():
+                if not filesystem_path(source).is_file():
                     raise ValueError(f"Archive Refit draft material is missing: {source.name}. Reopen its source mesh to reload textures.")
-                source_stat = source.stat()
+                source_stat = filesystem_path(source).stat()
                 size = source_stat.st_size
                 if not 0 < size <= _MAX_REFIT_MATERIAL_BYTES:
                     raise ValueError("Archive Refit draft material size is invalid")
@@ -557,10 +558,10 @@ def save_archive_refit_materials(snapshot, project_root, stop_event):
                     if total > _MAX_REFIT_MATERIAL_BYTES:
                         raise ValueError("Archive Refit draft materials exceed the 512 MiB limit")
                     owned.add(destination)
-                    if not destination.exists():
-                        destination.parent.mkdir(parents=True, exist_ok=True)
+                    if not filesystem_path(destination).exists():
+                        filesystem_path(destination.parent).mkdir(parents=True, exist_ok=True)
                         atomic_copy_file(source, destination)
-                    if destination.stat().st_size != size or _material_file_hash(destination, stop_event) != digest:
+                    if filesystem_path(destination).stat().st_size != size or _material_file_hash(destination, stop_event) != digest:
                         raise ValueError("Archive Refit draft material checksum failed")
             files[value] = {
                 "path": destination.relative_to(root).as_posix(), "size": size, "sha256": digest,
@@ -611,7 +612,7 @@ def load_archive_refit_materials(snapshot, payload, project_root, stop_event=Non
             total += size
             if total > _MAX_REFIT_MATERIAL_BYTES:
                 raise ValueError("Archive Refit draft materials exceed the 512 MiB limit")
-            owned[path] = (path.stat().st_size, _material_file_hash(path, stop_event))
+            owned[path] = (filesystem_path(path).stat().st_size, _material_file_hash(path, stop_event))
         if owned[path] != (size, descriptor["sha256"]):
             raise ValueError("Archive Refit draft material checksum failed")
         if "source_mtime_ns" in descriptor:
@@ -653,7 +654,7 @@ def archive_refit_material_warning(mesh):
 
     missing = {Path(value).name for part in mesh.submeshes
                for _container, _key, value in _material_path_fields(_submesh_snapshot_metadata(part))
-               if not Path(value).is_file()}
+               if not filesystem_path(value).is_file()}
     if not missing:
         return ""
     names = ", ".join(sorted(missing))[:160]

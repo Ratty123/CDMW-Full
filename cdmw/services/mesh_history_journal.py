@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cdmw.core.atomic_file import atomic_write_text
+from cdmw.core.filesystem import filesystem_path
 
 JOURNAL_NAME = "history_journal.jsonl"
 JOURNAL_FORMAT = "cdmw_mesh_history_journal_v1"
@@ -122,7 +123,7 @@ def journal_path(project_root: Path) -> Path:
 def generation_digest(project_root: Path, generation: str) -> str:
     manifest = _generation_dir(project_root, generation) / "generation.json"
     digest = hashlib.sha256()
-    with manifest.open("rb") as handle:
+    with filesystem_path(manifest).open("rb") as handle:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
@@ -130,7 +131,7 @@ def generation_digest(project_root: Path, generation: str) -> str:
 
 def generation_size(project_root: Path, generation: str) -> int:
     total = 0
-    for path in _generation_dir(project_root, generation).rglob("*"):
+    for path in filesystem_path(_generation_dir(project_root, generation)).rglob("*"):
         if path.is_file():
             total += path.stat().st_size
     return total
@@ -142,7 +143,7 @@ def read_journal(project_root: Path) -> Journal:
     path = journal_path(project_root)
     journal = Journal()
     try:
-        data = path.read_bytes()
+        data = filesystem_path(path).read_bytes()
     except FileNotFoundError:
         return journal
     by_depth: dict[int, JournalRecord] = {}
@@ -289,7 +290,7 @@ def mark_clean(project_root: Path, generation: str) -> None:
     """Record ``generation`` as the state the user last finished or built."""
 
     root = Path(project_root)
-    if not journal_path(root).is_file():
+    if not filesystem_path(journal_path(root)).is_file():
         return
     journal = read_journal(root)
     if journal.unreadable_lines:
@@ -321,7 +322,7 @@ def prune_unjournaled_generations(project_root: Path, keep: Iterable[str] = ()) 
     if recovery is not None:
         named.add(recovery["generation"])
     _delete_generations(root, {
-        path.name for path in root.iterdir()
+        path.name for path in filesystem_path(root).iterdir()
         if path.is_dir() and not path.is_symlink() and path.name.startswith("generation-") and path.name not in named
     })
 
@@ -330,7 +331,7 @@ def read_editor_recovery(project_root: Path) -> dict[str, object] | None:
     """The unfinished Mesh Editor state kept for this draft, or None."""
 
     try:
-        item = json.loads((Path(project_root) / RECOVERY_NAME).read_text(encoding="utf-8"))
+        item = json.loads(filesystem_path(Path(project_root) / RECOVERY_NAME).read_text(encoding="utf-8"))
         if not isinstance(item, dict) or item.get("format") != RECOVERY_FORMAT:
             return None
         return {
@@ -369,10 +370,10 @@ def clear_editor_recovery(project_root: Path) -> None:
     root = Path(project_root)
     previous = read_editor_recovery(root)
     try:
-        (root / RECOVERY_NAME).unlink()
+        filesystem_path(root / RECOVERY_NAME).unlink()
     except FileNotFoundError:
         pass
-    if previous is not None and journal_path(root).is_file():
+    if previous is not None and filesystem_path(journal_path(root)).is_file():
         if read_journal(root).record_for(previous["generation"]) is not None:
             return
     if previous is not None:
@@ -383,7 +384,7 @@ def clear_editor_recovery(project_root: Path) -> None:
 
 def _published_generations(root: Path) -> set[str]:
     try:
-        descriptor = json.loads((root / "mesh_layer_project.json").read_text(encoding="utf-8"))
+        descriptor = json.loads(filesystem_path(root / "mesh_layer_project.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return set()
     if not isinstance(descriptor, dict):
@@ -393,7 +394,7 @@ def _published_generations(root: Path) -> set[str]:
 
 def _append_line(root: Path, line: str) -> None:
     path = journal_path(root)
-    with path.open("a", encoding="utf-8", newline="\n") as handle:
+    with filesystem_path(path).open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(line + "\n")
         handle.flush()
         os.fsync(handle.fileno())
@@ -411,7 +412,7 @@ def _rewrite(root: Path, journal: Journal) -> None:
 def _delete_generations(root: Path, names: Iterable[str]) -> None:
     for name in names:
         try:
-            folder = _generation_dir(root, name)
+            folder = filesystem_path(_generation_dir(root, name))
         except ValueError:
             continue
         if folder.is_dir() and not folder.is_symlink():

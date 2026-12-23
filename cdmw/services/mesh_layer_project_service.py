@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from uuid import uuid4
 
+from cdmw.core.filesystem import filesystem_path
 from cdmw.core.helper_progress import (
     HELPER_INACTIVITY_TIMEOUT_SECONDS,
     HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
@@ -88,10 +89,10 @@ def discover_mesh_layer_project_context(mesh: ParsedMesh) -> dict[str, object]:
 
     source_path = Path(str(getattr(mesh, "path", "") or "")).expanduser()
     manifest_path = source_path.parent / "modify_original_workspace.json"
-    if not manifest_path.is_file():
+    if not filesystem_path(manifest_path).is_file():
         return {}
     try:
-        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        payload = json.loads(filesystem_path(manifest_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(payload, Mapping) or payload.get("format") != "cdmw_modify_original_workspace_v1":
@@ -153,10 +154,10 @@ def save_mesh_layer_project(
         raise ValueError("Mesh layer project requires the exact source asset SHA-256")
     target = Path(project_path).expanduser().resolve()
     project_root = target.parent
-    project_root.mkdir(parents=True, exist_ok=True)
+    filesystem_path(project_root).mkdir(parents=True, exist_ok=True)
     generation_name = f"generation-{time.time_ns()}-{uuid4().hex[:8]}"
     generation_dir = project_root / generation_name
-    generation_dir.mkdir(parents=False, exist_ok=False)
+    filesystem_path(generation_dir).mkdir(parents=False, exist_ok=False)
 
     raise_if_cancelled(stop, "Mesh layer autosave cancelled.")
     summary = export_native_mesh_editor_session_snapshot(
@@ -316,9 +317,9 @@ def save_mesh_layer_project(
 
     previous_generation = ""
     previous_generation_manifest_sha256 = ""
-    if target.is_file():
+    if filesystem_path(target).is_file():
         try:
-            previous = json.loads(target.read_text(encoding="utf-8"))
+            previous = json.loads(filesystem_path(target).read_text(encoding="utf-8"))
             if isinstance(previous, Mapping) and previous.get("format") in {MESH_LAYER_PROJECT_FORMAT, MESH_REPLACEMENT_PROJECT_FORMAT, MESH_EXPERIMENTAL_REPLACEMENT_PROJECT_FORMAT, MESH_HAIR_PROJECT_FORMAT, MESH_LEGACY_HAIR_PROJECT_FORMAT, MESH_CLOTH_PROJECT_FORMAT, MESH_JIGGLE_PROJECT_FORMAT, MESH_MORPH_PROJECT_FORMAT}:
                 previous_generation = str(previous.get("current_generation") or "")
                 previous_generation_manifest_sha256 = str(
@@ -380,17 +381,17 @@ def load_mesh_layer_project(
         manifest = (target.parent / str(generation[0] or "")).resolve() / "generation.json"
         if target.parent.resolve() not in manifest.parents:
             raise ValueError("Layer generation path escapes the project")
-        raw_generation = json.loads(manifest.read_text(encoding="utf-8"))
+        raw_generation = json.loads(filesystem_path(manifest).read_text(encoding="utf-8"))
         if not isinstance(raw_generation, Mapping):
             raise ValueError("unsupported layer generation")
         descriptor = {
             "format": str(raw_generation.get("format") or "").replace("_generation_", "_project_"),
             "source_asset_sha256": raw_generation.get("source_asset_sha256"),
         }
-    elif not target.is_file():
+    elif not filesystem_path(target).is_file():
         return None
     else:
-        descriptor = json.loads(target.read_text(encoding="utf-8"))
+        descriptor = json.loads(filesystem_path(target).read_text(encoding="utf-8"))
     if not isinstance(descriptor, Mapping) or descriptor.get("format") not in {MESH_LAYER_PROJECT_FORMAT, MESH_REPLACEMENT_PROJECT_FORMAT, MESH_EXPERIMENTAL_REPLACEMENT_PROJECT_FORMAT, MESH_HAIR_PROJECT_FORMAT, MESH_LEGACY_HAIR_PROJECT_FORMAT, MESH_CLOTH_PROJECT_FORMAT, MESH_JIGGLE_PROJECT_FORMAT, MESH_MORPH_PROJECT_FORMAT}:
         raise ValueError("Unsupported Mesh Editor layer project descriptor")
     expected_hash = str(expected_source_asset_sha256 or "").strip().lower()
@@ -490,7 +491,7 @@ def publish_generation(project_path: Path, generation: str, manifest_sha256: str
     """
 
     target = Path(project_path).expanduser().resolve()
-    descriptor = json.loads(target.read_text(encoding="utf-8"))
+    descriptor = json.loads(filesystem_path(target).read_text(encoding="utf-8"))
     if not isinstance(descriptor, Mapping) or not str(descriptor.get("current_generation") or ""):
         raise ValueError("Mesh Editor layer project has no generation to step from")
     updated = dict(descriptor)
@@ -517,7 +518,7 @@ def _load_generation(
     manifest_path = generation_dir / "generation.json"
     if expected_manifest_sha256 and _sha256_file(manifest_path) != expected_manifest_sha256:
         raise ValueError("layer generation manifest checksum mismatch")
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload = json.loads(filesystem_path(manifest_path).read_text(encoding="utf-8"))
     if isinstance(payload, dict) and payload.get("format") == MESH_MORPH_GENERATION_FORMAT:
         payload = dict(payload, format=payload.get("content_format"))
         if not isinstance(payload.get("morph"), dict):
@@ -543,10 +544,10 @@ def _persisted_snapshot_payload(
     for descriptor in _binary_descriptors(result):
         raise_if_cancelled(stop_event, "Mesh layer autosave cancelled.")
         path = Path(str(descriptor.get("path") or "")).resolve()
-        if not path.is_file() or project_root.resolve() not in path.parents:
+        if not filesystem_path(path).is_file() or project_root.resolve() not in path.parents:
             raise RuntimeError(f"Mesh layer snapshot blob is missing or outside the project: {path}")
         descriptor["path"] = path.relative_to(project_root.resolve()).as_posix()
-        descriptor["size"] = path.stat().st_size
+        descriptor["size"] = filesystem_path(path).stat().st_size
         descriptor["sha256"] = _sha256_file(path)
     return result
 
@@ -556,11 +557,11 @@ def _resolved_snapshot_payload(snapshot: Mapping[str, object], project_root: Pat
     for descriptor in _binary_descriptors(result):
         relative = Path(str(descriptor.get("path") or ""))
         path = (project_root / relative).resolve()
-        if project_root.resolve() not in path.parents or not path.is_file():
+        if project_root.resolve() not in path.parents or not filesystem_path(path).is_file():
             raise RuntimeError(f"Mesh layer snapshot blob is unavailable: {relative}")
         expected_size = _non_negative_int(descriptor.get("size"))
         expected_hash = str(descriptor.get("sha256") or "").strip().lower()
-        if expected_size is None or path.stat().st_size != expected_size or _sha256_file(path) != expected_hash:
+        if expected_size is None or filesystem_path(path).stat().st_size != expected_size or _sha256_file(path) != expected_hash:
             raise RuntimeError(f"Mesh layer snapshot blob checksum failed: {relative}")
         descriptor["path"] = str(path)
     return result
@@ -593,7 +594,7 @@ def _prune_superseded_generations(project_root: Path, previous_generation: str) 
     cutoff = _generation_time(previous_generation)
     if cutoff is None:
         return
-    for candidate in tuple(project_root.iterdir()):
+    for candidate in tuple(filesystem_path(project_root).iterdir()):
         stamp = _generation_time(candidate.name)
         if stamp is None or stamp >= cutoff or not candidate.is_dir() or candidate.is_symlink():
             continue
@@ -626,9 +627,9 @@ def _write_modify_original_manifest_update(
     promote_persistent_draft: bool,
 ) -> None:
     target = Path(manifest_path).expanduser().resolve()
-    if not target.is_file():
+    if not filesystem_path(target).is_file():
         return
-    payload = json.loads(target.read_text(encoding="utf-8"))
+    payload = json.loads(filesystem_path(target).read_text(encoding="utf-8"))
     if not isinstance(payload, Mapping) or payload.get("format") != "cdmw_modify_original_workspace_v1":
         return
     updated = dict(payload)
@@ -648,7 +649,7 @@ def _write_modify_original_manifest_update(
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
+    with filesystem_path(path).open("rb") as handle:
         while True:
             block = handle.read(1024 * 1024)
             if not block:

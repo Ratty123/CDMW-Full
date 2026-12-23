@@ -34,6 +34,7 @@ from cdmw.modding.mesh_native_core_constants import (
     _TRANSIENT_NATIVE_SUBMESH_ATTRS,
 )
 from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
+from cdmw.core.filesystem import filesystem_path
 from cdmw.core.helper_progress import (
     HELPER_INACTIVITY_TIMEOUT_SECONDS,
     HELPER_MAX_TOTAL_TIMEOUT_SECONDS,
@@ -118,8 +119,8 @@ def restore_native_mesh_submesh_snapshot(
         or (
             isinstance(raw_item.get("vertices_binary"), Mapping)
             and isinstance(raw_item.get("faces_binary"), Mapping)
-            and Path(str(raw_item["vertices_binary"].get("path") or "")).is_file()
-            and Path(str(raw_item["faces_binary"].get("path") or "")).is_file()
+            and filesystem_path(str(raw_item["vertices_binary"].get("path") or "")).is_file()
+            and filesystem_path(str(raw_item["faces_binary"].get("path") or "")).is_file()
         )
         for raw_item in raw_submeshes
         if isinstance(raw_item, Mapping)
