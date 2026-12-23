@@ -1195,7 +1195,7 @@ const TAB_LABELS: [(CdmwInspectorTab, &[&str]); 5] = [
     ),
     (
         CdmwInspectorTab::Import,
-        &["Apply Replacement", "Imported Materials & Textures"],
+        &["Apply Replacement", "From file"],
     ),
     (
         CdmwInspectorTab::Layers,
@@ -1742,7 +1742,7 @@ impl HeadlessUi {
             .iter()
             .filter_map(|shape| match &shape.shape {
                 egui::Shape::Text(text)
-                    if text.galley.job.text.replace('−', "-").parse::<f64>() == Ok(old)
+                    if text.galley.job.text.trim_end_matches('%').replace('−', "-").parse::<f64>() == Ok(old)
                         && (-20.0..40.0).contains(
                             &(text.visual_bounding_rect().center().y - label.center().y),
                         ) =>
@@ -5555,9 +5555,11 @@ fn integrated_replacement_mapping_warns_when_imported_materials_are_missing() ->
         "error": "Missing imported material library: C:/models/helm.mtl", "textures": 0,
     }));
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal(REPLACEMENT_MISSING_MATERIALS_WARNING)?;
+    let full = ui.hover_text("Textures missing from the file")?;
+    assert!(full.contains(REPLACEMENT_MISSING_MATERIALS_WARNING), "{full}");
+    assert!(full.contains("helm.mtl"), "{full}");
     // The disabled imported choice cannot be picked; Apply stays geometry-only.
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     assert!(
         ui.actions_from_click("Apply Replacement")?
             .iter()
@@ -5566,7 +5568,6 @@ fn integrated_replacement_mapping_warns_when_imported_materials_are_missing() ->
                 if arguments["materials"] == "original"
             ))
     );
-    assert!(ui.label_rect(REPLACEMENT_OWN_TEXTURES_HINT).is_none());
     Ok(())
 }
 
@@ -5580,13 +5581,10 @@ fn integrated_replacement_mapping_points_out_the_models_own_textures() -> TestRe
         "error": "", "textures": 2,
     }));
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal(REPLACEMENT_OWN_TEXTURES_HINT)?;
-    assert!(
-        ui.label_rect(REPLACEMENT_MISSING_MATERIALS_WARNING)
-            .is_none()
-    );
-    ui.click("Imported Materials & Textures")?;
-    assert!(ui.label_rect(REPLACEMENT_OWN_TEXTURES_HINT).is_none());
+    let about = ui.hover_text("Original")?;
+    assert!(about.contains(REPLACEMENT_OWN_TEXTURES_HINT), "{about}");
+    assert!(ui.label_rect("Textures missing from the file").is_none());
+    ui.click("From file")?;
     assert!(
         ui.actions_from_click("Apply Replacement")?
             .iter()
@@ -5627,7 +5625,7 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
         }],
     }));
     ui.reveal("Apply Replacement")?;
-    assert!(ui.label_rect(baked_warn).is_none());
+    assert!(ui.label_rect("Preview textures only").is_none());
     let apply_existing = ui.actions_from_click("Apply Replacement")?;
     assert!(
         apply_existing.iter().any(|action| matches!(action,
@@ -5638,7 +5636,7 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
     );
 
     assert!(
-        ui.label_rect("Same Material for All Parts…").is_none(),
+        ui.label_rect("Choose for All Parts…").is_none(),
         "one part needs one button"
     );
     assert!(
@@ -5654,8 +5652,8 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
         ))
     );
 
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(baked_warn)?;
+    ui.click("From file")?;
+    assert!(ui.hover_text("Preview textures only")?.contains(baked_warn));
     Ok(())
 }
 
@@ -5709,7 +5707,11 @@ fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_ta
     ui.application.cdmw_state["replacement"] = state;
     ui.open_tab(CdmwInspectorTab::Import);
     let conflict = "Body has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material.";
-    ui.reveal(conflict)?;
+    ui.reveal("Conflict")?;
+    assert!(ui.hover_text("One material per game part")?.contains(conflict));
+    ui.frame(vec![Event::PointerMoved(Pos2::ZERO)]);
+    ui.settle_layout();
+    assert!(ui.hover_text("Apply Replacement")?.contains(conflict));
     assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
 
     // Two distinct part IDs can still refer to the same XML wrapper.
@@ -5720,7 +5722,11 @@ fn integrated_replacement_existing_warns_and_blocks_conflicting_donors_on_one_ta
     pending["sources"][1]["target"] = json!("stable:1");
     pending["materials"]["target_slots"] = json!({"stable:0": "body", "stable:1": "body"});
     ui.settle_layout();
-    ui.reveal(conflict)?;
+    ui.reveal("Conflict")?;
+    assert!(ui.hover_text("One material per game part")?.contains(conflict));
+    ui.frame(vec![Event::PointerMoved(Pos2::ZERO)]);
+    ui.settle_layout();
+    assert!(ui.hover_text("Apply Replacement")?.contains(conflict));
     assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
     ui.application.cdmw_state["replacement"]["pending"]["materials"]["target_slots"]["stable:1"] =
         json!("trim");
@@ -5744,6 +5750,7 @@ fn integrated_replacement_mapping_warns_about_helper_material_targets() -> TestR
     );
     // A helmet's `_inside` wrapper keeps the game's material (a user report
     // reached Apply and got only "no proven target binding").
+    let short = "Helm_inside takes no textures";
     let warning = "Helm_inside is a helper material for the inside of the model and cannot take imported textures. Map Visor to a main part, join it with one before exporting, or choose Keep Original Materials.";
     let mut state = replacement_pending_with_materials(json!({
         "error": "", "textures": 1, "helper_targets": ["stable:1"],
@@ -5759,9 +5766,9 @@ fn integrated_replacement_mapping_warns_about_helper_material_targets() -> TestR
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
     // Keep Original Materials leaves the helper wrapper as it is: no warning.
-    assert!(ui.label_rect(warning).is_none());
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(warning)?;
+    assert!(ui.label_rect(short).is_none());
+    ui.click("From file")?;
+    assert!(ui.hover_text(short)?.contains(warning));
     Ok(())
 }
 
@@ -5774,6 +5781,7 @@ fn integrated_replacement_mapping_warns_about_targets_without_textures() -> Test
     // Helmet 0468's `mold` is drawn by a material with no texture at all; a
     // valid import mapped there reached Apply and got only "no proven target
     // binding".
+    let short = "mold takes no textures";
     let warning = "mold has no textures in the game's material, so it cannot take imported textures. Map Visor to another part, join it with one before exporting, or choose Keep Original Materials.";
     let mut state = replacement_pending_with_materials(json!({
         "error": "", "textures": 1, "helper_targets": [], "untextured_targets": ["stable:1"],
@@ -5789,16 +5797,16 @@ fn integrated_replacement_mapping_warns_about_targets_without_textures() -> Test
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
     // Keep Original Materials leaves the part's material as it is: no warning.
-    assert!(ui.label_rect(warning).is_none());
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(warning)?;
+    assert!(ui.label_rect(short).is_none());
+    ui.click("From file")?;
+    assert!(ui.hover_text(short)?.contains(warning));
     // A textured part replaced in the same import lends its texture format: Apply accepts that.
     ui.application.cdmw_state["replacement"]["pending"]["sources"] = json!([
         {"name": "Shell", "material": "HelmMat", "target": "stable:0"},
         {"name": "Visor", "material": "VisorMat", "target": "stable:1"},
     ]);
     ui.settle_layout();
-    assert!(ui.reveal(warning).is_err());
+    assert!(ui.reveal(short).is_err());
     Ok(())
 }
 
@@ -5811,6 +5819,7 @@ fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reache
     );
     // Apply only refuses a helper-mapped part whose material has no main
     // target; Visor shares Shell's material, so Apply accepts it.
+    let short = "Helm_inside takes no textures";
     let warning = "Helm_inside is a helper material for the inside of the model and cannot take imported textures. Map Visor to a main part, join it with one before exporting, or choose Keep Original Materials.";
     let mut state = replacement_pending_with_materials(json!({
         "error": "", "textures": 1, "helper_targets": ["stable:1"],
@@ -5827,16 +5836,36 @@ fn integrated_replacement_mapping_skips_helper_warning_when_material_also_reache
     ]);
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     ui.settle_layout();
-    assert!(ui.reveal(warning).is_err());
+    assert!(ui.reveal(short).is_err());
     // A material of its own has nowhere to go, so the warning comes back.
     ui.application.cdmw_state["replacement"]["pending"]["sources"][1]["material"] =
         json!("VisorMat");
     ui.settle_layout();
-    ui.reveal(warning)?;
+    assert!(ui.hover_text(short)?.contains(warning));
     Ok(())
 }
+
+/// The tooltip of the Roughness slider, which lies at the right of its name.
+fn surface_tooltip(ui: &mut HeadlessUi) -> Result<String, Box<dyn std::error::Error>> {
+    let row = ui.reveal("Roughness")?;
+    let number = ui
+        .output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => Some((text.galley.job.text.clone(), text.visual_bounding_rect())),
+            _ => None,
+        })
+        .find(|(text, rect)| {
+            text.ends_with('%') && (rect.center().y - row.center().y).abs() < 8.0
+        })
+        .map(|(text, _)| text)
+        .ok_or("the Roughness number")?;
+    ui.hover_text(&number)
+}
+
 const REPLACEMENT_SURFACE_HINT: &str = "Roughness and Metallic start from the imported model's own maps or values, or from the game part's surface. Move one to set a single surface for the whole import.";
 
 #[test]
@@ -5852,7 +5881,7 @@ fn integrated_replacement_plain_pbr_follows_mapped_materials() -> TestResult {
     }));
     ui.settle_layout();
     assert!(ui.label_rect("Plain PBR materials").is_none());
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     for enabled in [true, false] {
         if !enabled {
             ui.click("Plain PBR materials")?;
@@ -5863,7 +5892,7 @@ fn integrated_replacement_plain_pbr_follows_mapped_materials() -> TestResult {
                 if arguments["plain_pbr"] == json!(enabled) && arguments.get("roughness").is_none()
         )), "{apply:?}");
     }
-    ui.click("Keep Original Materials")?;
+    ui.click("Original")?;
     assert!(
         ui.actions_from_click("Apply Replacement")?
             .iter()
@@ -5888,8 +5917,8 @@ fn integrated_replacement_imported_materials_send_roughness_and_metallic() -> Te
     ui.settle_layout();
     // Only Imported Materials & Textures owns the surface of the import.
     assert!(ui.label_rect("Roughness").is_none());
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(REPLACEMENT_SURFACE_HINT)?;
+    ui.click("From file")?;
+    assert!(surface_tooltip(&mut ui)?.contains(REPLACEMENT_SURFACE_HINT));
     // Untouched sliders send nothing: Apply keeps the import's own maps, or the
     // game part's surface, instead of flattening them to their mean.
     let untouched = ui.actions_from_click("Apply Replacement")?;
@@ -5913,7 +5942,7 @@ fn integrated_replacement_imported_materials_send_roughness_and_metallic() -> Te
         )),
         "{apply:?}"
     );
-    ui.click("Keep Original Materials")?;
+    ui.click("Original")?;
     let original = ui.actions_from_click("Apply Replacement")?;
     assert!(
         original.iter().any(|action| matches!(action,
@@ -5929,6 +5958,7 @@ fn integrated_replacement_imported_materials_send_roughness_and_metallic() -> Te
 fn integrated_replacement_surface_warns_when_one_texture_is_both_maps() -> TestResult {
     // Blender's OBJ export of a DD2 helm named its mask for map_Pr and map_Pm,
     // so both sliders started from the mask's red channel: a dark mirror.
+    let short = "Check Roughness and Metallic";
     let warning = "Iron_mat uses the same texture for roughness and metallic, so both start from its red channel. That is usually a packed or mask texture; set Roughness and Metallic yourself before applying.";
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,
@@ -5939,13 +5969,13 @@ fn integrated_replacement_surface_warns_when_one_texture_is_both_maps() -> TestR
         "surface": {"roughness": 0.26, "metallic": 0.26, "reason": "", "shared_maps": ["Iron_mat"]},
     }));
     ui.settle_layout();
-    assert!(ui.label_rect(warning).is_none());
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(warning)?;
+    assert!(ui.label_rect(short).is_none());
+    ui.click("From file")?;
+    assert!(ui.hover_text(short)?.contains(warning));
     ui.application.cdmw_state["replacement"]["pending"]["materials"]["surface"]["shared_maps"] =
         json!([]);
     ui.settle_layout();
-    assert!(ui.reveal(warning).is_err());
+    assert!(ui.reveal(short).is_err());
     Ok(())
 }
 
@@ -5960,9 +5990,9 @@ fn integrated_replacement_surface_is_disabled_for_unsupported_materials() -> Tes
         "surface": {"roughness": 0.5, "metallic": 0.5,
             "reason": "Roughness and Metallic need a Ver2 equipment material, which this item does not use."},
     }));
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     ui.reveal("Roughness")?;
-    assert!(ui.label_rect(REPLACEMENT_SURFACE_HINT).is_none());
+    assert!(surface_tooltip(&mut ui)?.contains("need a Ver2 equipment material"));
     let apply = ui.actions_from_click("Apply Replacement")?;
     assert!(
         apply.iter().any(|action| matches!(action,
@@ -5998,9 +6028,9 @@ fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_ow
         json!([{"name": "Wyvern", "target": "stable:0"}, {"name": "Eyes", "target": "stable:1"}]);
     ui.application.cdmw_state["replacement"] = state.clone();
     ui.settle_layout();
-    ui.click("Imported Materials & Textures")?;
-    ui.reveal(REPLACEMENT_SURFACE_HINT)?;
-    ui.reveal(note)?;
+    ui.click("From file")?;
+    ui.reveal("Roughness")?;
+    assert!(surface_tooltip(&mut ui)?.contains(note));
     ui.type_number_in_row("Roughness", 47.0, "60")?;
     let apply = ui.actions_from_click("Apply Replacement")?;
     assert!(
@@ -6019,10 +6049,9 @@ fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_ow
     state["pending"]["sources"] = json!([{"name": "Eyes", "target": "stable:1"}]);
     ui.application.cdmw_state["replacement"] = state;
     ui.settle_layout();
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     ui.reveal("Roughness")?;
-    assert!(ui.label_rect(REPLACEMENT_SURFACE_HINT).is_none());
-    assert!(ui.label_rect(note).is_none());
+    assert!(surface_tooltip(&mut ui)?.contains("not available for this item's material shader"));
     Ok(())
 }
 
@@ -6050,12 +6079,24 @@ fn integrated_replacement_existing_materials_ask_for_each_part_beside_apply() ->
                 "existing_parts": [row(""), row("")]}}
     });
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal(share)?;
+    // Two parts on one game part: the card is open and says so.
+    ui.reveal("2 of 2")?;
+    ui.reveal("Swap assigned targets")
+        .expect_err("one game part has nothing to swap with");
+    assert!(
+        ui.hover_text("Only 1 of 2 game parts selected")?
+            .contains(share)
+    );
     // Nothing about picking a game material shows until that choice is made.
-    assert!(ui.label_rect("Same Material for All Parts…").is_none());
-    assert!(ui.label_rect(missing).is_none());
-    ui.click("Existing Game Materials")?;
-    ui.reveal(missing)?;
+    assert!(ui.label_rect("Choose for All Parts…").is_none());
+    ui.click("Game item")?;
+    ui.reveal("Not chosen")?;
+    assert!(ui.hover_text("Apply Replacement")?.contains(missing));
+    assert!(ui.label_rect("Choose…").is_none());
+    ui.click("Choose per Part…")?;
+    ui.reveal("Choose…")?;
+    ui.reveal("edge")?;
+    ui.reveal("main")?;
     assert!(
         !ui.actions_from_click("Apply Replacement")?
             .iter()
@@ -6068,7 +6109,7 @@ fn integrated_replacement_existing_materials_ask_for_each_part_beside_apply() ->
             ))
     );
     assert!(
-        ui.actions_from_click("Same Material for All Parts…")?
+        ui.actions_from_click("Choose for All Parts…")?
             .iter()
             .any(|action| matches!(action,
         UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
@@ -6077,7 +6118,7 @@ fn integrated_replacement_existing_materials_ask_for_each_part_beside_apply() ->
     ui.application.cdmw_state["replacement"]["pending"]["materials"]["existing_parts"] =
         json!([row("Leather"), row("Leather")]);
     ui.settle_layout();
-    assert!(ui.label_rect(missing).is_none());
+    assert!(ui.label_rect("Not chosen").is_none());
     assert!(
         ui.actions_from_click("Apply Replacement")?
             .iter()
@@ -6122,7 +6163,7 @@ fn integrated_replacement_eighteen_existing_materials_survive_retry() -> TestRes
         .install_validated_cdmw_state(state.clone(), None)?;
     ui.settle_layout();
     ui.click("Transfer original cloth bindings")?;
-    ui.click("Existing Game Materials")?;
+    ui.click("Game item")?;
     state["replacement"]["pending"]["token"] = json!("retry");
     ui.application.install_validated_cdmw_state(state, None)?;
     ui.settle_layout();
@@ -6164,7 +6205,7 @@ fn integrated_replacement_swaps_targets_and_keeps_settings_on_retry() -> TestRes
     ui.click("Plate")?;
     ui.click("[Cloth] Trim")?;
     ui.click("Transfer original cloth bindings")?;
-    ui.click("Imported Materials & Textures")?;
+    ui.click("From file")?;
     ui.application.cdmw_state["replacement"]["pending"]["token"] = json!("retry");
     let retry = ui.actions_from_click("Apply Replacement")?;
     assert!(
@@ -6176,7 +6217,7 @@ fn integrated_replacement_swaps_targets_and_keeps_settings_on_retry() -> TestRes
         "{retry:?}"
     );
 
-    ui.click("Keep Original Materials")?;
+    ui.click("Original")?;
     ui.click("Swap assigned targets")?;
     ui.click("[Cloth] Trim")?;
     ui.click("Plate")?;
@@ -6227,10 +6268,12 @@ fn integrated_replacement_mapping_explains_scope_and_part_destinations() -> Test
             )
         };
         ui.open_tab(CdmwInspectorTab::Import);
-        ui.reveal(title)?;
-        ui.reveal(explanation)?;
-        ui.reveal("Imported part")?;
-        ui.reveal("Replaces game part")?;
+        // The part that will be gone is said on the heading, not only in a tooltip.
+        let tag = if entire_mesh { "1 left out" } else { "1 of 1" };
+        assert_eq!(ui.label_rect("1 left out").is_some(), entire_mesh);
+        let about = ui.hover_text(tag)?;
+        assert!(about.contains(title) && about.contains(explanation), "{about}");
+        assert!(ui.label_rect("Choose target…").is_none());
         let actions = ui.actions_from_click("Apply Replacement")?;
         assert!(actions.iter().any(|action| matches!(action,
             UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
@@ -6290,8 +6333,8 @@ fn integrated_replacement_long_names_keep_controls_clickable() -> TestResult {
         ui.open_tab(CdmwInspectorTab::Import);
         let material_id = egui::Id::new(("replacement_materials", "long-names"));
         for (label, expected) in [
-            ("Imported Materials & Textures", true),
-            ("Keep Original Materials", false),
+            ("From file", true),
+            ("Original", false),
         ] {
             ui.click(label)?;
             assert_eq!(
@@ -6316,6 +6359,42 @@ fn integrated_replacement_long_names_keep_controls_clickable() -> TestResult {
             "replacement_cancel"
         ));
     }
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_opens_the_parts_card_for_a_part_without_a_match() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Belt_edge", "included": true},
+        {"index": 1, "id": "b", "name": "Belt", "included": true}
+    ]);
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts,
+        "pending": {"token": "open", "source": "belt.glb", "targets": parts,
+            "sources": [{"name": "Belt_edge", "target": "a"}, {"name": "Belt", "target": ""}]}
+    });
+    ui.open_tab(CdmwInspectorTab::Import);
+    ui.reveal("1 of 2")?;
+    ui.reveal("1 left out")?;
+    let why = "Choose a game part for each imported part.";
+    assert!(ui.hover_text("Apply Replacement")?.contains(why));
+    assert!(ui.actions_from_click("Apply Replacement")?.is_empty());
+    ui.click("Choose target…")?;
+    ui.click("main")?;
+    // The card stays open once the choice is made, and Apply can run.
+    ui.reveal("2 of 2")?;
+    ui.reveal("Swap assigned targets")?;
+    assert!(
+        ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(action,
+                UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+                    if arguments["targets"] == json!(["a", "b"])))
+    );
     Ok(())
 }
 

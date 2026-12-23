@@ -408,7 +408,7 @@ fn draw_weight_legend(ui: &mut egui::Ui) {
     });
 }
 
-fn file_label(path: &str) -> &str {
+pub(crate) fn file_label(path: &str) -> &str {
     path.rsplit(['/', '\\'])
         .next()
         .filter(|name| !name.is_empty())

@@ -54,14 +54,8 @@ def prepare_replacement_event(tab, session, event):
             return {**event, "arguments": args}
         pending = getattr(session, "pending_replacement", None)
         initial_ref = None
-        part_name = ""
         if pending is not None:
             raw_idx = args.get("source_index")
-            parts = getattr(getattr(getattr(pending, "source", None), "mesh", None), "submeshes", ()) or ()
-            if raw_idx is None and len(parts) == 1:
-                raw_idx = 0
-            if raw_idx is not None and 0 <= int(raw_idx) < len(parts):
-                part_name = str(getattr(parts[int(raw_idx)], "name", "") or "")
             if raw_idx is not None and int(raw_idx) in getattr(pending, "selected_existing_materials", {}):
                 initial_ref = pending.selected_existing_materials[int(raw_idx)]
             elif raw_idx is not None and int(raw_idx) in getattr(pending, "detected_existing_materials", {}):
@@ -79,7 +73,6 @@ def prepare_replacement_event(tab, session, event):
             archive_source,
             target_mesh_path=target_mesh_path,
             initial_ref=initial_ref,
-            part_name=part_name,
         )
         if picked is None:
             args["cancelled"] = True

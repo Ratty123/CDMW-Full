@@ -124,6 +124,7 @@ pub(crate) enum CdmwIcon {
     Forward,
     Backward,
     Build,
+    Close,
 }
 
 const FRAME: &[Point] = &[(-6, -6), (6, -6), (6, 6), (-6, 6), (-6, -6)];
@@ -285,6 +286,13 @@ impl CdmwIcon {
             "Bring Forward" => Self::Forward,
             "Send Back" => Self::Backward,
             "Build Tattoo Mod…" => Self::Build,
+            "Apply Replacement" | "Keep Imported Weights" => Self::Apply,
+            "Cancel Import" => Self::Close,
+            "Choose for All Parts…" => Self::SelectAll,
+            "Choose per Part…" => Self::Separate,
+            "Reduce to Six Influences" => Self::Prune,
+            "Move to Parent Bones" => Self::Bone,
+            "Add Bones to Model (Experimental)" => Self::Plus,
             _ => return None,
         })
     }
@@ -812,6 +820,7 @@ impl CdmwIcon {
                 Solid(&[(-5, -6), (-1, -6), (-1, 6), (-5, 6)]),
                 Solid(&[(1, -6), (5, -6), (5, 6), (1, 6)]),
             ],
+            Self::Close => &[Line(&[(-5, -5), (5, 5)]), Line(&[(-5, 5), (5, -5)])],
             Self::Apply => &[Line(&[(-6, 1), (-2, 5), (6, -5)])],
             Self::Off => &[Ring((0, 0), 6), Line(&[(-4, 4), (4, -4)])],
             Self::Pin => &[

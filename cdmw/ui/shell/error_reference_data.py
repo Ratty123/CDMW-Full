@@ -39144,15 +39144,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not locate sidecar .pac_xml for {sidecar_or_mesh_path}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 305
-    }
-  },
-  {
-    "area": "materials",
-    "message": "Could not read loaded game archives: {error}",
-    "recovery": "format",
-    "sources": {
-      "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": 138
+      "cdmw/services/mesh_existing_materials.py": 337
     }
   },
   {
@@ -39368,7 +39360,7 @@ MESSAGE_REFERENCE = [
     "message": "Donor material sidecar {ref.sidecar_path} could not be read; pick the material from loaded archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 530
+      "cdmw/services/mesh_existing_materials.py": 562
     }
   },
   {
@@ -39472,7 +39464,7 @@ MESSAGE_REFERENCE = [
     "message": "Existing Game Materials require the target item's captured .pac_xml sidecar dependency.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 488
+      "cdmw/services/mesh_existing_materials.py": 520
     }
   },
   {
@@ -39552,7 +39544,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed to read {path}: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": 176
+      "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": 259
     }
   },
   {
@@ -39592,7 +39584,7 @@ MESSAGE_REFERENCE = [
     "message": "Game archive index could not be opened.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 184
+      "cdmw/services/mesh_existing_materials.py": 185
     }
   },
   {
@@ -39728,7 +39720,7 @@ MESSAGE_REFERENCE = [
     "message": "Load game archives first to browse Existing Game Materials.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 176
+      "cdmw/services/mesh_existing_materials.py": 177
     }
   },
   {
@@ -40315,7 +40307,7 @@ MESSAGE_REFERENCE = [
     "message": "Open game archives in Archive Browser before selecting an Existing Game Material.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": 258
+      "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": 328
     }
   },
   {
@@ -41067,7 +41059,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an existing game material for {target_wrapper} (no provenance detected).",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 430
+      "cdmw/services/mesh_existing_materials.py": 462
     }
   },
   {
@@ -41083,7 +41075,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected parts share a material with an untouched part. Select all parts using that material.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 546
+      "cdmw/services/mesh_existing_materials.py": 578
     }
   },
   {
@@ -41955,7 +41947,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported material choice {chosen_mode}.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_existing_materials.py": 471
+      "cdmw/services/mesh_existing_materials.py": 503
     }
   },
   {
@@ -44373,7 +44365,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1422,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5105
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5236
     }
   },
   {
@@ -44390,7 +44382,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1404,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5092
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5223
     }
   },
   {
@@ -44776,7 +44768,7 @@ MESSAGE_REFERENCE = [
     "message": "Body and garment Parts must be different",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3318
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3310
     }
   },
   {
@@ -47485,7 +47477,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save editor layout: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2272
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2296
     }
   },
   {
@@ -47973,7 +47965,7 @@ MESSAGE_REFERENCE = [
     "message": "Deleting whole parts requires Free Edit. To remove a part from the exported PAC, untick Include instead.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4611
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4742
     }
   },
   {
@@ -50459,7 +50451,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layer visibility cannot change in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4979
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5110
     }
   },
   {
@@ -50467,7 +50459,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layers cannot be activated in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4961
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5092
     }
   },
   {
@@ -57962,10 +57954,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Not available for this model",
+    "message": "Not chosen",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2738
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2730
     }
   },
   {
@@ -60783,7 +60775,7 @@ MESSAGE_REFERENCE = [
     "message": "Preserve each vertex's local offset from the body. This mode can bend a connected piece. Inward tightening requires Surface or Rigid component.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3582
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3574
     }
   },
   {
@@ -62621,7 +62613,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement is unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3786
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3778
     }
   },
   {
@@ -62717,7 +62709,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires captured .pac_xml sidecar for Existing Game Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3929
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4136
     }
   },
   {
@@ -63645,7 +63637,7 @@ MESSAGE_REFERENCE = [
     "message": "Rig inspection cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2637
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2661
     }
   },
   {
@@ -63685,7 +63677,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4098
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4113
     }
   },
   {
@@ -65630,6 +65622,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_shader_controls.py": 413
+    }
+  },
+  {
+    "area": "mesh",
+    "message": "Textures missing from the file",
+    "recovery": "missing",
+    "sources": {
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4161
     }
   },
   {
@@ -68583,7 +68583,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4205
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4160
     }
   },
   {
@@ -68743,7 +68743,7 @@ MESSAGE_REFERENCE = [
     "message": "Tightness requires Surface or Rigid component mode on every selected garment.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3617
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3609
     }
   },
   {
@@ -68767,7 +68767,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool change cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2643
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2667
     }
   },
   {
@@ -68951,7 +68951,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5383
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5514
     }
   },
   {
@@ -70041,10 +70041,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
-    "message": "Use the model's own weights. Its rig must be this model's game skeleton: export it with Output > Export Rig GLB…, weight to it in Blender and keep the bones where they are.",
+    "message": "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2699
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2718
     }
   },
   {
@@ -82846,6 +82846,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "mesh",
+    "message": "{missing} left out",
+    "recovery": "missing",
+    "sources": {
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3987
+    }
+  },
+  {
+    "area": "mesh",
     "message": "{model.label} was not opened. The document you were editing is unchanged.",
     "recovery": "internal",
     "sources": {
@@ -83396,7 +83404,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4189
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4380
     }
   },
   {
@@ -83404,7 +83412,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4167
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4366
     }
   },
   {
@@ -112610,7 +112618,7 @@ MESSAGE_REFERENCE = [
     "message": "An FBX asks for Blender with a second chooser; give an OBJ, DAE, glTF or GLB file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 150
+      "cdmw/ui/mesh_editor/replacement_flow.py": 143
     }
   },
   {
@@ -113761,7 +113769,7 @@ MESSAGE_REFERENCE = [
     "message": "Give the full path of an existing OBJ, DAE, glTF or GLB file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 152
+      "cdmw/ui/mesh_editor/replacement_flow.py": 145
     }
   },
   {
@@ -115835,7 +115843,7 @@ MESSAGE_REFERENCE = [
     "message": "Open an archive mesh before importing a replacement.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 108
+      "cdmw/ui/mesh_editor/replacement_flow.py": 101
     }
   },
   {
@@ -117290,7 +117298,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive target changed during replacement selection.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 138
+      "cdmw/ui/mesh_editor/replacement_flow.py": 131
     }
   },
   {
@@ -117516,7 +117524,7 @@ MESSAGE_REFERENCE = [
     "message": "The mesh session closed during replacement selection.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 136
+      "cdmw/ui/mesh_editor/replacement_flow.py": 129
     }
   },
   {
@@ -119659,7 +119667,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not a Blender CDMW can run. Choose blender.exe, or export the model as GLB.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/replacement_flow.py": 192
+      "cdmw/ui/mesh_editor/replacement_flow.py": 185
     }
   },
   {
@@ -132823,7 +132831,7 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/mesh_editor/existing_material_picker_dialog.py": {
     "diagnostic_field": 2,
-    "display": 2,
+    "display": 1,
     "raise": 1
   },
   "cdmw/ui/mesh_editor/folder_model_picker.py": {},
@@ -135412,7 +135420,7 @@ SOURCE_COVERAGE = {
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/viewport_shading.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": {
     "native_handoff": 1,
-    "native_message": 20
+    "native_message": 22
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_vertex_inspector.rs": {
     "native_handoff": 7,

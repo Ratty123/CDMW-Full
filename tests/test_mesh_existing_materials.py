@@ -679,9 +679,10 @@ def test_first_colour_version_of_the_chosen_item_is_used_for_every_version_of_th
 
 def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monkeypatch) -> None:
     import os
+    import time
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QLabel
+    from PySide6.QtWidgets import QApplication
 
     from cdmw.ui.mesh_editor.existing_material_picker_dialog import ExistingMaterialPickerDialog
 
@@ -719,7 +720,18 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
 
     monkeypatch.setattr("cdmw.services.blender_bridge.item_names.resolver_for_workspace", lambda *_a, **_kw: None)
 
-    dialog = ExistingMaterialPickerDialog(
+    def opened(archive, **options):
+        """The window once its list has arrived from the worker thread."""
+        window = ExistingMaterialPickerDialog(archive, **options)
+        assert window.source_list.count() == 0 and not window.ok_button.isEnabled()
+        deadline = time.monotonic() + 20
+        while window._runner.busy and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        app.processEvents()
+        return window
+
+    dialog = opened(
         _FakeArchive(),
         target_mesh_path="character/model/1_pc/phm_00/arm/target.pac",
     )
@@ -727,11 +739,17 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
         assert dialog.source_list.count() == 2
         assert dialog.wrapper_list.count() == 2
         assert dialog.ok_button.isEnabled()
-        assert dialog.compatibility_label.text()
+        assert dialog.windowTitle() == "Choose Material"
+        assert dialog.source_label.text() == "Item (2)" and dialog.wrapper_label.text() == "Material (2)"
         # Names only in the lists; the full path is in the tooltip.
         assert dialog.source_list.item(0).text() == "donor_a"
         assert dialog.source_list.item(0).toolTip().endswith("arm/donor_a.pac_xml")
-        assert dialog.wrapper_list.item(0).text().splitlines()[0] == "DonorA_Vest"
+        # The rest of a material's name, and whether it can be dyed; the shader and textures are in the tooltip.
+        assert dialog.wrapper_list.item(0).text() == "Vest · Dyeable"
+        assert dialog.wrapper_list.item(1).text() == "Trim · Dye limited"
+        assert "DonorA_Vest [SkinnedMeshStandard_Ver2]" in dialog.wrapper_list.item(0).toolTip()
+        assert "character/texture/a_d.dds" in dialog.wrapper_list.item(0).toolTip()
+        assert dialog.compatibility_label.text() == ""
 
         dialog.search_edit.setText("donor_b")
         dialog._populate_sources()
@@ -751,19 +769,46 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
         dialog.deleteLater()
 
     # An item with several colour versions says that only its first one is used.
-    versions = ExistingMaterialPickerDialog(_FakeArchive(), part_name="Belt_edge")
+    versions = opened(_FakeArchive())
     try:
-        assert any("Belt_edge" in label.text() for label in versions.findChildren(QLabel))
         assert "colour versions" not in versions.compatibility_label.text()
         monkeypatch.setattr(
             "cdmw.ui.mesh_editor.existing_material_picker_dialog.material_variant_fragments", lambda _xml: ("a", "b", "c"))
         versions.source_list.setCurrentRow(1)
-        assert "3 colour versions" in versions.compatibility_label.text()
+        assert versions.compatibility_label.text() == "Uses the first of 3 colour versions"
+        assert "for every version of your item" in versions.compatibility_label.toolTip()
     finally:
         versions.close()
         versions.deleteLater()
 
-    err_search = ExistingMaterialPickerDialog(_FakeArchive(fail_search=True))
+    # A named item shows its slot; a longer list than the window shows says so in its count.
+    rows = [{"sidecar_path": "a/cd_phm_00_lb_belt_0001.pac_xml", "mesh_path": "a/belt.pac",
+             "stem": "cd_phm_00_m0001_00_lb_belt_0001", "display_name": "Iron Belt"},
+            {"sidecar_path": "a/cd_x_0002.pac_xml", "mesh_path": "a/x.pac", "stem": "cd_x_0002", "display_name": "cd_x_0002"}]
+    monkeypatch.setattr("cdmw.ui.mesh_editor.existing_material_picker_dialog.list_archive_material_sources",
+                        lambda *_a, **_kw: rows)
+    monkeypatch.setattr("cdmw.ui.mesh_editor.existing_material_picker_dialog._SOURCE_LIMIT", 2)
+    named = opened(_FakeArchive())
+    try:
+        assert named.source_list.item(0).text() == "Iron Belt · Lower Body Belt"
+        assert named.source_list.item(1).text() == "x_0002"
+        assert named.source_label.text() == "Item (2+)" and "first 2 items" in named.source_label.toolTip()
+    finally:
+        named.close()
+        named.deleteLater()
+    monkeypatch.undo()
+    monkeypatch.setattr("cdmw.services.blender_bridge.item_names.resolver_for_workspace", lambda *_a, **_kw: None)
+
+    # Closing the window while its list still loads drops the late list.
+    closed = ExistingMaterialPickerDialog(_FakeArchive())
+    closed.reject()
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        app.processEvents()
+    assert closed.source_list.count() == 0
+    closed.deleteLater()
+
+    err_search = opened(_FakeArchive(fail_search=True))
     try:
         assert "index offline" in err_search.compatibility_label.text()
         assert not err_search.ok_button.isEnabled()
@@ -771,7 +816,7 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
         err_search.close()
         err_search.deleteLater()
 
-    err_read = ExistingMaterialPickerDialog(_FakeArchive(fail_read=True))
+    err_read = opened(_FakeArchive(fail_read=True))
     try:
         assert "corrupt payload" in err_read.compatibility_label.text()
         assert not err_read.ok_button.isEnabled()
@@ -1105,3 +1150,20 @@ def test_prepare_existing_and_mixed_materials_preserves_bom_crlf_on_two_root_pac
     assert mats["CD_PHM_00_Hand_00_0376"].has_dye_wiring is True
     assert "character/texture/donor_sho.dds" in mats["CD_PHM_00_Hand_00_0376"].texture_paths
 
+
+
+def test_material_search_puts_named_items_first(monkeypatch) -> None:
+    from cdmw.services.mesh_existing_materials import search_archive_material_sources
+
+    folder = "character/modelproperty/1_pc/1_phm/armor/10_lowerbody"
+    entries = [SimpleNamespace(path=f"{folder}/{name}.pac_xml") for name in ("cd_a", "cd_b", "CD_Belt", "cd_c")]
+    archive = SimpleNamespace(
+        index=lambda: SimpleNamespace(entries=entries), entry=lambda _path: None, read=lambda _entry: b"")
+    names = {"cd_belt": "Iron Belt"}
+    monkeypatch.setattr(
+        "cdmw.services.blender_bridge.item_names.resolver_for_workspace",
+        lambda *_a, **_kw: SimpleNamespace(search_maps=lambda: (names, {})))
+    rows = search_archive_material_sources(archive, limit=2)
+    assert [row["display_name"] for row in rows] == ["Iron Belt", "cd_a"]
+    assert rows[0]["mesh_path"] == "character/model/1_pc/1_phm/armor/10_lowerbody/CD_Belt.pac"
+    assert [row["stem"] for row in search_archive_material_sources(archive, "iron")] == ["CD_Belt"]
