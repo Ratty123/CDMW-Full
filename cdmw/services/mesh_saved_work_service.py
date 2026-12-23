@@ -455,12 +455,12 @@ def draft_baseline_entries(
 
     def saved_file(relative: object, expected_sha: object) -> tuple[Path, str, int]:
         path = (workspace / str(relative or "")).resolve()
-        if not _inside(workspace, path) or not path.is_file():
+        if not _inside(workspace, path) or not filesystem_path(path).is_file():
             raise ValueError("A saved source file of this draft is missing.")
         digest = _sha256_file(path)
         if digest != _clean_sha(expected_sha):
             raise ValueError("A saved source file of this draft has been changed.")
-        return path, digest, path.stat().st_size
+        return path, digest, filesystem_path(path).stat().st_size
 
     mesh_path, mesh_sha, mesh_size = saved_file(baseline.get("mesh"), baseline.get("mesh_sha256"))
     record = manifest.get("source_entry")
@@ -501,7 +501,7 @@ def _draft_row(workspace: Path) -> SavedWorkRow | None:
     project = Path(raw_project)
     if not project.is_absolute():
         project = workspace / project
-    if not project.is_file():
+    if not filesystem_path(project).is_file():
         # A draft whose first Mesh Editor session never finished, as after a
         # crash, still has its unfinished edits to continue from (P14).
         from cdmw.services.mesh_history_journal import read_editor_recovery
@@ -558,7 +558,7 @@ def _built_mod_row(draft_root: Path, record: Mapping[str, object]) -> SavedWorkR
     raw_draft = str(record.get("draft_dir") or "")
     if raw_draft:
         candidate = (draft_root / raw_draft).resolve()
-        if _inside(draft_root, candidate) and (candidate / WORKSPACE_MANIFEST_NAME).is_file():
+        if _inside(draft_root, candidate) and filesystem_path(candidate / WORKSPACE_MANIFEST_NAME).is_file():
             manifest_path = candidate / WORKSPACE_MANIFEST_NAME
     mod_root = Path(raw_root)
     return SavedWorkRow(
@@ -642,7 +642,7 @@ def saved_work_status(
 
     if row.is_item_package:
         # A package pins its game files itself; Apply and Send to DMM check them.
-        found_package = row.package_path is not None and row.package_path.is_file()
+        found_package = row.package_path is not None and filesystem_path(row.package_path).is_file()
         return STATUS_PACKAGE_FOUND if found_package else STATUS_PACKAGE_MISSING
     if row.is_built_mod and (row.mod_root is None or not row.mod_root.is_dir()):
         return STATUS_MOD_MISSING

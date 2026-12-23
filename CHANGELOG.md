@@ -5,6 +5,13 @@ use the latest release's availability and limitations when deciding what to use.
 Related changes are grouped under Added, Changed, Fixed and Docs. Preview and
 experimental-feature notes do not establish equivalent in-game behavior.
 
+## [Unreleased]
+
+### Fixed
+
+- **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.
+- **Create New Item** and **Mesh Editor** no longer stop with "DDS texture upload failed: compressed DDS dimensions ... are not aligned to 4x4 blocks" for a model that was already previewed in an older version. Previews saved before the alpha.16 fix for odd-sized maps are now rebuilt, and textures of opened sets and recovered replacement materials are also resized for the preview.
+
 ## [0.12.0-alpha.16] - 2026-12-22
 
 ### Highlights

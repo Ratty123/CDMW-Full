@@ -5798,6 +5798,12 @@ def _mesh_material_synthesis_context(
 
 
 def _publish_rust_texture_resources(root, bindings, sources, stop_event, expected_root_identity):
+    """Copy the bound textures into the session, whole-block sized for the renderer."""
+    with _aligned_preview_sources(root, sources, bindings, stop_event) as prepared:
+        return _copy_rust_texture_resources(root, bindings, prepared, stop_event, expected_root_identity)
+
+
+def _copy_rust_texture_resources(root, bindings, sources, stop_event, expected_root_identity):
     entry_count, aggregate_bytes = _validate_owned_session_tree(
         root,
         expected_root_identity,
@@ -6105,8 +6111,7 @@ def _mesh_texture_payloads(
                     ownership[lod_index].add(submesh_index)
                     resolved_roles.add(role)
 
-        with _aligned_preview_sources(root, sources, bindings, stop_event) as prepared:
-            return _publish_rust_texture_resources(root, bindings, prepared, stop_event, expected_root_identity)
+        return _publish_rust_texture_resources(root, bindings, sources, stop_event, expected_root_identity)
 
 
 @dataclass(frozen=True, slots=True)

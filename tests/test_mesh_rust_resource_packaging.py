@@ -269,3 +269,35 @@ def test_texture_growth_during_copy_cannot_write_beyond_reserved_bytes(tmp_path,
         )
     assert written == identity[2]
     assert not list(output.iterdir())
+
+
+def test_every_published_texture_is_whole_block_sized(tmp_path, monkeypatch):
+    """The renderer refuses a compressed texture such as 2048 x 1814 outright."""
+    from types import SimpleNamespace
+    from cdmw.services import material_authority_resource_service as encoder
+
+    sources = {}
+    for name in ("odd", "even"):
+        path = tmp_path / f"{name}.dds"
+        path.write_bytes(name.encode())
+        sources[str(path)] = path
+    sizes = {"odd.dds": (2048, 1814), "even.dds": (2048, 1816)}
+    monkeypatch.setattr("cdmw.core.dds_native.inspect_dds_native_path", lambda path: SimpleNamespace(
+        reason="", supported_compressed=True, format_name="BC7_UNORM",
+        width=sizes[Path(path).name][0], height=sizes[Path(path).name][1]))
+    encoded = []
+
+    def encode(source, target, channel, stop_event, **options):
+        encoded.append((source.name, channel, options["preserve_dds_format"]))
+        target.write_bytes(b"resized")
+
+    monkeypatch.setattr(encoder, "_encode_owned_dds", encode)
+    output = tmp_path / "output"
+    output.mkdir()
+    resources = authoring._publish_rust_texture_resources(
+        output, {(key, "normal"): [{0}] for key in sources}, sources, None, authoring._session_root_identity(output),
+    )
+    assert encoded == [("odd.dds", "normal", True)]
+    assert {row["label"]: (output / row["file"]["path"]).read_bytes() for row in resources} == {
+        "odd.dds": b"resized", "even.dds": b"even"}
+    assert (tmp_path / "odd.dds").read_bytes() == b"odd"

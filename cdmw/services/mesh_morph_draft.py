@@ -10,13 +10,14 @@ import tempfile
 from uuid import uuid4
 
 from cdmw.core.atomic_file import atomic_text_writer
+from cdmw.core.filesystem import filesystem_path
 from cdmw.core.streaming_json import read_json, write_json
 from cdmw.services.mesh_morph_profiles import mesh_morph_profile_from_payload, _streamed_profile_payload, _read_object_stream
 
 
 def _file_sha256(path):
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with filesystem_path(path).open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
@@ -52,7 +53,7 @@ def capture_morph_draft(service, session):
     try:
         return {
             "format": f"cdmw.morph_draft.v{state.native_snapshot['version']}",
-            "native": Path(state.native_snapshot["path"]).read_text(encoding="utf-8"),
+            "native": filesystem_path(state.native_snapshot["path"]).read_text(encoding="utf-8"),
             "profile": _streamed_profile_payload(cache.profile),
             "preset_id": cache.preset_id,
             "manual_values": None if cache.manual_values is None else dict(cache.manual_values),
@@ -68,7 +69,7 @@ def persist_morph_draft(payload, generation_dir, project_root):
     path = generation_dir / "morph.json"
     with atomic_text_writer(path) as stream:
         write_json(stream, payload)
-    return {"path": path.relative_to(project_root).as_posix(), "size": path.stat().st_size,
+    return {"path": path.relative_to(project_root).as_posix(), "size": filesystem_path(path).stat().st_size,
             "sha256": _file_sha256(path)}
 
 
@@ -76,11 +77,11 @@ def load_morph_draft(descriptor, project_root):
     if not isinstance(descriptor, dict):
         raise ValueError("Morph & Refit draft omitted its runtime state.")
     path = (project_root / str(descriptor.get("path", ""))).resolve()
-    if project_root.resolve() not in path.parents or not path.is_file():
+    if project_root.resolve() not in path.parents or not filesystem_path(path).is_file():
         raise ValueError("Morph & Refit draft path escapes its project or is missing.")
-    if not 0 < path.stat().st_size == descriptor.get("size", 0):
+    if not 0 < filesystem_path(path).stat().st_size == descriptor.get("size", 0):
         raise ValueError("Morph & Refit draft size does not match.")
-    with path.open("rb") as source:
+    with filesystem_path(path).open("rb") as source:
         checked = _CheckedReader(source)
         with io.TextIOWrapper(io.BufferedReader(checked), encoding="utf-8-sig") as stream:
             payload = _read_object_stream(stream, parse_definitions=True)
@@ -172,10 +173,10 @@ def restore_morph_draft(service, session, payload):
             setattr(cache, key, copy.deepcopy(payload[key]))
     state = None
     try:
-        with path.open("w", encoding="utf-8", newline="") as stream:
+        with filesystem_path(path).open("w", encoding="utf-8", newline="") as stream:
             for start in range(0, len(native_text), 64 * 1024):
                 stream.write(native_text[start:start + 64 * 1024])
-        descriptor.update(path=str(path), sha256=_file_sha256(path), byte_length=path.stat().st_size,
+        descriptor.update(path=str(path), sha256=_file_sha256(path), byte_length=filesystem_path(path).stat().st_size,
                           retained_bytes=int(native["retained_bytes"]))
         state = _MeshMorphSessionState(present=True, native_snapshot=descriptor, cache=cache,
                                       retained_bytes=descriptor["retained_bytes"])
@@ -184,4 +185,4 @@ def restore_morph_draft(service, session, payload):
         if state is not None:
             service.dispose_morph_session_state(state)
         else:
-            path.unlink(missing_ok=True)
+            filesystem_path(path).unlink(missing_ok=True)

@@ -8,6 +8,7 @@ from typing import Iterable, Mapping
 
 import numpy as np
 
+from cdmw.core.filesystem import filesystem_path
 from cdmw.modding.mesh_native_core_constants import Face, Vec2, Vec3
 from cdmw.modding.mesh_native_core_payload_helpers import _finite_float, _index, _valid_face_triplet
 
@@ -28,7 +29,7 @@ def _write_vec3_binary_payload(path: Path, values: object, *, fallback: float = 
         append(y)
         append(z)
         count += 1
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": count, "components": 3, "type": "f64"}
 
@@ -37,7 +38,7 @@ def _read_vec3_binary_payload(path: Path, *, expected_count: int, finite_checked
     if expected_count < 0:
         return None
     try:
-        raw = path.read_bytes()
+        raw = filesystem_path(path).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * 3 * 8:
@@ -68,7 +69,7 @@ def _read_vec2_binary_report_payload(value: object, *, expected_count: int) -> l
     if descriptor is None:
         return None
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * 2 * 8:
@@ -128,7 +129,7 @@ def _native_existing_binary_descriptor(
     if kind not in kinds:
         return None
     try:
-        if not Path(raw_path).is_file():
+        if not filesystem_path(raw_path).is_file():
             return None
     except OSError:
         return None
@@ -148,7 +149,7 @@ def _read_face_binary_report_payload(value: object, *, expected_count: int, vert
     if descriptor is None:
         return None
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * 3 * 4:
@@ -172,7 +173,7 @@ def _read_int_binary_report_payload(value: object, *, max_count: int) -> list[in
     if data.itemsize != 4:
         raise RuntimeError("native int sidecar requires 32-bit array('i')")
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != count * data.itemsize:
@@ -192,7 +193,7 @@ def _read_i32_binary_report_payload(value: object, *, expected_count: int) -> li
     if data.itemsize != 4:
         raise RuntimeError("native i32 sidecar requires 32-bit array('i')")
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * data.itemsize:
@@ -209,7 +210,7 @@ def _read_i32_components_binary_report_payload(value: object, *, expected_count:
     if data.itemsize != 4:
         raise RuntimeError("native i32 sidecar requires 32-bit array('i')")
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * components * data.itemsize:
@@ -227,7 +228,7 @@ def _read_f64_binary_report_payload(value: object, *, expected_count: int) -> li
     if data.itemsize != 8:
         raise RuntimeError("native f64 sidecar requires 64-bit array('d')")
     try:
-        raw = Path(str(descriptor["path"])).read_bytes()
+        raw = filesystem_path(str(descriptor["path"])).read_bytes()
     except OSError:
         return None
     if len(raw) != expected_count * data.itemsize:
@@ -279,7 +280,7 @@ def _write_vec2_binary_payload(path: Path, values: object, *, fallback: float = 
         append(x)
         append(y)
         count += 1
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": count, "components": 2, "type": "f64"}
 
@@ -290,7 +291,7 @@ def _write_f64_binary_payload(path: Path, values: object, *, fallback: float = 1
     for value in values or ():
         data.append(_finite_float(value, fallback))
         count += 1
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": count, "components": 1, "type": "f64"}
 
@@ -339,7 +340,7 @@ def _write_face_binary_payload(path: Path, faces: object) -> dict[str, object]:
         append(int(face[1]))
         append(int(face[2]))
         count += 1
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": count, "components": 3, "type": "i32"}
 
@@ -383,7 +384,7 @@ def _write_face_binary_payload_with_source_indices(
         append(b)
         append(c)
         source_face_indices.append(source_face_index)
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": len(source_face_indices), "components": 3, "type": "i32"}, source_face_indices
 
@@ -392,7 +393,7 @@ def _write_int_binary_payload(path: Path, values: Iterable[int]) -> dict[str, ob
     data = array("i", (int(value) for value in values))
     if data.itemsize != 4:
         raise RuntimeError("native int sidecar requires 32-bit array('i')")
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": len(data), "components": 1, "type": "i32"}
 
@@ -403,6 +404,6 @@ def _write_edge_binary_payload(path: Path, values: Sequence[tuple[int, int]]) ->
         raise RuntimeError("native edge sidecar requires 32-bit array('i')")
     for left, right in values:
         data.extend((int(left), int(right)))
-    with path.open("wb") as handle:
+    with filesystem_path(path).open("wb") as handle:
         data.tofile(handle)
     return {"path": str(path), "count": len(values), "components": 2, "type": "i32"}

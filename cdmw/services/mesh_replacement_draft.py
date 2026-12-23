@@ -9,6 +9,7 @@ from pathlib import Path
 import struct
 
 from cdmw.core.common import raise_if_cancelled
+from cdmw.core.filesystem import filesystem_path
 from cdmw.domain.mesh.replacement import (
     ExistingGameMaterialRef, ExistingMaterialTexture, MeshReplacementState, ReplacementFile, ReplacementPart,
 )
@@ -31,7 +32,7 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
         return None
     root = Path(project_root).resolve()
     directory = Path(generation_dir) / "replacement"
-    directory.mkdir(exist_ok=True)
+    filesystem_path(directory).mkdir(exist_ok=True)
     total = 0
 
     def blob(data):
@@ -42,8 +43,8 @@ def save_replacement_state(state, project_root, generation_dir, stop_event=None)
             raise ValueError("Replacement draft resources exceed the 512 MiB limit.")
         digest = hashlib.sha256(data).hexdigest()
         path = directory / digest
-        if not path.exists():
-            path.write_bytes(data)
+        if not filesystem_path(path).exists():
+            filesystem_path(path).write_bytes(data)
         return {"path": path.relative_to(root).as_posix(), "sha256": digest, "size": len(data)}
 
     def file_payload(file):
@@ -146,9 +147,9 @@ def _load_replacement_state(payload, project_root):
         total += size
         if size < 0 or total > MAX_REPLACEMENT_BYTES or root not in path.parents:
             raise ValueError("Invalid replacement draft resource path or size.")
-        if path.stat().st_size != size:
+        if filesystem_path(path).stat().st_size != size:
             raise ValueError("Replacement draft resource size changed.")
-        data = path.read_bytes()
+        data = filesystem_path(path).read_bytes()
         if hashlib.sha256(data).hexdigest() != descriptor["sha256"]:
             raise ValueError("Replacement draft resource checksum changed.")
         return data
