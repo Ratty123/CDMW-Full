@@ -3526,6 +3526,7 @@ ERROR_REFERENCE = [
     "group": "mesh_validation",
     "code": "invalid_arguments",
     "messages": [
+      "'choose' needs 'folder'; the other actions take none.",
       "'file' names a texture inside the mod in 'path'.",
       "'role' is {' or '.join(roles)}.",
       "'{path}' has no readable glTF JSON chunk.",
@@ -3816,7 +3817,8 @@ ERROR_REFERENCE = [
       "cdmw/mcp/texture_upscale_tools.py",
       "cdmw/mcp/ui_menus.py",
       "cdmw/mcp/ui_tree.py",
-      "cdmw/mcp/view_tools.py"
+      "cdmw/mcp/view_tools.py",
+      "cdmw/mcp/workspace_folder_tools.py"
     ],
     "severity": [],
     "recovery": "stale"
@@ -4623,7 +4625,8 @@ ERROR_REFERENCE = [
       "cdmw/mcp/texture_replace_tools.py",
       "cdmw/mcp/ui_actions.py",
       "cdmw/mcp/ui_menus.py",
-      "cdmw/mcp/ui_tree.py"
+      "cdmw/mcp/ui_tree.py",
+      "cdmw/mcp/workspace_folder_tools.py"
     ],
     "severity": [],
     "recovery": "conflict"
@@ -84549,7 +84552,7 @@ MESSAGE_REFERENCE = [
     "message": "AI connections are Windows-only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/transport.py": 248
+      "cdmw/mcp/transport.py": 249
     }
   },
   {
@@ -84925,7 +84928,7 @@ MESSAGE_REFERENCE = [
     "message": "Another app is connected to CDMW. Close it, or its MCP server, and try again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/transport.py": 275
+      "cdmw/mcp/transport.py": 276
     }
   },
   {
@@ -119888,6 +119891,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "'choose' needs 'folder'; the other actions take none.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/workspace_folder_tools.py": 32
+    }
+  },
+  {
+    "area": "settings",
     "message": "Archive package root selection cancelled.",
     "recovery": "cancelled",
     "sources": {
@@ -119992,10 +120003,58 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "CDMW already keeps its files in {current}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 152
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW cannot read {target}. {_reason(exc)}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/workspace_location.py": 190
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW cannot use the workspace folder chosen in Settings. {error.folder} Reason: {error.reason}. If the folder is on another drive, connect that drive and start CDMW again. To use the folder next to CDMW.exe again, delete this file and start CDMW: {workspace_location_file()} No files were changed.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/app/app_folder.py": 263
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW cannot write to {folder}. {_reason(exc)}",
+    "recovery": "write",
+    "sources": {
+      "cdmw/services/workspace_location.py": 161
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW could not change its workspace folder and keeps using the earlier one. {problem} Your files are unchanged. Choose a folder again in Settings > Paths.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/app/bootstrap.py": 70
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW could not change the folder and kept this one. {report['problem']}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/workspace_folder_group.py": 113
+    }
+  },
+  {
+    "area": "settings",
     "message": "CDMW could not enable automatic cleanup of its helper processes. Startup stopped before launching any helpers. Windows did not accept the application job object.",
     "recovery": "internal",
     "sources": {
-      "cdmw/app/bootstrap.py": 127
+      "cdmw/app/bootstrap.py": 159
     }
   },
   {
@@ -120003,7 +120062,31 @@ MESSAGE_REFERENCE = [
     "message": "CDMW could not enable automatic cleanup of its helper processes. Startup stopped before launching any helpers. {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/app/bootstrap.py": 127
+      "cdmw/app/bootstrap.py": 159
+    }
+  },
+  {
+    "area": "settings",
+    "message": "CDMW is inside the game folder. {error.folder} is inside the Crimson Desert installation at {error.game_folder}. CDMW never writes into the game folder, so it cannot keep its settings, workspace and temporary files there. Move the CDMW folder outside the game, for example into your user folder or onto another drive, and start CDMW again. Nothing in the game folder was changed.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/app/app_folder.py": 263
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Choose a folder outside the current workspace {current}.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 154
+    }
+  },
+  {
+    "area": "settings",
+    "message": "Choose a folder with its full path: {text}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 177
     }
   },
   {
@@ -120035,7 +120118,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose isolated renderer host without --cli or --gui.",
     "recovery": "internal",
     "sources": {
-      "cdmw/app/bootstrap.py": 135
+      "cdmw/app/bootstrap.py": 167
     }
   },
   {
@@ -120043,7 +120126,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose only one of --cli or --gui.",
     "recovery": "internal",
     "sources": {
-      "cdmw/app/bootstrap.py": 133
+      "cdmw/app/bootstrap.py": 165
     }
   },
   {
@@ -120051,7 +120134,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open crash reports folder: {crash_reports_dir}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/profile_controller.py": 717
+      "cdmw/ui/shell/profile_controller.py": 718
     }
   },
   {
@@ -120072,10 +120155,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "Crimson Desert Mod Workbench keeps its settings, workspace and temporary files in its own folder: {error.folder} That folder cannot be written to ({error.reason}). Move CDMW to a folder you can write to, for example one in your user folder, and start it again.",
+    "recovery": "configuration",
+    "sources": {
+      "cdmw/app/app_folder.py": 263
+    }
+  },
+  {
+    "area": "settings",
     "message": "Diagnostic bundle worker returned an invalid result.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/profile_controller.py": 705
+      "cdmw/ui/shell/profile_controller.py": 706
     }
   },
   {
@@ -120235,7 +120326,7 @@ MESSAGE_REFERENCE = [
     "message": "Legacy isolated renderer hosts were removed; model previews use the resident Preview renderer.",
     "recovery": "internal",
     "sources": {
-      "cdmw/app/bootstrap.py": 137
+      "cdmw/app/bootstrap.py": 169
     }
   },
   {
@@ -120889,6 +120980,22 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
+    "message": "{logical_path(path)} was not copied completely.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 268
+    }
+  },
+  {
+    "area": "settings",
+    "message": "{moved} is already there.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 295
+    }
+  },
+  {
+    "area": "settings",
     "message": "{prefix}: {len(inherited) - 12} more inherited target-side influence parameter(s).",
     "recovery": "internal",
     "sources": {
@@ -120909,6 +121016,22 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/ui/shell/workspace_controller.py": 96
+    }
+  },
+  {
+    "area": "settings",
+    "message": "{target} already holds other files.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 345
+    }
+  },
+  {
+    "area": "settings",
+    "message": "{target} has {free / 1024 ** 3} GB free and the files need {total / 1024 ** 3} GB.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/workspace_location.py": 259
     }
   },
   {
@@ -126596,7 +126719,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive mount table is unexpectedly large: {mount_file}",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/language_index.py": 120
+      "tools/translation_studio/language_index.py": 112
     }
   },
   {
@@ -126628,7 +126751,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read archive package: {failed[0]}",
     "recovery": "format",
     "sources": {
-      "tools/translation_studio/language_index.py": 251
+      "tools/translation_studio/language_index.py": 243
     }
   },
   {
@@ -127848,14 +127971,17 @@ DYNAMIC_REFERENCE = {
     "cdmw/core/upscale_profiles.py",
     "cdmw/domain/localization.py",
     "cdmw/mcp/settings_tools.py",
+    "cdmw/mcp/workspace_folder_tools.py",
     "cdmw/modding/pac_xml_profiles.py",
     "cdmw/services/startup_splash_service.py",
+    "cdmw/services/workspace_location.py",
     "cdmw/ui/localization.py",
     "cdmw/ui/localization_catalogs_v2.py",
     "cdmw/ui/shell/compact/workspace.py",
     "cdmw/ui/shell/profile_controller.py",
     "cdmw/ui/shell/startup_path_task_controller.py",
-    "cdmw/ui/shell/theme_controller.py"
+    "cdmw/ui/shell/theme_controller.py",
+    "cdmw/ui/workspace_folder_group.py"
   ],
   "textures": [
     "cdmw/blender_addon/cdmw_blender_bridge/textures.py",
@@ -127928,10 +128054,12 @@ SOURCE_COVERAGE = {
   "cdmw/app/__init__.py": {},
   "cdmw/app/activation.py": {},
   "cdmw/app/app_folder.py": {
-    "raise": 2
+    "raise": 7,
+    "report": 3
   },
   "cdmw/app/args.py": {},
   "cdmw/app/bootstrap.py": {
+    "display": 1,
     "log": 3,
     "raise": 3,
     "report": 2
@@ -130017,6 +130145,11 @@ SOURCE_COVERAGE = {
     "raise": 26,
     "report": 3
   },
+  "cdmw/mcp/workspace_folder_tools.py": {
+    "code": 2,
+    "raise": 2,
+    "report": 1
+  },
   "cdmw/modding/__init__.py": {},
   "cdmw/modding/_pbd_numeric.py": {
     "raise": 3
@@ -131679,6 +131812,11 @@ SOURCE_COVERAGE = {
     "raise": 12
   },
   "cdmw/services/workspace_layout.py": {},
+  "cdmw/services/workspace_location.py": {
+    "diagnostic_field": 4,
+    "raise": 12,
+    "validation": 1
+  },
   "cdmw/ui/__init__.py": {},
   "cdmw/ui/ai_connections/__init__.py": {},
   "cdmw/ui/ai_connections/activity_model.py": {
@@ -133970,6 +134108,10 @@ SOURCE_COVERAGE = {
   },
   "cdmw/ui/window_interaction.py": {
     "raise": 1
+  },
+  "cdmw/ui/workspace_folder_group.py": {
+    "display": 1,
+    "report": 2
   },
   "cdmw/ui/wrapping_layout.py": {},
   "cdmw/workers/__init__.py": {},

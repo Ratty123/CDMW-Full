@@ -7,6 +7,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
+- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+
 ### Fixed
 
 - **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.

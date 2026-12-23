@@ -6,6 +6,7 @@ import sys
 import traceback
 from typing import Optional, Sequence
 
+from cdmw.app.app_folder import AppFolderNotWritable, report_unwritable_folder, show_startup_message
 from cdmw.app.activation import request_existing_instance_activation
 from cdmw.app.args import build_argument_parser
 from cdmw.app.bootstrap_reports import write_bootstrap_report
@@ -19,6 +20,7 @@ from cdmw.app.startup_splash import (
     close_external_startup_splash,
     start_external_startup_splash,
     update_pyinstaller_boot_splash,
+    update_startup_splash_progress,
 )
 from cdmw.services.orphan_helper_reaper import reap_orphaned_helper_processes
 from cdmw.services.application_shutdown_service import begin_application_shutdown
@@ -40,6 +42,36 @@ def _reap_stranded_helpers() -> None:
             f"Terminated {len(reaped)} helper process(es) stranded by an earlier session",
             "\n".join(f"pid {pid}: {image_path}" for pid, image_path in reaped),
         )
+
+
+def _apply_workspace_change() -> bool:
+    """Switch to the workspace folder chosen in Settings; False when CDMW must not start.
+
+    Only here: this process owns the single-instance guard and has opened nothing yet.
+    """
+
+    from cdmw.services.workspace_location import WorkspaceChangeUnfinished, apply_pending_workspace_change
+
+    try:
+        problem = apply_pending_workspace_change(update_startup_splash_progress)
+    except WorkspaceChangeUnfinished as unfinished:
+        show_startup_message(
+            "CDMW has moved only a part of its workspace.\n\n"
+            f"The new folder is:\n\n{unfinished.folder}\n\n{unfinished.reason}\n\n"
+            "Close programs that may use these files, connect the drive if it is not connected, and start CDMW "
+            "again. It goes on from where it stopped. No files were deleted."
+        )
+        return False
+    except AppFolderNotWritable as error:
+        report_unwritable_folder(error)
+        return False
+    if problem:
+        write_bootstrap_report("workspace_change_failed", "CDMW kept its earlier workspace folder", problem)
+        show_startup_message(
+            f"CDMW could not change its workspace folder and keeps using the earlier one.\n\n{problem}\n\n"
+            "Your files are unchanged. Choose a folder again in Settings > Paths."
+        )
+    return True
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -156,6 +188,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # An automated run places its own windows; this one is another process.
         if os.environ.get("CDMW_AUTOMATION", "").strip() != "1":
             start_external_startup_splash()
+        if not _apply_workspace_change():
+            close_external_startup_splash()
+            release_single_instance_guard()
+            return 3
         schedule_startup_maintenance()
         update_pyinstaller_boot_splash("Loading...")
     elif args.cli:

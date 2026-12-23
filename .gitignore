@@ -34,6 +34,7 @@ crash_reports/
 item_icon_library/
 app_restore_points/
 workspace/
+workspace_location.json
 
 # Retained local CDISO research, including its evidence and restart records.
 # This dated investigation is not an application or packaging input.

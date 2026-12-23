@@ -77,6 +77,7 @@ from cdmw.ui.archive_ignored_folders import ArchiveIgnoredFoldersGroup
 from cdmw.services.dmm_runtime_mount import SHOW_MOUNTED_MODS_SETTING
 from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, read_mesh_export_texture_limit
 from cdmw.ui.dmm_mounted_mods_group import DmmMountedModsGroup
+from cdmw.ui.workspace_folder_group import WorkspaceFolderGroup
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.domain.camera_bindings import (
     normalize_camera_drag,
@@ -158,6 +159,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         root_layout.setSpacing(0)
 
         self._build_settings_navigation(root_layout)
+        self.workspace_folder_group = WorkspaceFolderGroup(settings, self)
+        self.paths_page_layout.addWidget(self.workspace_folder_group)
         self.archive_ignored_folders_group = ArchiveIgnoredFoldersGroup(settings, self)
         self.paths_page_layout.addWidget(self.archive_ignored_folders_group)
         self.dmm_mounted_mods_group = DmmMountedModsGroup(settings, self)

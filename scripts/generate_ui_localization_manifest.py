@@ -611,6 +611,12 @@ MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
         "original model's nearest surface.",
         "The rebuilt PAM does not read back with the faces of {value_0}.",
         "The rebuilt PAM reads back with {value_0} parts instead of {value_1}.",
+        # Why the workspace folder cannot change (workspace_location.py), shown in Settings > Paths.
+        "CDMW already keeps its files in {value_0}.",
+        "Choose a folder outside the current workspace {value_0}.",
+        "Choose a folder with its full path: {value_0}",
+        "CDMW cannot write to {value_0}. {value_1}",
+        "CDMW cannot read {value_0}. {value_1}",
     }
 )
 RETIRED_MANUAL_SOURCE_KEYS = frozenset({

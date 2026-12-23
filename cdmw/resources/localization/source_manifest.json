@@ -1536,12 +1536,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 828,
+          "line": 831,
           "sink": "_create_float_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 836,
+          "line": 839,
           "sink": "_create_float_spin"
         }
       ]
@@ -1601,17 +1601,17 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 215,
+          "line": 218,
           "sink": "setSuffix"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 227,
+          "line": 230,
           "sink": "setSuffix"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 244,
+          "line": 247,
           "sink": "setSuffix"
         }
       ]
@@ -1641,12 +1641,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 719,
+          "line": 722,
           "sink": "_create_int_spin"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 729,
+          "line": 732,
           "sink": "_create_int_spin"
         }
       ]
@@ -4386,7 +4386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 421,
+          "line": 424,
           "sink": "addItem"
         }
       ]
@@ -4416,7 +4416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 424,
+          "line": 427,
           "sink": "addItem"
         }
       ]
@@ -4686,7 +4686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 422,
+          "line": 425,
           "sink": "addItem"
         }
       ]
@@ -4841,7 +4841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 651,
+          "line": 654,
           "sink": "QGroupBox"
         }
       ]
@@ -4861,7 +4861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 606,
+          "line": 609,
           "sink": "QGroupBox"
         }
       ]
@@ -5086,7 +5086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 423,
+          "line": 426,
           "sink": "addItem"
         }
       ]
@@ -6283,6 +6283,16 @@
           "path": "tools/placement_studio/save_mod.py",
           "line": 444,
           "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "A change takes effect the next time CDMW starts. Settings stay next to CDMW.exe. A folder close to the start of a drive leaves the most room for long file names. If you installed the Blender add-on, install it again after a change.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 48,
+          "sink": "QLabel"
         }
       ]
     },
@@ -7796,7 +7806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1267,
+          "line": 1270,
           "sink": "_add_settings_page"
         },
         {
@@ -11321,7 +11331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 795,
+          "line": 798,
           "sink": "QGroupBox"
         }
       ]
@@ -12091,7 +12101,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 564,
+          "line": 567,
           "sink": "addItem"
         }
       ]
@@ -12711,7 +12721,7 @@
         },
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 573,
+          "line": 574,
           "sink": "getSaveFileName:filter-label"
         },
         {
@@ -13331,7 +13341,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 154,
+          "line": 186,
           "sink": "update_pyinstaller_boot_splash"
         }
       ]
@@ -13646,7 +13656,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 622,
+          "line": 625,
           "sink": "QCheckBox"
         },
         {
@@ -13671,7 +13681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 806,
+          "line": 809,
           "sink": "addRow"
         }
       ]
@@ -15061,7 +15071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 748,
+          "line": 751,
           "sink": "addRow"
         }
       ]
@@ -15466,12 +15476,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 166,
+          "line": 169,
           "sink": "QGroupBox"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1257,
+          "line": 1260,
           "sink": "_add_settings_page"
         },
         {
@@ -17036,7 +17046,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17086,7 +17096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17096,7 +17106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17136,7 +17146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -17441,7 +17451,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 457,
+          "line": 460,
           "sink": "setToolTip"
         }
       ]
@@ -17536,7 +17546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 288,
+          "line": 291,
           "sink": "QLabel"
         }
       ]
@@ -17606,7 +17616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 405,
+          "line": 408,
           "sink": "_performance_group"
         }
       ]
@@ -18976,7 +18986,7 @@
       "origins": [
         {
           "path": "tools/translation_studio/language_index.py",
-          "line": 120,
+          "line": 112,
           "sink": "ValueError"
         }
       ]
@@ -20056,7 +20066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1042,
+          "line": 1045,
           "sink": "QGroupBox"
         }
       ]
@@ -21756,7 +21766,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 395,
+          "line": 398,
           "sink": "addItem"
         }
       ]
@@ -21766,7 +21776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 420,
+          "line": 423,
           "sink": "addItem"
         }
       ]
@@ -21856,7 +21866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 483,
+          "line": 486,
           "sink": "addItem"
         }
       ]
@@ -22096,7 +22106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 279,
+          "line": 282,
           "sink": "QCheckBox"
         }
       ]
@@ -23336,7 +23346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 375,
+          "line": 378,
           "sink": "addItem"
         }
       ]
@@ -23346,7 +23356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 563,
+          "line": 566,
           "sink": "addItem"
         }
       ]
@@ -23356,7 +23366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 527,
+          "line": 530,
           "sink": "addItem"
         }
       ]
@@ -24801,7 +24811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1069,
+          "line": 1072,
           "sink": "QGroupBox"
         }
       ]
@@ -26051,7 +26061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 248,
+          "line": 251,
           "sink": "QCheckBox"
         }
       ]
@@ -27018,6 +27028,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs",
           "line": 388,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Bring my existing files along",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 36,
+          "sink": "QCheckBox"
         }
       ]
     },
@@ -29646,7 +29666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1046,
+          "line": 1049,
           "sink": "QLabel"
         }
       ]
@@ -30047,6 +30067,11 @@
       ]
     },
     {
+      "key": "CDMW already keeps its files in {value_0}.",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "CDMW asks for the folder when the batch starts.",
       "origins": [
         {
@@ -30152,6 +30177,11 @@
       ]
     },
     {
+      "key": "CDMW cannot read {value_0}. {value_1}",
+      "origins": [],
+      "manual": true
+    },
+    {
       "key": "CDMW cannot rebuild this file safely, so it opens read-only. Reason: {value_0}",
       "origins": [
         {
@@ -30160,6 +30190,11 @@
           "sink": "translate_active_ui_text"
         }
       ]
+    },
+    {
+      "key": "CDMW cannot write to {value_0}. {value_1}",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "CDMW capture requires --capture-output <bmp>",
@@ -30192,6 +30227,16 @@
       ]
     },
     {
+      "key": "CDMW could not change the folder and kept this one. {value_0}",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 113,
+          "sink": "_show_status"
+        }
+      ]
+    },
+    {
       "key": "CDMW could not dispatch the archive request. Inspect the accompanying exception and retry after restoring the connection.",
       "origins": [
         {
@@ -30206,7 +30251,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 127,
+          "line": 159,
           "sink": "RuntimeError"
         }
       ]
@@ -30442,6 +30487,16 @@
       ]
     },
     {
+      "key": "CDMW keeps drafts, projects, extracted files, caches and logs in this folder.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 23,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "CDMW keeps your tattoos for each body. They are here again the next time you open it.",
       "origins": [
         {
@@ -30458,6 +30513,16 @@
           "path": "cdmw/ui/mesh_editor/textures_panel.py",
           "line": 1399,
           "sink": "emit"
+        }
+      ]
+    },
+    {
+      "key": "CDMW makes a folder named workspace inside the folder you choose.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 27,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -30568,6 +30633,16 @@
           "path": "cdmw/ui/archive_browser/mesh_patch_flow.py",
           "line": 248,
           "sink": "_finish_builder_status"
+        }
+      ]
+    },
+    {
+      "key": "CDMW no longer uses {value_0}. You can delete it once you have checked that everything you need is here.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 115,
+          "sink": "_show_status"
         }
       ]
     },
@@ -31261,7 +31336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 515,
+          "line": 518,
           "sink": "_add_performance_row"
         }
       ]
@@ -32293,6 +32368,16 @@
           "path": "cdmw/ui/new_item/painting_dialog.py",
           "line": 256,
           "sink": "addButton"
+        }
+      ]
+    },
+    {
+      "key": "Cancel change",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 30,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -33746,7 +33831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 878,
+          "line": 881,
           "sink": "addRow"
         }
       ]
@@ -33756,7 +33841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 871,
+          "line": 874,
           "sink": "addRow"
         }
       ]
@@ -34436,7 +34521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 984,
+          "line": 987,
           "sink": "QLabel"
         }
       ]
@@ -36916,7 +37001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1084,
+          "line": 1087,
           "sink": "QPushButton"
         }
       ]
@@ -38465,6 +38550,16 @@
           "sink": "getExistingDirectory"
         }
       ]
+    },
+    {
+      "key": "Choose a folder outside the current workspace {value_0}.",
+      "origins": [],
+      "manual": true
+    },
+    {
+      "key": "Choose a folder with its full path: {value_0}",
+      "origins": [],
+      "manual": true
     },
     {
       "key": "Choose a folder, zip, or file set that contains at least one matching .param + .bin pair with the same base name.",
@@ -40097,6 +40192,16 @@
       ]
     },
     {
+      "key": "Choose folder...",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 26,
+          "sink": "QPushButton"
+        }
+      ]
+    },
+    {
       "key": "Choose garments",
       "origins": [
         {
@@ -40266,7 +40371,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 135,
+          "line": 167,
           "sink": "error"
         }
       ]
@@ -40366,7 +40471,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 133,
+          "line": 165,
           "sink": "error"
         }
       ]
@@ -41227,6 +41332,16 @@
       ]
     },
     {
+      "key": "Choose where CDMW keeps its workspace folder",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 62,
+          "sink": "getExistingDirectory"
+        }
+      ]
+    },
+    {
       "key": "Choose where the merged recipe mod goes",
       "origins": [
         {
@@ -41376,7 +41491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1073,
+          "line": 1076,
           "sink": "QLabel"
         }
       ]
@@ -45011,7 +45126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 268,
+          "line": 271,
           "sink": "setToolTip"
         }
       ]
@@ -45021,7 +45136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 265,
+          "line": 268,
           "sink": "setToolTip"
         }
       ]
@@ -45521,7 +45636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 211,
+          "line": 214,
           "sink": "addItem"
         }
       ]
@@ -45631,7 +45746,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 209,
+          "line": 212,
           "sink": "addItem"
         }
       ]
@@ -46886,7 +47001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 997,
+          "line": 1000,
           "sink": "QCheckBox"
         }
       ]
@@ -46896,7 +47011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 998,
+          "line": 1001,
           "sink": "QCheckBox"
         }
       ]
@@ -47906,7 +48021,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 785,
+          "line": 788,
           "sink": "addRow"
         }
       ]
@@ -47951,7 +48066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 256,
+          "line": 259,
           "sink": "setToolTip"
         }
       ]
@@ -47971,7 +48086,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1252,
+          "line": 1255,
           "sink": "_add_settings_page"
         }
       ]
@@ -47991,7 +48106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 249,
+          "line": 252,
           "sink": "setToolTip"
         }
       ]
@@ -48001,7 +48116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 663,
+          "line": 666,
           "sink": "setToolTip"
         }
       ]
@@ -48316,7 +48431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 740,
+          "line": 741,
           "sink": "set_status_message"
         }
       ]
@@ -49227,6 +49342,21 @@
       ]
     },
     {
+      "key": "Copying your files to the new workspace folder...",
+      "origins": [
+        {
+          "path": "cdmw/app/startup_splash.py",
+          "line": 102,
+          "sink": "write_startup_splash_command"
+        },
+        {
+          "path": "cdmw/app/startup_splash.py",
+          "line": 102,
+          "sink": "write_startup_splash_command"
+        }
+      ]
+    },
+    {
       "key": "Copying {value_0} file(s)...",
       "origins": [
         {
@@ -49641,7 +49771,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 125,
+          "line": 157,
           "sink": "update_pyinstaller_boot_splash"
         }
       ]
@@ -49951,7 +50081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 717,
+          "line": 718,
           "sink": "set_status_message"
         }
       ]
@@ -50111,7 +50241,7 @@
       "origins": [
         {
           "path": "tools/translation_studio/language_index.py",
-          "line": 251,
+          "line": 243,
           "sink": "ValueError"
         }
       ]
@@ -52861,7 +52991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 540,
+          "line": 543,
           "sink": "setToolTip"
         }
       ]
@@ -52951,7 +53081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 435,
+          "line": 438,
           "sink": "setToolTip"
         }
       ]
@@ -53001,12 +53131,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 425,
+          "line": 428,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 530,
+          "line": 533,
           "sink": "addItem"
         }
       ]
@@ -54381,7 +54511,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 618,
+          "line": 621,
           "sink": "addItem"
         }
       ]
@@ -56051,7 +56181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 212,
+          "line": 215,
           "sink": "addRow"
         }
       ]
@@ -57001,7 +57131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 707,
+          "line": 708,
           "sink": "set_status_message"
         }
       ]
@@ -57011,7 +57141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 708,
+          "line": 709,
           "sink": "append_log"
         }
       ]
@@ -57021,7 +57151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 705,
+          "line": 706,
           "sink": "set_status_message"
         }
       ]
@@ -57171,7 +57301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 820,
+          "line": 823,
           "sink": "addRow"
         }
       ]
@@ -57461,7 +57591,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 691,
+          "line": 694,
           "sink": "QCheckBox"
         }
       ]
@@ -57486,7 +57616,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 689,
+          "line": 692,
           "sink": "QCheckBox"
         }
       ]
@@ -57506,7 +57636,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 690,
+          "line": 693,
           "sink": "QCheckBox"
         }
       ]
@@ -57541,7 +57671,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 698,
+          "line": 701,
           "sink": "QCheckBox"
         }
       ]
@@ -57576,7 +57706,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 697,
+          "line": 700,
           "sink": "QCheckBox"
         }
       ]
@@ -58061,7 +58191,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 614,
+          "line": 617,
           "sink": "addRow"
         },
         {
@@ -59297,6 +59427,16 @@
       ]
     },
     {
+      "key": "Drafts, projects, extracted files, caches and logs are in the workspace folder. To keep it on another drive or in a folder with a shorter path, choose one under Workspace folder on the Paths page of Settings. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again. If you installed the Blender add-on, install it again after a change. If the chosen folder is missing at the start, for example because its drive is not connected, CDMW says so and closes. It never starts with an empty workspace instead.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 1464,
+          "sink": "python-return:_build_environment_sections"
+        }
+      ]
+    },
+    {
       "key": "Drag a gizmo axis, ring, or center handle in the viewport.",
       "origins": [
         {
@@ -60481,7 +60621,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 568,
+          "line": 571,
           "sink": "setToolTip"
         }
       ]
@@ -60826,17 +60966,17 @@
         },
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 600,
+          "line": 601,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 720,
+          "line": 721,
           "sink": "append_log"
         },
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 743,
+          "line": 744,
           "sink": "append_log"
         },
         {
@@ -64541,12 +64681,12 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 470,
+          "line": 473,
           "sink": "QCheckBox"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 511,
+          "line": 514,
           "sink": "QCheckBox"
         },
         {
@@ -64576,7 +64716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 407,
+          "line": 410,
           "sink": "QCheckBox"
         }
       ]
@@ -68151,7 +68291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 573,
+          "line": 574,
           "sink": "getSaveFileName"
         }
       ]
@@ -68536,7 +68676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 186,
+          "line": 189,
           "sink": "QPushButton"
         }
       ]
@@ -68861,7 +69001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1035,
+          "line": 1038,
           "sink": "QPushButton"
         },
         {
@@ -69261,7 +69401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 188,
+          "line": 191,
           "sink": "setToolTip"
         }
       ]
@@ -69756,7 +69896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 460,
+          "line": 463,
           "sink": "_add_performance_row"
         }
       ]
@@ -70721,7 +70861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 589,
+          "line": 590,
           "sink": "_run_utility_task"
         }
       ]
@@ -72666,7 +72806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 376,
+          "line": 379,
           "sink": "addItem"
         }
       ]
@@ -72676,7 +72816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1002,
+          "line": 1005,
           "sink": "setToolTip"
         }
       ]
@@ -78011,7 +78151,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 692,
+          "line": 695,
           "sink": "QCheckBox"
         }
       ]
@@ -79033,6 +79173,16 @@
           "path": "cdmw/ui/new_item/effect_placement_construction.py",
           "line": 135,
           "sink": "_add_view_button"
+        }
+      ]
+    },
+    {
+      "key": "From the next start CDMW works in {value_0}. Your current files stay in {value_1}.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 104,
+          "sink": "_show_status"
         }
       ]
     },
@@ -80476,7 +80626,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1239,
+          "line": 1242,
           "sink": "_add_settings_page"
         },
         {
@@ -81221,7 +81371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 218,
+          "line": 221,
           "sink": "setToolTip"
         }
       ]
@@ -81241,7 +81391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 643,
+          "line": 646,
           "sink": "QLabel"
         }
       ]
@@ -81251,7 +81401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 207,
+          "line": 210,
           "sink": "addRow"
         }
       ]
@@ -81271,7 +81421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 221,
+          "line": 224,
           "sink": "addRow"
         }
       ]
@@ -82081,7 +82231,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 623,
+          "line": 626,
           "sink": "QCheckBox"
         },
         {
@@ -82116,7 +82266,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 624,
+          "line": 627,
           "sink": "QCheckBox"
         },
         {
@@ -85066,7 +85216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 864,
+          "line": 867,
           "sink": "addRow"
         }
       ]
@@ -85086,7 +85236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 927,
+          "line": 930,
           "sink": "addRow"
         }
       ]
@@ -85386,7 +85536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1051,
+          "line": 1054,
           "sink": "QLabel"
         }
       ]
@@ -85891,7 +86041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 528,
+          "line": 531,
           "sink": "addItem"
         }
       ]
@@ -85976,7 +86126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 745,
+          "line": 748,
           "sink": "setToolTip"
         }
       ]
@@ -86096,7 +86246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 259,
+          "line": 262,
           "sink": "addRow"
         }
       ]
@@ -87096,7 +87246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 533,
+          "line": 536,
           "sink": "setToolTip"
         }
       ]
@@ -88121,7 +88271,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 695,
+          "line": 698,
           "sink": "QCheckBox"
         }
       ]
@@ -88136,7 +88286,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 694,
+          "line": 697,
           "sink": "QCheckBox"
         }
       ]
@@ -88161,7 +88311,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 693,
+          "line": 696,
           "sink": "QCheckBox"
         }
       ]
@@ -88186,7 +88336,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 696,
+          "line": 699,
           "sink": "QCheckBox"
         }
       ]
@@ -88376,7 +88526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 503,
+          "line": 506,
           "sink": "_add_performance_row"
         }
       ]
@@ -88386,7 +88536,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 384,
+          "line": 387,
           "sink": "_add_performance_row"
         }
       ]
@@ -88396,7 +88546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 571,
+          "line": 574,
           "sink": "_add_performance_row"
         }
       ]
@@ -88406,7 +88556,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 411,
+          "line": 414,
           "sink": "_add_performance_row"
         }
       ]
@@ -88416,7 +88566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 553,
+          "line": 556,
           "sink": "_add_performance_row"
         }
       ]
@@ -88426,7 +88576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 583,
+          "line": 586,
           "sink": "_add_performance_row"
         }
       ]
@@ -88436,7 +88586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 448,
+          "line": 451,
           "sink": "_add_performance_row"
         }
       ]
@@ -88446,7 +88596,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 460,
+          "line": 463,
           "sink": "_add_performance_row"
         }
       ]
@@ -88456,7 +88606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 474,
+          "line": 477,
           "sink": "_add_performance_row"
         }
       ]
@@ -88466,7 +88616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 515,
+          "line": 518,
           "sink": "_add_performance_row"
         }
       ]
@@ -88651,7 +88801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 187,
+          "line": 190,
           "sink": "QPushButton"
         }
       ]
@@ -88911,7 +89061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1036,
+          "line": 1039,
           "sink": "QPushButton"
         },
         {
@@ -89136,7 +89286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 191,
+          "line": 194,
           "sink": "setToolTip"
         }
       ]
@@ -91281,7 +91431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 999,
+          "line": 1002,
           "sink": "QCheckBox"
         }
       ]
@@ -93316,7 +93466,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1085,
+          "line": 1088,
           "sink": "QPushButton"
         },
         {
@@ -95136,7 +95286,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 770,
+          "line": 773,
           "sink": "QCheckBox"
         }
       ]
@@ -95171,7 +95321,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 771,
+          "line": 774,
           "sink": "QCheckBox"
         }
       ]
@@ -95186,7 +95336,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 779,
+          "line": 782,
           "sink": "QCheckBox"
         }
       ]
@@ -95201,7 +95351,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 780,
+          "line": 783,
           "sink": "QCheckBox"
         }
       ]
@@ -98392,6 +98542,16 @@
       ]
     },
     {
+      "key": "Keep the workspace next to CDMW.exe, as a new CDMW does.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 29,
+          "sink": "setToolTip"
+        }
+      ]
+    },
+    {
       "key": "Keep these layers underneath:",
       "origins": [
         {
@@ -98791,7 +98951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1262,
+          "line": 1265,
           "sink": "_add_settings_page"
         }
       ]
@@ -99381,7 +99541,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 197,
+          "line": 200,
           "sink": "addRow"
         },
         {
@@ -99506,7 +99666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 198,
+          "line": 201,
           "sink": "QLabel"
         }
       ]
@@ -99741,7 +99901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1239,
+          "line": 1242,
           "sink": "_add_settings_page"
         }
       ]
@@ -100571,7 +100731,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 137,
+          "line": 169,
           "sink": "error"
         }
       ]
@@ -100671,7 +100831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1267,
+          "line": 1270,
           "sink": "_add_settings_page"
         }
       ]
@@ -101081,7 +101241,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 620,
+          "line": 623,
           "sink": "addRow"
         },
         {
@@ -101276,7 +101436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 398,
+          "line": 401,
           "sink": "_add_performance_row"
         }
       ]
@@ -101861,7 +102021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 233,
+          "line": 236,
           "sink": "addRow"
         }
       ]
@@ -103021,7 +103181,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 656,
+          "line": 659,
           "sink": "QCheckBox"
         },
         {
@@ -104206,7 +104366,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 160,
+          "line": 196,
           "sink": "update_pyinstaller_boot_splash"
         },
         {
@@ -104736,7 +104896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 241,
+          "line": 244,
           "sink": "addRow"
         }
       ]
@@ -104746,7 +104906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 247,
+          "line": 250,
           "sink": "addRow"
         }
       ]
@@ -104756,7 +104916,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 271,
+          "line": 274,
           "sink": "addRow"
         }
       ]
@@ -105451,7 +105611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 526,
+          "line": 529,
           "sink": "addItem"
         }
       ]
@@ -105471,7 +105631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 377,
+          "line": 380,
           "sink": "addItem"
         }
       ]
@@ -105501,7 +105661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 738,
+          "line": 741,
           "sink": "addRow"
         }
       ]
@@ -106096,7 +106256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 484,
+          "line": 487,
           "sink": "addItem"
         }
       ]
@@ -106116,7 +106276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 488,
+          "line": 491,
           "sink": "setToolTip"
         }
       ]
@@ -108091,7 +108251,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 529,
+          "line": 532,
           "sink": "addItem"
         }
       ]
@@ -108196,7 +108356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 725,
+          "line": 728,
           "sink": "setToolTip"
         }
       ]
@@ -109971,7 +110131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1014,
+          "line": 1017,
           "sink": "QLabel"
         }
       ]
@@ -111286,7 +111446,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 398,
+          "line": 401,
           "sink": "_add_performance_row"
         }
       ]
@@ -119171,7 +119331,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 411,
+          "line": 414,
           "sink": "_add_performance_row"
         }
       ]
@@ -119681,7 +119841,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 616,
+          "line": 619,
           "sink": "addItem"
         }
       ]
@@ -126466,7 +126626,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 210,
+          "line": 213,
           "sink": "addItem"
         },
         {
@@ -126591,7 +126751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 857,
+          "line": 860,
           "sink": "addRow"
         }
       ]
@@ -126601,7 +126761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 850,
+          "line": 853,
           "sink": "addRow"
         }
       ]
@@ -128511,7 +128671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 562,
+          "line": 565,
           "sink": "addItem"
         }
       ]
@@ -128918,6 +129078,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "On the same drive CDMW moves your files. To another drive it copies them and leaves the earlier ones in place. Caches are not taken along; CDMW builds them again.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 39,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -132781,7 +132951,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 715,
+          "line": 716,
           "sink": "set_status_message"
         }
       ]
@@ -133311,12 +133481,12 @@
       "origins": [
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 322,
+          "line": 339,
           "sink": "write_startup_splash_command"
         },
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 322,
+          "line": 339,
           "sink": "write_startup_splash_command"
         },
         {
@@ -133956,7 +134126,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 471,
+          "line": 474,
           "sink": "setToolTip"
         }
       ]
@@ -134111,7 +134281,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 755,
+          "line": 758,
           "sink": "addRow"
         }
       ]
@@ -135411,7 +135581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 373,
+          "line": 376,
           "sink": "_performance_group"
         }
       ]
@@ -138001,7 +138171,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 762,
+          "line": 765,
           "sink": "addRow"
         }
       ]
@@ -139866,7 +140036,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1247,
+          "line": 1250,
           "sink": "_add_settings_page"
         },
         {
@@ -140356,7 +140526,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1252,
+          "line": 1255,
           "sink": "_add_settings_page"
         },
         {
@@ -144156,7 +144326,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 280,
+          "line": 283,
           "sink": "QCheckBox"
         }
       ]
@@ -146106,7 +146276,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 384,
+          "line": 387,
           "sink": "_add_performance_row"
         },
         {
@@ -146491,7 +146661,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 934,
+          "line": 937,
           "sink": "addRow"
         }
       ]
@@ -146511,7 +146681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 523,
+          "line": 526,
           "sink": "_performance_group"
         }
       ]
@@ -147071,7 +147241,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 629,
+          "line": 632,
           "sink": "QPushButton"
         },
         {
@@ -147456,7 +147626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 700,
+          "line": 703,
           "sink": "QCheckBox"
         }
       ]
@@ -147531,7 +147701,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 571,
+          "line": 574,
           "sink": "_add_performance_row"
         }
       ]
@@ -147561,7 +147731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 962,
+          "line": 965,
           "sink": "addRow"
         }
       ]
@@ -147571,7 +147741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 955,
+          "line": 958,
           "sink": "addRow"
         }
       ]
@@ -147731,7 +147901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 583,
+          "line": 586,
           "sink": "_add_performance_row"
         }
       ]
@@ -147981,7 +148151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 835,
+          "line": 838,
           "sink": "addRow"
         }
       ]
@@ -147991,7 +148161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 843,
+          "line": 846,
           "sink": "addRow"
         }
       ]
@@ -148236,7 +148406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 948,
+          "line": 951,
           "sink": "addRow"
         }
       ]
@@ -148246,7 +148416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 827,
+          "line": 830,
           "sink": "addRow"
         }
       ]
@@ -148341,7 +148511,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 672,
+          "line": 675,
           "sink": "addRow"
         }
       ]
@@ -149041,7 +149211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 941,
+          "line": 944,
           "sink": "addRow"
         }
       ]
@@ -149331,7 +149501,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 676,
+          "line": 679,
           "sink": "addRow"
         }
       ]
@@ -149341,7 +149511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 728,
+          "line": 731,
           "sink": "addRow"
         }
       ]
@@ -149361,7 +149531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 976,
+          "line": 979,
           "sink": "addRow"
         }
       ]
@@ -149371,7 +149541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 969,
+          "line": 972,
           "sink": "addRow"
         }
       ]
@@ -149381,7 +149551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 983,
+          "line": 986,
           "sink": "addRow"
         }
       ]
@@ -149686,7 +149856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 272,
+          "line": 275,
           "sink": "addRow"
         }
       ]
@@ -149921,7 +150091,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 512,
+          "line": 515,
           "sink": "setToolTip"
         }
       ]
@@ -150186,7 +150356,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1031,
+          "line": 1034,
           "sink": "QGroupBox"
         },
         {
@@ -156211,7 +156381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 349,
+          "line": 352,
           "sink": "QLabel"
         }
       ]
@@ -156221,7 +156391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 408,
+          "line": 411,
           "sink": "setToolTip"
         }
       ]
@@ -157971,7 +158141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1054,
+          "line": 1057,
           "sink": "QPushButton"
         }
       ]
@@ -158616,7 +158786,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 468,
+          "line": 471,
           "sink": "_performance_group"
         }
       ]
@@ -159001,7 +159171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 177,
+          "line": 180,
           "sink": "QCheckBox"
         }
       ]
@@ -159016,7 +159186,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 553,
+          "line": 556,
           "sink": "_add_performance_row"
         }
       ]
@@ -163031,7 +163201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 630,
+          "line": 633,
           "sink": "QPushButton"
         }
       ]
@@ -165246,7 +165416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 631,
+          "line": 634,
           "sink": "setToolTip"
         }
       ]
@@ -165586,7 +165756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 281,
+          "line": 284,
           "sink": "QCheckBox"
         }
       ]
@@ -169236,7 +169406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 428,
+          "line": 431,
           "sink": "setToolTip"
         }
       ]
@@ -169266,7 +169436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 448,
+          "line": 451,
           "sink": "_add_performance_row"
         }
       ]
@@ -169616,7 +169786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1055,
+          "line": 1058,
           "sink": "setToolTip"
         }
       ]
@@ -169866,7 +170036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 993,
+          "line": 996,
           "sink": "QGroupBox"
         },
         {
@@ -170626,7 +170796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 456,
+          "line": 459,
           "sink": "QCheckBox"
         }
       ]
@@ -182141,7 +182311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 381,
+          "line": 384,
           "sink": "setToolTip"
         }
       ]
@@ -182526,7 +182696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1234,
+          "line": 1237,
           "sink": "_add_settings_page"
         },
         {
@@ -182871,7 +183041,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 621,
+          "line": 624,
           "sink": "QCheckBox"
         },
         {
@@ -183216,7 +183386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 906,
+          "line": 909,
           "sink": "addRow"
         }
       ]
@@ -183226,7 +183396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 920,
+          "line": 923,
           "sink": "addRow"
         }
       ]
@@ -183236,7 +183406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 913,
+          "line": 916,
           "sink": "addRow"
         }
       ]
@@ -183461,7 +183631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1262,
+          "line": 1265,
           "sink": "_add_settings_page"
         },
         {
@@ -184606,7 +184776,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 579,
+          "line": 582,
           "sink": "QCheckBox"
         }
       ]
@@ -185051,7 +185221,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 699,
+          "line": 702,
           "sink": "QCheckBox"
         }
       ]
@@ -185356,7 +185526,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1005,
+          "line": 1008,
           "sink": "QCheckBox"
         }
       ]
@@ -185391,7 +185561,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 617,
+          "line": 620,
           "sink": "addItem"
         }
       ]
@@ -185771,7 +185941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 580,
+          "line": 583,
           "sink": "setToolTip"
         }
       ]
@@ -185886,7 +186056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1006,
+          "line": 1009,
           "sink": "setToolTip"
         }
       ]
@@ -186291,7 +186461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 474,
+          "line": 477,
           "sink": "_add_performance_row"
         }
       ]
@@ -188881,7 +189051,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 718,
+          "line": 721,
           "sink": "addRow"
         }
       ]
@@ -190436,7 +190606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 885,
+          "line": 888,
           "sink": "addRow"
         }
       ]
@@ -190466,7 +190636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 899,
+          "line": 902,
           "sink": "addRow"
         }
       ]
@@ -190476,7 +190646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 892,
+          "line": 895,
           "sink": "addRow"
         }
       ]
@@ -191876,12 +192046,12 @@
       "origins": [
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 258,
+          "line": 275,
           "sink": "write_startup_splash_command"
         },
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 258,
+          "line": 275,
           "sink": "write_startup_splash_command"
         },
         {
@@ -192086,7 +192256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 275,
+          "line": 278,
           "sink": "QGroupBox"
         }
       ]
@@ -192191,7 +192361,7 @@
       "origins": [
         {
           "path": "cdmw/app/bootstrap.py",
-          "line": 151,
+          "line": 183,
           "sink": "update_pyinstaller_boot_splash"
         }
       ]
@@ -192758,6 +192928,16 @@
           "path": "cdmw/ui/new_item/tab.py",
           "line": 874,
           "sink": "addButton"
+        }
+      ]
+    },
+    {
+      "key": "Stay in the current folder at the next start.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 31,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -193891,7 +194071,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 619,
+          "line": 622,
           "sink": "addItem"
         },
         {
@@ -198446,7 +198626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 735,
+          "line": 738,
           "sink": "setToolTip"
         }
       ]
@@ -199581,7 +199761,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1022,
+          "line": 1025,
           "sink": "QLabel"
         }
       ]
@@ -204622,6 +204802,26 @@
       ]
     },
     {
+      "key": "The next time CDMW starts, it copies your files to {value_0} and works there. This can take a while. The files in {value_1} stay where they are.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 108,
+          "sink": "_show_status"
+        }
+      ]
+    },
+    {
+      "key": "The next time CDMW starts, it moves your files to {value_0} and works there.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 106,
+          "sink": "_show_status"
+        }
+      ]
+    },
+    {
       "key": "The note on the Notes page has unsaved changes. Save or delete it before adding a note for another file.",
       "origins": [
         {
@@ -207911,7 +208111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 175,
+          "line": 178,
           "sink": "addRow"
         }
       ]
@@ -207921,7 +208121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1257,
+          "line": 1260,
           "sink": "_add_settings_page"
         }
       ]
@@ -208311,7 +208511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1101,
+          "line": 1104,
           "sink": "QLabel"
         }
       ]
@@ -208411,7 +208611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 786,
+          "line": 789,
           "sink": "QLabel"
         }
       ]
@@ -217966,7 +218166,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -217981,7 +218181,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -218041,12 +218241,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1571,
+          "line": 1574,
           "sink": "python-return:_appearance_change_payload"
         }
       ]
@@ -220151,7 +220351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 657,
+          "line": 660,
           "sink": "QCheckBox"
         }
       ]
@@ -220203,6 +220403,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "Use the CDMW folder",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 28,
+          "sink": "QPushButton"
         }
       ]
     },
@@ -220781,7 +220991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 230,
+          "line": 233,
           "sink": "setToolTip"
         }
       ]
@@ -220791,7 +221001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 240,
+          "line": 243,
           "sink": "setToolTip"
         }
       ]
@@ -225951,7 +226161,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 282,
+          "line": 285,
           "sink": "setToolTip"
         }
       ]
@@ -227231,7 +227441,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 503,
+          "line": 506,
           "sink": "_add_performance_row"
         }
       ]
@@ -227421,7 +227631,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1247,
+          "line": 1250,
           "sink": "_add_settings_page"
         }
       ]
@@ -227627,6 +227837,16 @@
       ]
     },
     {
+      "key": "Workspace folder",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 17,
+          "sink": "setTitle"
+        }
+      ]
+    },
+    {
       "key": "Workspace initialization complete.",
       "origins": [
         {
@@ -227661,7 +227881,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1234,
+          "line": 1237,
           "sink": "_add_settings_page"
         }
       ]
@@ -227876,7 +228096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 813,
+          "line": 816,
           "sink": "addRow"
         }
       ]
@@ -230411,7 +230631,7 @@
         },
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 573,
+          "line": 574,
           "sink": "getSaveFileName:filter-label"
         }
       ]
@@ -231711,7 +231931,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 564,
+          "line": 567,
           "sink": "addItem"
         }
       ]
@@ -232356,7 +232576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1257,
+          "line": 1260,
           "sink": "_add_settings_page"
         }
       ]
@@ -233101,7 +233321,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 563,
+          "line": 566,
           "sink": "addItem"
         }
       ]
@@ -234851,7 +235071,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 752,
+          "line": 753,
           "sink": "set_status_message"
         }
       ]
@@ -234861,7 +235081,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 760,
+          "line": 761,
           "sink": "set_status_message"
         }
       ]
@@ -234916,7 +235136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 756,
+          "line": 757,
           "sink": "append_log"
         }
       ]
@@ -234926,7 +235146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 761,
+          "line": 762,
           "sink": "append_log"
         }
       ]
@@ -234936,7 +235156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/profile_controller.py",
-          "line": 758,
+          "line": 759,
           "sink": "append_log"
         }
       ]
@@ -235351,7 +235571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/error_controller.py",
-          "line": 64,
+          "line": 65,
           "sink": "record_step"
         }
       ]
@@ -235521,7 +235741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 211,
+          "line": 214,
           "sink": "addItem"
         }
       ]
@@ -235556,7 +235776,7 @@
         },
         {
           "path": "cdmw/ui/shell/error_controller.py",
-          "line": 320,
+          "line": 321,
           "sink": "record_step"
         }
       ]
@@ -235611,7 +235831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 209,
+          "line": 212,
           "sink": "addItem"
         }
       ]
@@ -236381,7 +236601,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 618,
+          "line": 621,
           "sink": "addItem"
         }
       ]
@@ -236741,7 +236961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/error_controller.py",
-          "line": 335,
+          "line": 336,
           "sink": "record_step"
         }
       ]
@@ -237781,7 +238001,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 2400,
+          "line": 2403,
           "sink": "python-return:current_language_code"
         }
       ]
@@ -239951,7 +240171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1239,
+          "line": 1242,
           "sink": "_add_settings_page"
         }
       ]
@@ -240231,17 +240451,17 @@
       "origins": [
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 60,
+          "line": 61,
           "sink": "python-return:read_startup_theme_key"
         },
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 62,
+          "line": 63,
           "sink": "python-return:read_startup_theme_key"
         },
         {
           "path": "cdmw/app/startup_splash.py",
-          "line": 64,
+          "line": 65,
           "sink": "python-return:read_startup_theme_key"
         }
       ]
@@ -240902,7 +241122,7 @@
       ]
     },
     {
-      "key": "holds workflow roots, archive locations, game/package roots, extraction roots, and the Mods mounted in DMM (experimental) option.",
+      "key": "holds workflow roots, archive locations, game/package roots, extraction roots, the workspace folder, and the Mods mounted in DMM (experimental) option.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -246306,7 +246526,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 210,
+          "line": 213,
           "sink": "addItem"
         },
         {
@@ -246751,7 +246971,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 562,
+          "line": 565,
           "sink": "addItem"
         },
         {
@@ -247876,7 +248096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1247,
+          "line": 1250,
           "sink": "_add_settings_page"
         }
       ]
@@ -247976,7 +248196,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1252,
+          "line": 1255,
           "sink": "_add_settings_page"
         }
       ]
@@ -252486,7 +252706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1234,
+          "line": 1237,
           "sink": "_add_settings_page"
         }
       ]
@@ -252866,12 +253086,12 @@
       "origins": [
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1262,
+          "line": 1265,
           "sink": "_add_settings_page"
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 1285,
+          "line": 1288,
           "sink": "add"
         }
       ]
@@ -252886,7 +253106,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 617,
+          "line": 620,
           "sink": "addItem"
         }
       ]
@@ -257971,7 +258191,7 @@
         },
         {
           "path": "cdmw/ui/settings_tab.py",
-          "line": 739,
+          "line": 742,
           "sink": "_create_int_spin"
         },
         {
@@ -260718,6 +260938,16 @@
           "path": "cdmw/services/model_textures.py",
           "line": 273,
           "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} already holds CDMW files. From the next start CDMW uses those. Your current files stay in {value_1}.",
+      "origins": [
+        {
+          "path": "cdmw/ui/workspace_folder_group.py",
+          "line": 99,
+          "sink": "_show_status"
         }
       ]
     },
@@ -267046,7 +267276,7 @@
       "origins": [
         {
           "path": "tools/translation_studio/language_index.py",
-          "line": 77,
+          "line": 69,
           "sink": "python-return:game_path_for"
         }
       ]

@@ -13,6 +13,7 @@ from shiboken6 import isValid as _qt_valid
 
 from cdmw.constants import APP_VERSION
 from cdmw.domain.error_reporting import ErrorIncident, problem_report_prefill
+from cdmw.domain.workspace import workspace_root as workspace_folder_for
 from cdmw.services.diagnostics_service import (
     latest_diagnostic_report_files,
     latest_issue_report_file,
@@ -244,7 +245,7 @@ class ErrorControllerMixin:
         try:
             settings_path = getattr(self, "settings_file_path", None)
             if settings_path is not None:
-                workspace_root = str(Path(settings_path).parent / "workspace")
+                workspace_root = str(workspace_folder_for(Path(settings_path).parent))
         except Exception:
             pass
         active_error_capture().configure_paths(archive_root=archive_root, workspace_root=workspace_root)
@@ -294,7 +295,7 @@ class ErrorControllerMixin:
         try:
             settings_path = getattr(self, "settings_file_path", None)
             if settings_path is not None:
-                workspace_root = str(Path(settings_path).parent / "workspace")
+                workspace_root = str(workspace_folder_for(Path(settings_path).parent))
         except Exception:
             pass
 
