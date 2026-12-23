@@ -726,7 +726,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Import Replacement reads OBJ, DAE, glTF, GLB and FBX. FBX is converted with the Blender chosen for Create New Item; the first FBX asks for blender.exe.</p>
                 <p>A rigged model shows a Weights choice before Apply Replacement:</p>
                 <ul>
-                  <li><b>Keep Imported Weights</b> uses the model's own weights. Its rig must be this model's game skeleton: choose Export Rig GLB... in Parts, weight your model to that rig in Blender, and do not move, rotate or rescale the bones.</li>
+                  <li><b>Keep Imported Weights</b> uses the model's own weights. Its rig must be this model's game skeleton: open the Output menu at the top and choose Export Rig GLB..., weight your model to that rig in Blender, and do not move, rotate or rescale the bones.</li>
                   <li><b>Reduce to Six Influences</b> keeps each vertex's six strongest bones and rebalances them. A game vertex holds six.</li>
                   <li><b>Move to Parent Bones</b> keeps the model's weights, but moves weight on a bone the original model does not use to its nearest parent bone that it does. Those vertices then follow that parent rigidly. Use it for a model merged from two game parts, such as two hairstyles.</li>
                   <li><b>Add Bones to Model (Experimental)</b> keeps the weights exactly and adds the game bones the model uses to this model's bone list. A model with added bones has not been tested in game yet, so test it before sharing the mod.</li>
@@ -943,7 +943,7 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Put your own model in place of a game mesh</b></p>
                 <ol>
                   <li>Open the game file you want to replace in Mesh Editor.</li>
-                  <li>For a model that bends with the body, open Parts and choose Export Rig GLB.... In Blender, import that GLB, fit your model to it and weight your model to its armature. Do not move, rotate or rescale the bones.</li>
+                  <li>For a model that bends with the body, open the Output menu at the top and choose Export Rig GLB.... In Blender, import that GLB, fit your model to it and weight your model to its armature. Do not move, rotate or rescale the bones.</li>
                   <li>Export your model from Blender as GLB, with the armature.</li>
                   <li>In Mesh Editor, choose Import Replacement... and select your file. Map every imported part to a game Part.</li>
                   <li>Choose Keep Original Materials for the game's look, or Imported Materials &amp; Textures for your own. With your own, raise Roughness if the surface shines like a mirror.</li>

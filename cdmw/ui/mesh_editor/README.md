@@ -1296,7 +1296,7 @@ otherwise uses the model as authored, exactly as Create New Item's transfer does
 both features call the same keep, reduce and transfer helpers. In neutral sessions a
 transferred model is treated like an unskinned import.
 
-**Export Rig GLB…** in Parts writes the open PAC on its attached skeleton
+**Export Rig GLB…** in the **Output** menu writes the open PAC on its attached skeleton
 (`export_rig_glb`) for weighting in Blender. FBX replacements convert through the
 Blender chosen for Create New Item; the user's FBX is the hashed source and the GLB is
 CDMW's working copy under the session root. Owned GLB/glTF and PAC fixtures
