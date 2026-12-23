@@ -7,6 +7,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Changed
+
+- **Import Replacement** in **Mesh Editor** is easier to follow. The **Import** tab now has clear **Materials** and **Weights** sections, each material choice says what it does, and material pickers appear only with **Existing Game Materials**. When **Apply Replacement** is unavailable because something is not chosen yet, the reason stands below it. Weight choices your model cannot use are folded away with the reason.
+- **Select Existing Game Material** shows item and material names instead of long file paths, says which part you are choosing for, and tells you when an item has several colour versions, because only its first one is used.
+
 ### Fixed
 
 - **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.

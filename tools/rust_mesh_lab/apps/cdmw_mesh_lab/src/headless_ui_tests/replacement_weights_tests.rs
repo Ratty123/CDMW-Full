@@ -68,6 +68,9 @@ fn unkeepable_rig_waits_for_a_choice_and_sends_transfer() -> TestResult {
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         None
     );
+    assert!(ui.label_rect("Keep Imported Weights").is_none());
+    ui.click("Not available for this model")?;
+    ui.reveal("bone7 is off.")?;
     ui.click("Keep Imported Weights")?;
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),

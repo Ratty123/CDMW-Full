@@ -8,15 +8,16 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QSplitter,
     QVBoxLayout,
+    QWidget,
 )
 
+from cdmw.core.material_shader_controls import material_variant_fragments
 from cdmw.core.pac_xml_material_transplant import PacXmlMaterialInfo, assess_slot_dye_compatibility, list_pac_xml_materials
 from cdmw.domain.mesh.replacement import ExistingGameMaterialRef
 from cdmw.services.mesh_existing_materials import (
@@ -25,8 +26,12 @@ from cdmw.services.mesh_existing_materials import (
 )
 
 
+#: The list stops here; a longer search narrows it.
+_SOURCE_LIMIT = 150
+
+
 class ExistingMaterialPickerDialog(QDialog):
-    """Browse loaded archive `.pac_xml`/`.pami` files and pick a donor material wrapper."""
+    """Pick a game item on the left and one of its materials on the right."""
 
     def __init__(
         self,
@@ -34,6 +39,7 @@ class ExistingMaterialPickerDialog(QDialog):
         *,
         target_mesh_path: str = "",
         initial_ref: ExistingGameMaterialRef | None = None,
+        part_name: str = "",
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -47,26 +53,40 @@ class ExistingMaterialPickerDialog(QDialog):
         self._loaded_display_name: str = ""
         self._loaded_xml_text: str = ""
         self._loaded_wrappers: tuple[PacXmlMaterialInfo, ...] = ()
+        self._loaded_versions = 1
 
         self.setWindowTitle(self.tr("Select Existing Game Material"))
         self.resize(860, 520)
 
         root = QVBoxLayout(self)
         hint = QLabel(
-            self.tr("Search an item or armor in the loaded archives on the left, then choose the donor material wrapper on the right.")
+            self.tr("Choose the game item whose material {part} should use.").format(part=part_name)
+            if part_name
+            else self.tr("Choose the game item whose material all imported parts should use.")
         )
         hint.setWordWrap(True)
         root.addWidget(hint)
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText(self.tr("Filter by item name, stem, or path (e.g. phm_00_arm_0071, Vest)..."))
+        self.search_edit.setPlaceholderText(self.tr("Search by item name or file name, for example Vest or lb_belt"))
         root.addWidget(self.search_edit)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.source_list = QListWidget()
         self.wrapper_list = QListWidget()
-        splitter.addWidget(self.source_list)
-        splitter.addWidget(self.wrapper_list)
+        for title, rows in ((self.tr("Game item"), self.source_list), (self.tr("Material"), self.wrapper_list)):
+            # Long names end in dots; the full path is in the tooltip.
+            rows.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            rows.setTextElideMode(Qt.TextElideMode.ElideRight)
+            rows.setSpacing(2)
+            pane = QWidget()
+            column = QVBoxLayout(pane)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.addWidget(QLabel(title))
+            column.addWidget(rows, 1)
+            splitter.addWidget(pane)
+        self.count_label = QLabel("")
+        self.source_list.parentWidget().layout().addWidget(self.count_label)
         splitter.setSizes([440, 420])
         root.addWidget(splitter, 1)
 
@@ -105,25 +125,31 @@ class ExistingMaterialPickerDialog(QDialog):
     def _populate_sources(self) -> None:
         self.source_list.clear()
         self.wrapper_list.clear()
+        self.count_label.setText("")
         self.compatibility_label.setText("")
         self.ok_button.setEnabled(False)
         try:
             rows = search_archive_material_sources(
                 self.archive_source,
                 self.search_edit.text(),
-                limit=150,
+                limit=_SOURCE_LIMIT,
             )
         except Exception as exc:  # noqa: BLE001
             self.compatibility_label.setText(self.tr("Could not read loaded game archives: {error}").format(error=exc))
             return
 
+        self.count_label.setText(
+            self.tr("Showing the first {count} items. Type more to narrow the list.").format(count=len(rows))
+            if len(rows) >= _SOURCE_LIMIT
+            else ""
+        )
         preselect_row = 0 if rows else -1
         wanted_sidecar = (self.initial_ref.sidecar_path if self.initial_ref is not None else "").replace("\\", "/").casefold()
         for idx, row in enumerate(rows):
             display = str(row.get("display_name") or row.get("stem") or "")
             sidecar = str(row.get("sidecar_path") or "")
-            label = f"{display} — {sidecar}" if display and display.casefold() not in sidecar.casefold() else sidecar
-            item = QListWidgetItem(label)
+            stem = str(row.get("stem") or "") or sidecar
+            item = QListWidgetItem(f"{display}\n{stem}" if display and display.casefold() != stem.casefold() else stem)
             item.setData(Qt.ItemDataRole.UserRole, row)
             item.setToolTip(sidecar)
             self.source_list.addItem(item)
@@ -132,7 +158,7 @@ class ExistingMaterialPickerDialog(QDialog):
         if preselect_row >= 0:
             self.source_list.setCurrentRow(preselect_row)
         elif not rows:
-            self.compatibility_label.setText(self.tr("No matching .pac_xml or .pami files found."))
+            self.compatibility_label.setText(self.tr("No game item matches this search."))
 
     def _on_source_changed(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         self.wrapper_list.clear()
@@ -155,24 +181,23 @@ class ExistingMaterialPickerDialog(QDialog):
         self._loaded_display_name = display_name
         self._loaded_xml_text = xml_text
         self._loaded_wrappers = tuple(wrappers)
+        self._loaded_versions = len(material_variant_fragments(xml_text))
 
         preselect_wrapper = 0 if wrappers else -1
         wanted_wrapper = (self.initial_ref.wrapper_name if self.initial_ref is not None else "").casefold()
         for idx, info in enumerate(wrappers):
-            dye_badge = self.tr("Dyeable (Ver2)") if info.has_dye_wiring else self.tr("Dye limited")
-            tex_count = len(info.texture_paths)
-            text = f"{info.wrapper_name}  [{info.shader or 'Unknown'} · {dye_badge} · {tex_count} tex]"
-            item = QListWidgetItem(text)
+            dye = self.tr("Dyeable") if info.has_dye_wiring else self.tr("Dye limited")
+            textures = self.tr("{count} textures").format(count=len(info.texture_paths))
+            item = QListWidgetItem(f"{info.wrapper_name}\n{dye} · {textures}")
             item.setData(Qt.ItemDataRole.UserRole, info)
-            if info.texture_paths:
-                item.setToolTip("\n".join(info.texture_paths[:12]))
+            item.setToolTip("\n".join((f"{info.wrapper_name} [{info.shader}]", *info.texture_paths[:12])))
             self.wrapper_list.addItem(item)
             if wanted_wrapper and info.wrapper_name.casefold() == wanted_wrapper:
                 preselect_wrapper = idx
         if preselect_wrapper >= 0:
             self.wrapper_list.setCurrentRow(preselect_wrapper)
         else:
-            self.compatibility_label.setText(self.tr("This .pac_xml contains no material wrappers."))
+            self.compatibility_label.setText(self.tr("This item has no materials to choose from."))
 
     def _on_wrapper_changed(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         if current is None:
@@ -180,12 +205,24 @@ class ExistingMaterialPickerDialog(QDialog):
             self.compatibility_label.setText("")
             return
         info: PacXmlMaterialInfo = current.data(Qt.ItemDataRole.UserRole)
-        _status, message = assess_slot_dye_compatibility(
+        status, details = assess_slot_dye_compatibility(
             self.target_mesh_path,
             info.shader,
             info.has_dye_wiring,
         )
-        self.compatibility_label.setText(message)
+        notes = [
+            self.tr("This material can be dyed. Check the result in game.")
+            if status == "dyeable"
+            else self.tr("Dyeing this material in game may not work.")
+        ]
+        if self._loaded_versions > 1:
+            # The transplant copies one block into every variant of the target.
+            notes.append(
+                self.tr("This item has {count} colour versions. CDMW uses the first one for every version of your item.")
+                .format(count=self._loaded_versions)
+            )
+        self.compatibility_label.setText("\n".join(notes))
+        self.compatibility_label.setToolTip(details)
         self.ok_button.setEnabled(True)
 
     def _accept_current(self) -> None:
@@ -213,6 +250,7 @@ def choose_existing_game_material(
     *,
     target_mesh_path: str = "",
     initial_ref: ExistingGameMaterialRef | None = None,
+    part_name: str = "",
 ) -> tuple[ExistingGameMaterialRef, str] | None:
     """Open the Existing Game Material picker modal and return `(ref, xml_text)` or None."""
 
@@ -222,6 +260,7 @@ def choose_existing_game_material(
         archive_source,
         target_mesh_path=target_mesh_path,
         initial_ref=initial_ref,
+        part_name=part_name,
         parent=parent,
     )
     if dialog.exec() != QDialog.DialogCode.Accepted:

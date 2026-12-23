@@ -5616,7 +5616,7 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
         "baked_preview_warning": baked_warn,
         "existing_parts": [{
             "source_index": 0,
-            "label": "donor · CD_Donor_Vest",
+            "label": "donor · Vest",
             "wrapper_name": "CD_Donor_Vest",
             "sidecar_path": "character/modelproperty/1_pc/phm_00/arm/donor.pac_xml",
             "shader": "SkinnedMeshStandard_Ver2",
@@ -5638,13 +5638,11 @@ fn integrated_replacement_mapping_defaults_to_existing_and_warns_on_baked_previe
     );
 
     assert!(
-        ui.actions_from_click("Select Existing Material...")?.iter().any(|action| matches!(action,
-            UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
-            if arguments["token"] == "materials" && arguments.get("source_index").is_none()
-        ))
+        ui.label_rect("Same Material for All Parts…").is_none(),
+        "one part needs one button"
     );
     assert!(
-        ui.actions_from_click("Select Material...")?.iter().any(|action| matches!(action,
+        ui.actions_from_click("donor · Vest")?.iter().any(|action| matches!(action,
             UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
             if arguments["token"] == "materials" && arguments["source_index"] == 0
         ))
@@ -6025,6 +6023,68 @@ fn integrated_replacement_surface_skips_only_the_parts_whose_shader_keeps_its_ow
     ui.reveal("Roughness")?;
     assert!(ui.label_rect(REPLACEMENT_SURFACE_HINT).is_none());
     assert!(ui.label_rect(note).is_none());
+    Ok(())
+}
+
+#[test]
+fn integrated_replacement_existing_materials_ask_for_each_part_beside_apply() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let share = "You selected 1 of 2 game parts, so some imported parts have to share one. To map them one to one, choose Cancel Import, then Import Replacement… and Entire Mesh.";
+    let missing = "Choose a game material for each imported part.";
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Belt_edge", "included": true},
+        {"index": 1, "id": "b", "name": "Belt", "included": true}
+    ]);
+    let row = |label: &str| {
+        json!({"label": label, "wrapper_name": label, "sidecar_path": "belt.pac_xml",
+            "custom_selected": !label.is_empty(), "dye_status": "dyeable", "dye_message": ""})
+    };
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts,
+        "pending": {"token": "belt", "source": "belt.glb", "targets": [parts[1].clone()],
+            "sources": [{"name": "New_edge", "target": "b"}, {"name": "New", "target": "b"}],
+            "materials": {"error": "", "textures": 0, "can_apply_existing": true,
+                "existing_parts": [row(""), row("")]}}
+    });
+    ui.open_tab(CdmwInspectorTab::Import);
+    ui.reveal(share)?;
+    // Nothing about picking a game material shows until that choice is made.
+    assert!(ui.label_rect("Same Material for All Parts…").is_none());
+    assert!(ui.label_rect(missing).is_none());
+    ui.click("Existing Game Materials")?;
+    ui.reveal(missing)?;
+    assert!(
+        !ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(
+                action,
+                UiAction::CdmwCommand {
+                    command: "replacement_apply",
+                    ..
+                }
+            ))
+    );
+    assert!(
+        ui.actions_from_click("Same Material for All Parts…")?
+            .iter()
+            .any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_pick_existing_material", arguments, .. }
+            if arguments["token"] == "belt" && arguments.get("source_index").is_none()))
+    );
+    ui.application.cdmw_state["replacement"]["pending"]["materials"]["existing_parts"] =
+        json!([row("Leather"), row("Leather")]);
+    ui.settle_layout();
+    assert!(ui.label_rect(missing).is_none());
+    assert!(
+        ui.actions_from_click("Apply Replacement")?
+            .iter()
+            .any(|action| matches!(action,
+        UiAction::CdmwCommand { command: "replacement_apply", arguments, .. }
+            if arguments["targets"] == json!(["b", "b"]) && arguments["materials"] == "existing"))
+    );
     Ok(())
 }
 

@@ -33,6 +33,58 @@ fn assign(choices: &mut [String], index: usize, target: String, swap: bool) {
     choices[index] = target;
 }
 
+/// `text` cut in the middle to fit `width`: the names of a model's parts often differ
+/// only in their last letters.
+pub(super) fn fit_name(ui: &Ui, text: &str, width: f32) -> String {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let fits = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE)
+            .size()
+            .x
+            <= width
+    };
+    if fits(text) {
+        return text.to_owned();
+    }
+    let letters: Vec<char> = text.chars().collect();
+    for kept in (2..letters.len()).rev() {
+        let head = kept / 3;
+        let short: String = letters[..head]
+            .iter()
+            .chain(&['…'])
+            .chain(&letters[letters.len() - (kept - head)..])
+            .collect();
+        if fits(&short) {
+            return short;
+        }
+    }
+    "…".to_owned()
+}
+
+/// One row of the form: the imported part on the left, what it gets on the right.
+pub(super) fn columns(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        let width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+        let size = egui::vec2(width, ui.spacing().interact_size.y);
+        for (salt, add) in [
+            ("left", Box::new(left) as Box<dyn FnOnce(&mut Ui)>),
+            ("right", Box::new(right)),
+        ] {
+            ui.push_id(salt, |ui| {
+                ui.allocate_ui_with_layout(
+                    size,
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(width);
+                        add(ui);
+                    },
+                );
+            });
+        }
+    });
+}
+
 pub(super) fn draw(
     ui: &mut Ui,
     mapping_id: &str,
@@ -64,48 +116,60 @@ pub(super) fn draw(
             ));
         ui.ctx().data_mut(|data| data.insert_temp(swap_id, swap));
     }
-    ui.horizontal(|ui| {
-        let name_width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-        ui.add_sized(
-            [name_width, ui.spacing().interact_size.y],
-            egui::Label::new(tr("Imported part")).truncate(),
-        );
-        ui.label(tr("Replaces game part"));
-    });
+    columns(
+        ui,
+        |ui| {
+            ui.label(tr("Imported part"));
+        },
+        |ui| {
+            ui.label(tr("Replaces game part"));
+        },
+    );
     for (index, source) in sources.iter().enumerate() {
         let mut choice = choices[index].clone();
-        ui.horizontal(|ui| {
-            let name = source["name"]
-                .as_str()
-                .map(str::to_owned)
-                .unwrap_or_else(|| tr("Part"));
-            let name_width = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
-            ui.add_sized(
-                [name_width, ui.spacing().interact_size.y],
-                egui::Label::new(&name).truncate(),
-            )
-            .on_hover_text(&name);
-            let text = targets
-                .iter()
-                .find(|row| row["id"] == choice)
-                .map(target_label)
-                .unwrap_or_else(|| tr("Choose target…"));
-            ComboBox::from_id_salt(id.with(index))
-                .selected_text(&text)
-                .width(ui.available_width())
-                .truncate()
-                .show_ui(ui, |ui| {
-                    for target in targets {
-                        ui.selectable_value(
-                            &mut choice,
-                            target["id"].as_str().unwrap_or("").to_owned(),
-                            target_label(target),
-                        );
-                    }
-                })
-                .response
-                .on_hover_text(&text);
-        });
+        let name = source["name"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| tr("Part"));
+        columns(
+            ui,
+            |ui| {
+                let short = fit_name(ui, &name, ui.available_width());
+                ui.add(egui::Label::new(short).truncate())
+                    .on_hover_text(&name);
+            },
+            |ui| {
+                let text = targets
+                    .iter()
+                    .find(|row| row["id"] == choice)
+                    .map(target_label)
+                    .unwrap_or_else(|| tr("Choose target…"));
+                // The arrow and the padding take the rest of the box.
+                let short = fit_name(
+                    ui,
+                    &text,
+                    ui.available_width()
+                        - ui.spacing().icon_width
+                        - ui.spacing().item_spacing.x
+                        - ui.spacing().button_padding.x * 2.0,
+                );
+                ComboBox::from_id_salt(id.with(index))
+                    .selected_text(short)
+                    .width(ui.available_width())
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        for target in targets {
+                            ui.selectable_value(
+                                &mut choice,
+                                target["id"].as_str().unwrap_or("").to_owned(),
+                                target_label(target),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text(&text);
+            },
+        );
         if choice != choices[index] {
             assign(&mut choices, index, choice, swap);
         }

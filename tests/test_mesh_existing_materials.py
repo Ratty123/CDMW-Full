@@ -660,11 +660,28 @@ def test_find_existing_material_slot_conflicts_and_apply_block(tmp_path):
         session.close()
 
 
+def test_first_colour_version_of_the_chosen_item_is_used_for_every_version_of_the_target() -> None:
+    """What the picker says about an item with several colour versions."""
+
+    def versions(name: str, textures: list[str]) -> str:
+        shader = "SkinnedMeshStandard"
+        return "\n".join(
+            f'<ModelProperty Index="{index}">\n{_pac_xml_doc([(name, shader, path, True)])}\n</ModelProperty>'
+            for index, path in enumerate(textures)
+        )
+
+    target = versions("Belt", ["own_0.dds", "own_1.dds", "own_2.dds"])
+    donor = versions("Donor", ["red.dds", "blue.dds"])
+    out = transplant_pac_xml_materials(target, {"Belt": (donor, "Donor")})
+    assert out.count("red.dds") == donor.count("red.dds") * 3
+    assert "blue.dds" not in out and "own_" not in out
+
+
 def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monkeypatch) -> None:
     import os
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLabel
 
     from cdmw.ui.mesh_editor.existing_material_picker_dialog import ExistingMaterialPickerDialog
 
@@ -711,6 +728,10 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
         assert dialog.wrapper_list.count() == 2
         assert dialog.ok_button.isEnabled()
         assert dialog.compatibility_label.text()
+        # Names only in the lists; the full path is in the tooltip.
+        assert dialog.source_list.item(0).text() == "donor_a"
+        assert dialog.source_list.item(0).toolTip().endswith("arm/donor_a.pac_xml")
+        assert dialog.wrapper_list.item(0).text().splitlines()[0] == "DonorA_Vest"
 
         dialog.search_edit.setText("donor_b")
         dialog._populate_sources()
@@ -728,6 +749,19 @@ def test_existing_material_picker_dialog_filters_selects_and_reports_errors(monk
     finally:
         dialog.close()
         dialog.deleteLater()
+
+    # An item with several colour versions says that only its first one is used.
+    versions = ExistingMaterialPickerDialog(_FakeArchive(), part_name="Belt_edge")
+    try:
+        assert any("Belt_edge" in label.text() for label in versions.findChildren(QLabel))
+        assert "colour versions" not in versions.compatibility_label.text()
+        monkeypatch.setattr(
+            "cdmw.ui.mesh_editor.existing_material_picker_dialog.material_variant_fragments", lambda _xml: ("a", "b", "c"))
+        versions.source_list.setCurrentRow(1)
+        assert "3 colour versions" in versions.compatibility_label.text()
+    finally:
+        versions.close()
+        versions.deleteLater()
 
     err_search = ExistingMaterialPickerDialog(_FakeArchive(fail_search=True))
     try:
