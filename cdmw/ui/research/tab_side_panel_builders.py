@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
     QFrame,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -97,14 +96,9 @@ def build_archive_picker_group(self) -> QWidget:
     self.archive_picker_tree.setAlternatingRowColors(False)
     self.archive_picker_tree.setRootIsDecorated(True)
     self.archive_picker_tree.setUniformRowHeights(True)
-    self.archive_picker_tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-    self.archive_picker_tree.setProperty("_cdmwKeepElide", True)
-    self.archive_picker_tree.setProperty("_cdmwKeepFixedColumns", True)
     self.archive_picker_tree.header().setStretchLastSection(False)
-    self.archive_picker_tree.header().setSectionResizeMode(0, QHeaderView.Interactive)
-    self.archive_picker_tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-    self.archive_picker_tree.header().setSectionResizeMode(2, QHeaderView.ResizeToContents)
     make_research_tree_columns_persistent(self.archive_picker_tree, self.settings, "archive_picker")
+    self.archive_picker_tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
     tree_layout.addWidget(self.archive_picker_tree)
     # What to do with the selected file stands under the list.
     file_row = QHBoxLayout()

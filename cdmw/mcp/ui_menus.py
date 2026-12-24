@@ -9,7 +9,8 @@ control would show:
 * a control whose policy is ``ActionsContextMenu`` gives its actions;
 * any other control is sent the context-menu event a right-click sends, at
   the named row of a list, table or tree (selected first, as a right-click
-  selects it) or at the middle of the control. While it is handled,
+  selects it), at its column headings (``row: "headings"``), or at the middle
+  of the control. While it is handled,
   ``QMenu.exec`` and ``QMenu.popup`` are captured: the menu the app builds is
   read instead of shown.
 
@@ -32,6 +33,8 @@ from cdmw.mcp.names import DESTRUCTIVE, EDIT, OUTPUT, READ
 MENU_OUTPUT_WORDS = ("export", "extract", "save", "build", "write", "download", "generate")
 MENU_DESTRUCTIVE_WORDS = ("delete", "remove", "unbind")
 MAX_ENTRIES = 200
+#: The ``row`` that names a table's or tree's column headings instead of one of its rows.
+HEADINGS = "headings"
 _SEPARATORS = (">", "›")
 
 
@@ -340,6 +343,17 @@ def _select_row(view, row):
     return index
 
 
+def _headings_of(view):
+    """The column headings of a table or tree; its columns are shown and hidden from their menu."""
+
+    from PySide6.QtWidgets import QTableView
+
+    headings = view.horizontalHeader() if isinstance(view, QTableView) else getattr(view, "header", lambda: None)()
+    if headings is None or headings.isHidden():
+        raise ToolError(UNAVAILABLE, "This list has no column headings.")
+    return headings
+
+
 def _send_context_menu(widget, row) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QContextMenuEvent
@@ -347,7 +361,10 @@ def _send_context_menu(widget, row) -> None:
 
     target = widget
     if isinstance(widget, QAbstractItemView):
-        if row is not None:
+        if row == HEADINGS:
+            widget = _headings_of(widget)
+            position = widget.viewport().rect().center()
+        elif row is not None:
             index = _select_row(widget, row)
             position = widget.visualRect(index).center()
         else:

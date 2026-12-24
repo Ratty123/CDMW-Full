@@ -673,7 +673,7 @@ class SkeletonViewport(GizmoMixin, QWidget):
         #: Orbit direction. True: the near side of the character follows the pointer on both
         #: axes, as in the Mesh Editor. False: the camera follows the pointer instead.
         self._orbit_follows_pointer = True
-        self.setMinimumSize(420, 420)
+        self.setMinimumSize(320, 200)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
 

@@ -36,10 +36,15 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.models import ModelPreviewRenderSettings, clamp_model_preview_render_settings
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.model_library.online_catalogue import build_online_catalogue_dialog
 from cdmw.ui.model_library.settings import MODEL_LIBRARY_FILTER_COLUMNS
 from cdmw.ui.page_header import header_bar, new_panel, section
-from cdmw.ui.wrapping_layout import WrappingLayout
+from cdmw.ui.wrapping_layout import BesideOrBelow, WrappingLayout
+
+# From this width the selected model's preview has its facts beside it instead of under it.
+_PREVIEW_BESIDE_DETAILS = 780
+_DETAILS_WIDTH = 340
 
 SOURCES_LANE_MIN_WIDTH = 256
 SOURCES_LANE_MAX_WIDTH = 300
@@ -399,6 +404,9 @@ def build_results_panel(tab: object) -> QWidget:
     header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
     for column, width in enumerate((34, 260, 95, 110, 105, 90, 90, 150, 150, 280)):
         header.resizeSection(column, width)
+    # What tells one model from another; where it is from and its folder are in its details.
+    tab.results_columns = ListColumns(tab.results_tree, "model_library_results", (1, 3, 4, 5, 6, 8, 7),
+                                      least={1: 24}, fixed={0: 36}, spare=1)
 
     tab.results_column_filter_edits: dict[int, QLineEdit] = {}
     for column, label in MODEL_LIBRARY_FILTER_COLUMNS:
@@ -534,8 +542,12 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.inline_preview_status_label = _ElidedLabel("")
     tab.inline_preview_status_label.setObjectName("HintLabel")
     preview_layout.addWidget(tab.inline_preview_status_label)
-    layout.addWidget(preview_group, stretch=3)
 
+    # What to do with the model and its facts: under the preview, or beside it in a wide window.
+    selection_side = QWidget()
+    side_layout = QVBoxLayout(selection_side)
+    side_layout.setContentsMargins(0, 0, 0, 0)
+    side_layout.setSpacing(layout.spacing())
     tab.use_in_new_item_studio_button = QPushButton("Use in Create New Item")
     tab.use_in_new_item_studio_button.setObjectName("EditorPrimaryButton")
     tab.use_in_new_item_studio_button.setToolTip("Open this resolved model in Create New Item's model step.")
@@ -552,12 +564,12 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.delete_local_button = tab.more_actions_menu.addAction("Delete Local")
     tab.delete_no_texture_downloads_button = tab.more_actions_menu.addAction("Delete No-Texture Downloads")
     tab.more_actions_button.setMenu(tab.more_actions_menu)
-    layout.addWidget(tab.use_in_new_item_studio_button)
+    side_layout.addWidget(tab.use_in_new_item_studio_button)
     secondary_row = QHBoxLayout()
     secondary_row.setSpacing(4)
     for button in (tab.preview_button, tab.generate_icon_button, tab.more_actions_button):
         secondary_row.addWidget(button, stretch=1)
-    layout.addLayout(secondary_row)
+    side_layout.addLayout(secondary_row)
 
     selection_group = tab.selection_group = QGroupBox("Details")
     selection_group.setObjectName("ModelLibrarySelectionGroup")
@@ -571,7 +583,11 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.details_text.setMinimumHeight(96)
     tab.details_text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
     selection_layout.addWidget(tab.details_text, stretch=1)
-    layout.addWidget(section(selection_group), stretch=2)
+    side_layout.addWidget(section(selection_group), stretch=1)
+    layout.addWidget(
+        BesideOrBelow(preview_group, selection_side, beside=_PREVIEW_BESIDE_DETAILS, second_width=_DETAILS_WIDTH),
+        stretch=1,
+    )
 
     tab.status_label = QLabel("")
     tab.status_label.setObjectName("HintLabel")

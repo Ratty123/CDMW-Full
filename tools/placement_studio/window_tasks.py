@@ -112,8 +112,9 @@ class TaskPanelMixin:
             carry_row.addWidget(kit.caption(label))
             box.setMinimumWidth(min_width)
             box.setMaximumWidth(max_width)
-            carry_row.addWidget(box, 2 if box is self._part_box else 1)
+            carry_row.addWidget(box, 40 if box is self._part_box else 20)
             carry_row.addSpacing(4)
+        carry_row.addStretch(1)
         row.addWidget(self._header_carry_controls, 40)
 
         self._header_move_controls = QWidget()

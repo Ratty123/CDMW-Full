@@ -520,12 +520,16 @@ def _list_size(panel: QWidget) -> tuple[int, int]:
     tree = panel.tree
     margins = panel.layout().contentsMargins()
     frame = 2 * tree.frameWidth()
-    width = (max(tree.sizeHintForColumn(0), 0) + tree.columnWidth(_STATE_COLUMN) + frame
-             + tree.verticalScrollBar().sizeHint().width() + margins.left() + margins.right())
-    rows, item = 0, tree.topLevelItem(0)
+    rows, widest, item = 0, 0, tree.topLevelItem(0)
     while item is not None:
         rows += 1
+        across = tree.indentation() * (2 if item.parent() is not None else 1)
+        across += tree.sizeHintForIndex(tree.indexFromItem(item)).width()
+        if not item.isFirstColumnSpanned():
+            across += tree.columnWidth(_STATE_COLUMN)
+        widest = max(widest, across)
         item = tree.itemBelow(item)
+    width = widest + frame + tree.verticalScrollBar().sizeHint().width() + margins.left() + margins.right()
     height = panel.sizeHint().height() - tree.sizeHint().height()
     return width, height + frame + max(rows, 1) * max(tree.sizeHintForRow(0), tree.fontMetrics().height())
 

@@ -50,6 +50,35 @@ _MAX_ACTIVE_SOUND_EFFECTS = 16
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 7
 
 
+class ViewBesideGraph(QSplitter):
+    """The 3D view and the Combo Graph: beside each other where both have room, else one above the other.
+
+    Each way starts with equal halves and keeps the sizes dragged for it.
+    """
+
+    BESIDE = 1000
+
+    def __init__(self) -> None:
+        super().__init__(Qt.Horizontal)
+        self.setObjectName("motionCombatViewAndGraph")
+        self.setChildrenCollapsible(False)
+
+    def share_out(self) -> None:
+        from cdmw.ui.layout_persistence import restore_splitter_layout
+
+        orientation = Qt.Horizontal if self.width() >= self.BESIDE else Qt.Vertical
+        if orientation != self.orientation():
+            self.setOrientation(orientation)
+        if not restore_splitter_layout(self):
+            length = self.width() if orientation == Qt.Horizontal else self.height()
+            self.setSizes([max(1, length // 2)] * self.count())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if (self.orientation() == Qt.Horizontal) != (self.width() >= self.BESIDE):
+            self.share_out()
+
+
 class MotionCombatMixin:
     """Mixed into `PlacementStudioWindow`."""
 
@@ -292,10 +321,11 @@ class MotionCombatMixin:
         self._combo_graph.node_selected.connect(self._on_combo_node)
         self._combo_graph.wire_selected.connect(self._on_combo_wire_selected)
         self._combo_graph.branch_retarget_requested.connect(self._on_branch_retarget_requested)
-        self._centre_splitter = QSplitter(Qt.Horizontal)
+        self._centre_splitter = ViewBesideGraph()
         self._centre_splitter.addWidget(viewport)
         self._centre_splitter.addWidget(self._combo_graph_panel)
-        self._centre_splitter.setChildrenCollapsible(False)
+        for index in range(2):
+            self._centre_splitter.setStretchFactor(index, 1)
         self._combo_graph_panel.setVisible(False)
         return self._centre_splitter
 
@@ -318,6 +348,9 @@ class MotionCombatMixin:
         self._playback_paint_pending = False
         self._viewport.setVisible(mode in ("viewport", "split"))
         panel.setVisible(mode in ("graph", "split"))
+        splitter = self.__dict__.get("_centre_splitter")
+        if mode == "split" and splitter is not None:
+            splitter.share_out()
         switch = getattr(self, "_centre_switch", None)
         if switch is not None and switch.value() != mode:
             switch.set_value(mode)

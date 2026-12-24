@@ -194,12 +194,6 @@ class SettingsPersistenceMixin:
         self.settings.setValue("ui/main_tab_index", self.main_tabs.currentIndex())
         if self._preference_bool("remember_splitter_sizes", True):
             self.settings.setValue("ui/workflow_splitter_sizes", ",".join(str(value) for value in self.textures.job_splitter.sizes()))
-            text_search_tab = created_tool_widget(getattr(self, "text_search_tab", None))
-            if text_search_tab is not None:
-                self.settings.setValue(
-                    "ui/text_search_splitter_sizes",
-                    ",".join(str(value) for value in text_search_tab.splitter_sizes()),
-                )
             replace_assistant_tab = created_tool_widget(getattr(self, "replace_assistant_tab", None))
             if replace_assistant_tab is not None:
                 self.settings.setValue(

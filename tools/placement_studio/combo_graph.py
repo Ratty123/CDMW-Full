@@ -219,6 +219,8 @@ class ComboGraph(QWidget):
     model_changed = Signal(bool)
 
     BOX_W, BOX_H, GAP = 200, 32, 16
+    #: A focused move's three columns: how narrow a card and a gap for wires get, and how wide a gap.
+    FOCUS_BOX_MIN, FOCUS_WIRES, FOCUS_WIRES_MAX = 160, 48, 200
     HEADER = 36
     PIN_RADIUS = 5.0
     PIN_HIT_RADIUS = 10.0
@@ -242,8 +244,10 @@ class ComboGraph(QWidget):
         self._bidirectional: set[int] = set()
         self._hidden_counts: tuple[int, int] = (0, 0)
         self._drawn_order: list[int] = []
+        self._box_w = float(self.BOX_W)
         self._focus_columns_xs: tuple[float, float, float] = (16.0, 300.0, 584.0)
         self._layout_columns: int = -1
+        self._layout_room = -1
         self._zoom: float = 1.0
         self._pan: QPointF = QPointF(0.0, 0.0)
         self._canvas_size: tuple[float, float] = (240.0, 160.0)
@@ -385,10 +389,18 @@ class ComboGraph(QWidget):
     def selected_node(self) -> Optional[int]:
         return self._selected
 
-    def _columns(self) -> int:
+    def _room(self) -> int:
         parent = self.parentWidget()
-        width = parent.width() if parent is not None else int(self.width() / max(self._zoom, 1e-3))
-        return max(1, int((width - self.GAP) // (self.BOX_W + self.GAP)))
+        return parent.width() if parent is not None else int(self.width() / max(self._zoom, 1e-3))
+
+    def _columns(self) -> int:
+        return max(1, int((self._room() - self.GAP) // (self.BOX_W + self.GAP)))
+
+    def _name_width(self, labels) -> int:
+        """The width of a card on which none of these names is cut."""
+
+        metrics = self.fontMetrics()
+        return max((metrics.horizontalAdvance(friendly_node_label(label) + " ↔") for label in labels), default=0) + 24
 
     def _filtered_nodes(self) -> tuple[GraphNode, ...]:
         if self._model is None:
@@ -418,6 +430,7 @@ class ComboGraph(QWidget):
         self._bidirectional = set()
         self._hidden_counts = (0, 0)
         self._drawn_order = []
+        self._layout_room = self._room()
         if self._model is None:
             self._layout_columns = -1
             self._canvas_size = (240.0, 160.0)
@@ -442,52 +455,59 @@ class ComboGraph(QWidget):
             top_y = self.HEADER + 22
             extra_bottom = 26 if (self._hidden_counts[0] or self._hidden_counts[1]) else 0
             needed_h = max(180, top_y + rows_count * (self.BOX_H + self.GAP) + self.GAP + extra_bottom)
-            col_gap = 84
+            # The three columns take the room there is: whole names first, then longer wires.
+            across = self._room() - 2 * self.GAP
+            names = self._name_width(by_index[nidx].label for nidx in {*inc, *out, sel_idx} if nidx in by_index)
+            most = (across - 2 * self.FOCUS_WIRES) / 3
+            self._box_w = float(max(self.FOCUS_BOX_MIN, min(most, max(self.BOX_W, names))))
+            col_gap = max(self.FOCUS_WIRES, min(self.FOCUS_WIRES_MAX, (across - 3 * self._box_w) / 2))
             x_in = float(self.GAP)
-            x_mid = float(self.GAP + self.BOX_W + col_gap)
-            x_out = float(self.GAP + (self.BOX_W + col_gap) * 2)
+            x_mid = float(self.GAP + self._box_w + col_gap)
+            x_out = float(self.GAP + (self._box_w + col_gap) * 2)
             self._focus_columns_xs = (x_in, x_mid, x_out)
             mid_y = top_y + max(0.0, (rows_count - 1) * (self.BOX_H + self.GAP) * 0.5)
             for row_idx, nidx in enumerate(inc):
-                rect = QRectF(x_in, top_y + row_idx * (self.BOX_H + self.GAP), self.BOX_W, self.BOX_H)
+                rect = QRectF(x_in, top_y + row_idx * (self.BOX_H + self.GAP), self._box_w, self.BOX_H)
                 self._in_rects[nidx] = rect
                 self._rects.setdefault(nidx, rect)
                 self._drawn_order.append(nidx)
             for row_idx, nidx in enumerate(out):
-                rect = QRectF(x_out, top_y + row_idx * (self.BOX_H + self.GAP), self.BOX_W, self.BOX_H)
+                rect = QRectF(x_out, top_y + row_idx * (self.BOX_H + self.GAP), self._box_w, self.BOX_H)
                 self._out_rects[nidx] = rect
                 self._rects[nidx] = rect
                 if nidx not in self._in_rects:
                     self._drawn_order.append(nidx)
-            self._mid_rect = QRectF(x_mid, mid_y, self.BOX_W, self.BOX_H)
+            self._mid_rect = QRectF(x_mid, mid_y, self._box_w, self.BOX_H)
             self._rects[sel_idx] = self._mid_rect
             self._drawn_order.append(sel_idx)
-            needed_w = max(240.0, x_out + self.BOX_W + self.GAP)
+            needed_w = max(240.0, x_out + self._box_w + self.GAP)
             self._canvas_size = (float(needed_w), float(needed_h))
             self._sync_minimum_size()
         else:
             nodes = self._filtered_nodes()
             columns = self._columns()
             self._layout_columns = columns
+            share = (self._room() - self.GAP) / columns - self.GAP
+            self._box_w = float(max(self.BOX_W, min(share, self._name_width(node.label for node in nodes))))
             for position, node in enumerate(nodes):
                 row, column = divmod(position, columns)
                 self._rects[node.index] = QRectF(
-                    self.GAP + column * (self.BOX_W + self.GAP),
+                    self.GAP + column * (self._box_w + self.GAP),
                     self.HEADER + row * (self.BOX_H + self.GAP),
-                    self.BOX_W,
+                    self._box_w,
                     self.BOX_H,
                 )
                 self._drawn_order.append(node.index)
             total_rows = max(1, (len(nodes) + columns - 1) // columns)
             used_columns = min(columns, max(1, len(nodes)))
-            needed_w = max(240.0, self.GAP + used_columns * (self.BOX_W + self.GAP))
+            needed_w = max(240.0, self.GAP + used_columns * (self._box_w + self.GAP))
             needed_h = max(160.0, self.HEADER + total_rows * (self.BOX_H + self.GAP) + self.GAP)
             self._canvas_size = (float(needed_w), float(needed_h))
             self._sync_minimum_size()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
-        if self._model is not None and not self._use_focus() and self._columns() != self._layout_columns:
+        if self._model is not None and self._room() != self._layout_room:
             self._rebuild_layout()
 
     def node_rect(self, position: int) -> QRectF:
@@ -498,9 +518,9 @@ class ComboGraph(QWidget):
         columns = self._columns()
         row, column = divmod(position, columns)
         return self._canvas_rect_to_widget(QRectF(
-            self.GAP + column * (self.BOX_W + self.GAP),
+            self.GAP + column * (self._box_w + self.GAP),
             self.HEADER + row * (self.BOX_H + self.GAP),
-            self.BOX_W,
+            self._box_w,
             self.BOX_H,
         ))
 
@@ -784,11 +804,11 @@ class ComboGraph(QWidget):
             inc_total = len({e.source for e in self._model.edges_to(self._selected)})
             out_total = len({e.target for e in self._model.edges_from(self._selected) if e.target != self._selected})
             painter.setPen(muted)
-            painter.drawText(QRectF(x_in, self.HEADER - 2, self.BOX_W, 18), Qt.AlignLeft | Qt.AlignVCenter,
+            painter.drawText(QRectF(x_in, self.HEADER - 2, self._box_w, 18), Qt.AlignLeft | Qt.AlignVCenter,
                              f"Incoming ({inc_total})")
-            painter.drawText(QRectF(x_mid, self.HEADER - 2, self.BOX_W, 18), Qt.AlignCenter,
+            painter.drawText(QRectF(x_mid, self.HEADER - 2, self._box_w, 18), Qt.AlignCenter,
                              "Selected Move")
-            painter.drawText(QRectF(x_out, self.HEADER - 2, self.BOX_W, 18), Qt.AlignLeft | Qt.AlignVCenter,
+            painter.drawText(QRectF(x_out, self.HEADER - 2, self._box_w, 18), Qt.AlignLeft | Qt.AlignVCenter,
                              f"Outgoing ({out_total})")
 
             for nidx, rect in self._in_rects.items():
@@ -822,10 +842,10 @@ class ComboGraph(QWidget):
                 ) + 6
                 painter.setPen(muted)
                 if hide_in:
-                    painter.drawText(QRectF(x_in, y_note, self.BOX_W, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                    painter.drawText(QRectF(x_in, y_note, self._box_w, 18), Qt.AlignLeft | Qt.AlignVCenter,
                                      f"+{hide_in} more (toggle 'Show all')")
                 if hide_out:
-                    painter.drawText(QRectF(x_out, y_note, self.BOX_W, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                    painter.drawText(QRectF(x_out, y_note, self._box_w, 18), Qt.AlignLeft | Qt.AlignVCenter,
                                      f"+{hide_out} more (toggle 'Show all')")
         else:
             for nidx in self._drawn_order:

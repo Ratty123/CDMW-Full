@@ -1200,7 +1200,7 @@ class RemoteArchiveFinderDialog(QDialog):
             return
         thread = QThread(self)
         thread.setObjectName("remote_item_finder_visible_icons")
-        worker = ArchiveItemThumbnailWorker(generation, sources, self.thread(), max_dimension=120)
+        worker = ArchiveItemThumbnailWorker(generation, sources, max_dimension=120)
         worker.moveToThread(thread)
         self._icon_threads.add(thread)
         self._icon_workers[thread] = worker

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, Signal
@@ -73,6 +73,7 @@ from cdmw.services.mesh_saved_work_service import (
 from cdmw.domain.packages.game_file_label import game_file_label, shorten_game_path
 from cdmw.services.active_ui_translation import translate_active_ui_text
 from cdmw.services.item_package_saved_work import add_item_package_file
+from cdmw.ui.list_columns import ListBesideView, ListColumns
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.mesh_editor.saved_work_combine import SavedWorkCombineFlow, combine_reason
 from cdmw.ui.mesh_editor.saved_work_sources import normalized_archive_path
@@ -91,36 +92,17 @@ _SORT_ROLE = Qt.ItemDataRole.UserRole + 1
 _GAME_FILES_ROLE = Qt.ItemDataRole.UserRole + 2
 #: "+ N more" for a row that writes several game files; {first} and {count} are filled in.
 MORE_FILES_TEMPLATE = "{first} + {count} more"
-# Columns that share the table's width by these weights and shorten to fit;
-# the date keeps its own width.
-_FLEX_COLUMNS = {1: 4, 2: 3, 3: 2, 4: 1, 5: 3, 6: 2}
-#: The file name and the game file.
-_NAME_COLUMNS = (1, 2)
+SAVED_ON, FILE_NAME, GAME_FILE, KIND, EDIT_PASS, STATUS, FOLDER = range(7)
+# The columns shown while there is room for them, the most important first. The details of
+# the selected row hold them all.
+_COLUMN_IMPORTANCE = (FILE_NAME, SAVED_ON, STATUS, GAME_FILE, FOLDER, KIND, EDIT_PASS)
+# How many characters of a long column stay before another column is left out.
+_LEAST_CHARACTERS = {FILE_NAME: 24, GAME_FILE: 28}
+#: The details take this share of the window, between these numbers of characters.
+_DETAILS_SHARE = 0.22
+_DETAILS_CHARACTERS = (38, 64)
 #: Enough rows to know how wide a column's texts are; a long list is not measured whole.
 _MEASURED_ROWS = 200
-
-
-def _shared_widths(room: int, weights: Mapping[int, int], wanted: Mapping[int, int]) -> dict[int, int]:
-    """Give each column what it wants while that is less than its share; the others share the rest."""
-
-    widths: dict[int, int] = {}
-    open_columns = dict(weights)
-    left = room
-    while open_columns:
-        total = sum(open_columns.values())
-        content = [column for column, weight in open_columns.items() if wanted[column] <= left * weight // total]
-        if not content:
-            widths.update({column: left * weight // total for column, weight in open_columns.items()})
-            return widths
-        for column in content:
-            widths[column] = wanted[column]
-            left -= wanted[column]
-            del open_columns[column]
-    # Room to spare goes to the names and the game files.
-    total = sum(weights[column] for column in _NAME_COLUMNS)
-    for column in _NAME_COLUMNS:
-        widths[column] += left * weights[column] // total
-    return widths
 
 
 def saved_work_status_text(code: str) -> str:
@@ -321,6 +303,8 @@ class SavedWorkPage(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
+        # The details widen with the window, so a path in them stays readable.
+        self.details_pane = ListBesideView(splitter, 2, self._details_width, view=1)
         self._sync_font_metrics()
 
         self.add_folder_button.clicked.connect(self._add_mod_folder)
@@ -390,12 +374,14 @@ class SavedWorkPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        for column in _FLEX_COLUMNS:
+        for column in range(1, self.table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
         header.setTextElideMode(Qt.TextElideMode.ElideRight)
-        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.table.setItemDelegateForColumn(2, _GameFileDelegate(self.table))
+        self.table.setWordWrap(False)
+        self.columns = ListColumns(self.table, "saved_work", _COLUMN_IMPORTANCE, least=_LEAST_CHARACTERS,
+                                   spare=FILE_NAME)
+        self.table.setItemDelegateForColumn(GAME_FILE, _GameFileDelegate(self.table))
         self.table.viewport().installEventFilter(self)
         self.table.setSortingEnabled(True)
         self.table.sortByColumn(0, Qt.SortOrder.DescendingOrder)
@@ -526,9 +512,15 @@ class SavedWorkPage(QWidget):
             self._splitter_sized = True
             char = max(1, self.fontMetrics().averageCharWidth())
             projects = max(char * 22, self.splitter.widget(0).minimumSizeHint().width())
-            details = max(char * 38, self.details_scroll.minimumWidth())
+            details = self._details_width()
             self.splitter.setSizes([projects, max(char * 40, self.width() - projects - details), details])
+            self.details_pane.schedule()
         self.refresh()
+
+    def _details_width(self) -> int:
+        char = max(1, self.fontMetrics().averageCharWidth())
+        width = min(max(char * _DETAILS_CHARACTERS[0], int(self.width() * _DETAILS_SHARE)), char * _DETAILS_CHARACTERS[1])
+        return max(self.details_scroll.minimumWidth(), width)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -546,18 +538,17 @@ class SavedWorkPage(QWidget):
         return super().eventFilter(watched, event)
 
     def _fit_columns(self) -> None:
-        """Share the table's width so every column shows, at any font size.
+        """Show the columns there is room for; a long name or path gives way before a column does."""
 
-        A column takes no more than its longest text needs while another one is cut.
-        """
-
-        header = self.table.horizontalHeader()
-        fixed = sum(header.sectionSize(column) for column in range(self.table.columnCount())
-                    if column not in _FLEX_COLUMNS)
-        room = max(0, self.table.viewport().width() - fixed)
-        widths = _shared_widths(room, _FLEX_COLUMNS, {column: self._wanted_width(column) for column in _FLEX_COLUMNS})
-        for column, width in widths.items():
-            header.resizeSection(column, max(header.minimumSectionSize(), width))
+        table = self.table
+        rows = range(min(table.rowCount(), _MEASURED_ROWS))
+        cells = [[item.text() if (item := table.item(row, column)) is not None else "" for row in rows]
+                 for column in range(table.columnCount())]
+        empty = [column for column, texts in enumerate(cells) if texts and not any(texts)]
+        needed = [self._wanted_width(column) for column in range(table.columnCount())]
+        if not table.isColumnHidden(SAVED_ON):
+            needed[SAVED_ON] = table.columnWidth(SAVED_ON)  # This one sizes to its contents by itself.
+        self.columns.set_needed(needed, empty)
 
     def _wanted_width(self, column: int) -> int:
         """The width at which nothing in this column is cut."""

@@ -646,7 +646,6 @@ class RemoteItemFinderWarmupController(QObject):
         worker = ArchiveItemThumbnailWorker(
             self._generation,
             sources,
-            self.thread(),
             max_dimension=120,
         )
         worker.moveToThread(thread)

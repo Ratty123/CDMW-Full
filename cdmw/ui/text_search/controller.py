@@ -223,7 +223,6 @@ class TextSearchControllerMixin:
         self.results_tree.addTopLevelItem(item)
         self.results_tree.blockSignals(False)
         self.results_tree.setCurrentItem(item)
-        self._column_autofit_timer.start()
 
         file_name = PurePosixPath(result.relative_path).name or result.relative_path
         self.results_summary_label.setText("Opened 1 archive text file from Research for focused review.")
@@ -585,7 +584,6 @@ class TextSearchControllerMixin:
         self._clear_pending_result_population()
         self._searched_query = self.query_edit.text().strip()
         self._sync_results_empty_state(show_results=bool(self.search_results))
-        self._column_autofit_timer.start()
 
     def _flush_result_population_batch(self) -> None:
         if not self._pending_result_indexes:
@@ -599,8 +597,6 @@ class TextSearchControllerMixin:
         self.results_tree.setUpdatesEnabled(True)
         self.results_stack.setCurrentWidget(self.results_tree)
         populated = self._pending_result_total - len(self._pending_result_indexes)
-        if populated == len(batch_indexes):
-            self._column_autofit_timer.start()
         self.search_progress_label.setText(f"Populating results... {populated} / {self._pending_result_total}")
         self.search_progress_bar.setRange(0, max(1, self._pending_result_total))
         self.search_progress_bar.setValue(populated)

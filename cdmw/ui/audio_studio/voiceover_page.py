@@ -40,6 +40,7 @@ from cdmw.domain.audio.voiceover_matching import (
 from cdmw.domain.game_languages import game_language_name, voice_language_name
 from cdmw.ui.audio_studio.audition import AuditionPanel
 from cdmw.ui.audio_studio.cell_button import CellButtonDelegate
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import PANEL_GAP, new_panel
 
 LANE_CATALOG = "vo_catalog"
@@ -110,7 +111,7 @@ class VoiceoverPage(QWidget):
         self.search_edit.setObjectName("audioStudioVoiceSearch")
         self.search_edit.setMinimumWidth(180)
         self.search_edit.setPlaceholderText("Search what is said, or a file name")
-        filters.addWidget(self.search_edit)
+        filters.add_growing(self.search_edit, 560)
         for label, widget in (("Speaker", self.speaker_combo), ("Voice", self.language_combo),
                               ("Subtitles", self.subtitle_combo), ("", self.source_combo)):
             if label:
@@ -126,9 +127,6 @@ class VoiceoverPage(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.setProperty("_cdmwKeepElide", True)
-        self.table.setProperty("_cdmwKeepFixedColumns", True)
-        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.table.setWordWrap(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -141,6 +139,9 @@ class VoiceoverPage(QWidget):
                            (0, 260), (5, 220), (4, 110)):
             self.table.setColumnWidth(col, width)
         header.setSectionResizeMode(_REPLACE_COLUMN, QHeaderView.ResizeMode.Fixed)
+        self.columns = ListColumns(self.table, "audio_voice_lines", (_SUBTITLE_COLUMN, 1, 2, 3, 0, 5, 4),
+                                   least={_SUBTITLE_COLUMN: 40, 0: 24, 5: 16}, fixed={_REPLACE_COLUMN: button_width},
+                                   spare=_SUBTITLE_COLUMN)
         self.table.setMinimumHeight(140)
         layout.addWidget(self.table, 1)
         layout.addWidget(self.status_label)

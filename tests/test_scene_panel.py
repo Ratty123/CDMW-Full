@@ -302,6 +302,7 @@ def test_the_panel_is_as_wide_and_as_high_as_its_list_needs(tmp_path) -> None:
     from PySide6.QtWidgets import QFrame, QSplitter
 
     from cdmw.ui.archive_browser.item_set_components import DEFAULT_WIDTH, remember_scene_panel_width
+    from cdmw.ui.layout_utils import scaled_px
 
     settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
     splitter = QSplitter(Qt.Horizontal)
@@ -324,7 +325,7 @@ def test_the_panel_is_as_wide_and_as_high_as_its_list_needs(tmp_path) -> None:
 
     panel.set_parts(parts(3, "cd_phm_00_ub_00_0001_a_long_name_that_ends_past_the_widest_the_list_gets"))
     settle()
-    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == DEFAULT_WIDTH
+    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == scaled_px(DEFAULT_WIDTH, panel)
     splitter.resize(600, 700)
     settle()
     assert splitter.orientation() == Qt.Vertical

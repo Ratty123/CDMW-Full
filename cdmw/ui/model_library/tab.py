@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.library.models import is_importable_model_path
 from cdmw.services.model_library_service import ModelLibraryService
+from cdmw.ui.list_columns import ListBesideView, list_pane_width
 from cdmw.ui.model_library.actions import ModelLibraryActionsMixin
 from cdmw.ui.model_library.catalogue import ModelLibraryCatalogueMixin
 from cdmw.ui.model_library.commands import ModelLibraryCommandsMixin
@@ -195,9 +196,13 @@ class ModelLibraryTab(
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([280, 940])
-        content_splitter.setStretchFactor(0, 3)
-        content_splitter.setStretchFactor(1, 2)
+        content_splitter.setStretchFactor(0, 0)
+        content_splitter.setStretchFactor(1, 1)
         content_splitter.setSizes([560, 380])
+        self._results_beside_preview = ListBesideView(
+            content_splitter, 0, lambda: list_pane_width(self.results_tree, results_panel)
+        )
+        self.results_columns.when_needed_changes(self._results_beside_preview.schedule)
 
         finish_model_library_layout(self)
         self._load_settings()

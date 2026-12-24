@@ -211,7 +211,7 @@ def test_compact_model_library_uses_a_scroll_safe_control_lane_and_adjacent_deta
         controls = tab.findChild(QScrollArea, "ModelLibraryControlsScroll")
         assert controls is not None
         assert controls.minimumWidth() == 256
-        assert tab.selection_group.parentWidget() is tab._model_library_preview_panel
+        assert tab._model_library_preview_panel.isAncestorOf(tab.selection_group)
 
         for width, height in ((1432, 881), (1120, 780), (880, 660)):
             tab.resize(width, height)
@@ -225,7 +225,7 @@ def test_compact_model_library_uses_a_scroll_safe_control_lane_and_adjacent_deta
             app.processEvents()
             assert controls.horizontalScrollBar().maximum() == 0
             assert 256 <= tab._model_library_splitter.sizes()[0] <= 300
-            assert tab.selection_group.parentWidget() is tab._model_library_preview_panel
+            assert tab._model_library_preview_panel.isAncestorOf(tab.selection_group)
             tab._update_selection_state()
             assert tab.download_button.text() == "Download Checked"
             tab._set_active_results_view("mirror", persist=False)

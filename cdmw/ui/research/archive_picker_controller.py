@@ -121,7 +121,6 @@ def _populate_archive_picker_tree(self) -> None:
         first = self.archive_picker_tree.topLevelItem(0)
         if first is not None:
             self.archive_picker_tree.setCurrentItem(first)
-    self._column_autofit_timer.start()
 
 def _flush_archive_picker_population_batch(self) -> None:
     total = self._pending_archive_picker_flat_total
@@ -146,7 +145,6 @@ def _flush_archive_picker_population_batch(self) -> None:
         first = self.archive_picker_tree.topLevelItem(0)
         if first is not None:
             self.archive_picker_tree.setCurrentItem(first)
-    self._column_autofit_timer.start()
 
 def _handle_archive_picker_view_changed(self) -> None:
     self._ensure_archive_picker_ready()

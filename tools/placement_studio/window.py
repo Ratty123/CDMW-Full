@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
+from cdmw.ui.list_columns import ListBesideView
 from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, cell_tint, panel
 
 from .corpus import Baseline
@@ -162,7 +163,7 @@ _LAZY_TAB_NAMES = {
         "_combat_friendly_layout _combat_friendly_widgets _combat_inspector_page _combat_mirror "
         "_combat_only_this _combat_play_button _combat_raw_section _combat_shared "
         "_combat_sound_apply_button _combat_sound_combo _combat_sound_picker _combat_sound_search "
-        "_combat_start_spin _combat_status _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
+        "_combat_start_spin _combat_status _combat_blend_timing _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
         "_duration_sync_bar _duration_sync_dismiss_button _duration_sync_end_button "
         "_duration_sync_label _duration_sync_scale_button "
         "_timeline_hscroll _timeline_show_empty_box _timeline_unit_switch _timeline_zoom_in "
@@ -558,8 +559,10 @@ class PlacementStudioWindow(
         self._body_splitter.addWidget(self._side_stack)
         self._body_splitter.setChildrenCollapsible(False)
         self._body_splitter.setSizes([820, 500])
-        self._body_splitter.setStretchFactor(0, 3)
-        self._body_splitter.setStretchFactor(1, 2)
+        self._body_splitter.setStretchFactor(0, 1)
+        self._body_splitter.setStretchFactor(1, 0)
+        # The pages' forms and lists fit in this width; a wider window is for the view.
+        self._pages_beside_view = ListBesideView(self._body_splitter, 1, lambda: 500, view=0, share=0.38)
 
         central = QWidget()
         layout = QVBoxLayout(central)

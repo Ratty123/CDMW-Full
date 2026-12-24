@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Mapping
 
-from PySide6.QtCore import QObject, QThread, Qt, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal, Slot
 from PySide6.QtGui import QImage, QImageReader
 
 from cdmw.services.preview_workflow_service import ensure_dds_display_preview_png
@@ -23,14 +23,12 @@ class ArchiveItemThumbnailWorker(QObject):
         self,
         generation: int,
         sources: Mapping[int, str],
-        owner_thread: QThread,
         *,
         max_dimension: int = 120,
     ) -> None:
         super().__init__()
         self.generation = int(generation)
         self.sources = {int(item_id): str(path) for item_id, path in sources.items()}
-        self.owner_thread = owner_thread
         self.max_dimension = max(32, int(max_dimension))
         self.stop_event = threading.Event()
 
@@ -119,7 +117,10 @@ class ArchiveItemThumbnailWorker(QObject):
                     if not self.stop_event.is_set():
                         self.icon_failed.emit(self.generation, item_id, str(exc))
         finally:
-            self.moveToThread(self.owner_thread)
+            # Ask the application, not the finder: the handle its own thread() gave goes with it.
+            application = QCoreApplication.instance()
+            if application is not None:
+                self.moveToThread(application.thread())
             self.finished.emit(self.generation)
 
 

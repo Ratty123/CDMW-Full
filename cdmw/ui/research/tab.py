@@ -246,9 +246,7 @@ from cdmw.ui.research.texture_group_state import (
     texture_group_population_selected_status_text,
     texture_group_selected_status_text,
 )
-from cdmw.ui.research.tree_column_specs import research_tree_column_specs
 from cdmw.ui.research.tree_helpers import (
-    auto_fit_persisted_research_tree_columns,
     make_research_tree_columns_persistent,
 )
 from cdmw.ui.research.help_widgets import (
@@ -447,11 +445,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _cleanup_unknown_preview_refs = _research_preview_controller._cleanup_unknown_preview_refs
     _apply_unknown_preview_result = _research_preview_controller._apply_unknown_preview_result
 
-    def resizeEvent(self, event: object) -> None:
-        super().resizeEvent(event)  # type: ignore[arg-type]
-        if hasattr(self, "_column_autofit_timer"):
-            self._column_autofit_timer.start()
-
     def showEvent(self, event: object) -> None:
         # The older archive path pushes nothing here; it is read when the page is shown.
         self._sync_research_empty_state()
@@ -529,10 +522,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_archive_picker_flat_index = 0
         self.archive_picker_refresh_pending = False
         self.defer_archive_picker_refresh = True
-        self._column_autofit_timer = QTimer(self)
-        self._column_autofit_timer.setSingleShot(True)
-        self._column_autofit_timer.setInterval(80)
-        self._column_autofit_timer.timeout.connect(self.auto_fit_columns)
         self.classification_registry_path = texture_classification_registry_path()
         self.pending_classification_review_focus_keys: set[str] = set()
         self._classification_review_focus_uses_full_archive = False
@@ -786,17 +775,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
                 total_w = max(640, picker.width())
                 left_w = int(total_w * 0.52)
                 picker.setSizes([left_w, max(260, total_w - left_w)])
-        QTimer.singleShot(0, self.auto_fit_columns)
-
-    def auto_fit_columns(self) -> None:
-        for spec in research_tree_column_specs():
-            auto_fit_persisted_research_tree_columns(
-                getattr(self, spec.tree_attr),
-                self.settings,
-                spec.storage_name,
-                stretch_column=spec.stretch_column,
-                min_widths=spec.min_widths,
-            )
 
     def _apply_responsive_splitter_defaults(self) -> None:
         self.apply_responsive_splitter_sizes()

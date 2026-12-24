@@ -44,6 +44,7 @@ from cdmw.ui.item_icons.state import (
     settings_path_list as _settings_path_list,
 )
 from cdmw.ui.layout_utils import responsive_sidebar_bounds
+from cdmw.ui.list_columns import ListBesideView, list_pane_width
 
 
 class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
@@ -136,9 +137,13 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         roots_panel.setMaximumWidth(_roots_max)
         preview_panel.setMinimumWidth(preview_min)
         splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(1, 0)
         splitter.setStretchFactor(2, 1)
         splitter.setSizes([max(roots_min, roots_pref), 640, max(preview_min, preview_pref, 360)])
+        self._pictures_beside_steps = ListBesideView(
+            splitter, 1, lambda: list_pane_width(self.records_tree, library_panel)
+        )
+        self.records_columns.when_needed_changes(self._pictures_beside_steps.schedule)
 
         self._target_catalogue: ItemIconTargetCatalogue | None = None
         if archive_catalogue_service is not None:

@@ -46,7 +46,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -62,6 +61,7 @@ from PySide6.QtWidgets import (
 from cdmw.domain.game_languages import game_language_name
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.next_step import highlight_next_step
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import GAP, NoteLabel, header_bar, new_panel, page_layout, page_title
 
 from .catalogue import (
@@ -404,15 +404,12 @@ class TranslationStudioTab(QWidget):
         self.table.verticalHeader().setVisible(False)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(False)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(TEXT, QHeaderView.Stretch)
-        header.setSectionResizeMode(REFERENCE, QHeaderView.Stretch)
-        header.setSectionResizeMode(CATEGORY, QHeaderView.Interactive)
-        header.setSectionResizeMode(KEY, QHeaderView.Interactive)
-        self.table.setColumnWidth(CATEGORY, 140)
-        self.table.setColumnWidth(KEY, 260)
+        self.columns = ListColumns(self.table, "translation_lines", (TEXT, REFERENCE, KEY, CATEGORY),
+                                   least={TEXT: 40, REFERENCE: 30, KEY: 24}, spare=(TEXT, REFERENCE),
+                                   also_empty=(REFERENCE,))
         # A second language only takes room once one is loaded beside the first.
         self.table.setColumnHidden(REFERENCE, True)
+        self.columns.leave_out((REFERENCE,))
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
         lines_layout.addWidget(self.table, 1)
 
@@ -771,6 +768,7 @@ class TranslationStudioTab(QWidget):
         self.export_note.clear()
         self.model.set_catalogue(catalogue)
         self.table.setColumnHidden(REFERENCE, not catalogue.reference_language)
+        self.columns.leave_out(() if catalogue.reference_language else (REFERENCE,))
 
         self.category_box.blockSignals(True)
         self.category_box.clear()

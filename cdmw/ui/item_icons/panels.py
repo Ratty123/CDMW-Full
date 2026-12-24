@@ -22,10 +22,13 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.library.item_icons import ITEM_ICON_DEFAULT_BACKGROUND_MODE, normalize_item_icon_background_mode
 from cdmw.ui.button_icons import icon_button
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import PANEL_GAP, header_bar, new_panel, page_title
 from cdmw.ui.panel_widgets import CollapsibleSection
 from cdmw.ui.widgets import PreviewLabel, PreviewScrollArea
-from cdmw.ui.wrapping_layout import WrappingLayout
+from cdmw.ui.wrapping_layout import BesideOrBelow, WrappingLayout
+
+_PICTURE_BESIDE_RESULT = 820
 
 
 class _PathHintLabel(QLabel):
@@ -145,7 +148,6 @@ def build_library_panel(tab: object) -> QWidget:
     tab.records_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     tab.records_tree.setSortingEnabled(True)
     tab.records_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-    tab.records_tree.setTextElideMode(Qt.TextElideMode.ElideNone)
     tab.records_tree.header().setStretchLastSection(False)
     tab.records_tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
     tab.records_tree.header().resizeSection(0, 210)
@@ -153,6 +155,9 @@ def build_library_panel(tab: object) -> QWidget:
     tab.records_tree.header().resizeSection(2, 140)
     tab.records_tree.header().resizeSection(3, 80)
     tab.records_tree.header().resizeSection(4, 240)
+    # Where a picture is stands under it once it is selected.
+    tab.records_columns = ListColumns(tab.records_tree, "item_icon_pictures", (0, 1, 2, 3),
+                                      least={0: 20, 2: 12}, spare=0)
     sources_layout.addWidget(tab.records_tree, stretch=1)
     tab.library_status_label = QLabel("No pictures yet.")
     tab.library_status_label.setObjectName("HintLabel")
@@ -168,11 +173,6 @@ def build_library_panel(tab: object) -> QWidget:
 
 
 def build_preview_panel(tab: object) -> QWidget:
-    steps = QWidget()
-    layout = tab._item_icons_preview_layout = QVBoxLayout(steps)
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(PANEL_GAP)
-
     source_group = tab.source_group = QGroupBox("1. Picture")
     source_layout = tab._item_icons_source_layout = QVBoxLayout(source_group)
     source_layout.setContentsMargins(8, 8, 8, 8)
@@ -224,8 +224,12 @@ def build_preview_panel(tab: object) -> QWidget:
     metadata_grid.setColumnStretch(1, 1)
     tab.details_section.body_layout.addLayout(metadata_grid)
     source_layout.addWidget(tab.details_section)
-    layout.addWidget(source_group, stretch=1)
 
+    # The picture and the icon made of it stand beside each other in a wide window.
+    icon_side = QWidget()
+    layout = QVBoxLayout(icon_side)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(PANEL_GAP)
     item_group = tab.item_group = QGroupBox("2. Game Icon to Replace")
     item_layout = QVBoxLayout(item_group)
     item_layout.setContentsMargins(8, 8, 8, 8)
@@ -309,10 +313,7 @@ def build_preview_panel(tab: object) -> QWidget:
         preview.set_empty_minimum_size(QSize(96, 72))
         scroll.setWidgetResizable(True)
         scroll.setMinimumHeight(84)
-    return steps
-
-
-
+    return BesideOrBelow(source_group, icon_side, beside=_PICTURE_BESIDE_RESULT, below=(2, 3), spacing=PANEL_GAP)
 
 __all__ = [
     "build_header",

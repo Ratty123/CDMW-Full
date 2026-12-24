@@ -231,6 +231,11 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
         action = actions_menu.addAction("Prefab Speeds (Experimental)...")
         action.setToolTip("Find prefabs with speed values and scale them, or change AI movement and pushed objects.")
         action.triggered.connect(lambda _checked=False: prefab_speeds())
+    fill_columns = getattr(archive, "_fill_archive_tree_columns_menu", None)
+    if callable(fill_columns):
+        columns = actions_menu.addMenu("Columns")
+        columns.menuAction().setToolTip("Which columns the file list shows. A right-click on its headings does the same.")
+        columns.aboutToShow.connect(lambda: fill_columns(columns))
     actions_menu.addSeparator()
     add_sources(actions_menu, "archive_scan_button", "archive_refresh_scan_button")
     maintenance = actions_menu.addMenu("Maintenance")

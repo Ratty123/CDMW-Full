@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGridLayout,
     QGroupBox,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -89,6 +88,7 @@ from cdmw.models import (
 )
 from cdmw.services.workspace_layout import workspace_paths
 from cdmw.ui.empty_states import ActionEmptyState
+from cdmw.ui.list_columns import ListColumns, list_pane_width
 from cdmw.ui.page_header import NoteLabel, panel
 from cdmw.ui.shell.help_widgets import help_tooltip, make_help_button
 from cdmw.ui.work_progress import WorkProgressBar
@@ -99,7 +99,6 @@ from cdmw.ui.widgets import (
     PreviewScrollArea,
     build_bounded_splitter_sizes,
     build_responsive_splitter_sizes,
-    has_persistent_tree_column_widths,
     make_tree_columns_persistent,
     responsive_sidebar_bounds,
     set_sidebar_width_policy,
@@ -307,32 +306,20 @@ class ReplaceAssistantTab(
         self.queue_tree.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.queue_tree.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.queue_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.queue_tree.setTextElideMode(Qt.ElideMiddle)
         self.queue_tree.setHeaderLabels(["Texture", "Game file", "Package", "Kind", "Status"])
         queue_header = self.queue_tree.header()
         queue_header.setStretchLastSection(False)
         queue_header.setSectionsMovable(True)
         queue_header.setSectionsClickable(True)
-        queue_header.setMinimumSectionSize(72)
-        queue_header.setSectionResizeMode(0, QHeaderView.Interactive)
-        queue_header.setSectionResizeMode(1, QHeaderView.Interactive)
-        queue_header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        queue_header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        queue_header.setSectionResizeMode(4, QHeaderView.Interactive)
-        queue_header.resizeSection(0, 320)
-        queue_header.resizeSection(1, 260)
-        queue_header.resizeSection(2, 90)
-        queue_header.resizeSection(3, 70)
-        queue_header.resizeSection(4, 220)
+        self.queue_columns = ListColumns(self.queue_tree, "replace_queue", (0, 4, 1, 3, 2),
+                                         least={0: 22, 1: 20, 4: 14}, spare=0)
+        self.queue_tree.setTextElideMode(Qt.ElideMiddle)
         make_tree_columns_persistent(
             self.queue_tree,
             self.settings,
             "replace_assistant/queue",
             minimum_width=72,
             save_callback=self.schedule_settings_save,
-        )
-        self.queue_tree.setToolTip(
-            "Columns can be resized or reordered. Use the horizontal scrollbar when the queue is narrower than the full column set."
         )
         self.queue_stack = QStackedWidget()
         self.queue_empty_state = ActionEmptyState(
@@ -824,7 +811,15 @@ class ReplaceAssistantTab(
     def _queue_width_bounds(self) -> tuple[int, int]:
         """The queue's minimum and maximum width: the sidebar bounds, with room up to the row's one line."""
         queue_min, _queue_pref, queue_max = responsive_sidebar_bounds(self, role="normal")
-        return queue_min, max(queue_min, queue_max, self.queue_row_one_line_width())
+        listed = list_pane_width(self.queue_tree, self.queue_tree.parentWidget())
+        return queue_min, max(queue_min, queue_max, listed, self.queue_row_one_line_width())
+
+    def _settings_width_bounds(self) -> tuple[int, int]:
+        """The settings' minimum and maximum width: nothing in them is cut, beside their scroll bar."""
+        least, _preferred, most = responsive_sidebar_bounds(self, role="wide")
+        bar = self.settings_scroll.verticalScrollBar().sizeHint().width()
+        needed = self.settings_panel.minimumSizeHint().width() + bar + 2 * self.settings_scroll.frameWidth()
+        return max(least, needed), max(most, needed, 460)
 
     def _queue_sizing_minimum(self, total_width: int, other_minimums: Sequence[int]) -> int:
         """The queue's size floor when the panes are sized: its row on one line, as far as the page
@@ -871,9 +866,7 @@ class ReplaceAssistantTab(
     def _apply_responsive_splitter_defaults(self) -> None:
         queue_min, queue_max = self._queue_width_bounds()
         preview_min, _preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
-        settings_min, settings_pref, settings_max = responsive_sidebar_bounds(self, role="wide")
-        settings_min = max(settings_min, 310)
-        settings_max = max(settings_max, 460)
+        settings_min, settings_max = self._settings_width_bounds()
         self.settings_scroll.setMinimumWidth(settings_min)
         self.settings_scroll.setMaximumWidth(settings_max)
         total_width = max(1, self.width() - 32)
@@ -901,7 +894,7 @@ class ReplaceAssistantTab(
             return
         queue_min, queue_max = self._queue_width_bounds()
         preview_min, _preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
-        settings_min, _settings_pref, settings_max = responsive_sidebar_bounds(self, role="wide")
+        settings_min, settings_max = self._settings_width_bounds()
         available_width = total_width or max(1, self.width() - 32)
         self.main_splitter.setSizes(
             build_bounded_splitter_sizes(
@@ -921,7 +914,7 @@ class ReplaceAssistantTab(
             return
         queue_min, queue_max = self._queue_width_bounds()
         preview_min, _preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
-        settings_min, _settings_pref, settings_max = responsive_sidebar_bounds(self, role="wide")
+        settings_min, settings_max = self._settings_width_bounds()
         available_width = total_width or max(1, self.width() - 32)
         self.main_splitter.setSizes(
             build_bounded_splitter_sizes(
@@ -931,39 +924,6 @@ class ReplaceAssistantTab(
                 [queue_max, None, settings_max],
             )
         )
-
-    def auto_fit_columns(self) -> None:
-        header = self.queue_tree.header()
-        if header is None or self.queue_tree.columnCount() <= 0:
-            return
-        if has_persistent_tree_column_widths(self.settings, "replace_assistant/queue", self.queue_tree.columnCount(), minimum_width=72):
-            return
-        viewport_width = max(self.queue_tree.viewport().width(), self.queue_tree.width() - 24, 0)
-        if viewport_width <= 0:
-            return
-        minimums = {
-            0: 260,
-            1: 220,
-            2: 96,
-            3: 72,
-            4: 160,
-        }
-        self.queue_tree.setUpdatesEnabled(False)
-        try:
-            for column in (2, 3):
-                self.queue_tree.resizeColumnToContents(column)
-                header.resizeSection(column, max(minimums[column], header.sectionSize(column)))
-            reserved = header.sectionSize(2) + header.sectionSize(3)
-            remaining = max(0, viewport_width - reserved - 12)
-            preferred = {
-                0: max(minimums[0], int(remaining * 0.42)),
-                1: max(minimums[1], int(remaining * 0.31)),
-                4: max(minimums[4], remaining - int(remaining * 0.42) - int(remaining * 0.31)),
-            }
-            for column in (0, 1, 4):
-                header.resizeSection(column, preferred[column])
-        finally:
-            self.queue_tree.setUpdatesEnabled(True)
 
     def _add_combo_choice(self, combo: QComboBox, label: str, value: str) -> None:
         combo.addItem(label, value)

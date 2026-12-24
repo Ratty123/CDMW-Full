@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QApplication, QMenu, QPushButton, QTreeWidget, QT
 from cdmw.mcp.errors import ToolError
 from cdmw.mcp.names import DESTRUCTIVE, EDIT, OUTPUT, READ
 from cdmw.mcp.ui_tree import act, effect_of_action
+from cdmw.ui.list_columns import ListColumns
 
 
 @pytest.fixture(scope="module")
@@ -29,11 +30,12 @@ class _Page(QWidget):
         self.seen: list[tuple] = []
         layout = QVBoxLayout(self)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["File"])
+        self.tree.setHeaderLabels(["File", "Folder"])
         for name in ("sword.pac", "castle.prefab", "voice.wem"):
             QTreeWidgetItem(self.tree, [name])
         self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._row_menu)
+        self.columns = ListColumns(self.tree, "mcp_test_files", (0, 1))
         self.charts = QPushButton("Action Charts")
         menu = QMenu(self.charts)
         menu.addAction("Find Action Chart by Character...", lambda: self.seen.append(("find",)))
@@ -113,6 +115,17 @@ def test_an_entry_that_does_not_exist_names_the_ones_that_do(page):
         act(page.tree, "menu", row="sword.pac", menu="Delete")
     with pytest.raises(ToolError, match="opens a submenu"):
         act(page.tree, "menu", row="sword.pac", menu="Export")
+    assert page.seen == []
+
+
+def test_the_headings_menu_shows_and_hides_columns(page):
+    page.columns.set_needed((60, 60))
+    listed = act(page.tree, "menu", row="headings")
+    assert [entry["text"] for entry in listed["entries"]] == ["Columns That Fit", "File", "Folder"]
+    act(page.tree, "menu", row="headings", menu="Folder")
+    assert page.tree.isColumnHidden(1) and not page.tree.isColumnHidden(0)
+    act(page.tree, "menu", row="headings", menu="Columns That Fit")
+    assert not page.tree.isColumnHidden(1)
     assert page.seen == []
 
 

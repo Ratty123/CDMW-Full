@@ -1,16 +1,23 @@
 """Layouts that wrap, or leave out, what does not fit without squeezing its text."""
 
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtWidgets import QLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QLayout, QWidget
 
 
 class WrappingLayout(QLayout):
     def __init__(self, parent: QWidget | None = None, *, columns: int = 0) -> None:
         super().__init__(parent)
         self._items = []
+        self._growing: dict[QWidget, int] = {}
         self._columns = columns
         self.setContentsMargins(0, 0, 0, 0)
         self.setSpacing(6)
+
+    def add_growing(self, widget: QWidget, most: int) -> None:
+        """Add a field that takes the room its line has to spare, up to ``most`` pixels."""
+
+        self._growing[widget] = most
+        self.addWidget(widget)
 
     def addItem(self, item) -> None:
         self._items.append(item)
@@ -72,6 +79,7 @@ class WrappingLayout(QLayout):
             height = max(height, item.minimumSize().height())
             if x > area.x() and x + width > area.right() + 1:
                 if apply:
+                    self._grow(row, area)
                     self._place_row(row, row_height)
                 x = area.x()
                 y += row_height + gap
@@ -80,8 +88,21 @@ class WrappingLayout(QLayout):
             x += width + gap
             row_height = max(row_height, height)
         if apply:
+            self._grow(row, area)
             self._place_row(row, row_height)
         return y + row_height - rect.y() + margins.bottom()
+
+    def _grow(self, row: list, area: QRect) -> None:
+        """Widen the growing fields of a line and move what follows them."""
+
+        spare = area.right() - row[-1][1].right() if row else 0
+        moved = 0
+        for item, place in row:
+            place.translate(moved, 0)
+            more = min(spare - moved, self._growing.get(item.widget(), 0) - place.width())
+            if more > 0:
+                place.setWidth(place.width() + more)
+                moved += more
 
     def _place_row(self, row: list, row_height: int) -> None:
         """Controls share one middle line, so a label reads with its field; cards and taller blocks start level."""
@@ -95,6 +116,52 @@ class WrappingLayout(QLayout):
     def _line_height(self) -> int:
         host = self.parentWidget()
         return host.fontMetrics().height() if host is not None else 16
+
+
+class BesideOrBelow(QWidget):
+    """Two blocks beside each other from ``beside`` pixels, below each other in less."""
+
+    def __init__(self, first: QWidget, second: QWidget, *, beside: int, second_width: int = 0,
+                 below: tuple[int, int] = (1, 0), spacing: int = 8) -> None:
+        """``second_width`` holds the second block to that width beside the first; ``below`` are the
+        shares of the height the two take below each other."""
+
+        super().__init__()
+        self._second = second
+        self._beside = beside
+        self._second_width = second_width
+        self._below = below
+        self._layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(spacing)
+        self._layout.addWidget(first, below[0])
+        self._layout.addWidget(second, below[1])
+
+    def stands_beside(self) -> bool:
+        return self._layout.direction() == QBoxLayout.Direction.LeftToRight
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        # Beside each other is only for a wide window; it must not keep the window wide.
+        sizes = [self._layout.itemAt(index).minimumSize() for index in range(self._layout.count())]
+        height = max(size.height() for size in sizes) if self.stands_beside() else (
+            sum(size.height() for size in sizes) + self._layout.spacing())
+        return QSize(max(size.width() for size in sizes), height)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        beside = self.width() >= self._beside
+        if beside == self.stands_beside():
+            return
+        self._layout.setDirection(
+            QBoxLayout.Direction.LeftToRight if beside else QBoxLayout.Direction.TopToBottom
+        )
+        if self._second_width:
+            self._second.setMinimumWidth(self._second_width if beside else 0)
+            self._second.setMaximumWidth(self._second_width if beside else 16777215)
+        shares = ((1, 0) if self._second_width else (1, 1)) if beside else self._below
+        for index, share in enumerate(shares):
+            self._layout.setStretch(index, share)
+        self.updateGeometry()
 
 
 class WholeItemsLayout(QLayout):

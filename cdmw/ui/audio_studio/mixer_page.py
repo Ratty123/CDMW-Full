@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QGroupBox,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -34,6 +33,7 @@ from cdmw.domain.audio.bus_mixer import (
     bus_mixer_plan,
     describe_plan,
 )
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import PANEL_GAP, new_panel
 from cdmw.ui.wrapping_layout import WrappingLayout
 
@@ -328,10 +328,9 @@ class BusMixerPage(QWidget):
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         header = self.table.horizontalHeader()
         header.setStretchLastSection(False)
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for col, width in ((1, 96), (2, 108), (3, 104), (4, 102), (5, 92)):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
-            self.table.setColumnWidth(col, width)
+        # The type also stands beside the selected group's name.
+        self.columns = ListColumns(self.table, "audio_sound_groups", (0, 2, 4, 3, 5, 1), least={0: 24}, spare=0,
+                                   also_empty=(4, 5))
         layout.addWidget(self.table, 1)
         splitter.addWidget(groups)
 

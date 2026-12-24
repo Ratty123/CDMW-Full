@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import List, Optional
 
 from PySide6.QtCore import QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QGridLayout,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -41,6 +40,7 @@ from cdmw.ui.text_search.export_actions import TextSearchExportMixin
 from cdmw.ui.text_search.preview_panel import TextSearchPreviewMixin
 from cdmw.ui.text_search.remote_catalogue import TextSearchArchiveCatalogueMixin
 from cdmw.ui.text_search.workers import TextSearchExportWorker, TextSearchPreviewWorker, TextSearchWorker
+from cdmw.ui.list_columns import ListBesideView, ListColumns, list_pane_width
 from cdmw.ui.page_header import header_bar, new_panel, page_layout
 from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.widgets import (
@@ -49,17 +49,12 @@ from cdmw.ui.widgets import (
     EmptyStatePanel,
     FlatSectionPanel,
     LogHighlighter,
-    build_responsive_splitter_sizes,
-    clamp_splitter_sizes,
-    has_persistent_tree_column_widths,
     make_tree_columns_persistent,
-    responsive_sidebar_bounds,
 )
 
 
-#: The results and the preview: how narrow each may get, and its share of the page.
-PANEL_MINIMUMS = [280, 320]
-PANEL_SHARES = [45, 55]
+#: How narrow the results and the preview may get.
+PANEL_MINIMUMS = (280, 320)
 
 
 class TextSearchTab(
@@ -75,11 +70,6 @@ class TextSearchTab(
     SYNTAX_HIGHLIGHT_CHAR_LIMIT = 250_000
     AUTO_PREVIEW_RESULT_LIMIT = 4000
     RESULT_POPULATION_BATCH_SIZE = 300
-
-    def resizeEvent(self, event: object) -> None:
-        super().resizeEvent(event)  # type: ignore[arg-type]
-        if hasattr(self, "_column_autofit_timer"):
-            self._column_autofit_timer.start()
 
     def __init__(
         self,
@@ -134,10 +124,6 @@ class TextSearchTab(
         self._results_population_timer.setSingleShot(True)
         self._results_population_timer.setInterval(0)
         self._results_population_timer.timeout.connect(self._flush_result_population_batch)
-        self._column_autofit_timer = QTimer(self)
-        self._column_autofit_timer.setSingleShot(True)
-        self._column_autofit_timer.setInterval(80)
-        self._column_autofit_timer.timeout.connect(self.auto_fit_columns)
 
         root_layout = page_layout(self)
         header, header_row = header_bar("TextSearchHeader")
@@ -196,13 +182,11 @@ class TextSearchTab(
         self.results_tree.setUniformRowHeights(True)
         self.results_tree.setHeaderLabels(["File Name", "Matches", "Package", "Path", "Ext"])
         self.results_tree.header().setStretchLastSection(False)
-        self.results_tree.header().setSectionResizeMode(0, QHeaderView.Interactive)
-        self.results_tree.header().setSectionResizeMode(1, QHeaderView.Interactive)
-        self.results_tree.header().setSectionResizeMode(2, QHeaderView.Interactive)
-        self.results_tree.header().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.results_tree.header().setSectionResizeMode(4, QHeaderView.Interactive)
         self.results_tree.header().resizeSection(0, 220)
         self.results_tree.header().resizeSection(3, 280)
+        # The file name ends in its extension, so that column waits on the headings' menu.
+        self.results_columns = ListColumns(self.results_tree, "text_search_results", (0, 1, 3, 2),
+                                           least={0: 28, 3: 24}, spare=3)
         make_tree_columns_persistent(
             self.results_tree,
             self.settings,
@@ -300,14 +284,15 @@ class TextSearchTab(
         preview_layout.addLayout(preview_toolbar)
         preview_layout.addWidget(self.preview_text_edit, stretch=1)
         self.main_splitter.addWidget(preview_group)
-        for index, (group, minimum, share) in enumerate(
-            zip((results_group, preview_group), PANEL_MINIMUMS, PANEL_SHARES, strict=True)
-        ):
+        for group, minimum in zip((results_group, preview_group), PANEL_MINIMUMS, strict=True):
             group.setMinimumWidth(minimum)
-            self.main_splitter.setStretchFactor(index, share)
-        self.main_splitter.setSizes(build_responsive_splitter_sizes(1200, PANEL_SHARES, PANEL_MINIMUMS))
-        QTimer.singleShot(0, self.apply_responsive_splitter_sizes)
-        self._column_autofit_timer.start()
+        self.main_splitter.setStretchFactor(0, 0)
+        self.main_splitter.setStretchFactor(1, 1)
+        self.main_splitter.setSizes([540, 660])
+        self._results_beside_preview = ListBesideView(
+            self.main_splitter, 0, lambda: list_pane_width(self.results_tree, results_group)
+        )
+        self.results_columns.when_needed_changes(self._results_beside_preview.schedule)
 
         self.log_highlighter = LogHighlighter(self.log_view.document(), theme_key)
         log_font = QFont(self.font())
@@ -446,74 +431,3 @@ class TextSearchTab(
         self.log_highlighter.set_theme(theme_key)
         self.preview_text_edit.set_theme(theme_key)
         self._refresh_preview_selections(focus_current=False)
-
-    def set_splitter_sizes(self, sizes: Sequence[int]) -> None:
-        # Settings saved when the search options were a third panel hold its width first.
-        sizes = list(sizes)[-len(PANEL_MINIMUMS):]
-        if sizes:
-            minimums = PANEL_MINIMUMS
-            total_width = max(self.width() - 24, sum(minimums))
-            self.main_splitter.setSizes(
-                clamp_splitter_sizes(
-                    total_width,
-                    sizes,
-                    minimums,
-                    fallback_weights=PANEL_SHARES,
-                )
-            )
-
-    def splitter_sizes(self) -> List[int]:
-        return self.main_splitter.sizes()
-
-    def apply_responsive_splitter_sizes(self, total_width: Optional[int] = None) -> None:
-        minimums = PANEL_MINIMUMS
-        available_width = total_width or max(self.width() - 24, sum(minimums))
-        self.main_splitter.setSizes(
-            build_responsive_splitter_sizes(available_width, PANEL_SHARES, minimums)
-        )
-        self._column_autofit_timer.start()
-
-    def auto_fit_columns(self) -> None:
-        header = self.results_tree.header()
-        if header is None or self.results_tree.columnCount() <= 0:
-            return
-        header.setStretchLastSection(False)
-        viewport_width = max(self.results_tree.viewport().width(), self.results_tree.width() - 24, 0)
-        if viewport_width <= 0:
-            return
-        if has_persistent_tree_column_widths(self.settings, "text_search/results", self.results_tree.columnCount(), minimum_width=56):
-            saved_total = sum(
-                header.sectionSize(column)
-                for column in range(self.results_tree.columnCount())
-                if not self.results_tree.isColumnHidden(column)
-            )
-            if saved_total >= viewport_width - 24:
-                return
-        minimums = {
-            0: 220,
-            1: 74,
-            2: 96,
-            3: 280,
-            4: 60,
-        }
-        self.results_tree.setUpdatesEnabled(False)
-        try:
-            sample_count = min(self.results_tree.topLevelItemCount(), 200)
-            metrics = self.results_tree.fontMetrics()
-            header_item = self.results_tree.headerItem()
-            for column in (1, 2, 4):
-                header_text = header_item.text(column) if header_item is not None else ""
-                width = metrics.horizontalAdvance(header_text) + 28
-                for row_index in range(sample_count):
-                    item = self.results_tree.topLevelItem(row_index)
-                    if item is not None:
-                        width = max(width, metrics.horizontalAdvance(item.text(column)) + 24)
-                header.resizeSection(column, max(minimums[column], width))
-            reserved = sum(header.sectionSize(column) for column in (1, 2, 4))
-            remaining = max(0, viewport_width - reserved - 12)
-            file_width = max(minimums[0], int(remaining * 0.38))
-            path_width = max(minimums[3], remaining - file_width)
-            header.resizeSection(0, file_width)
-            header.resizeSection(3, path_width)
-        finally:
-            self.results_tree.setUpdatesEnabled(True)

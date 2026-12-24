@@ -5,7 +5,6 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.audio.hirc_tree import NODE_MEDIA, filter_tree
 from cdmw.ui.audio_studio.audition import AuditionPanel
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import new_panel
 
 _NODE_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -84,9 +84,7 @@ class HircEventsPage(QWidget):
         self.tree.setUniformRowHeights(True)
         self.tree.setExpandsOnDoubleClick(False)
         self.tree.setAlternatingRowColors(True)
-        header = self.tree.header()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(True)
+        self.columns = ListColumns(self.tree, "audio_bank_contents", (0, 1, 2), least={0: 30, 2: 24}, spare=2)
 
         self.audition = AuditionPanel(self)
         right_layout.addWidget(self.header_label)

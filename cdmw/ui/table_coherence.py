@@ -309,6 +309,9 @@ def _ensure_header_tracking(
     def _on_section_resized(logical_index: int, old_size: int, new_size: int) -> None:
         if getattr(header, "_cdmw_programmatic_resize", False):
             return
+        if old_size <= 0 or new_size <= 0:
+            # The column was shown or hidden, not dragged.
+            return
         user_resized.add(logical_index)
         owner = getattr(header, "_cdmw_owner_view", None)
         if (
@@ -317,6 +320,7 @@ def _ensure_header_tracking(
             or not shiboken6.isValid(owner)
             or not owner.isVisible()
             or _should_skip_column_coherence(owner)
+            or getattr(owner, "_cdmw_list_columns", None) is not None
             or new_size >= old_size
         ):
             return
@@ -423,20 +427,23 @@ def fit_resizable_columns(view: object, *, force: bool = False) -> None:
                 continue
             sampled_rows.append((QModelIndex(), r, 0, False))
 
+    # A list that picks its columns by the room there is needs the width of the hidden ones too.
+    list_columns = getattr(view, "_cdmw_list_columns", None)
     tree_indent = view.indentation() if is_tree else 0
     tree_icon_w = view.iconSize().width() if is_tree else 0
 
     needed: list[int] = []
     has_widget_col: list[bool] = []
+    empty_columns: list[int] = []
     hidden = [header.isSectionHidden(col) for col in range(col_count)]
     for col in range(col_count):
-        if hidden[col]:
+        if hidden[col] and list_columns is None:
             # A hidden column takes no room, so it neither counts towards the
             # width nor receives slack, and its size is left as it is.
             needed.append(header.sectionSize(col))
             has_widget_col.append(False)
             continue
-        if not force and col in user_resized:
+        if not force and col in user_resized and not hidden[col]:
             needed.append(max(_MIN_SECTION_SIZE, header.sectionSize(col)))
             has_widget_col.append(False)
             continue
@@ -444,6 +451,7 @@ def fit_resizable_columns(view: object, *, force: bool = False) -> None:
         header_text = str(model.headerData(col, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) or "")
         col_w = max(48, _measure_text_width(h_metrics, header_text) + 24)
         widget_col = False
+        has_text = not sampled_rows
 
         for parent_idx, row, depth, spanned in sampled_rows:
             if spanned and col == 0:
@@ -457,6 +465,7 @@ def fit_resizable_columns(view: object, *, force: bool = False) -> None:
                 continue
             text = model.data(idx, Qt.ItemDataRole.DisplayRole)
             if text is not None:
+                has_text = has_text or bool(str(text).strip())
                 text_w = _measure_text_width(c_metrics, str(text))
                 extra = 30
                 has_deco = model.data(idx, Qt.ItemDataRole.DecorationRole) is not None
@@ -477,6 +486,12 @@ def fit_resizable_columns(view: object, *, force: bool = False) -> None:
             col_w = min(col_w, _MAX_AUTO_COLUMN_WIDTH)
         needed.append(col_w)
         has_widget_col.append(widget_col)
+        if not has_text and not widget_col:
+            empty_columns.append(col)
+
+    if list_columns is not None:
+        list_columns.set_needed(needed, empty_columns)
+        return
 
     viewport = view.viewport()
     viewport_w = viewport.width() if viewport is not None else 0
@@ -559,6 +574,10 @@ class _ViewportResizeFilter(QObject):
             and not _should_skip_column_coherence(owner)
             and getattr(owner, "_cdmw_coherence_fitted", False)
         ):
+            list_columns = getattr(owner, "_cdmw_list_columns", None)
+            if list_columns is not None:
+                list_columns.apply()
+                return False
             _expand_columns_to_viewport(owner)
         return False
 

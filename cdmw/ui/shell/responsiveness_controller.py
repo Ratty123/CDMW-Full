@@ -306,7 +306,6 @@ class ResponsivenessControllerMixin:
         for tab in (
             created_tool_widget(getattr(self, "replace_assistant_tab", None)),
             created_tool_widget(getattr(self, "research_tab", None)),
-            created_tool_widget(getattr(self, "text_search_tab", None)),
         ):
             if tab is not None:
                 tab.apply_responsive_splitter_sizes(total_width)
@@ -322,10 +321,6 @@ class ResponsivenessControllerMixin:
             self.textures.job_splitter.setSizes(workflow_sizes)
         self._schedule_archive_files_pane_fit_to_columns()
 
-        text_search_sizes = self._load_saved_splitter_sizes("ui/text_search_splitter_sizes")
-        text_search_tab = created_tool_widget(getattr(self, "text_search_tab", None))
-        if text_search_sizes and text_search_tab is not None:
-            text_search_tab.set_splitter_sizes(text_search_sizes)
         replace_assistant_sizes = self._load_saved_splitter_sizes("ui/replace_assistant_splitter_sizes")
         replace_assistant_tab = created_tool_widget(getattr(self, "replace_assistant_tab", None))
         if replace_assistant_sizes and replace_assistant_tab is not None:
@@ -560,13 +555,6 @@ class ResponsivenessControllerMixin:
 
     def _apply_column_autofit(self) -> None:
         self._autofit_archive_tree_columns()
-        for tab in (
-            created_tool_widget(getattr(self, "replace_assistant_tab", None)),
-            created_tool_widget(getattr(self, "text_search_tab", None)),
-            created_tool_widget(getattr(self, "research_tab", None)),
-        ):
-            if tab is not None:
-                tab.auto_fit_columns()
 
 
 

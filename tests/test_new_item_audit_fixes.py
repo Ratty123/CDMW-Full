@@ -417,6 +417,7 @@ def test_dye_editor_capture_isolation_stats_summary_and_navigation(app):
     recorded = []
     prefab_entry = [{"data_type": 0, "prefabs": ["p"], "tribe_genders": ["player_1"]}]
     stats_stub = SimpleNamespace(
+        _changed_facts=lambda: frozenset(),
         _controller=SimpleNamespace(
             draft=SimpleNamespace(
                 display_names={"eng": "Test"},

@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -42,8 +41,9 @@ from cdmw.domain.audio.voiceover_matching import (
     classify_wem_path,
     dmm_language_advisory,
 )
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.panel_widgets import CollapsibleSection
-from cdmw.ui.wrapping_layout import WrappingLayout
+from cdmw.ui.wrapping_layout import BesideOrBelow, WrappingLayout
 
 LANE_BATCH_CHECK = "batch_check"
 NORMALIZE_MODES = ("none", "peak", "loudnorm")
@@ -157,8 +157,8 @@ class ReplacementTray(QFrame):
         return row
 
     def _build_details(self) -> QWidget:
-        details = QWidget()
-        layout = QVBoxLayout(details)
+        sounds = QWidget()
+        layout = QVBoxLayout(sounds)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
         self.table = QTableWidget(0, 4)
@@ -167,8 +167,7 @@ class ReplacementTray(QFrame):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.columns = ListColumns(self.table, "audio_replacements", (0, 1, 3, 2), least={0: 24, 1: 24, 3: 20}, spare=1)
         self.table.setMinimumHeight(110)
         layout.addWidget(self.table, 1)
 
@@ -196,8 +195,9 @@ class ReplacementTray(QFrame):
         self.options = CollapsibleSection("Options", expanded=False)
         self.options.setObjectName("audioStudioReplacementOptions")
         self.options.body_layout.addLayout(self._build_options())
-        layout.addWidget(self.options)
-        return details
+        self.options.layout().addStretch(1)
+        # Beside the sounds, the options leave the height to the page above.
+        return BesideOrBelow(sounds, self.options, beside=900, second_width=460)
 
     def _build_options(self) -> QFormLayout:
         options = QFormLayout()
@@ -216,7 +216,8 @@ class ReplacementTray(QFrame):
         self.loudness_spin.setRange(-40.0, -5.0)
         self.loudness_spin.setValue(-16.0)
         self.loudness_spin.setSuffix(" LUFS")
-        self.prefer_vorbis = QCheckBox("Encode sounds and music as Wwise Vorbis too (smaller than PCM)")
+        self.prefer_vorbis = QCheckBox("Wwise Vorbis for sounds and music too")
+        self.prefer_vorbis.setToolTip("Smaller files than PCM. Voice lines always use the voice encoder.")
         self.prefer_vorbis.setObjectName("audioStudioPreferVorbis")
         options.addRow("Volume", self.normalize_combo)
         options.addRow("Peak target", self.peak_spin)
