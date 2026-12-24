@@ -119,6 +119,21 @@ def _project_claim_source(dry: DryRun, path: str) -> str:
     return f"(dry-run) {dry.title}/{path}"
 
 
+def _variants_of(mod) -> tuple[str, ...]:
+    """The entries an enabled mod stands for: ticking a package's own folder in DMM turns
+    on every mod inside it, the ones its author says to pick one of included."""
+
+    if "/" in mod.key or mod.folder is None:
+        return (mod.key,)
+    try:
+        inside = sorted(child.name for child in Path(mod.folder).iterdir()
+                        if child.is_dir() and not child.is_symlink()
+                        and any((child / name).is_file() for name in ("manifest.json", "modinfo.json", "mod.json")))
+    except OSError:
+        inside = []
+    return tuple(f"{mod.key}/{name}" for name in inside) if len(inside) > 1 else (mod.key,)
+
+
 def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None, include_disabled: bool = False,
                    stop_event: Optional[threading.Event] = None) -> ConflictScan:
     """Layer 1: winners, shadowed losers, DMM-merged files, identical copies, siblings."""
@@ -157,6 +172,13 @@ def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None,
                 merged.add(path)
             else:
                 manifest_sources[path] = str(served.source)
+    # DMM merges `.patch` and `.merge` files instead of letting one win; before a mount
+    # there is no manifest to say so, only that every enabled copy is such a file.
+    for path, items in claims.items():
+        enabled_copies = [item for item in items if item.enabled]
+        if len(enabled_copies) >= 2 and path not in manifest_sources and all(
+                item.source.casefold().endswith((".patch", ".merge")) for item in enabled_copies):
+            merged.add(path)
     # Hash only the paths with competing copies whose sizes allow them to be identical.
     for path, items in claims.items():
         if len(items) < 2:
@@ -179,8 +201,9 @@ def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None,
         claims[path] = hashed
     conflicts = rules.layer1(claims, manifest_sources=manifest_sources, merged_paths=merged & set(claims))
     winners: dict[str, str] = {}
+    conflict_at = {item.path: item for item in conflicts}
     for path, items in claims.items():
-        conflict = next((item for item in conflicts if item.path == path), None) if len(items) > 1 else None
+        conflict = conflict_at.get(path) if len(items) > 1 else None
         if conflict is not None and conflict.winner is not None:
             winners[path] = conflict.winner.mod
         elif len(items) == 1 and items[0].enabled:
@@ -189,7 +212,7 @@ def scan_conflicts(inventory: DmmInventory, *, dry_run: Optional[DryRun] = None,
     for conflict in conflicts:
         if conflict.kind == rules.KIND_SHADOWED and conflict.winner is not None:
             colliding.extend((conflict.winner.mod, loser.mod) for loser in conflict.losers if loser.enabled)
-    enabled = [mod.key for mod in inventory.mods if mod.enabled is not False]
+    enabled = [entry for mod in inventory.mods if mod.enabled is not False for entry in _variants_of(mod)]
     siblings = rules.sibling_mistakes(enabled, colliding=colliding)
     return ConflictScan(inventory, conflicts, siblings, mod_paths, winners, dry_run, include_disabled, sources,
                         time.time())
@@ -333,9 +356,9 @@ def analyze_semantics(scan: ConflictScan, *, read_game: Optional[ReadGame] = Non
     findings.extend(rules.companion_splits(scan.winners))
     mod_paths = {key: paths_ for key, paths_ in scan.mod_paths.items()}
     if dlc_paths:
+        colliding = {item.path for item in scan.conflicts}
         shipped = mod_paths if deep else {key: tuple(path for path in values
-                                                      if any(item.path == path for item in scan.conflicts)
-                                                      or rules.path_category(path) in ("table", "descriptor",
+                                                      if path in colliding or rules.path_category(path) in ("table", "descriptor",
                                                                                        "strings", "part_table"))
                                           for key, values in mod_paths.items()}
         findings.extend(rules.dlc_shadowing(_names(scan, shipped), dlc_paths))

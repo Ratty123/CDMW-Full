@@ -475,6 +475,43 @@ def _lower_for_dmm(files: Mapping[str, bytes], manifest: Optional[Mapping[str, o
     return dict(lowered.files), lowered.patched, rewritten
 
 
+def _compatibility(files: Mapping[str, bytes], patched: Sequence[str], new_paths: Sequence[str],
+                   originals: Mapping[str, bytes], read: Optional[Callable[[str], Optional[bytes]]],
+                   target_game: Optional[Mapping[str, object]]):
+    """What each file of the package replaces, or None when nothing is known about any.
+
+    An `.xml.patch` replaces no file; the file it is applied to is recorded instead."""
+
+    from cdmw.core.mod_compatibility import compatibility_from_payloads, digest
+
+    known = {path.lower(): data for path, data in originals.items() if data is not None}
+    added = {path.lower() for path in new_paths}
+    patch_targets = {path.lower() for path in patched}
+
+    def original(path: str) -> Optional[bytes]:
+        data = known.get(path.lower())
+        return data if data is not None or read is None else read(path)
+
+    before: Dict[str, Optional[bytes]] = {}
+    dependencies = []
+    for path in files:
+        lowered = path.lower()
+        target = lowered[: -len(".patch")] if lowered.endswith(".patch") else ""
+        if target and target in patch_targets:
+            before[lowered] = None
+            data = original(target)
+            if data is not None:
+                dependencies.append({"path": target, "sha256": digest(data)})
+            continue
+        data = original(path)
+        if data is not None or lowered in added:
+            before[lowered] = data
+    if not before and not target_game:
+        return None
+    return compatibility_from_payloads(files, before, target_game=dict(target_game) if target_game else None,
+                                       dependencies=dependencies)
+
+
 def build_package(
     manager: str,
     plan: Plan,
@@ -495,6 +532,8 @@ def build_package(
     manifest_json_extra: Optional[Mapping[str, object]] = None,
     shipped_paths: Sequence[str] = (),
     notes: PackageNotes = PackageNotes(),
+    originals: Optional[Mapping[str, bytes]] = None,
+    target_game: Optional[Mapping[str, object]] = None,
 ) -> PackageResult:
     """Build fresh output; explicitly approved replacement retains the complete old folder.
 
@@ -510,6 +549,10 @@ def build_package(
     Creator and crashed the game. `base_for(path)` gives the game's bytes for a path; without
     it the baseline is asked. An edit no patch can express refuses the whole package.
     `dmm_xml_patches=False` keeps full copies, for reproducing an existing mod's own layout.
+
+    `originals` (game path -> the game's bytes the edit was made on) and `target_game`
+    (`mod_compatibility.game_identity`) are recorded beside CDMW's other notes on the mod, so
+    Mod Management can tell later whether a game update changed a file under it.
     """
 
     profile = MANAGER_PROFILES.get(manager.upper())
@@ -544,6 +587,8 @@ def build_package(
         }
         new_paths = [path for path in new_paths if path.lower() not in lowered_sources]
     payload_paths = sorted(files)
+    compatibility = _compatibility(files, patched, new_paths, originals or {},
+                                   base_for or _baseline_reader(baseline), target_game)
 
     info = ModPackageInfo(
         title=metadata.title_for(manager.upper()),
@@ -572,6 +617,7 @@ def build_package(
             new_file_paths=new_paths,
             options=options,
             created_utc=created_utc,
+            compatibility=compatibility,
         )
         if write_readme:
             (staging / "README.txt").write_text(
@@ -654,6 +700,8 @@ def build_all(
     manifest_json_extra: Optional[Mapping[str, object]] = None,
     shipped_paths: Sequence[str] = (),
     notes: PackageNotes = PackageNotes(),
+    originals: Optional[Mapping[str, bytes]] = None,
+    target_game: Optional[Mapping[str, object]] = None,
 ) -> List[PackageResult]:
     """Emit every manager layout from one plan — the point of the operation model."""
 
@@ -682,6 +730,8 @@ def build_all(
                 manifest_json_extra=manifest_json_extra,
                 shipped_paths=shipped_paths,
                 notes=notes,
+                originals=originals,
+                target_game=target_game,
             )
         )
     return results
@@ -751,6 +801,8 @@ def build_for_operations(
     file_transforms: Optional[Mapping[str, object]] = None,
     manifest_json_extra: Optional[Mapping[str, object]] = None,
     notes: PackageNotes = PackageNotes(),
+    originals: Optional[Mapping[str, bytes]] = None,
+    target_game: Optional[Mapping[str, object]] = None,
 ) -> Tuple[List[PackageResult], object]:
     """Package exactly these operations, replayed onto vanilla, or refuse and say why.
 
@@ -857,5 +909,7 @@ def build_for_operations(
         manifest_json_extra=manifest_json_extra,
         shipped_paths=shipped,
         notes=notes,
+        originals=originals,
+        target_game=target_game,
     )
     return results, verdict

@@ -55,6 +55,23 @@ class ReviewFindingTests(unittest.TestCase):
                 baseline=_Baseline(FILES), shared_socket_users=_shared_users(session))
             self.assertTrue(outcome.saved, outcome.problems)
 
+    def test_a_patch_records_the_file_it_is_applied_to(self) -> None:
+        """An `.xml.patch` replaces nothing itself, so its own path has no original."""
+        from cdmw.core.mod_compatibility import digest, read_compatibility
+
+        session, edits = _session(), _edits()
+        moved = _moved(session, edits)
+        with tempfile.TemporaryDirectory() as folder:
+            outcome = save_mod.save_mod(edits, _request(folder, [moved.operation_id]), baseline=_Baseline(FILES))
+            self.assertTrue(outcome.saved, outcome.problems)
+            recorded = read_compatibility(outcome.results[0].root)
+        self.assertIsNone(recorded.originals[DESC.lower() + ".patch"])
+        needed = {item["path"].lower(): item["sha256"] for item in recorded.dependencies}
+        self.assertEqual(needed.get(DESC.lower()), digest(FILES[DESC]))
+        for path, original in recorded.originals.items():
+            if not path.endswith(".patch"):
+                self.assertEqual(original, next(data for name, data in FILES.items() if name.lower() == path))
+
     def test_the_adjustment_alone_names_the_move_it_needs(self) -> None:
         session, edits = _session(), _edits()
         moved = _moved(session, edits)

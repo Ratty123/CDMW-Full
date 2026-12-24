@@ -28,6 +28,7 @@ from cdmw.core.mod_package import (
 )
 from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
 from cdmw.core.texture_pipeline.preview import ensure_dds_display_preview_png
+from cdmw.domain.packages.layout import KNOWN_MOD_CONTENT_ROOTS
 from cdmw.domain.textures.output import max_mips_for_size
 from cdmw.core.texture_editor import apply_texture_editor_recolor, save_rgba_array_png
 from cdmw.core.texture_native import default_png_source_color_policy, encode_dds_with_directxtex
@@ -37,20 +38,6 @@ from cdmw.modding.working_mod_recipe import analyze_working_mod_package
 from cdmw.models import ModPackageInfo, RunCancelled, TextureEditorToolSettings
 
 
-_KNOWN_PAYLOAD_ROOTS = frozenset(
-    {
-        "character",
-        "effect",
-        "gamedata",
-        "leveldata",
-        "meta",
-        "object",
-        "tree",
-        "ui",
-        "vehicle",
-        "world",
-    }
-)
 _VISIBLE_TEXTURE_TYPES = frozenset({"color", "ui", "emissive", "impostor"})
 _SAFE_TEXTURE_SLOT_KINDS = frozenset({"base", "emissive"})
 _TECHNICAL_TEXTURE_SUFFIXES = ("_n.dds", "_wn.dds", "_ma.dds", "_mg.dds", "_sp.dds", "_m.dds", "_disp.dds")
@@ -870,7 +857,7 @@ def _payload_members(
         if not payload:
             continue
         first_part = PurePosixPath(payload).parts[0].lower() if PurePosixPath(payload).parts else ""
-        if first_part not in _KNOWN_PAYLOAD_ROOTS:
+        if first_part not in KNOWN_MOD_CONTENT_ROOTS:
             continue
         source_path = package_path / Path(member_name) if package_path.is_dir() else None
         member = _PackageMember(member_path=member_name, payload_path=payload, source_path=source_path if source_path and source_path.is_file() else None)

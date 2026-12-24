@@ -23,6 +23,7 @@ from cdmw.core.texture_pipeline.planning import (
     _build_loose_sidecar_index,
     _collect_loose_sidecar_texts,
 )
+from cdmw.domain.packages.layout import KNOWN_MOD_CONTENT_ROOTS
 from cdmw.domain.textures.original_output import original_texture_output
 from cdmw.domain.textures.output import max_mips_for_size
 from cdmw.core.texture_pipeline.inspection import parse_dds, read_png_dimensions
@@ -64,16 +65,6 @@ class ReplaceAssistantArchiveIndex:
 
 
 _PACKAGE_ROOT_RE = re.compile(r"^\d{4}$")
-_KNOWN_CONTENT_ROOTS = {
-    "character",
-    "effect",
-    "leveldata",
-    "object",
-    "tree",
-    "ui",
-    "vehicle",
-    "world",
-}
 def build_replace_assistant_archive_index(
     entries: Sequence[ArchiveEntry],
     *,
@@ -220,7 +211,7 @@ def _candidate_relative_keys(
             candidates.append(rel)
             candidates.append(f"{part}/{rel}")
     for index, part in enumerate(lowered_parts):
-        if part not in _KNOWN_CONTENT_ROOTS:
+        if part not in KNOWN_MOD_CONTENT_ROOTS:
             continue
         rel = PurePosixPath(*parts[index:]).as_posix().lower()
         if rel:

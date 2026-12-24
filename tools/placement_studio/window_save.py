@@ -384,7 +384,12 @@ class SaveModMixin:
                         raise ValueError("Animation speed and combat changes need CDMW's game archives to be saved.")
                     read = chart_reader_factory()
                     groups = [g for _k, entries, build in wanted if (g := build(entries, read)) is not None]
-            return dict(baseline=baseline, units=units, shared_socket_users=users,
+            originals = {}
+            if driven:
+                originals[driven.game_path] = original
+            if behaviour:
+                originals[behaviour.game_path] = behaviour.original
+            return dict(baseline=baseline, units=units, shared_socket_users=users, originals=originals,
                         other_files=other, other_changes=changed, chart_groups=groups)
 
         return inputs

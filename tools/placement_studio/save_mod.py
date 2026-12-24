@@ -261,6 +261,7 @@ def save_mod(
     baseline_current: Callable[[], bool] = lambda: True,
     chart_groups: Sequence[object] = (),
     other_changes: Optional[Mapping[str, Sequence[str]]] = None,
+    originals: Optional[Mapping[str, bytes]] = None,
 ) -> SaveOutcome:
     """Write the chosen changes as one DMM mod, or say plainly why not.
 
@@ -272,6 +273,9 @@ def save_mod(
     `chart_groups` (`motion_mod_compose.ChartEditGroup`) whose key is included are applied
     to the charts after the replay, on top of any operation's edit of the same chart, and
     their manifest blocks (`speed_tuning`) go into `manifest.json` so the mod reopens.
+
+    `originals` are the game's own bytes of the `other_files`; with the charts' own they are
+    recorded for the mod, so a later game update can be compared with it.
     """
 
     from .packaging import PackageMetadata, PackageNotes, PackagingError, build_all, build_for_operations
@@ -376,11 +380,17 @@ def save_mod(
         checks=("carry" if any(op.kind != OP_EDIT_ANIMATION for op in chosen)
                 else "moves" if chosen or groups else "rig"),
     )
+    shipped = {**(originals or {}), **{path: transform.base for path, transform in transforms.items()}}
     if not operation_ids and not extra and not transforms:
         return SaveOutcome(problems=(translate_active_ui_text("Nothing is selected to save."),),
                            manual_operation=manual_id)
 
     try:
+        from cdmw.core.mod_compatibility import game_identity
+
+        from .corpus import game_root
+
+        target_game = game_identity(game_root())
         if operation_ids:
             results, verdict = build_for_operations(
                 edits,
@@ -399,6 +409,8 @@ def save_mod(
                 file_transforms=transforms,
                 manifest_json_extra=manifest_extra,
                 notes=notes,
+                originals=shipped,
+                target_game=target_game,
             )
             if verdict.blocked:
                 return SaveOutcome(problems=tuple(plain_finding(f) for f in verdict.errors),
@@ -420,7 +432,8 @@ def save_mod(
                             keep_backup=not request.into_dmm,
                             managed_folder=request.into_dmm,
                             manifest_json_extra=manifest_extra,
-                            shipped_paths=tuple(dict.fromkeys((*transforms, *extra))), notes=notes)
+                            shipped_paths=tuple(dict.fromkeys((*transforms, *extra))), notes=notes,
+                            originals=shipped, target_game=target_game)
         return SaveOutcome(tuple(results), destination=destination, manual_operation=manual_id,
                            backup=results[0].backup_root, checks=notes.checks)
     except (PackagingError, EditError, OSError, ValueError) as exc:

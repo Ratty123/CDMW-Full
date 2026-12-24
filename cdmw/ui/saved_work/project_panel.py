@@ -335,12 +335,22 @@ class ProjectWorkspacePanel(QFrame):
         self.workspace_combo.clear()
         self.workspace_combo.addItem(self.tr("Choose a project..."), "")
         for item in workspaces:
-            label = item.name if item.available else self.tr("{name} (folder missing)").format(name=item.name)
-            self.workspace_combo.addItem(label, str(item.folder))
-        if self.project_dir is not None:
-            index = self.workspace_combo.findData(str(self.project_dir))
-            if index >= 0:
-                self.workspace_combo.setCurrentIndex(index)
+            self._add_workspace(item.name, item.folder, available=item.available)
+        self._select_open_project()
+
+    def _add_workspace(self, name: str, folder: Path, *, available: bool = True) -> None:
+        label = name if available else self.tr("{name} (folder missing)").format(name=name)
+        if self.workspace_combo.findText(label) >= 0:  # a copy or an import keeps its name
+            label = f"{label} ({Path(folder).name})"
+        self.workspace_combo.addItem(label, str(folder))
+        self.workspace_combo.setItemData(self.workspace_combo.count() - 1, str(folder), Qt.ItemDataRole.ToolTipRole)
+
+    def _select_open_project(self) -> None:
+        """The list names the project that is shown, also after another one could not be opened."""
+
+        index = self.workspace_combo.findData(str(self.project_dir)) if self.project_dir is not None else 0
+        if index >= 0:
+            self.workspace_combo.setCurrentIndex(index)
 
     def _workspace_chosen(self, index: int) -> None:
         folder = self.workspace_combo.itemData(index)
@@ -352,11 +362,11 @@ class ProjectWorkspacePanel(QFrame):
         root = Path(self._draft_root())
 
         def job(_stop, _log):
-            from cdmw.services.cdmwproj_service import open_project, register_workspace
+            from cdmw.services.cdmwproj_service import list_workspaces, open_project, register_workspace
 
             project = open_project(folder)
             register_workspace(root, folder, project)
-            return "open", (folder, project)
+            return "open", (folder, project, list_workspaces(root))
 
         self._run("open", job)
 
@@ -371,9 +381,9 @@ class ProjectWorkspacePanel(QFrame):
         root = Path(self._draft_root())
 
         def job(_stop, _log):
-            from cdmw.services.cdmwproj_service import create_project
+            from cdmw.services.cdmwproj_service import create_project, list_workspaces
 
-            return "open", (Path(folder), create_project(folder, name, draft_root=root))
+            return "open", (Path(folder), create_project(folder, name, draft_root=root), list_workspaces(root))
 
         self._run("new", job)
 
@@ -422,9 +432,10 @@ class ProjectWorkspacePanel(QFrame):
         root = Path(self._draft_root())
 
         def job(stop, _log):
-            from cdmw.services.cdmwproj_service import migrate_saved_project
+            from cdmw.services.cdmwproj_service import list_workspaces, migrate_saved_project
 
-            return "open", (Path(folder), migrate_saved_project(root, saved, folder, mode=mode, stop_event=stop))
+            project = migrate_saved_project(root, saved, folder, mode=mode, stop_event=stop)
+            return "open", (Path(folder), project, list_workspaces(root))
 
         self._run("upgrade", job)
 
@@ -434,6 +445,7 @@ class ProjectWorkspacePanel(QFrame):
         from cdmw.domain.projects.project_schema import selected_components
 
         self._populating = True
+        selected = set(self._selected_component_ids())
         try:
             project = self.project
             self.table.setRowCount(0)
@@ -467,6 +479,9 @@ class ProjectWorkspacePanel(QFrame):
                 self.table.setItem(row, 3, QTableWidgetItem(self.tr(info.stage.capitalize())))
                 self.table.setItem(row, 4, QTableWidgetItem(self.tr("Linked") if component.linked
                                                             else self.tr("Adopted")))
+                if component.id in selected:  # Earlier and Later are often used several times
+                    for column in range(self.table.columnCount()):
+                        self.table.item(row, column).setSelected(True)
         finally:
             self._populating = False
             self._populate_priority_winners()
@@ -503,6 +518,7 @@ class ProjectWorkspacePanel(QFrame):
     def _populate_priority_winners(self) -> None:
         from cdmw.domain.projects.project_composition import decision_target_path
 
+        chosen, _members, _has_winner = self._selected_priority_row()
         self.priority_table.setRowCount(0)
         project = self.project
         if project is None:
@@ -534,6 +550,8 @@ class ProjectWorkspacePanel(QFrame):
             self.priority_table.setItem(row, 0, path_item)
             self.priority_table.setItem(row, 1, QTableWidgetItem(status))
             self.priority_table.setItem(row, 2, QTableWidgetItem(self._winner_label(winner_id)))
+            if key == chosen:
+                self.priority_table.selectRow(row)
 
     def _choose_priority_winner(self) -> None:
         if self.project is None:
@@ -579,11 +597,9 @@ class ProjectWorkspacePanel(QFrame):
         self.project_dir, self.project = folder, project
         self._stamp = project_stamp(self.project_dir)
         self._populate()
-        index = self.workspace_combo.findData(str(self.project_dir))
-        if index < 0:
-            self.workspace_combo.addItem(project.name, str(self.project_dir))
-            index = self.workspace_combo.count() - 1
-        self.workspace_combo.setCurrentIndex(index)
+        if self.workspace_combo.findData(str(folder)) < 0:
+            self._add_workspace(project.name, folder)
+        self._select_open_project()
         self.project_changed.emit(self.project_dir)
 
     def _save(self, project, message: str = "") -> None:
@@ -775,7 +791,8 @@ class ProjectWorkspacePanel(QFrame):
             self._show_workspaces(payload)
             self.status.setText("")
         elif kind == "open":
-            folder, project = payload
+            folder, project, workspaces = payload
+            self._show_workspaces(workspaces)
             self._show_project(folder, project)
             self._set_status(self.tr("Opened {name}.").format(name=project.name))
         elif kind == "reloaded":
@@ -832,6 +849,7 @@ class ProjectWorkspacePanel(QFrame):
                              .format(title=built.title, count=len(built.files), folder=built.folder))
 
     def _job_failed(self, _generation: int, _name: str, message: str) -> None:
+        self._select_open_project()
         self._set_status(message, True)
 
     def request_shutdown(self) -> None:

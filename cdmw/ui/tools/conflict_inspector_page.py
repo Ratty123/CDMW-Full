@@ -59,11 +59,13 @@ class ConflictInspectorPage(QWidget):
         self.dry_run_dir: Optional[Path] = None
         self._reader = None
         self._reader_root = ""
-        self._scanned_once = False
+        #: `loadout_stamp` of the last scan; None before the first one.
+        self._scanned_for: Optional[tuple] = None
         self.cache = SemanticCache()
         self.jobs = ProjectJobRunner(self, name="cdmw-conflicts")
         self.jobs.finished.connect(self._job_finished)
         self.jobs.failed.connect(lambda _g, _n, message: self._set_status(message, True))
+        self.jobs.log.connect(self.show_progress)
         self.jobs.cancelled.connect(lambda _g, _n: self._set_status(self.tr("Cancelled."), False))
         self.jobs.busy_changed.connect(lambda _busy: self._sync_buttons())
 
@@ -155,7 +157,12 @@ class ConflictInspectorPage(QWidget):
 
     # ------------------------------------------------------------ state
 
+    def show_progress(self, message: str) -> None:
+        if self.jobs.busy:
+            self.status.setText(message)
+
     def _set_status(self, message: str, error: bool = False) -> None:
+        self.status.setStyleSheet("color: #d9534f;" if error else "")
         self.status.setText(message)
         if message:
             self.activity.emit(message)
@@ -171,11 +178,18 @@ class ConflictInspectorPage(QWidget):
         self.dry_run_label.setText(self.tr("Dry-run: {name}").format(name=self.dry_run_dir.name)
                                    if self.dry_run_dir is not None else "")
 
-    def set_game_root(self, _root: str) -> None:
+    def set_game_root(self, root: str) -> None:
         from cdmw.services.dmm_conflict_service import SemanticCache
 
+        if self._reader is not None and str(root or "").strip() == self._reader_root:
+            return  # called on every visit; the game's file list takes seconds to read again
         self._reader = None
         self.cache = SemanticCache()
+
+    def _stamp(self) -> tuple:
+        from cdmw.services.dmm_inventory_service import loadout_stamp
+
+        return loadout_stamp(self._get_game_root(), self._get_dmm_folder())
 
     def _game_reader(self, game: str):
         from cdmw.services.cdmwproj_build import ArchiveGameReader
@@ -187,7 +201,13 @@ class ConflictInspectorPage(QWidget):
         return self._reader
 
     def refresh_if_needed(self) -> None:
-        if not self._scanned_once and not self.jobs.busy and str(self._get_game_root() or "").strip():
+        """Scan on the first visit, and again after the folders, DMM's settings or its mount changed."""
+
+        if self.jobs.busy:
+            return
+        if not str(self._get_game_root() or "").strip():
+            self._set_status(self.tr("Choose the Crimson Desert game folder."))
+        elif self._scanned_for != self._stamp():
             self.start_scan()
 
     # ------------------------------------------------------------ scanning
@@ -209,7 +229,7 @@ class ConflictInspectorPage(QWidget):
         dmm = str(self._get_dmm_folder() or "").strip()
         include = self.include_disabled.isChecked()
         project = self.dry_run_dir
-        self._scanned_once = True
+        self._scanned_for = self._stamp()
 
         def job(stop, log):
             from cdmw.services.cdmwproj_build import default_build_context
@@ -441,7 +461,11 @@ class ConflictInspectorPage(QWidget):
         document = self.report()
         text = (json.dumps(document, indent=2, ensure_ascii=False) + "\n" if target.lower().endswith(".json")
                 else report_markdown(document))
-        atomic_write_text(Path(target), text)
+        try:
+            atomic_write_text(Path(target), text)
+        except OSError as exc:
+            self._set_status(self.tr("Could not save {name}: {reason}").format(name=Path(target).name, reason=exc), True)
+            return
         self._set_status(self.tr("Report saved: {name}").format(name=Path(target).name))
 
     def request_shutdown(self) -> None:

@@ -383,6 +383,8 @@ def test_infer_game_path_strips_patch_and_merge_and_skips_containers():
         infer_game_path(("0012", "ui", "xml", "texture", "hud.xml.merge"))
         == "ui/xml/texture/hud.xml"
     )
+    assert infer_game_path(("0010", "actionchart", "bin__", "a.paac")) == "actionchart/bin__/a.paac"
+    assert infer_game_path(("Some Mod", "object", "chair.pam")) == "object/chair.pam"
     assert infer_game_path(("0041", "0.pamt")) is None
     assert infer_game_path(("0041", "0.paz")) is None
     assert infer_game_path(("modinfo.json",)) is None
@@ -448,6 +450,52 @@ def test_scan_dmm_mount_overlaps_handles_patch_merge_and_pamt_cache_mods(tmp_pat
     assert {item.mod for item in analysis.merged_contributors_by_path[MERGED_XML]} == {
         "UiPack/UI Mod/files"
     }
+
+
+def test_mounted_page_lists_a_to_z_keeps_why_a_check_failed_and_checks_when_the_archives_load(tmp_path, monkeypatch):
+    from PySide6.QtCore import QObject, Signal
+
+    from cdmw.ui.archive_browser import remote_entry_lookup
+    from cdmw.ui.tools.dmm_mounted_mods_page import DmmMountedModsPage
+
+    class Service(QObject):
+        session_published = Signal(object)
+
+        def resolve_entries(self, *_args, **_kwargs):
+            raise AssertionError("the lookup below stands in for this")
+
+    lookups = []
+
+    def lookup(_owner, _attribute, requests, *, on_done, on_error):
+        lookups.append((requests, on_done, on_error))
+
+    monkeypatch.setattr(remote_entry_lookup, "start_live_catalogue_lookup", lookup)
+    _qt()
+    game = _game(tmp_path)
+    lines = []
+    for name in ("b", "a", "c"):
+        path = f"character/texture/{name}.dds"
+        lines.append(f"file\t{path}\t{_write(tmp_path / 'DMM' / 'mods' / 'WinnerMod' / path, b'dds')}")
+    _manifest(game, lines)
+    monkeypatch.setattr(dmm, "_overlay", dmm.DmmMountOverlay(tmp_path / "copies"))
+    bridge, service = SimpleNamespace(current_session=None), Service()
+    archive = SimpleNamespace(archive_remote_bridge=bridge, archive_catalogue_service=service, shell=None)
+    page = DmmMountedModsPage(archive, get_game_root=lambda: str(game))
+    try:
+        assert [page.file_tree.topLevelItem(i).text(0) for i in range(3)] == ["a.dds", "b.dds", "c.dds"]
+        assert not lookups and "Scan or load the game archives" in page.status_label.text()
+        bridge.current_session = SimpleNamespace(session_id="s", package_root=str(game))
+        service.session_published.emit(bridge.current_session)
+        assert _until(lambda: len(lookups) == 1)
+        lookups[0][2]("The archive worker stopped.")
+        assert _until(lambda: not page._overlap_scanning)
+        assert "The archive worker stopped" in page.status_label.text(), "the overlap check does not hide it"
+        assert "0 replace game file(s)" not in page.status_label.text()
+        page.refresh_from_dmm()
+        assert len(lookups) == 2 and "The archive worker stopped" not in page.status_label.text()
+    finally:
+        page.request_shutdown()
+        page.deleteLater()
 
 
 def test_mounted_page_notice_banner_truncates_long_lists_with_full_tooltip(tmp_path, monkeypatch):
