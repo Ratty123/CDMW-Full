@@ -181,6 +181,7 @@ def test_panel_refreshes_details_keeps_selection_and_clears_empty_results(panel)
 
 def test_panel_shows_package_provenance_and_routes_table_and_detail_links(panel):
     widget, calls = panel
+    widget.editable_only.setChecked(False)
     widget.include_absent.setChecked(True)
     widget.search_box.setText(".cdmw")
     index = _select(widget, ".cdmw")
@@ -200,6 +201,7 @@ def test_panel_shows_package_provenance_and_routes_table_and_detail_links(panel)
 def test_missing_note_does_not_claim_complete_support(panel):
     widget, _calls = panel
     plain = next(row for row in widget._rows if not row.remaining and not row.workflow.operations)
+    widget.editable_only.setChecked(False)
     widget.include_absent.setChecked(True)
     _select(widget, plain.extension)
     assert "Nothing outstanding." not in widget.detail.toPlainText()
@@ -271,3 +273,14 @@ def test_new_workflow_guidance_translates_at_runtime(rows, code, tmp_path):
         assert "100" in translated
     finally:
         localizer.shutdown()
+
+
+def test_panel_opens_on_what_can_be_edited_and_offers_the_read_only_formats(panel):
+    widget, _calls = panel
+    assert widget.editable_only.isChecked()
+    assert all(row.moddable for row in widget._shown)
+    widget.search_box.setText(".levelinfo")
+    assert widget.table.rowCount() == 0
+    widget.detail.anchorClicked.emit(QUrl("cdmw-filter:read-only"))
+    assert not widget.editable_only.isChecked()
+    assert ".levelinfo" in {row.extension for row in widget._shown}

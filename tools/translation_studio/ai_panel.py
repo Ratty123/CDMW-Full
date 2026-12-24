@@ -40,6 +40,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.domain.game_languages import game_language_name
+
 from .ai_job import BatchResult, JobSummary, run_job
 from .ai_provider import PRESETS, ProviderConfig, load_config, preset_for, save_config
 from .ai_translate import CatalogueLines, Line, TranslationBrief, token_mismatch
@@ -419,7 +421,7 @@ class TranslateDialog(QDialog):
         outer.addWidget(self.skip_mismatch)
 
         slot = QLabel(
-            f"The mod replaces the <b>{self._working_language}</b> table, so set the game to "
+            f"The mod replaces the <b>{game_language_name(self._working_language)}</b> table, so set the game to "
             f"that language to see the result — whatever you translate into."
         )
         slot.setObjectName("HintLabel")

@@ -17,10 +17,13 @@ from typing import Optional, Sequence
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PySide6.QtGui import QColor
 
+from cdmw.domain.game_languages import game_language_name
+
 from .catalogue import TranslationCatalogue
 
-KEY, CATEGORY, TEXT, REFERENCE = range(4)
-_HEADERS = ("Key", "Group", "Text", "Reference")
+#: The words first: they are what a translator reads and edits, the key only names the line.
+TEXT, REFERENCE, CATEGORY, KEY = range(4)
+_HEADERS = ("Text", "Reference", "Group", "Key")
 
 #: Rows carrying an unsaved edit, composited over the active theme's table base.
 _EDITED_BACKGROUND = QColor(63, 143, 69, 72)
@@ -67,6 +70,8 @@ class TranslationTableModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.DisplayRole):  # noqa: N802
         if role != Qt.DisplayRole or orientation != Qt.Horizontal:
             return None
+        if section == REFERENCE and self._catalogue is not None and self._catalogue.reference_language:
+            return game_language_name(self._catalogue.reference_language)
         return _HEADERS[section]
 
     def flags(self, index: QModelIndex):

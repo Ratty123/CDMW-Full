@@ -157,8 +157,8 @@ class ArchiveAudioStudioActionsMixin:
                 return
             languages = getattr(tab, "language_box", None)
             search = getattr(tab, "search_box", None)
-            if languages is not None and language and languages.findText(language) >= 0:
-                languages.setCurrentIndex(languages.findText(language))
+            if languages is not None and language and languages.findData(language) >= 0:
+                languages.setCurrentIndex(languages.findData(language))
             if search is not None and search.isEnabled():
                 search.setText(key)
                 shell.set_status_message(f"Edit Translations shows {key}.")

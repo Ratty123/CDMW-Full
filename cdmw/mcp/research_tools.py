@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from cdmw.mcp.errors import INVALID_ARGUMENTS, NOT_FOUND, UNAVAILABLE, ToolError
 from cdmw.mcp.names import EDIT, OUTPUT, READ
-from cdmw.mcp.rail_actions import PATH, ROW, TEXT, choices, output, page, press, required, tool, ui
+from cdmw.mcp.rail_actions import BOOL, PATH, ROW, TEXT, choices, output, page, press, required, tool, ui
 from cdmw.mcp.read_tools import to_data
 from cdmw.mcp.tools import ON_WORKER
 
@@ -42,7 +42,11 @@ def _formats(call):
         raise ToolError(NOT_FOUND, f"No format report matches {key!r}.")
     start = args.get("offset", 0)
     end = start + args.get("count", 100)
-    return {"total": len(tab._shown), "formats": [to_data(row) for row in tab._shown[start:end]]}
+    # Every format the game ships, whatever the page's own filters show.
+    from tools.format_explorer.catalogue import filter_rows
+
+    rows = filter_rows(tab._rows, editable_only=bool(args.get("editable_only", False)))
+    return {"total": len(rows), "formats": [to_data(row) for row in rows[start:end]]}
 
 
 def _status(tab) -> dict[str, object]:
@@ -142,7 +146,7 @@ def research_tools():
              "references of the last Resolve, the UI rect constraint rows, or what Research is busy with (status).",
              "ui:ResearchTab.notes_tree,FormatExplorerTab.detail", _read,
              {"action": choices("notes", "formats", "references", "ui_constraints", "status"), "key": PATH,
-              "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}, ("action",)),
+              "editable_only": BOOL, "offset": ROW, "count": {"type": "integer", "minimum": 1, "maximum": 500}}, ("action",)),
         tool("research.change", EDIT, "Asset Research: refresh the research data, scan UI rect references, resolve "
              "the references of an archive path, or save a note (path, tags, text; an empty note removes the saved "
              "one). Work runs in the background; follow it with research_read status.",

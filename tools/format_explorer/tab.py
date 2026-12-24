@@ -38,6 +38,7 @@ _ALL = "All areas"
 _EDITABLE = QColor(63, 143, 69, 72)
 _READ_ONLY = QColor(161, 122, 44, 72)
 _TOOL_LINK_PREFIX = "cdmw-tool:"
+_SHOW_READ_ONLY_LINK = "cdmw-filter:read-only"
 _TOOL_KEYS = {
     "Browse Archives": "archive_browser",
     "Mesh Editor": "mesh_editor",
@@ -254,6 +255,8 @@ class FormatExplorerTab(QWidget):
         self.editable_only.setToolTip(
             "Includes supported bounded edits and working-mesh edits. Import, export or package creation alone does not qualify."
         )
+        # What a modder comes for; the read-only formats are one click away.
+        self.editable_only.setChecked(True)
         self.editable_only.toggled.connect(self._refresh)
         filter_row.addWidget(self.editable_only)
         self.include_absent = QCheckBox("Include application and non-shipped formats")
@@ -311,7 +314,7 @@ class FormatExplorerTab(QWidget):
         self.detail.setOpenExternalLinks(False)
         self.detail.setOpenLinks(False)
         self.detail.anchorClicked.connect(
-            lambda url: self._follow_tool_link(self.table.currentRow(), url.toString())
+            lambda url: self._follow_detail_link(url.toString())
         )
         self.detail.setMinimumWidth(250)
         self.main_splitter.addWidget(self.detail)
@@ -411,7 +414,30 @@ class FormatExplorerTab(QWidget):
             # nothing and the pane would keep describing the previous format.
             self._on_selected()
         else:
-            self.detail.setHtml("<p>Nothing matches that filter.</p>")
+            self.detail.setHtml(self._nothing_found_html())
+
+    def _nothing_found_html(self) -> str:
+        """Say when only the read-only formats match, instead of looking like there is no such format."""
+
+        text = f"<p>{escape(translate_active_ui_text('Nothing matches that filter.'))}</p>"
+        if not self.editable_only.isChecked():
+            return text
+        hidden = filter_rows(
+            self._rows,
+            self.search_box.text(),
+            shipped_only=not self.include_absent.isChecked(),
+            group=self.group_box.currentData(),
+        )
+        if not hidden:
+            return text
+        label = escape(translate_active_ui_text("Show formats CDMW can only read"))
+        return f'{text}<p><a href="{_SHOW_READ_ONLY_LINK}">{label}</a> ({len(hidden)})</p>'
+
+    def _follow_detail_link(self, target: str) -> None:
+        if target == _SHOW_READ_ONLY_LINK:
+            self.editable_only.setChecked(False)
+            return
+        self._follow_tool_link(self.table.currentRow(), target)
 
     def _apply_semantic_colors(self) -> None:
         colors = _semantic_colors(_active_palette(self.table))

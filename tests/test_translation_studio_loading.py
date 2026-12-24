@@ -15,6 +15,7 @@ from cdmw.core.paloc_format import encode_paloc, parse_paloc
 from tests.test_translation_studio import ENGLISH, KOREAN
 from tools.translation_studio import tab as module
 from tools.translation_studio.catalogue import load_catalogue
+from tools.translation_studio.table_model import TEXT
 
 
 def until(predicate):
@@ -102,7 +103,7 @@ def test_path_change_cancels_old_scan_and_queues_only_the_latest_root(panel, mon
         release.set()
     until(lambda: tab.language_box.count() == 1 and not tab.iter_shutdown_workers())
     assert scans == ["old-installation", "new-installation"]
-    assert tab.language_box.currentText() == "kor"
+    assert tab.language_box.currentText() == "Korean" and tab.language_box.currentData() == "kor"
     assert "new-installation" in tab.archive_label.text()
     edit.clear()
     until(lambda: not tab._refresh_timer.isActive())
@@ -181,7 +182,7 @@ def test_open_paloc_is_background_and_preserves_mod_text_source_and_export_slot(
     assert parsing_threads and parsing_threads[0] != main_thread
     assert tab._catalogue.text_at(0) == "Existing fan translation"
     assert str(source) in tab.status_label.text()
-    assert tab.model.setData(tab.model.index(1, 2), "My correction", Qt.EditRole)
+    assert tab.model.setData(tab.model.index(1, TEXT), "My correction", Qt.EditRole)
     assert tab.export_button.isEnabled()
     files = tab.mod_files()
     assert list(files) == ["gamedata/stringtable/binary__/localizationstring_eng.paloc"]
@@ -199,7 +200,7 @@ def test_build_mod_packages_writes_the_dmm_package_only(panel, monkeypatch, tmp_
     tab, _edit, _settings = panel
     catalogue = load_catalogue(ENGLISH, "eng")
     tab._on_loaded(catalogue, "")
-    assert tab.model.setData(tab.model.index(0, 2), "A correction", Qt.EditRole)
+    assert tab.model.setData(tab.model.index(0, TEXT), "A correction", Qt.EditRole)
     out = tmp_path / "out"
     monkeypatch.setattr(module.QFileDialog, "getExistingDirectory", lambda *args, **kwargs: str(out))
     tab.export_button.click()
@@ -329,8 +330,8 @@ def test_installed_game_populates_and_loads_split_tables_through_the_panel(panel
     edit.setText(str(root))
     until(lambda: tab.language_box.count() > 0 and not tab.iter_shutdown_workers())
     count = tab.language_box.count()
-    tab.language_box.setCurrentText("eng")
-    tab.reference_box.setCurrentText("kor")
+    tab.language_box.setCurrentIndex(tab.language_box.findData("eng"))
+    tab.reference_box.setCurrentIndex(tab.reference_box.findData("kor"))
     tab.load_button.click()
     until(lambda: not tab.iter_shutdown_workers())
     assert tab._catalogue is not None, tab.status_label.text()
@@ -353,5 +354,5 @@ def test_opening_an_extracted_split_table_preserves_its_language_and_filename(pa
     tab.open_file_button.click()
     until(lambda: tab._catalogue is not None and not tab.iter_shutdown_workers())
     assert tab._catalogue.language == "kor"
-    assert tab.model.setData(tab.model.index(0, 2), "A correction", Qt.EditRole)
+    assert tab.model.setData(tab.model.index(0, TEXT), "A correction", Qt.EditRole)
     assert list(tab.mod_files()) == ["gamedata/stringtable/binary__/kor/aidialog.paloc"]

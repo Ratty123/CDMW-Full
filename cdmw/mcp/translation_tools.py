@@ -18,7 +18,7 @@ def _state(tab, args):
                      "category": row.category, "reference": row.reference, "edited": row.edited})
     machine = getattr(tab, "_mcp_translation_dialog", None)
     return {"language": model.catalogue.language if model.catalogue is not None else "",
-            "languages": [tab.language_box.itemText(i) for i in range(tab.language_box.count())],
+            "languages": [tab.language_box.itemData(i) for i in range(tab.language_box.count())],
             "busy": any((tab._thread, tab._language_thread, tab._export_thread,
                          machine._thread if machine is not None else None)),
             "total": model.rowCount(), "status": tab.status_label.text(), "changes": tab.pending_label.text(),

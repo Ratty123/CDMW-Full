@@ -32,6 +32,7 @@ from tools.translation_studio.catalogue import (  # noqa: E402
     language_of,
     load_catalogue,
 )
+from tools.translation_studio.table_model import CATEGORY, KEY, REFERENCE, TEXT  # noqa: E402
 
 
 def _table(*rows: tuple[int, str, str]) -> bytes:
@@ -228,31 +229,31 @@ class ModelTests(unittest.TestCase):
         from PySide6.QtCore import Qt
 
         model, _cat = self._model()
-        self.assertTrue(model.flags(model.index(0, 2)) & Qt.ItemIsEditable)
-        for column in (0, 1, 3):
+        self.assertTrue(model.flags(model.index(0, TEXT)) & Qt.ItemIsEditable)
+        for column in (REFERENCE, CATEGORY, KEY):
             self.assertFalse(model.flags(model.index(0, column)) & Qt.ItemIsEditable)
 
     def test_setting_data_records_the_edit(self) -> None:
         from PySide6.QtCore import Qt
 
         model, cat = self._model()
-        self.assertTrue(model.setData(model.index(0, 2), "Changed.", Qt.EditRole))
+        self.assertTrue(model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole))
         self.assertEqual(cat.edit_count, 1)
-        self.assertEqual(model.data(model.index(0, 2), Qt.DisplayRole), "Changed.")
+        self.assertEqual(model.data(model.index(0, TEXT), Qt.DisplayRole), "Changed.")
 
     def test_an_edited_row_is_marked_and_keeps_the_shipped_text_in_reach(self) -> None:
         from PySide6.QtCore import Qt
 
         model, _cat = self._model()
-        model.setData(model.index(0, 2), "Changed.", Qt.EditRole)
+        model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole)
         self.assertIsNotNone(model.data(model.index(0, 0), Qt.BackgroundRole))
-        self.assertIn("Loaded as:", str(model.data(model.index(0, 2), Qt.ToolTipRole)))
+        self.assertIn("Loaded as:", str(model.data(model.index(0, TEXT), Qt.ToolTipRole)))
 
     def test_reverting_a_row_clears_the_mark(self) -> None:
         from PySide6.QtCore import Qt
 
         model, cat = self._model()
-        model.setData(model.index(0, 2), "Changed.", Qt.EditRole)
+        model.setData(model.index(0, TEXT), "Changed.", Qt.EditRole)
         model.revert_row(0)
         self.assertEqual(cat.edit_count, 0)
         self.assertIsNone(model.data(model.index(0, 0), Qt.BackgroundRole))
@@ -262,8 +263,9 @@ class ModelTests(unittest.TestCase):
 
         model, _cat = self._model()
         self.assertEqual(
-            model.data(model.index(0, 3), Qt.DisplayRole), "회색 갈기는 새벽에 달린다."
+            model.data(model.index(0, REFERENCE), Qt.DisplayRole), "회색 갈기는 새벽에 달린다."
         )
+        self.assertEqual(model.headerData(REFERENCE, Qt.Horizontal), "Korean")
 
     def test_filtering_does_not_stack_selection_connections(self) -> None:
         """Reconnecting per keystroke left one duplicate slot per filter change."""
@@ -1105,7 +1107,7 @@ class TabAiTests(unittest.TestCase):
         tab._on_loaded(fresh, "")
         self.assertIs(tab._catalogue, fresh)
         self.assertTrue(tab.progress_bar.isHidden())
-        self.assertIn("lines in eng", tab.status_label.text())
+        self.assertIn("lines in English", tab.status_label.text())
 
     def test_a_cold_language_listing_drives_a_determinate_progress_bar(self) -> None:
         tab, _cat = self._tab()
@@ -1121,7 +1123,7 @@ class TabAiTests(unittest.TestCase):
         tab, cat = self._tab()
         labels = [label for label, _lines in tab.ai_scopes()]
         self.assertIn("The lines shown below", labels)
-        self.assertIn(f"Every line in {cat.language}", labels)
+        self.assertIn("Every line in English", labels)
 
     def test_a_search_offers_its_own_matches_as_a_scope(self) -> None:
         tab, _cat = self._tab()
@@ -1131,7 +1133,7 @@ class TabAiTests(unittest.TestCase):
 
     def test_an_empty_line_is_never_sent_for_translation(self) -> None:
         tab, cat = self._tab()
-        every = dict(tab.ai_scopes())[f"Every line in {cat.language}"]
+        every = dict(tab.ai_scopes())["Every line in English"]
         self.assertEqual(len(every), 3, "the blank fourth line has nothing to translate")
 
     def test_a_line_carries_its_group_as_context(self) -> None:
