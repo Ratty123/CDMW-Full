@@ -35,7 +35,7 @@ class ArchiveAttachmentBatchMixin:
             QMessageBox.information(
                 self,
                 "Weapon Placement Batch",
-                "Select two or more weapon/model/prefab/HKX/socket rows in Archive Browser first.",
+                "Select two or more weapon/model/prefab/HKX/socket rows in Browse Archives first.",
             )
             return
         self._open_archive_bulk_attachment_placement_dialog(targets)

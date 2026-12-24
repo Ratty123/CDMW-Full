@@ -49,7 +49,7 @@ def build_archive_picker_group(self) -> QWidget:
     actions.setSpacing(6)
     self.archive_picker_refresh_button = QPushButton("Reload List")
     self.archive_picker_refresh_button.setToolTip(
-        "Reload this list from the current Archive Browser view and filter."
+        "Reload this list from the current Browse Archives view and filter."
     )
     self.archive_picker_use_reference_button = QPushButton("Find References")
     self.archive_picker_use_reference_button.setToolTip(
@@ -61,7 +61,7 @@ def build_archive_picker_group(self) -> QWidget:
     self.archive_picker_view_combo.addItem("Flat files", "flat")
     self.archive_picker_view_combo.addItem("Folders", "folders")
     self.archive_picker_view_combo.setToolTip(
-        "Flat files lists the current Archive Browser results directly. Folders keeps the path tree for broad browsing."
+        "Flat files lists the current Browse Archives results directly. Folders keeps the path tree for broad browsing."
     )
     actions.addWidget(self.archive_picker_refresh_button)
     actions.addWidget(self.archive_picker_use_reference_button)
@@ -74,7 +74,7 @@ def build_archive_picker_group(self) -> QWidget:
     view_layout.addWidget(self.archive_picker_view_combo)
     view_layout.addWidget(
         _make_help_button(
-            "Uses the current Archive Browser scan/filter state so you can pick files for Research without leaving this tab. DDS semantics can still use loaded archive sidecars when they are available."
+            "Uses the current Browse Archives scan/filter state so you can pick files for Research without leaving this tab. DDS semantics can still use loaded archive sidecars when they are available."
         )
     )
     actions.addWidget(view_control)
@@ -95,7 +95,7 @@ def build_archive_picker_group(self) -> QWidget:
     tree_layout.setSpacing(0)
     self.archive_picker_tree = EmptyStateTreeWidget(
         "No archive files",
-        "Scan archives or broaden the Archive Browser filter to populate this picker.",
+        "Scan archives or broaden the Browse Archives filter to populate this picker.",
     )
     self.archive_picker_tree.setHeaderLabels(["Name", "Type", "Package"])
     self.archive_picker_tree.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -249,7 +249,7 @@ def build_notes_tab(self) -> QWidget:
     self.notes_use_archive_button = QPushButton("Use Selected File")
     self.notes_use_archive_button.setToolTip("Use the file selected in Archive Files on the right.")
     self.notes_use_search_button = QPushButton("Use Selected Search Result")
-    self.notes_use_search_button.setToolTip("Use the result selected in the Text Search tool.")
+    self.notes_use_search_button.setToolTip("Use the result selected in the Search File Text tool.")
     self.notes_use_compare_button = QPushButton("Use Selected Compare File")
     self.notes_use_compare_button.setToolTip("Use the file selected in the Textures tool's Compare view.")
     use_row.addWidget(self.notes_use_archive_button)

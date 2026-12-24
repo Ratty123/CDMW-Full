@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""No-PySide native DDS export service for Texture Editor documents."""
+"""No-PySide native DDS export service for Textures documents."""
 
 import tempfile
 from dataclasses import dataclass, field

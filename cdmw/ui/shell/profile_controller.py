@@ -469,7 +469,7 @@ class ProfileControllerMixin:
             answer = QMessageBox.question(
                 self,
                 "Import Profile",
-                "Importing a profile will replace current workflow paths, package settings, appearance, startup, preview, window/layout, Texture Replacer, and Texture Editor preferences. Continue?",
+                "Importing a profile will replace current workflow paths, package settings, appearance, startup, preview, window/layout, Textures > Replace, and Textures preferences. Continue?",
             )
             if answer != QMessageBox.Yes:
                 return

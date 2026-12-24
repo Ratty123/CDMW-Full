@@ -52,7 +52,7 @@ class ArchiveIgnoredFoldersGroup(QGroupBox):
         layout.addLayout(buttons)
         self.status_label = QLabel("Changes apply the next time archives are loaded or refreshed.")
         self.status_label.setWordWrap(True)
-        self.status_label.setToolTip("Ignored files are unavailable to Archive Browser and tools using its catalogue. No files are deleted.")
+        self.status_label.setToolTip("Ignored files are unavailable to Browse Archives and tools using its catalogue. No files are deleted.")
         layout.addWidget(self.status_label)
         self.add_folder_button.clicked.connect(self._browse_folder)
         self.add_path_button.clicked.connect(self._enter_path)

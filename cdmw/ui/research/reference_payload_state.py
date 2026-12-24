@@ -169,7 +169,7 @@ def reference_review_missing_status_text() -> str:
 
 
 def reference_review_incomplete_status_text() -> str:
-    return "The selected reference row does not include enough information for Text Search review."
+    return "The selected reference row does not include enough information for Search File Text review."
 
 
 def reference_target_load_state(target_path: str) -> ReferenceTargetLoadState:
@@ -179,7 +179,7 @@ def reference_target_load_state(target_path: str) -> ReferenceTargetLoadState:
             normalized_target="",
             status_text=(
                 "No archive file is currently selected. Use the Archive Files panel in Research, "
-                "or go to Archive Browser and select a file first."
+                "or go to Browse Archives and select a file first."
             ),
             is_error=True,
             should_focus_archive_browser=True,

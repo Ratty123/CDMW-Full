@@ -52,14 +52,14 @@ def default_texture_editor_shortcuts() -> Dict[str, str]:
 def texture_editor_shortcut_labels() -> Dict[str, str]:
     return {
         "open_file": "Open file",
-        "open_archive": "Show in Archive Browser",
+        "open_archive": "Show in Browse Archives",
         "open_compare": "Open current source in Compare",
         "open_project": "Open project",
         "save_project": "Save project",
         "save_png": "Save flattened PNG",
-        "send_replace": "Send to Texture Replacer",
-        "send_workflow": "Send to Texture Workflow",
-        "send_item_icons": "Send to Icon Creator",
+        "send_replace": "Send to Textures > Replace",
+        "send_workflow": "Send to Textures > Upscale",
+        "send_item_icons": "Send to Item Icons",
         "undo": "Undo",
         "redo": "Redo",
         "clear_selection": "Clear selection",

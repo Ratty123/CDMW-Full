@@ -135,7 +135,7 @@ def name_current_draft(tab: object) -> bool:
     manifest_path = getattr(tab, "mesh_editor_draft_manifest_path", None)
     controller = getattr(tab, "standalone_controller", None)
     if manifest_path is None or controller is None:
-        tab.status_message_requested.emit("Open a mesh from Archive Browser to name its draft.", True)
+        tab.status_message_requested.emit("Open a mesh from Browse Archives to name its draft.", True)
         return False
     try:
         plan = controller.mesh_service._session(controller.active_session_id).mesh_draft_plan

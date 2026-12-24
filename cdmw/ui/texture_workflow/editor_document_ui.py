@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Document-level Texture Editor UI operations and prompts."""
+"""Document-level Textures UI operations and prompts."""
 
 import dataclasses
 from typing import Optional, Tuple

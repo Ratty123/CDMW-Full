@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 from cdmw.constants import DEFAULT_UI_THEME
@@ -17,6 +17,9 @@ from cdmw.ui.shell.compact.status_strip import CompactBottomStatusStrip
 from cdmw.ui.shell.navigation_visibility import NavigationVisibilityButton
 from cdmw.ui.table_coherence import install_table_coherence_filter
 from cdmw.ui.themes import UI_THEME_SCHEMES
+
+#: How often the status line reads the visible tool's facts again.
+STATUS_REFRESH_MS = 700
 
 
 class CompactWorkspace(QWidget):
@@ -63,6 +66,13 @@ class CompactWorkspace(QWidget):
         )
         right_layout.addWidget(self.status_strip)
         layout.addWidget(right, stretch=1)
+
+        # Tools change their step, counts and mode without telling the shell, so the
+        # facts of the visible tool are read again while the window is shown.
+        self._status_timer = QTimer(self)
+        self._status_timer.setInterval(STATUS_REFRESH_MS)
+        self._status_timer.timeout.connect(self._refresh_visible_status)
+        self._status_timer.start()
 
         self.rail.tool_requested.connect(self._run_tool_command)
         self.status_strip.drawer_requested.connect(self.drawer.setVisible)
@@ -148,6 +158,10 @@ class CompactWorkspace(QWidget):
     def set_status_snapshot(self, snapshot: CompactStatusSnapshot) -> None:
         self._explicit_snapshot_keys.add(snapshot.tool_key)
         self.status_strip.set_snapshot(snapshot)
+
+    def _refresh_visible_status(self) -> None:
+        if self.isVisible():
+            self._refresh_status_snapshot(self._active_tool_key)
 
     def _refresh_status_snapshot(self, tool_key: str) -> None:
         key = str(tool_key or "")

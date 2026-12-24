@@ -424,7 +424,7 @@ class NewItemStudioTab(QWidget):
             # entry list; the studio then lists the archives itself from the package root
             root_text = str(self._get_package_root() or "").strip()
             if not root_text or not Path(root_text).is_dir():
-                self._snapshot_failed("The archive list is empty and no game folder is set. Set the game folder in the Archive Browser first, then come back.")
+                self._snapshot_failed("The archive list is empty and no game folder is set. Set the game folder in Browse Archives first, then come back.")
                 return
             package_root = Path(root_text)
         if not self._panels_built:

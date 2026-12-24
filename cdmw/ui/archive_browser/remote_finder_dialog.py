@@ -1111,7 +1111,7 @@ class RemoteArchiveFinderDialog(QDialog):
             worn_set=True,
         ):
             suffix = " (result capped)" if result.truncated else ""
-            self._status.setText(f"Scoped the Archive Browser to {len(result.entry_ids):,} files{suffix}.")
+            self._status.setText(f"Scoped Browse Archives to {len(result.entry_ids):,} files{suffix}.")
             self.accept()
         self._update_buttons()
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Status text rules for the standalone Texture Editor UI."""
+"""Status text rules for the standalone Textures UI."""
 
 from dataclasses import dataclass
 from typing import Optional
@@ -47,11 +47,11 @@ def texture_editor_sampled_color_status(color_hex: str) -> str:
 
 
 def texture_editor_busy_status_text() -> str:
-    return "Texture Editor is already busy. Wait for the current task to finish."
+    return "Textures is already busy. Wait for the current task to finish."
 
 
 def texture_editor_task_failed_status_text(task_label: object) -> str:
-    label = str(task_label or "Texture Editor task")
+    label = str(task_label or "Textures task")
     return f"{label} failed."
 
 

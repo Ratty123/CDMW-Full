@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Canvas view-state rules for the standalone Texture Editor UI."""
+"""Canvas view-state rules for the standalone Textures UI."""
 
 from dataclasses import dataclass
 from typing import Dict, Mapping, Optional, Sequence, Tuple

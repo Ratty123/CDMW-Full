@@ -204,7 +204,7 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     more_filters = QToolButton(strip)
     more_filters.setObjectName("CompactArchiveMoreFiltersButton")
     more_filters.setText("More Filters")
-    more_filters.setToolTip("Show or hide Archive Browser filters only.")
+    more_filters.setToolTip("Show or hide Browse Archives filters only.")
     if isinstance(filters_group, QGroupBox):
         filters_group.setTitle("")
         filters_group.setProperty("compactStructural", True)

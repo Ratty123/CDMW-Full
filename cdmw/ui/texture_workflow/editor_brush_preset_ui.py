@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Brush-preset UI coordination for the standalone Texture Editor tab."""
+"""Brush-preset UI coordination for the standalone Textures tab."""
 
 from typing import Optional
 

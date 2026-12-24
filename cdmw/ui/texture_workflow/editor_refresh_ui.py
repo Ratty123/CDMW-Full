@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Canvas, metadata, layer-list, and action refresh coordination for Texture Editor UI."""
+"""Canvas, metadata, layer-list, and action refresh coordination for Textures UI."""
 
 from typing import Optional
 

@@ -19,6 +19,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass
+from functools import lru_cache
 from types import MappingProxyType
 from typing import Mapping
 
@@ -528,9 +529,11 @@ def root_ops(kind):
     return op[1:] if op[0] == "seq" else (op,)
 
 
+@lru_cache(maxsize=None)
 def _top_level_shapes(kind):
     """Each top-level member's consecutive reads; some members are two or more reads. A field a
-    later generation adds or reshapes takes that generation's reads."""
+    later generation adds or reshapes takes that generation's reads. The schema is fixed, so one
+    answer serves every row; callers only read it."""
     shapes = {}
     for program in _programs(kind):
         reads = {}

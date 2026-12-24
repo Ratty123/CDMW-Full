@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Floating selection and transform coordination for the standalone Texture Editor tab."""
+"""Floating selection and transform coordination for the standalone Textures tab."""
 
 import dataclasses
 from typing import Optional, Tuple

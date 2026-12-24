@@ -587,7 +587,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.refresh_button = QPushButton("Refresh Research")
         self.refresh_button.setProperty("primaryAction", True)
         self.refresh_button.setToolTip(
-            "Refresh Research from the current Archive Browser view. DDS semantics also use loaded .pac.xml / .pami sidecars when available."
+            "Refresh Research from the current Browse Archives view. DDS semantics also use loaded .pac.xml / .pami sidecars when available."
         )
         self.refresh_status_label = QLabel("Ready.")
         self.refresh_status_label.setWordWrap(True)

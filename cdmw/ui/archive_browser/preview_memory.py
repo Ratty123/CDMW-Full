@@ -263,7 +263,7 @@ class ArchivePreviewMemoryAuditMixin:
             )
             if main_private >= 3500.0:
                 self.shell.append_archive_log(
-                    "WARNING: Archive Browser RAM is high "
+                    "WARNING: Browse Archives RAM is high "
                     f"during {str(reason or 'audit')}: main_private={main_private:.1f} MiB; "
                     f"workers={','.join(payload.get('archive_active_workers', ()) or ()) or 'none'}."
                 )

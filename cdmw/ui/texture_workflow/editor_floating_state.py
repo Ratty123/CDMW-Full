@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Floating-selection image helpers for the standalone Texture Editor UI."""
+"""Floating-selection image helpers for the standalone Textures UI."""
 
 from collections import OrderedDict
 import dataclasses

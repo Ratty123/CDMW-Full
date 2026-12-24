@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Settings load/save coordination for the standalone Texture Editor tab."""
+"""Settings load/save coordination for the standalone Textures tab."""
 
 from typing import Sequence
 

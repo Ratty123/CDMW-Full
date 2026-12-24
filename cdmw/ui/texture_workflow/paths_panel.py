@@ -31,7 +31,7 @@ class TextureWorkflowPathsPanelMixin:
         self.shell._add_path_row(
             paths_layout,
             2,
-            "Texture Editor PNG root",
+            "Textures PNG root",
             self.texture_editor_png_root_edit,
             self.shell._browse_texture_editor_png_root,
         )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Dialogs used by the standalone Texture Editor UI."""
+"""Dialogs used by the standalone Textures UI."""
 
 from typing import Dict, Optional
 
@@ -17,14 +17,14 @@ class ShortcutEditorDialog(QDialog):
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Texture Editor Shortcuts")
+        self.setWindowTitle("Textures Shortcuts")
         self._defaults = defaults
         self._edits: Dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
 
-        hint = QLabel("Set the shortcuts you want for common Texture Editor actions.")
+        hint = QLabel("Set the shortcuts you want for common Textures actions.")
         hint.setWordWrap(True)
         hint.setObjectName("HintLabel")
         layout.addWidget(hint)

@@ -170,7 +170,7 @@ class ModelPreviewSettingsDialog(QDialog):
         root_layout.setSpacing(10)
 
         self.intro_label = QLabel(
-            "Realtime model-preview controls for the Archive Browser. Adjust these while the preview is visible to see the result immediately."
+            "Realtime model-preview controls for Browse Archives. Adjust these while the preview is visible to see the result immediately."
         )
         self.intro_label.setObjectName("HintLabel")
         self.intro_label.setWordWrap(True)
@@ -211,7 +211,7 @@ class ModelPreviewSettingsDialog(QDialog):
         self.archive_renderer_backend_combo = QComboBox()
         self.archive_renderer_backend_combo.addItem("Preview", self.ARCHIVE_RENDERER_D3D11)
         self.archive_renderer_backend_combo.setToolTip(
-            "Preview is the only Archive Browser model-preview path."
+            "Preview is the only Browse Archives model-preview path."
         )
         self.archive_renderer_backend_combo.setVisible(False)
         self.use_textures_checkbox = QCheckBox("Load textures automatically after geometry")
@@ -715,7 +715,7 @@ class ModelPreviewSettingsDialog(QDialog):
         self.preview_cache_limit_spin.setRange(12, 256)
         self.preview_cache_limit_spin.setSingleStep(4)
         self.preview_cache_limit_spin.setToolTip(
-            "How many recently previewed entries the Archive Browser remembers, so revisiting one skips the rebuild. Each remembered entry is a small reference to its durable package, so this needs the Preview package cache below; with that set to Off, nothing can be remembered."
+            "How many recently previewed entries Browse Archives remembers, so revisiting one skips the rebuild. Each remembered entry is a small reference to its durable package, so this needs the Preview package cache below; with that set to Off, nothing can be remembered."
         )
         self.native_preview_cache_mode_combo = QComboBox()
         self.native_preview_cache_mode_combo.addItem("Off", "off")
@@ -729,7 +729,7 @@ class ModelPreviewSettingsDialog(QDialog):
             "Shows archive metadata and likely same-stem sidecars immediately, then replaces it with the full 3D preview when ready. This changes feedback, not final preview quality."
         )
         self.clear_preview_cache_button = QPushButton("Clear Preview Cache")
-        self.clear_preview_cache_button.setToolTip("Clears in-memory Archive Browser preview results, durable Preview packages, and the PAC XML profile index. Sidecar scan caches on disk are not removed.")
+        self.clear_preview_cache_button.setToolTip("Clears in-memory Browse Archives preview results, durable Preview packages, and the PAC XML profile index. Sidecar scan caches on disk are not removed.")
         preview_cache_layout.addRow("Remembered previews", self.preview_cache_limit_spin)
         preview_cache_layout.addRow("Preview package cache", self.native_preview_cache_mode_combo)
         preview_cache_layout.addRow("", self.quick_then_full_checkbox)

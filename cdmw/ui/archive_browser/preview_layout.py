@@ -192,7 +192,7 @@ class ArchivePreviewLayoutMixin:
         self.archive_action_extract_file_button.setToolTip("Extract the selected archive file through the Archive Extract workflow.")
         self.archive_action_extract_file_button.setEnabled(False)
         self.archive_action_show_only_file_button = QPushButton("Show Only This File")
-        self.archive_action_show_only_file_button.setToolTip("Scope the Archive Browser to only the selected file.")
+        self.archive_action_show_only_file_button.setToolTip("Scope Browse Archives to only the selected file.")
         self.archive_action_show_only_file_button.setEnabled(False)
         self.archive_action_asset_family_button = QPushButton("Asset Family...")
         self.archive_action_asset_family_button.setToolTip(

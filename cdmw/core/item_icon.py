@@ -932,7 +932,7 @@ def _update_loose_mod_manifest_for_item_icon(
     icon_row: dict[str, object] = {
         "path": target_text,
         "format": target_path.suffix.lstrip(".").lower() or "dds",
-        "note": "Generated item icon override from Icon Creator.",
+        "note": "Generated item icon override from Item Icons.",
     }
     if package_group:
         icon_row["package_group"] = package_group

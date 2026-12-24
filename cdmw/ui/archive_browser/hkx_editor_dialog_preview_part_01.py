@@ -191,7 +191,7 @@ def _dialog_step_0026(_state):
         guidance_columns: Sequence[int] = (),
         patchable_value_column: int = -1,
     ) -> None:
-        mono_font = _state.build_monospace_font(_state.self.settings)
+        mono_font = _state.build_monospace_font(_state.self.shell.settings)
         for item in _state._iter_tree_items(tree):
             patchable = _state._hkx_item_is_patchable(item, guidance_columns)
             for column in offset_columns:

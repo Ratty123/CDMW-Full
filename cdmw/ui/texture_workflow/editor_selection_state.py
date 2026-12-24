@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Selection state helpers for the standalone Texture Editor UI."""
+"""Selection state helpers for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass

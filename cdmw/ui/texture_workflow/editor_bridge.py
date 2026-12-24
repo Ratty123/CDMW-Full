@@ -123,7 +123,7 @@ class TextureWorkflowEditorBridgeMixin:
             QMessageBox.warning(
                 self,
                 APP_TITLE,
-                f"{label} is not configured.\n\nInitialize a workspace or set the path manually before sending editor output to Texture Workflow.",
+                f"{label} is not configured.\n\nInitialize a workspace or set the path manually before sending editor output to Textures > Upscale.",
             )
             self.shell.set_status_message(f"{label} is not configured.", error=True)
             return None
@@ -135,11 +135,11 @@ class TextureWorkflowEditorBridgeMixin:
 
     def _open_source_in_texture_editor(self, source_path_text: str, binding: object) -> None:
         if not source_path_text:
-            self.shell.set_status_message("No source file was provided for Texture Editor.", error=True)
+            self.shell.set_status_message("No source file was provided for Textures.", error=True)
             return
         source_path = Path(source_path_text).expanduser()
         if not source_path.exists():
-            self.shell.set_status_message(f"Texture Editor source not found: {source_path}", error=True)
+            self.shell.set_status_message(f"Textures source not found: {source_path}", error=True)
             return
         texture_binding = binding if isinstance(binding, TextureEditorSourceBinding) else None
         self.shell._activate_tool_widget(self.shell.texture_editor_tab)
@@ -182,7 +182,7 @@ class TextureWorkflowEditorBridgeMixin:
             state = live_catalogue_state(self.archive)
             if state == LiveCatalogueState.READY:
                 if not normalized_path:
-                    self.shell.set_status_message("Archive Browser is open. Select a DDS file and use 'Open in Texture Editor'.")
+                    self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
                     return
                 reveal = getattr(self.archive, "_reveal_archive_path_in_live_catalogue", None)
                 if callable(reveal) and reveal(normalized_path, entry):
@@ -190,17 +190,17 @@ class TextureWorkflowEditorBridgeMixin:
             if state == LiveCatalogueState.LOADING:
                 QMessageBox.information(
                     self,
-                    "Archive Browser",
-                    "The archive catalogue is still loading. Try again when the Archive Browser shows its results.",
+                    "Browse Archives",
+                    "The archive catalogue is still loading. Try again when Browse Archives shows its results.",
                 )
-                self.shell.set_status_message("Archive Browser is open; the archive catalogue is still loading.")
+                self.shell.set_status_message("Browse Archives is open; the archive catalogue is still loading.")
                 return
             QMessageBox.information(
                 self,
-                "Archive Browser",
-                "Archive packages are not loaded yet. Open Archive Browser and scan or load the archive cache first.",
+                "Browse Archives",
+                "Archive packages are not loaded yet. Open Browse Archives and scan or load the archive cache first.",
             )
-            self.shell.set_status_message("Archive Browser is open. Load or refresh archive packages to browse DDS files.")
+            self.shell.set_status_message("Browse Archives is open. Load or refresh archive packages to browse DDS files.")
             return
         if normalized_path:
             preferred_index = next(
@@ -213,13 +213,13 @@ class TextureWorkflowEditorBridgeMixin:
                     self.archive.archive_tree.setCurrentItem(target_item)
                     target_item.setSelected(True)
                     self.archive.archive_tree.scrollToItem(target_item, QAbstractItemView.PositionAtCenter)
-                    self.shell.set_status_message(f"Focused Archive Browser on {normalized_path}.")
+                    self.shell.set_status_message(f"Focused Browse Archives on {normalized_path}.")
                     return
             matching_entry = next((entry for entry in self.archive.archive_entries if entry.path == normalized_path), None)
             if matching_entry is not None:
                 if self.shell.worker_thread is not None:
                     self.shell.set_status_message(
-                        "Archive Browser is busy. Wait for the current task to finish, then try again.",
+                        "Browse Archives is busy. Wait for the current task to finish, then try again.",
                         error=True,
                     )
                     return
@@ -241,15 +241,15 @@ class TextureWorkflowEditorBridgeMixin:
                 self.archive.archive_filters_dirty = False
                 self.archive._update_archive_filter_button_state()
                 self.archive._start_archive_filter_worker(normalized_path)
-                self.shell.set_status_message(f"Revealing {normalized_path} in Archive Browser...")
+                self.shell.set_status_message(f"Revealing {normalized_path} in Browse Archives...")
                 return
             else:
                 self.shell.set_status_message(
-                    f"Archive Browser is open. Could not find {normalized_path} in the loaded archive index.",
+                    f"Browse Archives is open. Could not find {normalized_path} in the loaded archive index.",
                     error=True,
                 )
         else:
-            self.shell.set_status_message("Archive Browser is open. Select a DDS file and use 'Open in Texture Editor'.")
+            self.shell.set_status_message("Browse Archives is open. Select a DDS file and use 'Open in Textures'.")
 
     def _open_archive_entry_in_texture_editor(self, entry: ArchiveEntry) -> None:
         if getattr(entry, "prepared_path", None) is None:
@@ -278,7 +278,7 @@ class TextureWorkflowEditorBridgeMixin:
         try:
             source_path, _note = ensure_archive_preview_source(entry)
         except Exception as exc:
-            self.shell.set_status_message(f"Could not open archive file in Texture Editor: {exc}", error=True)
+            self.shell.set_status_message(f"Could not open archive file in Textures: {exc}", error=True)
             return
         self.open_prepared_archive_texture(entry, source_path)
 
@@ -316,7 +316,7 @@ class TextureWorkflowEditorBridgeMixin:
         initial_dir = self.png_root_edit.text().strip() or self.original_dds_edit.text().strip() or str(self.shell.settings_file_path.parent)
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open image or DDS in Texture Editor",
+            "Open image or DDS in Textures",
             initial_dir,
             "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp);;All files (*.*)",
         )
@@ -328,7 +328,7 @@ class TextureWorkflowEditorBridgeMixin:
 
     def _set_texture_editor_export_progress(self, detail: str) -> None:
         self.shell.reset_progress()
-        self.phase_value.setText("Texture Editor Export")
+        self.phase_value.setText("Textures Export")
         self.phase_progress_value.setText(detail)
         self.current_file_value.setText(detail)
         self.progress_bar.setRange(0, 0)

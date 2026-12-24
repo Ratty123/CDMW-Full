@@ -144,7 +144,7 @@ class TextSearchControllerMixin:
             self.status_message_requested.emit("No highlight query was provided for the selected reference.", True)
             return False
         if self.is_busy():
-            self.status_message_requested.emit("Text Search is busy. Wait for the current search to finish first.", True)
+            self.status_message_requested.emit("Search File Text is busy. Wait for the current search to finish first.", True)
             return False
 
         self._preview_debounce_timer.stop()
@@ -193,8 +193,8 @@ class TextSearchControllerMixin:
         self.search_progress_bar.setRange(0, 1)
         self.search_progress_bar.setValue(1)
         self.search_progress_bar.setFormat("Ready")
-        self.append_log(f"Opened {result.relative_path} in Text Search for reference review (highlight: {query}).")
-        self.status_message_requested.emit(f"Opened {file_name} in Text Search and highlighted '{query}'.", False)
+        self.append_log(f"Opened {result.relative_path} in Search File Text for reference review (highlight: {query}).")
+        self.status_message_requested.emit(f"Opened {file_name} in Search File Text and highlighted '{query}'.", False)
         self._update_controls()
         self._schedule_preview(result)
         return True
@@ -336,7 +336,7 @@ class TextSearchControllerMixin:
             self.path_filter_edit.setText(path_hint.strip())
         self.source_combo.setCurrentIndex(max(0, self.source_combo.findData("archive")))
         self.flush_settings_save()
-        self.status_message_requested.emit("Regex preset applied to Text Search.", False)
+        self.status_message_requested.emit("Regex preset applied to Search File Text.", False)
 
     def start_search(self) -> None:
         if self.external_busy or self.is_busy():

@@ -439,7 +439,7 @@ class TextureWorkflowSetupPanelMixin:
                 "png_root": config.png_root,
                 "output_root": config.output_root,
                 "staging_png_root": config.dds_staging_root,
-                "notes": "This dialog is read-only. Model paths and all editable backend or texture-policy controls remain in the main Texture Workflow panel.",
+                "notes": "This dialog is read-only. Model paths and all editable backend or texture-policy controls remain in the main Textures > Upscale panel.",
             }
         )
         dialog.exec()

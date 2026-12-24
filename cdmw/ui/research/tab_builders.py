@@ -373,10 +373,10 @@ def build_references_page(self) -> QWidget:
     target_actions_row = QHBoxLayout()
     target_actions_row.setSpacing(8)
     self.reference_extract_button = QPushButton("Extract Related Set")
-    self.reference_review_text_button = QPushButton("Review In Text Search")
+    self.reference_review_text_button = QPushButton("Open in Search File Text")
     self.reference_review_text_button.setEnabled(False)
     self.reference_review_text_button.setToolTip(
-        "Open the selected reference row in Text Search to read the XML around it."
+        "Open the selected reference row in Search File Text to read the XML around it."
     )
     self.reference_status_label = QLabel("Select an archive file or enter a path to resolve relationships.")
     self.reference_status_label.setWordWrap(True)

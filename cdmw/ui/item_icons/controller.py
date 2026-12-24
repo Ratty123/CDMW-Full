@@ -85,7 +85,7 @@ class ItemIconRecordListMixin:
         self.records_tree.blockSignals(False)
         self._pending_record_select_key = selected_key
         self.library_status_label.setText(
-            f"Populating icon sources... 0/{self._pending_record_total:,} shown."
+            f"Listing pictures... 0/{self._pending_record_total:,}"
         )
         self._flush_record_population_batch()
 
@@ -119,7 +119,7 @@ class ItemIconRecordListMixin:
             if target_item is not None:
                 self.records_tree.setCurrentItem(target_item)
             self.library_status_label.setText(
-                f"{self._pending_record_total:,}/{len(self.records):,} icon source(s) shown."
+                f"{self._pending_record_total:,} of {len(self.records):,} pictures"
             )
             self._sync_sources_empty_state()
             return
@@ -131,7 +131,7 @@ class ItemIconRecordListMixin:
         self.records_tree.setUpdatesEnabled(True)
         shown = self._pending_record_total - len(self._pending_record_rows)
         self.library_status_label.setText(
-            f"Populating icon sources... {shown:,}/{self._pending_record_total:,} shown."
+            f"Listing pictures... {shown:,}/{self._pending_record_total:,}"
         )
         if self._pending_record_rows:
             self._record_population_timer.start()
@@ -304,10 +304,13 @@ class ItemIconRecordListMixin:
         for entry in shown:
             path = self._target_path_for_entry(entry)
             self.target_combo.addItem(path, entry)
+        listing = bool(getattr(getattr(self, "_target_catalogue", None), "loading", False))
         if not self._target_entries:
-            self.target_combo.addItem("Load archive data to choose existing item icon targets", None)
+            self.target_combo.addItem(
+                "Listing the game's icons..." if listing else "Scan the game archives in Browse Archives first", None
+            )
         elif not shown:
-            self.target_combo.addItem("No existing item icon target matches this filter", None)
+            self.target_combo.addItem("No game icon matches this text", None)
         if selected_entry is not None:
             selected_path = self._target_path_for_entry(selected_entry)
             selected_index = self.target_combo.findText(selected_path)
@@ -315,13 +318,13 @@ class ItemIconRecordListMixin:
                 self.target_combo.setCurrentIndex(selected_index)
         self.target_combo.blockSignals(False)
         if not self._target_entries:
-            self.target_match_label.setText("No archive item icon targets are loaded yet.")
+            self.target_match_label.setText("")
         elif len(matches) > len(shown):
             self.target_match_label.setText(
-                f"Showing {len(shown):,} of {len(matches):,} matching existing icon target(s). Type more of the path/name to narrow it."
+                f"Showing {len(shown):,} of {len(matches):,} game icons. Type more of the name to narrow it."
             )
         else:
-            self.target_match_label.setText(f"{len(matches):,} matching existing icon target(s).")
+            self.target_match_label.setText(f"{len(matches):,} game icon(s).")
 
     def _handle_target_filter_changed(self) -> None:
         self._target_filter_timer.stop()
@@ -347,7 +350,8 @@ class ItemIconRecordListMixin:
     def refresh_targets(self, *, force: bool = False, update_preview: bool = True) -> None:
         current_entry = self._current_target_entry()
         current_path = str(getattr(current_entry, "path", "") or "") if current_entry is not None else ""
-        archive_entries = self.get_archive_entries()
+        catalogue = getattr(self, "_target_catalogue", None)
+        archive_entries = catalogue.entries if catalogue is not None and catalogue.entries else self.get_archive_entries()
         signature = self._archive_target_signature(archive_entries)
         if not force and signature == self._target_entries_signature:
             if update_preview:
@@ -376,14 +380,14 @@ class ItemIconRecordListMixin:
     def use_archive_selection_as_target(self) -> None:
         selected_path = str(self.get_current_archive_path() or "").replace("\\", "/").strip()
         if not selected_path:
-            QMessageBox.information(self, "Icon Creator", "Select an item icon DDS in Archive Browser first.")
+            QMessageBox.information(self, "Item Icons", "Select an item icon DDS in Browse Archives first.")
             return
         entry = self._target_entry_for_path(selected_path)
         if entry is None:
             QMessageBox.warning(
                 self,
-                "Icon Creator",
-                "The current Archive Browser selection is not a loaded existing item icon target.",
+                "Item Icons",
+                "The file selected in Browse Archives is not one of the game's item icons.",
             )
             return
         self.target_filter_edit.setText(self._target_path_for_entry(entry))
@@ -393,7 +397,7 @@ class ItemIconRecordListMixin:
     def open_current_target_in_archive_browser(self) -> None:
         target_path = self._current_target_path()
         if not target_path:
-            QMessageBox.information(self, "Icon Creator", "Choose an existing target icon path first.")
+            QMessageBox.information(self, "Item Icons", "Choose a game icon first.")
             return
         self.open_target_in_archive_requested.emit(target_path)
 

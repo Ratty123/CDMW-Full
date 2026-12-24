@@ -105,7 +105,7 @@ def saved_work_status_text(code: str) -> str:
     if code == STATUS_ORIGINAL_UNKNOWN:
         return "Original game version unknown"
     if code == STATUS_GAME_NOT_LOADED:
-        return "Load the game in Archive Browser to check"
+        return "Load the game in Browse Archives to check"
     if code == STATUS_LOCAL_ONLY:
         return "Custom file (not in vanilla game)"
     if code == STATUS_PACKAGE_FOUND:

@@ -66,6 +66,8 @@ class TextSearchArchiveCatalogueMixin:
             self.results_summary_label.setText(
                 f"Archive source ready: {session.entry_count:,} worker-catalogued entry(s) available for text search."
             )
+        if hasattr(self, "results_stack") and not self.search_results and not self.is_busy():
+            self._sync_results_empty_state(show_results=False)
 
     def _catalogue_archive_ready(self) -> bool:
         return self.archive_catalogue_service is not None and self.archive_catalogue_session is not None

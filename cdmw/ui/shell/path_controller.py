@@ -75,7 +75,7 @@ class PathControllerMixin:
         self._browse_directory(self.textures.png_root_edit, "Select PNG Root")
 
     def _browse_texture_editor_png_root(self) -> None:
-        self._browse_directory(self.textures.texture_editor_png_root_edit, "Select Texture Editor PNG Root")
+        self._browse_directory(self.textures.texture_editor_png_root_edit, "Select Textures PNG Root")
 
     def _browse_dds_staging_root(self) -> None:
         self._browse_directory(self.textures.dds_staging_root_edit, "Select DDS Staging PNG Root")

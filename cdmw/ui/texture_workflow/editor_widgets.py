@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Small widgets used by the standalone Texture Editor UI."""
+"""Small widgets used by the standalone Textures UI."""
 
 import math
 from typing import Optional, Sequence, Tuple

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Status, sidebar scroll, and cache invalidation helpers for Texture Editor UI."""
+"""Status, sidebar scroll, and cache invalidation helpers for Textures UI."""
 
 from typing import Callable, Optional, Tuple
 

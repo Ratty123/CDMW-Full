@@ -34,7 +34,7 @@ class ReplaceAssistantReviewDialog(QDialog):
         self.compare_thread: Optional[QThread] = None
         self.pending_item: Optional[ReplaceAssistantReviewItem] = None
 
-        self.setWindowTitle("Texture Replacer Review")
+        self.setWindowTitle("Textures > Replace Review")
         self.resize(1320, 820)
 
         root_layout = QHBoxLayout(self)

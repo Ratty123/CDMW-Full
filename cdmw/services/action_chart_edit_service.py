@@ -989,7 +989,7 @@ def chart_archive_index(
 
     text = str(root or "").strip()
     if not text or not Path(text).is_dir():
-        raise ActionChartError("Set the game folder in Archive Browser before editing action charts.")
+        raise ActionChartError("Set the game folder in Browse Archives before editing action charts.")
     root = Path(text)
     raise_if_cancelled(stop_event, "Reading the game archives was cancelled.")
     # A full scan and a published catalogue can select different active overrides.

@@ -625,7 +625,7 @@ class ReplaceAssistantTab(
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(2000)
-        self.log_view.setPlaceholderText("Texture Replacer log will appear here.")
+        self.log_view.setPlaceholderText("Textures > Replace log will appear here.")
         settings_layout.addWidget(self.log_view, stretch=1)
         self.settings_scroll = QScrollArea()
         self.settings_scroll.setFrameShape(QScrollArea.NoFrame)

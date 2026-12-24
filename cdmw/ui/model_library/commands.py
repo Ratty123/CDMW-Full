@@ -525,7 +525,7 @@ class ModelLibraryCommandsMixin:
             icon_action = menu.addAction("Generate Icon From Preview")
             icon_action.setEnabled(self._payload_can_preview_here(payload))
             icon_action.triggered.connect(self.generate_icon_from_preview)
-            preview_action = menu.addAction("Preview In Archive Browser")
+            preview_action = menu.addAction("Preview in Browse Archives")
             preview_action.setEnabled(self._payload_can_import(payload))
             preview_action.triggered.connect(self.preview_selected_model)
             import_action = menu.addAction(f"Use in {self._new_item_tool_name()}")

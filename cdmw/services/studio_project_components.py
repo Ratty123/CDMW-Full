@@ -110,7 +110,7 @@ def atmosphere_component(edits) -> Make:
     if edits.texture_files:
         raise ProjectServiceError(
             "Replacement DDS files are not part of a project yet: " + ", ".join(sorted(edits.texture_files))
-            + ". Swap the path to another game texture, or edit the texture in the Texture Editor.")
+            + ". Swap the path to another game texture, or edit the texture in Textures.")
     if edits.is_empty:
         raise ProjectServiceError("The atmosphere edits change nothing yet.")
     data = edits.to_data()

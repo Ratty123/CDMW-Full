@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Layer list display rules for the standalone Texture Editor UI."""
+"""Layer list display rules for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass

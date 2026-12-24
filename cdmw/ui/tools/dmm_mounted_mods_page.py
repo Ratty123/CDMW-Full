@@ -483,7 +483,7 @@ class DmmMountedModsPage(QWidget):
         self.enabled_checkbox = QCheckBox(self.tr("Show DMM's mounted files in CDMW"))
         self.enabled_checkbox.setObjectName("DmmDialogShowMountedMods")
         self.enabled_checkbox.setToolTip(
-            self.tr("When checked, Browse Archives, Mesh Editor, Texture Editor, and Extract use the files DMM mounts instead of vanilla.")
+            self.tr("When checked, Browse Archives, Mesh Editor, Textures, and Extract use the files DMM mounts instead of vanilla.")
         )
         self.enabled_checkbox.setChecked(current_overlay().enabled)
         top_row.addWidget(self.enabled_checkbox)
@@ -634,7 +634,7 @@ class DmmMountedModsPage(QWidget):
         self.show_in_browse_button.setToolTip(self.tr("Jump to the selected mounted file inside Browse Archives."))
         self.open_mesh_button = QPushButton(self.tr("Open in Mesh Editor"))
         self.open_mesh_button.setObjectName("mod_management_dmm_open_mesh")
-        self.open_texture_button = QPushButton(self.tr("Open in Texture Editor"))
+        self.open_texture_button = QPushButton(self.tr("Open in Textures"))
         self.open_texture_button.setObjectName("mod_management_dmm_open_texture")
         self.open_prefab_button = QPushButton(self.tr("Open Prefab Inspector..."))
         self.open_prefab_button.setObjectName("mod_management_dmm_open_prefab")
@@ -1719,7 +1719,7 @@ class DmmMountedModsPage(QWidget):
         shell = getattr(self._archive, "shell", None)
         textures = getattr(shell, "textures", None)
         if not callable(getattr(textures, "open_prepared_archive_texture", None)):
-            self._report_status(self.tr("The Texture Editor is unavailable."), error=True)
+            self._report_status(self.tr("Textures is unavailable."), error=True)
             return ""
         game_root = self._game_root()
         self._texture_generation += 1
@@ -1738,7 +1738,7 @@ class DmmMountedModsPage(QWidget):
         threading.Thread(target=run, name="dmm-mounted-open-texture", daemon=True).start()
         if row.is_overridden:
             self._report_status(
-                self.tr("Opening overridden {value_0} from {value_1} in Texture Editor (overridden by {value_2})...").format(
+                self.tr("Opening overridden {value_0} from {value_1} in Textures (overridden by {value_2})...").format(
                     value_0=row.game_path,
                     value_1=row.mod,
                     value_2=row.winning_mod,
@@ -1746,7 +1746,7 @@ class DmmMountedModsPage(QWidget):
             )
         else:
             self._report_status(
-                self.tr("Opening {value_0} from DMM's {value_1} in Texture Editor...").format(
+                self.tr("Opening {value_0} from DMM's {value_1} in Textures...").format(
                     value_0=row.game_path,
                     value_1=row.mod,
                 )
@@ -1764,7 +1764,7 @@ class DmmMountedModsPage(QWidget):
         textures = getattr(shell, "textures", None)
         opener = getattr(textures, "open_prepared_archive_texture", None)
         if not callable(opener):
-            self._report_status(self.tr("The Texture Editor is unavailable."), error=True)
+            self._report_status(self.tr("Textures is unavailable."), error=True)
             return
         opener(entry, prepared_path)
         if callable(self._on_navigated):

@@ -68,7 +68,7 @@ def _continue_startup_archive_autoload(
             )
             QTimer.singleShot(0, window.shell._maybe_autoload_archive_on_startup)
         else:
-            startup_splash.set_detail("Loading Archive Browser...")
+            startup_splash.set_detail("Loading Browse Archives...")
         _write_heartbeat("archive_autoload_queued")
     else:
         _write_heartbeat("running")
@@ -228,7 +228,7 @@ class StartupPromptMixin:
             return
         deadline = float(getattr(self, "_startup_splash_finish_after_paint_deadline", 0.0) or 0.0)
         if self._startup_archive_first_paint_needed() and time.monotonic() < deadline:
-            self._update_startup_splash("Opening Archive Browser...", 0, 0)
+            self._update_startup_splash("Opening Browse Archives...", 0, 0)
             self.archive._schedule_archive_browser_first_visible_paint_marker(80)
             self._schedule_startup_splash_finish_after_main_window_paint(140)
             return
@@ -303,7 +303,7 @@ class StartupPromptMixin:
             schedule_crash_draft_offer(self)  # offers the drafts the session that died had saved
             message = (
                 "Startup archive auto-load skipped because the previous session did not shut down cleanly. "
-                "Open Archive Browser manually after the window is responsive, or use Help > Export Diagnostics "
+                "Open Browse Archives manually after the window is responsive, or use Help > Export Diagnostics "
                 "to share the crash context."
             )
             self.append_archive_log(message)
@@ -331,11 +331,11 @@ class StartupPromptMixin:
             return
         self._startup_archive_autoload_dispatched = True
 
-        self.append_archive_log("Startup Archive Browser preload is enabled.")
+        self.append_archive_log("Startup Browse Archives preload is enabled.")
         if bool(getattr(self, "_startup_archive_path_prompt_accepted", False)):
             self.append_archive_log("Archive catalogue loading will continue in the background after CDMW opens.")
         else:
-            self._update_startup_splash("Loading Archive Browser...")
+            self._update_startup_splash("Loading Browse Archives...")
         self.archive.archive_startup_autoload_defer_preview = True
         self.archive.archive_startup_hold_until_ready = False
         self.archive.archive_startup_index_warmup_required = False

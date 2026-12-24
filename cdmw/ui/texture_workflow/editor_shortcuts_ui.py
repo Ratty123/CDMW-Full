@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Shortcut registration and editing UI for the standalone Texture Editor tab."""
+"""Shortcut registration and editing UI for the standalone Textures tab."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut

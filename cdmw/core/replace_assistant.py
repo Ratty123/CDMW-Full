@@ -93,7 +93,7 @@ def build_replace_assistant_archive_index(
     if on_progress is not None and total_entries:
         on_progress(0, total_entries, f"Indexing archive entries 0 / {total_entries}...")
     for index, entry in enumerate(entries, start=1):
-        raise_if_cancelled(stop_event, "Texture Replacer matching cancelled by user.")
+        raise_if_cancelled(stop_event, "Textures > Replace matching cancelled by user.")
         rel_key = PurePosixPath(entry.path.replace("\\", "/")).as_posix().lower()
         relative_index[rel_key] = entry
         package_root = entry.pamt_path.parent.name.strip() or "package"
@@ -116,7 +116,7 @@ def build_replace_assistant_archive_index(
             if on_progress is not None:
                 on_progress(total_entries, total_entries, "Scanning Original DDS root for local matches...")
             for dds_path in resolved_original_root.rglob("*.dds"):
-                raise_if_cancelled(stop_event, "Texture Replacer matching cancelled by user.")
+                raise_if_cancelled(stop_event, "Textures > Replace matching cancelled by user.")
                 if not dds_path.is_file():
                     continue
                 resolved_dds = dds_path.resolve()
@@ -709,7 +709,7 @@ def build_replace_assistant_package(
     on_progress: Optional[Callable[[int, int, str], None]] = None,
     on_current_file: Optional[Callable[[str], None]] = None,
 ) -> ReplaceAssistantBuildSummary:
-    raise_if_cancelled(stop_event, "Texture Replacer build cancelled by user.")
+    raise_if_cancelled(stop_event, "Textures > Replace build cancelled by user.")
     archive_index = build_replace_assistant_archive_index(archive_entries, original_dds_root=original_dds_root)
     resolved_original_dds_root: Optional[Path] = None
     sidecars_by_group: Dict[str, List[Path]] = {}
@@ -738,13 +738,13 @@ def build_replace_assistant_package(
     cancelled = False
     review_items: List[ReplaceAssistantReviewItem] = []
     try:
-        raise_if_cancelled(stop_event, "Texture Replacer build cancelled by user.")
+        raise_if_cancelled(stop_event, "Textures > Replace build cancelled by user.")
         stage_root.mkdir(parents=True, exist_ok=True)
         if on_log:
             on_log(f"Building replace package stage in {stage_root}")
 
         for index, item in enumerate(items, start=1):
-            raise_if_cancelled(stop_event, "Texture Replacer build cancelled by user.")
+            raise_if_cancelled(stop_event, "Textures > Replace build cancelled by user.")
             source_path = item.source_path.expanduser().resolve()
             current_file_label = source_path.name
             if on_current_file:
@@ -941,7 +941,7 @@ def build_replace_assistant_package(
             if on_progress:
                 on_progress(index, total_items, f"{index} / {total_items} items")
 
-        raise_if_cancelled(stop_event, "Texture Replacer build cancelled by user.")
+        raise_if_cancelled(stop_event, "Textures > Replace build cancelled by user.")
 
         if failed_items == 0 and unresolved_items == 0:
             published_packages = publish_replace_assistant_packages(
@@ -985,7 +985,7 @@ def build_replace_assistant_package(
     except RunCancelled:
         cancelled = True
         if on_log:
-            on_log("Texture Replacer build cancelled by user.")
+            on_log("Textures > Replace build cancelled by user.")
         return ReplaceAssistantBuildSummary(
             total_items=total_items,
             built_items=built_items,

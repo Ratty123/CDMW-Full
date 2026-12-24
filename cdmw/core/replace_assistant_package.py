@@ -38,7 +38,7 @@ def publish_replace_assistant_packages(
     publication: list[tuple[Path, Path]] = []
     with ExitStack() as staging:
         for profile, profile_options in mod_package_expanded_export_options(base_options, kind="dds_loose_mod"):
-            raise_if_cancelled(stop_event, "Texture Replacer build cancelled by user.")
+            raise_if_cancelled(stop_event, "Textures > Replace build cancelled by user.")
             active_options = effective_mod_package_export_options_for_kind("dds_loose_mod", profile_options)
             profile_suffix = active_options.output_profile_suffix or profile
             package_root = resolve_mod_package_profile_root(
@@ -70,7 +70,7 @@ def publish_replace_assistant_packages(
                 payload_root = package_root
             published.append((package_root, payload_root))
         atomic_publish_paths(publication, check_cancelled=lambda: raise_if_cancelled(
-            stop_event, "Texture Replacer build cancelled by user.",
+            stop_event, "Textures > Replace build cancelled by user.",
         ))
     if on_log is not None:
         for package_root, _ in published:

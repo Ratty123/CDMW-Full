@@ -68,7 +68,7 @@ class ArchiveControlsPanelMixin:
         self.archive_asset_catalog_button = QPushButton("Item Finder")
         self.archive_asset_catalog_button.setToolTip(
             "Open a localized item/asset finder built from iteminfo, localization, model links, and recovered icon paths. "
-            "Selecting a row can scope the Archive Browser to that asset's likely files."
+            "Selecting a row can scope Browse Archives to that asset's likely files."
         )
         self.archive_asset_catalog_button.setEnabled(False)
         self.archive_character_finder_button = QPushButton("Body & Face Finder".replace("&", "&&"))
@@ -402,7 +402,7 @@ class ArchiveControlsPanelMixin:
         archive_paths_layout.setColumnStretch(1, 1)
         archive_locations_hint = QLabel(
             "Set the game/package path before scanning. Sidecar cache building can take a long time on first use; "
-            "let it finish when you enable it, and configure it under Archive Browser Performance."
+            "let it finish when you enable it, and configure it under Browse Archives Performance."
         )
         archive_locations_hint.setObjectName("HintLabel")
         archive_locations_hint.setWordWrap(True)

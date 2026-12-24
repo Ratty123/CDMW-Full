@@ -160,7 +160,7 @@ def _handle_archive_picker_view_changed(self) -> None:
         )
     elif self.archive_picker_entries:
         self.archive_picker_status_label.setText(
-            f"{len(self.archive_picker_entries):,} archive file(s) available from the current Archive Browser view."
+            f"{len(self.archive_picker_entries):,} archive file(s) available from the current Browse Archives view."
         )
 
 def mark_archive_picker_dirty(self) -> None:

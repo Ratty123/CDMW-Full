@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Image and icon helpers for the standalone Texture Editor UI."""
+"""Image and icon helpers for the standalone Textures UI."""
 
 from typing import Optional
 

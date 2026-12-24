@@ -392,7 +392,7 @@ def load_texture_workflow_panel_settings(workspace, panel: str, defaults) -> Non
     }
     loader = loaders.get(panel)
     if loader is None:
-        raise ValueError(f"Unknown Texture Workflow panel: {panel}")
+        raise ValueError(f"Unknown Textures > Upscale panel: {panel}")
     loader(workspace, defaults)
     if panel == "settings":
         workspace.shell._apply_csv_log_enabled_state()

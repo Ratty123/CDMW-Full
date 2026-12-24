@@ -29,7 +29,7 @@ class TextureWorkflowSetupOverviewPanelMixin:
         setup_workspace_layout.setVerticalSpacing(8)
         self.init_workspace_button = QPushButton("Init Workspace")
         self.create_folders_button = QPushButton("Create Folders")
-        self.open_texture_editor_button = QPushButton("Open File In Texture Editor")
+        self.open_texture_editor_button = QPushButton("Open in Textures")
         setup_workspace_layout.addWidget(self.init_workspace_button, 0, 0)
         setup_workspace_layout.addWidget(self.create_folders_button, 1, 0)
         setup_workspace_layout.addWidget(self.open_texture_editor_button, 2, 0)

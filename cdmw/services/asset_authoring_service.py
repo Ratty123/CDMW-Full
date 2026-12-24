@@ -30,9 +30,9 @@ OPENIMAGEIO_SOURCE_FALLBACKS: Mapping[str, str] = {
     ".ptx": "none: needs your own OpenImageIO",
     ".ptex": "none: needs your own OpenImageIO",
     ".psd": "Pillow reads the flattened image a .psd stores; layers need your own OpenImageIO",
-    ".tga": "Pillow: Texture Workflow's Add Textures and the Texture Editor open it",
-    ".tif": "Pillow: Texture Workflow's Add Textures opens it",
-    ".tiff": "Pillow: Texture Workflow's Add Textures opens it",
+    ".tga": "Pillow: Textures > Upscale's Add Textures and Textures open it",
+    ".tif": "Pillow: Textures > Upscale's Add Textures opens it",
+    ".tiff": "Pillow: Textures > Upscale's Add Textures opens it",
 }
 _EXISTING_IMAGE_WORKFLOW_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".bmp", ".dds"})
 _CDMW_MESH_CORE_BACKEND_LABELS = {

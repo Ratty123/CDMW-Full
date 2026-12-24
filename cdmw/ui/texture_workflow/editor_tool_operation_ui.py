@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Canvas tool operation coordination for the standalone Texture Editor tab."""
+"""Canvas tool operation coordination for the standalone Textures tab."""
 
 import dataclasses
 

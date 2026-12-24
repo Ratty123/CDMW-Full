@@ -188,10 +188,7 @@ def test_panels_place_each_widget_in_a_layout_once(tmp_path: Path, monkeypatch) 
     tab = _make_tab(tmp_path)
     try:
         grid = tab._item_icons_metadata_grid
-        for column, button in enumerate(
-            (tab.save_metadata_button, tab.open_editor_button, tab.delete_source_button)
-        ):
-            assert grid.getItemPosition(grid.indexOf(button)) == (3, column, 1, 1)
+        assert grid.getItemPosition(grid.indexOf(tab.save_metadata_button)) == (3, 1, 1, 1)
     finally:
         _finish_tab(tab)
         tab.deleteLater()

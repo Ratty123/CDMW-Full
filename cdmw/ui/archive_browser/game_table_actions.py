@@ -695,15 +695,26 @@ class ArchiveGameTableActionsMixin:
         dialog._load_generation = generation
         root = self._game_table_root()
         entries = tuple(getattr(self, "archive_entries", ()) or ())
-        scan = (lambda _root: entries) if entries else None
         full_editor = bool(getattr(dialog.editor, "_full_editor", False))
 
         def _load(_log, stop_event):
-            layers = archive_table_layers(root, table, scan=scan, stop_event=stop_event)
+            scanned: list[tuple] = [entries] if entries else []
+
+            def scan_once(folder):
+                # One scan serves the table and its names.
+                if not scanned:
+                    from cdmw.core.archive_scan_cache import scan_archive_entries
+
+                    scanned.append(tuple(scan_archive_entries(folder)))
+                return scanned[0]
+
+            layers = archive_table_layers(root, table, scan=scan_once, stop_event=stop_event)
             if full_editor:
+                decoded: dict[str, object] = {}
                 try:
                     names = load_table_display_names(
-                        root, table, layers, entries=entries or None, stop_event=stop_event
+                        root, table, layers, entries=scanned[0] if scanned else None, stop_event=stop_event,
+                        decoded_layers=decoded, experimental=want_exp,
                     )
                 except RunCancelled:
                     raise
@@ -716,6 +727,7 @@ class ArchiveGameTableActionsMixin:
                     experimental=want_exp,
                     display_names=names,
                     include_readonly=True,
+                    decoded_layers=decoded,
                 )
             else:
                 index = load_table_index(table, layers, stop_event=stop_event, experimental=want_exp)

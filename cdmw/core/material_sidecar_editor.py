@@ -742,7 +742,7 @@ def detect_material_sidecar_preview_model_candidates(
             order_by_path.setdefault(key, len(order_by_path))
 
     if _is_preview_model_entry(current_entry):
-        add(current_entry, "current", "Current Archive Browser model selection")
+        add(current_entry, "current", "Current Browse Archives model selection")
 
     for reference in references:
         resolved_entry = getattr(reference, "resolved_entry", None)

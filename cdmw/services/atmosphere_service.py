@@ -301,7 +301,7 @@ def find_atmosphere_entries(
 
     text = str(root or "").strip()
     if not text or not Path(text).is_dir():
-        raise AtmosphereError("Set the game folder in Archive Browser before opening Atmosphere & Weather.")
+        raise AtmosphereError("Set the game folder in Browse Archives before opening Atmosphere & Weather.")
     root = Path(text)
     key = str(root.resolve()).lower()
     stamp = _pamt_stamp(root) if scan is None else ()
@@ -453,7 +453,7 @@ def build_outputs(library: AtmosphereLibrary, edits: AtmosphereEdits,
     if edits.texture_files:
         raise AtmosphereError(
             "Replacement DDS files are not exported from Atmosphere & Weather yet: "
-            + ", ".join(sorted(edits.texture_files)) + ". Edit the texture in the Texture Editor and export it "
+            + ", ".join(sorted(edits.texture_files)) + ". Edit the texture in Textures and export it "
             "there, or swap the path to another game texture.")
     return tuple(outputs)
 

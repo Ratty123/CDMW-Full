@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Adjustment display and default-state helpers for the standalone Texture Editor UI."""
+"""Adjustment display and default-state helpers for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass

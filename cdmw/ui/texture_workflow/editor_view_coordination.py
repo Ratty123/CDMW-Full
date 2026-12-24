@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Navigation, zoom, grid, and view-state coordination for Texture Editor UI."""
+"""Navigation, zoom, grid, and view-state coordination for Textures UI."""
 
 from typing import Dict, Optional
 

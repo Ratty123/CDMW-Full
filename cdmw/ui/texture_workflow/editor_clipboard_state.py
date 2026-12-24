@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Clipboard and paste-state helpers for the standalone Texture Editor UI."""
+"""Clipboard and paste-state helpers for the standalone Textures UI."""
 
 from dataclasses import dataclass
 from typing import Dict, Mapping, Optional, Tuple

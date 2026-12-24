@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Adjustment-layer UI coordination for the standalone Texture Editor tab."""
+"""Adjustment-layer UI coordination for the standalone Textures tab."""
 
 import dataclasses
 from typing import Optional

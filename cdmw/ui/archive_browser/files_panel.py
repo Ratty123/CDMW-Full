@@ -36,7 +36,7 @@ class ArchiveFilesPanelMixin:
         archive_warmup_layout = QVBoxLayout(self.archive_warmup_overlay)
         archive_warmup_layout.setContentsMargins(16, 12, 16, 12)
         archive_warmup_layout.setSpacing(6)
-        self.archive_warmup_title_label = QLabel("Preparing Archive Browser")
+        self.archive_warmup_title_label = QLabel("Preparing Browse Archives")
         self.archive_warmup_title_label.setObjectName("SectionTitle")
         self.archive_warmup_message_label = QLabel("")
         self.archive_warmup_message_label.setObjectName("HintLabel")

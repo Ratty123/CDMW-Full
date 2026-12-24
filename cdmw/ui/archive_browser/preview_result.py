@@ -501,7 +501,7 @@ class ArchivePreviewResultMixin:
         except Exception as exc:
             self.shell._write_crash_report(
                 "archive_selection_error",
-                "Archive Browser selection error",
+                "Browse Archives selection error",
                 str(exc),
                 context=self.shell._collect_crash_context(),
             )

@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from shiboken6 import isValid
+
 from cdmw.core.material_sidecar_editor import apply_material_sidecar_edits
 from cdmw.services.archive_read_service import read_archive_entry_data
 from cdmw.services.archive_workflow_service import set_model_texture_display_preview_max_dimension
@@ -452,7 +454,7 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
             live_preview_timer.stop()
             preview_generation["value"] += 1
             worker = preview_generation.pop("worker", None)
-            if worker is getattr(self.shell, "utility_worker", None):
+            if worker is not None and worker is getattr(self.shell, "utility_worker", None):
                 worker.stop()
             material_preview_host.controller.shutdown()
             QTimer.singleShot(
@@ -460,9 +462,12 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
                 _clear_material_preview_packages,
             )
 
-        material_preview_host.controller.state_changed.connect(
-            lambda _state, message: preview_status_label.setText(str(message or "Preview"))
-        )
+        def _show_material_preview_state(_state: object, message: object) -> None:
+            # The preview process can report once more while CDMW is closing.
+            if isValid(preview_status_label):
+                preview_status_label.setText(str(message or "Preview"))
+
+        material_preview_host.controller.state_changed.connect(_show_material_preview_state)
 
         def _launch_material_preview_package(
             package_dir: Path,

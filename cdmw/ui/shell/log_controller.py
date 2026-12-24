@@ -24,7 +24,7 @@ class LogControllerMixin:
             return True
         text_search_tab = created_tool_widget(getattr(self, "text_search_tab", None))
         if text_search_tab is not None and text_search_tab.is_busy():
-            self.set_status_message("Text Search is still running. Stop it first before starting another task.", error=True)
+            self.set_status_message("Search File Text is still running. Stop it first before starting another task.", error=True)
             return True
         return False
 

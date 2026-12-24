@@ -241,5 +241,5 @@ class ReplaceAssistantControlMixin:
             str(getattr(config, "mod_ready_conflict_mode", "")),
         )
         self.package_target_language_edit.setText(str(getattr(config, "mod_ready_target_language", "")))
-        self.append_log("Mirrored Texture Workflow NCNN and policy settings into Texture Replacer.")
+        self.append_log("Mirrored Textures > Upscale NCNN and policy settings into Textures > Replace.")
         self._update_controls()

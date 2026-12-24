@@ -53,9 +53,9 @@ def live_catalogue_unavailable_message(owner: object, action: str) -> str:
     """Explain why ``action`` cannot use the archive catalogue right now."""
 
     if live_catalogue_state(owner) == LiveCatalogueState.LOADING:
-        return f"The archive catalogue is still loading. Retry {action} when the Archive Browser shows its results."
+        return f"The archive catalogue is still loading. Retry {action} when Browse Archives shows its results."
     return (
-        "Archive packages are not loaded yet. Open Archive Browser and scan or load the archive cache, "
+        "Archive packages are not loaded yet. Open Browse Archives and scan or load the archive cache, "
         f"then retry {action}."
     )
 

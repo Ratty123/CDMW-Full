@@ -43,7 +43,7 @@ _TOOL_KEYS = {
     "Mesh Editor": "mesh_editor",
     "Motion & Combat": "placement_studio",
     "Texture Upscaling & Editing": "texture_workflow",
-    "Texture Replacer": "replace_assistant",
+    "Textures > Replace": "replace_assistant",
     "Textures": "textures",
     "Edit Translations": "translation_studio",
     "Create New Item": "new_item_studio",

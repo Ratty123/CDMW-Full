@@ -463,7 +463,7 @@ class TemplatePanel(QGroupBox):
         copy_action.triggered.connect(
             lambda _checked=False, template_key=key: self._copy_model_filename(template_key)
         )
-        open_action = menu.addAction("Open In Archive Browser")
+        open_action = menu.addAction("Show in Browse Archives")
         open_action.setEnabled(entry is not None)
         open_action.triggered.connect(
             lambda _checked=False, template_key=key: self._open_model_in_archive(template_key)

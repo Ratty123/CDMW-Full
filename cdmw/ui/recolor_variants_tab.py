@@ -1065,7 +1065,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             self.status_message_requested.emit("Select a recolor target first.", True)
             return
         if target.target_kind != "texture_slot":
-            self.status_message_requested.emit("Only DDS texture targets can open in Texture Editor.", True)
+            self.status_message_requested.emit("Only DDS texture targets can open in Textures.", True)
             return
         if self.current_preview_image is None or self.current_preview_image.target_id != target.target_id:
             self._open_in_editor_after_preview_target_id = target.target_id
@@ -1097,7 +1097,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
             binding,
             self._texture_editor_settings_for_rule(rule),
         )
-        self.status_message_requested.emit("Opened selected recolor target in Texture Editor.", False)
+        self.status_message_requested.emit("Opened selected recolor target in Textures.", False)
 
     def _selected_profiles(self) -> tuple[RecolorVariantOutputProfile, ...]:
         profiles: list[RecolorVariantOutputProfile] = []
@@ -1275,7 +1275,7 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self.refresh_selected_preview_button.setEnabled(bool(texture_target) and not busy)
         self.open_selected_in_editor_button.setEnabled(bool(texture_target) and not busy)
         if target is not None and target.target_kind == "material_color":
-            self.open_selected_in_editor_button.setToolTip("Material color targets show swatches here; Texture Editor opens DDS images only.")
+            self.open_selected_in_editor_button.setToolTip("Material color targets show swatches here; Textures opens DDS images only.")
         elif target is not None and not target.editable:
             self.open_selected_in_editor_button.setToolTip(target.locked_reason or "Selected target is locked.")
         else:

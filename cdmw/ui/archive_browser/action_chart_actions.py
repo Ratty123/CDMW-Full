@@ -59,7 +59,7 @@ def _current_root(browser, expected: str | None = None) -> str:
     """Keep the picker, game copy and mod comparison on the same game folder."""
     root = browser._action_chart_root()
     if not root:
-        browser.shell.set_status_message("Set the game folder in Archive Browser first.", error=True)
+        browser.shell.set_status_message("Set the game folder in Browse Archives first.", error=True)
     elif expected is not None and Path(root) != Path(expected):
         browser.shell.set_status_message("The game folder changed. Open the chart again.", error=True)
     else:
@@ -281,7 +281,7 @@ class ArchiveActionChartActionsMixin:
         self.textures._set_combo_by_value(self.archive_extension_filter_combo, "*")
         self.archive_filter_edit.setText(name)
         self.archive_path_search_button.click()
-        self.shell.set_status_message(f"Searching the Archive Browser for {name}.")
+        self.shell.set_status_message(f"Searching Browse Archives for {name}.")
 
     # --- export -------------------------------------------------------------------------
 

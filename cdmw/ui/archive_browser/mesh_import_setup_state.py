@@ -34,7 +34,7 @@ def direct_source_model_swap_task_status(target_basename: object) -> str:
 def pending_in_game_mesh_swap_target_status(entry_basename: object) -> str:
     return (
         f"In-game mesh swap target set: {entry_basename}. "
-        "Select the source mesh in Archive Browser, then choose Use This as Swap Source."
+        "Select the source mesh in Browse Archives, then choose Use This as Swap Source."
     )
 
 

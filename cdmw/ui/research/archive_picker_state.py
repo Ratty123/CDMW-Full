@@ -211,7 +211,7 @@ def cached_archive_snapshot_cache_key(
 def archive_picker_flat_limit_status_text(*, entry_count: int, flat_render_limit: int) -> str:
     return (
         f"Flat view shows the first {flat_render_limit:,} of {entry_count:,} visible file(s). "
-        "Narrow Archive Browser filters for the rest."
+        "Narrow Browse Archives filters for the rest."
     )
 
 
@@ -224,8 +224,8 @@ def archive_picker_available_status_text(
     skipped_large_index: bool,
 ) -> str:
     if entry_count <= 0:
-        return "No archive files are available yet. Scan archives or broaden the current Archive Browser filter."
-    status_text = f"{entry_count:,} archive file(s) available from the current Archive Browser view."
+        return "No archive files are available yet. Scan archives or broaden the current Browse Archives filter."
+    status_text = f"{entry_count:,} archive file(s) available from the current Browse Archives view."
     if not eager_path_maps:
         status_text = f"{entry_count:,} archive file(s) available. Path lookups are lazy to keep RAM usage down."
     if view_mode == "flat" and entry_count > flat_render_limit:
@@ -235,8 +235,8 @@ def archive_picker_available_status_text(
         )
     elif skipped_large_index:
         status_text = (
-            "Archive Files is waiting for the Archive Browser tree index. "
-            "Open or refresh the Archive Browser view, or narrow the current filter."
+            "Archive Files is waiting for the Browse Archives tree index. "
+            "Open or refresh the Browse Archives view, or narrow the current filter."
         )
     return status_text
 
@@ -251,7 +251,7 @@ def archive_picker_focus_missing_status_text(path_value: str) -> str:
 
 def archive_picker_focus_flat_overflow_status_text(path_value: str, *, rendered_count: int) -> str:
     return (
-        f"{path_value} is visible in the current Archive Browser filter, but not in the first "
+        f"{path_value} is visible in the current Browse Archives filter, but not in the first "
         f"{rendered_count:,} flat rows. Narrow the filter or switch to Folders."
     )
 

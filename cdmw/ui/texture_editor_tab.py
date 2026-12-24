@@ -421,7 +421,7 @@ class TextureEditorTab(
         self.preview_compressed_button = QPushButton("Preview Compressed")
         self.send_replace_button = QPushButton("To Replace")
         self.send_workflow_button = QPushButton("To Workflow")
-        self.send_item_icons_button = QPushButton("To Icon Creator")
+        self.send_item_icons_button = QPushButton("To Item Icons")
         self.undo_button = QPushButton("Undo")
         self.redo_button = QPushButton("Redo")
         self.shortcuts_button = QPushButton("Shortcuts")
@@ -491,9 +491,9 @@ class TextureEditorTab(
         self.action_export_png = QAction("Export PNG", self)
         self.action_export_dds = QAction("Export DDS...", self)
         self.action_preview_compressed = QAction("Preview Compressed", self)
-        self.action_send_replace = QAction("Send To Texture Replacer", self)
-        self.action_send_workflow = QAction("Send To Texture Workflow", self)
-        self.action_send_item_icons = QAction("Send To Icon Creator", self)
+        self.action_send_replace = QAction("Send to Replace", self)
+        self.action_send_workflow = QAction("Send to Upscale", self)
+        self.action_send_item_icons = QAction("Send to Item Icons", self)
         for action in (
             self.action_open_file,
             self.action_open_archive,

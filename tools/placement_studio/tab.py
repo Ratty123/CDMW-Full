@@ -170,7 +170,7 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
     if baseline is None or not len(baseline):
         if not root:
             raise ValueError(
-                "Placement Studio could not read the archive package root.\n\n"
+                "Motion & Combat could not read the archive package root.\n\n"
                 "Set it under Settings -> Archive Locations -> Game / Package, then reopen "
                 f"this tab.\n\nBaseline looked for at:\n{baseline_root()}"
             )
@@ -240,7 +240,7 @@ class PlacementStudioTab(QWidget):
         self._startup_task.setObjectName('baseline_preparation')
         self._startup_task.ready.connect(self._finished)
 
-        self._status = QLabel("Placement Studio")
+        self._status = QLabel("Motion & Combat")
         self._status.setWordWrap(True)
         self._status.setAlignment(Qt.AlignCenter)
 
@@ -248,7 +248,7 @@ class PlacementStudioTab(QWidget):
         self._progress.setRange(0, 0)  # indeterminate: the sweep length is not known up front
         self._progress.setVisible(False)
 
-        self._action = QPushButton("Prepare Placement Studio")
+        self._action = QPushButton("Prepare Motion && Combat")
         self._action.clicked.connect(self._start)
 
         buttons = QHBoxLayout()
@@ -412,7 +412,7 @@ class PlacementStudioTab(QWidget):
         self._archive_wait_deadline = time.monotonic() + 12.0
         self._action.setEnabled(False)
         self._progress.setVisible(True)
-        self._status.setText("Loading Archive Browser...")
+        self._status.setText("Loading Browse Archives...")
         self._connect_archive_wait_controller(controller)
         timer = QTimer(self)
         timer.setInterval(150)
@@ -477,7 +477,7 @@ class PlacementStudioTab(QWidget):
 
         if baseline is None:
             self._status.setText(
-                f"Placement Studio could not prepare its baseline.\n\n{error}\n\n"
+                f"Motion & Combat could not prepare its baseline.\n\n{error}\n\n"
                 "The rest of the app is unaffected."
             )
             self._action.setText("Try again")
@@ -486,7 +486,7 @@ class PlacementStudioTab(QWidget):
             return
         if self._should_defer_ui_work():
             self._pending_baseline = baseline
-            self._status.setText("Placement Studio")
+            self._status.setText("Motion & Combat")
             self._sync_loading_state()
             return
         self._pending_baseline = None

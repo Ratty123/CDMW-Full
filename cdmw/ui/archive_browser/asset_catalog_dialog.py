@@ -120,7 +120,7 @@ class ArchiveAssetCatalogDialogMixin:
         layout.setSpacing(8)
 
         intro = QLabel(
-            "Browse recovered item names, icons, model links, and related files. Selecting an item scopes the Archive Browser through the direct index, without re-filtering every archive row."
+            "Browse recovered item names, icons, model links, and related files. Selecting an item scopes Browse Archives through the direct index, without re-filtering every archive row."
         )
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
@@ -550,7 +550,7 @@ class ArchiveAssetCatalogDialogMixin:
                 filter_text = selected_category
             limit_note = " First matching rows shown; refine search or choose a category to narrow the result." if hidden else ""
             status_label.setText(
-                f"{shown:,} shown in {filter_text}. Double-click an item, use Show Exact Links, or use Show Related Set to scope the Archive Browser through indexed links.{limit_note}"
+                f"{shown:,} shown in {filter_text}. Double-click an item, use Show Exact Links, or use Show Related Set to scope Browse Archives through indexed links.{limit_note}"
             )
             if item_grid.count() > 0:
                 restored_row = -1

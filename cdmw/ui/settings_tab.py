@@ -279,7 +279,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         startup_layout = QVBoxLayout(startup_group)
         startup_layout.setContentsMargins(12, 14, 12, 12)
         startup_layout.setSpacing(8)
-        self.auto_load_archive_checkbox = QCheckBox("Auto-load Archive Browser on startup")
+        self.auto_load_archive_checkbox = QCheckBox("Auto-load Browse Archives on startup")
         self.prefer_cache_checkbox = QCheckBox("Prefer archive cache on startup")
         self.restore_last_tab_checkbox = QCheckBox("Restore last active tab")
         self.prefer_cache_checkbox.setToolTip(
@@ -289,7 +289,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         startup_layout.addWidget(self.prefer_cache_checkbox)
         startup_layout.addWidget(self.restore_last_tab_checkbox)
         startup_hint = QLabel(
-            "Archive Browser starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
+            "Browse Archives starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
         )
         startup_hint.setWordWrap(True)
         startup_hint.setObjectName("HintLabel")
@@ -429,7 +429,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_fetch_batch_mode_combo.setMinimumContentsLength(22)
         self.archive_fetch_batch_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.archive_fetch_batch_mode_combo.setToolTip(
-            "Rows fetched per lazy Archive Browser list/folder expansion. Auto follows the preset. Higher values fill large folders sooner but make each UI update chunk heavier."
+            "Rows fetched per lazy Browse Archives list/folder expansion. Auto follows the preset. Higher values fill large folders sooner but make each UI update chunk heavier."
         )
         self.archive_fetch_batch_spin = QSpinBox()
         self.archive_fetch_batch_spin.setRange(1, 5000)
@@ -458,7 +458,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         )
         self.archive_durable_exports_checkbox = QCheckBox("Save each file to disk before finishing")
         self.archive_durable_exports_checkbox.setToolTip(
-            "Archive Browser exports wait until every exported file is on disk before reporting success. Turning this off makes exports of many files much faster, but a power loss or system crash right after an export can leave some exported files empty or incomplete. Game archives are never written either way."
+            "Browse Archives exports wait until every exported file is on disk before reporting success. Turning this off makes exports of many files much faster, but a power loss or system crash right after an export can leave some exported files empty or incomplete. Game archives are never written either way."
         )
         archive_list_row = _add_performance_row(
             archive_list_layout,
@@ -534,7 +534,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_preview_cache_limit_mode_combo.setMinimumContentsLength(24)
         self.archive_preview_cache_limit_mode_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.archive_preview_cache_limit_mode_combo.setToolTip(
-            "How many recently previewed entries the Archive Browser remembers, so revisiting one skips the rebuild. Model previews now live in the resident renderer, so each remembered entry is a small reference to its disk package rather than the preview payload itself. Requires the Preview disk cache below; with that set to Off, nothing can be remembered."
+            "How many recently previewed entries Browse Archives remembers, so revisiting one skips the rebuild. Model previews now live in the resident renderer, so each remembered entry is a small reference to its disk package rather than the preview payload itself. Requires the Preview disk cache below; with that set to Off, nothing can be remembered."
         )
         self.archive_preview_cache_limit_spin = QSpinBox()
         self.archive_preview_cache_limit_spin.setRange(12, 256)
@@ -1005,7 +1005,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.capture_crash_details_checkbox.setToolTip(
             "Fatal startup, crash, and hang reports are always written locally. Enable this to also save additional context for recoverable preview/worker errors."
         )
-        self.verbose_archive_logs_checkbox = QCheckBox("Show verbose Archive Browser logs")
+        self.verbose_archive_logs_checkbox = QCheckBox("Show verbose Browse Archives logs")
         self.verbose_archive_logs_checkbox.setToolTip(
             "Shows timing, cache, and worker diagnostics in the Archive Scan Log. Leave this off for cleaner day-to-day browsing."
         )

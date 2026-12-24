@@ -378,7 +378,7 @@ class ShellToolTabsMixin:
         session: object,
         query_handle: object = None,
     ) -> None:
-        for tab_name in ("text_search_tab", "replace_assistant_tab"):
+        for tab_name in ("text_search_tab", "replace_assistant_tab", "item_icons_tab"):
             tab = created_tool_widget(getattr(self, tab_name, None))
             if tab is None:
                 continue
@@ -531,6 +531,7 @@ class ShellToolTabsMixin:
             resolve_target_template_path=lambda entry: ensure_archive_preview_source(entry)[0],
             get_current_archive_path=self.archive.current_archive_path_for_research,
             item_icon_service=self.app_context.services.require_item_icons(),
+            archive_catalogue_service=getattr(self.archive, "archive_catalogue_service", None),
         )
         tab.status_message_requested.connect(
             lambda message, is_error: self.set_status_message(
@@ -541,6 +542,9 @@ class ShellToolTabsMixin:
         tab.open_target_in_archive_requested.connect(
             lambda target_path: self.textures._show_archive_browser_from_texture_editor(target_path)
         )
+        remote_bridge = getattr(self.archive, "archive_remote_bridge", None)
+        if remote_bridge is not None and remote_bridge.displays_v2 and remote_bridge.current_session is not None:
+            tab.set_archive_catalogue_session(remote_bridge.current_session)
         return tab
 
     def _shared_new_item_controller(self):
@@ -937,14 +941,14 @@ class ShellToolTabsMixin:
             "Model Library", "model_library", self._create_model_library_tab
         )
         self.item_icons_tab = self._add_lazy_shell_tool(
-            "Icon Creator", "item_icons", self._create_item_icons_tab
+            "Item Icons", "item_icons", self._create_item_icons_tab
         )
         self.new_item_studio_tab = self._add_lazy_shell_tool(
             "Create New Item", "new_item_studio", self._create_new_item_studio_tab
         )
         self._schedule_new_item_rust_prewarm()
         self.replace_assistant_tab = self._add_lazy_shell_tool(
-            "Texture Replacer",
+            "Textures > Replace",
             "replace_assistant",
             self._create_replace_assistant_tab,
         )
@@ -954,7 +958,7 @@ class ShellToolTabsMixin:
             self._create_recolor_variants_tab,
         )
         self.texture_editor_tab = self._add_lazy_shell_tool(
-            "Texture Editor",
+            "Textures",
             "texture_editor",
             self._create_texture_editor_tab,
         )
@@ -991,7 +995,7 @@ class ShellToolTabsMixin:
             self._create_audio_studio_tab,
         )
         self.format_explorer_tab = self._add_lazy_shell_tool(
-            "Format Explorer",
+            "Inspect File Formats",
             "format_explorer",
             self._create_format_explorer_tab,
         )
@@ -1004,20 +1008,20 @@ class ShellToolTabsMixin:
             "Research", "research", self._create_research_tab
         )
         self.text_search_tab = self._add_lazy_shell_tool(
-            "Text Search", "text_search", self._create_text_search_tab
+            "Search File Text", "text_search", self._create_text_search_tab
         )
 
     def _register_shell_tool_tabs(self) -> None:
         self._initialize_archive_cache_status_chip()
         self.textures.build_job_ui(self.texture_editor_tab, self.recolor_variants_tab, self.replace_assistant_tab)
         self._register_detachable_tool("textures", self.textures, "Textures")
-        self._register_detachable_tool("archive_browser", self.archive_browser_tab, "Archive Browser")
+        self._register_detachable_tool("archive_browser", self.archive_browser_tab, "Browse Archives")
         self._register_detachable_tool("mesh_editor", self.mesh_editor_tab, "Mesh Editor")
         self._register_detachable_tool("saved_work", self.saved_work_tab, "Drafts & Mods")
         self._register_detachable_tool("model_library", self.model_library_tab, "Model Library")
         self._register_detachable_tool("research", self.research_tab, "Asset Research")
-        self._register_detachable_tool("text_search", self.text_search_tab, "Text Search")
-        self._register_detachable_tool("item_icons", self.item_icons_tab, "Icon Creator")
+        self._register_detachable_tool("text_search", self.text_search_tab, "Search File Text")
+        self._register_detachable_tool("item_icons", self.item_icons_tab, "Item Icons")
         self._register_detachable_tool("new_item_studio", self.new_item_studio_tab, "Create New Item")
         self._register_detachable_tool("mod_management", self.mod_management_tab, "Mod Management")
         self._register_detachable_tool("placement_studio", self.placement_studio_tab, "Motion & Combat")
@@ -1026,7 +1030,7 @@ class ShellToolTabsMixin:
         self._register_detachable_tool(
             "format_explorer",
             self.format_explorer_tab,
-            "Format Explorer",
+            "Inspect File Formats",
             detachable=False,
         )
         self._register_detachable_tool(

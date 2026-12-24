@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Channel operation coordination for the standalone Texture Editor tab."""
+"""Channel operation coordination for the standalone Textures tab."""
 
 import dataclasses
 

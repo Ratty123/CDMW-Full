@@ -238,6 +238,8 @@ class CompactBottomStatusStrip(QFrame):
         return super().eventFilter(watched, event)
 
     def set_snapshot(self, snapshot: CompactStatusSnapshot) -> None:
+        if self._snapshots.get(snapshot.tool_key) == snapshot:
+            return
         self._snapshots[snapshot.tool_key] = snapshot
         if snapshot.tool_key == self._active_tool_key:
             self._refresh_text()

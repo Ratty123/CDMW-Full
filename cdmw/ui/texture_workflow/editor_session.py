@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Session state container for the standalone Texture Editor UI."""
+"""Session state container for the standalone Textures UI."""
 
 import dataclasses
 from pathlib import Path
@@ -183,7 +183,7 @@ def texture_editor_session_close_state(
             has_remaining_sessions=False,
             next_index=-1,
             adjusted_active_index=-1,
-            status_message="Closed the last Texture Editor document.",
+            status_message="Closed the last Textures document.",
         )
 
     adjusted_active_index = int(active_index)

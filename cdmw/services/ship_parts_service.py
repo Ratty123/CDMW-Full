@@ -1323,7 +1323,7 @@ def open_ship_catalog(root: Path | str, *, scan: Optional[Callable[[Path], Itera
 
     text = str(root or "").strip()
     if not text or not Path(text).is_dir():
-        raise ShipPartsError("Set the game folder in Archive Browser before opening Ship Parts.")
+        raise ShipPartsError("Set the game folder in Browse Archives before opening Ship Parts.")
     folder = Path(text)
     key = str(folder.resolve()).lower()
     stamp = _pamt_stamp(folder) if scan is None else ()

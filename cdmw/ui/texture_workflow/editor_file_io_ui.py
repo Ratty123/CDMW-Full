@@ -1,5 +1,5 @@
 from __future__ import annotations
-"""File, project, export, and handoff UI coordination for the Texture Editor."""
+"""File, project, export, and handoff UI coordination for Textures."""
 
 import dataclasses
 import os
@@ -285,7 +285,7 @@ class TextureEditorFileIoUiMixin:
     def open_file_dialog(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open image or DDS for Texture Editor",
+            "Open image or DDS for Textures",
             self._last_open_dir,
             "Supported files (*.png *.dds *.jpg *.jpeg *.bmp *.tga *.webp *.tif *.tiff);;All files (*.*)",
         )
@@ -297,9 +297,9 @@ class TextureEditorFileIoUiMixin:
     def open_project_dialog(self) -> None:
         project_path, _ = QFileDialog.getOpenFileName(
             self,
-            "Open Texture Editor project",
+            "Open Textures project",
             self._last_open_dir,
-            "Texture Editor projects (*.ctfedit.json);;JSON files (*.json);;All files (*.*)",
+            "Textures projects (*.ctfedit.json);;JSON files (*.json);;All files (*.*)",
         )
         if not project_path:
             return
@@ -537,9 +537,9 @@ class TextureEditorFileIoUiMixin:
         initial = texture_editor_project_default_path(self.document, self._last_save_dir)
         project_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Save Texture Editor project",
+            "Save Textures project",
             str(initial),
-            "Texture Editor projects (*.ctfedit.json)",
+            "Textures projects (*.ctfedit.json)",
         )
         if not project_path:
             return

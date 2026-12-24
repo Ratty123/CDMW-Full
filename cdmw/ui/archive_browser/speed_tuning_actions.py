@@ -1317,7 +1317,7 @@ def install_speed_tuning_command(browser):
         return None
 
     def reason() -> str:
-        return "" if browser._action_chart_root() else "Set the game folder in Archive Browser first."
+        return "" if browser._action_chart_root() else "Set the game folder in Browse Archives first."
 
     registry.register(Command(COMMAND_ID, COMMAND_LABEL, "browse", lambda: browser._open_current_archive_speed_tuning(), reason,
                               keywords=("speed", "animation speed", "attack speed", "action chart"), effect=READ),

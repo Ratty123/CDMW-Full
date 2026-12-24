@@ -337,7 +337,7 @@ def _dialog_step_0003(_state):
     _state.overview_report_toggle.setVisible(False)
     _state.overview_text = _state.QPlainTextEdit()
     _state.overview_text.setReadOnly(True)
-    _state.overview_text.setFont(_state.build_monospace_font(_state.self.settings))
+    _state.overview_text.setFont(_state.build_monospace_font(_state.self.shell.settings))
     _state.overview_report_layout.addWidget(_state.overview_text, stretch=1)
     _state.overview_workspace_tabs.addTab(_state.overview_report_page, "Technical Details")
     _state.overview_filler = _state.QWidget()

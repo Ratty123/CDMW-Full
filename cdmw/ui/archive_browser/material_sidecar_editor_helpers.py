@@ -472,7 +472,7 @@ def material_sidecar_preview_task_status(basename: object) -> str:
 def material_sidecar_reused_package_summary() -> str:
     return (
         "Approximate sidecar preview\n"
-        "reused active Archive Browser Preview package; no material values changed."
+        "reused active Browse Archives Preview package; no material values changed."
     )
 
 

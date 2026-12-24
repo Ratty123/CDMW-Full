@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Transform control state rules for the standalone Texture Editor UI."""
+"""Transform control state rules for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""History list, undo, and restore coordination for the Texture Editor tab."""
+"""History list, undo, and restore coordination for Textures tab."""
 import dataclasses
 import time
 from typing import Dict, Optional, Sequence, Tuple

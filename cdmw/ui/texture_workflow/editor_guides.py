@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Guide text parsing helpers for the standalone Texture Editor UI."""
+"""Guide text parsing helpers for the standalone Textures UI."""
 
 from typing import List, Sequence, Tuple
 
@@ -23,7 +23,7 @@ def format_texture_editor_guides_text(values: Sequence[int]) -> str:
 
 
 def texture_editor_guides_cleared_status_text() -> str:
-    return "Texture Editor guides cleared."
+    return "Textures guides cleared."
 
 
 __all__ = [

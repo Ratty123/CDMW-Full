@@ -152,7 +152,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         placement_source_splitter.setSizes([720, 420])
         layout.addWidget(placement_source_splitter, 1)
         status = QLabel(
-            "Type at least 2 characters. Search uses the already-built Archive Browser indexes and Item Finder cache; it does not scan every file."
+            "Type at least 2 characters. Search uses the already-built Browse Archives indexes and Item Finder cache; it does not scan every file."
         )
         status.setObjectName("HintLabel")
         status.setWordWrap(True)
@@ -524,7 +524,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             if scanned_keys:
                 search_note = f"Checked cached basename keys only ({scanned_keys:,}); no file payload scan."
             else:
-                search_note = "Used exact basename, Item Finder, loose-folder, and current Archive Browser caches; no full file scan."
+                search_note = "Used exact basename, Item Finder, loose-folder, and current Browse Archives caches; no full file scan."
             _render_index_search_results(collected, search_note=search_note)
 
         def _advance_index_search_phase(state: Dict[str, object]) -> None:
@@ -615,7 +615,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
                     search_state["filtered_index"] = index + 1
                     search_state["work_done"] = int(search_state.get("work_done", 0) or 0) + 1
                     if _candidate_matches(entry, terms):
-                        _add_candidate(collected, entry, source="Current Archive Browser results", note="matched existing filtered list")
+                        _add_candidate(collected, entry, source="Current Browse Archives results", note="matched existing filtered list")
                 elif phase == "basename_contains":
                     iterator = search_state.get("basename_iterator")
                     if iterator is None:

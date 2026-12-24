@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Canvas widget for the standalone Texture Editor UI."""
+"""Canvas widget for the standalone Textures UI."""
 
 import math
 from typing import Dict, List, Optional, Sequence, Tuple

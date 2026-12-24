@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Tool-setting widget coordination for the standalone Texture Editor tab."""
+"""Tool-setting widget coordination for the standalone Textures tab."""
 
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QColorDialog, QLineEdit

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Export path and document-output state rules for the standalone Texture Editor UI."""
+"""Export path and document-output state rules for the standalone Textures UI."""
 
 import dataclasses
 from dataclasses import dataclass
@@ -218,9 +218,9 @@ def texture_editor_handoff_export_suffix(target: str) -> str:
 def texture_editor_handoff_status_text(target: str, output_path: Path) -> str:
     output_name = Path(output_path).name
     messages = {
-        "replace_assistant": f"Sent flattened PNG to Texture Replacer: {output_name}",
-        "texture_workflow": f"Preparing Texture Workflow handoff: {output_name}",
-        "item_icons": f"Sent flattened PNG to Icon Creator: {output_name}",
+        "replace_assistant": f"Sent flattened PNG to Textures > Replace: {output_name}",
+        "texture_workflow": f"Preparing Textures > Upscale handoff: {output_name}",
+        "item_icons": f"Sent flattened PNG to Item Icons: {output_name}",
     }
     return messages.get(str(target or ""), f"Exported flattened PNG: {output_name}")
 

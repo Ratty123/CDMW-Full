@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Shortcut mapping helpers for the standalone Texture Editor UI."""
+"""Shortcut mapping helpers for the standalone Textures UI."""
 
 from typing import Callable, Dict
 
@@ -20,7 +20,7 @@ def load_texture_editor_shortcuts(
 
 
 def texture_editor_shortcuts_updated_status_text() -> str:
-    return "Texture Editor shortcuts updated."
+    return "Textures shortcuts updated."
 
 
 __all__ = [

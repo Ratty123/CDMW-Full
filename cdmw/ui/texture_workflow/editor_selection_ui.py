@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Selection control coordination for the standalone Texture Editor tab."""
+"""Selection control coordination for the standalone Textures tab."""
 
 import dataclasses
 

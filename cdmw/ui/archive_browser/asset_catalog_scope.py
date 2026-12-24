@@ -481,7 +481,7 @@ class ArchiveAssetCatalogScopeMixin:
             ),
             progress_text=f"Item Finder scope: {len(scoped_entries):,} indexed file(s).",
             log_text=(
-                f"Item Finder scoped Archive Browser to: {display_name} "
+                f"Item Finder scoped Browse Archives to: {display_name} "
                 f"({log_counts}; no full archive scan)."
             ),
             preferred_path=preferred_entry.path,

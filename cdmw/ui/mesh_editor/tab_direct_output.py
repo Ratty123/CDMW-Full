@@ -59,13 +59,13 @@ class MeshEditorDirectOutputMixin:
             return
         dependencies = self.archive_session_dependencies
         if dependencies is None:
-            self.status_message_requested.emit("Reopen this mesh from Archive Browser to retain its source dependencies.", True)
+            self.status_message_requested.emit("Reopen this mesh from Browse Archives to retain its source dependencies.", True)
             return
         from cdmw.services.local_mesh_source import has_inferred_game_path, is_local_mesh_entry
 
         if is_local_mesh_entry(entry) and not has_inferred_game_path(entry):
             self.status_message_requested.emit(
-                "This loose mesh has no game-relative path, so it cannot be added to Archive Browser Edited Results.",
+                "This loose mesh has no game-relative path, so it cannot be added to Browse Archives Edited Results.",
                 True,
             )
             return
@@ -80,7 +80,7 @@ class MeshEditorDirectOutputMixin:
             source = getattr(asset.preview_lease, "archive_dependencies", None)
             if source is None:
                 if asset.preview_lease is not None:
-                    self.status_message_requested.emit("Reopen every Refit source from Archive Browser to retain its dependencies.", True)
+                    self.status_message_requested.emit("Reopen every Refit source from Browse Archives to retain its dependencies.", True)
                     return
                 # A resumed draft restores each source from its saved bytes, without the
                 # archive context it was opened with. Its edited mesh is all the result
@@ -808,7 +808,7 @@ class MeshEditorDirectOutputMixin:
                 self._continue_from_prepared_archive_result(request_id, prepared)
                 return
             self.archive_result_ready.emit(replace(prepared, draft_lineage=dict(self.mesh_editor_draft_lineage or {})))
-            self.status_message_requested.emit("Edited meshes added to Archive Browser with their source dependencies.", False)
+            self.status_message_requested.emit("Edited meshes added to Browse Archives with their source dependencies.", False)
             return
         output = str(result.output_path or "")
         self.status_message_requested.emit(

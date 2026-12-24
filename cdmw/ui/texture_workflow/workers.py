@@ -351,7 +351,7 @@ class TextureWorkflowWorkerMixin:
             if preset_label:
                 detail_lines.append(f"Current texture preset: {preset_label}.")
             detail_lines.append(
-                "Research may still show an inferred family classification from archive context, but Texture Workflow only stops warning once the DDS has a saved local approval."
+                "Research may still show an inferred family classification from archive context, but Textures > Upscale only stops warning once the DDS has a saved local approval."
             )
             if processed_unknowns <= 0:
                 detail_lines.append(

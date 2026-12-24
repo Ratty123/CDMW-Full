@@ -216,7 +216,7 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b._start_archive_bank_media_replace(e)),
     ContextCommand("edit_sound_bank", "Edit Sound Bank as Loose Mod...", "edit", _only(".bnk"),
                    lambda b, e: b._start_archive_sound_bank_edit(e)),
-    ContextCommand("open_audio_studio", "Open in Audio Studio", "read", _only(".bnk", ".wem", ".pasound"),
+    ContextCommand("open_audio_studio", "Open in Audio & Voiceover", "read", _only(".bnk", ".wem", ".pasound"),
                    lambda b, e: b._open_audio_studio(e.path)),
     ContextCommand("hex_inspector", "Inspect / Patch Hex (Advanced)...", "edit", _any_file,
                    lambda b, e: b._open_current_archive_hex_inspector()),

@@ -169,7 +169,7 @@ class MeshEditorSavedWorkBridgeMixin:
                 )
                 return
             self.set_status_message(
-                "Open Archive Browser and load the game files, then choose Continue Editing again.", error=True,
+                "Open Browse Archives and load the game files, then choose Continue Editing again.", error=True,
             )
             return
         wanted = normalized_archive_path(row.source_archive_path)
@@ -195,17 +195,17 @@ class MeshEditorSavedWorkBridgeMixin:
         if bridge is None or not bool(getattr(bridge, "displays_v2", False)):
             context = self._mesh_saved_work_dependencies(entry)
             if context is None:
-                self.set_status_message(f"Archive Browser could not prepare {name}.", error=True)
+                self.set_status_message(f"Browse Archives could not prepare {name}.", error=True)
                 return
             self._prepare_mesh_saved_work_launch(row, context)
             return
         entry_id = self._mesh_saved_work_resolver().entry_ids.get(wanted)
         self._activate_tool_widget(self.archive_browser_tab)
         if entry_id is None or not bridge.apply_entry_id_scope((entry_id,), label=f"Continue editing {name}"):
-            self.set_status_message(f"Select {name} in Archive Browser, then choose Continue Editing again.", error=True)
+            self.set_status_message(f"Select {name} in Browse Archives, then choose Continue Editing again.", error=True)
             return
         self._start_mesh_saved_work_source_wait(self._new_mesh_saved_work_wait(row, wanted))
-        self.set_status_message(f"Preparing {name} in Archive Browser before Mesh Editor opens...")
+        self.set_status_message(f"Preparing {name} in Browse Archives before Mesh Editor opens...")
 
     @staticmethod
     def _new_mesh_saved_work_wait(row: SavedWorkRow, wanted: str) -> dict[str, object]:
@@ -294,7 +294,7 @@ class MeshEditorSavedWorkBridgeMixin:
         if time.monotonic() > float(pending["deadline"]):
             self._cancel_mesh_saved_work_source_wait()
             self.set_status_message(
-                f"Archive Browser did not finish preparing {Path(row.source_archive_path).name}. "
+                f"Browse Archives did not finish preparing {Path(row.source_archive_path).name}. "
                 "Select it there, then choose Continue Editing again.",
                 error=True,
             )

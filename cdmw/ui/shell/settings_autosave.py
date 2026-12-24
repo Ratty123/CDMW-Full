@@ -97,7 +97,7 @@ class SettingsAutosaveMixin:
         }
         handler = handlers.get(panel)
         if handler is None:
-            raise ValueError(f"Unknown Texture Workflow panel: {panel}")
+            raise ValueError(f"Unknown Textures > Upscale panel: {panel}")
         handler(self)
         connected.add(panel)
 

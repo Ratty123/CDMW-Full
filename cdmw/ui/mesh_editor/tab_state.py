@@ -359,7 +359,7 @@ class MeshEditorStateMixin(
             "Ready: open the selected archive mesh directly in Mesh Editor. "
             "Textures remain available as a read-only Mesh View."
             if has_target
-            else "No mesh target loaded. Select a .pac, .pam, or .pamlod in Archive Browser, then Open in Mesh Editor."
+            else "No mesh target loaded. Select a .pac, .pam, or .pamlod in Browse Archives, then Open in Mesh Editor."
         )
         for button in (self.open_archive_button, self.open_selected_mesh_button):
             button.setEnabled(has_workflow_target)

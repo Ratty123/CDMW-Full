@@ -365,7 +365,7 @@ class ArchiveAssetFamilyReferenceMixin:
                         resolved_entry=current_entry,
                         reference_kind="source",
                         relation_group="Selected Model",
-                        relation_reason="The file currently selected in Archive Browser.",
+                        relation_reason="The file currently selected in Browse Archives.",
                         relation_confidence=RelationConfidence.AUTHORITATIVE.value,
                     )
                 if 0 <= index < len(self.current_archive_family_member_rows):
@@ -454,7 +454,7 @@ class ArchiveAssetFamilyReferenceMixin:
         scope_label: str,
     ) -> None:
         if not entries:
-            self.shell.set_status_message("No resolved referenced files are available to show in Archive Browser.", error=True)
+            self.shell.set_status_message("No resolved referenced files are available to show in Browse Archives.", error=True)
             return
         resolved_count = len(entries)
         applied = self._apply_archive_direct_scope(
@@ -466,10 +466,10 @@ class ArchiveAssetFamilyReferenceMixin:
                 "from the current Referenced Files panel. Use Clear Scope to return to normal archive filters."
             ),
             progress_text=f"File set scope: {resolved_count:,} indexed file(s).",
-            log_text=f"Referenced file set scoped Archive Browser to: {scope_label} ({resolved_count:,} file(s); no full archive scan).",
+            log_text=f"Referenced file set scoped Browse Archives to: {scope_label} ({resolved_count:,} file(s); no full archive scan).",
         )
         if applied:
-            self.shell.set_status_message(f"Showing file set in Archive Browser: {scope_label}.")
+            self.shell.set_status_message(f"Showing file set in Browse Archives: {scope_label}.")
 
     def _scope_selected_archive_texture_references(self) -> None:
         selected_entries = self._resolved_archive_reference_entries(self._selected_archive_texture_references())
@@ -490,7 +490,7 @@ class ArchiveAssetFamilyReferenceMixin:
             entries.append(current_entry)
         entries.extend(self._resolved_archive_reference_entries(self.current_archive_model_texture_references))
         if not entries:
-            self.shell.set_status_message("No resolved referenced files are available to show in Archive Browser.", error=True)
+            self.shell.set_status_message("No resolved referenced files are available to show in Browse Archives.", error=True)
             return
         source_label = current_entry.basename if isinstance(current_entry, ArchiveEntry) else "current asset"
         self._scope_archive_reference_entries(entries, scope_label=f"File set for {source_label}")
@@ -509,7 +509,7 @@ class ArchiveAssetFamilyReferenceMixin:
                 "Use Clear Scope to return to normal archive filters."
             ),
             progress_text="Single-file scope: 1 indexed file.",
-            log_text=f"Single-file scoped Archive Browser to: {current_entry.path} (no full archive scan).",
+            log_text=f"Single-file scoped Browse Archives to: {current_entry.path} (no full archive scan).",
         )
 
     def _current_archive_asset_set_entries(self, *, include_used_by: bool = False, include_hints: bool = False) -> List[ArchiveEntry]:

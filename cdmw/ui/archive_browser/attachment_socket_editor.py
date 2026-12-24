@@ -588,7 +588,7 @@ class ArchiveAttachmentSocketEditorMixin:
             picker_layout.setContentsMargins(10, 10, 10, 10)
             picker_layout.setSpacing(8)
             picker_hint = QLabel(
-                "Search uses the cached Archive Browser basename index. Pick a .sockets.xml descriptor to compare against the current file."
+                "Search uses the cached Browse Archives basename index. Pick a .sockets.xml descriptor to compare against the current file."
             )
             picker_hint.setObjectName("HintLabel")
             picker_hint.setWordWrap(True)

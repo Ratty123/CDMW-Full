@@ -104,7 +104,7 @@ class ReplaceAssistantBuildMixin:
         self.progress_bar.setValue(0)
         self.progress_bar.setFormat("Working...")
         self.status_label.setText("Building replace package...")
-        self.append_log("Starting Texture Replacer build.")
+        self.append_log("Starting Textures > Replace build.")
         if self._start_catalogue_build(options):
             return
         self._launch_build_worker(

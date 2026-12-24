@@ -90,7 +90,7 @@ def alignment_preview_control_text() -> dict[str, str]:
         "clear_selection_tooltip": (
             "Clear current part/material selections and preview highlights without changing routing, transforms, or texture assignments."
         ),
-        "renderer_tooltip": "Local renderer for Mesh Replacement Alignment. This does not change the Archive Browser renderer.",
+        "renderer_tooltip": "Local renderer for Mesh Replacement Alignment. This does not change the Browse Archives renderer.",
         "renderer_label": "Renderer",
         "renderer_scope": "Mesh Replacement Alignment renderer and texture controls are available from Preview Settings.",
         "preview_mode_tooltip": (

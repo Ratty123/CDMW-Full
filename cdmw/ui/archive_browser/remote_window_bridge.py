@@ -805,7 +805,7 @@ class ArchiveRemoteWindowBridge(QObject):
         )
         window.archive._set_archive_warmup_overlay(
             True,
-            "Preparing Archive Browser",
+            "Preparing Browse Archives",
             "The standalone archive worker is validating the cache and preparing the first bounded page.",
         )
         window.shell.set_status_message(text)
