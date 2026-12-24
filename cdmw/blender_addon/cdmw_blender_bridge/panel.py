@@ -10,6 +10,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 
 from . import blender_io, clipping, originals, pieces, poses, rig_tools, session, ui
 from .core import checks, protocol
+from .core.names import body_label
 from .i18n import TEXT_CONTEXT, tr
 
 #: What the two choices of a finding do, in a word that fits on a button.
@@ -62,11 +63,14 @@ def wrap(text: str, width: int, size: int) -> tuple[str, ...]:
     return tuple(lines) or ("",)
 
 
-def draw_text(layout, context, text: str, *, icon: str = "NONE", margin: float = 76.0) -> None:
-    """A label that shows all of its text instead of cutting it off."""
+def draw_text(layout, context, text: str, *, icon: str = "NONE", margin: float = 76.0, width: float = 0.0) -> None:
+    """A label that shows all of its text instead of cutting it off.
+
+    `width` is the room in pixels where that is not the sidebar's.
+    """
 
     scale = ui._ui_scale(context)
-    width = float(getattr(getattr(context, "region", None), "width", 0) or 0) or 300.0 * scale
+    width = width or float(getattr(getattr(context, "region", None), "width", 0) or 0) or 300.0 * scale
     points = 11.0
     try:
         points = float(context.preferences.ui_styles[0].widget.points)
@@ -227,8 +231,14 @@ class CDMW_OT_piece_remove(_PieceOperator, bpy.types.Operator):
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         label = row.label
-        originals.hide(row.key)
-        blender_io.remove_objects(row.objects(extras=False))
+        if row.kind == "animation":
+            blender_io.take_off_clip(row.objects(extras=False))
+            current = session.get_session(row.link_id)
+            if current is not None:
+                current.active_animation = {}
+        else:
+            originals.hide(row.key)
+            blender_io.remove_objects(row.objects(extras=False))
         pieces.refresh(force=True)
         self.report({"INFO"}, tr("Removed {name}.", name=label))
         return {"FINISHED"}
@@ -367,7 +377,8 @@ class CDMW_OT_dismiss(_LinkOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_dismiss"
     bl_label = "Dismiss"
     bl_description = "Hide this message"
-    what: EnumProperty(items=[("error", "Error", ""), ("notice", "Notice", ""), ("result", "Result", "")])
+    what: EnumProperty(items=[("error", "Error", ""), ("notice", "Notice", ""), ("result", "Result", ""),
+                              ("export", "Export", "")])
 
     def execute(self, context):
         current = self.link()
@@ -377,9 +388,10 @@ class CDMW_OT_dismiss(_LinkOperator, bpy.types.Operator):
             current.dismiss_error()
         elif self.what == "notice":
             current.notice = ""
+        elif self.what == "export":
+            current.last_export_result = {}
         else:
             current.last_result = {}
-            current.last_export_result = {}
         return {"FINISHED"}
 
 
@@ -392,10 +404,10 @@ def _draw_problem(layout, context, current) -> None:
         draw_text(text, context, current.last_error, icon="ERROR", margin=98.0)
         _session_operator(top, "cdmw.bridge_dismiss", current, text="", icon="X", emboss=False).what = "error"
         row = box.row(align=True)
-        if current.failed_pulls:
-            _session_operator(row, "cdmw.bridge_retry", current, text=tr("Try Again"), icon="FILE_REFRESH")
-        elif current.state == "faulted":
+        if current.state == "faulted":
             _session_operator(row, "cdmw.bridge_connect", current, text=tr("Reconnect"), icon="FILE_REFRESH")
+        elif current.failed_pulls:
+            _session_operator(row, "cdmw.bridge_retry", current, text=tr("Try Again"), icon="FILE_REFRESH")
         _session_operator(row, "cdmw.bridge_copy_details", current, text=tr("Copy Details"), icon="COPYDOWN")
     if current.notice:
         top = layout.box().row(align=True)
@@ -429,28 +441,44 @@ def draw_progress(layout, hub) -> None:
     row.operator("cdmw.bridge_cancel_batch", text="", icon="X")
 
 
-def _draw_result(layout, context, current, row) -> None:
-    if current.export_pending:
-        layout.label(text=tr("CDMW is writing the file..."), icon="TIME")
-        return
-    if current.sync == "return_waiting":
-        layout.label(text=tr("Sent. Review it in CDMW."), icon="TIME")
-        return
-    result = current.last_result
-    if current.export_asset_id and (row is None or current.export_asset_id == row.key):
-        result = current.last_export_result or result
-    if not result or not (result.get("message") or result.get("warnings") or result.get("reasons")):
-        return
-    good = bool(result.get("ok")) or result.get("outcome") == "applied"
-    box = layout.box()
-    top = box.row(align=True)
-    text = top.column(align=True)
+def _is_good(result) -> bool:
+    return bool(result.get("ok")) or result.get("outcome") == "applied"
+
+
+def _result_lines(result) -> list[tuple[str, str]]:
+    good = _is_good(result)
     lines = [(str(result["message"]), "CHECKMARK" if good else "ERROR")] if result.get("message") else []
     lines += [(str(line), "ERROR") for line in result.get("warnings") or ()]
-    lines += [(str(line), "INFO") for line in result.get("reasons") or ()]
-    for line, icon in lines[:8]:
-        draw_text(text, context, line, icon=icon, margin=98.0)
-    _session_operator(top, "cdmw.bridge_dismiss", current, text="", icon="X", emboss=False).what = "result"
+    # CDMW puts its code for the reason in front, which only helps in a bug report.
+    lines += [(re.sub(r"^[A-Z][A-Z_]+: ", "", str(line)), "CHECKMARK" if good else "INFO")
+              for line in result.get("reasons") or ()]
+    if not lines and good:
+        lines.append((tr("CDMW took your changes."), "CHECKMARK"))
+    return lines
+
+
+def _draw_result(layout, context, current, row) -> None:
+    """What became of the last file and the last send, with the piece it is about."""
+
+    if current.export_pending:
+        layout.label(text=tr("CDMW is writing the file..."), icon="TIME")
+    if {"", row.key} & set(current.waiting_for.values()):
+        layout.label(text=tr("Sent. Review it in CDMW."), icon="TIME")
+    for what, result, piece in (("export", current.last_export_result, current.export_asset_id),
+                                ("result", current.last_result, str(current.last_result.get("piece") or ""))):
+        lines = _result_lines(result) if result else []
+        other = piece not in ("", row.key)
+        if not lines or (other and _is_good(result)):
+            continue
+        box = layout.box()
+        top = box.row(align=True)
+        text = top.column(align=True)
+        if other:
+            # Something went wrong with a piece that is not the chosen one.
+            text.label(text=next((found.label for found in pieces.rows() if found.key == piece), piece))
+        for line, icon in lines[:8]:
+            draw_text(text, context, line, icon=icon, margin=98.0)
+        _session_operator(top, "cdmw.bridge_dismiss", current, text="", icon="X", emboss=False).what = what
 
 
 # -- panels -------------------------------------------------------------------------------
@@ -469,17 +497,33 @@ class _SubPanel(_Tab):
 def _draw_header(layout, context, hub, current) -> bool:
     """The connection line. Returns whether CDMW is there to work with."""
 
-    ready = current is not None and current.state in {"connected", "faulted"}
+    ready = current is not None and current.state == "connected"
+    stopped = current is not None and current.state == "faulted"
+    starting = not stopped and (current is not None or session.is_daemon_starting())
+    apart = session.is_user_disconnected() or session.is_used_elsewhere()
     row = layout.row(align=True)
     if ready:
         row.label(text=tr("Connected to CDMW"), icon="CHECKMARK")
-    elif session.is_daemon_starting() or current is not None:
+    elif stopped:
+        row.label(text=tr("The connection to CDMW stopped"), icon="ERROR")
+    elif starting:
         row.label(text=tr("Starting CDMW..."), icon="SORTTIME")
+    elif session.is_user_disconnected():
+        row.label(text=tr("Disconnected from CDMW"), icon="UNLINKED")
+    elif session.is_used_elsewhere():
+        row.label(text=tr("CDMW is connected to another Blender"), icon="UNLINKED")
     else:
         row.label(text=tr("CDMW is not running"), icon="UNLINKED")
     row.popover(panel="CDMW_PT_settings_popover", text="", icon="PREFERENCES")
-    if not ready and current is None and not session.is_daemon_starting():
-        if ui.cdmw_launch_config() is not None:
+    if current is None and session.cut_off_message():
+        warning = layout.column(align=True)
+        warning.alert = True
+        draw_text(warning, context, session.cut_off_message(), icon="ERROR")
+    if current is None and not starting:
+        if apart:
+            text = tr("Connect") if session.is_user_disconnected() else tr("Use CDMW Here")
+            layout.operator("cdmw.bridge_connect", text=text, icon="LINKED")
+        elif ui.cdmw_launch_config() is not None:
             draw_text(layout, context, tr("Start CDMW to add pieces and send them back."))
             start = layout.row()
             start.scale_y = 1.5
@@ -513,8 +557,7 @@ def _draw_add(layout, hub) -> None:
     for start in range(0, min(len(targets), 6), 3):
         row = column.row(align=True)
         for target in targets[start:start + 3]:
-            label = tr(ui._STARTER_TARGETS[target]) if target in ui._STARTER_TARGETS else target
-            row.operator("cdmw.bridge_pull_rig", text=label).target = target
+            row.operator("cdmw.bridge_pull_rig", text=tr(body_label(target))).target = target
 
 
 def _draw_finding(layout, context, found, row) -> None:
@@ -541,7 +584,6 @@ def _draw_finding(layout, context, found, row) -> None:
 
 
 def _draw_piece(layout, context, row, item) -> None:
-    current = row.session
     report = pieces.report_for(row)
     box = layout.box().column()
     top = box.row(align=True)

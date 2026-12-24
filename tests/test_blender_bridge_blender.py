@@ -147,8 +147,9 @@ def test_cloth_part_over_four_weights_is_blocked_then_fixed(tmp_path):
     assert 1 <= len(weights) <= 4
 
 
-@pytest.mark.parametrize("direct", [True, False])
-def test_cloth_topology_change_transfers_guides_over_a_real_blender_return(tmp_path, monkeypatch, direct):
+@pytest.mark.parametrize("direct, edit", [(True, "add_face"), (False, "add_face"), (True, "subdivide"),
+                                          (False, "subdivide")])
+def test_cloth_topology_change_transfers_guides_over_a_real_blender_return(tmp_path, monkeypatch, direct, edit):
     blender_executable()
     from cdmw.models import ArchiveEntry
     from cdmw.modding.mesh_parser import parse_pac
@@ -164,16 +165,19 @@ def test_cloth_topology_change_transfers_guides_over_a_real_blender_return(tmp_p
     mesh._cdmw_original_data = raw
     mesh.interchange_skeleton = _cloth_mesh()[1].interchange_skeleton
     link, _prepared = publish_link(tmp_path / "ws", mesh, original_data=raw)
+    # A lone new vertex has no weights yet. Subdivide blends them, and the vertex numbers with them.
+    unweighted = [{"do": "send", "route": "replacement", "expect_refused": True},
+                  {"do": "autofix", "fixer": "assign_nearest_weight"}] if edit == "add_face" else []
     facts = run_driver(tmp_path / "blender", None, [
-        {"do": "add_face", "from": [1, 3], "lift": 0.02},
+        {"do": edit, "from": [1, 3], "lift": 0.02},
         {"do": "send", "route": "edit", "expect_refused": True},
-        {"do": "send", "route": "replacement", "expect_refused": True},
-        {"do": "autofix", "fixer": "assign_nearest_weight"},
+        *unweighted,
         {"do": "check", "route": "replacement"}, {"do": "send", "route": "replacement"},
     ], link_root=link.root, link_id=link.link_id)
-    assert "TOPOLOGY_CHANGED" in facts["refused"][0]["blocking_codes"]
-    assert facts["refused"][1]["blocking_codes"] == ["ZERO_WEIGHT"]
-    assert facts["autofix"][0]["total"] == 1
+    assert {"TOPOLOGY_CHANGED", "ID_INVALID"} & set(facts["refused"][0]["blocking_codes"])
+    if unweighted:
+        assert facts["refused"][1]["blocking_codes"] == ["ZERO_WEIGHT"]
+        assert facts["autofix"][0]["total"] == 1
     assert not facts["checks"][0]["blocked"], facts["checks"][0]
     # Pair the real topology GLB with a returned map. This fixture has no
     # authored material, so supply a synthetic role PNG and document DDS.

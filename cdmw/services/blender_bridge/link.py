@@ -20,6 +20,8 @@ from cdmw.domain.mesh.blender_bridge import LinkStatus, advance, check_liveness
 
 BRIDGE_DIRNAME = "blender_bridge"
 PRIVATE_DIRNAME = "blender_bridge_private"
+#: How long after a launch Blender counts as starting even when the launched process has ended.
+LAUNCH_GRACE_SECONDS = 15.0
 
 
 def bridge_roots(workspace: Path | str) -> tuple[Path, Path]:
@@ -208,6 +210,8 @@ class CdmwLink:
         self.blender_dirty = False
         self.return_waiting: Mapping[str, Any] | None = None
         self.mesh_revision_sent = -1
+        #: The message that stopped the link; a later hello starts it again.
+        self._fault_seq = 0
         #: Fields every registry refresh repeats (a hub's kind and targets).
         self.registry_extra: dict[str, Any] = {}
         registry.register_link(self.bridge_root, link_id=self.link_id, asset_label=self.asset_label,
@@ -238,6 +242,45 @@ class CdmwLink:
     def mark_attach(self) -> None:
         self._advance("attach")
 
+    def can_start_again(self) -> bool:
+        """Whether a new Edit in Blender may use this link, instead of a fresh one."""
+
+        if self.status.state in {"closed", "faulted"}:
+            return False
+        # A slow Blender would still join, and two of them on one link take each other's messages.
+        return self.status.state != "blender_missing" or not self.alive(self.status.blender_pid)
+
+    def begin_edit(self) -> LinkStatus:
+        """Start sending a mesh or clip to Blender; returns the status to go back to if that fails."""
+
+        before = self.status
+        if before.state == "connected" and not self.alive(before.blender_pid):
+            # Blender ended without a goodbye and the next poll has not noticed yet.
+            self._advance("goodbye", reason="Blender is no longer running.")
+            before = self.status
+        if not self.is_starting():
+            self.begin_export()
+        return before
+
+    def end_edit(self, before: LinkStatus) -> None:
+        """Nothing was sent, or Blender could not be started: the link is as it was."""
+
+        if self.status.state in {"exporting", "launching"}:
+            self.status = before
+
+    def needs_launch(self) -> bool:
+        """After the package is out: False when a Blender already has the link or is on its way."""
+
+        return self.status.state == "exporting"
+
+    def is_starting(self) -> bool:
+        """A Blender was launched for this link and can still answer."""
+
+        if self.status.state != "waiting_hello" or not self.status.blender_pid:
+            return False
+        # Some Blender builds start through a small launcher that ends at once.
+        return self.alive(self.status.blender_pid) or self.clock() - self.status.since < LAUNCH_GRACE_SECONDS
+
     def next_generation(self) -> int:
         return self.generation + 1
 
@@ -247,17 +290,24 @@ class CdmwLink:
 
     # -- polling -------------------------------------------------------------
     def poll(self) -> list[dict[str, Any]]:
-        """Read Blender's messages and refresh liveness; return UI events."""
+        """Read Blender's messages and refresh liveness; return UI events.
+
+        A file that is locked for a moment raises only when no event would be lost with it.
+        """
 
         events: list[dict[str, Any]] = []
+        problem: OSError | None = None
         if self.status.state in {"closed"}:
             return events
-        try:
-            for message in self.mailbox.receive():
-                events.extend(self._on_message(message))
-        except protocol.ProtocolError as exc:
-            self._advance("fault", reason=f"{exc.code}: {exc}")
-            events.append({"kind": "faulted", "code": exc.code, "text": str(exc)})
+        if self.status.state != "faulted" or self.mailbox.resume_at("hello", after=self._fault_seq):
+            try:
+                # Taken one by one, so a message that cannot be read never costs the ones before it.
+                self.mailbox.receive(lambda message: events.extend(self._take(message)))
+            except protocol.ProtocolError as exc:
+                self._on_unreadable(exc)
+                events.append({"kind": "faulted", "code": exc.code, "text": self.status.reason})
+            except OSError as exc:
+                problem = exc
         before = self.status.state
         heartbeat = mailbox.read_heartbeat(self.root, "blender")
         pid = int((heartbeat or {}).get("pid", 0) or self.status.blender_pid)
@@ -266,8 +316,33 @@ class CdmwLink:
                                      pid_alive=self.alive(pid))
         if self.status.state != before:
             events.append({"kind": self.status.state, "text": self.status.reason})
-        mailbox.write_heartbeat(self.root, "cdmw", pid=self.cdmw_pid, now=self.clock())
+        try:
+            mailbox.write_heartbeat(self.root, "cdmw", pid=self.cdmw_pid, now=self.clock())
+        except OSError as exc:
+            problem = exc
+        if problem is not None and not events:
+            raise problem
         return events
+
+    def _on_unreadable(self, exc: protocol.ProtocolError) -> None:
+        """Stop reading, and ask Blender to say hello again so the link goes on after the bad message."""
+
+        self._fault_seq = self.mailbox.last_received + 1
+        waiting = self.mailbox.pending()
+        self._advance("fault", reason=f"A message from Blender could not be read ({exc.code}: {exc}). Send it again.")
+        if waiting and waiting[0][1] == "hello":
+            return  # The same hello would only fail again.
+        try:
+            self.mailbox.send("link_closing", {"restart": True, "reason": "unreadable"})
+        except OSError:
+            pass
+
+    def _take(self, message: Mapping[str, Any]) -> list[dict[str, Any]]:
+        try:
+            return self._on_message(message)
+        except (KeyError, TypeError, ValueError) as exc:
+            # Left unread it would come back on every poll.
+            return [{"kind": "refused", "text": f"CDMW could not use a message from Blender: {exc}"}]
 
     def _on_message(self, message: Mapping[str, Any]) -> list[dict[str, Any]]:
         kind, body = message["type"], message["body"]
@@ -275,10 +350,10 @@ class CdmwLink:
             self.hello = dict(body)
             self.remote_addon_version = str(body.get("addon_version", "") or "")
             if body.get("missing_options"):
+                self._fault_seq = int(message["seq"])
                 self._advance("fault", reason="Blender lacks glTF options: " + ", ".join(body["missing_options"]))
                 return [{"kind": "faulted", "code": "FEATURES", "text": self.status.reason}]
-            if self.status.state in {"waiting_hello", "connected"}:
-                self._advance("hello", pid=int(body.get("pid", 0) or 0))
+            self._advance("hello", pid=int(body.get("pid", 0) or 0))
             return [{
                 "kind": "hello",
                 "blender": body.get("blender", ""),
@@ -286,6 +361,8 @@ class CdmwLink:
                 "addon_version": str(body.get("addon_version", "") or ""),
             }]
         if kind == "loaded":
+            if body.get("error"):
+                return [{"kind": "load_failed", "generation": body.get("generation"), "text": str(body["error"])}]
             self.blender_dirty = False
             return [{"kind": "loaded", "generation": body.get("generation"), "parts": len(body.get("parts", ()))}]
         if kind == "status":
@@ -329,7 +406,8 @@ class CdmwLink:
         if self.status.state == "closed":
             return
         try:
-            if self.status.state == "connected":
+            if self.status.state != "none":
+                # Also to a Blender that has not answered yet: it may still be starting.
                 self.mailbox.send("link_closing", {})
         finally:
             self.status = replace(self.status, state="closed", since=self.clock())
@@ -343,6 +421,7 @@ class CdmwLink:
 __all__ = [
     "BRIDGE_DIRNAME",
     "CdmwLink",
+    "LAUNCH_GRACE_SECONDS",
     "PRIVATE_DIRNAME",
     "bridge_roots",
     "default_workspace",

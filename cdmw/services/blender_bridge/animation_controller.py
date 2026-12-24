@@ -79,7 +79,9 @@ class AnimationBlenderBridgeController:
         stem = (asset_stem or Path(clean_name).stem or "animation").replace(" ", "_")
 
         with self._lock:
-            if self.link is None or self.link.status.state in {"closed", "faulted"}:
+            if self.link is None or not self.link.can_start_again():
+                if self.link is not None:
+                    self.link.close()
                 self.link = CdmwLink(
                     self.workspace,
                     stem,
@@ -88,9 +90,7 @@ class AnimationBlenderBridgeController:
                     alive=self.alive,
                 )
             link = self.link
-            prior_status = link.status
-            reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
-            link.begin_export()
+            prior_status = link.begin_edit()
             generation = link.next_generation()
 
         folder = link.root / "packages" / f"{generation:04d}"
@@ -100,7 +100,7 @@ class AnimationBlenderBridgeController:
                 shutil.rmtree(staging)
             staging.mkdir(parents=True, exist_ok=True)
             glb_path = staging / "animation.glb"
-            write_glb(glb_path, skeleton, clip, name=clean_name)
+            write_glb(glb_path, skeleton, clip, name=clean_name, armature=True)
 
             package: dict[str, Any] = {
                 "schema": PACKAGE_SCHEMA,
@@ -120,10 +120,7 @@ class AnimationBlenderBridgeController:
         except Exception as exc:  # noqa: BLE001
             shutil.rmtree(staging, ignore_errors=True)
             with self._lock:
-                if reuse:
-                    link.status = prior_status
-                else:
-                    link._advance("fault", reason=str(exc))
+                link.end_edit(prior_status)
                 self.message = str(exc)
             raise
 
@@ -137,8 +134,9 @@ class AnimationBlenderBridgeController:
             link.publish_package(body, package, mesh_revision=generation)
             self.pending_return_glb = None
             self.return_ready_seq = None
-            if reuse:
-                self.message = f"Sent '{clean_name}' to the open Blender."
+            if not link.needs_launch():
+                self.message = (f"Sent '{clean_name}' to the open Blender." if link.status.state == "connected"
+                                else f"Blender is still starting. It opens '{clean_name}'.")
                 return {
                     "launched": False,
                     "link_id": link.link_id,
@@ -153,7 +151,7 @@ class AnimationBlenderBridgeController:
             pid = self._launch(command)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
-                link._advance("fault", reason=str(exc))
+                link.end_edit(prior_status)
                 self.message = str(exc)
             raise BlenderBridgeAnimationError(str(exc)) from exc
 
@@ -199,7 +197,7 @@ class AnimationBlenderBridgeController:
                     self.message = msg
                     out.append({"kind": "export_failed", "mode": mode, "output_path": "", "text": msg})
                     continue
-                elif kind in {"faulted", "blender_missing", "blender_closed"}:
+                elif kind in {"faulted", "blender_missing", "blender_closed", "load_failed", "refused"}:
                     self.message = str(event.get("text", ""))
                 out.append(event)
             return out

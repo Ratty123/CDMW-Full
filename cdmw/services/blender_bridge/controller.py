@@ -77,7 +77,11 @@ class _HubReturnLinkAdapter:
         self._on_result(int(seq), outcome=str(outcome), reasons=[str(r) for r in reasons])
 
     def close(self) -> None:
-        return None
+        """The Mesh Editor closes: Blender must not wait for an answer that never comes."""
+
+        if self.return_waiting is not None:
+            self.send_result("discarded", seq=int(self.return_waiting["seq"]),
+                             reasons=["The Mesh Editor closed before this edit was applied."])
 
 
 def _texture_rows(staged, package_rows):
@@ -102,7 +106,9 @@ class BlenderBridgeController:
         self.alive = alive
         self._launch = launch or launcher.launch_detached
         self._lock = threading.RLock()
-        self.link: CdmwLink | None = None
+        self.link: CdmwLink | _HubReturnLinkAdapter | None = None
+        #: This editor's own Blender, while an edit sent through the hub is being reviewed.
+        self._set_aside: CdmwLink | None = None
         self.fast_apply = False
         self.staged: StagedReturn | None = None
         self.review: dict[str, Any] | None = None
@@ -187,6 +193,24 @@ class BlenderBridgeController:
         except Exception:  # noqa: BLE001 - no morph runtime means no profile
             return False
 
+    # -- edits sent through the hub ----------------------------------------------------
+    def _leave_hub_return(self, outcome: str, reason: str) -> None:
+        """Answer the hub edit under review, if there is one, and go back to this editor's own link."""
+
+        if not isinstance(self.link, _HubReturnLinkAdapter):
+            return
+        waiting = self.link.return_waiting
+        if waiting is not None:
+            self.link.send_result(outcome, seq=int(waiting["seq"]), reasons=[reason])
+            self.staged = self.review = None
+            self._clear_handoff()
+        self.link, self._set_aside = self._set_aside, None
+
+    def _finish_hub_return(self) -> None:
+        if (self._set_aside is not None and isinstance(self.link, _HubReturnLinkAdapter)
+                and self.link.return_waiting is None and self.handoff_seq is None):
+            self.link, self._set_aside = self._set_aside, None
+
     # -- Edit in Blender --------------------------------------------------------------
     def edit_in_blender(self, authoring, args: Mapping[str, Any], stop_event=None) -> dict[str, Any]:
         from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy
@@ -203,12 +227,13 @@ class BlenderBridgeController:
         working = service.working_mesh(session_id, clone=False)
         stem = Path(str(getattr(working, "path", "") or "mesh")).name or "mesh"
         with self._lock:
-            if not isinstance(self.link, CdmwLink) or self.link.status.state in {"closed", "faulted"}:
+            self._leave_hub_return("superseded", "CDMW sent its own mesh to Blender instead.")
+            if self.link is None or not self.link.can_start_again():
+                if self.link is not None:
+                    self.link.close()
                 self.link = CdmwLink(self.workspace, stem, asset_label=stem, clock=self.clock, alive=self.alive)
             link = self.link
-            prior_status = link.status
-            reuse = link.status.state == "connected" and self.alive(link.status.blender_pid)
-            link.begin_export()
+            prior_status = link.begin_edit()
             generation = link.next_generation()
         try:
             send_opts = self._normalize_send_options(args)
@@ -350,18 +375,16 @@ class BlenderBridgeController:
             self.last_send_options = dict(send_opts)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
-                if reuse:
-                    link.status = prior_status
-                else:
-                    link._advance("fault", reason=str(exc))
+                link.end_edit(prior_status)
                 self.message = str(exc)
             raise
         with self._lock:
             link.publish_package(body, link.load_package_json(generation), mesh_revision=revision)
             self._notified_cdmw_revision = revision
             self.staged, self.review, self.pending_cloth_drop = None, None, False
-            if reuse:
-                self.message = "Sent the current mesh to the open Blender."
+            if not link.needs_launch():
+                self.message = ("Sent the current mesh to the open Blender." if link.status.state == "connected"
+                                else "Blender is still starting. It opens the current mesh.")
                 return {"blender_bridge": self.state(), "launched": False}
             if args.get("attach_only"):
                 link.mark_attach()
@@ -376,7 +399,7 @@ class BlenderBridgeController:
             pid = self._launch(command)
         except Exception as exc:  # noqa: BLE001
             with self._lock:
-                link._advance("fault", reason=str(exc))
+                link.end_edit(prior_status)
                 self.message = str(exc)
             raise
         with self._lock:
@@ -483,9 +506,11 @@ class BlenderBridgeController:
 
     def poll(self) -> list[dict[str, Any]]:
         with self._lock:
-            if self.link is None:
+            self._finish_hub_return()
+            link = self._set_aside or self.link
+            if link is None:
                 return []
-            events = self.link.poll()
+            events = link.poll()
             out = []
             for event in events:
                 if event["kind"] == "hello":
@@ -513,12 +538,14 @@ class BlenderBridgeController:
                     self.version_note = note
                     self.message = f"Blender {self.blender_version} connected."
                 elif event["kind"] == "export_request":
-                    out.append(self._handle_export_request_locked(self.link, event["seq"], event["body"]))
+                    out.append(self._handle_export_request_locked(link, event["seq"], event["body"]))
                     continue
-                elif event["kind"] == "return_ready" and self.staged is not None and event["seq"] != self.staged.seq:
+                elif (event["kind"] == "return_ready" and link is self.link and self.staged is not None
+                      and event["seq"] != self.staged.seq):
                     self.staged = self.review = None
                     self.message = "Blender sent a newer return. Review it before applying."
-                elif event["kind"] in {"faulted", "blender_missing", "blender_closed"}:
+                elif (event["kind"] in {"faulted", "blender_missing", "blender_closed", "load_failed", "refused"}
+                      and link is self.link):
                     self.message = str(event.get("text", ""))
                 out.append(event)
             return out
@@ -648,6 +675,12 @@ class BlenderBridgeController:
         )
         review_topology(authoring, staged, package.get("parts", ()), summary)
         with self._lock:
+            newer = "A newer edit of this mesh arrived from Blender."
+            self.complete_replacement(applied=False, reason=newer)
+            self._leave_hub_return("superseded", newer)
+            if self.link is not None and self.link.status.state not in {"closed", "faulted"}:
+                # Blender is still open on it; it takes over again once this edit is answered.
+                self._set_aside = self.link
             self.link = _HubReturnLinkAdapter(hub_link, package, staged, on_result, revision)
             self._record_review(staged, summary, revision)
             self.pending_cloth_drop = False
@@ -682,8 +715,14 @@ class BlenderBridgeController:
             package_rows = list(link.package.get("parts", ()))
             dirty = (link.return_waiting or {}).get("body", {}).get("dirty_pieces")
             send_options = dict(link.package.get("send_options") or {})
-        texture_rows = _texture_rows(staged, package_rows)
-        batch = prepare_texture_batch(texture_rows, args.get("_texture_context"), stop_event)
+        # A texture CDMW cannot place must not keep the artist from getting the shape.
+        texture_rows = [] if args.get("skip_textures") else _texture_rows(staged, package_rows)
+        try:
+            batch = prepare_texture_batch(texture_rows, args.get("_texture_context"), stop_event)
+        except ValueError as exc:
+            with self._lock:
+                self.message = f"Blender's textures cannot be used: {exc} Apply without Textures keeps the shape."
+            raise
         if texture_rows:
             revision = int(authoring.shadow_service.session_view(authoring.shadow_session_id).revision)
             with self._lock:
@@ -699,6 +738,8 @@ class BlenderBridgeController:
                     dirty_pieces=dirty, send_options=send_options, texture_batch=batch,
                 )
             except (ReturnRefused, ValueError, RuntimeError) as exc:
+                if stop_event is not None and stop_event.is_set():
+                    raise  # Cancelled, not refused: the return is still there to apply again.
                 with self._lock:
                     link.send_result("refused", seq=staged.seq, reasons=[str(exc)])
                     self.message = f"Blender's edit was not applied: {exc}"
@@ -781,7 +822,9 @@ class BlenderBridgeController:
                 link.send_result("superseded", seq=int(link.return_waiting["seq"]),
                                  reasons=["CDMW sent its newer mesh to Blender instead."])
             self.staged = self.review = None
-            merged_args = {**dict(self.last_send_options), **dict(args), "attach_only": True}
+            merged_args = {**dict(self.last_send_options), **dict(args)}
+            if isinstance(link, CdmwLink):
+                merged_args["attach_only"] = True
         return self.edit_in_blender(authoring, merged_args, stop_event)
 
     def replacement_handoff(self, token: str, *, mesh_revision: int) -> StagedReturn:
@@ -878,8 +921,10 @@ class BlenderBridgeController:
 
     def close(self) -> None:
         with self._lock:
-            if self.link is not None:
-                self.link.close()
+            for link in (self.link, self._set_aside):
+                if link is not None:
+                    link.close()
+            self._set_aside = None
 
     # -- state for the Rust panel (counts only, well under the line limit) -----------------
     def state(self, *, mesh_revision: int | None = None) -> dict[str, Any]:

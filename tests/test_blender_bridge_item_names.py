@@ -1500,7 +1500,13 @@ def test_associated_extra_cube_checks_autofix_weights_and_export(tmp_path, monke
         context=SimpleNamespace(
             mode="OBJECT",
             scene=SimpleNamespace(collection=scene_col),
-            view_layer=SimpleNamespace(objects=_VLObjects(all_objects)),
+            view_layer=SimpleNamespace(
+                objects=_VLObjects(all_objects),
+                layer_collection=SimpleNamespace(
+                    collection=SimpleNamespace(objects=_NamedCollection(all_objects)),
+                    exclude=False, hide_viewport=False, children=(),
+                ),
+            ),
         ),
         data=SimpleNamespace(
             collections=_NamedCollection(collections_list),

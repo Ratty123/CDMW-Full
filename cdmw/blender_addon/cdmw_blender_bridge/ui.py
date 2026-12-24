@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
+import traceback
 from pathlib import Path
 
 import bpy
@@ -20,7 +20,7 @@ from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from . import autofix, blender_io, clipping, pieces, poses, previews, rig_tools, session
 from .core import checks, registry
-from .core.names import SLOT_LABELS, friendly_name
+from .core.names import SLOT_LABELS, body_label, friendly_name
 from .core.textures import TEXTURE_LIMITS, texture_limit
 from .i18n import TEXT_CONTEXT, tr
 
@@ -31,12 +31,6 @@ _suppress_selection_updates: bool = False
 _home_payload_cache: tuple[str, int, int, dict] | None = None
 _link_targets_cache: tuple[str, int, int, dict[str, list[str]]] | None = None
 _TEXTURE_SIZES = [(str(pixels), label, f"{pixels} px") for pixels, label in TEXTURE_LIMITS]
-
-_STARTER_TARGETS = {
-    "Kliff 1_phm": "Kliff",
-    "Damiane 2_phw": "Damiane",
-    "Oongka 14_ptm": "Oongka",
-}
 
 _CATEGORY_ITEMS = [
     ("all", tr("All"), tr("Show all asset types")),
@@ -292,6 +286,25 @@ def _pin_export(operator, context, current):
     return ctx
 
 
+def _export_name(ctx) -> str:
+    """The name in the panel's list. A mod folder gets the file's name when that is not plain ASCII."""
+
+    label = next((row.label for row in pieces.rows() if row.key == ctx.get("asset_id")), "") or str(ctx.get("label") or "")
+    source = Path(str(ctx.get("source_path") or "").replace("\\", "/")).stem
+    return label if label.isascii() or not source else source
+
+
+def _could_not_export(operator, current, exc: Exception) -> set[str]:
+    """Blender's exporter can fail for reasons of its own; say so in the panel instead of nowhere."""
+
+    traceback.print_exception(exc)
+    text = tr("Blender could not export this: {error}", error=session._readable_error(exc))
+    if current is not None:
+        current.last_error = text
+    operator.report({"ERROR"}, text)
+    return {"CANCELLED"}
+
+
 def _archive_pending(state, hub):
     return getattr(state, "browse_source", "") == "ARCHIVE" and bool(getattr(hub, "search_pending", False))
 
@@ -495,7 +508,8 @@ def _populate_list_from_bookmarks(state, source: str) -> None:
         for row in rows:
             item = state.search_results.add()
             path = str(row.get("path", "") or "")
-            kind = str(row.get("kind", "mesh") or "mesh")
+            # Up to 3.2 the list kept the kind of the package instead, such as "pulled_character".
+            kind = str(row.get("kind", "mesh") or "mesh").removeprefix("pulled_")
             item.path = path
             item.name = path.rsplit("/", 1)[-1]
             item.display_name = str(row.get("name", "") or item.name)
@@ -626,6 +640,29 @@ def _on_preview_angle_changed(self, _context) -> None:
 
 # -- preferences & scene state --------------------------------------------------
 
+def apply_import_defaults(*, force: bool = False) -> None:
+    """Give scenes the import choices from the add-on preferences, unless they were chosen there already."""
+
+    global _suppress_search_updates
+    prefs = addon_preferences()
+    if prefs is None:
+        return
+    _suppress_search_updates = True
+    try:
+        for scene in bpy.data.scenes:
+            state = getattr(scene, "cdmw_bridge", None)
+            for name, wanted in (("hide_lods", prefs.default_hide_lods), ("load_textures", prefs.default_load_textures)):
+                if state is not None and (force or not state.is_property_set(name)) and getattr(state, name) != wanted:
+                    setattr(state, name, bool(wanted))
+    finally:
+        _suppress_search_updates = False
+
+
+@session._persistent
+def _on_file_loaded(_dummy=None) -> None:
+    apply_import_defaults()
+
+
 class CDMWBridgePreferences(bpy.types.AddonPreferences):
     bl_idname = __package__
 
@@ -656,10 +693,12 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
     default_hide_lods: BoolProperty(
         name="Hide LOD meshes by default",
         default=True,
+        update=lambda self, _context: apply_import_defaults(force=True),
     )
     default_load_textures: BoolProperty(
         name="Load textures on import",
         default=False,
+        update=lambda self, _context: apply_import_defaults(force=True),
     )
 
     def draw(self, context):
@@ -671,7 +710,7 @@ class CDMWBridgePreferences(bpy.types.AddonPreferences):
         row = layout.row(align=True)
         row.prop(self, "default_hide_lods")
         row.prop(self, "default_load_textures")
-        layout.operator("cdmw.bridge_apply_preferences", text=tr("Apply Engine Settings"), icon="FILE_REFRESH")
+        layout.operator("cdmw.bridge_apply_preferences", text=tr("Use These Folders"), icon="FILE_REFRESH")
 
 
 class CDMWBridgeBatchItem(bpy.types.PropertyGroup):
@@ -923,6 +962,7 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
             self.report({"ERROR"}, err)
             return {"CANCELLED"}
         session.set_user_disconnected(False)
+        session.note_cdmw_launched()
         session._last_auto_connect = 0.0
         session._auto_connect_hub()
         ensure_timer()
@@ -932,30 +972,26 @@ class CDMW_OT_launch_cdmw(bpy.types.Operator):
 
 class CDMW_OT_apply_preferences(bpy.types.Operator):
     bl_idname = "cdmw.bridge_apply_preferences"
-    bl_label = "Apply Engine Settings"
-    bl_description = "Push Game Folder and DMM Mods Folder settings to the CDMW engine"
+    bl_label = "Use These Folders"
+    bl_description = "Tell CDMW which game folder and mods folder to use"
 
     def execute(self, context):
         prefs = addon_preferences()
         if prefs is None:
             return {"CANCELLED"}
-        scene = getattr(context, "scene", None)
-        state = getattr(scene, "cdmw_bridge", None) if scene is not None else None
-        if state is not None:
-            state.load_textures = bool(getattr(prefs, "default_load_textures", False))
-            state.hide_lods = bool(getattr(prefs, "default_hide_lods", True))
-        hub = _hub()
-        game_dir = _abspath(getattr(prefs, "game_folder", ""))
-        dmm_dir = _abspath(getattr(prefs, "dmm_mods_folder", ""))
-        if hub is not None and hub.state == "connected":
-            hub.send_config_update(game_root=game_dir, dmm_mods_root=dmm_dir)
-            self.report({"INFO"}, tr("Updated CDMW engine settings."))
+        folders = [_abspath(getattr(prefs, name, "")) for name in ("game_folder", "dmm_mods_folder")]
+        missing = next((folder for folder in folders if folder and not Path(folder).is_dir()), "")
+        if missing:
+            self.report({"ERROR"}, tr("This folder does not exist: {path}", path=missing))
+            return {"CANCELLED"}
+        if session.send_folders(*folders):
+            self.report({"INFO"}, tr("CDMW uses these folders now."))
             return {"FINISHED"}
         session.set_user_disconnected(False)
         session._last_auto_connect = 0.0
         session._auto_connect_hub()
         ensure_timer()
-        self.report({"INFO"}, tr("Saved settings. Starting CDMW engine..."))
+        self.report({"INFO"}, tr("CDMW uses these folders once it is connected."))
         return {"FINISHED"}
 
 
@@ -971,12 +1007,15 @@ class CDMW_OT_connect(bpy.types.Operator):
             self.report({"ERROR"}, tr("CDMW's bridge folder is unknown. Start Edit in Blender from CDMW once."))
             return {"CANCELLED"}
         session.set_user_disconnected(False)
-        if self.link_id:
-            session.open_link(root / self.link_id, self.link_id)
-        else:
-            session._last_auto_connect = 0.0
-            session._auto_connect_hub()
         ensure_timer()
+        if self.link_id:
+            current = session.open_link(root / self.link_id, self.link_id)
+            if current.state == "faulted":
+                current.resume()
+            return {"FINISHED"}
+        session._last_auto_connect = 0.0
+        if not session._auto_connect_hub(take_over=True) and daemon_launch_config() is None:
+            self.report({"WARNING"}, tr("CDMW is not running. Start it first."))
         return {"FINISHED"}
 
 
@@ -1365,7 +1404,7 @@ class CDMW_OT_import_popup(bpy.types.Operator):
             return
         session.set_popup_region(getattr(context, "region_popup", None))
         if hub is None:
-            layout.label(text=tr("CDMW engine is starting or disconnected."), icon="INFO")
+            layout.label(text=tr("CDMW is not connected yet."), icon="INFO")
             row = layout.row(align=True)
             if cdmw_launch_config() is not None:
                 row.operator("cdmw.bridge_launch_cdmw", text=tr("Open CDMW"), icon="PLAY")
@@ -1393,7 +1432,8 @@ class CDMW_OT_import_popup(bpy.types.Operator):
                          else tr("Set your Game Folder in Settings to browse archives."), icon="INFO")
             return
         if hub.search_error and state.browse_source == "ARCHIVE":
-            layout.label(text=hub.search_error, icon="ERROR")
+            panel.draw_text(layout, context, hub.search_error, icon="ERROR",
+                            width=_import_popup_width * _ui_scale(context))
 
         show_preview = bool(getattr(state, "show_preview", True))
         _width, split_factor, list_rows, icon_scale = _import_popup_metrics(
@@ -1412,6 +1452,9 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         if show_preview:
             _draw_preview_box(right, state, icon_scale=icon_scale)
         self._draw_choice(right, state, hub)
+        if hub.last_error:
+            room = _import_popup_width * _ui_scale(context) * ((1.0 - split_factor) if show_preview else 1.0)
+            panel.draw_text(right, context, hub.last_error, icon="ERROR", width=room)
         self._draw_options(layout, state)
 
     @staticmethod
@@ -1461,8 +1504,6 @@ class CDMW_OT_import_popup(bpy.types.Operator):
         label = tr("Add {count} to Scene", count=len(items)) if len(items) > 1 else tr("Add to Scene")
         add.operator("cdmw.bridge_import_batch", text=label, icon="IMPORT", depress=bool(items))
         panel.draw_progress(layout, hub)
-        if hub.last_error:
-            layout.label(text=hub.last_error, icon="ERROR")
 
     @staticmethod
     def _draw_options(layout, state) -> None:
@@ -1516,7 +1557,7 @@ class CDMW_OT_pull_rig(bpy.types.Operator):
             self.report({"ERROR"}, tr("Connect to CDMW first."))
             return {"CANCELLED"}
         hub.pull_rig(self.target)
-        self.report({"INFO"}, tr("Asked CDMW for {target}.", target=self.target))
+        self.report({"INFO"}, tr("Asked CDMW for {target}.", target=tr(body_label(self.target))))
         return {"FINISHED"}
 
 
@@ -1719,6 +1760,7 @@ class CDMW_OT_send(bpy.types.Operator):
                 asset_id=target_id or target,
             )
             session.set_user_disconnected(False)
+            session.note_cdmw_launched()
             ensure_timer()
             self.report({"INFO"}, tr("Starting CDMW. Blender will connect automatically."))
             return {"FINISHED"}
@@ -1728,6 +1770,8 @@ class CDMW_OT_send(bpy.types.Operator):
             pieces.remember_for(current, target, exc.summary)
             self.report({"WARNING"}, tr("Not sent yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         sent_body = message.get("body", {}) if isinstance(message, dict) else {}
         tex_warns = list(sent_body.get("texture_warnings") or ())
         if tex_warns:
@@ -1764,8 +1808,9 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
         ctx = _pin_export(self, context, current)
         if not ctx:
             return {"CANCELLED"}
-        if ctx.get("label"):
-            self.mod_title = f"{ctx['label']}_Mod"
+        name = _export_name(ctx)
+        if name:
+            self.mod_title = f"{name}_Mod"
         return context.window_manager.invoke_props_dialog(self, width=480)
 
     def draw(self, context):
@@ -1789,6 +1834,8 @@ class CDMW_OT_export_dmm_mod(bpy.types.Operator):
             pieces.remember_for(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         self.report({"INFO"}, tr("Building DMM mod..."))
         return {"FINISHED"}
 
@@ -1817,7 +1864,8 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
         if src:
             ext = Path(src).suffix.lower() or ".pac"
             self.filename_ext = ext
-            self.filepath = f"{ctx.get('label') or 'export'}{ext}"
+            # The game only finds the file under the name it already has.
+            self.filepath = Path(src.replace("\\", "/")).name
         return super().invoke(context, event)
 
     def execute(self, context):
@@ -1836,6 +1884,8 @@ class CDMW_OT_export_game_file(bpy.types.Operator, ExportHelper):
             pieces.remember_for(current, aid, exc.summary)
             self.report({"WARNING"}, tr("Not written yet: fix what the CDMW panel shows first."))
             return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, current, exc)
         self.report({"INFO"}, tr("Exporting game file..."))
         return {"FINISHED"}
 
@@ -1850,7 +1900,13 @@ class CDMW_OT_live_preview(bpy.types.Operator):
         if hub is None or not hub.live_link_available:
             self.report({"WARNING"}, tr("Live Link is not connected in CDMW."))
             return {"CANCELLED"}
-        hub.export_direct("live_preview")
+        try:
+            hub.export_direct("live_preview")
+        except session.SendRefused as exc:
+            self.report({"WARNING"}, session._readable_error(exc))
+            return {"CANCELLED"}
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, the artist has to hear of it
+            return _could_not_export(self, hub, exc)
         self.report({"INFO"}, tr("Requested Live Edit preview in game."))
         return {"FINISHED"}
 
@@ -2034,7 +2090,7 @@ class CDMW_PT_settings_popover(bpy.types.Panel):
             layout.prop(prefs, "game_folder", text=tr("Game"))
             layout.prop(prefs, "dmm_mods_folder", text=tr("DMM Mods"))
             layout.prop(prefs, "auto_start_engine")
-            layout.operator("cdmw.bridge_apply_preferences", text=tr("Apply Engine Settings"), icon="FILE_REFRESH")
+            layout.operator("cdmw.bridge_apply_preferences", text=tr("Use These Folders"), icon="FILE_REFRESH")
         row = layout.row(align=True)
         if cdmw_launch_config() is not None:
             row.operator("cdmw.bridge_launch_cdmw", text=tr("Open CDMW"), icon="PLAY")
@@ -2117,10 +2173,13 @@ def register() -> None:
         bpy.app.handlers.depsgraph_update_post.append(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(session.on_load_post)
+        bpy.app.handlers.load_post.append(_on_file_loaded)
     for name in ("undo_post", "redo_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is not None and session.on_undo not in handlers:
             handlers.append(session.on_undo)
+    # While add-ons are being switched on, Blender does not give them the scenes yet.
+    bpy.app.timers.register(apply_import_defaults, first_interval=0.1)
     ensure_timer()
 
 
@@ -2136,6 +2195,7 @@ def unregister() -> None:
         bpy.app.handlers.depsgraph_update_post.remove(session.on_depsgraph_update)
     if hasattr(bpy.app.handlers, "load_post") and session.on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(session.on_load_post)
+        bpy.app.handlers.load_post.remove(_on_file_loaded)
     for name in ("undo_post", "redo_post"):
         handlers = getattr(bpy.app.handlers, name, None)
         if handlers is not None and session.on_undo in handlers:

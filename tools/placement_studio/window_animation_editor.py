@@ -175,6 +175,8 @@ class AnimationEditorMixin:
         self._clip_edit_timer.timeout.connect(self._render_clip_edit)
         self._bridge_anim_controller = None
         self._bridge_anim_model = ""
+        #: The clip that went to Blender and the game file it replaces, for when it comes back.
+        self._bridge_sent_clip = None
         self._pending_blender_hub_animation = None
         self._bridge_poll_timer = QTimer(self)
         self._bridge_poll_timer.setInterval(400)
@@ -982,6 +984,7 @@ class AnimationEditorMixin:
             ctrl.close()
             self._bridge_anim_controller = None
             self._bridge_anim_model = ""
+            self._bridge_sent_clip = None
             self._sync_bridge_buttons()
         if getattr(self, "_clip_edit", None) is None:
             return
@@ -999,6 +1002,7 @@ class AnimationEditorMixin:
             ctrl.close()
             self._bridge_anim_controller = None
         self._bridge_anim_model = ""
+        self._bridge_sent_clip = None
         self._clip_edit_pending = None
         self._clip_edit_drag_start = None
         self._clip_edit_combat_target = None
@@ -1724,6 +1728,7 @@ class AnimationEditorMixin:
         name = (self._clip_edit_label or self._playback.label or "animation").replace(" ", "_")
         ctrl = self._ensure_animation_bridge_controller()
         self._bridge_anim_model = self._current_model()
+        sent = (self._clip_edit.base if self._clip_edit is not None else clip, self._kept_target())
         try:
             ctrl.edit_clip_in_blender(clip, skeleton, blender=blender, clip_name=name)
         except (BlenderBridgeAnimationError, OSError, ValueError) as exc:
@@ -1731,6 +1736,8 @@ class AnimationEditorMixin:
             self._bridge_blender_status.setText(str(exc))
             self._bridge_blender_status.setVisible(True)
             return
+        # Another clip may be playing by the time this one comes back.
+        self._bridge_sent_clip = sent
         self._bridge_blender_status.setText(ctrl.message)
         self._bridge_blender_status.setVisible(bool(ctrl.message))
         self._bridge_poll_timer.start()
@@ -1741,13 +1748,16 @@ class AnimationEditorMixin:
         if ctrl is None:
             self._bridge_poll_timer.stop()
             return
-        events = ctrl.poll()
+        try:
+            events = ctrl.poll()
+        except OSError:  # a file held up for a moment; the next round reads it
+            return
         summary = ctrl.state_summary()
         if events or summary["message"]:
             self._bridge_blender_status.setText(summary["message"])
             self._bridge_blender_status.setVisible(bool(summary["message"]))
         self._sync_bridge_buttons()
-        if summary["state"] in {"none", "closed", "faulted", "blender_closed"}:
+        if summary["state"] in {"none", "closed", "blender_closed"}:
             self._bridge_poll_timer.stop()
 
     def _apply_clip_from_blender(self) -> None:
@@ -1755,12 +1765,10 @@ class AnimationEditorMixin:
 
         ctrl = getattr(self, "_bridge_anim_controller", None)
         skeleton = self._editor_skeleton()
-        template = self._clip_edit.base if self._clip_edit is not None else (
-            self._playback.clip if self._playback.loaded else None
-        )
+        template, target = self._bridge_sent_clip or (None, None)
         if ctrl is None or skeleton is None or template is None:
             self.statusBar().showMessage(
-                translate_active_ui_text("Play or edit an animation first.")
+                translate_active_ui_text("Nothing came back from Blender yet. Click Edit in Blender first.")
             )
             return
         if not self._confirm_replace_edit():
@@ -1774,7 +1782,7 @@ class AnimationEditorMixin:
             self._sync_bridge_buttons()
             return
         label = report.animation or self._clip_edit_label or "blender_edit"
-        self._begin_clip_edit(report.clip, label, *self._kept_target())
+        self._begin_clip_edit(report.clip, label, *target)
         note = translate_active_ui_text(
             f"Imported {len(report.matched)} animated bone(s), {report.seconds:.2f} s."
         )

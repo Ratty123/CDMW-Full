@@ -77,7 +77,7 @@ def prepare_texture_batch(rows, context, stop_event=None):
         }
         if len(candidates) != 1:
             raise ValueError(f"Part {part + 1} needs one {role} texture. Found {len(candidates)}. "
-                             "Check its material assignment or resend without that map.")
+                             "Check its material assignment, or apply without textures.")
         (sha, _), row = next(iter(candidates.items()))
         path = Path(row.decoded_path)
         with path.open("rb") as stream:

@@ -68,6 +68,9 @@ PINNED_EXPORT: dict[str, Any] = {
 PINNED_ANIMATION_EXPORT: dict[str, Any] = {
     **PINNED_EXPORT,
     "export_animations": True,
+    # Only the motion now on the rig. By default Blender writes every action of the file that would
+    # fit it, and CDMW reads one.
+    "export_animation_mode": "ACTIVE_ACTIONS",
     "export_rest_position_armature": False,
     "export_apply": False,
 }

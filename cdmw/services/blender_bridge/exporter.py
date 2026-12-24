@@ -19,9 +19,29 @@ from cdmw.core.atomic_file import atomic_write_bytes
 _SAFE_TITLE = re.compile(r"[^A-Za-z0-9_.\- ]+")
 
 
+#: Written into the manifest of every mod folder this exporter makes.
+MOD_GENERATOR = "Crimson Desert Mod Workbench - Blender Bridge"
+
+
 def sanitize_mod_title(title: str) -> str:
     cleaned = _SAFE_TITLE.sub("_", str(title or "").strip()).strip(" ._-")
     return cleaned or "Blender_Mod"
+
+
+def check_mod_folder_is_free(mod_dir: Path, paths: Sequence[str]) -> None:
+    """Building the same piece again updates its mod; a folder that holds anything else is left alone."""
+
+    if not mod_dir.exists() or (mod_dir.is_dir() and not any(mod_dir.iterdir())):
+        return
+    try:
+        manifest = json.loads((mod_dir / "manifest.json").read_text(encoding="utf-8"))
+        before = {str(path).lower() for path in manifest.get("overrides") or ()}
+        ours = str(manifest.get("generator") or "") == MOD_GENERATOR
+    except (OSError, ValueError, AttributeError, TypeError):
+        before, ours = set(), False
+    if not ours or before.isdisjoint(path.lower() for path in paths):
+        holds = f"a mod for {PurePosixPath(sorted(before)[0]).name}" if before else "other files"
+        raise ValueError(f"The folder {mod_dir.name} already holds {holds}. Choose another Mod Name.")
 
 
 class BlenderDirectExporter:
@@ -102,7 +122,7 @@ class BlenderDirectExporter:
         effective_route = ("edit" if same_topology else "replacement") if route == "auto" else str(route)
 
         if effective_route == "edit" and not same_topology:
-            raise ValueError("Topology changed; choose Full Replacement or switch to Replacement mode.")
+            raise ValueError("Triangles were added, removed or rearranged. Click Send to CDMW to finish it there.")
         if effective_route not in {"edit", "replacement"}:
             raise ValueError(f"Unsupported direct mesh export route: {effective_route!r}")
 
@@ -295,6 +315,8 @@ class BlenderDirectExporter:
         root = Path(output_root)
         mod_dir = root / title
         check_writable(mod_dir)
+        check_mod_folder_is_free(mod_dir, [str(rel or "asset.pac").replace("\\", "/").strip("/")
+                                           for _entry, rel, _data in entries_payloads])
         mod_dir.mkdir(parents=True, exist_ok=True)
         warnings: list[str] = []
 
@@ -327,7 +349,7 @@ class BlenderDirectExporter:
                 "version": "1.0.0",
                 "author": "",
                 "description": f"Exported from Blender via CDMW ({result.file_count} file(s)).",
-                "generator": "Crimson Desert Mod Workbench - Blender Bridge",
+                "generator": MOD_GENERATOR,
                 "files_dir": ".",
                 "manager_targets": ["dmm"],
                 "manager_target_labels": ["Definitive Mod Manager"],
@@ -372,7 +394,7 @@ class BlenderDirectExporter:
                 "version": "1.0.0",
                 "author": "",
                 "description": description,
-                "generator": "Crimson Desert Mod Workbench - Blender Bridge",
+                "generator": MOD_GENERATOR,
                 "files_dir": ".",
                 "manager_targets": ["dmm"],
                 "manager_target_labels": ["Definitive Mod Manager"],

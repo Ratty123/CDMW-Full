@@ -702,7 +702,7 @@ def test_v3_protocol_messages_and_plain_explanations_validate(tmp_path):
         assert caught.value.code == code
 
     text = checks.plain_explanation({"code": "INFLUENCE_LIMIT", "max_influences": 4})
-    assert "4" in text and "Clean" in text
+    assert "4 on cloth" in text and "Fix" in text
 
 
 def test_rig_tools_pair_bone_boundaries_and_session_no_draw_mode_switch(monkeypatch) -> None:

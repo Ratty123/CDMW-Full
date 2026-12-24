@@ -280,7 +280,7 @@ def test_session_pull_batch_error_resilience_cancel_and_reset(tmp_path: Path, mo
         assert loaded_gens == [1, 3]
         assert sess.batch_done == 3
         assert sess.batch_failed == 1
-        assert sess.last_error == "1/3 failed: Two: Missing asset"
+        assert sess.last_error == "1 of 3 could not be added. Two: Missing asset"
 
         # 2) Stop drops unstarted items and ignores the answer that is still on its way.
         sent.clear()

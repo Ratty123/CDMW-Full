@@ -165,6 +165,44 @@ class _AdaptedEntryMapping(Mapping[str, list[Any]]):
         return len(self._source)
 
 
+def _read_skeleton(path: Path):
+    """The skeleton in a loose `.pab`, or None when it has no bones."""
+
+    from cdmw.modding.skeleton_parser import parse_pab
+
+    skeleton = parse_pab(path.read_bytes(), str(path))
+    if not getattr(skeleton, "bones", ()):
+        return None
+    skeleton.path = str(path)
+    return skeleton
+
+
+def _skeleton_with_tracks(clip, skeletons):
+    """The skeleton most of ``clip``'s tracks belong to, or None when it moves something else."""
+
+    tracks = {track.name_hash for track in getattr(clip, "tracks", ()) or ()}
+    best, most = None, len(tracks) // 2 if tracks else -1
+    for skeleton in skeletons:
+        shared = len(tracks & {bone.name_hash for bone in skeleton.bones}) if skeleton is not None else -1
+        if shared > most:
+            best, most = skeleton, shared
+    return best
+
+
+def _bone_slots_in_use(mesh) -> int:
+    return len({slot for part in mesh.submeshes for slots, weights in zip(part.bone_indices or (), part.bone_weights or ())
+                for slot, weight in zip(slots, weights) if weight > 0})
+
+
+def _leave_out_weights(mesh) -> None:
+    mesh.interchange_skeleton = None
+    mesh.interchange_bone_palette = ()
+    for submesh in getattr(mesh, "submeshes", ()) or ():
+        submesh.interchange_skin = None
+        submesh.bone_indices = []
+        submesh.bone_weights = []
+
+
 class ArchiveMeshCatalog:
     """Search archive meshes, complete characters, and animations for Blender."""
 
@@ -605,6 +643,56 @@ class ArchiveMeshCatalog:
         palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton))
         return skeleton, palette
 
+    def _same_named_entries(self, name: str) -> list[Any]:
+        """The game files a loose file called ``name`` can come from."""
+
+        index = self.bodies.index()
+        if index is None:
+            return []
+        name = name.lower()
+        by_basename = getattr(index, "by_basename", None)
+        if by_basename is not None:
+            return list(by_basename.get(name) or ())
+        return [rows[0] for path, rows in (getattr(index, "by_path", None) or {}).items()
+                if rows and str(path).lower().rsplit("/", 1)[-1] == name]
+
+    def _player_rigs(self, path: str) -> list[Any]:
+        """The player skeletons, the one ``path`` names (``cd_phw_...`` or ``.../2_phw/...``) first."""
+
+        from .bodies import CHARACTER_RIGS
+
+        words = set(re.split(r"[^a-z]+", str(path).lower()))
+        rigs = sorted(CHARACTER_RIGS.values(), key=lambda rig: rig.split("_", 1)[-1] not in words)
+        found = [self.bodies.rig_skeleton(rig)[0] for rig in rigs]
+        return [skeleton for skeleton in found if skeleton is not None]
+
+    def _fitting_skeleton(self, raw_bytes: bytes, source_path: str, *, local_dir: Path | None = None):
+        """A skeleton that has every bone this `.pac` is bound to, with the file's slots on it.
+
+        A file outside the archives says nothing about its skeleton. One that lacks
+        a bone gives every vertex group a wrong name, so it is better to have none.
+        """
+
+        from cdmw.modding.mesh_parser import resolve_pac_bone_palette
+
+        def neighbours():
+            for folder in (local_dir, local_dir.parent) if local_dir is not None else ():
+                for path in sorted(folder.glob("*.pab")):
+                    yield _read_skeleton(path)
+
+        def candidates():
+            yield from neighbours()
+            index = self.bodies.index()
+            for entry in self._same_named_entries(Path(source_path).name)[:8]:
+                yield self._resolve_skeleton(entry, index, raw_bytes)[0]
+            yield from self._player_rigs(source_path)
+
+        for skeleton in candidates():
+            palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton)) if skeleton is not None else ()
+            if palette:
+                return skeleton, palette
+        return None, ()
+
     def _attach_preview_core_textures(self, entry, mesh, work_dir: Path) -> bool:
         """Bind Preview Core layered material graphs onto submeshes when native core is available."""
 
@@ -682,8 +770,6 @@ class ArchiveMeshCatalog:
     ) -> dict[str, Any]:
         from cdmw.blender_addon.cdmw_blender_bridge.core.names import friendly_name
         from cdmw.modding.mesh_glb_interchange import export_glb
-        from cdmw.modding.mesh_parser import resolve_pac_bone_palette
-        from cdmw.modding.skeleton_parser import parse_pab
         from cdmw.services.mesh_interchange_export import _strip_submesh_textures
         from cdmw.services.mesh_service import MeshService
 
@@ -692,22 +778,18 @@ class ArchiveMeshCatalog:
         skeleton = None
         palette: tuple[int, ...] = ()
         poses: dict[str, Any] | None = None
+        rig_missing = weights_omitted = False
         if norm.endswith(".pac") and load_skeleton:
             if entry is not None and index is not None:
                 skeleton, palette = self._resolve_skeleton(entry, index, raw_bytes)
-            if skeleton is None and local_dir is not None:
-                pabs = sorted(local_dir.glob("*.pab")) or sorted(local_dir.parent.glob("*.pab"))
-                if pabs:
-                    skel = parse_pab(pabs[0].read_bytes(), str(pabs[0]))
-                    if getattr(skel, "bones", ()):
-                        skel.path = str(pabs[0])
-                        skeleton = skel
-                        palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton))
             if skeleton is None:
-                skeleton, _err = self.bodies.rig_skeleton("1_phm")
-                if skeleton is not None:
-                    palette = tuple(resolve_pac_bone_palette(raw_bytes, skeleton))
-            if skeleton is not None:
+                skeleton, palette = self._fitting_skeleton(raw_bytes, source_path, local_dir=local_dir)
+            if skeleton is None:
+                # Its weights stay in CDMW and are kept when the piece comes back.
+                rig_missing = _bone_slots_in_use(mesh) > 1
+                _leave_out_weights(mesh)
+                weights_omitted = True
+            else:
                 mesh.interchange_skeleton = skeleton
                 if palette:
                     mesh.interchange_bone_palette = palette
@@ -717,16 +799,8 @@ class ArchiveMeshCatalog:
                     except Exception:  # noqa: BLE001 - poses are preview-only
                         poses = None
         elif not load_skeleton:
-            mesh.interchange_skeleton = None
-            if hasattr(mesh, "interchange_bone_palette"):
-                mesh.interchange_bone_palette = ()
-            for submesh in getattr(mesh, "submeshes", ()) or ():
-                if hasattr(submesh, "interchange_skin"):
-                    submesh.interchange_skin = None
-                if hasattr(submesh, "bone_indices"):
-                    submesh.bone_indices = []
-                if hasattr(submesh, "bone_weights"):
-                    submesh.bone_weights = []
+            _leave_out_weights(mesh)
+            weights_omitted = norm.endswith(".pac")
         if load_textures and entry is not None and index is not None and norm.endswith(MESH_EXTENSIONS):
             self._attach_mesh_textures(entry, mesh, index, Path(work_dir), Path(work_dir) / "tex_cache")
         elif not load_textures:
@@ -772,7 +846,7 @@ class ArchiveMeshCatalog:
             fact["piece_stem"] = stem
             if display_name:
                 fact["piece_display_name"] = display_name
-            if not load_skeleton and norm.endswith(".pac"):
+            if weights_omitted:
                 fact["weights_omitted"] = True
                 fact["skinned"] = False
                 fact["palette"] = []
@@ -791,6 +865,7 @@ class ArchiveMeshCatalog:
             "prepared": prepared,
             "sidecar": sidecar_path,
             "poses": poses,
+            "rig_missing": rig_missing,
         }
 
     def resolve_local_file_for_bridge(
@@ -812,8 +887,10 @@ class ArchiveMeshCatalog:
         if not target.is_file():
             return f"File does not exist: {target}"
         ext = target.suffix.lower()
+        models = 1
 
         if ext == ".cdmw":
+            models = 0
             extract_dir = Path(work_dir) / "local_cdmw" / make_asset_id(str(target))
             extract_dir.mkdir(parents=True, exist_ok=True)
             chosen: Path | None = None
@@ -856,6 +933,7 @@ class ArchiveMeshCatalog:
                                     if member_bytes > max_member_bytes or total_bytes > max_total_bytes:
                                         raise ValueError(f"Zip member exceeds size limit: {member}")
                                     dst_stream.write(chunk)
+                            models += not m_low.endswith(".paa")
                             if chosen is None or (chosen.suffix.lower() != ".pac" and m_low.endswith(".pac")):
                                 chosen = out_file
             except Exception as exc:  # noqa: BLE001
@@ -867,29 +945,27 @@ class ArchiveMeshCatalog:
 
         raw_bytes = target.read_bytes()
         if ext == ".paa":
-            from cdmw.modding.skeleton_parser import parse_pab
             from tools.paa_motion import parse_paa
             from tools.paa_motion.gltf import write_glb
 
             clip = parse_paa(raw_bytes, name=target.stem)
-            skeleton = None
-            for search_dir in (target.parent, target.parent.parent):
-                pabs = sorted(search_dir.glob("*.pab"))
-                if pabs:
-                    cand = parse_pab(pabs[0].read_bytes(), str(pabs[0]))
-                    if getattr(cand, "bones", ()):
-                        cand.path = str(pabs[0])
-                        skeleton = cand
-                        break
+            skeleton = _skeleton_with_tracks(
+                clip, (_read_skeleton(path) for folder in (target.parent, target.parent.parent)
+                       for path in sorted(folder.glob("*.pab"))))
+            for entry in self._same_named_entries(target.name)[:8] if skeleton is None else ():
+                skeleton = self._find_skeleton_for_animation(str(entry.path).replace("\\", "/").strip("/").lower(), clip)
+                if skeleton is not None:
+                    break
             if skeleton is None:
-                skeleton, _err = self.bodies.rig_skeleton("1_phm")
+                skeleton = _skeleton_with_tracks(clip, self._player_rigs(target.name))
             if skeleton is None:
-                return f"No matching .pab skeleton was found for {target.name}. Open a Reference Rig or load archives."
+                return (f"CDMW found no skeleton that {target.name} moves. "
+                        "Put its .pab file in the same folder, or load the game archives.")
             asset_id = make_asset_id(str(target))
             out_dir = Path(work_dir) / "pulled_anim" / asset_id
             out_dir.mkdir(parents=True, exist_ok=True)
             glb_path = out_dir / "animation.glb"
-            write_glb(glb_path, skeleton, clip, name=target.stem)
+            write_glb(glb_path, skeleton, clip, name=target.stem, armature=True)
             return {
                 "kind": "pulled_animation",
                 "asset_id": asset_id,
@@ -917,6 +993,7 @@ class ArchiveMeshCatalog:
                 local_dir=target.parent,
             )
             payload["kind"] = "pulled_mesh"
+            payload["models_in_file"] = models
             return payload
 
         return f"Unsupported local file format: {ext or target.name}."
@@ -1067,9 +1144,12 @@ class ArchiveMeshCatalog:
 
         if not loaded_parts:
             return f"Could not read any character components from {entry.path}."
-        if load_skeleton and shared_skeleton is None:
-            shared_skeleton, _err = self.bodies.rig_skeleton("1_phm")
+        for comp_entry, comp_bytes, _mesh in loaded_parts if load_skeleton and shared_skeleton is None else ():
+            shared_skeleton, _pal = self._fitting_skeleton(comp_bytes, str(comp_entry.path))
+            if shared_skeleton is not None:
+                break
 
+        rig_missing = False
         tex_dir = Path(work_dir) / "tex_cache"
         prepared_list = []
         sidecars: dict[str, Path] = {}
@@ -1088,16 +1168,8 @@ class ArchiveMeshCatalog:
                 if palette:
                     mesh.interchange_bone_palette = palette
             else:
-                mesh.interchange_skeleton = None
-                if hasattr(mesh, "interchange_bone_palette"):
-                    mesh.interchange_bone_palette = ()
-                for submesh in getattr(mesh, "submeshes", ()) or ():
-                    if hasattr(submesh, "interchange_skin"):
-                        submesh.interchange_skin = None
-                    if hasattr(submesh, "bone_indices"):
-                        submesh.bone_indices = []
-                    if hasattr(submesh, "bone_weights"):
-                        submesh.bone_weights = []
+                rig_missing |= load_skeleton
+                _leave_out_weights(mesh)
             if load_textures:
                 self._attach_mesh_textures(comp_entry, mesh, index, Path(work_dir), tex_dir)
             else:
@@ -1116,7 +1188,7 @@ class ArchiveMeshCatalog:
                 mesh,
                 export_dir,
                 name=asset_id,
-                skeleton=shared_skeleton if load_skeleton else None,
+                skeleton=mesh.interchange_skeleton,
                 bone_palette=palette or None,
                 texture_max_dimension=texture_max_dimension,
             )
@@ -1130,7 +1202,7 @@ class ArchiveMeshCatalog:
                 fact["character_stem"] = char_stem
                 if comp_display_name:
                     fact["piece_display_name"] = comp_display_name
-                if not load_skeleton:
+                if mesh.interchange_skeleton is None:
                     fact["weights_omitted"] = True
                     fact["skinned"] = False
                     fact["palette"] = []
@@ -1163,9 +1235,10 @@ class ArchiveMeshCatalog:
             "asset_sources": asset_sources,
             "asset_stems": asset_stems,
             "poses": poses,
+            "rig_missing": rig_missing,
         }
 
-    def _find_skeleton_for_animation(self, norm_path: str):
+    def _find_skeleton_for_animation(self, norm_path: str, clip=None):
         from cdmw.modding.skeleton_parser import parse_pab
         from .bodies import CHARACTER_RIGS
 
@@ -1203,7 +1276,7 @@ class ArchiveMeshCatalog:
                     if skel is not None:
                         return skel
 
-        # Walk up folders near the animation for any `.pab`, then fall back to main character rig.
+        # Walk up folders near the animation for any `.pab`, then try the player skeletons.
         parent = PurePosixPath(norm_path).parent
         while str(parent) not in {"", "."}:
             pabs = sorted(self.bodies.paths_under(f"{parent}/", ".pab"))
@@ -1222,8 +1295,7 @@ class ArchiveMeshCatalog:
                     if skel is not None:
                         return skel
             parent = parent.parent
-        fallback_skel, _err = self.bodies.rig_skeleton("1_phm")
-        return fallback_skel
+        return _skeleton_with_tracks(clip, self._player_rigs(norm_path))
 
     def resolve_animation_for_bridge(self, path: str, *, work_dir: Path) -> dict[str, Any] | str:
         """Read-only `.paa` parse + `.glb` bake against the matching `.pab` skeleton."""
@@ -1243,15 +1315,15 @@ class ArchiveMeshCatalog:
             return f"{entry.path} is empty or could not be read."
         stem = PurePosixPath(norm).stem or "animation"
         clip = parse_paa(raw_bytes, name=stem)
-        skeleton = self._find_skeleton_for_animation(norm)
+        skeleton = self._find_skeleton_for_animation(norm, clip)
         if skeleton is None:
-            return f"No matching .pab skeleton was found for {entry.path}."
+            return f"CDMW found no skeleton that {PurePosixPath(norm).name} moves."
 
         asset_id = make_asset_id(str(entry.path))
         out_dir = Path(work_dir) / "pulled_anim" / asset_id
         out_dir.mkdir(parents=True, exist_ok=True)
         glb_path = out_dir / "animation.glb"
-        write_glb(glb_path, skeleton, clip, name=stem)
+        write_glb(glb_path, skeleton, clip, name=stem, armature=True)
         return {
             "asset_id": asset_id,
             "stem": stem,

@@ -71,6 +71,16 @@ class _BufferBuilder:
         })
         return len(self.accessors) - 1
 
+    def matrices(self, rows: Sequence[Sequence[float]]) -> int:
+        """4x4 matrices, each given as glTF wants it: sixteen numbers, column by column."""
+
+        flat = [value for row in rows for value in row]
+        view = self._view(struct.pack(f"<{len(flat)}f", *flat))
+        self.accessors.append({
+            "bufferView": view, "componentType": 5126, "count": len(rows), "type": "MAT4",
+        })
+        return len(self.accessors) - 1
+
     def positions(self, rows: Sequence[Sequence[float]]) -> int:
         accessor = self.vectors(rows, "VEC3")
         self.views[self.accessors[accessor]["bufferView"]]["target"] = 34962
@@ -88,6 +98,39 @@ def _cube(radius: float) -> tuple[list[tuple[float, float, float]], list[int]]:
         (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3),
     ]
     return corners, [index for face in faces for index in face]
+
+
+def _inverse_binds(skeleton) -> list[list[float]]:
+    """Each bone's inverse world bind matrix, from the same local binds the nodes carry."""
+
+    import numpy as np
+
+    worlds: dict[int, np.ndarray] = {}
+
+    def world(index: int) -> np.ndarray:
+        # Parents are not promised to come first, so walk up instead of relying on the order.
+        chain = []
+        while index not in worlds:
+            chain.append(index)
+            parent = skeleton.bones[index].parent_index
+            if not 0 <= parent < len(skeleton.bones) or parent in chain:
+                break
+            index = parent
+        for step in reversed(chain):
+            bind = bind_transform(skeleton.bones[step])
+            x, y, z, w = bind.rotation
+            local = np.eye(4)
+            local[:3, :3] = np.array([
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ]) * np.array(bind.scale)
+            local[:3, 3] = bind.translation
+            parent = skeleton.bones[step].parent_index
+            worlds[step] = worlds[parent] @ local if parent in worlds and parent != step else local
+        return worlds[chain[0]] if chain else worlds[index]
+
+    return [np.linalg.pinv(world(index)).T.reshape(-1).tolist() for index in range(len(skeleton.bones))]
 
 
 def _channel_samples(bone, track, channel: str, *, rate: float = FPS):
@@ -111,8 +154,13 @@ def _channel_samples(bone, track, channel: str, *, rate: float = FPS):
     return out
 
 
-def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints: bool = True) -> tuple[dict, bytes]:
-    """Build the glTF JSON and its binary chunk for one clip on one skeleton."""
+def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints: bool = True,
+               armature: bool = False) -> tuple[dict, bytes]:
+    """Build the glTF JSON and its binary chunk for one clip on one skeleton.
+
+    With `armature` the bones are also listed as the joints of a skin. Blender then opens one
+    armature to pose instead of a separate object for every bone.
+    """
 
     buffers = _BufferBuilder()
     nodes: list[dict] = []
@@ -136,7 +184,14 @@ def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints:
         "nodes": nodes,
     }
 
-    if show_joints:
+    if armature and nodes:
+        gltf["skins"] = [{
+            "name": name,
+            "joints": list(range(len(nodes))),
+            "inverseBindMatrices": buffers.matrices(_inverse_binds(skeleton)),
+        }]
+
+    if show_joints and not armature:
         corners, triangles = _cube(_JOINT_CUBE_RADIUS)
         mesh = {
             "primitives": [{
@@ -184,10 +239,11 @@ def build_gltf(skeleton, clip: MotionClip, *, name: str = "motion", show_joints:
     return gltf, bytes(buffers.blob)
 
 
-def write_glb(path, skeleton, clip: MotionClip, *, name: str = "motion", show_joints: bool = True) -> int:
+def write_glb(path, skeleton, clip: MotionClip, *, name: str = "motion", show_joints: bool = True,
+              armature: bool = False) -> int:
     """Write a self-contained `.glb`. Returns the byte count."""
 
-    gltf, blob = build_gltf(skeleton, clip, name=name, show_joints=show_joints)
+    gltf, blob = build_gltf(skeleton, clip, name=name, show_joints=show_joints, armature=armature)
     payload = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     payload += b" " * (-len(payload) % 4)
     binary = blob + b"\x00" * (-len(blob) % 4)

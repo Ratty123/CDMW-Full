@@ -23,6 +23,8 @@ import copy
 import math
 from collections import Counter
 
+import numpy as np
+
 from cdmw.domain.mesh.operations import (
     MeshEditOperation,
     mesh_edit_operations_from_dicts,
@@ -30,12 +32,17 @@ from cdmw.domain.mesh.operations import (
 )
 
 __all__ = [
+    "NEW_VERTEX_ID",
     "collapse_split_vertices",
     "declare_recovered_operations",
+    "number_new_vertices",
     "recover_returned_vertex_splits",
     "require_returned_part_counts",
     "restore_repeated_faces",
 ]
+
+#: Stands in for the number of a vertex that was made in Blender.
+NEW_VERTEX_ID = -1
 
 #: PAC normal packing and Blender's custom-normal compression round a near-zero
 #: component away; a copy within about 0.1 degree of the source carries it.
@@ -211,6 +218,50 @@ def restore_repeated_faces(part, donor) -> bool:
     part.faces = [tuple(face) for face in donor.faces]
     part.face_count = len(part.faces)
     return True
+
+
+def _nearest_rows(points, query):
+    """The row of `points` closest to each row of `query`."""
+
+    middle = points.mean(axis=0)
+    points, query = (points - middle).astype(np.float32), (query - middle).astype(np.float32)
+    lengths = (points * points).sum(axis=1)
+    found = np.empty(len(query), dtype=np.int64)
+    for start in range(0, len(query), 1024):
+        block = query[start:start + 1024]
+        found[start:start + len(block)] = np.argmin(lengths[None, :] - 2.0 * block @ points.T, axis=1)
+    return found
+
+
+def number_new_vertices(ids, points, source_points) -> list[int]:
+    """Give each vertex that was made in Blender the number of the closest one CDMW sent.
+
+    Blender has no number of its own for a new vertex. It copies one when geometry
+    is duplicated or extruded, blends several when a face is cut, and writes 0 when
+    it has nothing to go by. The number says which record of the game file a vertex
+    takes its protected values from, so it must name one from the same place. The
+    copies glTF writes of one vertex stand at the same point and keep their number.
+    """
+
+    numbers = np.asarray(ids, dtype=np.int64)
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    source_points = np.asarray(source_points, dtype=np.float64).reshape(-1, 3)
+    rows = np.flatnonzero(numbers >= 0)
+    if not len(rows):
+        return _nearest_rows(source_points, points).tolist()
+    moved = np.square(points[rows] - source_points[numbers[rows]]).sum(axis=1)
+    order = rows[np.lexsort((moved, numbers[rows]))]
+    # Of all vertices with one number, the one closest to where it was sent is the original.
+    used, first = np.unique(numbers[order], return_index=True)
+    owners = order[first]
+    owner_of = np.full(len(source_points), -1, dtype=np.int64)
+    owner_of[used] = owners
+    known = np.zeros(len(numbers), dtype=bool)
+    known[rows] = np.square(points[rows] - points[owner_of[numbers[rows]]]).sum(axis=1) <= 1e-12
+    new = np.flatnonzero(~known)
+    if len(new):
+        numbers[new] = numbers[owners[_nearest_rows(points[owners], points[new])]]
+    return numbers.tolist()
 
 
 def recover_returned_vertex_splits(mesh, original, *, lod_index: int = 0):
