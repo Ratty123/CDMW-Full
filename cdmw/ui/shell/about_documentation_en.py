@@ -726,7 +726,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Import Replacement reads OBJ, DAE, glTF, GLB and FBX. FBX is converted with the Blender chosen for Create New Item; the first FBX asks for blender.exe.</p>
                 <p>A rigged model shows a Weights choice before Apply Replacement:</p>
                 <ul>
-                  <li><b>Keep Imported Weights</b> uses the model's own weights. Its rig must be this model's game skeleton: choose Export Rig GLB... in Parts, weight your model to that rig in Blender, and do not move, rotate or rescale the bones.</li>
+                  <li><b>Keep Imported Weights</b> uses the model's own weights. Its rig must be this model's game skeleton: open the Output menu at the top and choose Export Rig GLB..., weight your model to that rig in Blender, and do not move, rotate or rescale the bones.</li>
                   <li><b>Reduce to Six Influences</b> keeps each vertex's six strongest bones and rebalances them. A game vertex holds six.</li>
                   <li><b>Move to Parent Bones</b> keeps the model's weights, but moves weight on a bone the original model does not use to its nearest parent bone that it does. Those vertices then follow that parent rigidly. Use it for a model merged from two game parts, such as two hairstyles.</li>
                   <li><b>Add Bones to Model (Experimental)</b> keeps the weights exactly and adds the game bones the model uses to this model's bone list. A model with added bones has not been tested in game yet, so test it before sharing the mod.</li>
@@ -943,7 +943,7 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Put your own model in place of a game mesh</b></p>
                 <ol>
                   <li>Open the game file you want to replace in Mesh Editor.</li>
-                  <li>For a model that bends with the body, open Parts and choose Export Rig GLB.... In Blender, import that GLB, fit your model to it and weight your model to its armature. Do not move, rotate or rescale the bones.</li>
+                  <li>For a model that bends with the body, open the Output menu at the top and choose Export Rig GLB.... In Blender, import that GLB, fit your model to it and weight your model to its armature. Do not move, rotate or rescale the bones.</li>
                   <li>Export your model from Blender as GLB, with the armature.</li>
                   <li>In Mesh Editor, choose Import Replacement... and select your file. Map every imported part to a game Part.</li>
                   <li>Choose Keep Original Materials for the game's look, or Imported Materials &amp; Textures for your own. With your own, raise Roughness if the surface shines like a mirror.</li>
@@ -1414,7 +1414,7 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li><b>Settings / Setup</b> holds workspace initialization, external tool discovery, and asset-authoring helper status.</li>
                   <li><b>Settings / General</b> combines archive auto-load, cache preference, last-tab restore, cleanup confirmations, diagnostic context, verbose Archive Browser logging, and direct profile import/export. Archive filters start neutral after launch.</li>
-                  <li><b>Settings / Paths</b> holds workflow roots, archive locations, game/package roots, extraction roots, and the Mods mounted in DMM (experimental) option.</li>
+                  <li><b>Settings / Paths</b> holds workflow roots, archive locations, game/package roots, extraction roots, the workspace folder, and the Mods mounted in DMM (experimental) option.</li>
                   <li><b>Settings / Performance</b> controls workload presets, archive-list batching/native helper use, optional DDS related-file indexing, preview caches, and Preview package caching.</li>
                   <li><b>Settings / Appearance</b> controls the shared theme, pane-size memory, all 13 built-in app languages plus imported custom language files, fonts, density, log colors, preview colors, and 3D graphics defaults. Interface, list and log fonts accept 6 to 16 pt. <b>Preview Settings...</b> opens the existing full preview-settings window and reuses the same live controls and stored values.</li>
                   <li><b>Settings / Shortcuts</b> lists the keys of every command in every tool, the Mesh Editor's and the Texture Editor's included, in a table with the command, its keys, where it works and what it clashes with. Group it by area, sort by any column, search, or show only conflicts or changed keys. Double-click a key and press the new one to change it in place; Change... also sets a second key. Reset to default restores one command and Restore all defaults restores every command. Keys set in the Mesh Editor or Texture Editor shortcut windows also appear here.</li>
@@ -1471,6 +1471,7 @@ class AboutDocumentationEnglishMixin:
                 <p>The app stores its local settings and archive cache beside the executable or local source checkout.</p>
                 <p>The Windows portable executable is named CDMW.exe. Check About or Windows file properties for its version; the settings filename remains CrimsonDesertModWorkbench.cfg.</p>
                 <p>Use a writable CDMW folder. Temporary files go in <code>workspace/temp</code> within it, and crash leftovers there are cleared after a day. Create New Item's Blender path, rig folder and preview choices are copied from the Windows registry to the settings file once.</p>
+                <p>Drafts, projects, extracted files, caches and logs are in the workspace folder. To keep it on another drive or in a folder with a shorter path, choose one under Workspace folder on the Paths page of Settings. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again. If you installed the Blender add-on, install it again after a change. If the chosen folder is missing at the start, for example because its drive is not connected, CDMW says so and closes. It never starts with an empty workspace instead.</p>
                 <ul>
                   <li><b>Config file</b>: <code>{settings_text}</code></li>
                   <li><b>Archive cache</b>: <code>{cache_text}</code></li>

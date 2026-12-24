@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping, Optional, Tuple
@@ -37,22 +36,15 @@ PALOC_PREFIX = "localizationstring_"
 _CACHE_VERSION = 3
 
 
-def _install_root() -> Path:
-    """Where the workspace lives, source tree or frozen build.
-
-    Matches `tools.placement_studio.corpus._install_root`: a frozen build puts this module
-    under `_internal/`, so a `__file__`-relative root would write the cache somewhere the
-    installed app never looks.
-    """
-
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parents[2]
-
-
 def work_root() -> Path:
+    """`translation_studio` in the app's workspace folder (`cdmw.app.app_folder` decides which)."""
+
     raw = str(os.environ.get("CDMW_TS_WORK_ROOT", "") or "").strip()
-    return Path(raw) if raw else _install_root() / "workspace" / "translation_studio"
+    if raw:
+        return Path(raw)
+    from cdmw.app.app_folder import workspace_folder
+
+    return workspace_folder() / "translation_studio"
 
 
 def cache_path() -> Path:

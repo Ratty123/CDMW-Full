@@ -7,6 +7,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
+- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+
 ### Changed
 
 - **Import Replacement** in **Mesh Editor** is simpler. The **Import** tab now shows **Parts**, **Material** and **Weights** as cards like the other tool panels, and opens only what still needs a choice. **Material** offers **Original**, **Game item** and **From file**, and hovering **Apply Replacement** says what is missing when it is grey.

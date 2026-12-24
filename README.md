@@ -45,6 +45,7 @@ DMM mod packages.
 The portable app includes its required runtimes and DDS tools. Blender (for FBX import in Create New Item and Mesh Editor) and Real-ESRGAN NCNN / chaiNNer (for upscaling) are optional.
 
 Settings stay beside the executable, and app-managed files (caches, projects, and outputs) use `workspace/`.
+To keep `workspace/` in another folder or on another drive, choose one in **Settings > Paths > Workspace folder**.
 
 For large meshes, try **Settings > Performance > Mesh export texture limit > 2K**.
 This limits working textures for GLB, FBX, OBJ and Blender. The [Blender add-on](cdmw/blender_addon/README.md#texture-resolution)

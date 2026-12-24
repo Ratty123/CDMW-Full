@@ -1,7 +1,9 @@
 """Where CDMW keeps what it writes: one folder per copy of the app.
 
 Everything CDMW writes derives from :func:`cdmw_folder`: the settings file,
-``workspace`` and ``workspace\\temp``. It resolves, in order:
+``workspace`` and ``workspace\\temp``. The user may keep ``workspace`` in another
+folder (Settings > Paths); :func:`workspace_folder` follows that choice, and the
+settings stay in the CDMW folder. :func:`cdmw_folder` resolves, in order:
 
 1. ``CDMW_PROFILE_DIR``, a private profile for tests, timing harnesses and the
    automation bridge. A normal launch never sets it.
@@ -18,6 +20,7 @@ before anything else is imported.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -31,8 +34,14 @@ APP_FOLDER_ENV = "CDMW_APP_FOLDER"
 SYSTEM_TEMP_ENV = "CDMW_SYSTEM_TEMP"
 WORKSPACE_DIRNAME = "workspace"
 TEMP_DIRNAME = "temp"
+# The folder chosen in Settings > Paths for the workspace. It has its own file beside the
+# settings: every process reads it before Qt exists, and a settings export never carries
+# one computer's folder to another. cdmw.services.workspace_location writes it.
+WORKSPACE_LOCATION_FILENAME = "workspace_location.json"
 
 _folder: Path | None = None
+# (the CDMW folder it was read for, the workspace)
+_workspace: tuple[Path, Path] | None = None
 
 
 class AppFolderNotWritable(RuntimeError):
@@ -50,6 +59,10 @@ class AppFolderInsideGame(AppFolderNotWritable):
     def __init__(self, folder: Path, game_folder: Path) -> None:
         super().__init__(folder, f"it is inside the game folder {game_folder}")
         self.game_folder = game_folder
+
+
+class WorkspaceFolderUnavailable(AppFolderNotWritable):
+    """The workspace folder chosen in Settings cannot be used now."""
 
 
 # The rule cdmw.core.protected_roots.installation_holding applies, repeated here so this
@@ -102,8 +115,56 @@ def cdmw_folder() -> Path:
     return _folder
 
 
-def workspace_folder() -> Path:
+def default_workspace_folder() -> Path:
+    """The workspace beside the settings, used unless the user chose another folder."""
+
     return cdmw_folder() / WORKSPACE_DIRNAME
+
+
+def workspace_location_file() -> Path:
+    return cdmw_folder() / WORKSPACE_LOCATION_FILENAME
+
+
+def read_workspace_location() -> dict[str, object]:
+    """The saved workspace choice, empty when there is none.
+
+    A file that cannot be read raises :class:`WorkspaceFolderUnavailable`: falling back to
+    the CDMW folder would open an empty workspace and hide the user's drafts.
+    """
+
+    path = workspace_location_file()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise WorkspaceFolderUnavailable(path, f"the saved choice cannot be read: {exc}") from exc
+    folder = data.get("folder", "") if isinstance(data, dict) else None
+    if not isinstance(folder, str) or (folder and not Path(folder).is_absolute()):
+        raise WorkspaceFolderUnavailable(path, "the saved choice names no folder")
+    return data
+
+
+def workspace_folder() -> Path:
+    """The folder for drafts, extracted files, caches and logs.
+
+    The saved choice is read once: a new one takes effect at the next start.
+    """
+
+    global _workspace
+    home = cdmw_folder()
+    if _workspace is None or _workspace[0] != home:
+        chosen = str(read_workspace_location().get("folder") or "")
+        _workspace = (home, Path(chosen) / WORKSPACE_DIRNAME if chosen else home / WORKSPACE_DIRNAME)
+    return _workspace[1]
+
+
+def reload_workspace_folder() -> Path:
+    """Read the saved choice again: the start that applies it, and a process that outlives one."""
+
+    global _workspace
+    _workspace = None
+    return workspace_folder()
 
 
 def workspace_temp_folder() -> Path:
@@ -133,7 +194,9 @@ def prepare_process_temp() -> Path:
     variables, which child processes inherit, and records the temp folder the
     run started with. Raises :class:`AppFolderNotWritable` instead of falling
     back to the system's temp folder, and :class:`AppFolderInsideGame` (a kind of it)
-    when the CDMW folder is inside a game installation.
+    when the CDMW folder is inside a game installation. A workspace folder the user chose
+    must be there: a missing one is an unplugged drive or a deleted folder, never a reason
+    to start over with an empty workspace (:class:`WorkspaceFolderUnavailable`).
     """
 
     # CDMW never writes into the game folder (decision 46), so a copy unpacked inside it
@@ -141,6 +204,14 @@ def prepare_process_temp() -> Path:
     game = game_installation_holding(cdmw_folder())
     if game is not None:
         raise AppFolderInsideGame(cdmw_folder(), game)
+    workspace = workspace_folder()
+    chosen = workspace != default_workspace_folder()
+    if chosen:
+        game = game_installation_holding(workspace)
+        if game is not None:
+            raise WorkspaceFolderUnavailable(workspace, f"it is inside the game folder {game}")
+        if not workspace.is_dir():
+            raise WorkspaceFolderUnavailable(workspace, "the folder is not there")
     os.environ.setdefault(SYSTEM_TEMP_ENV, tempfile.gettempdir())
     target = workspace_temp_folder()
     try:
@@ -149,7 +220,10 @@ def prepare_process_temp() -> Path:
         probe.write_bytes(b"")
         probe.unlink()
     except OSError as exc:
-        raise AppFolderNotWritable(cdmw_folder(), exc.strerror or str(exc)) from exc
+        reason = exc.strerror or str(exc)
+        if chosen:
+            raise WorkspaceFolderUnavailable(workspace, reason) from exc
+        raise AppFolderNotWritable(cdmw_folder(), reason) from exc
     text = str(target)
     for name in ("TMP", "TEMP", "TMPDIR"):
         os.environ[name] = text
@@ -172,12 +246,26 @@ def report_unwritable_folder(error: AppFolderNotWritable) -> None:
             "Move the CDMW folder outside the game, for example into your user folder or onto another drive, "
             "and start CDMW again. Nothing in the game folder was changed."
         )
+    elif isinstance(error, WorkspaceFolderUnavailable):
+        message = (
+            "CDMW cannot use the workspace folder chosen in Settings.\n\n"
+            f"{error.folder}\n\nReason: {error.reason}. If the folder is on another drive, connect that drive "
+            "and start CDMW again.\n\n"
+            "To use the folder next to CDMW.exe again, delete this file and start CDMW:\n\n"
+            f"{workspace_location_file()}\n\nNo files were changed."
+        )
     else:
         message = (
             f"Crimson Desert Mod Workbench keeps its settings, workspace and temporary files in its own folder:\n\n"
             f"{error.folder}\n\nThat folder cannot be written to ({error.reason}). "
             "Move CDMW to a folder you can write to, for example one in your user folder, and start it again."
         )
+    show_startup_message(message)
+
+
+def show_startup_message(message: str) -> None:
+    """Show a plain message before Qt exists: standard error, and a box on Windows."""
+
     try:
         sys.stderr.write(message + "\n")
     except Exception:
@@ -186,11 +274,13 @@ def report_unwritable_folder(error: AppFolderNotWritable) -> None:
         try:
             import ctypes
 
-            ctypes.windll.user32.MessageBoxW(None, message, "Crimson Desert Mod Workbench", 0x10)
+            # An error box in front of the start-up splash.
+            ctypes.windll.user32.MessageBoxW(None, message, "Crimson Desert Mod Workbench", 0x50010)
         except Exception:
             pass
 
 
 def _reset_for_tests() -> None:
-    global _folder
+    global _folder, _workspace
     _folder = None
+    _workspace = None

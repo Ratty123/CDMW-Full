@@ -2053,6 +2053,20 @@
       "tool": "app.dmm_added_files_copy"
     },
     {
+      "id": "app.workspace_folder",
+      "area": "Settings",
+      "what": "Read which folder CDMW keeps its workspace in and a change waiting for the next start (experimental)",
+      "class": "read",
+      "tool": "app.workspace_folder"
+    },
+    {
+      "id": "app.workspace_folder_set",
+      "area": "Settings",
+      "what": "Choose the folder CDMW keeps its workspace in from the next start on, go back to the one next to CDMW.exe, or cancel the change (experimental)",
+      "class": "output",
+      "tool": "app.workspace_folder_set"
+    },
+    {
       "id": "app.workspace_init",
       "area": "Settings",
       "what": "Setup: Init Workspace in a chosen folder",

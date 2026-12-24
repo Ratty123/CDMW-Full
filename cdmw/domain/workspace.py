@@ -2,6 +2,10 @@
 
 The services layer owns migration and settings side effects.  Lower layers can
 use these deterministic path calculations without importing services.
+
+An app root is the folder the settings file is in. For this copy's own app root the
+workspace may be in another folder the user chose (Settings > Paths); any other root
+keeps its workspace beside its settings.
 """
 
 from __future__ import annotations
@@ -13,7 +17,11 @@ WORKSPACE_DIRNAME = "workspace"
 
 
 def workspace_root(app_root: Path) -> Path:
-    return Path(app_root).expanduser().resolve() / WORKSPACE_DIRNAME
+    # The standard library only, like this module.
+    from cdmw.app.app_folder import cdmw_folder, workspace_folder
+
+    root = Path(app_root).expanduser().resolve()
+    return workspace_folder() if root == cdmw_folder() else root / WORKSPACE_DIRNAME
 
 
 def workspace_path(app_root: Path, relative_path: str) -> Path:

@@ -153,9 +153,10 @@ def pipe_address() -> str:
 
 
 def token_path() -> Path:
-    from cdmw.app.app_folder import workspace_folder
+    # Read again each time: an AI client's bridge outlives the CDMW start that moves the workspace.
+    from cdmw.app.app_folder import reload_workspace_folder
 
-    return workspace_folder() / TOKEN_FILENAME
+    return reload_workspace_folder() / TOKEN_FILENAME
 
 
 # ----- the token file --------------------------------------------------------

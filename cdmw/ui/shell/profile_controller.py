@@ -540,8 +540,9 @@ class ProfileControllerMixin:
             "reason": str(getattr(self.archive, "_archive_cache_health_reason", "")),
             "scope": "metadata cache only; not a clean-install verification",
         }
-        root = Path(self.settings_file_path).parent / "workspace"
-        log_root = Path(getattr(self, "crash_reports_dir", root / "logs"))
+        # Known since the start: a snapshot reads nothing from the disk.
+        log_root = Path(getattr(self, "crash_reports_dir", Path(self.settings_file_path).parent / "workspace" / "logs"))
+        root = log_root.parent
         tail = getattr(self, "_runtime_event_tail", None)
         events = tail(limit=120) if callable(tail) else []
         tool_logs = {}

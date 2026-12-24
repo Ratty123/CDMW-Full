@@ -388,7 +388,7 @@ exit 0
 def test_onedir_publish_removes_runtime_artifacts_created_by_startup_smoke() -> None:
     source = BUILDER.read_text(encoding="utf-8")
 
-    assert 'foreach ($artifactName in @("workspace", "CrimsonDesertModWorkbench.cfg"))' in source
+    assert 'foreach ($artifactName in @("workspace", "workspace_location.json", "CrimsonDesertModWorkbench.cfg"))' in source
     cleanup_call = "Remove-PackagedOnedirRuntimeArtifacts -OnedirPath $builtDir"
     publish_call = "Move-PathWithRetries -SourcePath $builtDir -DestinationPath $finalOutputPath"
     assert cleanup_call in source

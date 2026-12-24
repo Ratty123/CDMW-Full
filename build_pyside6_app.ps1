@@ -272,7 +272,7 @@ function Remove-PackagedOnedirRuntimeArtifacts {
         [string]$OnedirPath
     )
 
-    foreach ($artifactName in @("workspace", "CrimsonDesertModWorkbench.cfg")) {
+    foreach ($artifactName in @("workspace", "workspace_location.json", "CrimsonDesertModWorkbench.cfg")) {
         Remove-PathWithRetries -LiteralPath (Join-Path $OnedirPath $artifactName) -Recurse
     }
 }

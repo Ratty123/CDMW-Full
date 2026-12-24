@@ -34,6 +34,7 @@ _startup_splash_exit_event: Optional[threading.Event] = None
 _startup_splash_monitor_thread: Optional[threading.Thread] = None
 _startup_splash_watchdog_thread: Optional[threading.Thread] = None
 _startup_localizer: Optional[StartupLocalizer] = None
+_startup_splash_progress_at = 0.0
 
 _SPLASH_COMMAND_RE = re.compile(r"^splash_(\d+)_\d+\.json$")
 _STALE_SPLASH_MAX_AGE_SECONDS = 24 * 60 * 60
@@ -87,6 +88,22 @@ def write_startup_splash_command(
         startup_translations=localizer.protocol_translations(),
         message_key=message.key,
         message_args=message.arguments,
+    )
+
+
+def update_startup_splash_progress(done: int, total: int) -> None:
+    """Show how far the copy into a newly chosen workspace folder is, in MB."""
+
+    global _startup_splash_progress_at
+    now = time.monotonic()
+    if _startup_splash_command_file is None or (done < total and now - _startup_splash_progress_at < 0.2):
+        return
+    _startup_splash_progress_at = now
+    write_startup_splash_command(
+        _startup_splash_command_file,
+        detail="Copying your files to the new workspace folder...",
+        current=done // (1024 * 1024),
+        total=total // (1024 * 1024),
     )
 
 
@@ -343,5 +360,6 @@ __all__ = [
     "startup_splash_artifact_paths",
     "startup_splash_host_command",
     "update_pyinstaller_boot_splash",
+    "update_startup_splash_progress",
     "write_startup_splash_command",
 ]
