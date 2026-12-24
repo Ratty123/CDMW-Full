@@ -751,7 +751,7 @@ def list_projects(draft_root: Path | str) -> tuple[SavedWorkProject, ...]:
 def _require_unique_project_name(records: Sequence[Mapping[str, object]], name: str, skip: str = "") -> None:
     if any(str(item.get("id")) != skip and clean_name(item.get("name")).casefold() == name.casefold()
            for item in records):
-        raise ValueError("A project with this name already exists.")
+        raise ValueError("A folder with this name already exists.")
 
 
 def create_project(draft_root: Path | str, name: str) -> SavedWorkProject:

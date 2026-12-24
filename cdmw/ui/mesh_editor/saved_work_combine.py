@@ -41,7 +41,7 @@ from cdmw.domain.packages.mesh_build_combine import LAYOUT_ARCHIVE_GROUP
 from cdmw.services.mesh_saved_work_service import SavedWorkRow
 
 COMMAND_ID = "saved_work.combine"
-LABEL = "Combine into One Mod..."
+LABEL = "Combine Selected Mods..."
 REASON_TOO_FEW = "Select two or more built mods to combine them."
 REASON_NOT_BUILT = "Select only built mods. Drafts and item packages cannot be combined."
 REASON_MISSING = "A selected mod's folder no longer exists."
@@ -320,7 +320,7 @@ class SavedWorkCombineFlow(QObject):
                 # The writer removes what it wrote; close once it has returned.
                 dialog.show_cancelling()
                 return
-        self._close(None, "Combine into One Mod was cancelled. Nothing was written.")
+        self._close(None, "Combining was cancelled. Nothing was written.")
 
     # ----- workers -------------------------------------------------------------
     def _launch(self, task: Callable, on_done: Callable[[object, str, bool], None]) -> None:
@@ -394,7 +394,7 @@ class SavedWorkCombineFlow(QObject):
         if dialog is None:
             return
         if cancelled:
-            self._close(None, "Combine into One Mod was cancelled. Nothing was written.")
+            self._close(None, "Combining was cancelled. Nothing was written.")
             return
         if error:
             dialog.show_error(error)

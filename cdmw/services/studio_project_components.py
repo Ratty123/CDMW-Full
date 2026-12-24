@@ -232,7 +232,7 @@ def resolve_project(draft_root: Path | str, project_dir: Optional[Path | str] = 
         return folder
     folder = active_workspace(draft_root)
     if folder is None:
-        raise NoActiveProject("No project is open. Open or create one in Drafts & Mods > Project workspace, "
+        raise NoActiveProject("No project is open. Open or create one in Drafts & Mods > Combine into one mod, "
                               "or choose a project folder.")
     return folder
 

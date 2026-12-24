@@ -1,4 +1,4 @@
-"""Name the draft of the mesh open in Mesh Editor and choose its project."""
+"""Name the draft of the mesh open in Mesh Editor and choose its folder."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ class NameDraftDialog(QDialog):
         self.draft_root = draft_root
         layout = QVBoxLayout(self)
         hint = QLabel(
-            "The name and project show in Drafts & Mods, where you can change them later.", self,
+            "The name and folder show in Drafts & Mods, where you can change them later.", self,
         )
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -55,17 +55,17 @@ class NameDraftDialog(QDialog):
         project_row = QHBoxLayout()
         self.project_combo = QComboBox(self)
         self.project_combo.setObjectName("MeshEditorDraftProject")
-        self.project_combo.addItem("No project", "")
+        self.project_combo.addItem("No folder", "")
         for project in projects:
             self.project_combo.addItem(project.name, project.project_id)
         self.project_combo.setCurrentIndex(max(0, self.project_combo.findData(project_id)))
-        self.new_project_button = QPushButton("New Project...", self)
+        self.new_project_button = QPushButton("New Folder...", self)
         self.new_project_button.setObjectName("MeshEditorDraftNewProject")
         self.new_project_button.clicked.connect(self._new_project)
         project_row.addWidget(self.project_combo, 1)
         project_row.addWidget(self.new_project_button)
         form.addRow("Name in list", self.name_edit)
-        form.addRow("Project", project_row)
+        form.addRow("Folder", project_row)
         layout.addLayout(form)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
         buttons.accepted.connect(self._accept)
@@ -79,13 +79,13 @@ class NameDraftDialog(QDialog):
         return str(self.project_combo.currentData() or "")
 
     def _new_project(self) -> None:
-        name, accepted = QInputDialog.getText(self, "New Project", "Project name:")
+        name, accepted = QInputDialog.getText(self, "New Folder", "Folder name:")
         if not accepted or not clean_name(name):
             return
         try:
             project = create_project(self.draft_root, name)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "New Project", str(exc))
+            QMessageBox.warning(self, "New Folder", str(exc))
             return
         self.project_combo.addItem(project.name, project.project_id)
         self.project_combo.setCurrentIndex(self.project_combo.count() - 1)

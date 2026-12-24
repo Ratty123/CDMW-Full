@@ -209,7 +209,9 @@ def test_drafts_and_mods_hosts_the_project_workspace(app, tmp_path):
     try:
         panel = page.findChild(ProjectWorkspacePanel, "SavedWorkProjectWorkspace")
         assert panel is page.project_workspace
-        assert page.workspace_splitter.indexOf(page.splitter) == 0 and page.workspace_splitter.indexOf(panel) == 1
+        assert [page.tabs.tabText(index) for index in range(page.tabs.count())] == [
+            "Saved work", "Combine into one mod (experimental)"]
+        assert page.saved_page.isAncestorOf(page.table) and page.tabs.widget(1) is panel
         assert page._selected_saved_project_id() == ""
     finally:
         page.project_workspace.request_shutdown()

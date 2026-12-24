@@ -3,7 +3,7 @@
 Pick or create a project folder, see its components (enable toggles, stage order,
 presets), add recipes, mod folders and Drafts & Mods rows (linked in place or adopted
 into the project), build the unified DMM mod (optionally straight into DMM), export or
-import a portable `.cdmwproj.zip`, and hand the project to the Conflict Inspector for a
+import a portable `.cdmwproj.zip`, and hand the project to Mod Management > Conflicts for a
 Pre-Send Dry-Run. All file and game work runs on `ProjectJobRunner`; the page keeps the
 last project it showed until a new one has been read.
 """
@@ -48,8 +48,8 @@ class ProjectWorkspacePanel(QFrame):
     #: The project shown changed (its folder, or None).
     project_changed = Signal(object)
 
-    COLUMNS = ("Included", "Component", "Component kind", "Build stage", "Held as")
-    PRIORITY_COLUMNS = ("Game path", "Status", "Winner")
+    COLUMNS = ("Included", "Name", "Kind", "Build step", "In the project as")
+    PRIORITY_COLUMNS = ("Game file", "Status", "Wins")
 
     def __init__(
         self,
@@ -59,6 +59,8 @@ class ProjectWorkspacePanel(QFrame):
         dmm_folder: Optional[Callable[[], str]] = None,
         selected_rows: Callable[[], Sequence[object]] = lambda: (),
         selected_saved_project: Callable[[], str] = lambda: "",
+        saved_projects: Callable[[], Sequence[object]] = lambda: (),
+        pick_rows: Optional[Callable[[str], Sequence[object]]] = None,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
@@ -69,6 +71,9 @@ class ProjectWorkspacePanel(QFrame):
         self._dmm_folder = dmm_folder or self._found_dmm
         self._selected_rows = selected_rows
         self._selected_saved_project = selected_saved_project
+        self._saved_projects = saved_projects
+        #: Asks which saved work to add; without it the selected rows are used.
+        self._pick_rows = pick_rows
         self.project_dir: Optional[Path] = None
         self.project = None
         #: `project_stamp` of the copy in `self.project` (None before one is read).
@@ -91,8 +96,9 @@ class ProjectWorkspacePanel(QFrame):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         header = QHBoxLayout()
-        title = QLabel(self.tr("Project workspace (.cdmwproj, experimental)"))
+        title = QLabel(self.tr("Project"))
         title.setObjectName("SavedWorkProjectWorkspaceTitle")
+        title.setToolTip(self.tr("A project (.cdmwproj) gathers edits from several tools and builds them as one mod."))
         header.addWidget(title)
         self.workspace_combo = QComboBox(self)
         self.workspace_combo.setObjectName("SavedWorkProjectWorkspaceCombo")
@@ -103,16 +109,30 @@ class ProjectWorkspacePanel(QFrame):
         self.new_button.setObjectName("SavedWorkProjectNew")
         self.open_button = QPushButton(self.tr("Open..."), self)
         self.open_button.setObjectName("SavedWorkProjectOpen")
-        self.import_button = QPushButton(self.tr("Import .cdmwproj.zip..."), self)
+        self.import_button = QPushButton(self.tr("Import..."), self)
+        self.import_button.setToolTip(self.tr("Read a project someone exported (.cdmwproj.zip)."))
         self.import_button.setObjectName("SavedWorkProjectImport")
-        self.upgrade_button = QPushButton(self.tr("Upgrade Tag..."), self)
+        self.upgrade_button = QPushButton(self.tr("New from Folder..."), self)
         self.upgrade_button.setObjectName("SavedWorkProjectUpgrade")
         self.upgrade_button.setToolTip(self.tr(
-            "Turn the Drafts & Mods project selected on the left into a .cdmwproj workspace, linking its rows in "
-            "place or adopting copies of their files."))
+            "Make a project of everything in one of your Saved work folders, linked where it is or copied into "
+            "the project."))
         for button in (self.new_button, self.open_button, self.import_button, self.upgrade_button):
             header.addWidget(button)
         layout.addLayout(header)
+        self.empty_hint = QLabel(self.tr("Choose New... or Open... to gather edits from several tools into one mod."))
+        self.empty_hint.setObjectName("HintLabel")
+        self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_hint.setWordWrap(True)
+        layout.addWidget(self.empty_hint, 1)
+        # Everything that needs an open project.
+        self.project_body = QWidget(self)
+        self.project_body.setObjectName("SavedWorkProjectBody")
+        outer = layout
+        outer.addWidget(self.project_body, 1)
+        layout = QVBoxLayout(self.project_body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
         self.table = QTableWidget(0, len(self.COLUMNS), self)
         self.table.setObjectName("SavedWorkProjectComponents")
@@ -126,42 +146,48 @@ class ProjectWorkspacePanel(QFrame):
         layout.addWidget(self.table, 1)
 
         components = QHBoxLayout()
-        self.add_recipe_button = QPushButton(self.tr("Add Recipe..."), self)
+        self.add_recipe_button = QPushButton(self.tr("Add Table Recipe..."), self)
         self.add_recipe_button.setObjectName("SavedWorkProjectAddRecipe")
-        self.add_folder_button = QPushButton(self.tr("Add Mod Folder..."), self)
+        self.add_folder_button = QPushButton(self.tr("Copy Mod Folder into Project..."), self)
         self.add_folder_button.setObjectName("SavedWorkProjectAddFolder")
-        self.link_rows_button = QPushButton(self.tr("Link Selected Work"), self)
+        self.link_rows_button = QPushButton(self.tr("Link to Project..."), self)
         self.link_rows_button.setObjectName("SavedWorkProjectLinkRows")
-        self.link_rows_button.setToolTip(self.tr("Reference the selected drafts, built mods and item packages in "
-                                                 "place; where they live on this PC stays in .cdmw-local."))
-        self.adopt_rows_button = QPushButton(self.tr("Adopt Selected Work"), self)
+        self.link_rows_button.setToolTip(self.tr("Add saved drafts, built mods and item packages where they are. "
+                                                 "Later changes to them come along."))
+        self.adopt_rows_button = QPushButton(self.tr("Copy into Project..."), self)
         self.adopt_rows_button.setObjectName("SavedWorkProjectAdoptRows")
-        self.adopt_rows_button.setToolTip(self.tr("Copy the selected work's files into the project folder."))
+        self.adopt_rows_button.setToolTip(self.tr("Add copies of saved drafts, built mods and item packages to the project folder."))
         self.remove_button = QPushButton(self.tr("Remove"), self)
         self.remove_button.setObjectName("SavedWorkProjectRemove")
         self.up_button = QPushButton(self.tr("Earlier"), self)
         self.up_button.setObjectName("SavedWorkProjectEarlier")
         self.down_button = QPushButton(self.tr("Later"), self)
         self.down_button.setObjectName("SavedWorkProjectLater")
-        for button in (self.add_recipe_button, self.add_folder_button, self.link_rows_button, self.adopt_rows_button,
+        for button in (self.link_rows_button, self.adopt_rows_button, self.add_folder_button, self.add_recipe_button,
                        self.remove_button, self.up_button, self.down_button):
             components.addWidget(button)
         components.addStretch(1)
         layout.addLayout(components)
 
+        # Shown once Check Build has found files that two components change.
+        self.priority_section = QWidget(self)
+        self.priority_section.setObjectName("SavedWorkProjectPrioritySection")
+        priority_layout = QVBoxLayout(self.priority_section)
+        priority_layout.setContentsMargins(0, 0, 0, 0)
+        priority_layout.setSpacing(6)
         priority_header = QHBoxLayout()
-        priority_header.addWidget(QLabel(self.tr("Priority winners")))
+        priority_header.addWidget(QLabel(self.tr("When two mods change the same file")))
         priority_header.addStretch(1)
-        self.choose_winner_button = QPushButton(self.tr("Choose Priority Winner..."), self)
+        self.choose_winner_button = QPushButton(self.tr("Choose Which One Wins..."), self)
         self.choose_winner_button.setObjectName("SavedWorkProjectChooseWinner")
         self.choose_winner_button.setToolTip(self.tr(
-            "Choose which component wins a conflicting non-mergeable file path."))
-        self.clear_winner_button = QPushButton(self.tr("Clear Winner"), self)
+            "Choose whose version of the selected file goes into the mod."))
+        self.clear_winner_button = QPushButton(self.tr("Clear Choice"), self)
         self.clear_winner_button.setObjectName("SavedWorkProjectClearWinner")
-        self.clear_winner_button.setToolTip(self.tr("Remove the selected explicit priority winner override."))
+        self.clear_winner_button.setToolTip(self.tr("Forget the choice made for the selected file."))
         priority_header.addWidget(self.choose_winner_button)
         priority_header.addWidget(self.clear_winner_button)
-        layout.addLayout(priority_header)
+        priority_layout.addLayout(priority_header)
 
         self.priority_table = QTableWidget(0, len(self.PRIORITY_COLUMNS), self)
         self.priority_table.setObjectName("SavedWorkProjectPriorityWinners")
@@ -173,7 +199,9 @@ class ProjectWorkspacePanel(QFrame):
         self.priority_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.priority_table.setMaximumHeight(110)
         self.priority_table.itemSelectionChanged.connect(self._sync_buttons)
-        layout.addWidget(self.priority_table)
+        priority_layout.addWidget(self.priority_table)
+        self.priority_section.setVisible(False)
+        layout.addWidget(self.priority_section)
 
         build = QHBoxLayout()
         build.addWidget(QLabel(self.tr("Preset")))
@@ -188,23 +216,28 @@ class ProjectWorkspacePanel(QFrame):
         build.addStretch(1)
         self.send_to_dmm = QCheckBox(self.tr("Send to DMM"), self)
         self.send_to_dmm.setObjectName("SavedWorkProjectSendToDmm")
-        self.send_to_dmm.setToolTip(self.tr("Write the unified mod into DMM's mods folder (a folder CDMW did not "
+        self.send_to_dmm.setToolTip(self.tr("Write the mod into DMM's mods folder (a folder CDMW did not "
                                             "write is never replaced). Enable and mount it in DMM afterwards."))
         build.addWidget(self.send_to_dmm)
         self.check_button = QPushButton(self.tr("Check Build"), self)
         self.check_button.setObjectName("SavedWorkProjectCheck")
-        self.build_button = QPushButton(self.tr("Build Unified Mod..."), self)
+        self.build_button = QPushButton(self.tr("Build Mod..."), self)
         self.build_button.setObjectName("SavedWorkProjectBuild")
-        self.dry_run_button = QPushButton(self.tr("Dry-Run in Conflict Inspector"), self)
+        self.build_button.setProperty("primaryAction", True)
+        self.dry_run_button = QPushButton(self.tr("Check Against My Mods..."), self)
         self.dry_run_button.setObjectName("SavedWorkProjectDryRun")
-        self.export_button = QPushButton(self.tr("Export .cdmwproj.zip..."), self)
+        self.dry_run_button.setToolTip(self.tr("Show in Mod Management > Conflicts what this mod would change "
+                                               "beside your DMM mods. Nothing is written."))
+        self.export_button = QPushButton(self.tr("Export..."), self)
         self.export_button.setObjectName("SavedWorkProjectExport")
+        self.export_button.setToolTip(self.tr("Write a .cdmwproj.zip to share, without game files or your PC's paths."))
         self.cancel_button = QPushButton(self.tr("Cancel"), self)
         self.cancel_button.setObjectName("SavedWorkProjectCancel")
-        for button in (self.check_button, self.build_button, self.dry_run_button, self.export_button,
-                       self.cancel_button):
+        for button in (self.cancel_button, self.export_button, self.dry_run_button, self.check_button,
+                       self.build_button):
             build.addWidget(button)
         layout.addLayout(build)
+        layout = outer
         self.status = QLabel("", self)
         self.status.setObjectName("SavedWorkProjectStatus")
         self.status.setWordWrap(True)
@@ -215,7 +248,11 @@ class ProjectWorkspacePanel(QFrame):
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(2000)
         self.log.setMaximumHeight(120)
-        layout.addWidget(self.log)
+        from cdmw.ui.panel_widgets import CollapsibleSection
+
+        self.log_section = CollapsibleSection(self.tr("Details"), expanded=False)
+        self.log_section.body_layout.addWidget(self.log)
+        layout.addWidget(self.log_section)
 
         self.new_button.clicked.connect(self._new_project)
         self.open_button.clicked.connect(self._open_project_dialog)
@@ -254,6 +291,8 @@ class ProjectWorkspacePanel(QFrame):
     def _sync_buttons(self) -> None:
         busy = self.jobs.busy
         has = self.project is not None
+        self.project_body.setVisible(has)
+        self.empty_hint.setVisible(not has)
         selected = bool(self._selected_component_ids())
         for button in (self.new_button, self.open_button, self.import_button, self.upgrade_button):
             button.setEnabled(not busy)
@@ -264,6 +303,7 @@ class ProjectWorkspacePanel(QFrame):
         for button in (self.remove_button, self.up_button, self.down_button):
             button.setEnabled(has and selected and not busy)
         self.cancel_button.setEnabled(busy)
+        self.cancel_button.setVisible(busy)
         self.preset_combo.setEnabled(has and not busy)
         self.table.setEnabled(has and not busy)
         self.priority_table.setEnabled(has and not busy)
@@ -404,14 +444,23 @@ class ProjectWorkspacePanel(QFrame):
 
     def _upgrade_tag(self) -> None:
         saved = str(self._selected_saved_project() or "")
+        folders = tuple(self._saved_projects() or ())
+        if folders:
+            names = [str(item.name) for item in folders]
+            current = next((index for index, item in enumerate(folders) if item.project_id == saved), 0)
+            name, accepted = QInputDialog.getItem(self, self.tr("New from Folder"), self.tr("Saved work folder:"),
+                                                  names, current, False)
+            if not accepted:
+                return
+            saved = str(folders[names.index(name)].project_id)
         if not saved:
-            QMessageBox.information(self, self.tr("Upgrade Tag"),
-                                    self.tr("Select one of your Drafts & Mods projects on the left first."))
+            QMessageBox.information(self, self.tr("New from Folder"),
+                                    self.tr("Make a folder under Saved work and move your work into it first."))
             return
         choice = QMessageBox.question(
-            self, self.tr("Upgrade Tag"),
-            self.tr("Link the project's rows in place? Choose No to adopt copies of their files into the new "
-                    "project folder instead."),
+            self, self.tr("New from Folder"),
+            self.tr("Link the folder's work where it is? Choose No to copy its files into the new "
+                    "project instead."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No | QMessageBox.StandardButton.Cancel)
         if choice == QMessageBox.StandardButton.Cancel:
             return
@@ -466,7 +515,7 @@ class ProjectWorkspacePanel(QFrame):
                 self.table.setItem(row, 2, QTableWidgetItem(self.tr(info.label)))
                 self.table.setItem(row, 3, QTableWidgetItem(self.tr(info.stage.capitalize())))
                 self.table.setItem(row, 4, QTableWidgetItem(self.tr("Linked") if component.linked
-                                                            else self.tr("Adopted")))
+                                                            else self.tr("Copied")))
         finally:
             self._populating = False
             self._populate_priority_winners()
@@ -506,6 +555,7 @@ class ProjectWorkspacePanel(QFrame):
         self.priority_table.setRowCount(0)
         project = self.project
         if project is None:
+            self.priority_section.setVisible(False)
             return
         rows: list[tuple[str, str, tuple[str, ...], str]] = []
         seen_keys: set[str] = set()
@@ -523,7 +573,7 @@ class ProjectWorkspacePanel(QFrame):
             if key in seen_keys:
                 continue
             seen_keys.add(key)
-            rows.append((key, self.tr("Configured winner"), (), winner_id))
+            rows.append((key, self.tr("Your choice"), (), winner_id))
 
         for key, status, members, winner_id in rows:
             row = self.priority_table.rowCount()
@@ -534,6 +584,7 @@ class ProjectWorkspacePanel(QFrame):
             self.priority_table.setItem(row, 0, path_item)
             self.priority_table.setItem(row, 1, QTableWidgetItem(status))
             self.priority_table.setItem(row, 2, QTableWidgetItem(self._winner_label(winner_id)))
+        self.priority_section.setVisible(bool(rows))
 
     def _choose_priority_winner(self) -> None:
         if self.project is None:
@@ -547,8 +598,8 @@ class ProjectWorkspacePanel(QFrame):
         current_idx = candidates.index(current_winner) if current_winner in candidates else 0
         chosen_label, ok = QInputDialog.getItem(
             self,
-            self.tr("Choose Priority Winner"),
-            self.tr("Winning component for {path}:").format(path=key),
+            self.tr("Choose Which One Wins"),
+            self.tr("Whose version of {path}:").format(path=key),
             labels,
             current_idx,
             False,
@@ -558,7 +609,7 @@ class ProjectWorkspacePanel(QFrame):
         from cdmw.domain.projects.project_schema import set_priority_winner
 
         chosen_id = candidates[labels.index(chosen_label)]
-        self._save(set_priority_winner(self.project, key, chosen_id), self.tr("Priority winner saved."))
+        self._save(set_priority_winner(self.project, key, chosen_id), self.tr("Choice saved."))
 
     def _clear_priority_winner(self) -> None:
         if self.project is None:
@@ -568,7 +619,7 @@ class ProjectWorkspacePanel(QFrame):
             return
         from cdmw.domain.projects.project_schema import set_priority_winner
 
-        self._save(set_priority_winner(self.project, key, ""), self.tr("Priority winner cleared."))
+        self._save(set_priority_winner(self.project, key, ""), self.tr("Choice cleared."))
 
     def _show_project(self, folder: Path, project) -> None:
         from cdmw.services.cdmwproj_service import project_stamp
@@ -649,7 +700,12 @@ class ProjectWorkspacePanel(QFrame):
         self._run("add", job)
 
     def _add_rows(self, *, adopt: bool) -> None:
-        rows = tuple(self._selected_rows() or ())
+        if self._pick_rows is not None:
+            rows = tuple(self._pick_rows(self.tr("Copy into Project") if adopt else self.tr("Link to Project")) or ())
+            if not rows:
+                return
+        else:
+            rows = tuple(self._selected_rows() or ())
         if not rows:
             QMessageBox.information(self, self.tr("Add Work"),
                                     self.tr("Select drafts, built mods or item packages in the list first."))
@@ -676,7 +732,7 @@ class ProjectWorkspacePanel(QFrame):
         project = self.project
         for component_id in ids:
             project = remove_component(project, component_id)
-        self._save(project, self.tr("Removed from the project; adopted files stay in its folder."))
+        self._save(project, self.tr("Removed from the project; copied files stay in its folder."))
 
     def _move_selected(self, step: int) -> None:
         ids = self._selected_component_ids()
@@ -706,7 +762,7 @@ class ProjectWorkspacePanel(QFrame):
                         return
                     dmm = str(destination[0])
             else:
-                parent = QFileDialog.getExistingDirectory(self, self.tr("Choose where the unified mod goes"))
+                parent = QFileDialog.getExistingDirectory(self, self.tr("Choose where the mod goes"))
                 if not parent:
                     return
 
@@ -801,8 +857,8 @@ class ProjectWorkspacePanel(QFrame):
             self._sync_buttons()
             self._describe_plan(payload)
             if payload.blocked:
-                self._set_status(self.tr("The build is blocked: {count} problem(s). Disable a component or choose "
-                                         "a priority winner.").format(count=len(payload.problems())), True)
+                self._set_status(self.tr("The build is blocked: {count} problem(s). Untick a component or choose "
+                                         "which one wins.").format(count=len(payload.problems())), True)
             else:
                 self._set_status(self.tr("Ready: {count} file(s) would be written.")
                                  .format(count=len(payload.composition.files)))

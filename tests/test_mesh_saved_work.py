@@ -513,12 +513,12 @@ def test_drafts_and_mods_page_lists_rows_and_runs_its_actions(game, tmp_path, mo
         _wait(app, lambda: len(page.rows()) == 3 and all(page.status_code(row) != "checking" for row in page.rows()))
         table = page.table
         assert [table.horizontalHeaderItem(column).text() for column in range(7)] == [
-            "Saved on", "File name", "Game file", "Draft or mod", "Edit pass", "Status", "Project"]
+            "Saved on", "File name", "Game file", "Draft or mod", "Edit pass", "Status", "Folder"]
         texts = _page_row_texts(page)
         assert ["Newer fit", _PAC_PATH, "Saved draft", "1", "Matches the current game files", ""] in texts
         assert ["kept-mod", _PAC_PATH, "Built mod", "1", "Matches the current game files", ""] in texts
         assert [page.project_list.item(index).text() for index in range(page.project_list.count())] == [
-            "All work (3)", "No project (3)"]
+            "All work (3)", "No folder (3)"]
 
         # The draft open in Mesh Editor cannot be deleted from here.
         _select_named(app, page, "Newer fit")
@@ -561,7 +561,7 @@ def test_drafts_and_mods_page_lists_rows_and_runs_its_actions(game, tmp_path, mo
         _select_project(app, page, "Female armour")
         assert sorted(row.display_name for row in page.rows()) == ["Fitted cuirass", "kept-mod"]
         assert all(text[5] == "Female armour" for text in _page_row_texts(page))
-        _select_project(app, page, "No project")
+        _select_project(app, page, "No folder")
         assert [row.display_name for row in page.rows()] == ["Newer fit"]
 
         monkeypatch.setattr(saved_work_page.QInputDialog, "getText", lambda *_a, **_k: ("Armour refits", True))
