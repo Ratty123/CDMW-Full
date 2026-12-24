@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QRadioButton, QTabWidget,
 )
 
+from tests.archive_menu_helper import menu_actions
 from cdmw.app.events import AppEventBus
 from cdmw.core import archive_mesh_import_preview
 from cdmw.models import ArchiveEntry, ModPackageInfo
@@ -198,10 +199,10 @@ def test_replacement_import_stays_disabled_for_release(archive_window, monkeypat
     window, entry = archive_window
     archive = window.archive
     archive._update_archive_model_action_controls(None)
-    assert all(
-        a.text().rstrip(".") != REPLACE_LABEL.rstrip(".")
-        for a in archive.archive_import_menu_button.menu().actions()
-    )
+    for button in (archive.archive_open_menu_button, archive.archive_export_menu_button,
+                   archive.archive_related_menu_button, archive.archive_advanced_menu_button):
+        button.refill()
+        assert all(text.rstrip(".") != REPLACE_LABEL.rstrip(".") for text in menu_actions(button.menu()))
     calls = []
     monkeypatch.setattr(archive, "_start_archive_mesh_patch", calls.append)
     archive._update_archive_model_action_controls(None)
@@ -237,7 +238,7 @@ def test_replacement_context_menu_is_hidden_for_release(archive_window, monkeypa
 
     class Menu(QMenu):
         def exec(self, *_args):
-            labels = [a.text() for a in self.actions()]
+            labels = list(menu_actions(self))
             assert REPLACE_LABEL not in labels
             assert "Open in Mesh Editor" in labels
             return None

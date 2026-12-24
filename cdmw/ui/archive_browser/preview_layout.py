@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from cdmw.ui.archive_browser.actions import archive_context_menu_icons
 from cdmw.ui.archive_browser.item_set_components import ItemSetComponentsWidget
 from cdmw.ui.archive_browser.preview_state import archive_model_preview_refresh_tooltip
 from cdmw.ui.preview import DotNetPreviewProfile, RustPreviewHostFrame
@@ -269,12 +268,12 @@ class ArchivePreviewLayoutMixin:
             "Apply fixed-size numeric edits from a CDMW HKX XML patch and write a mod-ready loose HKX package."
         )
         self.archive_hkx_import_xml_button.setEnabled(False)
-        self.archive_hkx_edit_button = QPushButton("Edit HKX...")
+        self.archive_hkx_edit_button = QPushButton("Edit HKX as Text...")
         self.archive_hkx_edit_button.setToolTip(
             "Open a documented editable HKX XML patch in-app, then write supported edits as a mod-ready loose HKX package."
         )
         self.archive_hkx_edit_button.setEnabled(False)
-        self.archive_hkx_placement_button = QPushButton("Edit HKX...")
+        self.archive_hkx_placement_button = QPushButton("Edit HKX Placement...")
         self.archive_hkx_placement_button.setToolTip(
             "Edit the selected HKX/HKT, or a related HKX/HKT found from the selected model family, directly on the Placement view."
         )
@@ -312,159 +311,19 @@ class ArchivePreviewLayoutMixin:
         self.archive_import_loose_mod_button.setToolTip(
             "Load a whole loose mod folder, match files by virtual path, review asset families, and write selected replacements as one loose package."
         )
-        self.archive_model_action_menu_groups = []
-        archive_action_menu_icons = archive_context_menu_icons()
+        from cdmw.ui.archive_browser.file_menu import FileGroupButton
 
-        def _make_archive_action_menu_button(
-            title: str,
-            items: Sequence[Tuple[Optional[str], QPushButton]],
-        ) -> QToolButton:
-            button = QToolButton()
-            button.setObjectName("ArchiveActionMenuButton")
-            button.setText(title)
-            button.setPopupMode(QToolButton.InstantPopup)
-            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            button.setMinimumWidth(86)
+        # The same groups as the file list's right-click menu; each fills when it opens.
+        self.archive_open_menu_button = FileGroupButton(self, "open")
+        self.archive_export_menu_button = FileGroupButton(self, "export")
+        self.archive_related_menu_button = FileGroupButton(self, "related")
+        self.archive_advanced_menu_button = FileGroupButton(self, "advanced")
+        for button in (self.archive_open_menu_button, self.archive_export_menu_button,
+                       self.archive_related_menu_button, self.archive_advanced_menu_button):
+            button.setMinimumWidth(72)
             button.setMinimumHeight(24)
             button.setMaximumHeight(26)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            menu = QMenu(button)
-            menu.setObjectName("ArchiveActionMenu")
-            if hasattr(menu, "setToolTipsVisible"):
-                menu.setToolTipsVisible(True)
-            action_pairs = []
-            for label, source_button in items:
-                action_text = self._archive_action_menu_text(source_button, label, source_button.isEnabled())
-                action = menu.addAction(action_text)
-                action.setToolTip(source_button.toolTip())
-                action.setStatusTip(source_button.toolTip())
-                action.setWhatsThis(source_button.toolTip())
-                action.setEnabled(source_button.isEnabled())
-                action.triggered.connect(lambda _checked=False, target=source_button: target.click())
-                action_pairs.append((action, source_button, label))
-            button.setMenu(menu)
-            button.setEnabled(any(source_button.isEnabled() for _label, source_button in items))
-            self.archive_model_action_menu_groups.append((button, title, action_pairs))
-            return button
-
-        def _make_sectioned_archive_action_menu_button(
-            title: str,
-            sections: Sequence[Tuple[str, str, Sequence[Tuple[Optional[str], QPushButton]]]],
-        ) -> QToolButton:
-            button = QToolButton()
-            button.setObjectName("ArchiveActionMenuButton")
-            button.setText(title)
-            button.setPopupMode(QToolButton.InstantPopup)
-            button.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            button.setMinimumWidth(86)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            menu = QMenu(button)
-            menu.setObjectName("ArchiveActionMenu")
-            if hasattr(menu, "setToolTipsVisible"):
-                menu.setToolTipsVisible(True)
-            action_pairs = []
-            for kind, section_label, items in sections:
-                icon = archive_action_menu_icons.get(kind)
-                if icon is None:
-                    menu.addSection(section_label)
-                else:
-                    menu.addSection(icon, section_label)
-                for label, source_button in items:
-                    action_text = self._archive_action_menu_text(source_button, label, source_button.isEnabled())
-                    action = menu.addAction(icon, action_text) if icon is not None else menu.addAction(action_text)
-                    action.setToolTip(source_button.toolTip())
-                    action.setStatusTip(source_button.toolTip())
-                    action.setWhatsThis(source_button.toolTip())
-                    action.setEnabled(source_button.isEnabled())
-                    action.triggered.connect(lambda _checked=False, target=source_button: target.click())
-                    action_pairs.append((action, source_button, label))
-            button.setMenu(menu)
-            button.setEnabled(any(source_button.isEnabled() for _action, source_button, _label in action_pairs))
-            self.archive_model_action_menu_groups.append((button, title, action_pairs))
-            return button
-
-        self.archive_export_menu_button = _make_archive_action_menu_button(
-            "Export",
-            (
-                ("Export File", self.archive_action_export_file_button),
-                ("Extract File", self.archive_action_extract_file_button),
-                ("Export This Model as GLB", self.archive_model_export_glb_button),
-                ("Export This Model as FBX", self.archive_model_export_fbx_button),
-                ("Export This Model as OBJ", self.archive_model_export_obj_button),
-                ("Batch Export Selected Models as GLB", self.archive_model_batch_glb_button),
-                ("Batch Export Selected Models as FBX", self.archive_model_batch_fbx_button),
-                ("Batch Export Selected Models as OBJ", self.archive_model_batch_obj_button),
-                ("Export Family", self.archive_action_export_family_button),
-                ("Export Character and Related Game Files", self.archive_action_character_dependency_button),
-                ("Export Sidecar JSON", self.archive_sidecar_export_json_button),
-                ("Export HKX JSON", self.archive_hkx_export_json_button),
-                ("Export HKX XML", self.archive_hkx_export_xml_button),
-                ("Export Havok XML View", self.archive_hkx_export_havok_xml_view_button),
-            ),
-        )
-        self.archive_import_menu_button = _make_archive_action_menu_button(
-            "Import",
-            (
-                ("Import Loose Mod Folder", self.archive_import_loose_mod_button),
-                ("Import HKX JSON", self.archive_hkx_import_json_button),
-                ("Import HKX XML", self.archive_hkx_import_xml_button),
-            ),
-        )
-        self.archive_tools_menu_button = _make_sectioned_archive_action_menu_button(
-            "Tools",
-            (
-                (
-                    "view",
-                    "View + Inspect",
-                    (
-                        ("Preview", self.archive_action_preview_button),
-                        ("Open Preview Window", self.archive_action_open_preview_window_button),
-                        ("Copy Filename", self.archive_action_copy_filename_button),
-                    ),
-                ),
-                (
-                    "family",
-                    "Asset Family",
-                    (
-                        ("Asset Family", self.archive_action_asset_family_button),
-                        ("Filter to Family", self.archive_action_filter_to_family_button),
-                    ),
-                ),
-                (
-                    "mesh",
-                    "Mesh Edit",
-                    (
-                        ("Open in Mesh Editor", self.archive_model_open_mesh_editor_button),
-                    ),
-                ),
-                (
-                    "physics",
-                    "Physics / HKX",
-                    (
-                        ("Edit HKX Physics", self.archive_hkx_physics_editor_button),
-                    ),
-                ),
-                (
-                    "data",
-                    "Structured Data",
-                    (
-                        ("Edit Game Table Values...", self.archive_edit_game_table_button),
-                        ("Inspect Selected Sidecar", self.archive_sidecar_inspect_button),
-                        ("Scan Sidecar Corpus", self.archive_sidecar_corpus_button),
-                    ),
-                ),
-                (
-                    "maintenance",
-                    "Maintenance",
-                    (
-                        ("Restore Backup", self.archive_restore_patch_backup_button),
-                        ("Remove What an Older CDMW Installed", self.archive_remove_old_install_button),
-                    ),
-                ),
-            ),
-        )
         archive_preview_title_row.addWidget(self.archive_preview_title_label, stretch=1)
         archive_preview_title_row.addWidget(self.archive_preview_role_badge)
         archive_preview_title_row.addWidget(self.archive_preview_warning_badge)
@@ -572,9 +431,10 @@ class ArchivePreviewLayoutMixin:
         archive_model_actions_layout.setContentsMargins(0, 0, 0, 0)
         archive_model_actions_layout.setSpacing(6)
         archive_model_action_menus = (
+            self.archive_open_menu_button,
             self.archive_export_menu_button,
-            self.archive_import_menu_button,
-            self.archive_tools_menu_button,
+            self.archive_related_menu_button,
+            self.archive_advanced_menu_button,
         )
         for button in archive_model_action_menus:
             archive_model_actions_layout.addWidget(button)

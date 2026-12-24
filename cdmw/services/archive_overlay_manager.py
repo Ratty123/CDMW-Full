@@ -143,7 +143,7 @@ def _validate_published(root, state, stop_event=None):
         if changed:
             raise OverlayConflict(
                 f'{relative} changed after an older CDMW installed overlays into this game. '
-                'Use Browse Archives > Remove What an Older CDMW Installed... to take that install out, then try again.'
+                'Use Browse Archives > Actions > Maintenance > Remove What an Older CDMW Installed... to take that install out, then try again.'
             )
     for relative, expected in state.get('sources', {}).items():
         path = _target(root, relative)
@@ -170,7 +170,7 @@ def _validate_published(root, state, stop_event=None):
                     raise OverlayConflict(f'Overlay conflict in {path}; overlapping file edits cannot be separated safely.')
     if any(record.name != state['directory'] for record in owned):
         raise OverlayConflict('Another CDMW archive group was installed outside this inventory. '
-                              'Use Browse Archives > Remove What an Older CDMW Installed... to take the old installs out.')
+                              'Use Browse Archives > Actions > Maintenance > Remove What an Older CDMW Installed... to take the old installs out.')
 
 
 def _pack_changes(changes):
@@ -321,12 +321,12 @@ def _state_for_edit(root, directory_name, stop_event, *, retirement=None):
     if state is not None and (owned or is_cdmw_overlay_directory(_target(root, state['directory']))):
         relative = state['directory']
         raise OverlayConflict(f'{relative} changed after an older CDMW installed overlays into this game. '
-                              'Use Browse Archives > Remove What an Older CDMW Installed... to take that install out, then try again.')
+                              'Use Browse Archives > Actions > Maintenance > Remove What an Older CDMW Installed... to take that install out, then try again.')
     # With no installed layers, begin a fresh baseline from today's mounted files.
     # Old journals stay on disk and the replaced inventory is included in backup.
     if len(owned) > 1:
         raise OverlayConflict('Several archive groups an older CDMW installed are in this game. '
-                              'Use Browse Archives > Remove What an Older CDMW Installed... to take them out.')
+                              'Use Browse Archives > Actions > Maintenance > Remove What an Older CDMW Installed... to take them out.')
     existing = owned[0].name if owned else None
     name = _directory(directory_name or existing or overlay_directory_name(root))
     if existing and name != existing:

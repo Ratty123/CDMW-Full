@@ -69,7 +69,7 @@ def table_kind(path: str) -> str:
 class GameTableEditPanel(QWidget):
     """`GameTablesEditor` with a mod name and a Write button; the owner does the work.
 
-    Speed & Prefabs shows one in its Game tables page; `GameTableEditDialog` wraps one for
+    Prefab Speeds shows one in its Game tables page; `GameTableEditDialog` wraps one for
     tables opened from Browse Archives. With ``bulk`` (the speed tables only) a row under the
     rows list multiplies one speed value on every row the filter matches. With ``general_bulk``,
     any loaded table gets an inline Set / Multiply / Add bar with Min/Max bounds and preview.
@@ -680,7 +680,7 @@ class ArchiveGameTableActionsMixin:
 
     def _load_game_table(self, dialog: GameTableEditDialog, table: str, *,
                          experimental: bool | None = None) -> None:
-        # Reading a table waits its turn behind another task (such as Speed & Prefabs reading
+        # Reading a table waits its turn behind another task (such as Prefab Speeds reading
         # the action charts or searching prefabs) instead of refusing; writing still refuses, below.
         from cdmw.domain.cancellation import RunCancelled
         from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle

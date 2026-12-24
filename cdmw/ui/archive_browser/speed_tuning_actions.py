@@ -1,8 +1,8 @@
 """Archive Browser actions behind the speed pages (experimental): read on a worker, export.
 
-Speed & Prefabs was an Authoring tab; since Motion & Combat (2026-11) its three pages live in
-Motion & Combat > Moves & Animation, Prefabs & World and Game Tables (`cdmw/ui/speed_prefabs/
-hosting.py`). The Archive Browser builds the one workspace behind them (it owns the archive
+Animation speed is shown in Motion & Combat > Moves & Animation > Set Speed; the prefab speed
+values and the speed tables open in the Prefab Speeds window (`cdmw/ui/speed_prefabs/hosting.py`,
+`prefab_speeds_window.py`). The Archive Browser builds the one workspace behind them (it owns the archive
 reads and the workers) and still opens Animation speed from the Action Charts button's menu,
 from the right-click menu of a `.paac` file and as the registry command `browse.speed_tuning`.
 Building the workspace reads nothing: the sets are read when Animation speed is first shown,
@@ -57,6 +57,8 @@ from cdmw.ui.archive_browser.shell_idle import run_task_when_shell_idle
 
 COMMAND_ID = "browse.speed_tuning"
 COMMAND_LABEL = "Animation Speed in Motion & Combat (Experimental)..."
+PREFAB_COMMAND_ID = "browse.prefab_speeds"
+PREFAB_COMMAND_LABEL = "Prefab Speeds (Experimental)..."
 #: The export button's text where the set goes to Motion & Combat's Your mod.
 ADD_TO_YOUR_MOD = "Add to Your mod"
 
@@ -190,7 +192,7 @@ TOOL_KEY = "speed_prefabs"
 
 
 class ArchiveSpeedTuningActionsMixin:
-    """Build Speed & Prefabs, export its mods, and search prefabs for speed values."""
+    """Build the speed pages, export its mods, and search prefabs for speed values."""
 
     def _with_speed_workspace(self, show: Callable[[object], None]) -> None:
         """Build the Speed workspace if needed (reads nothing) and let ``show`` route to its page's tab.
@@ -239,7 +241,7 @@ class ArchiveSpeedTuningActionsMixin:
         self._open_speed_tuning(entry.path if entry is not None else "")
 
     def create_speed_workspace(self):
-        """The Speed & Prefabs tab, on its loading page; the charts are read on a worker."""
+        """The speed pages, on their loading page; the charts are read on a worker."""
 
         from cdmw.ui.archive_browser.game_table_actions import GameTableEditPanel
         from cdmw.ui.speed_prefabs.workspace import SpeedPrefabsWorkspace
@@ -306,7 +308,14 @@ class ArchiveSpeedTuningActionsMixin:
         for page in workspace.PAGES:
             if page in PAGE_HOSTS:
                 workspace.detach_page(page)
-        workspace.set_page_router(lambda page: route_speed_page(self.shell, page))
+
+        def route(page: str) -> None:
+            window = getattr(self, "_prefab_speeds_window", None)
+            if window is not None and isValid(window) and window.isVisible():
+                window.show_page(page)
+            route_speed_page(self.shell, page)
+
+        workspace.set_page_router(route)
         self._speed_workspace = workspace
         return workspace
 
@@ -658,11 +667,11 @@ class ArchiveSpeedTuningActionsMixin:
             if wanted and not workspace.has_set(wanted):
                 self._report_unlisted_speed_set(wanted)
             else:
-                self.shell.set_status_message("Speed & Prefabs (experimental) is ready.")
+                self.shell.set_status_message("Set Speed (experimental) is ready.")
 
         run_task_when_shell_idle(
             self.shell, workspace,
-            status_message="Preparing Speed & Prefabs (experimental)...",
+            status_message="Preparing Set Speed (experimental)...",
             task=_task,
             on_complete=_done,
             on_error=_failed,
@@ -866,7 +875,7 @@ class ArchiveSpeedTuningActionsMixin:
         def _failed(message: str) -> None:
             self.shell.set_status_message(f"Could not read the speed mod: {message}", error=True)
             if isValid(workspace):
-                QMessageBox.warning(workspace, "Speed & Prefabs", str(message))
+                QMessageBox.warning(workspace, "Set Speed", str(message))
 
         def _done(result: object) -> None:
             if not isinstance(result, SpeedModSummary):
@@ -891,7 +900,7 @@ class ArchiveSpeedTuningActionsMixin:
         holder["plan"] = _Plan(summary.folder.parent, False, summary.title, summary.author, summary.version, "")
         if isValid(workspace):
             self._show_speed_mod(workspace, summary)
-            self.shell.set_status_message(f"Speed & Prefabs shows the mod {summary.title}.")
+            self.shell.set_status_message(f"Set Speed shows the mod {summary.title}.")
 
     def _close_speed_mod(self, workspace, holder: dict) -> None:
         holder.pop("mod_folder", None)
@@ -977,7 +986,7 @@ class ArchiveSpeedTuningActionsMixin:
                 QMessageBox.warning(workspace, title, str(message))
 
         def _scale(log: Callable[[str], None], stop=None) -> "_ScaledPrefabs":
-            log(f"Speed & Prefabs (experimental): scaling {len(paths)} listed prefab(s) by {factor:g}x")
+            log(f"Prefab Speeds (experimental): scaling {len(paths)} listed prefab(s) by {factor:g}x")
             missing = tuple(path for path in paths if index.entry_for_path(path) is None)
             entries = [entry for path in paths if (entry := index.entry_for_path(path)) is not None]
             outcomes = scale_speed_prefabs(
@@ -1061,14 +1070,25 @@ class ArchiveSpeedTuningActionsMixin:
             task_accepts_cancel=True,
         )
 
-    def _open_speed_game_table(self, table: str) -> None:
-        """Speed & Prefabs' Game tables page on ``table``."""
+    def _open_prefab_speeds(self, page: str = "prefabs", table: str = "") -> None:
+        """The Prefab Speeds window: search and scale prefab speed values, or edit the speed tables."""
 
         def _show(workspace) -> None:
-            workspace.open_table(table)  # first, so the page's first visit reads no other table
-            workspace.show_page("tables")
+            from cdmw.ui.speed_prefabs.prefab_speeds_window import PrefabSpeedsWindow
+
+            window = getattr(self, "_prefab_speeds_window", None)
+            if window is None or not isValid(window):
+                window = self._prefab_speeds_window = PrefabSpeedsWindow(workspace, self)
+            if table:
+                workspace.open_table(table)  # first, so the page's first visit reads no other table
+            window.open(page)
 
         self._with_speed_workspace(_show)
+
+    def _open_speed_game_table(self, table: str) -> None:
+        """The Prefab Speeds window's Speed Tables page on ``table``."""
+
+        self._open_prefab_speeds("tables", table)
 
     def _open_speed_prefab(self, workspace, index: ChartArchiveIndex, path: str) -> None:
         """Show ``path`` in the Prefab Inspector beside the search results, speed values first."""
@@ -1321,6 +1341,9 @@ def install_speed_tuning_command(browser):
 
     registry.register(Command(COMMAND_ID, COMMAND_LABEL, "browse", lambda: browser._open_current_archive_speed_tuning(), reason,
                               keywords=("speed", "animation speed", "attack speed", "action chart"), effect=READ),
+                      replace=True)
+    registry.register(Command(PREFAB_COMMAND_ID, PREFAB_COMMAND_LABEL, "browse", lambda: browser._open_prefab_speeds(), reason,
+                              keywords=("speed", "prefab", "projectile", "scale", "AI movement", "pushed objects"), effect=READ),
                       replace=True)
     return registry
 

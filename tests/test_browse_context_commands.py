@@ -72,10 +72,11 @@ def test_each_commands_reason_is_empty_exactly_when_the_menu_offers_its_entry(br
         name = path.rsplit("/", 1)[-1]
         listed = act(archive.archive_tree, "menu", row=name, window=browse)
         # A greyed-out entry is shown with its reason, as the command gives it.
-        offered = {clean_label(row["text"]) for row in listed["entries"] if row.get("enabled", True)}
+        entries = [*listed["entries"], *(row for entry in listed["entries"] for row in entry.get("entries", ()))]
+        offered = {clean_label(row["text"]) for row in entries if row.get("enabled", True)}
         assert archive._current_archive_entry().path == path
         for spec in file_specs:
-            in_menu = clean_label(spec.label) in offered
+            in_menu = clean_label(spec.menu_label or spec.label) in offered
             reason = command_reason(archive, spec)
             assert in_menu == (reason == ""), f"{path}: {spec.name} menu={in_menu} reason={reason!r}"
 

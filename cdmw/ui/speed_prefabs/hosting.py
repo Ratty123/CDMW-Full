@@ -1,6 +1,8 @@
-"""Where the active Speed & Prefabs pages live since the tab was dissolved (2026-11).
+"""Where the speed pages live.
 
-* Animation speed: Motion & Combat > Moves & Speed > Speed (`placement_studio`).
+* Animation speed: Motion & Combat > Moves & Animation > Set Speed (`placement_studio`).
+* Prefab speed values and speed tables: the Prefab Speeds window (`prefab_speeds_window.py`),
+  opened from Browse Archives.
 
 One `SpeedPrefabsWorkspace` still owns the pages and their state. It is built by the
 Archive Browser on first use and kept in the shell's hidden `speed_prefabs_tab` holder, which

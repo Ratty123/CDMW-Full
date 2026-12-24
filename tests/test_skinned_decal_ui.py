@@ -7,6 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget
 
+from tests.archive_menu_helper import menu_actions
 from cdmw.core.skinned_decal import read_skinned_decal
 from cdmw.models import ArchiveEntry
 from cdmw.services.skinned_decal_service import DecalEditSource
@@ -45,7 +46,7 @@ def test_archive_menu_dispatches_selected_sequence(tmp_path, monkeypatch):
 
     class Menu(QMenu):
         def exec(self, _position):
-            next(a for a in self.actions() if a.text() == "Edit Skinned Decal...").trigger()
+            menu_actions(self)["Edit Skinned Decal..."].trigger()
 
     monkeypatch.setattr(actions, "QMenu", Menu)
     try:

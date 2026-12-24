@@ -148,7 +148,7 @@ class ArchivePrefabInspectorActionsMixin:
         """A lookup of the other prefabs that reference a file, or None when no prefab list is loaded.
 
         Lives here rather than in the dialog because archive access belongs to the browser;
-        the Inspector's own window and the one inside Speed & Prefabs share it.
+        the Inspector's own window and the one inside Prefab Speeds share it.
         """
 
         candidates = tuple((getattr(self, "archive_entries_by_extension", None) or {}).get(".prefab", ()))

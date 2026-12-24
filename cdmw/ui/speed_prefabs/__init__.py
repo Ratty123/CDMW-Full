@@ -1,1 +1,1 @@
-"""Speed & Prefabs (Authoring): animation speed, prefab speed values and speed game tables."""
+"""Animation speed, prefab speed values and the speed game tables."""

@@ -4,7 +4,7 @@ The file tree's right-click menu (``actions.py``) offers many actions that no
 button has: Open Prefab Inspector, Add Bones, the sound and action chart
 entries and more. Each gets a command here, on the file that is selected
 (the current row of the tree), with the same handler its menu entry runs. A
-command's reason is empty exactly when the menu offers the entry for that
+command's reason is empty exactly when the menu (its submenus included) offers the entry for that
 file, and otherwise says why, so the Command Palette, ``commands_list`` and
 ``app_run_command`` show the same state the menu does.
 ``tests/test_browse_context_commands.py`` checks that against the real menu.
@@ -43,6 +43,8 @@ class ContextCommand:
     run: Callable[[object, object], object]
     #: "file": needs the selected file; "folder": a selected folder; "none": nothing.
     needs: str = "file"
+    #: The menu entry that offers it, when that has another text.
+    menu_label: str = ""
 
 
 def _extension(entry) -> str:
@@ -179,8 +181,13 @@ CONTEXT_COMMANDS: tuple[ContextCommand, ...] = (
                    lambda b, e: b.extract_filtered_archive_entries()),
     ContextCommand("import_loose_mod_folder", "Import Loose Mod Folder...", "edit", _any_file,
                    lambda b, e: b._open_archive_loose_mod_overlay_dialog()),
+    ContextCommand("open_in_textures", "Open in Textures", "edit", _only(".dds"),
+                   lambda b, e: b._open_archive_entry_in_textures(e)),
+    ContextCommand("export_model", "Export Model...", "output", _mesh,
+                   lambda b, e: b._open_archive_model_export(e)),
     ContextCommand("export_obj_neutral", "Export This Model as OBJ (Neutral Appearance)...", "output",
-                   _only(".pac"), lambda b, e: b._start_archive_mesh_export(e, "obj", bake_neutral_appearance=True)),
+                   _only(".pac"), lambda b, e: b._start_archive_mesh_export(e, "obj", bake_neutral_appearance=True),
+                   menu_label="Export Model..."),
     ContextCommand("open_set_in_mesh_editor", "Open set in Mesh Editor", "edit", _in_item_set, _open_set),
     ContextCommand("preview_only_this_file", "Preview only this file", "read", _in_item_set,
                    lambda b, e: b.archive_remote_bridge.preview_only_current_file()),

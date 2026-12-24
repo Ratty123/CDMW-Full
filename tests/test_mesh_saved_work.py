@@ -611,7 +611,7 @@ def test_drafts_and_mods_page_says_when_the_game_is_not_loaded(game, tmp_path):
     try:
         page.refresh()
         _wait(app, lambda: len(page.rows()) == 1 and page.status_code(page.rows()[0]) != "checking")
-        assert page.table.item(0, 5).text() == "Load the game in Archive Browser to check"
+        assert page.table.item(0, 5).text() == "Load the game in Browse Archives to check"
     finally:
         page.deleteLater()
         app.processEvents()

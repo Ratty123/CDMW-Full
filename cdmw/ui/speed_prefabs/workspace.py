@@ -1,4 +1,4 @@
-"""Speed & Prefabs (experimental): the Authoring tab for how fast things play.
+"""The pages behind Motion & Combat's Set Speed and the Prefab Speeds window (experimental).
 
 Animation speed works on action charts: pick a character and a set (one chart), set a
 factor for the whole set, per kind of move or per move, review what changes and export.
@@ -77,7 +77,7 @@ from cdmw.ui.wrapping_layout import WrappingLayout
 if TYPE_CHECKING:
     from cdmw.services.motion_mod_draft import SpeedDraftEntry
 
-TOOL_TITLE = "Speed & Prefabs"
+TOOL_TITLE = "Prefab Speeds"
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 _SCALABLE_ROLE = Qt.ItemDataRole.UserRole + 2
 _EDGE = 4

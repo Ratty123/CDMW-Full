@@ -317,8 +317,9 @@ class HkxPhysicsEditorWindowTests(unittest.TestCase):
         self.window.worker_thread = None
         archive._update_archive_model_action_controls(None)
         self.assertTrue(archive.archive_hkx_physics_editor_button.isEnabled())
-        tools_actions = [action.text() for action in archive.archive_tools_menu_button.menu().actions()]
-        self.assertIn("Edit HKX Physics", tools_actions)
+        archive.archive_open_menu_button.refill()
+        open_actions = [action.text() for action in archive.archive_open_menu_button.menu().actions()]
+        self.assertIn("Edit HKX Physics...", open_actions)
 
         def run_utility_task(*, task, on_complete=None, **_kwargs):
             result = task(lambda _message: None, threading.Event())

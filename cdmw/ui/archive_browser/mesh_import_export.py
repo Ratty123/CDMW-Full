@@ -672,9 +672,8 @@ class ArchiveMeshImportExportMixin:
                 # A right-click moves the selection without a preview, so nothing has
                 # prepared this model yet: start that, as Asset Family does.
                 self._render_archive_preview(current_entry)
-                action = f"Export This Model as {export_format.upper()}"
                 self.shell.set_status_message(
-                    f"Preparing {entry.basename} and its related files. Open {action} again when its preview finishes."
+                    f"Preparing {entry.basename} and its related files. Open Export Model again when its preview finishes."
                 )
             else:
                 self.shell.set_status_message(f"Mesh export is unavailable: {exc}", error=True)

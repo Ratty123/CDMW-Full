@@ -1,4 +1,4 @@
-"""Speed & Prefabs tab (experimental), offscreen, with fake sets."""
+"""The speed pages (experimental), offscreen, with fake sets."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_the_tab_is_marked_experimental_and_fills_from_a_set(qt_app):
     from PySide6.QtWidgets import QLabel
 
     dialog, _calls = _dialog()
-    assert TOOL_TITLE == "Speed & Prefabs"
+    assert TOOL_TITLE == "Prefab Speeds"
     assert any(label.text() == "Experimental" for label in dialog.findChildren(QLabel))
     assert dialog.character_combo.count() == 2 and dialog.set_list.count() == 2
     assert not dialog.export_button.isEnabled()  # no set open yet

@@ -187,6 +187,7 @@ def test_dialog_keeps_game_bones_read_only_and_the_sketch_picks_bones(monkeypatc
 def test_pab_context_menu_offers_add_bones_and_the_json_actions(tmp_path, monkeypatch):
     from cdmw.models import ArchiveEntry
     from cdmw.ui.archive_browser import actions
+    from tests.archive_menu_helper import menu_actions
     from tests.test_archive_mesh_export_modes import _ExportWindow
     from tools.format_explorer.catalogue import TOOLS
 
@@ -203,7 +204,7 @@ def test_pab_context_menu_offers_add_bones_and_the_json_actions(tmp_path, monkey
 
     class PabMenu(QMenu):
         def exec(self, _position):
-            choices = {action.text(): action for action in self.actions()}
+            choices = menu_actions(self)
             assert "capes" in choices[label].toolTip()
             for text in (label, "Export Skeleton Edit JSON...", "Import Skeleton Edit JSON..."):
                 choices[text].trigger()

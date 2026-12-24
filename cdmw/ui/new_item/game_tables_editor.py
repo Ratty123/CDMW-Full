@@ -460,7 +460,7 @@ class GameTablesEditor(QWidget):
     # --- host interface -------------------------------------------------------------
 
     def set_table_choice_visible(self, visible: bool) -> None:
-        """Hide the table list and Load button when the host picks the table (Speed & Prefabs)."""
+        """Hide the table list and Load button when the host picks the table (Prefab Speeds)."""
 
         for widget in (self.table_choice_bar, self.table_label, self.table, self.load):
             widget.setVisible(visible)

@@ -11,6 +11,7 @@ import pytest
 from PySide6.QtCore import QItemSelectionModel
 from PySide6.QtWidgets import QApplication, QMenu, QToolButton
 
+from tests.archive_menu_helper import menu_actions
 from cdmw.app.events import AppEventBus
 from cdmw.domain.archives.catalogue import (
     ArchiveChildNode, ArchiveChildrenResult, ArchivePage, ArchiveQuery,
@@ -126,9 +127,9 @@ def test_right_click_extracts_mixed_selection_or_whole_filter(window, app, monke
 
     class Menu(QMenu):
         def exec(self, _position):
-            menu_actions = {action.text(): action for action in self.actions()}
-            assert {"Extract File...", "Extract Selected", "Extract Filtered"} <= menu_actions.keys()
-            menu_actions[selected_label].trigger()
+            choices = menu_actions(self)
+            assert {"Extract File...", "Extract Selected", "Extract Filtered"} <= choices.keys()
+            choices[selected_label].trigger()
 
     monkeypatch.setattr(actions, "QMenu", Menu)
     # Right-click an already selected non-mesh row; retain the mixed selection.

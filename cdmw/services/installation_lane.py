@@ -46,7 +46,7 @@ def installation_lane(root, *, recovery=False):
     try:
         if not recovery and (root / '.cdmw/virtual-loader/transaction.json').exists():
             raise VirtualLoaderError('An older CDMW left an unfinished virtual-loader change in this game folder. '
-                                     'Use Browse Archives > Remove What an Older CDMW Installed... to take it out.')
+                                     'Use Browse Archives > Actions > Maintenance > Remove What an Older CDMW Installed... to take it out.')
         yield
     finally:
         del held[key]

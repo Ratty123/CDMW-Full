@@ -1,8 +1,8 @@
-"""Archive Browser's native command bar and secondary menus."""
+"""Browse Archives' native command bar and secondary menus."""
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QAction, QKeyEvent
-from PySide6.QtWidgets import QAbstractButton, QFrame, QGroupBox, QHBoxLayout, QLayout, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractButton, QFrame, QGroupBox, QHBoxLayout, QLayout, QMenu, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 from shiboken6 import delete as _shiboken_delete, isValid as _shiboken_is_valid
 
 
@@ -82,6 +82,48 @@ class _ArchiveFiltersPopup(QFrame):
             super().keyPressEvent(event)
 
 
+def _build_find_menu(archive, strip: QWidget, item_finder: QAbstractButton) -> QToolButton:
+    """Find by...: the finders in one menu. Each entry follows its own (hidden) button."""
+
+    button = QToolButton(strip)
+    button.setObjectName("CompactArchiveFindButton")
+    button.setText("Find by...")
+    button.setToolTip("Find game files by item, character, NPC or action chart.")
+    button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    button.setAutoRaise(False)
+    button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+    menu = QMenu(button)
+    menu.setToolTipsVisible(True)
+    pairs: list[tuple[QAction, QAbstractButton]] = []
+    for text, source in (
+        ("Item...", item_finder),
+        ("Body && Face...", getattr(archive, "archive_character_finder_button", None)),
+        ("NPC...", getattr(archive, "archive_npc_finder_button", None)),
+        ("Item in the Running Game...", getattr(archive, "archive_live_link_pick_button", None)),
+    ):
+        if isinstance(source, QAbstractButton):
+            action = menu.addAction(text)
+            action.triggered.connect(lambda _checked=False, source=source: source.click())
+            pairs.append((action, source))
+    charts = getattr(archive, "archive_action_chart_button", None)
+    if isinstance(charts, QPushButton) and charts.menu() is not None:
+        chart_menu = menu.addMenu("Action Chart")
+        chart_menu.setToolTipsVisible(True)
+        chart_menu.addActions(charts.menu().actions())
+        pairs.append((chart_menu.menuAction(), charts))
+
+    def sync() -> None:
+        for action, source in pairs:
+            action.setEnabled(source.isEnabled())
+            action.setToolTip(source.toolTip())
+
+    menu.aboutToShow.connect(sync)
+    sync()
+    button.setMenu(menu)
+    return button
+
+
 def build_archive_command_strip(archive, widget: QWidget) -> None:
     existing = getattr(widget, "_cdmw_compact_archive_command_strip", None)
     if isinstance(existing, QWidget):
@@ -113,30 +155,16 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     layout.setSpacing(6)
     scan, refresh, finder, search_edit, search_button, extension, extension_picker = controls
     extension_picker.setObjectName("CompactArchiveSelectButton")
-    character_finder = getattr(archive, "archive_character_finder_button", None)
-    buttons = (scan, refresh, finder, character_finder) if isinstance(character_finder, QWidget) else (scan, refresh, finder)
-    npc_finder = getattr(archive, "archive_npc_finder_button", None)
-    if isinstance(npc_finder, QWidget):
-        buttons = (*buttons, npc_finder)
-    action_charts = getattr(archive, "archive_action_chart_button", None)
-    if isinstance(action_charts, QWidget):
-        buttons = (*buttons, action_charts)
-    dmm_mods = getattr(archive, "archive_dmm_mods_button", None)
-    if isinstance(dmm_mods, QWidget):
-        buttons = (*buttons, dmm_mods)
-    pick_from_game = getattr(archive, "archive_live_link_pick_button", None)
-    if isinstance(pick_from_game, QWidget):
-        buttons = (*buttons, pick_from_game)
-    for button in buttons:
-        button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        _detach_from_layout(button)
-        layout.addWidget(button)
-    search_edit.setMinimumWidth(100)
+    # Scan is the first step without a loaded game, and hidden once one is loaded (log_controller).
+    scan.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+    _detach_from_layout(scan)
+    layout.addWidget(scan)
+    search_edit.setMinimumWidth(180)
+    search_edit.setMinimumHeight(30)
+    search_edit.setClearButtonEnabled(True)
     search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     _detach_from_layout(search_edit)
     layout.addWidget(search_edit, stretch=1)
-    _detach_from_layout(search_button)
-    layout.addWidget(search_button)
     extension.setMinimumWidth(78)
     extension.setMaximumWidth(160)
     _detach_from_layout(extension)
@@ -145,6 +173,17 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     extension_picker.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     _detach_from_layout(extension_picker)
     layout.addWidget(extension_picker)
+    search_button.setProperty("primaryAction", True)
+    _detach_from_layout(search_button)
+    layout.addWidget(search_button)
+
+    find_button = _build_find_menu(archive, strip, finder)
+    layout.addWidget(find_button)
+    dmm_mods = getattr(archive, "archive_dmm_mods_button", None)
+    if isinstance(dmm_mods, QWidget):
+        dmm_mods.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        _detach_from_layout(dmm_mods)
+        layout.addWidget(dmm_mods)
 
     filters_group = archive.archive_filters_group
     actions_group = archive.archive_actions_group
@@ -154,19 +193,21 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     actions_button.setText("Actions")
     actions_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     actions_menu = QMenu(actions_button)
+    actions_menu.setToolTipsVisible(True)
     action_pairs: list[tuple[QAction, QAbstractButton]] = []
-    for source in (
-        getattr(archive, "archive_extract_selected_button", None),
-        getattr(archive, "archive_extract_filtered_button", None),
-        getattr(archive, "archive_export_paths_button", None),
-        getattr(archive, "archive_resolve_in_research_button", None),
-    ):
-        if not isinstance(source, QAbstractButton):
-            continue
-        action = actions_menu.addAction(source.text())
-        action.setToolTip(source.toolTip())
-        action.triggered.connect(lambda _checked=False, source=source: source.click())
-        action_pairs.append((action, source))
+
+    def add_sources(menu: QMenu, *attributes: str) -> None:
+        for attribute in attributes:
+            source = getattr(archive, attribute, None)
+            if not isinstance(source, QAbstractButton):
+                continue
+            action = menu.addAction(source.text())
+            action.setToolTip(source.toolTip())
+            action.triggered.connect(lambda _checked=False, source=source: source.click())
+            action_pairs.append((action, source))
+
+    add_sources(actions_menu, "archive_extract_selected_button", "archive_extract_filtered_button",
+                "archive_export_paths_button", "archive_resolve_in_research_button")
 
     # Compact Workspace hides the controls pane, so its panels open from here.
     panel_actions: dict[str, QAction] = {}
@@ -185,17 +226,31 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
         add_panel(edited_group, actions_menu.addAction("Edited Results..."), "edited_results",
                   "CompactArchiveEditedResultsPanel")
 
+    prefab_speeds = getattr(archive, "_open_prefab_speeds", None)
+    if callable(prefab_speeds):
+        actions_menu.addSeparator()
+        action = actions_menu.addAction("Prefab Speeds (Experimental)...")
+        action.setToolTip("Find prefabs with speed values and scale them, or change AI movement and pushed objects.")
+        action.triggered.connect(lambda _checked=False: prefab_speeds())
+    actions_menu.addSeparator()
+    add_sources(actions_menu, "archive_scan_button", "archive_refresh_scan_button")
+    maintenance = actions_menu.addMenu("Maintenance")
+    maintenance.setToolTipsVisible(True)
+    add_sources(maintenance, "archive_restore_patch_backup_button", "archive_remove_old_install_button",
+                "archive_hkx_corpus_button", "archive_sidecar_corpus_button")
+    maintenance.menuAction().setVisible(bool(maintenance.actions()))
+
     def sync_actions() -> None:
         for action, source in action_pairs:
             action.setText(source.text())
             action.setToolTip(source.toolTip())
             action.setEnabled(source.isEnabled())
-            action.setVisible(not source.isHidden())
         edited = getattr(archive, "archive_edited_results_list", None)
         if "edited_results" in panel_actions and edited is not None:
             panel_actions["edited_results"].setEnabled(edited.count() > 0)
 
     actions_menu.aboutToShow.connect(sync_actions)
+    maintenance.aboutToShow.connect(sync_actions)
     sync_actions()
     actions_button.setMenu(actions_menu)
     actions_button.setEnabled(bool(action_pairs or panel_actions))
@@ -228,6 +283,7 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
         controls_scroll.setVisible(False)
     root_layout.insertWidget(0, strip)
     widget._cdmw_compact_archive_command_strip = strip  # type: ignore[attr-defined]
+    widget._cdmw_compact_archive_find_button = find_button  # type: ignore[attr-defined]
     widget._cdmw_compact_archive_actions_button = actions_button  # type: ignore[attr-defined]
     widget._cdmw_compact_archive_panel_actions = panel_actions  # type: ignore[attr-defined]
     widget._cdmw_compact_archive_more_filters_button = more_filters  # type: ignore[attr-defined]

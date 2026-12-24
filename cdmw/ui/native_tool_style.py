@@ -258,6 +258,7 @@ _NATIVE_TOOL_QSS = """
         padding: 3px 6px;
     }}
     QToolButton#CompactArchiveSelectButton,
+    QToolButton#CompactArchiveFindButton,
     QToolButton#CompactArchiveActionsButton,
     QToolButton#CompactArchiveMoreFiltersButton {{
         background: {button};
@@ -268,19 +269,23 @@ _NATIVE_TOOL_QSS = """
         min-height: 22px;
         font-weight: 400;
     }}
+    QToolButton#CompactArchiveFindButton,
     QToolButton#CompactArchiveActionsButton,
     QToolButton#CompactArchiveMoreFiltersButton {{
         padding-right: 20px;
     }}
     QToolButton#CompactArchiveSelectButton:hover:enabled,
+    QToolButton#CompactArchiveFindButton:hover:enabled,
     QToolButton#CompactArchiveActionsButton:hover:enabled,
     QToolButton#CompactArchiveMoreFiltersButton:hover:enabled {{
         background: {button_hover};
         border-color: {border_strong};
     }}
     QToolButton#CompactArchiveSelectButton:pressed:enabled,
+    QToolButton#CompactArchiveFindButton:pressed:enabled,
     QToolButton#CompactArchiveActionsButton:pressed:enabled,
     QToolButton#CompactArchiveMoreFiltersButton:pressed:enabled,
+    QToolButton#CompactArchiveFindButton:open:enabled,
     QToolButton#CompactArchiveActionsButton:open:enabled,
     QToolButton#CompactArchiveMoreFiltersButton:open:enabled {{
         background: {accent_soft};
@@ -288,18 +293,21 @@ _NATIVE_TOOL_QSS = """
         border-color: {accent};
     }}
     QToolButton#CompactArchiveSelectButton:focus,
+    QToolButton#CompactArchiveFindButton:focus,
     QToolButton#CompactArchiveActionsButton:focus,
     QToolButton#CompactArchiveMoreFiltersButton:focus {{
         outline: none;
         border-color: {accent};
     }}
     QToolButton#CompactArchiveSelectButton:disabled,
+    QToolButton#CompactArchiveFindButton:disabled,
     QToolButton#CompactArchiveActionsButton:disabled,
     QToolButton#CompactArchiveMoreFiltersButton:disabled {{
         color: {button_disabled_text};
         background: {button_disabled};
         border-color: {border};
     }}
+    QToolButton#CompactArchiveFindButton::menu-indicator,
     QToolButton#CompactArchiveActionsButton::menu-indicator,
     QToolButton#CompactArchiveMoreFiltersButton::menu-indicator {{
         subcontrol-position: right center;

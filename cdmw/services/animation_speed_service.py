@@ -859,7 +859,7 @@ def _rewrite_without(index, read, folder: Path, title: str, drop: set[str], mark
 
 WHOLE_SET_ONE_AT_A_TIME = ("The whole-set factor works on one set at a time. Put it back to 1x to change "
                            "several sets.")
-EDITED_OUTSIDE = "It is in this mod with changes made outside Speed & Prefabs, so it was left as it is."
+EDITED_OUTSIDE = "It is in this mod with changes made outside Set Speed, so it was left as it is."
 
 
 def plan_speed_profile(
@@ -1000,7 +1000,7 @@ def export_speed_profile(
 
     One build for all of them. A chart these factors change replaces its earlier version;
     a chart they change nothing in leaves the mod, as do the charts saved as linked to it;
-    a chart that could not be planned, or that the mod holds with changes Speed & Prefabs
+    a chart that could not be planned, or that the mod holds with changes Set Speed
     did not make, stays as it is and is named in `left_out`. Charts outside `paths` stay.
     When nothing is left, the folder CDMW wrote is removed. `plan` hands over the plan the
     caller already showed. The game archives are only read.
