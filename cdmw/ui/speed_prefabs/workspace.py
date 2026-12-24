@@ -10,7 +10,7 @@ the two speed tables.
 The tab does no archive work itself: the Archive Browser passes the calls in, so it can
 be tested with fakes.
 
-Since Motion & Combat (2026-11) the three pages live in three Authoring tabs: Animation
+Since Motion & Combat (2026-11) the three pages live in three tabs: Animation
 speed in Motion & Combat > Moves & Speed, Prefabs in Prefabs & World, Game tables in Game
 Tables. One workspace still owns all three (the AI tools and Live Link address it as
 `speed_prefabs`); `detach_page` hands a page to its host, and `show_page` asks the
@@ -450,6 +450,15 @@ class SpeedPrefabsWorkspace(QWidget):
             if cols != getattr(self, "_kinds_columns", 2):
                 self._kinds_columns = cols
                 self._apply_scope()
+        elif watched is getattr(self, "_anim_page", None) and event.type() == QEvent.Type.Resize:
+            # Beside each other the sets and the sliders need this much; in a narrow side panel
+            # the sets go above, so no slider lies over its label.
+            needed = 160 + int(getattr(self, "_wide_factor_label_width", 148)) + 300
+            wanted = Qt.Orientation.Vertical if watched.width() < needed else Qt.Orientation.Horizontal
+            splitter = self._anim_splitter
+            if splitter.orientation() != wanted:
+                splitter.setOrientation(wanted)
+                splitter.setSizes([200, 680])
         return super().eventFilter(watched, event)
 
     # --- loading ------------------------------------------------------------------------
@@ -771,7 +780,7 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_row.addWidget(self.set_factor_slider, 1)
         whole_row.addWidget(self.set_factor_spin)
         whole_col.addLayout(whole_row)
-        self.whole_note_label = _hint("Applies on top of every kind and move below.")
+        self.whole_note_label = _hint("Speeds up or slows down every move of this set.")
         self.whole_note_label.setWordWrap(True)
         whole_col.addWidget(self.whole_note_label)
         factors_layout.addWidget(whole_row_frame)
@@ -779,7 +788,7 @@ class SpeedPrefabsWorkspace(QWidget):
         # Category subheader + Show unused toggle
         kind_bar = QHBoxLayout()
         kind_bar.setContentsMargins(2, 0, 2, 0)
-        kind_header = _hint("Move categories")
+        kind_header = _hint("Each kind of move")
         kind_header.setWordWrap(False)
         kind_bar.addWidget(kind_header)
         kind_bar.addStretch(1)
@@ -1003,7 +1012,10 @@ class SpeedPrefabsWorkspace(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([200, 680])
+        self._anim_splitter = splitter
+        self._anim_page = page
         right.installEventFilter(self)
+        page.installEventFilter(self)
         return page
 
     def _build_prefab_page(self, categories: Sequence[tuple[str, str]]) -> QWidget:
@@ -1288,10 +1300,10 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_factor_spin.setEnabled(not listed)
         self.set_factor_slider.setEnabled(not listed)
         self.whole_note_label.setText("Works on one set at a time." if listed
-                                      else "Applies on top of every kind and move below.")
+                                      else "Speeds up or slows down every move of this set.")
         kinds = {kind for kind, _label, _count in self._chart.kinds()} if self._chart is not None else set()
         cols = 1 if getattr(self, "_kinds_columns", 2) == 1 else 2
-        label_w = 112 if cols == 1 else int(getattr(self, "_wide_factor_label_width", 148))
+        label_w = int(getattr(self, "_wide_factor_label_width", 148))
         for label in (*self.kind_labels.values(), self.named_label, self.named_factor_label):
             label.setMinimumWidth(label_w)
         while self._kinds_grid.count():

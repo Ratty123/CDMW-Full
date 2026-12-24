@@ -186,39 +186,13 @@ class AnimationEditorMixin:
     def _build_animation_editor_tab(self) -> QWidget:
         from . import ui_kit as kit
 
-        self._clip_edit_title = QLabel("Nothing to edit yet: play an animation, then start from "
-                                       "it here.")
+        self._clip_edit_title = QLabel("Nothing to edit yet. Play an animation in Moves, or choose Get an "
+                                       "animation from…")
         self._clip_edit_title.setObjectName("SectionTitle")
         self._clip_edit_title.setWordWrap(True)
-        self._edit_playing_button = QPushButton("Playing animation")
-        self._edit_playing_button.setToolTip("Edit the animation playing on the character.")
-        self._edit_playing_button.clicked.connect(self._start_clip_edit)
-        self._new_from_pose_button = QPushButton("This pose")
-        self._new_from_pose_button.setToolTip(
-            "A new animation that holds the pose on screen. Key the bones that should move.")
-        self._new_from_pose_button.clicked.connect(self._start_from_pose)
-        self._new_anim_button = QPushButton("+ New Animation…")
-        self._new_anim_button.setToolTip(
-            "Start a new animation from Bind pose, current pose, playing clip, or Blender.")
-        self._new_anim_menu = QMenu(self._new_anim_button)
-        self._new_anim_menu.addAction("Blank animation (Bind pose)", self._start_blank_clip)
-        self._new_anim_menu.addAction("Hold current pose", self._start_from_pose)
-        self._new_anim_menu.addAction("Copy playing animation", self._start_clip_edit)
-        self._new_anim_menu.addAction("Import from Blender…", self._import_from_blender)
-        self._new_anim_button.setMenu(self._new_anim_menu)
         self._new_length = _spin(0.1, 60.0, 0.5, 2, " s")
         self._new_length.setValue(2.0)
         self._new_length.setToolTip("How long a new animation is.")
-        self._import_blender_button = QPushButton("Import…")
-        self._import_blender_button.setToolTip(
-            "Read a .glb or .gltf animated in Blender. Export it from here first, so the bone "
-            "names match.")
-        self._import_blender_button.clicked.connect(self._import_from_blender)
-        self._export_blender_button = QPushButton("Export…")
-        self._export_blender_button.setToolTip(
-            "Write the animation as a .glb. In Blender: File > Import > glTF 2.0, animate the "
-            "joints, then File > Export > glTF 2.0 with animation, and import it here.")
-        self._export_blender_button.clicked.connect(self._export_for_blender)
         self._clip_edit_picker_search = QLineEdit()
         self._clip_edit_picker_search.setPlaceholderText("Search clips to load & edit…")
         self._clip_edit_picker_search.setClearButtonEnabled(True)
@@ -239,25 +213,52 @@ class AnimationEditorMixin:
         create_form = kit.Form()
         create_form.add_wide(self._clip_edit_title)
 
-        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
-        self._live_mocap_toggle_button.setObjectName("EditorPrimaryButton")
+        # Every way to get an animation is one menu; what is chosen most stands first.
+        self._get_animation_button = QPushButton(translate_active_ui_text("Get an animation from…"))
+        self._get_animation_button.setObjectName("EditorPrimaryButton")
+        self._get_animation_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self._get_animation_button.setToolTip(
+            "Start from what is playing, a webcam, a video, a motion capture file, Blender or another rig.")
+        self._get_animation_menu = QMenu(self._get_animation_button)
+        self._get_animation_menu.setToolTipsVisible(True)
+        self._get_animation_actions = {}
+        for entry in (
+            ("playing", "The animation playing now", "Edit a copy of the animation playing on the character.",
+             self._start_clip_edit),
+            ("pose", "The pose on screen", "A new animation that holds this pose. Key the bones that should move.",
+             self._start_from_pose),
+            ("blank", "Nothing (blank, bind pose)", "", self._start_blank_clip),
+            None,
+            ("webcam", "Webcam, live (Experimental)",
+             "Attach your webcam live to this 3D character so it copies your moves in real time.",
+             self._toggle_live_mocap_panel),
+            ("video", "Video or webcam recording (Experimental)…",
+             "Track body motion from an .mp4/.mov video or webcam directly onto this character.",
+             self._open_mocap_studio),
+            ("mocap", "Motion capture file (Experimental)…",
+             "Import .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx animations onto Bip01.",
+             self._open_mocap_import),
+            None,
+            ("blender_file", "Blender file (.glb, .gltf)…",
+             "Read an animation made in Blender. Export it from here first, so the bone names match.",
+             self._import_from_blender),
+            ("other_rig", "Another rig's .paa…", "", self._retarget_paa_from_other_rig),
+        ):
+            if entry is None:
+                self._get_animation_menu.addSeparator()
+                continue
+            key, label, tooltip, run = entry
+            action = self._get_animation_menu.addAction(translate_active_ui_text(label), run)
+            if tooltip:
+                action.setToolTip(translate_active_ui_text(tooltip))
+            self._get_animation_actions[key] = action
+        self._get_animation_button.setMenu(self._get_animation_menu)
+
+        # Shown while the webcam puppet runs, to close it again.
+        self._live_mocap_toggle_button = QPushButton(translate_active_ui_text("Close Live Puppet"))
         self._live_mocap_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self._live_mocap_toggle_button.setToolTip(translate_active_ui_text(
-            "Attach your webcam live to this 3D character so it copies your moves in real time."
-        ))
         self._live_mocap_toggle_button.clicked.connect(self._toggle_live_mocap_panel)
-
-        self._mocap_capture_button = QPushButton(translate_active_ui_text("Track Video / Studio (Experimental)…"))
-        self._mocap_capture_button.setToolTip(
-            "Track body motion from an .mp4/.mov video or webcam directly onto this character."
-        )
-        self._mocap_capture_button.clicked.connect(self._open_mocap_studio)
-
-        self._mocap_import_button = QPushButton("Import Mocap (Experimental)…")
-        self._mocap_import_button.setToolTip(
-            "Import .bvh, Mixamo/SMPL/Rokoko .glb/.gltf, or .fbx animations onto Bip01."
-        )
-        self._mocap_import_button.clicked.connect(self._open_mocap_import)
+        self._live_mocap_toggle_button.setVisible(False)
 
         self._bridge_edit_blender_button = QPushButton("Edit in Blender (Experimental)")
         self._bridge_edit_blender_button.setToolTip(
@@ -269,32 +270,29 @@ class AnimationEditorMixin:
             "Import the animation sent back from Blender into Animate."
         )
         self._bridge_apply_blender_button.setEnabled(False)
+        self._bridge_apply_blender_button.setVisible(False)
         self._bridge_apply_blender_button.clicked.connect(self._apply_clip_from_blender)
         self._bridge_blender_status = _hint("")
         self._bridge_blender_status.setWordWrap(True)
         self._bridge_blender_status.setVisible(False)
 
-        self._new_anim_button.setText("+ More…")
-        self._new_anim_menu.addSeparator()
-        self._new_anim_menu.addAction("Apply from Blender", self._apply_clip_from_blender)
-        self._new_anim_menu.addAction("Export Blender .glb…", self._export_for_blender)
-        self._new_anim_menu.addSeparator()
-        self._new_anim_menu.addAction(
-            translate_active_ui_text("Retarget .paa from another rig…"),
-            self._retarget_paa_from_other_rig,
-        )
-        self._new_anim_menu.addAction(
-            translate_active_ui_text("Export Motion Pack (.fapspack)…"),
-            self._export_motion_pack,
-        )
+        self._export_animation_button = QPushButton("Export…")
+        self._export_animation_button.setToolTip("Write the animation for Blender, or as a motion pack.")
+        self._export_animation_menu = QMenu(self._export_animation_button)
+        for_blender = self._export_animation_menu.addAction("For Blender (.glb)…", self._export_for_blender)
+        for_blender.setToolTip(
+            "In Blender: File > Import > glTF 2.0, animate the joints, then File > Export > glTF 2.0 with "
+            "animation, and get it back with Blender file.")
+        self._export_animation_menu.setToolTipsVisible(True)
+        self._export_animation_menu.addAction(
+            translate_active_ui_text("Motion Pack (.fapspack)…"), self._export_motion_pack)
+        self._export_animation_button.setMenu(self._export_animation_menu)
 
-        create_form.add(
-            "Capture",
-            kit.row(self._live_mocap_toggle_button, self._mocap_capture_button, self._mocap_import_button),
-        )
+        create_form.add_wide(kit.row(self._get_animation_button, self._live_mocap_toggle_button))
         create_form.add(
             "Blender",
-            kit.row(self._bridge_edit_blender_button, self._bridge_apply_blender_button, self._new_anim_button),
+            kit.row(self._bridge_edit_blender_button, self._bridge_apply_blender_button,
+                    self._export_animation_button),
         )
 
         self._edit_show_paths = QCheckBox("3D paths && handles")
@@ -309,7 +307,7 @@ class AnimationEditorMixin:
         self._edit_show_ghosts.toggled.connect(self._refresh_motion_visuals)
         create_form.add("3D overlays", kit.row(self._edit_show_paths, self._edit_show_ghosts))
         create_form.add_wide(self._bridge_blender_status)
-        page.add(kit.Section("Create && Capture", create_form, expanded=True))
+        page.add(kit.Section("Animation", create_form, expanded=True))
         page.add(self._build_live_mocap_section())
 
         self._clip_edit_body = QWidget()
@@ -405,9 +403,7 @@ class AnimationEditorMixin:
         pick_row.addWidget(self._clip_edit_picker_load_button)
         sources.add("", pick_row)
         sources.add_wide(self._clip_edit_picker_status)
-        sources.add("Start from", kit.row(self._edit_playing_button, self._new_from_pose_button))
         sources.add("Length", self._new_length, tooltip="How long a new animation is.")
-        sources.add("Blender file", kit.row(self._import_blender_button, self._export_blender_button))
         adv_layout.addWidget(sources)
 
         self._advanced_edit_layers = QWidget()
@@ -1028,8 +1024,7 @@ class AnimationEditorMixin:
             box.clear()
             box.blockSignals(False)
         self._clip_edit_title.setText(translate_active_ui_text(
-            "Nothing to edit yet. Play an animation in Moves, then choose + New Animation… or "
-            "Copy playing animation."))
+            "Nothing to edit yet. Play an animation in Moves, or choose Get an animation from…"))
         self._refresh_clip_edit_controls()
         self._sync_bone_picking()
         if changed:
@@ -1699,7 +1694,9 @@ class AnimationEditorMixin:
         if not self._tab_built("edit"):
             return
         ctrl = getattr(self, "_bridge_anim_controller", None)
-        self._bridge_apply_blender_button.setEnabled(bool(ctrl is not None and ctrl.has_pending_return()))
+        waiting = bool(ctrl is not None and ctrl.has_pending_return())
+        self._bridge_apply_blender_button.setEnabled(waiting)
+        self._bridge_apply_blender_button.setVisible(waiting)
 
     def _edit_clip_in_blender(self) -> None:
         if self._clip_edit is not None and self._clip_edit_rendered_for is not self._clip_edit:

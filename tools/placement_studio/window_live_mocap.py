@@ -326,7 +326,7 @@ class LiveMocapMixin:
             stop_pb()
 
         self._live_mocap_panel.setVisible(True)
-        self._live_mocap_toggle_button.setText(translate_active_ui_text("Close Live Puppet"))
+        self._live_mocap_toggle_button.setVisible(True)
         self._sync_live_weapon_hint()
         self._refresh_live_cameras()
         self._build_live_retargeter(skeleton)
@@ -729,7 +729,7 @@ class LiveMocapMixin:
             self._live_mocap_record_button.setText(translate_active_ui_text("Record"))
             if hide_panel:
                 self._live_mocap_panel.setVisible(False)
-                self._live_mocap_toggle_button.setText(translate_active_ui_text("Live Webcam Puppet (Experimental)"))
+                self._live_mocap_toggle_button.setVisible(False)
         if restore_pose:
             if getattr(self, "_playback", None) is not None and self._playback.loaded:
                 apply_fn = getattr(self, "_apply_playback_frame", None)

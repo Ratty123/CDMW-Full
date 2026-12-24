@@ -825,7 +825,7 @@ def test_all_listed_sets_keeps_the_factors_and_exports_what_the_list_shows(qt_ap
     assert dialog.set_scope("set")
     assert dialog.set_factor_spin.isEnabled() and not dialog.kind_spins["jump"].isEnabled()
     assert dialog.linked_checkbox.isEnabled() and dialog.linked_checkbox.isChecked()
-    assert dialog.whole_note_label.text().startswith("Applies on top")
+    assert dialog.whole_note_label.text().startswith("Speeds up or slows down")
 
     plain, _calls = _dialog(export_sets=None)  # without an owner that can write many sets, one set at a time
     assert not plain.scope_combo.isEnabled() and not plain.set_scope("listed")

@@ -126,6 +126,26 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
         _line(painter, (9, 10.5), (13, 6.5))
         painter.drawEllipse(QPointF(9, 10.5), 1.0, 1.0)
         _line(painter, (2.5, 13.5), (15.5, 13.5))
+    elif key == "sword":
+        _line(painter, (15, 3), (7, 11))
+        _line(painter, (15, 3), (15, 5.5), (8.5, 12.5))
+        _line(painter, (4.5, 9), (9, 13.5))
+        _line(painter, (6.5, 11.5), (3, 15))
+    elif key == "motion":
+        # A motion curve through its keys.
+        path = QPainterPath(QPointF(3, 13.5))
+        path.cubicTo(6, 13.5, 6, 5, 9, 5)
+        path.cubicTo(12, 5, 12, 11, 15, 11)
+        painter.drawPath(path)
+        painter.setBrush(color)
+        for x, y in ((3, 13.5), (9, 5), (15, 11)):
+            painter.drawEllipse(QPointF(x, y), 1.3, 1.3)
+    elif key == "timeline":
+        # Bars on a timeline, with the playhead.
+        painter.drawRect(QRectF(2.5, 3.5, 7.0, 2.6))
+        painter.drawRect(QRectF(6.0, 8.0, 9.0, 2.6))
+        painter.drawRect(QRectF(2.5, 12.5, 5.0, 2.6))
+        _line(painter, (11.5, 2), (11.5, 16))
     elif key == "audio":
         # A speaker with two sound waves.
         _line(painter, (2.5, 7), (5.5, 7), (9.5, 3.5), (9.5, 14.5), (5.5, 11), (2.5, 11), (2.5, 7))

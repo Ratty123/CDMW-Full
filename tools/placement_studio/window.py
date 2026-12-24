@@ -22,11 +22,13 @@ from PySide6.QtGui import QAction, QColor, QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
     QSplitter,
     QStatusBar,
+    QStackedWidget,
     QTabWidget,
     QTextBrowser,
     QTreeWidget,
@@ -176,10 +178,10 @@ _LAZY_TAB_NAMES = {
         "_clip_edit_export_button _clip_edit_picker_combo _clip_edit_picker_load_button "
         "_clip_edit_picker_search _clip_edit_picker_status _clip_edit_reset_button _clip_edit_scope_combo "
         "_clip_edit_status _clip_edit_target_button _clip_edit_target_label _clip_edit_title "
-        "_clip_edit_undo_button _edit_distance _edit_hold _edit_mirror _edit_playing_button "
+        "_clip_edit_undo_button _edit_distance _edit_hold _edit_mirror "
         "_edit_reverse _edit_show_ghosts _edit_show_paths _edit_speed _edit_trim_end "
-        "_edit_trim_start _edit_yaw _export_blender_button "
-        "_import_blender_button _join_add _join_blend _join_chain_strip _join_clip_combo "
+        "_edit_trim_start _edit_yaw _export_animation_button _export_animation_menu "
+        "_get_animation_actions _get_animation_button _get_animation_menu _join_add _join_blend _join_chain_strip _join_clip_combo "
         "_join_clip_search _join_list _join_move_down _join_move_up _join_remove _key_timeline "
         "_live_mocap_apply_button _live_mocap_calibrate_button _live_mocap_camera_combo "
         "_live_mocap_countdown_combo _live_mocap_detach_button _live_mocap_download_button "
@@ -190,10 +192,10 @@ _LAZY_TAB_NAMES = {
         "_live_mocap_smooth_label _live_mocap_smooth_slider _live_mocap_socket_hint _live_mocap_status "
         "_live_mocap_toggle_button _live_mocap_trim_summary _live_mocap_trim_widget "
         "_live_mocap_upper_box _live_mocap_weapon_combo "
-        "_mocap_capture_button _mocap_cleanup_widget _mocap_foot_lock_box _mocap_import_button "
+        "_mocap_cleanup_widget _mocap_foot_lock_box "
         "_mocap_in_place_box _mocap_loop_spin _mocap_preserve_grip_box _mocap_smooth_label "
         "_mocap_smooth_slider _mocap_upper_body_box "
-        "_new_anim_button _new_anim_menu _new_from_pose_button _new_length _pose_bone_box "
+        "_new_length _pose_bone_box "
         "_pose_clear_bone _pose_copy_button _pose_gizmo_switch _pose_keys _pose_mirror_button "
         "_pose_move _pose_paste_button _pose_remove_key _pose_smooth _pose_turn "
         "_reach_clear _reach_end_box _reach_keep_angle _reach_keys _reach_move _reach_plant "
@@ -443,7 +445,9 @@ class PlacementStudioWindow(
         self._sequencer_dock.setMinimumHeight(110)
         self._sequencer_dock.setVisible(False)
 
-        self._lower = QTabWidget()
+        from .task_start import StudioTabs, TaskStartPage
+
+        self._lower = StudioTabs()
         self._lower.setObjectName("MotionCombatInspectorTabs")
         self._lower.setDocumentMode(True)
         # First, so every later listener on a tab change finds the page it is about built.
@@ -474,8 +478,9 @@ class PlacementStudioWindow(
              "speed, and pose or create animations."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),
-            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Rig && Charts",
-             "Attach points, Driven bones, Rig behaviour, action charts, blend spaces and file changes."),
+            (self._lazy_tab("advanced", lambda: self._build_advanced_tab(mono)), "Advanced",
+             "Rig and charts: attach points, driven bones, rig behaviour, action charts, blend spaces "
+             "and file changes."),
         )
         for index, (widget, label, tooltip) in enumerate(tabs):
             self._lower.addTab(widget, label)
@@ -487,7 +492,42 @@ class PlacementStudioWindow(
         help_button.setToolTip("Open the manual at Motion & Combat.")
         help_button.clicked.connect(self._open_manual)
         self._help_button = help_button
-        self._lower.setCornerWidget(help_button, Qt.TopRightCorner)
+        tasks_button = QToolButton()
+        tasks_button.setObjectName("EditorToolButton")
+        tasks_button.setText("Tasks")
+        tasks_button.setToolTip("Back to the list of what you can do here.")
+        tasks_button.clicked.connect(self.show_tasks)
+        self._tasks_button = tasks_button
+        corner = QWidget()
+        corner_row = QHBoxLayout(corner)
+        corner_row.setContentsMargins(0, 0, 0, 0)
+        corner_row.setSpacing(2)
+        corner_row.addWidget(tasks_button)
+        corner_row.addWidget(help_button)
+        self._lower.setCornerWidget(corner, Qt.TopRightCorner)
+        self._task_start = TaskStartPage("What do you want to do?", (
+            ("carry", "Carry a weapon differently",
+             "Choose where a weapon hangs, try it with armour, and match its draws and timing.",
+             "sword", self.show_carry_page),
+            ("speed", "Change how fast moves are",
+             "One factor for a whole set, or one for each kind of move.", "speed", self.show_speed_page),
+            ("animate", "Edit or record an animation",
+             "Change a clip, or make one from a webcam, a video, a motion capture file or Blender.",
+             "motion", self.show_animate_page),
+            ("events", "Edit a move's events",
+             "Pick a move, then change its hits, parry windows, sounds and effects on the timeline.",
+             "timeline", self.show_moves_page),
+        ), more=(
+            ("advanced", "Advanced: rig and charts",
+             "Attach points, driven bones, rig behaviour, action charts, blend spaces and file changes.",
+             "settings", self.show_advanced_page),
+        ))
+        # The tasks come first; opening any page, from here or from another tool, shows the tabs.
+        self._side_stack = QStackedWidget()
+        self._side_stack.setObjectName("motionCombatSide")
+        self._side_stack.addWidget(self._task_start)
+        self._side_stack.addWidget(self._lower)
+        self._lower.page_opened.connect(lambda: self._side_stack.setCurrentWidget(self._lower))
 
         # Both rig panels need a four-second archive walk, so they load when first opened
         # rather than at startup, and re-target whenever the character changes. Their pages
@@ -513,7 +553,7 @@ class PlacementStudioWindow(
         # Minimum widths, not just initial sizes: without them the panes collapsed into
         # unreadable slivers whenever the window was resized.
         centre.setMinimumWidth(400)
-        self._lower.setMinimumWidth(430)
+        self._side_stack.setMinimumWidth(430)
 
         self._main_splitter = QSplitter(Qt.Vertical)
         self._main_splitter.setObjectName("motionCombatMainSplitter")
@@ -527,7 +567,7 @@ class PlacementStudioWindow(
         self._body_splitter = QSplitter(Qt.Horizontal)
         self._body_splitter.setObjectName("motionCombatBodySplitter")
         self._body_splitter.addWidget(self._main_splitter)
-        self._body_splitter.addWidget(self._lower)
+        self._body_splitter.addWidget(self._side_stack)
         self._body_splitter.setChildrenCollapsible(False)
         self._body_splitter.setSizes([820, 500])
         self._body_splitter.setStretchFactor(0, 3)
@@ -687,7 +727,7 @@ class PlacementStudioWindow(
             )
         else:
             guide.setText(
-                "Rig & Charts — Advanced inspection and tools: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
+                "Advanced — Rig and charts: attach points, driven bones, rig scaling, raw action charts, and blend spaces."
             )
         help_button = self.__dict__.get("_help_button")
         if help_button is not None:
@@ -709,6 +749,22 @@ class PlacementStudioWindow(
         self._lower.setCurrentWidget(self._carry_tab_page)
         self._carry_fit_switch.set_value(value)
         self._on_carry_fit_page(value)
+
+    def show_tasks(self) -> None:
+        """The first page again: what do you want to do?"""
+
+        self._side_stack.setCurrentWidget(self._task_start)
+
+    def show_moves_page(self) -> None:
+        """Moves & Animation > Moves, where a move is picked before its events are edited."""
+
+        self._ensure_tab("animations")
+        self._lower.setCurrentWidget(self._tab_page("animations"))
+        self._show_animation_page("moves")
+
+    def show_advanced_page(self) -> None:
+        self._ensure_tab("advanced")
+        self._lower.setCurrentWidget(self._tab_page("advanced"))
 
     def show_armour_page(self) -> None:
         self.show_carry_page("armour")
@@ -1788,7 +1844,7 @@ class PlacementStudioWindow(
         if self._session is None:
             return
         message = (
-            "Start under Carry & Fit to place gear, edit combat moves/timelines/clips under Moves & Animation, then save under Your mod."
+            "Choose what you want to do on the right. Everything you change is saved together under Your mod."
         )
         note = getattr(self._baseline, "note", "")
         if note:

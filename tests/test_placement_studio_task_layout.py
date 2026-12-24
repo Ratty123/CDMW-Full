@@ -66,7 +66,7 @@ def shared_grip_window(monkeypatch, tmp_path):
 
 def test_the_tabs_are_named_for_the_jobs(window) -> None:
     tabs = [window._lower.tabText(i) for i in range(window._lower.count())]
-    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Rig && Charts"]
+    assert tabs == ["Carry && Fit", "Moves && Animation", "Your mod", "Advanced"]
     advanced = [window._advanced_tabs.tabText(i) for i in range(window._advanced_tabs.count())]
     assert advanced[:4] == ["Attach points", "Driven bones", "Rig behaviour", "Action charts"]
     assert advanced[4].startswith("File changes")
@@ -108,6 +108,7 @@ def test_fine_tune_starts_on_a_point_and_avoids_a_shared_one(shared_grip_window)
     # Both one-hand sword rows read their grip from the sword's file, so a change to it could
     # never be saved: Fine-tune starts on the body spot instead and says so in the Adjust choice.
     window = shared_grip_window
+    window.show_carry_page()
     assert window._selected_socket == "RHand_Socket"
     assert window._adjust_target_box.currentData() == "body"
 

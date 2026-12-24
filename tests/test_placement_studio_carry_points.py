@@ -331,7 +331,9 @@ def _open_window(monkeypatch, tmp_path, files):
     monkeypatch.setattr(PlacementStudioWindow, "_mod_settings", lambda self: settings)
     base = tmp_path / "vanilla"
     records = {path: corpus._pin(base, path, data, "0009") for path, data in files.items()}
-    return PlacementStudioWindow(corpus.Baseline(base, records), background_loading=False)
+    window = PlacementStudioWindow(corpus.Baseline(base, records), background_loading=False)
+    window.show_carry_page()  # Past the start page, where a person picks what to do.
+    return window
 
 
 @pytest.fixture

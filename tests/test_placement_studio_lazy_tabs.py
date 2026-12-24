@@ -66,7 +66,7 @@ def test_opening_a_tab_builds_it_in_place(window) -> None:
     assert window._lower.widget(3) is not placeholder
     assert window._lower.indexOf(window._advanced_tabs.parentWidget()) == 3
     assert [window._lower.tabText(i) for i in range(window._lower.count())] == labels
-    assert window._lower.tabToolTip(3).startswith("Attach points")
+    assert window._lower.tabToolTip(3).startswith("Rig and charts: attach points")
 
 
 def test_reading_an_unbuilt_widget_builds_its_tab(window) -> None:
