@@ -435,8 +435,11 @@ def _pac_parts_with_cloth_bindings(data: bytes, *, strict=False) -> frozenset[in
 
 def compose_import(pending, source_targets, *, material_choice="original", companion_files=None,
                    skin_policy=None, skin_notes=None, part_material_choices=None,
-                   existing_materials=None, preserve_cloth=False):
+                   existing_materials=None, preserve_cloth=False, add_to_part=False):
     """Compose a full editable candidate without collapsing any excluded part.
+
+    ``add_to_part`` keeps what the target parts hold, with their material and cloth,
+    and puts the imported geometry behind it; the other parts stay as they are.
 
     ``skin_policy`` is ``preserve``, ``reduce``, ``fold``, ``extend`` or
     ``transfer`` for a rigged import (``None`` keeps a matching rig). What it did, and every weight
@@ -461,6 +464,16 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         raise ValueError("Choose a target part for every imported part before applying replacement.")
     candidate = mesh_with_part_ids(pending.snapshot, base_state)
     indices = bound_part_indices(candidate, base_state)
+    if add_to_part:
+        from cdmw.services.mesh_part_joining import join_onto, join_refusal
+        refusal = join_refusal(candidate.format, pending.snapshot.hair_state)
+        if refusal:
+            raise ValueError(refusal)
+        for part in base_state.parts:
+            if part.part_id in targets and not part.included:
+                name = candidate.submeshes[indices[part.part_id]].name or part.part_id
+                raise ValueError(f"{name} is left out of the mod, so there is nothing to add to. "
+                                 "Replace it instead, or tick Include first.")
     mappings = [StaticSubmeshMapping(
         indices[key], candidate.submeshes[indices[key]].name,
         [index for index, target in enumerate(targets) if target == key], indices[key],
@@ -500,12 +513,12 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         index = indices[binding.part_id]
         source_indices = [i for i, target in enumerate(targets) if target == binding.part_id]
         if not source_indices:
-            parts.append(replace(binding, included=False))
+            parts.append(binding if add_to_part else replace(binding, included=False))
             continue
         donor = candidate.submeshes[index]
         imported = preview.submeshes[index]
         part_choice = per_target_choices.get(binding.part_id, material_choice)
-        if part_choice == "imported" and len(source_indices) != 1:
+        if part_choice == "imported" and not add_to_part and len(source_indices) != 1:
             raise ValueError("Imported materials require one source material part per target part. Split the mapping before applying.")
         # Keep target ownership and original preview metadata. Imported material
         # presentation comes from the prepared sidecar/DDS bundle, not source paths.
@@ -544,6 +557,12 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         ensure_final_target_skin_weights(imported, skin_donor,
                                          target_index=binding.target_index,
                                          summary=None if has_authored_weights else skin_notes)
+        if add_to_part:
+            candidate.submeshes[index], joined = join_onto(
+                binding, donor, [imported], original=target_skin_ref, cloth_target_ids=pending.cloth_target_ids,
+                source_part_ids=[f"{pending.source_sha256}:{i}" for i in source_indices])
+            parts.append(replace(joined, source_label=pending.label))
+            continue
         setattr(imported, PART_ID_ATTRIBUTE, binding.part_id)
         candidate.submeshes[index] = imported
         existing_ref = None
@@ -577,9 +596,11 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
             source_part_ids=tuple(f"{pending.source_sha256}:{i}" for i in source_indices),
             import_positions=tuple(tuple(float(v) for v in position) for position in imported.vertices),
             import_normals=tuple(tuple(float(v) for v in normal) for normal in imported.normals),
-            existing_material=existing_ref))
+            existing_material=existing_ref, kept_vertices=0))
     refresh_mesh_totals(candidate)
-    if companion_files is None:
+    if add_to_part:
+        companion_files = base_state.companion_files
+    elif companion_files is None:
         from cdmw.services.mesh_replacement_materials import restore_original_materials
         companion_files = restore_original_materials(pending, targets)
     state = replace(base_state, parts=tuple(parts), revision=base_state.revision + 1,
@@ -635,7 +656,10 @@ def reset_or_fit_import(service, snapshot, *, fit=False, stop_event=None):
         raise ValueError("Import a replacement before adjusting its placement.")
     candidate = mesh_with_part_ids(snapshot, state)
     indices = bound_part_indices(candidate, state)
-    affected = [part for part in state.parts if part.import_positions]
+    # A joined part holds more than the game's own, so its bounds are no size to fit it to.
+    affected = [part for part in state.parts if part.import_positions and not (fit and part.kept_vertices)]
+    if not affected:
+        raise ValueError("Fit to Original works on parts that an import replaced. Move a joined part by hand.")
     points = [point for part in affected for point in part.import_positions]
     source_min = tuple(min(point[axis] for point in points) for axis in range(3))
     source_max = tuple(max(point[axis] for point in points) for axis in range(3))

@@ -115,7 +115,7 @@ def _write_binding(result, offset, binding, label):
 
 
 def transfer_pac_cloth_bindings(
-    original: bytes, rebuilt: bytes, frames: Mapping[int, tuple[Sequence, Sequence]], *, appearance=None,
+    original: bytes, rebuilt: bytes, frames: Mapping[int, tuple[Sequence, Sequence, int]], *, appearance=None,
 ) -> bytes:
     """Transfer after geometry packing, before user-authored reductions and jiggle.
 
@@ -123,6 +123,10 @@ def transfer_pac_cloth_bindings(
     later must not cause vertices to slide between guides. The replacement writer
     packs the full LOD0 topology in every rebuilt level. Check that the packed
     vertex order agrees before using that frame.
+
+    Each frame is ``(positions, faces, kept)``. With ``kept``, that many leading vertices
+    are the part's own: every rebuilt level holds the full LOD0 mesh, so they keep their
+    LOD0 bindings there. Geometry joined behind them stays rigid.
     """
     if not frames:
         return rebuilt
@@ -139,7 +143,7 @@ def transfer_pac_cloth_bindings(
                                           for i in frames):
         raise ValueError("Cloth transfer cannot match the original PAC part and LOD layout.")
     result = bytearray(rebuilt)
-    transferred = set()
+    transferred, first = set(), {}
     for lod, (source, target) in enumerate(zip(sources, targets, strict=True)):
         if len(source.submeshes) != len(target.submeshes):
             raise ValueError("Cloth transfer cannot match the replacement to its original parts.")
@@ -153,9 +157,15 @@ def transfer_pac_cloth_bindings(
             if any(row and max(row[1]) >= len(guides.vertices) for row in bindings):
                 raise ValueError(f"{label} refers to a missing cloth guide.")
             if any(bindings):
-                positions, faces = frames[index]
+                positions, faces, kept = frames[index]
                 if len(positions) == len(imported.vertices) and list(faces) == imported.faces:
-                    projected = _project(donor, bindings, positions, label)
+                    if kept and index in first:
+                        projected = first[index]
+                    elif kept:
+                        projected = _project(donor, bindings, positions[:kept], label)
+                        first[index] = projected = projected + [None] * (len(positions) - kept)
+                    else:
+                        projected = _project(donor, bindings, positions, label)
                 elif lod and imported.faces == donor.faces and imported.vertices == source.submeshes[index].vertices:
                     # The writer retained a distinct, unchanged lower LOD.
                     projected = bindings

@@ -959,6 +959,7 @@ pub fn host_cdmw_panel_command(name: &str) -> Option<(&'static str, &'static str
         "replacement_clear_existing_material" => Some(("replacement_clear_existing_material", "Replacement")),
         "replacement_cloth" => Some(("replacement_cloth", "Replacement")),
         "replacement_collision_volumes" => Some(("replacement_collision_volumes", "Replacement")),
+        "replacement_combine" => Some(("replacement_combine", "Replacement")),
         "replacement_compare" => Some(("replacement_compare", "Replacement")),
         "replacement_emission" => Some(("replacement_emission", "Replacement")),
         "replacement_fit" => Some(("replacement_fit", "Replacement")),

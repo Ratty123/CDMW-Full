@@ -11,6 +11,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it.
+- **Mesh Editor** can put something new in an armor without removing any of it. **Add** in the **Import** tab joins your model to a game part, which keeps what it has; your model uses that part's material. **Combine…** below the **Parts** list moves small parts into one of them, which frees the others for a new model with its own material. Moving cloth keeps moving. Both work on .pac models and have not been checked in game. AI connections (experimental) can use them too.
 
 ### Changed
 

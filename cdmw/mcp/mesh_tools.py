@@ -1621,7 +1621,9 @@ def mesh_tools() -> list[Tool]:
              description="Apply Replacement on the model in the mapping step: 'targets' gives each imported "
                          "part's target part id (by default the suggested ones), 'materials' is original, "
                          "existing, or imported, optional 'part_materials' sets per-part choices, 'weights' "
-                         "the choice for a rigged model (preserve, reduce, fold, extend or transfer). One "
+                         "the choice for a rigged model (preserve, reduce, fold, extend or transfer). With "
+                         "'add_to_part' (experimental, .pac only) the target parts keep what they have, with their "
+                         "material and cloth, and the model joins them. One "
                          "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},
@@ -1634,6 +1636,9 @@ def mesh_tools() -> list[Tool]:
                                              "description": "Optional per-part material choices ('original', "
                                                             "'existing', or 'imported') aligned to 'targets' or "
                                                             "keyed by source index / target part id."},
+                                         "add_to_part": {"type": "boolean", "default": False,
+                                                         "description": "Join the target parts instead of "
+                                                                        "replacing them; takes no materials."},
                                          "weights": {"type": "string", "enum": ["preserve", "reduce", "fold",
                                                                                 "extend", "transfer"]}}),
              effect=EDIT, route="helper:cdmw_command replacement_apply",

@@ -352,7 +352,8 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
                 data = _patch_exact_pac_skin_weights(written, weighted, data, data,
                                                     frozenset(edited_skin_targets))
     transfers = {
-        part.target_index: (part.import_positions, snapshot.mesh.submeshes[indices[part.part_id]].faces)
+        part.target_index: (part.import_positions, snapshot.mesh.submeshes[indices[part.part_id]].faces,
+                            part.kept_vertices)
         for part in state.parts if part.included and part.transfer_cloth
     }
     if transfers:

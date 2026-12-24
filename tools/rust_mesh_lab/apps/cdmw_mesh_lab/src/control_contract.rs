@@ -912,6 +912,8 @@ replacement.mapping|import_output_export|"replacement_apply"|UiAction::CdmwComma
 replacement.weights|import_output_export|"Transfer from Original"|UiAction::CdmwCommand
 replacement.export_rig|import_output_export|ChooseCdmwRigExport|choose_cdmw_rig_export
 replacement.inclusion|parts|"replacement_include"|UiAction::CdmwCommand
+replacement.add_to_part|import_output_export|"add_to_part"|UiAction::CdmwCommand
+replacement.combine|parts|"replacement_combine"|UiAction::CdmwCommand
 islands.selection|parts|"Mesh islands"|UiAction::SelectIsland
 islands.visibility|parts|"View"|UiAction::SetIslandVisibility
 islands.isolate|parts|"Isolate"|UiAction::IsolateIsland

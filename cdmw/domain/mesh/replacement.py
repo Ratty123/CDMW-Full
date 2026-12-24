@@ -107,6 +107,9 @@ class ReplacementPart:
     existing_material: ExistingGameMaterialRef | None = None
     # Reproject the original PAC's render bindings onto an imported part at each LOD.
     transfer_cloth: bool = False
+    # How many leading vertices were the part's own when geometry was joined onto it (Add
+    # to this part, Combine parts). Only those follow the original cloth. 0: nothing joined.
+    kept_vertices: int = 0
 
 
 @dataclass(frozen=True, slots=True)

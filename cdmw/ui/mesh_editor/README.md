@@ -1207,6 +1207,27 @@ without a mapped import are excluded from output. Selected Parts keeps originals
 outside that scope unchanged and excludes unmapped parts within it. The mapping
 dropdowns choose destinations for imported geometry.
 
+### Adding to a part and combining parts
+
+A game model has a fixed number of parts with one material each. Two ways put
+something new in it without removing anything (`cdmw/services/mesh_part_joining.py`):
+
+- **Add** at the top of the **Import** tab keeps what the target part has. The
+  imported model joins it and uses its material, so no material is asked for and the
+  model's UVs must fit that part's textures. Several imported parts can join one part.
+- **Combine…** below the **Parts** list, shown when two or more parts are selected,
+  moves the others into the part you choose. That part keeps its material and options,
+  so combine parts that share a texture. The others become empty, are left out of the
+  mod and can take another import with a material of its own.
+
+Both work on PAC models outside Hair Tools and are one History step each. The part that
+stays keeps its cloth bindings at every LOD; what joins it follows the bones only
+(`ReplacementPart.kept_vertices`, replacement draft version 21). A part that moves with
+cloth has to be the one that stays, a part with new cloth guides needs its cloth
+restored first, and a part left out of the mod is refused. A joined part uses its full
+mesh at every LOD, like an imported one. **Fit to Original** skips joined parts;
+**Reset Placement** restores them. Neither has been checked in game.
+
 **Import Replacement** requires an original game PAC, PAM or PAMLOD target at LOD0.
 **Free Edit** creates a new OBJ package for geometry editing; OBJ does not retain a
 rig or skin weights. An eligible original mesh can return to **Exact** under

@@ -13,6 +13,7 @@ from cdmw.services.mesh_replacement_import import (
     set_part_inclusion, reset_or_fit_import,
     mesh_with_part_ids,
 )
+from cdmw.services.mesh_part_joining import combine_parts, join_refusal
 
 
 def _bridge_import(authoring, pending):
@@ -70,7 +71,9 @@ def replacement_ui_state(authoring):
                "comparison": authoring.replacement_comparison, "parts": parts,
                "weight_notes": list(authoring.replacement_weight_notes),
                "rig_export": rig_export_state(session),
-               "has_import": bool(state and any(part.import_positions for part in state.parts))}
+               "has_import": bool(state and any(part.import_positions for part in state.parts)),
+               "can_fit": bool(state and any(part.import_positions and not part.kept_vertices for part in state.parts)),
+               "join_reason": reason or join_refusal(session.mesh_format, session.hair_state)}
     if editing_set:
         payload["item_set"] = True
         payload["groups"] = [{"id": asset.asset_id, "name": asset.entry.basename}
@@ -85,6 +88,9 @@ def replacement_ui_state(authoring):
             "targets": [{**part, "cloth": part["id"] in pending.cloth_target_ids}
                         for part in parts if part["id"] in pending.target_part_ids],
             "cloth_required": _bridge_import(authoring, pending),
+            # Hair Tools' own import and a return from Blender always replace their parts.
+            "can_add": not payload["join_reason"] and not _bridge_import(authoring, pending)
+                       and pending.token != authoring.pending_hair_import_token,
             # ``material`` lets the mapping step apply the same helper rule as Apply.
             "sources": [{"name": part.name or f"Source {index}", "material": str(part.material or part.name),
                          "target": pending.suggested_targets[index]}
@@ -454,7 +460,7 @@ def run_replacement_command(authoring, command, args, stop_event):
     snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
     entry = args.get("_archive_entry")
     dependencies = ()
-    if snapshot.replacement_state is None and command in {"replacement_choose", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
+    if snapshot.replacement_state is None and command in {"replacement_choose", "replacement_include", "replacement_combine", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:
         from cdmw.services.mesh_replacement_materials import capture_replacement_dependencies
         dependencies = capture_replacement_dependencies(entry, args.get("_archive_dependencies"), stop_event)
         if authoring.neutral_appearance is not None:
@@ -487,6 +493,11 @@ def run_replacement_command(authoring, command, args, stop_event):
         choice = str(args.get("materials", "original") or "original")
         if choice not in {"original", "imported", "existing"}:
             raise ValueError("Choose original, existing, or imported materials.")
+        add_to_part = args.get("add_to_part", False)
+        if type(add_to_part) is not bool:
+            raise ValueError("Add to this part must be enabled or disabled.")
+        if add_to_part and (choice != "original" or args.get("part_materials")):
+            raise ValueError("What you add to a part uses that part's material. Replace a part to choose another.")
         targets = tuple(args.get("targets", ()))
         raw_part_materials = args.get("part_materials")
         part_choices_by_target: dict[str, str] = {}
@@ -579,13 +590,14 @@ def run_replacement_command(authoring, command, args, stop_event):
             part_material_choices=part_choices_by_target if part_choices_by_target else None,
             existing_materials=existing_by_target if existing_by_target else None,
             preserve_cloth=from_bridge or preserve_cloth,
+            add_to_part=add_to_part,
         )
         authoring._preflight_mesh_document_capacity(mesh)
         from cdmw.services.mesh_rust_replacement_materials import stage_replacement_materials
         from cdmw.services.mesh_existing_materials import capture_existing_material_textures
         state = capture_existing_material_textures(mesh, state, args.get("_archive_source"), stop_event)
         stage_replacement_materials(authoring, mesh, state, stop_event)
-        hair_state, label = None, "Import replacement"
+        hair_state, label = None, "Add to part" if add_to_part else "Import replacement"
         if (authoring.pending_hair_import_token == pending.token and snapshot.hair_state is not None
                 and not snapshot.hair_state.payload.get("converted")):
             # Import custom hair mesh converts only once the mapping is applied.
@@ -599,6 +611,9 @@ def run_replacement_command(authoring, command, args, stop_event):
     elif command == "replacement_include":
         result = set_part_inclusion(service, snapshot, args.get("part_ids", ()), bool(args.get("included", True)),
                                     entry=entry, dependencies=dependencies, stop_event=stop_event)
+    elif command == "replacement_combine":
+        result = combine_parts(service, snapshot, args.get("keep"), args.get("part_ids", ()),
+                               entry=entry, dependencies=dependencies, stop_event=stop_event)
     elif command == "replacement_islands":
         from cdmw.services.mesh_island_authoring import set_island_inclusion
         result = set_island_inclusion(authoring, snapshot, args, entry=entry,

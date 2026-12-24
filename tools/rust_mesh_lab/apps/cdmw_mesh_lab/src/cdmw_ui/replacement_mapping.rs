@@ -151,6 +151,8 @@ pub(super) struct Mapping {
     swap: bool,
     cloth: bool,
     cloth_required: bool,
+    /// The imported parts join their game parts, so any number may share one.
+    pub(super) adding: bool,
 }
 
 impl Mapping {
@@ -190,6 +192,7 @@ impl Mapping {
                 .unwrap_or(sources.len() <= targets.len()),
             cloth: data.get_temp::<bool>(id.with("cloth")).unwrap_or(false),
             cloth_required,
+            adding: false,
         })
     }
 
@@ -201,7 +204,7 @@ impl Mapping {
 
     /// A game part with cloth is replaced, and its bindings can be kept or not.
     pub(super) fn asks_about_cloth(&self, targets: &[Value]) -> bool {
-        !self.cloth_required && self.covers_cloth(targets)
+        !self.adding && !self.cloth_required && self.covers_cloth(targets)
     }
 
     pub(super) fn transfers_cloth(&self, targets: &[Value]) -> bool {
@@ -249,7 +252,7 @@ impl Mapping {
                             }
                         })
                         .response;
-                    let about = tr("Replaces game part");
+                    let about = tr(if self.adding { "Joins game part" } else { "Replaces game part" });
                     response.on_hover_text(
                         match chosen.and_then(|at| targets[at]["name"].as_str()) {
                             Some(full) => format!("{about}\n{full}"),
@@ -259,16 +262,16 @@ impl Mapping {
                 },
             );
             if choice != self.choices[index] {
-                assign(&mut self.choices, index, choice, self.swap);
+                assign(&mut self.choices, index, choice, self.swap && !self.adding);
             }
         }
-        if sources.len() > 1 && targets.len() > 1 {
+        if !self.adding && sources.len() > 1 && targets.len() > 1 {
             ui.checkbox(&mut self.swap, tr("Swap assigned targets"))
                 .on_hover_text(tr(
                     "Turn off to map multiple imported parts to the same game part.",
                 ));
         }
-        if self.covers_cloth(targets) {
+        if !self.adding && self.covers_cloth(targets) {
             let mut transfer = self.cloth || self.cloth_required;
             ui.add_enabled(
                 !self.cloth_required,
