@@ -102,6 +102,7 @@ def test_rust_theme_payload_carries_exact_app_palette_type_scale_and_density(
     tmp_path: Path, monkeypatch,
 ) -> None:
     from cdmw.ui.shell import theme_controller
+    from cdmw.ui.themes import get_theme
 
     # Small screens force Compact (P11): this case is about a large one.
     monkeypatch.setattr(theme_controller, "available_screen_size_for", lambda _widget: (2560, 1440))
@@ -123,7 +124,7 @@ def test_rust_theme_payload_carries_exact_app_palette_type_scale_and_density(
     assert payload["schema"] == "cdmw_ui_theme_v1"
     assert payload["theme"] == "light"
     assert payload["variant"] == "light"
-    assert payload["palette"]["window"] == "#f4f6f8"
+    assert payload["palette"]["window"] == get_theme("light")["window"] == "#eaecee"
     assert payload["palette"]["accent"] == "#2563eb"
     assert payload["font_family"] == "Verdana"
     assert payload["font_point_size"] == 12.0
@@ -186,12 +187,12 @@ def test_host_sends_its_own_screen_scale_again_after_a_screen_or_dpi_change(tmp_
 
 def test_native_theme_palette_fixture_matches_the_application_themes() -> None:
     # The Rust editor's theme readability test runs on this copy of every palette.
-    from cdmw.ui.theme_schemes import UI_THEME_SCHEMES
+    from cdmw.ui.themes import UI_THEME_SCHEMES, get_theme
 
     fixture = Path(__file__).resolve().parents[1] / "tools/rust_mesh_lab/apps/cdmw_mesh_lab/tests/fixtures/ui-theme-palettes.json"
     expected = {
-        key: {name: value for name, value in scheme.items() if name != "label"}
-        for key, scheme in UI_THEME_SCHEMES.items()
+        key: {name: value for name, value in get_theme(key).items() if name != "label"}
+        for key in UI_THEME_SCHEMES
     }
     assert json.loads(fixture.read_text(encoding="utf-8")) == expected
 

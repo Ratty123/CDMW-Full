@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.library.item_icons import ITEM_ICON_DEFAULT_BACKGROUND_MODE, normalize_item_icon_background_mode
+from cdmw.ui.button_icons import button_icon
 from cdmw.ui.page_header import PANEL_GAP, header_bar, new_panel, page_title
 from cdmw.ui.panel_widgets import CollapsibleSection
 from cdmw.ui.widgets import PreviewLabel, PreviewScrollArea
@@ -258,12 +259,13 @@ def build_preview_panel(tab: object) -> QWidget:
     target_layout = tab._item_icons_target_layout = QVBoxLayout(target_group)
     target_layout.setContentsMargins(8, 8, 8, 8)
     target_layout.setSpacing(6)
-    background_row = WrappingLayout()
+    background_row = QHBoxLayout()
     background_row.setSpacing(6)
-    background_row.addWidget(QLabel("Background"))
     tab.background_mode_combo = QComboBox()
     tab.background_mode_combo.setMinimumWidth(0)
-    tab.background_mode_combo.addItem("Auto transparent", "auto_transparent")
+    tab.background_mode_combo.setAccessibleName("Background")
+    tab.background_mode_combo.setToolTip("What stands behind the picture in the finished icon.")
+    tab.background_mode_combo.addItem("Transparent background", "auto_transparent")
     tab.background_mode_combo.addItem("Keep the picture's background", "keep_source")
     tab.background_mode_combo.addItem("Use the game icon's background", "target_underlay")
     saved_background_mode = normalize_item_icon_background_mode(
@@ -272,8 +274,12 @@ def build_preview_panel(tab: object) -> QWidget:
     saved_index = tab.background_mode_combo.findData(saved_background_mode)
     if saved_index >= 0:
         tab.background_mode_combo.setCurrentIndex(saved_index)
-    background_row.addWidget(tab.background_mode_combo)
-    tab.preview_final_button = QPushButton("Update Preview")
+    background_row.addWidget(tab.background_mode_combo, stretch=1)
+    tab.preview_final_button = QPushButton()
+    tab.preview_final_button.setIcon(button_icon("refresh"))
+    tab.preview_final_button.setProperty("iconOnly", True)
+    tab.preview_final_button.setToolTip("Update Preview")
+    tab.preview_final_button.setAccessibleName("Update Preview")
     background_row.addWidget(tab.preview_final_button)
     target_layout.addLayout(background_row)
     tab.final_preview_label = PreviewLabel("Choose a picture and a game icon.")

@@ -166,6 +166,6 @@ class NoteLabel(QLabel):
 
 __all__ = [
     "GAP", "NoteLabel", "PAGE_MARGIN", "PANEL_GAP", "PANEL_PADDING",
-    "header_bar", "header_status", "new_panel", "page_layout", "page_title", "panel", "section",
-    "use_page_tabs",
+    "cell_tint", "header_bar", "header_status", "new_panel", "page_layout", "page_title", "panel", "section",
+    "set_tone", "use_page_tabs",
 ]

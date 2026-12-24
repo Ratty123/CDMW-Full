@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -89,10 +88,12 @@ from cdmw.models import (
     TextureEditorSourceBinding,
 )
 from cdmw.services.workspace_layout import workspace_paths
+from cdmw.ui.empty_states import ActionEmptyState
+from cdmw.ui.page_header import NoteLabel, panel
 from cdmw.ui.shell.help_widgets import help_tooltip, make_help_button
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.widgets import (
-    EmptyStatePanel,
     FlatSectionPanel,
     PreviewLabel,
     PreviewScrollArea,
@@ -227,14 +228,12 @@ class ReplaceAssistantTab(
 
         root_layout = QVBoxLayout(self)
         if self.workspace is not None:
-            root_layout.setContentsMargins(0, 4, 0, 0)
+            root_layout.setContentsMargins(0, 0, 0, 0)
         else:
             root_layout.setContentsMargins(8, 8, 8, 8)
-        root_layout.setSpacing(6)
+        root_layout.setSpacing(8)
 
-        self.summary_label = QLabel("No files imported yet.")
-        self.summary_label.setWordWrap(True)
-        self.summary_label.setObjectName("HintLabel")
+        self.summary_label = NoteLabel()
 
         button_row = WrappingLayout()
         button_row.setSpacing(6)
@@ -248,6 +247,7 @@ class ReplaceAssistantTab(
         self.choose_local_original_button.setToolTip("Choose one original DDS file for the selected replacement.")
         self.choose_archive_original_button = QPushButton("Choose Archive DDS...")
         self.choose_archive_original_button.setToolTip("Choose one archive original for the selected replacement.")
+        self.auto_match_button.setToolTip("Find the original DDS file of every texture in the list.")
         self.remove_selected_button = QPushButton("Remove Selected")
         self.clear_all_button = QPushButton("Clear All")
         button_row.addWidget(self.add_files_button)
@@ -256,10 +256,12 @@ class ReplaceAssistantTab(
         button_row.addWidget(self.remove_selected_button)
         button_row.addWidget(self.clear_all_button)
         button_row.addWidget(self.cancel_import_button)
-        root_layout.addLayout(button_row)
-
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+        top_row.addLayout(button_row, stretch=1)
         match_row = QHBoxLayout()
-        match_row.addWidget(QLabel("Auto-Match originals:"))
+        match_row.setSpacing(6)
+        match_row.addWidget(QLabel("Originals from"))
         self.match_source_combo = QComboBox()
         self.match_source_combo.addItem("Game archives", "archive")
         self.match_source_combo.addItem("Local DDS folder", "local")
@@ -274,13 +276,12 @@ class ReplaceAssistantTab(
         originals_row.setContentsMargins(0, 0, 0, 0)
         originals_row.addWidget(self.originals_folder_edit, stretch=1)
         originals_row.addWidget(self.originals_folder_button)
-        match_row.addWidget(self.originals_folder_widget, stretch=1)
-        self.archive_source_hint = QLabel("Uses the DDS entries loaded in Archives.")
-        self.archive_source_hint.setObjectName("HintLabel")
-        self.archive_source_hint.setWordWrap(True)
-        match_row.addWidget(self.archive_source_hint, stretch=1)
+        self.archive_source_hint = NoteLabel()
         match_row.addWidget(self.auto_match_button)
-        root_layout.addLayout(match_row)
+        top_row.addLayout(match_row)
+        root_layout.addLayout(top_row)
+        root_layout.addWidget(self.originals_folder_widget)
+        root_layout.addWidget(self.archive_source_hint)
         root_layout.addWidget(self.summary_label)
         if self.workspace is not None:
             self.add_folder_button.setText("Open Folder")
@@ -295,7 +296,7 @@ class ReplaceAssistantTab(
 
         self.queue_panel = QWidget()
         queue_layout = QVBoxLayout(self.queue_panel)
-        queue_layout.setContentsMargins(0, 0, 6, 0)
+        queue_layout.setContentsMargins(0, 0, 0, 0)
         queue_layout.setSpacing(6)
         queue_group = FlatSectionPanel("Textures" if self.workspace is not None else "Replace Queue")
         queue_group_layout = queue_group.body_layout
@@ -334,9 +335,9 @@ class ReplaceAssistantTab(
             "Columns can be resized or reordered. Use the horizontal scrollbar when the queue is narrower than the full column set."
         )
         self.queue_stack = QStackedWidget()
-        self.queue_empty_state = EmptyStatePanel(
-            "Import edited textures",
-            "Add PNG or DDS files to build a replacement package. The queue will show matched originals, package targets, and any unresolved items.",
+        self.queue_empty_state = ActionEmptyState(
+            "Add the PNG or DDS files that replace textures of the game.", "Add Files", icon="image",
+            run=self.import_files,
         )
         self.queue_stack.addWidget(self.queue_empty_state)
         self.queue_stack.addWidget(self.queue_tree)
@@ -344,11 +345,10 @@ class ReplaceAssistantTab(
         queue_layout.addWidget(queue_group, stretch=1)
         selected_row = WrappingLayout()
         self.queue_selected_row = selected_row
-        selected_row.addWidget(QLabel("Selected file:"))
         selected_row.addWidget(self.open_in_editor_button)
         selected_row.addWidget(self.choose_local_original_button)
         selected_row.addWidget(self.choose_archive_original_button)
-        queue_layout.addLayout(selected_row)
+        queue_group_layout.addLayout(selected_row)
         self.main_splitter.addWidget(self.queue_panel)
 
         self._build_review_preview(queue_layout)
@@ -357,7 +357,7 @@ class ReplaceAssistantTab(
         set_sidebar_width_policy(self.settings_panel, role="wide")
         settings_layout = QVBoxLayout(self.settings_panel)
         settings_layout.setContentsMargins(0, 0, 0, 0)
-        settings_layout.setSpacing(6)
+        settings_layout.setSpacing(8)
 
         build_group = FlatSectionPanel("Build Settings", body_margins=(8, 8, 8, 8), body_spacing=0)
         build_layout = QGridLayout()
@@ -388,7 +388,9 @@ class ReplaceAssistantTab(
         self.build_package_button = QPushButton("Build Package")
         self.build_package_button.setProperty("primaryAction", True)
         self.open_output_folder_button = QPushButton("Open Output Folder")
-        self.mirror_workflow_button = QPushButton("Mirror")
+        self.mirror_workflow_button = QPushButton("Copy from Upscale")
+        self.mirror_workflow_button.setProperty("plainText", True)
+        self.mirror_workflow_button.setToolTip("Use the output folder, mod manager and upscale settings of the Upscale page.")
 
         build_layout.addWidget(QLabel("Build mode"), 0, 0)
         build_layout.addWidget(self.build_mode_combo, 0, 1, 1, 2)
@@ -403,9 +405,12 @@ class ReplaceAssistantTab(
         build_layout.addLayout(output_row, 2, 1, 1, 2)
         build_layout.addWidget(self.overwrite_package_checkbox, 3, 0, 1, 2)
         build_layout.addWidget(make_help_button(overwrite_help_text), 3, 2)
-        build_layout.addWidget(self.mirror_workflow_button, 4, 0)
-        build_layout.addWidget(self.build_package_button, 4, 1, 1, 2)
-        build_layout.addWidget(self.open_output_folder_button, 5, 0, 1, 3)
+        build_actions = QHBoxLayout()
+        build_actions.setSpacing(6)
+        build_actions.addWidget(self.open_output_folder_button)
+        build_actions.addWidget(self.mirror_workflow_button)
+        build_layout.addLayout(build_actions, 4, 0, 1, 3)
+        build_layout.addWidget(self.build_package_button, 5, 0, 1, 3)
         if self.workspace is not None:
             # Textures builds from its Export button, which is there in every mode.
             self.build_package_button.hide()
@@ -459,16 +464,16 @@ class ReplaceAssistantTab(
         self.package_target_language_edit = QLineEdit("")
         self.package_target_language_edit.setPlaceholderText("Optional, for language-specific managers")
         package_layout.addWidget(QLabel("Title"), 0, 0)
-        package_layout.addWidget(self.package_title_edit, 0, 1)
+        package_layout.addWidget(self.package_title_edit, 0, 1, 1, 2)
         package_layout.addWidget(QLabel("Version"), 1, 0)
-        package_layout.addWidget(self.package_version_edit, 1, 1)
+        package_layout.addWidget(self.package_version_edit, 1, 1, 1, 2)
         package_layout.addWidget(QLabel("Author"), 2, 0)
-        package_layout.addWidget(self.package_author_edit, 2, 1)
+        package_layout.addWidget(self.package_author_edit, 2, 1, 1, 2)
         package_layout.addWidget(QLabel("Description"), 3, 0)
-        package_layout.addWidget(self.package_description_edit, 3, 1)
+        package_layout.addWidget(self.package_description_edit, 3, 1, 1, 2)
         package_layout.addWidget(QLabel("Mod manager"), 4, 0)
         target_managers_label_item = package_layout.itemAtPosition(4, 0)
-        if target_managers_label_item is not None:
+        if target_managers_label_item is not None and len(MOD_PACKAGE_EXPORT_PROFILES) > 1:
             target_managers_label_item.setAlignment(Qt.AlignTop)
         package_layout.addWidget(self.package_profiles_widget, 4, 1, 1, 2)
         package_layout.addWidget(QLabel("Output"), 5, 0)
@@ -516,7 +521,7 @@ class ReplaceAssistantTab(
             checkbox.toggled.connect(lambda _checked=False: self._sync_package_manager_field_visibility())
             checkbox.toggled.connect(self.schedule_settings_save)
 
-        self.ncnn_group = FlatSectionPanel("Direct Upscale Controls (NCNN only)", body_margins=(10, 10, 10, 10), body_spacing=0)
+        self.ncnn_group = FlatSectionPanel("Direct Upscale Controls (NCNN only)", body_margins=(8, 8, 8, 8), body_spacing=0)
         ncnn_layout = QGridLayout()
         ncnn_layout.setHorizontalSpacing(6)
         ncnn_layout.setVerticalSpacing(6)
@@ -596,22 +601,20 @@ class ReplaceAssistantTab(
         self.ncnn_group.body_layout.addLayout(ncnn_layout)
         settings_layout.addWidget(self.ncnn_group)
 
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 1)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setFormat("Idle")
-        self.progress_bar.setMaximumHeight(18)
-        self.status_label = QLabel("Ready.")
+        log_group = FlatSectionPanel("Log")
+        self.progress_bar = WorkProgressBar(self)
+        self.progress_bar.setMaximumWidth(16777215)
+        self.status_label = NoteLabel()
         self.status_label.setObjectName("StatusLabel")
-        self.status_label.setWordWrap(True)
-        settings_layout.addWidget(self.progress_bar)
-        settings_layout.addWidget(self.status_label)
+        log_group.body_layout.addWidget(self.progress_bar)
+        log_group.body_layout.addWidget(self.status_label)
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         self.log_view.setMaximumBlockCount(2000)
-        self.log_view.setPlaceholderText("Textures > Replace log will appear here.")
-        settings_layout.addWidget(self.log_view, stretch=1)
+        self.log_view.setMinimumHeight(96)
+        log_group.body_layout.addWidget(self.log_view, stretch=1)
+        settings_layout.addWidget(log_group, stretch=1)
         self.settings_scroll = QScrollArea()
         self.settings_scroll.setFrameShape(QScrollArea.NoFrame)
         self.settings_scroll.setWidgetResizable(True)
@@ -806,15 +809,17 @@ class ReplaceAssistantTab(
             self.queue_panel.layout().addWidget(self.preview_panel)
             from cdmw.ui.preview.texture_view import GpuTexturePreview
             self.texture_preview = GpuTexturePreview(self)
+            panel(self.texture_preview)
             self.main_splitter.addWidget(self.texture_preview)
 
     def queue_row_one_line_width(self) -> int:
-        """The width the queue needs for its "Selected file:" row on one line, at the current text size."""
+        """The width the queue needs for the buttons of its selected file on one line, at the current text size."""
         row = getattr(self, "queue_selected_row", None)
         if row is None:
             return 0
         margins = self.queue_panel.layout().contentsMargins()
-        return row.sizeHint().width() + margins.left() + margins.right()
+        inner = row.parentWidget().layout().contentsMargins()
+        return row.sizeHint().width() + margins.left() + margins.right() + inner.left() + inner.right()
 
     def _queue_width_bounds(self) -> tuple[int, int]:
         """The queue's minimum and maximum width: the sidebar bounds, with room up to the row's one line."""

@@ -34,7 +34,6 @@ class CollapsibleSection(QWidget):
         self.toggle_button.setChecked(expanded)
         self.toggle_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.toggle_button.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
-        self.toggle_button.setMinimumHeight(26)
         self.toggle_button.setObjectName("SectionToggle")
         self.toggle_button.clicked.connect(self.set_expanded)
         layout.addWidget(self.toggle_button)

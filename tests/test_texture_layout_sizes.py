@@ -4,7 +4,7 @@ Each test builds the shell's own window once per window size and changes the tex
 size through the shell's own font path, as Settings does, then checks:
 - Upscale: the controls never scroll sideways; when they cannot fit beside the
   preview the sidebar moves above it, and back when there is room again.
-- Replace: the queue's "Selected file:" row stays on one line.
+- Replace: the queue's buttons for its selected file stay on one line.
 """
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ def test_replace_queue_keeps_its_selected_file_row_on_one_line_at_any_text_size(
         sizes = matcher.main_splitter.sizes()
         room = matcher._queue_sizing_minimum(max(1, matcher.width() - 32), (160, matcher.settings_scroll.minimumWidth()))
         if matcher.queue_row_one_line_width() <= room and len(tops) != 1:
-            failures.append(f"{size} pt: the Selected file row wraps onto {len(tops)} lines though it fits "
+            failures.append(f"{size} pt: the selected file's row wraps onto {len(tops)} lines though it fits "
                             f"(queue {sizes[0]}, row needs {matcher.queue_row_one_line_width()}, room {room})")
         if sum(matcher.main_splitter.sizes()) > matcher.main_splitter.width():
             failures.append(f"{size} pt: Replace's panes are wider than the page")

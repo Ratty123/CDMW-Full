@@ -296,6 +296,9 @@ class TextureJobUiMixin:
 
     def _install_recolor_controls(self, recolor) -> None:
         self._recolor_controls = recolor
+        body = getattr(recolor, "controls_body", None)
+        if body is not None:
+            body.installEventFilter(self._upscale_fit_watcher)
         self.set_texture_mode(self.job.mode)
 
     def ensure_pbr_studio_widget(self):
@@ -381,6 +384,7 @@ class TextureJobUiMixin:
             if was_slim and mode != "upscale":
                 total = sum(self.job_splitter.sizes())
                 self.job_splitter.setSizes([320, max(1, total - 320)])
+            self._fit_recolor_controls()
 
     def _arrange_export_menu(self) -> None:
         """The shown mode's own output first, then every other one."""
@@ -434,6 +438,16 @@ class TextureJobUiMixin:
 
         return self.job_splitter.orientation() == Qt.Vertical
 
+    def _fit_recolor_controls(self) -> None:
+        """Recolor's controls are never narrower than their texts, at any text size."""
+
+        body = getattr(self._recolor_controls, "controls_body", None)
+        if self.job.mode != "recolor" or body is None:
+            return
+        width = body.minimumSizeHint().width() + body.style().pixelMetric(QStyle.PM_ScrollBarExtent)
+        self.mode_controls.setMinimumWidth(max(CONTROLS_MIN_WIDTH, width))
+        self.mode_controls.setMaximumWidth(max(CONTROLS_MAX_WIDTH, width))
+
     def _fit_upscale_sidebar(self) -> None:
         if not hasattr(self, "job_splitter"):
             return
@@ -443,6 +457,7 @@ class TextureJobUiMixin:
             # The other modes keep their side-by-side layout.
             if splitter.orientation() != Qt.Horizontal:
                 splitter.setOrientation(Qt.Horizontal)
+            self._fit_recolor_controls()
             return
         if splitter.width() <= 0 or not sum(splitter.sizes()):
             return

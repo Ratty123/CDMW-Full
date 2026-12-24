@@ -60,10 +60,14 @@ class ReplaceAssistantControlMixin:
         for item in self.items:
             kind_counts[item.source_kind] = kind_counts.get(item.source_kind, 0) + 1
         kinds_text = ", ".join(f"{kind}:{count}" for kind, count in sorted(kind_counts.items())) if kind_counts else "none"
-        self._set_summary_text(
-            f"{total:,} edited file(s) loaded. Matched: {matched:,}. Unresolved: {unresolved:,}. Failed: {failed:,}. "
-            f"Kinds: {kinds_text}."
-        )
+        parts = [f"{matched:,} matched"]
+        if unresolved:
+            parts.append(f"{unresolved:,} without an original")
+        if failed:
+            parts.append(f"{failed:,} failed")
+        self._set_summary_text(f"{total:,} file(s): {', '.join(parts)}." if total else "")
+        self.summary_label.setVisible(bool(total))
+        self.summary_label.setToolTip(kinds_text)
         if unresolved:
             self.status_label.setText(f"{unresolved:,} item(s) still need an original DDS.")
         elif total and matched == total:
@@ -71,7 +75,7 @@ class ReplaceAssistantControlMixin:
         elif total:
             self.status_label.setText("Run Auto-Match to find the original DDS files.")
         else:
-            self.status_label.setText("Ready.")
+            self.status_label.setText("")
 
     def _sync_build_mode_visibility(self) -> None:
         show_ncnn = self._combo_value(self.build_mode_combo) == "upscale_then_rebuild"
@@ -143,10 +147,8 @@ class ReplaceAssistantControlMixin:
         self.match_source_combo.setEnabled(not busy)
         self.originals_folder_widget.setVisible(local_originals)
         self.originals_folder_button.setEnabled(not busy)
-        self.archive_source_hint.setVisible(not local_originals)
-        self.archive_source_hint.setText(
-            "Uses the DDS entries loaded in Archives." if archive_ready else "Load the game archives in Archives first."
-        )
+        self.archive_source_hint.setText("" if archive_ready else "Load the game archives in Browse Archives first.")
+        self.archive_source_hint.setVisible(not local_originals and not archive_ready)
         self.choose_local_original_button.setEnabled(not busy and selected_count == 1)
         self.choose_archive_original_button.setEnabled(
             not busy and selected_count == 1 and archive_ready

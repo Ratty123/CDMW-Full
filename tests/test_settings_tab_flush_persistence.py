@@ -211,7 +211,8 @@ class SettingsTabFlushPersistenceTests(unittest.TestCase):
         english_width = nav.width()
         self.assertEqual("", nav.styleSheet())
         self.assertEqual(8, nav.font().pointSize())
-        self.assertGreaterEqual(nav.minimumWidth(), 154)
+        widest = max(nav.fontMetrics().horizontalAdvance(nav.item(row).text()) for row in range(nav.count()))
+        self.assertGreaterEqual(nav.minimumWidth(), widest + 24)  # Its longest name, and the row's own margins.
         self.assertLessEqual(nav.maximumWidth(), 220)
         self.assertEqual(nav.minimumWidth(), nav.maximumWidth())
         self.assertLess(max(row_heights), 40)

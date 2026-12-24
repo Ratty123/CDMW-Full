@@ -6,7 +6,7 @@ from typing import Optional
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPalette, QPen, QWheelEvent
 from PySide6.QtWidgets import QWidget
 
 
@@ -73,13 +73,14 @@ class PbrStudioCanvas(QWidget):
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt API
         painter = QPainter(self)
         try:
-            painter.fillRect(self.rect(), QColor(28, 30, 36))
+            palette = self.palette()
+            painter.fillRect(self.rect(), palette.color(QPalette.ColorRole.Base))
             rect = self._target_rect()
             if not rect.isEmpty():
-                painter.fillRect(rect, QColor(42, 46, 54))
+                painter.fillRect(rect, palette.color(QPalette.ColorRole.AlternateBase))
                 painter.setRenderHint(QPainter.SmoothPixmapTransform, self._zoom < 2.0)
                 painter.drawImage(rect, self._image)
-                painter.setPen(QPen(QColor(86, 94, 110), 1.0))
+                painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1.0))
                 painter.drawRect(rect)
                 if self._hover_pos is not None and rect.contains(self._hover_pos):
                     tex_scale = rect.width() / max(1.0, float(self._image.width()))

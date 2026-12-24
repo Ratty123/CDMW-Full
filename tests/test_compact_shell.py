@@ -66,7 +66,7 @@ from cdmw.ui.shell.theme_controller import (
     ThemeControllerMixin,
     apply_window_data_fonts,
 )
-from cdmw.ui.themes import UI_THEME_SCHEMES
+from cdmw.ui.themes import UI_THEME_SCHEMES, build_app_stylesheet
 from cdmw.ui.texture_workflow.job import TextureJob
 
 
@@ -542,8 +542,10 @@ def test_compact_workspace_executes_rail_footer_status_and_drawer_contracts(tmp_
     assert str(
         reloaded_settings.value("ui/compact_rail/categories/find/expanded")
     ).lower() in {"false", "0"}
+    # The rows take their look from the application's one style sheet, not from a sheet of their own.
+    assert workspace.rail.styleSheet() == ""
     assert all(
-        state in workspace.rail.styleSheet()
+        f'QToolButton[compactToolRow="true"]{state}' in build_app_stylesheet("graphite")
         for state in (":hover", ":pressed", ":disabled", ":checked", ":focus")
     )
     disabled_tool = QLabel("Disabled")

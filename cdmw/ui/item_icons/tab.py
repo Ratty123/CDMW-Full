@@ -131,13 +131,14 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
 
         roots_min, roots_pref, _roots_max = responsive_sidebar_bounds(self, role="narrow")
         preview_min, preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
+        roots_min = max(roots_min, 250)  # Two named buttons side by side.
         roots_panel.setMinimumWidth(roots_min)
         roots_panel.setMaximumWidth(_roots_max)
         preview_panel.setMinimumWidth(preview_min)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 1)
-        splitter.setSizes([max(roots_min, roots_pref, 210), 640, max(preview_min, preview_pref, 360)])
+        splitter.setSizes([max(roots_min, roots_pref), 640, max(preview_min, preview_pref, 360)])
 
         self._target_catalogue: ItemIconTargetCatalogue | None = None
         if archive_catalogue_service is not None:

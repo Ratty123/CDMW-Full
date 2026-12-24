@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.textures.texture_set import SUPPORTED_BLEND_MODES
+from cdmw.ui.button_icons import button_icon
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
 from cdmw.ui.texture_workflow.pbr_studio.state import (
     PBR_STUDIO_CHANNELS,
@@ -47,6 +48,17 @@ from cdmw.ui.wrapping_layout import WrappingLayout
 #: How often the widget looks for a finished UV overlap count (ms).
 OVERLAP_POLL_MS = 60
 MAP_LABELS = {"albedo": "base color", "normal": "normal", "material": "material"}
+
+
+def _icon_button(name: str, tip: str) -> QPushButton:
+    """A small button beside named ones, for a step every program draws the same way."""
+
+    button = QPushButton()
+    button.setIcon(button_icon(name))
+    button.setProperty("iconOnly", True)
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
+    return button
 
 
 def companion_maps(path: Path) -> dict[str, Path]:
@@ -89,8 +101,8 @@ class PbrStudioWidget(QWidget):
         self.setObjectName("PbrStudioWidget")
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(6, 6, 6, 6)
-        root.setSpacing(6)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(8)
         root.addLayout(self._build_toolbar())
         self._main_splitter = self._build_main_splitter()
         root.addWidget(self._main_splitter, stretch=1)
@@ -120,9 +132,9 @@ class PbrStudioWidget(QWidget):
         self.open_uv_mesh_button = QPushButton("Load UV Mesh...")
         self.open_uv_mesh_button.setToolTip("Show where a model's faces lie on the texture.")
         self.open_uv_mesh_button.clicked.connect(self._open_uv_mesh_dialog)
-        self.undo_button = QPushButton("Undo")
+        self.undo_button = _icon_button("undo", "Undo")
         self.undo_button.clicked.connect(self._handle_undo)
-        self.redo_button = QPushButton("Redo")
+        self.redo_button = _icon_button("redo", "Redo")
         self.redo_button.clicked.connect(self._handle_redo)
         self.open_3d_button = QPushButton("Open in Mesh Editor")
         self.open_3d_button.clicked.connect(self._open_in_mesh_editor)
@@ -155,18 +167,19 @@ class PbrStudioWidget(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
         splitter.setStretchFactor(2, 0)
-        splitter.setSizes([250, 720, 290])
+        splitter.setSizes([266, 700, 290])
         return splitter
 
     def _build_left_controls(self) -> QWidget:
         panel = QWidget()
-        panel.setMinimumWidth(220)
-        panel.setMaximumWidth(280)
+        panel.setMinimumWidth(236)
+        panel.setMaximumWidth(290)
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
 
         view_box = QGroupBox("View")
         view_form = QFormLayout(view_box)
+        view_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.channel_combo = QComboBox()
         for key, label in PBR_STUDIO_CHANNELS:
             self.channel_combo.addItem(label, key)
@@ -205,6 +218,7 @@ class PbrStudioWidget(QWidget):
 
         brush_box = QGroupBox("Brush")
         brush_form = QFormLayout(brush_box)
+        brush_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.color_button = QPushButton("Pick Albedo Color")
         self.color_button.clicked.connect(self._pick_brush_color)
         brush_form.addRow("Color", self.color_button)
@@ -247,27 +261,37 @@ class PbrStudioWidget(QWidget):
         layers_box = QGroupBox("Layers")
         layers_layout = QVBoxLayout(layers_box)
         btn_row = QHBoxLayout()
-        self.add_paint_btn = QPushButton("+ Paint")
+        btn_row.setSpacing(4)
+        self.add_paint_btn = QPushButton("Paint")
+        self.add_paint_btn.setIcon(button_icon("plus"))
+        self.add_paint_btn.setToolTip("Add a paint layer")
         self.add_paint_btn.clicked.connect(self._add_paint_layer)
-        self.add_fill_btn = QPushButton("+ Fill")
+        self.add_fill_btn = QPushButton("Fill")
+        self.add_fill_btn.setIcon(button_icon("plus"))
+        self.add_fill_btn.setToolTip("Add a fill layer")
         self.add_fill_btn.clicked.connect(self._add_fill_layer)
-        self.delete_layer_btn = QPushButton("Delete")
+        self.delete_layer_btn = _icon_button("trash", "Delete the chosen layer")
         self.delete_layer_btn.clicked.connect(self._delete_layer)
-        self.move_up_btn = QPushButton("Up")
+        self.move_up_btn = _icon_button("up", "Move the layer up")
         self.move_up_btn.clicked.connect(lambda: self._move_layer(1))
-        self.move_down_btn = QPushButton("Down")
+        self.move_down_btn = _icon_button("down", "Move the layer down")
         self.move_down_btn.clicked.connect(lambda: self._move_layer(-1))
-        for b in (self.add_paint_btn, self.add_fill_btn, self.delete_layer_btn, self.move_up_btn, self.move_down_btn):
+        for b in (self.add_paint_btn, self.add_fill_btn):
+            btn_row.addWidget(b)
+        btn_row.addStretch(1)
+        for b in (self.move_up_btn, self.move_down_btn, self.delete_layer_btn):
             btn_row.addWidget(b)
         layers_layout.addLayout(btn_row)
 
         self.layer_list = QListWidget()
         self.layer_list.currentRowChanged.connect(self._on_layer_selected)
+        self.layer_list.itemChanged.connect(self._on_layer_ticked)
         layers_layout.addWidget(self.layer_list, stretch=1)
         layout.addWidget(layers_box, stretch=1)
 
         props_box = QGroupBox("Selected Layer Properties")
         props_form = QFormLayout(props_box)
+        props_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.layer_visible_check = QCheckBox("Visible")
         self.layer_visible_check.toggled.connect(self._on_layer_props_changed)
         props_form.addRow(self.layer_visible_check)
@@ -315,7 +339,8 @@ class PbrStudioWidget(QWidget):
 
     def _refresh_brush_button(self) -> None:
         r, g, b = self.state.brush.color_rgb
-        self.color_button.setStyleSheet(f"background-color: rgb({r}, {g}, {b});")
+        ink = "black" if 0.299 * r + 0.587 * g + 0.114 * b > 140 else "white"
+        self.color_button.setStyleSheet(f"background-color: rgb({r}, {g}, {b}); color: {ink};")
         self.canvas.set_brush_radius(self.state.brush.radius_px)
 
     def _refresh_canvas(self) -> None:
@@ -329,9 +354,10 @@ class PbrStudioWidget(QWidget):
             selected_row = -1
             # Display top layer first (reverse order of compositing list)
             for row, layer in enumerate(reversed(self.state.document.layers)):
-                eye = "[V]" if layer.visible else "[ ]"
                 blend = layer.channel_blend_modes.get("base_color", "normal")
-                item = QListWidgetItem(f"{eye} {layer.name} ({layer.kind}, {blend})")
+                item = QListWidgetItem(f"{layer.name} ({layer.kind}, {blend})")
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
                 item.setData(Qt.UserRole, layer.layer_id)
                 self.layer_list.addItem(item)
                 if layer.layer_id == self.state.active_layer_id:
@@ -544,6 +570,21 @@ class PbrStudioWidget(QWidget):
 
     def _on_slider_released(self) -> None:
         self._slider_undo_pushed = False
+
+    def _on_layer_ticked(self, item: QListWidgetItem) -> None:
+        """The tick in front of a layer shows or hides it, like Visible below the list."""
+
+        if self._syncing_ui:
+            return
+        visible = item.checkState() == Qt.Checked
+        wanted = str(item.data(Qt.UserRole))
+        layer = next((layer for layer in self.state.document.layers if layer.layer_id == wanted), None)
+        if layer is None or layer.visible == visible:
+            return
+        self.state.push_undo()
+        layer.visible = visible
+        self._refresh_layer_props()
+        self._refresh_canvas()
 
     def _on_layer_props_changed(self) -> None:
         if self._syncing_ui:

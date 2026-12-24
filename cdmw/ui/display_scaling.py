@@ -42,12 +42,16 @@ def _button_signature(widget: QAbstractButton, text: str) -> tuple:
     )
 
 
-def _mark_menu_button(widget: QPushButton | QToolButton) -> None:
-    """The style sheet leaves room for the arrow of a button that opens a menu."""
+def _mark_button_kind(widget: QPushButton | QToolButton) -> None:
+    """Tell the style sheet which buttons open a menu, and which are the title of a part that folds."""
 
-    has_menu = widget.menu() is not None
-    if has_menu != bool(widget.property("hasMenu")):
-        widget.setProperty("hasMenu", has_menu)
+    kinds = {"hasMenu": widget.menu() is not None}
+    if isinstance(widget, QToolButton) and widget.arrowType() != Qt.ArrowType.NoArrow:
+        kinds["foldHeader"] = True
+    changed = [name for name, value in kinds.items() if value != bool(widget.property(name))]
+    for name in changed:
+        widget.setProperty(name, kinds[name])
+    if changed:
         widget.style().unpolish(widget)
         widget.style().polish(widget)
 
@@ -65,7 +69,7 @@ def protect_control_text(widget: QWidget) -> None:
         from cdmw.ui.button_icons import dress_button
 
         dress_button(widget)
-        _mark_menu_button(widget)
+        _mark_button_kind(widget)
     if text_button and isinstance(widget, QToolButton) and widget.toolButtonStyle() == Qt.ToolButtonIconOnly:
         text_button = False
     if text_button or isinstance(widget, (QComboBox, QLineEdit, QAbstractSpinBox)):
@@ -87,7 +91,13 @@ def protect_control_text(widget: QWidget) -> None:
                 if value != previous[1][index]:
                     base[index] = value  # An owning feature changed its constraint.
         hint = widget.sizeHint()
-        height = max(base[1], hint.height(), widget.fontMetrics().height() + 8)
+        text_height = widget.fontMetrics().height()
+        if base[1] == base[3] and base[1] >= text_height + 6:
+            # The style sheet gives the exact height, with room for the text. Qt's hint for a
+            # number box or a tool button asks for a few pixels more than the box it draws.
+            height = base[1]
+        else:
+            height = max(base[1], hint.height(), text_height + 8)
         width = base[0]
         if text_button:
             text_width = widget.fontMetrics().size(Qt.TextShowMnemonic, button_text).width()

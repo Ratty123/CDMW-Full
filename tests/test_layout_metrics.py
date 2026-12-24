@@ -3,33 +3,32 @@ from __future__ import annotations
 
 from cdmw.ui.layout_metrics import font_pixels, layout_metrics, stylesheet_metrics
 
-#: What the stylesheet used at Compact, 10 pt and 100 % before step 4.
-_COMPACT_BEFORE = {
-    "menu_pad_y": 3, "menu_pad_x": 8, "menu_item_pad_y": 4, "menu_item_pad_x": 9, "group_margin_top": 13,
-    "group_pad_top": 8, "group_title_pad_y": 0, "group_title_pad_x": 6, "section_pad_y": 5, "section_pad_x": 8,
-    "field_pad_y": 4, "field_pad_x": 7, "list_pad_y": 2, "list_pad_x": 5, "header_pad_y": 4, "header_pad_x": 6,
-    "button_pad_y": 4, "button_pad_x": 8, "button_min_h": 16, "progress_min_h": 18, "tab_pad_top": 5,
-    "tab_pad_bottom": 6, "tab_pad_x": 10, "tab_min_h": 18,
-}
 
-
-def test_compact_reproduces_the_stylesheet_it_replaced() -> None:
-    assert stylesheet_metrics(layout_metrics("compact", 10, 1.0)) == _COMPACT_BEFORE
+def test_compact_gives_every_control_24_pixels_and_every_row_22_at_nine_points() -> None:
+    metrics = layout_metrics("compact", 9, 1.0)
+    assert (metrics.control_height, metrics.row_height) == (24, 22)
+    sheet = stylesheet_metrics(metrics)
+    # What the style sheet adds around the inner height, padding and border, gives that height again.
+    for minimum, pad in (("control_min_h", "field_pad_y"), ("button_min_h", "button_pad_y"),
+                         ("tab_min_h", "tab_pad_top"), ("progress_min_h", "button_pad_y")):
+        assert sheet[minimum] + 2 * sheet[pad] + 2 == metrics.control_height
+    assert sheet["row_min_h"] == metrics.row_height
 
 
 def test_comfortable_is_next_s_detailed_rule_and_text_stays_the_same() -> None:
     compact = layout_metrics("compact", 10, 1.0)
     comfortable = layout_metrics("comfortable", 10, 1.0)
     assert comfortable.font_pixels == compact.font_pixels
-    assert comfortable.item_spacing == (9, 6) and comfortable.window_pad == (10, 9)  # 1.5 times
+    assert comfortable.item_spacing == (9, 6) and comfortable.window_pad == (12, 12)  # 1.5 times
     assert comfortable.scrollbar == round(11 * 1.25) and comfortable.rounding == compact.rounding
     assert layout_metrics("unknown", 10).density == "compact"
 
 
 def test_controls_follow_the_text_and_the_screen_is_bounded() -> None:
     small, large = layout_metrics("compact", 7), layout_metrics("compact", 14)
-    assert small.control_height == font_pixels(7) + 2 * small.frame_pad[1]
-    assert large.control_height > small.control_height
+    # The room around the text is the same at every size: the text decides the height.
+    assert small.control_height - font_pixels(7) == large.control_height - font_pixels(14) == 12
+    assert small.row_height - font_pixels(7) == large.row_height - font_pixels(14) == 10
     assert layout_metrics("compact", 10, 0.1).window_pad == layout_metrics("compact", 10, 0.72).window_pad
     assert stylesheet_metrics(large)["button_min_h"] > stylesheet_metrics(small)["button_min_h"]
 

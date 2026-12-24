@@ -47,6 +47,7 @@ from cdmw.core.hex_inspector import (
     parse_offset_text,
     validate_patched_file,
 )
+from cdmw.ui.layout_metrics import clamp_font_points
 from cdmw.ui.page_header import set_tone
 from cdmw.workers.thread_lifetime import release_worker_after_thread
 from cdmw.workers.utility_workers import UtilityTaskOutcome, UtilityWorker
@@ -424,7 +425,7 @@ class HexInspectorDialog(QDialog):
         if not mono.exactMatch():
             mono = QFont("Courier New")
         mono.setStyleHint(QFont.StyleHint.Monospace)
-        mono.setPointSize(9)
+        mono.setPointSize(clamp_font_points(self.font().pointSize()))
         self.hex_view.setFont(mono)
         self.hex_view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.hex_view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)

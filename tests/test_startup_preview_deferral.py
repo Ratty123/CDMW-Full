@@ -360,7 +360,7 @@ def test_main_window_keeps_saved_preview_values_and_placeholder_without_preview_
                 "app = QApplication.instance() or QApplication([])",
                 "window = MainWindow(app_context=AppContext(settings, ServiceContainer.create_default(settings=settings), AppEventBus()))",
                 "window.show(); app.processEvents()",
-                "assert window.archive.archive_preview_meta_label.text() == 'Select an archive file to preview it here.'",
+                "assert window.archive.archive_preview_title_label.text() == 'Select an archive file'",
                 "assert window.archive._archive_preview_startup_state_pending is True",
                 "assert window.archive.archive_preview_request_id == 0",
                 "assert not getattr(window.archive.archive_d3d11_preview_host.controller, 'is_running', False)",

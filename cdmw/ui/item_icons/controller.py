@@ -307,7 +307,7 @@ class ItemIconRecordListMixin:
         listing = bool(getattr(getattr(self, "_target_catalogue", None), "loading", False))
         if not self._target_entries:
             self.target_combo.addItem(
-                "Listing the game's icons..." if listing else "Scan the game archives in Browse Archives first", None
+                "Listing the game's icons..." if listing else "Scan the game in Browse Archives first", None
             )
         elif not shown:
             self.target_combo.addItem("No game icon matches this text", None)

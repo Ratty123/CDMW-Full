@@ -3,7 +3,8 @@
 The colours of each control stay with its rules in ``themes.py`` and ``native_tool_style.py``.
 Everything about *size* is here and nowhere else: heights, paddings, corners and weights, taken
 from ``cdmw.ui.layout_metrics``, which the helper's pages (Mesh Editor, Create New Item, Mod
-Management) read too. ``tests/test_unified_style.py`` fails when another rule sets a size of its own.
+Management) read too. ``tests/test_unified_style.py`` measures the controls at every text size and fails
+when a page sets a text size of its own; ``tests/test_every_tab_fits.py`` opens every page and measures it.
 
 What the parts look like, on every page:
 
@@ -28,9 +29,6 @@ PANEL_RADIUS = 8
 GAP = 8
 #: How far a panel stands out from the window behind it, as a contrast ratio.
 PANEL_STEP = 1.15
-
-#: Qt gives a number box this much more height than its text asks for.
-_SPIN_EXTRA = 3
 
 _BUTTONS = "QPushButton", 'QToolButton[autoRaise="false"]'
 _FIELDS = "QLineEdit", "QComboBox", "QSpinBox", "QDoubleSpinBox"
@@ -111,6 +109,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     return f"""
     {_each(_BUTTONS)} {{
         min-height: {control}px;
+        max-height: {control}px;
         padding: {pad_y}px {button_x}px;
         border-radius: {RADIUS}px;
         font-weight: 400;
@@ -133,6 +132,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     QToolButton[autoRaise="true"] {{
         min-height: {control}px;
+        max-height: {control}px;
         padding: {pad_y}px {pad_x - 2}px;
         border: 1px solid transparent;
         border-radius: {RADIUS}px;
@@ -191,6 +191,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     {_each(_FIELDS)} {{
         min-height: {control}px;
+        max-height: {control}px;
         padding: {pad_y}px {pad_x}px;
         border-radius: {RADIUS}px;
     }}
@@ -198,8 +199,10 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         padding-right: 24px;
     }}
     QSpinBox,
-    QDoubleSpinBox {{
-        min-height: {control - _SPIN_EXTRA + 2}px;
+    QDoubleSpinBox,
+    QAbstractSpinBox[cleanField="true"] {{
+        min-height: {control + 2}px;
+        max-height: {control + 2}px;
         padding: {pad_y - 1}px 4px {pad_y - 1}px {pad_x}px;
     }}
     QTextEdit,
@@ -221,6 +224,9 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         border: none;
         border-radius: 0px;
         padding: 0px;
+    }}
+    QComboBox QAbstractItemView {{
+        padding: 2px;
     }}
     {_each(_LISTS, ":focus")} {{
         border: {edge};
@@ -337,6 +343,7 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     QPushButton[taskRow="true"] {{
         min-height: {control + 8}px;
+        max-height: {control + 8}px;
         padding: {pad_y}px 12px;
         text-align: left;
     }}
@@ -356,6 +363,8 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         border: none;
     }}
     {_each(_NAV)} {{
+        min-height: {control}px;
+        max-height: {control}px;
         background: transparent;
         color: {theme["text"]};
         border: 1px solid transparent;
@@ -367,6 +376,9 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     {_each(_NAV, ":hover")} {{
         background: {theme["button_hover"]};
         border: 1px solid transparent;
+    }}
+    {_each(_NAV, ":pressed")} {{
+        background: {theme["button_pressed"]};
     }}
     {_each(_NAV, ":focus")} {{
         border: 1px solid {theme["accent"]};
@@ -419,10 +431,11 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     {_each(_FOLDS)} {{
         min-height: {control}px;
-        padding: {pad_y}px {pad_x - 4}px;
+        max-height: {control}px;
+        padding: {pad_y}px {pad_x - 5}px;
         background: transparent;
         color: {theme["text_strong"]};
-        border: none;
+        border: 1px solid transparent;
         border-radius: {RADIUS}px;
         text-align: left;
         font-weight: 600;
@@ -430,11 +443,11 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     {_each(_FOLDS, ":checked")} {{
         background: transparent;
         color: {theme["text_strong"]};
-        border: none;
+        border: 1px solid transparent;
     }}
     {_each(_FOLDS, ":hover")} {{
         background: {theme["button_hover"]};
-        border: none;
+        border: 1px solid transparent;
     }}
     QGroupBox {{
         margin-top: 0px;
