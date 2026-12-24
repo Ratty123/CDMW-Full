@@ -83,9 +83,9 @@ class AnimationTabMixin:
              "borrow body parts, join clips, or work in Blender."),
             ("speed", "Set Speed",
              "Scale playback speed across a whole moveset, per move kind, or in batch."),
-        ))
+        ), pages=True)
         switch_row = kit.row(self._animation_switch, stretch=True)
-        switch_row.layout().setContentsMargins(6, 4, 6, 2)
+        switch_row.layout().setContentsMargins(4, 0, 4, 4)
         layout.addWidget(switch_row)
         self._animation_stack = QStackedWidget()
         self._animation_stack.addWidget(self._build_moves_browser_page())

@@ -126,7 +126,6 @@ def _bg_image_rule(url: str, repeat: str) -> str:
     return f"background-image: url({url}); background-repeat: {repeat}; background-position: center;"
 
 _NATIVE_TOOL_QSS = """
-    QWidget#FlatSectionPanel,
     QWidget#FlatSectionHeader,
     QWidget#EmptyStatePanel,
     QWidget[compactFlatSurface="true"],

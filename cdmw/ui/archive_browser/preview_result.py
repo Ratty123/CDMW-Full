@@ -464,7 +464,7 @@ class ArchivePreviewResultMixin:
         self.archive_preview_zoom_100_button.setEnabled(enabled)
         self.archive_preview_zoom_in_button.setEnabled(enabled)
         if not enabled:
-            self.archive_preview_zoom_value.setText("-")
+            self.archive_preview_zoom_value.clear()
         else:
             self._update_archive_preview_zoom_label()
 

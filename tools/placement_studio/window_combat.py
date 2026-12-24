@@ -95,7 +95,7 @@ class MotionCombatMixin:
         col.setSpacing(2)
 
         toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(2, 0, 2, 0)
+        toolbar.setContentsMargins(0, 0, 0, 0)
         toolbar.setSpacing(6)
 
         self._combat_add_button = QToolButton()

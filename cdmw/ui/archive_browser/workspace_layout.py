@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QSplitter
 
 from cdmw.ui.layout_utils import build_responsive_splitter_sizes
+from cdmw.ui.page_header import page_layout
 
 
 class ArchiveWorkspaceLayoutMixin:
@@ -16,9 +17,7 @@ class ArchiveWorkspaceLayoutMixin:
 
     def _build_archive_browser_shell_tab(self, pump_startup_splash: Callable[[str], None]) -> None:
         self.shell.archive_browser_tab = self
-        archive_tab_layout = QVBoxLayout(self)
-        archive_tab_layout.setContentsMargins(8, 8, 8, 8)
-        archive_tab_layout.setSpacing(6)
+        archive_tab_layout = page_layout(self)
         pump_startup_splash("Preparing archive browser...")
 
         self.archive_splitter = QSplitter(Qt.Horizontal)

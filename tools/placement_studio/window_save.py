@@ -193,6 +193,10 @@ class SaveModMixin:
         button = getattr(self, "_mod_summary_button", None)
         if button is not None:
             button.setText(summary)
+            if button.property("primaryAction") != bool(count):
+                button.setProperty("primaryAction", bool(count))
+                button.style().unpolish(button)
+                button.style().polish(button)
         tabs = getattr(self, "_lower", None)
         page = self._tab_page("mod") or self._built_attr("_mod_page")
         if tabs is not None and page is not None and tabs.indexOf(page) >= 0:

@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.page_header import header_bar
 
 from . import ui_kit as kit
 from .clip_names import part_label, socket_label
@@ -94,12 +95,7 @@ class TaskPanelMixin:
 
         from .layout_util import let_header_shrink
 
-        header = QFrame()
-        header.setObjectName("PlacementHeaderBar")
-        header.setProperty("commandBar", True)
-        row = QHBoxLayout(header)
-        row.setContentsMargins(6, 3, 6, 3)
-        row.setSpacing(6)
+        header, row = header_bar("PlacementHeaderBar")
         row.addWidget(kit.caption("Character"))
         self._model_box.setMinimumWidth(140)
         self._model_box.setMaximumWidth(210)
@@ -117,7 +113,7 @@ class TaskPanelMixin:
             carry_row.addWidget(kit.caption(label))
             box.setMinimumWidth(min_width)
             box.setMaximumWidth(max_width)
-            carry_row.addWidget(box, 1)
+            carry_row.addWidget(box, 2 if box is self._part_box else 1)
             carry_row.addSpacing(4)
         row.addWidget(self._header_carry_controls, 8)
 
@@ -143,8 +139,9 @@ class TaskPanelMixin:
         row.addWidget(self._undo_button)
         row.addWidget(self._redo_button)
         row.addSpacing(4)
-        self._mod_summary_button = kit.primary("Your mod: no changes",
-                                               "Every change you have made, and saving them as a mod.")
+        # Plain until there is something to save; then it is the page's main button.
+        self._mod_summary_button = QPushButton("Your mod: no changes")
+        self._mod_summary_button.setToolTip("Every change you have made, and saving them as a mod.")
         self._mod_summary_button.clicked.connect(self._open_mod_tab)
         row.addWidget(self._mod_summary_button)
         return header
@@ -189,7 +186,7 @@ class TaskPanelMixin:
 
         bar = QWidget()
         row = QHBoxLayout(bar)
-        row.setContentsMargins(6, 3, 6, 2)
+        row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self._carry_view_tools = QWidget()
         carry_layout = QHBoxLayout(self._carry_view_tools)

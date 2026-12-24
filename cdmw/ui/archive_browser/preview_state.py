@@ -237,7 +237,8 @@ class ArchivePreviewStateMixin:
         self.archive_preview_showing_loose = False
         self._archive_preview_base_detail_text = str(message or "")
         self.archive_preview_title_label.setText("Select an archive file")
-        self.archive_preview_meta_label.setText(message)
+        # The empty preview below says it; a second line of the same words helps nobody.
+        self.archive_preview_meta_label.clear()
         self.archive_preview_role_badge.clear()
         self.archive_preview_role_badge.setVisible(False)
         self._set_archive_preview_health_message("", visible=False)
@@ -254,7 +255,7 @@ class ArchivePreviewStateMixin:
         self.archive_preview_text_edit.clear()
         self.archive_preview_info_edit.setPlainText(message)
         self._refresh_archive_preview_details_text()
-        self.archive_preview_stack.setCurrentWidget(self.archive_preview_info_edit)
+        self.archive_preview_stack.setCurrentWidget(self.archive_preview_scroll)
         self.archive_preview_tabs.setCurrentIndex(0)
         self._set_archive_preview_image_controls_enabled(False)
 

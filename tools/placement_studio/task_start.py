@@ -40,8 +40,8 @@ class TaskStartPage(QWidget):
         self.buttons: dict[str, QPushButton] = {}
         self._icons: dict[str, str] = {}
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(8)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(6)
         heading = QLabel(title)
         heading.setObjectName("SectionTitle")
         layout.addWidget(heading)
@@ -60,10 +60,8 @@ class TaskStartPage(QWidget):
         button.setAccessibleName(title)
         button.setToolTip(tooltip)
         button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        button.setStyleSheet("text-align: left; padding-left: 14px;")
-        button.setIconSize(QSize(22, 22) if main else QSize(16, 16))
-        if main:
-            button.setMinimumHeight(46)
+        button.setProperty("taskRow", True)
+        button.setIconSize(QSize(20, 20) if main else QSize(16, 16))
         button.clicked.connect(lambda _checked=False: action())
         self.buttons[key] = button
         self._icons[key] = icon

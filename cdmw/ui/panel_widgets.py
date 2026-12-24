@@ -14,18 +14,19 @@ from cdmw.ui.layout_utils import scaled_px
 class FlatSectionPanel(QWidget):
     """Simple titled panel without QGroupBox title-over-border rendering."""
 
-    def __init__(self, title: str, *, body_margins: Tuple[int, int, int, int] = (10, 10, 10, 10), body_spacing: int = 8):
+    def __init__(self, title: str, *, body_margins: Tuple[int, int, int, int] = (8, 8, 8, 8), body_spacing: int = 6):
         super().__init__()
         self.setObjectName("FlatSectionPanel")
+        self.setProperty("panel", True)
         self.setAttribute(Qt.WA_StyledBackground, True)
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(0, 4, 0, 0)
-        outer_layout.setSpacing(2)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setSpacing(0)
 
         self.header_widget = QWidget()
         self.header_widget.setObjectName("FlatSectionHeader")
         header_layout = QHBoxLayout(self.header_widget)
-        header_layout.setContentsMargins(8, 0, 0, 0)
+        header_layout.setContentsMargins(8, 6, 8, 0)
         header_layout.setSpacing(0)
         self.title_label = QLabel(title)
         self.title_label.setObjectName("FlatSectionTitle")

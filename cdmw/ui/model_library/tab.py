@@ -4,12 +4,11 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QInputDialog,
     QSplitter,
     QTreeWidgetItem,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -37,6 +36,7 @@ from cdmw.ui.model_library.settings import ModelLibrarySettingsMixin
 from cdmw.ui.model_library.tasks import ModelLibraryTaskMixin
 from cdmw.ui.model_library.texture_status import ModelLibraryTextureStatusMixin
 from cdmw.ui.model_library.view_state import ModelLibraryResultsViewMixin
+from cdmw.ui.page_header import page_layout
 from cdmw.workers.model_library_workers import (
     ModelLibraryImportPathRequest,
     ModelLibraryImportPathResult,
@@ -161,9 +161,7 @@ class ModelLibraryTab(
         self._no_texture_download_item_ids: set[int] = set()
         self._updating_column_filters = False
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(8, 8, 8, 8)
-        root_layout.setSpacing(6)
+        root_layout = page_layout(self)
         root_layout.addWidget(build_command_strip(self))
         root_layout.addWidget(build_filters_strip(self))
 

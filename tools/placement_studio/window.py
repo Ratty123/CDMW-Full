@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
+from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, panel
 
 from .corpus import Baseline
 from .layout_util import fit_popup as _fit_popup, let_header_shrink
@@ -434,14 +435,14 @@ class PlacementStudioWindow(
 
         # Under the view: GapPlot (Carry & Fit > Timing).
         self._view_footer = QVBoxLayout()
-        self._view_footer.setContentsMargins(8, 4, 8, 0)
+        self._view_footer.setContentsMargins(0, 0, 0, 0)
 
         # Full-left-pane bottom Sequencer Dock for Moves & Animation (CombatTimeline + KeyTimeline).
         self._sequencer_dock = QWidget()
         self._sequencer_dock.setObjectName("sequencerDock")
         self._sequencer_layout = QVBoxLayout(self._sequencer_dock)
-        self._sequencer_layout.setContentsMargins(6, 2, 6, 2)
-        self._sequencer_layout.setSpacing(2)
+        self._sequencer_layout.setSpacing(4)
+        panel(self._sequencer_dock)
         self._sequencer_dock.setMinimumHeight(110)
         self._sequencer_dock.setVisible(False)
 
@@ -450,6 +451,9 @@ class PlacementStudioWindow(
         self._lower = StudioTabs()
         self._lower.setObjectName("MotionCombatInspectorTabs")
         self._lower.setDocumentMode(True)
+        self._lower.setProperty("pageTabs", True)
+        self._lower.tabBar().setProperty("pageTabs", True)
+        self._lower.tabBar().setDrawBase(False)
         # First, so every later listener on a tab change finds the page it is about built.
         self._lower.currentChanged.connect(self._realise_current_tab)
         self._lower.currentChanged.connect(lambda _index: self._sync_header_context())
@@ -501,7 +505,7 @@ class PlacementStudioWindow(
         corner = QWidget()
         corner_row = QHBoxLayout(corner)
         corner_row.setContentsMargins(0, 0, 0, 0)
-        corner_row.setSpacing(2)
+        corner_row.setSpacing(4)
         corner_row.addWidget(tasks_button)
         corner_row.addWidget(help_button)
         self._lower.setCornerWidget(corner, Qt.TopRightCorner)
@@ -527,6 +531,8 @@ class PlacementStudioWindow(
         self._side_stack.setObjectName("motionCombatSide")
         self._side_stack.addWidget(self._task_start)
         self._side_stack.addWidget(self._lower)
+        panel(self._side_stack, padding=None)
+        self._side_stack.setContentsMargins(4, 6, 4, 0)
         self._lower.page_opened.connect(lambda: self._side_stack.setCurrentWidget(self._lower))
 
         # Both rig panels need a four-second archive walk, so they load when first opened
@@ -540,14 +546,13 @@ class PlacementStudioWindow(
         # The view, what it draws, and the clip playing in it, stacked in one column.
         centre = QWidget()
         centre_layout = QVBoxLayout(centre)
-        centre_layout.setContentsMargins(0, 0, 0, 0)
-        centre_layout.setSpacing(0)
+        centre_layout.setSpacing(6)
+        panel(centre)
         centre_layout.addWidget(self._build_view_tools())
         centre_layout.addWidget(self._build_centre_view(self._viewport), 1)
         centre_layout.addLayout(self._view_footer)
         playback = self._build_playback_row()
         playback.layout().addWidget(self._build_show_button())
-        playback.setContentsMargins(8, 2, 8, 4)
         centre_layout.addWidget(playback)
 
         # Minimum widths, not just initial sizes: without them the panes collapsed into
@@ -575,8 +580,8 @@ class PlacementStudioWindow(
 
         central = QWidget()
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(4, 4, 4, 2)
-        layout.setSpacing(3)
+        layout.setContentsMargins(PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN, 0)
+        layout.setSpacing(PANEL_GAP)
         layout.addWidget(header)
         self._workflow_guide = QLabel("")
         self._workflow_guide.setObjectName("HintLabel")
@@ -590,6 +595,7 @@ class PlacementStudioWindow(
         self._sync_header_context()
 
         self.setStatusBar(QStatusBar())
+        self.statusBar().setSizeGripEnabled(False)
 
         self._show_bones.toggled.connect(self._viewport.set_show_bones)
         self._show_labels.toggled.connect(self._viewport.set_show_labels)
@@ -665,9 +671,9 @@ class PlacementStudioWindow(
              "Give the weapon another weapon's draws and put-aways, to match where it hangs."),
             ("timing", "Timing",
              "When each draw and put-away swaps the weapon between the body and the hand."),
-        ))
+        ), pages=True)
         switch_row = kit.row(self._carry_fit_switch, stretch=True)
-        switch_row.layout().setContentsMargins(6, 4, 6, 2)
+        switch_row.layout().setContentsMargins(4, 0, 4, 4)
         layout.addWidget(switch_row)
         self._carry_fit_stack = QStackedWidget()
         self._carry_fit_stack.addWidget(self._build_position_tab())

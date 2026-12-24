@@ -83,7 +83,7 @@ def tool(text: str, tooltip: str = "", *, checkable: bool = False) -> QToolButto
     return button
 
 
-def row(*widgets, stretch: bool = True, spacing: int = 4) -> QWidget:
+def row(*widgets, stretch: bool = True, spacing: int = 6) -> QWidget:
     """Widgets side by side; `None` adds stretch at that point."""
 
     holder = QWidget()
@@ -110,7 +110,7 @@ class Form(QWidget):
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setHorizontalSpacing(8)
-        self._grid.setVerticalSpacing(3)
+        self._grid.setVerticalSpacing(6)
         self._grid.setColumnMinimumWidth(0, CAPTION_WIDTH)
         self._grid.setColumnStretch(1, 1)
         self._rows = 0
@@ -159,8 +159,8 @@ class Section(QWidget):
         layout.addWidget(self.header)
         self.body = QWidget()
         self._body_layout = QVBoxLayout(self.body)
-        self._body_layout.setContentsMargins(8, 4, 6, 5)
-        self._body_layout.setSpacing(3)
+        self._body_layout.setContentsMargins(8, 4, 8, 8)
+        self._body_layout.setSpacing(6)
         layout.addWidget(self.body)
         if body is not None:
             self.add(body)
@@ -197,24 +197,28 @@ class Section(QWidget):
 
 
 class Segmented(QWidget):
-    """A few exclusive choices, shown together. `value()` is the checked one's data."""
+    """A few exclusive choices, shown together. `value()` is the checked one's data.
+
+    With ``pages`` the choices are the pages of a panel and look like its tabs: underlined, not filled.
+    """
 
     changed = Signal(str)
 
     def __init__(self, options: Sequence[Tuple[str, str, str]], *, value: str = "",
-                 parent: Optional[QWidget] = None) -> None:
+                 pages: bool = False, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("CompactSegmented")
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
+        layout.setSpacing(4)
         self._group = QButtonGroup(self)
         self._group.setExclusive(True)
         self.buttons: Dict[str, QToolButton] = {}
         for data, label, tooltip in options:
             button = tool(label, tooltip, checkable=True)
             button.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            button.setProperty("pageTab", pages)
             button.clicked.connect(lambda _checked=False, v=data: self.changed.emit(v))
             self._group.addButton(button)
             self.buttons[data] = button
@@ -262,12 +266,12 @@ class InspectorPage(QWidget):
         self._footer_holder = QFrame()
         self._footer_holder.setFrameShape(QFrame.NoFrame)
         self._footer_layout = QVBoxLayout(self._footer_holder)
-        self._footer_layout.setContentsMargins(8, 5, 8, 5)
-        self._footer_layout.setSpacing(4)
+        self._footer_layout.setContentsMargins(8, 8, 8, 8)
+        self._footer_layout.setSpacing(6)
         self._footer_holder.setVisible(False)
         rule = QFrame()
-        rule.setFrameShape(QFrame.HLine)
-        rule.setFrameShadow(QFrame.Sunken)
+        rule.setProperty("rule", True)
+        rule.setFixedHeight(1)
         self._rule = rule
         rule.setVisible(False)
         outer.addWidget(rule)

@@ -213,9 +213,6 @@ def _app_shell_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str
 
 def _app_section_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     return f"""
-    QWidget#FlatSectionPanel {{
-        background: {theme["surface"]};
-    }}
     QWidget#FlatSectionHeader {{
         background: transparent;
     }}
@@ -227,9 +224,8 @@ def _app_section_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> s
         border: none;
     }}
     QFrame#FlatSectionBody {{
-        background: {theme["surface"]};
-        border: 1px solid {theme["border"]};
-        border-radius: 5px;
+        background: transparent;
+        border: none;
     }}
     QWidget#EmptyStatePanel {{
         background: {theme["preview_bg"]};
@@ -806,24 +802,21 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
     QRadioButton::indicator:checked:disabled {{
         {_image_rule("dot", theme["button_disabled"])}
     }}
-    QTreeWidget#ScenePanelTree::indicator {{
-        width: 12px;
-        height: 12px;
-        margin: 2px 4px 2px 0px;
-        border-radius: 3px;
-        border: 2px solid {theme["border_strong"]};
+    QTreeView::indicator, QListView::indicator, QTableView::indicator {{
+        border: 1px solid {theme["border_strong"]};
         background: {theme["field"]};
     }}
-    QTreeWidget#ScenePanelTree::indicator:checked {{
+    QTreeView::indicator:checked, QListView::indicator:checked, QTableView::indicator:checked {{
         background: {theme["accent"]};
-        border: 2px solid {theme["accent"]};
+        border: 1px solid {theme["accent"]};
         {_image_rule("check", theme["accent_text"])}
     }}
-    QTreeWidget#ScenePanelTree::indicator:indeterminate {{
-        background: {theme["accent_soft"]};
-        border: 2px solid {theme["accent"]};
+    QTreeView::indicator:indeterminate, QListView::indicator:indeterminate, QTableView::indicator:indeterminate {{
+        background: {theme["accent"]};
+        border: 1px solid {theme["accent"]};
+        {_image_rule("dash", theme["accent_text"])}
     }}
-    QTreeWidget#ScenePanelTree::indicator:hover {{
+    QTreeView::indicator:hover, QListView::indicator:hover, QTableView::indicator:hover {{
         border-color: {theme["text_strong"]};
     }}
     QProgressBar {{

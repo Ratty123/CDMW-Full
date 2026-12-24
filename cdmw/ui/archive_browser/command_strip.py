@@ -151,7 +151,7 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     strip.setFrameShape(QFrame.Shape.NoFrame)
     strip.setProperty("commandBar", True)
     layout = QHBoxLayout(strip)
-    layout.setContentsMargins(8, 6, 8, 6)
+    layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(6)
     scan, refresh, finder, search_edit, search_button, extension, extension_picker = controls
     extension_picker.setObjectName("CompactArchiveSelectButton")
@@ -160,7 +160,6 @@ def build_archive_command_strip(archive, widget: QWidget) -> None:
     _detach_from_layout(scan)
     layout.addWidget(scan)
     search_edit.setMinimumWidth(180)
-    search_edit.setMinimumHeight(30)
     search_edit.setClearButtonEnabled(True)
     search_edit.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     _detach_from_layout(search_edit)

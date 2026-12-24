@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtWidgets import QFrame, QGroupBox, QHBoxLayout, QLabel, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
 
 #: Between the window's edges and a page's content, and between a page's panels.
 PAGE_MARGIN = 8
@@ -52,6 +52,16 @@ def new_panel(parent: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
     column = QVBoxLayout(box)
     column.setSpacing(GAP)
     return panel(box), column
+
+
+def section(group: QGroupBox) -> QGroupBox:
+    """Make ``group`` a part of the panel it is in: its title in bold, and no box of its own."""
+
+    group.setProperty("section", True)
+    layout = group.layout()
+    if layout is not None:
+        layout.setContentsMargins(0, 0, 0, 0)
+    return group
 
 
 def header_bar(name: str, parent: QWidget | None = None) -> tuple[QFrame, QHBoxLayout]:
@@ -103,7 +113,26 @@ def header_status(label: QLabel) -> QLabel:
     return label
 
 
+class NoteLabel(QLabel):
+    """A line under a header that takes no room while it has nothing to say."""
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("HintLabel")
+        self.setWordWrap(True)
+
+    def sizeHint(self) -> QSize:  # type: ignore[override]
+        return super().sizeHint() if self.text() else QSize(0, 0)
+
+    def minimumSizeHint(self) -> QSize:  # type: ignore[override]
+        return super().minimumSizeHint() if self.text() else QSize(0, 0)
+
+    def heightForWidth(self, width: int) -> int:  # type: ignore[override]
+        return super().heightForWidth(width) if self.text() else 0
+
+
 __all__ = [
-    "GAP", "PAGE_MARGIN", "PANEL_GAP", "PANEL_PADDING",
-    "header_bar", "header_status", "new_panel", "page_layout", "page_title", "panel", "use_page_tabs",
+    "GAP", "NoteLabel", "PAGE_MARGIN", "PANEL_GAP", "PANEL_PADDING",
+    "header_bar", "header_status", "new_panel", "page_layout", "page_title", "panel", "section",
+    "use_page_tabs",
 ]

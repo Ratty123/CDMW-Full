@@ -221,7 +221,8 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     QCheckBox::indicator,
     QGroupBox::indicator,
-    QRadioButton::indicator {{
+    QRadioButton::indicator,
+    {_each(_LISTS, "::indicator")} {{
         width: {mark - 2}px;
         height: {mark - 2}px;
         border-radius: 3px;
@@ -291,6 +292,36 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         background: {theme["accent_soft"]};
         color: {theme["text_strong"]};
         border: 1px solid {theme["accent_soft"]};
+    }}
+    QToolButton#EditorToolButton[pageTab="true"] {{
+        background: transparent;
+        color: {theme["text_muted"]};
+        border: none;
+        border-bottom: 2px solid transparent;
+        border-radius: 0px;
+        padding: {pad_y}px {button_x}px;
+    }}
+    QToolButton#EditorToolButton[pageTab="true"]:hover:enabled {{
+        background: transparent;
+        color: {theme["text_strong"]};
+    }}
+    QToolButton#EditorToolButton[pageTab="true"]:checked,
+    QToolButton#EditorToolButton[pageTab="true"]:checked:hover:enabled {{
+        background: transparent;
+        color: {theme["text_strong"]};
+        border-bottom: 2px solid {theme["accent"]};
+    }}
+    QToolButton#EditorToolButton[hasMenu="true"] {{
+        padding-right: 22px;
+    }}
+    QPushButton[taskRow="true"] {{
+        min-height: {control + 8}px;
+        padding: {pad_y}px 12px;
+        text-align: left;
+    }}
+    QFrame[rule="true"] {{
+        background: {theme["border"]};
+        border: none;
     }}
     QSplitter::handle:horizontal {{
         width: {GAP}px;
@@ -398,6 +429,15 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         color: {theme["text_strong"]};
         font-weight: 600;
     }}
+    QGroupBox[section="true"] {{
+        background: transparent;
+        border: none;
+        padding: {metrics["title_room"] - 4}px 0px 0px 0px;
+    }}
+    QGroupBox[section="true"]::title {{
+        left: 0px;
+        top: 2px;
+    }}
     QScrollArea > QWidget > QWidget {{
         background: transparent;
     }}
@@ -410,10 +450,17 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         background: transparent;
         border: none;
     }}
-    QLabel#PreviewLabel {{
+    QLabel#PreviewLabel,
+    QFrame[previewWell="true"],
+    PreviewScrollArea {{
         background: {theme["field"]};
         border: {edge};
         border-radius: {RADIUS}px;
+        color: {theme["text_muted"]};
+    }}
+    PreviewScrollArea QLabel#PreviewLabel {{
+        background: transparent;
+        border: none;
     }}
     QLabel#EmptyStateTitle {{
         color: {theme["text"]};

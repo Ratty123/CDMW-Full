@@ -30,6 +30,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.button_icons import quiet_icon
+from cdmw.ui.empty_states import PICTURE_EXTENT
+from cdmw.ui.page_header import new_panel, page_layout
+
 from .background import LatestTask
 
 
@@ -170,9 +174,7 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
     if baseline is None or not len(baseline):
         if not root:
             raise ValueError(
-                "Motion & Combat could not read the game folder.\n\n"
-                "Set it under Settings > Paths > Game folder, then reopen "
-                f"this tab.\n\nBaseline looked for at:\n{baseline_root()}"
+                "Choose the game folder under Settings > Paths > Game folder, then press Try again."
             )
         if not Path(root).is_dir():
             raise ValueError(
@@ -249,6 +251,7 @@ class PlacementStudioTab(QWidget):
         self._progress.setVisible(False)
 
         self._action = QPushButton("Prepare Motion && Combat")
+        self._action.setProperty("primaryAction", True)
         self._action.clicked.connect(self._start)
 
         buttons = QHBoxLayout()
@@ -260,9 +263,15 @@ class PlacementStudioTab(QWidget):
         # it. Merely hiding the widgets leaves their stretch items holding a band of empty
         # space under the tab bar.
         self._bootstrap_panel = QWidget()
-        panel_layout = QVBoxLayout(self._bootstrap_panel)
-        panel_layout.setContentsMargins(24, 24, 24, 24)
+        panel_layout = page_layout(self._bootstrap_panel)
+        box, box_layout = new_panel()
+        panel_layout.addWidget(box, 1)
+        panel_layout = box_layout
         panel_layout.addStretch(1)
+        picture = QLabel()
+        picture.setAlignment(Qt.AlignCenter)
+        picture.setPixmap(quiet_icon("motion", PICTURE_EXTENT).pixmap(PICTURE_EXTENT, PICTURE_EXTENT))
+        panel_layout.addWidget(picture)
         panel_layout.addWidget(self._status)
         panel_layout.addWidget(self._progress)
         panel_layout.addLayout(buttons)
@@ -477,8 +486,7 @@ class PlacementStudioTab(QWidget):
 
         if baseline is None:
             self._status.setText(
-                f"Motion & Combat could not prepare its baseline.\n\n{error}\n\n"
-                "The rest of the app is unaffected."
+                f"Motion & Combat could not open.\n\n{error}"
             )
             self._action.setText("Try again")
             self._action.setEnabled(True)

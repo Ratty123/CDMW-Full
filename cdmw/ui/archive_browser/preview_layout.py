@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
 
 from cdmw.ui.archive_browser.item_set_components import ItemSetComponentsWidget
 from cdmw.ui.archive_browser.preview_state import archive_model_preview_refresh_tooltip
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import NoteLabel
 from cdmw.ui.preview import DotNetPreviewProfile, RustPreviewHostFrame
 from cdmw.ui.widgets import (
     ArchiveDetailsEditor,
@@ -55,18 +57,13 @@ class ArchivePreviewLayoutMixin:
         self.archive_isolated_renderer_button.setVisible(False)
 
     def _build_archive_preview_panel(self) -> None:
-        archive_preview_group = FlatSectionPanel("Preview", body_margins=(6, 0, 0, 0), body_spacing=4)
+        archive_preview_group = FlatSectionPanel("Preview")
         archive_preview_group.header_widget.setVisible(False)
-        outer_layout = archive_preview_group.layout()
-        if outer_layout is not None:
-            outer_layout.setContentsMargins(0, 0, 0, 0)
-            outer_layout.setSpacing(0)
         archive_preview_min, _archive_preview_pref, _archive_preview_max = responsive_sidebar_bounds(self, role="wide")
         self.archive_preview_min_width = archive_preview_min
         archive_preview_group.setMinimumWidth(archive_preview_min)
         self.archive_preview_group = archive_preview_group
         archive_preview_container_layout = archive_preview_group.body_layout
-        archive_preview_container_layout.setSpacing(4)
         archive_preview_main_widget = QWidget()
         archive_preview_main_widget.setMinimumWidth(0)
         archive_preview_main_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
@@ -80,9 +77,9 @@ class ArchivePreviewLayoutMixin:
         archive_preview_header.setSpacing(4)
         archive_preview_title_row = QHBoxLayout()
         archive_preview_title_row.setSpacing(6)
-        self.archive_preview_title_label = QLabel("Select an archive file")
-        self.archive_preview_title_label.setWordWrap(False)
-        self.archive_preview_title_label.setMinimumWidth(0)
+        self.archive_preview_title_label = ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)
+        self.archive_preview_title_label.setObjectName("SectionTitle")
+        self.archive_preview_title_label.setText("Select an archive file")
         self.archive_preview_title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.archive_preview_role_badge = QLabel("")
         self.archive_preview_role_badge.setObjectName("WarningBadge")
@@ -94,9 +91,6 @@ class ArchivePreviewLayoutMixin:
         self.archive_preview_loose_toggle_button = QPushButton("Loose File")
         self.archive_preview_loose_toggle_button.setToolTip("Switch between the archive preview and the matching loose file preview.")
         self.archive_preview_loose_toggle_button.setVisible(False)
-        self.archive_preview_loose_toggle_button.setMinimumWidth(86)
-        self.archive_preview_loose_toggle_button.setMinimumHeight(24)
-        self.archive_preview_loose_toggle_button.setMaximumHeight(28)
         self.archive_preview_loose_toggle_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_edit_game_table_button = QPushButton("Edit Table...")
         self.archive_edit_game_table_button.setObjectName("ArchiveEditGameTableButton")
@@ -106,14 +100,11 @@ class ArchivePreviewLayoutMixin:
         )
         self.archive_edit_game_table_button.setVisible(False)
         self.archive_edit_game_table_button.setEnabled(False)
-        self.archive_edit_game_table_button.setMinimumWidth(96)
-        self.archive_edit_game_table_button.setMinimumHeight(24)
-        self.archive_edit_game_table_button.setMaximumHeight(28)
         self.archive_edit_game_table_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_edit_game_table_button.clicked.connect(
             lambda _checked=False: self._open_current_archive_game_table_editor()
         )
-        self.archive_preview_zoom_out_button = QPushButton("-")
+        self.archive_preview_zoom_out_button = QPushButton("\u2212")
         self.archive_preview_zoom_out_button.setToolTip("Zoom out.")
         self.archive_preview_zoom_fit_button = QPushButton("Fit")
         self.archive_preview_zoom_fit_button.setToolTip("Fit the preview to the available space.")
@@ -153,20 +144,12 @@ class ArchivePreviewLayoutMixin:
         self.archive_model_preview_settings_button.setToolTip(
             "Open Preview camera input settings for orbit, pan, and inversion."
         )
-        self.archive_model_preview_settings_button.setMinimumWidth(142)
-        self.archive_model_preview_settings_button.setMaximumWidth(180)
-        self.archive_model_preview_settings_button.setMinimumHeight(24)
-        self.archive_model_preview_settings_button.setMaximumHeight(28)
         self.archive_model_preview_settings_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_asset_family_button = QPushButton("Asset Family")
         self.archive_asset_family_button.setCheckable(True)
         self.archive_asset_family_button.setToolTip(
             "Load and show the recovered file family for this selection without reducing the initial preview width."
         )
-        self.archive_asset_family_button.setMinimumWidth(110)
-        self.archive_asset_family_button.setMaximumWidth(150)
-        self.archive_asset_family_button.setMinimumHeight(24)
-        self.archive_asset_family_button.setMaximumHeight(28)
         self.archive_asset_family_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_asset_family_button.setVisible(False)
         self.archive_asset_family_button.setEnabled(False)
@@ -320,9 +303,6 @@ class ArchivePreviewLayoutMixin:
         self.archive_advanced_menu_button = FileGroupButton(self, "advanced")
         for button in (self.archive_open_menu_button, self.archive_export_menu_button,
                        self.archive_related_menu_button, self.archive_advanced_menu_button):
-            button.setMinimumWidth(72)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         archive_preview_title_row.addWidget(self.archive_preview_title_label, stretch=1)
         archive_preview_title_row.addWidget(self.archive_preview_role_badge)
@@ -342,37 +322,23 @@ class ArchivePreviewLayoutMixin:
         self.archive_view_controls_layout = archive_view_controls_layout  # hidden while editing (P4 V3)
         archive_view_controls_layout.setContentsMargins(0, 0, 0, 0)
         archive_view_controls_layout.setSpacing(6)
-        for button, width in (
-            (self.archive_preview_zoom_out_button, 30),
-            (self.archive_preview_zoom_fit_button, 42),
-            (self.archive_preview_zoom_100_button, 52),
-            (self.archive_preview_zoom_in_button, 30),
-            (self.archive_model_preview_refresh_button, 72),
-            (self.archive_isolated_renderer_button, 136),
+        for button in (
+            self.archive_preview_zoom_out_button,
+            self.archive_preview_zoom_fit_button,
+            self.archive_preview_zoom_100_button,
+            self.archive_preview_zoom_in_button,
+            self.archive_model_preview_refresh_button,
+            self.archive_isolated_renderer_button,
         ):
-            button.setMinimumWidth(width)
-            button.setMinimumHeight(24)
-            button.setMaximumHeight(26)
             button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_preview_zoom_value.setAlignment(Qt.AlignCenter)
-        self.archive_preview_zoom_value.setFrameShape(QFrame.StyledPanel)
         self.archive_preview_zoom_value.setMinimumWidth(52)
         self.archive_preview_zoom_value.setMaximumWidth(62)
-        self.archive_preview_zoom_value.setMinimumHeight(24)
-        self.archive_preview_zoom_value.setMaximumHeight(26)
         self.archive_preview_zoom_value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_preview_zoom_value.setToolTip("Current preview zoom.")
-        self.archive_model_preview_flip_v_checkbox.setMinimumWidth(66)
         self.archive_model_preview_flip_v_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_model_preview_disable_support_checkbox.setMinimumWidth(126)
         self.archive_model_preview_disable_support_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_model_preview_reset_overrides_button.setMinimumWidth(62)
-        self.archive_model_preview_reset_overrides_button.setMinimumHeight(24)
-        self.archive_model_preview_reset_overrides_button.setMaximumHeight(26)
         self.archive_model_preview_reset_overrides_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        self.archive_character_context_button.setMinimumWidth(126)
-        self.archive_character_context_button.setMinimumHeight(24)
-        self.archive_character_context_button.setMaximumHeight(26)
         self.archive_character_context_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         archive_view_controls_layout.addWidget(self.archive_preview_zoom_out_button)
         archive_view_controls_layout.addWidget(self.archive_preview_zoom_fit_button)
@@ -424,8 +390,6 @@ class ArchivePreviewLayoutMixin:
             self.archive_import_loose_mod_button,
         ):
             button.setMinimumWidth(0)
-            button.setMinimumHeight(23)
-            button.setMaximumHeight(28)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         archive_model_actions_layout = QHBoxLayout()
         archive_model_actions_layout.setContentsMargins(0, 0, 0, 0)
@@ -444,9 +408,7 @@ class ArchivePreviewLayoutMixin:
         archive_preview_header.addWidget(archive_preview_toolbar)
         archive_preview_main_layout.addLayout(archive_preview_header)
 
-        self.archive_preview_meta_label = QLabel("Select an archive file to preview it here.")
-        self.archive_preview_meta_label.setObjectName("HintLabel")
-        self.archive_preview_meta_label.setWordWrap(True)
+        self.archive_preview_meta_label = NoteLabel()
         archive_preview_main_layout.addWidget(self.archive_preview_meta_label)
         self.archive_preview_health_label = QLabel("")
         self.archive_preview_health_label.setObjectName("ArchivePreviewHealthLabel")

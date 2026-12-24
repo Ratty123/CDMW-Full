@@ -10,8 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -39,6 +38,7 @@ from PySide6.QtWidgets import (
 from cdmw.models import ModelPreviewRenderSettings, clamp_model_preview_render_settings
 from cdmw.ui.model_library.online_catalogue import build_online_catalogue_dialog
 from cdmw.ui.model_library.settings import MODEL_LIBRARY_FILTER_COLUMNS
+from cdmw.ui.page_header import header_bar, new_panel, section
 from cdmw.ui.wrapping_layout import WrappingLayout
 
 SOURCES_LANE_MIN_WIDTH = 256
@@ -152,33 +152,12 @@ class ModelLibraryColumnFilterRow(QWidget):
             self._sync_geometry()
 
 
-class _ViewButton(QPushButton):
-    """Checkable view switch sized for the bold text the theme gives it when checked."""
-
-    def __init__(self, text: str) -> None:
-        super().__init__()
-        self.setCheckable(True)
-        self.setText(text)
-
-    def _bold_extra_width(self) -> int:
-        text = self.text().replace("&&", "\0").replace("&", "").replace("\0", "&")
-        bold = QFont(self.font())
-        bold.setWeight(QFont.Weight.DemiBold)
-        return max(0, QFontMetrics(bold).horizontalAdvance(text) - self.fontMetrics().horizontalAdvance(text))
-
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        hint = super().sizeHint()
-        return QSize(hint.width() + self._bold_extra_width(), hint.height())
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        hint = super().minimumSizeHint()
-        return QSize(hint.width() + self._bold_extra_width(), hint.height())
-
-
 def _fixed_button(text: str, *, tooltip: str = "", view_switch: bool = False) -> QPushButton:
     # Pass the text straight to a known widget so the localization manifest
     # generator infers this helper as a text sink.
-    button = _ViewButton(text) if view_switch else QPushButton(text)
+    button = QPushButton(text)
+    button.setCheckable(view_switch)
+    button.setProperty("modeButton", view_switch)
     button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     if tooltip:
         button.setToolTip(tooltip)
@@ -194,13 +173,8 @@ def _field_label(text: str) -> QLabel:
 def build_command_strip(tab: object) -> QWidget:
     """View switch, search, and the toggles for the Sources lane and filters."""
 
-    strip = tab._model_library_command_strip = QFrame()
-    strip.setObjectName("ModelLibraryCommandStrip")
-    strip.setFrameShape(QFrame.Shape.NoFrame)
-    strip.setProperty("commandBar", True)
-    layout = QHBoxLayout(strip)
-    layout.setContentsMargins(8, 6, 8, 6)
-    layout.setSpacing(6)
+    strip, layout = header_bar("ModelLibraryCommandStrip")
+    tab._model_library_command_strip = strip
 
     tab._updating_results_query = False
     # The panel toggles are plain buttons so that only the view switch reads as
@@ -280,7 +254,7 @@ def build_filters_strip(tab: object) -> QWidget:
     strip.setFrameShape(QFrame.Shape.NoFrame)
     strip.setProperty("surfaceCard", True)
     layout = QHBoxLayout(strip)
-    layout.setContentsMargins(8, 6, 8, 6)
+    layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(12)
 
     mirror_fields = tab._mirror_filter_fields = QWidget()
@@ -348,12 +322,11 @@ def build_controls_panel(tab: object) -> QWidget:
     panel.setMinimumWidth(0)
     panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
     layout = tab._model_library_controls_layout = QVBoxLayout(panel)
-    layout.setContentsMargins(0, 0, 6, 0)
-    layout.setSpacing(6)
+    layout.setContentsMargins(0, 0, 0, 0)
 
     local_group = tab.local_group = QGroupBox("Local Folders")
     local_layout = QVBoxLayout(local_group)
-    local_layout.setContentsMargins(4, 6, 4, 4)
+    local_layout.setContentsMargins(8, 8, 8, 8)
     local_layout.setSpacing(6)
     tab.local_path_edit = QLineEdit()
     tab.local_path_edit.setMinimumWidth(0)
@@ -383,8 +356,7 @@ def build_controls_panel(tab: object) -> QWidget:
     root_buttons_layout.addWidget(tab.open_local_root_button)
     root_buttons_layout.addWidget(tab.remove_local_root_button)
     local_layout.addWidget(root_buttons)
-    layout.addWidget(local_group)
-    layout.addStretch(1)
+    layout.addWidget(local_group, stretch=1)
 
     build_online_catalogue_dialog(tab, _PathHintLabel)
 
@@ -404,10 +376,7 @@ def build_controls_panel(tab: object) -> QWidget:
 
 
 def build_results_panel(tab: object) -> QWidget:
-    panel = QWidget()
-    layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 6, 0)
-    layout.setSpacing(6)
+    panel, layout = new_panel()
 
     tab.results_tree = QTreeWidget()
     tab.results_tree.setColumnCount(10)
@@ -488,10 +457,8 @@ def build_results_panel(tab: object) -> QWidget:
 def build_preview_panel(tab: object) -> QWidget:
     """The selection pane: name, preview, actions, and details."""
 
-    panel = QWidget()
-    layout = tab._model_library_preview_layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 0, 0)
-    layout.setSpacing(6)
+    panel, layout = new_panel()
+    tab._model_library_preview_layout = layout
 
     tab.details_edit = QLineEdit()
     tab.details_edit.setObjectName("ModelLibrarySelectionTitle")
@@ -523,7 +490,7 @@ def build_preview_panel(tab: object) -> QWidget:
     inline_render_settings.high_quality_by_default = True
     tab.inline_preview_render_settings = clamp_model_preview_render_settings(inline_render_settings)
     preview_card = QFrame()
-    preview_card.setProperty("surfaceCard", True)
+    preview_card.setProperty("previewWell", True)
     preview_card_layout = QVBoxLayout(preview_card)
     preview_card_layout.setContentsMargins(4, 4, 4, 4)
     preview_card_layout.setSpacing(0)
@@ -595,7 +562,6 @@ def build_preview_panel(tab: object) -> QWidget:
     selection_group = tab.selection_group = QGroupBox("Details")
     selection_group.setObjectName("ModelLibrarySelectionGroup")
     selection_layout = QVBoxLayout(selection_group)
-    selection_layout.setContentsMargins(4, 6, 4, 4)
     selection_layout.setSpacing(4)
     tab.details_text = QPlainTextEdit()
     tab.details_text.setObjectName("ModelLibraryDetailsText")
@@ -605,7 +571,7 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.details_text.setMinimumHeight(96)
     tab.details_text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
     selection_layout.addWidget(tab.details_text, stretch=1)
-    layout.addWidget(selection_group, stretch=2)
+    layout.addWidget(section(selection_group), stretch=2)
 
     tab.status_label = QLabel("")
     tab.status_label.setObjectName("HintLabel")
