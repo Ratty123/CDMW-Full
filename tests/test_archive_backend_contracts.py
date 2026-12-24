@@ -32,6 +32,7 @@ from cdmw.domain.archives.catalogue_operations import (
     FetchPageRequest,
     PrepareEntriesRequest,
     PrepareEntriesResult,
+    UnreadableEntry,
 )
 from cdmw.domain.archives.catalogue_wire import ArchiveContractError, to_wire
 
@@ -201,11 +202,13 @@ def test_prepare_entries_contract_is_bounded_and_parses_stream_batches() -> None
         "session_id": "session-a",
         "entry_ids": [7, 9],
         "content_analysis_entry_id": None,
+        "allow_unreadable": False,
     }
     assert to_wire(PrepareEntriesRequest("session-a", (7, 9), content_analysis_entry_id=7)) == {
         "session_id": "session-a",
         "entry_ids": [7, 9],
         "content_analysis_entry_id": 7,
+        "allow_unreadable": False,
     }
     result = PrepareEntriesResult.from_wire(
         {
@@ -225,12 +228,14 @@ def test_prepare_entries_contract_is_bounded_and_parses_stream_batches() -> None
                 }
             ],
             "requested": 2,
-            "prepared": 2,
+            "prepared": 1,
             "total_bytes": 4096,
+            "unreadable": [{"entry_id": 9, "path": "texture/example.dds", "message": "damaged"}],
         }
     )
     assert result.items[0].entry.entry_id == 7
     assert result.total_bytes == 4096
+    assert result.unreadable == (UnreadableEntry(9, "texture/example.dds", "damaged"),)
 
     with pytest.raises(ValueError, match="at least one"):
         PrepareEntriesRequest("session-a", ())

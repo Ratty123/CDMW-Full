@@ -129,7 +129,8 @@ class ArchiveRemoteWindowBridge(QObject):
             self._model,
             parent=self,
         )
-        self._preview_dependencies = ArchiveRemotePreviewDependencyProvider(window.archive.archive_catalogue_service, parent=self)
+        self._preview_dependencies = ArchiveRemotePreviewDependencyProvider(
+            window.archive.archive_catalogue_service, parent=self, allow_unreadable_textures=True)
         if self._preview_dependencies is not None:
             self._preview_dependencies.ready.connect(self.previewDependenciesReady.emit)
             self._preview_dependencies.failed.connect(self.previewDependenciesFailed.emit)
