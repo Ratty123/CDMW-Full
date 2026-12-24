@@ -79,10 +79,15 @@ def studio(app, archives, tmp_path):
 def test_opening_reads_names_and_lists_banks(app, studio) -> None:
     assert studio.objectName() == "audio_studio"
     assert [studio.tabs.tabText(index) for index in range(studio.tabs.count())] == [
-        "HIRC && Events", "Bus Mixer", "Voiceover && Script", "Batch && Configs"]
+        "Voice Lines", "Sounds", "Volume", "Sound Banks", "Sound Configs"]
+    # It opens on the voice lines; the raw banks and configs wait behind Advanced.
+    assert studio.tabs.currentWidget() is studio.voiceover_page
+    assert not studio.tabs.isTabVisible(studio.tabs.indexOf(studio.hirc_page))
+    studio.tabs.set_advanced_shown(True)
+    assert studio.tabs.isTabVisible(studio.tabs.indexOf(studio.config_page))
     listed = [studio.hirc_page.bank_list.item(row).text() for row in range(studio.hirc_page.bank_list.count())]
     assert listed == ["Init", "zz_bank_steps"]
-    assert "Wwise names loaded" in studio.status_label.text()
+    assert "sounds in" in studio.status_label.text()
 
 
 def test_choosing_a_bank_fills_the_named_event_tree(app, studio) -> None:
@@ -108,16 +113,51 @@ def test_open_path_routes_banks_the_init_bank_and_pasound(app, studio) -> None:
     assert "Names from .pasound" in studio.status_label.text()
 
 
+def test_sounds_lists_every_named_sound_and_replaces_one(app, studio, archives, tmp_path, monkeypatch) -> None:
+    from cdmw.ui.audio_studio.workspace import TAB_SOUNDS
+
+    page, tray = studio.sounds_page, studio.replacements
+    studio.tabs.setCurrentIndex(TAB_SOUNDS)
+    listed = [page.sounds.item(row, 0).text() for row in range(page.sounds.rowCount())]
+    assert "zz_step" in listed
+    page.search_edit.setText("zz nothing")
+    page.apply_search()
+    assert all(page.sounds.isRowHidden(row) for row in range(page.sounds.rowCount()))
+    page.search_edit.setText("steps zz_step")  # the bank's name finds it too
+    page.apply_search()
+    row = listed.index("zz_step")
+    assert not page.sounds.isRowHidden(row)
+    page.sounds.selectRow(row)
+    assert _pump(app, lambda: page.versions.rowCount() > 0)
+    assert page.versions.item(0, 0).text() == f"1 of {page.versions.rowCount()}"
+
+    mine = tmp_path / "mine.wav"
+    mine.write_bytes(b"RIFF")
+    monkeypatch.setattr("cdmw.ui.audio_studio.replacements.QFileDialog.getOpenFileName",
+                        lambda *_args, **_kw: (str(mine), ""))
+    page.replace_versions([0])
+    assert len(tray.targets) == 1 and tray.sources[tray.targets[0]] == str(mine)
+    assert tray.table.item(0, 0).text().startswith("zz_step")
+    assert tray.write_button.isVisible() and tray.write_button.isEnabled()
+    assert tray.list_button.text() == "Replacements (1)"
+    tray.show_list()
+    tray.table.selectRow(0)
+    tray.remove_button.click()
+    assert not tray.targets and tray.write_button.isHidden()
+
+
 def test_the_mixer_hands_its_plan_to_the_loose_mod_writer(app, studio) -> None:
     from cdmw.ui.audio_studio.workspace import TAB_MIXER
 
     studio.tabs.setCurrentIndex(TAB_MIXER)
     page = studio.mixer_page
     assert _pump(app, lambda: page.view is not None)
-    assert "BusVolume is a bus's own gain" in page.findChildren(type(page.status_label))[0].text()
+    assert "BusVolume is a bus's own gain" in page.status_label.toolTip()
+    assert studio.replacements.write_button.isHidden()  # nothing to export yet
     row = next(index for index, bus in enumerate(page.view.rows) if bus.object_id == SFX)
     page.table.item(row, 4).setText("-12")
-    page.write_button.click()
+    assert "1 volume change" in studio.replacements.status_label.text()
+    studio.replacements.write_button.click()
     assert len(studio.writes) == 1
     path, plan, lines = studio.writes[0]
     assert path == INIT_BANK_PATH
@@ -126,10 +166,9 @@ def test_the_mixer_hands_its_plan_to_the_loose_mod_writer(app, studio) -> None:
 
 
 def test_configs_load_read_only_with_names(app, studio) -> None:
-    from cdmw.ui.audio_studio.workspace import TAB_BATCH
+    from cdmw.ui.audio_studio.workspace import TAB_CONFIGS
 
-    studio.tabs.setCurrentIndex(TAB_BATCH)
-    studio.batch_page.inner_tabs.setCurrentWidget(studio.config_page)
+    studio.tabs.setCurrentIndex(TAB_CONFIGS)
     page = studio.config_page
     assert _pump(app, lambda: page.views)
     assert page.text.isReadOnly()
@@ -345,7 +384,7 @@ def test_bus_mixer_inspector_faders_presets_filters_and_pending_changes(app, stu
     app.processEvents()
     assert page.table.item(sfx_row, 4).text() == "-6"
     assert page.pending_list.count() == 1
-    assert page.reset_all_button.isEnabled()
+    assert page.reset_all_button.isVisible()
     assert [(e.object_id, e.target, e.value) for e in page.plan().values] == [(SFX, "property:BusVolume", -6.0)]
 
     page.bus_volume_control.reset_button.click()
@@ -358,8 +397,8 @@ def test_bus_mixer_inspector_faders_presets_filters_and_pending_changes(app, stu
     assert page.bus_volume_control.spin.value() == -12.0
     assert page.pending_list.count() == 1
 
-    page.named_only.setChecked(True)
-    app.processEvents()
+    # Groups without a name start hidden.
+    assert page.named_only.isChecked()
     assert page.table.isRowHidden(unnamed_row)
     assert not page.table.isRowHidden(sfx_row)
 

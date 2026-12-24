@@ -458,7 +458,7 @@ def _audio_state(call):
             return {"built": False, "note": "Audio & Voiceover has not been opened; open true opens it."}
         names = studio.names
         hirc, mixer, voice = studio.hirc_page, studio.mixer_page, studio.voiceover_page
-        replacer = getattr(getattr(studio, "batch_page", None), "replacer", None)
+        tray = getattr(studio, "replacements", None)
         bank_view = getattr(hirc, "view", None)
         mixer_view = getattr(mixer, "view", None)
         catalog = getattr(voice, "catalog", None)
@@ -483,8 +483,10 @@ def _audio_state(call):
                                                         "named_only": current.named_only},
                 "matching": len(getattr(voice, "matching", ()) or ()),
             },
-            "batch": {"targets": list(getattr(replacer, "targets", ()) or ()),
-                      "with_replacement": len(getattr(replacer, "sources", {}) or {})},
+            "batch": {"targets": list(getattr(tray, "targets", ()) or ()),
+                      "with_replacement": len(getattr(tray, "sources", {}) or {}),
+                      "volume_changes": mixer.change_count() if hasattr(mixer, "change_count") else 0,
+                      "status": tray.status_label.text() if tray is not None else ""},
         }
 
     return call.context.ui_call(read)
@@ -563,12 +565,12 @@ def audio_tools():
              {"query": TEXT, "root": root, "in_archives_only": {"type": "boolean", "default": False}},
              runs_on=ON_WORKER, paged="banks", keywords=keywords),
         tool("audio.buses", READ,
-             "Read the runtime init bank's (sound/windows) audio and auxiliary buses as Bus Mixer shows them: id, "
+             "Read the runtime init bank's (sound/windows) audio and auxiliary buses as the Volume tab shows them: id, "
              "name and where it came from (pasound, or hash_matched for a guess), parent, stored BusVolume/Volume "
              "values and what each can add; plus the auxiliary buses and audio devices .pasound names.",
              "service:audio_studio_service.load_mixer_view", _audio_buses, runs_on=ON_WORKER, keywords=keywords),
         tool("audio.voice_lines", READ,
-             "Search voice lines (named and localized numeric .wem) as Voiceover & Script does: by speaker, voice "
+             "Search voice lines (named and localized numeric .wem) as the Voice Lines tab does: by speaker, voice "
              "language, source (base or dlc_01), text (in the subtitle, string key or file name), string_key and "
              "named_only, with subtitles from subtitle_language (eng, kor, jpn, ...). Each line gives its path, "
              f"speaker, string key and subtitle. At most {_MAX_ROWS:,} rows; the first call lists voice lines "
@@ -580,9 +582,9 @@ def audio_tools():
               "subtitle_language": {"type": "string", "maxLength": 16, "default": "eng"}},
              runs_on=ON_WORKER, paged="lines", keywords=keywords),
         tool("audio.state", READ,
-             "What the Audio & Voiceover tool (Authoring) shows: its page, status, the Wwise names it loaded, the "
-             "bank open in HIRC & Events, the Bus Mixer, the Voiceover & Script filter and matches, and the Batch "
-             "Replace targets. open true opens the tool first.",
+             "What the Audio & Voiceover tool shows: its tab, status, the Wwise names it loaded, the bank open in "
+             "Sound Banks, the Volume tab, the Voice Lines filter and matches, and what waits to be exported "
+             "(replacements and volume changes). open true opens the tool first.",
              "ui:AudioStudioWorkspace", _audio_state, {"open": {"type": "boolean", "default": False}},
              keywords=keywords),
     ]

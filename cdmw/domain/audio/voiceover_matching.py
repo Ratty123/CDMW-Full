@@ -229,7 +229,8 @@ def normalize_dmm_language(value: str) -> str:
                "ja": "japanese", "jpn": "japanese", "zh": "chinese(prc)", "chinese": "chinese(prc)",
                "zho-cn": "chinese(prc)", "fr": "french", "fre": "french", "de": "german", "ger": "german",
                "es": "spanish(es)", "spanish": "spanish(es)", "spa-es": "spanish(es)", "pt": "portuguese(br)",
-               "portuguese": "portuguese(br)", "por-br": "portuguese(br)", "pt-br": "portuguese(br)"}
+               "portuguese": "portuguese(br)", "por-br": "portuguese(br)", "pt-br": "portuguese(br)",
+               "zh-hans": "chinese(prc)", "es-es": "spanish(es)"}
     return aliases.get(text, "")
 
 

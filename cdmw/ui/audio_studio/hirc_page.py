@@ -1,4 +1,4 @@
-"""HIRC & Events: pick a bank by name, browse Event -> Action -> Container -> Sound -> Media, audition."""
+"""Sound Banks: pick a bank by name, browse Event -> Action -> Container -> Sound -> Media, audition."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ class HircEventsPage(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         self.bank_filter = QLineEdit()
         self.bank_filter.setObjectName("audioStudioBankFilter")
-        self.bank_filter.setPlaceholderText("Filter banks by name or id")
+        self.bank_filter.setPlaceholderText("Search banks")
         self.bank_list = QListWidget()
         self.bank_list.setObjectName("audioStudioBankList")
         self.bank_count_label = QLabel("Banks load when the archives are scanned.")
@@ -73,7 +73,7 @@ class HircEventsPage(QWidget):
         filter_row.setContentsMargins(0, 0, 0, 0)
         self.tree_filter = QLineEdit()
         self.tree_filter.setObjectName("audioStudioTreeFilter")
-        self.tree_filter.setPlaceholderText("Filter events by name, id or type")
+        self.tree_filter.setPlaceholderText("Search this bank by name, id or type")
         self.expand_all_button = QPushButton("Expand All")
         self.expand_all_button.setObjectName("audioStudioHircExpandAll")
         self.collapse_all_button = QPushButton("Collapse All")
@@ -84,7 +84,7 @@ class HircEventsPage(QWidget):
 
         self.tree = QTreeWidget()
         self.tree.setObjectName("audioStudioHircTree")
-        self.tree.setHeaderLabels(["Wwise object", "Object type", "Details"])
+        self.tree.setHeaderLabels(["Name", "Type", "Details"])
         self.tree.setUniformRowHeights(True)
         self.tree.setExpandsOnDoubleClick(False)
         self.tree.setAlternatingRowColors(True)
@@ -143,7 +143,7 @@ class HircEventsPage(QWidget):
             self.open_bank(path)
         elif self.view is None and self.choices:
             self.header_label.setText(
-                f"{len(self.choices):,} named banks ready — select a bank on the left to inspect its HIRC events."
+                "Choose a bank on the left to see its events, containers and sounds."
             )
 
     def _apply_bank_filter(self) -> None:
@@ -186,8 +186,8 @@ class HircEventsPage(QWidget):
     def show_bank(self, view) -> None:
         self.view = view
         title = f"{view.bank_name} ({view.path})" if view.bank_name else view.path
-        counts = (f"{view.decoded_count:,} of {view.object_count:,} HIRC objects decoded; "
-                  f"{len(view.tree.events):,} events; {len(view.embedded_media):,} embedded sounds.")
+        counts = (f"{len(view.tree.events):,} events, {len(view.embedded_media):,} sounds stored in the bank; "
+                  f"{view.decoded_count:,} of {view.object_count:,} Wwise objects read.")
         lines = [title, counts]
         lines.extend(view.notes)
         self._base_header_text = "\n".join(lines)

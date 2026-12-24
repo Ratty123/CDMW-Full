@@ -27,6 +27,7 @@ class ArchiveAudioStudioActionsMixin:
             status=lambda message, error=False: self.shell.set_status_message(message, error=error),
             cache_dir=cache_dir,
             dmm_selected_language=self._audio_studio_dmm_language,
+            ui_language=lambda: str(self._audio_studio_settings().value("appearance/language", "") or ""),
             wwise_console_path=self._audio_studio_wwise_console_path,
             write_loose_files=self._write_audio_studio_files,
             archive_entries=lambda: tuple(getattr(self, "archive_entries", ()) or ()),

@@ -37,6 +37,7 @@ from cdmw.domain.audio.audio_batch_plan import (
     detect_wwise_console,
     loudnorm_filter,
     peak_normalize_pcm16,
+    split_bank_sound,
     vorbis_header_refusal,
     wsources_xml,
     wwise_console_commands,
@@ -402,6 +403,36 @@ class WwiseConsoleEncoder:
 # --------------------------------------------------------------------------- batch replace
 
 
+def _media_id(target: str) -> int | None:
+    """The numeric media id a target names, or None for a named voice line."""
+
+    bank_sound = split_bank_sound(target)
+    if bank_sound is not None:
+        return bank_sound[1]
+    stem = str(target).rsplit("/", 1)[-1][:-4]
+    return int(stem) if stem.isdigit() else None
+
+
+def _original_media(target: str, lookup: EntriesLookup) -> bytes:
+    """The shipped sound a target replaces: its `.wem`, or the copy a bank holds."""
+
+    from cdmw.core.archive_extraction import read_archive_entry_data
+    from cdmw.core.archive_wwise_bank import read_bank_embedded_bytes, read_embedded_media
+
+    bank_sound = split_bank_sound(target)
+    path, source_id = bank_sound if bank_sound is not None else (target, 0)
+    entry = active_entry(lookup, path)
+    if entry is None:
+        raise AudioStudioError(f"The archives hold no {path}.")
+    data = read_archive_entry_data(entry)[0]
+    if bank_sound is None:
+        return data
+    embedded = next((item for item in read_embedded_media(data) if item.source_id == source_id), None)
+    if embedded is None:
+        raise AudioStudioError(f"{path} does not embed media {source_id}.")
+    return read_bank_embedded_bytes(data, embedded)
+
+
 def target_kind(path: str) -> str:
     line = classify_wem_path(path)
     if line is not None and not line.numeric:
@@ -413,16 +444,12 @@ def measure_batch(pairs: Sequence[tuple[str, str]], lookup: EntriesLookup, *, st
                   ffmpeg: str | None = None) -> tuple[ReplacementInput, ...]:
     """(target archive path, user file) pairs with the durations and sizes the guardrails compare."""
 
-    from cdmw.core.archive_extraction import read_archive_entry_data
     from cdmw.core.archive_wwise_stream import read_wem_stream_info
 
     measured = []
     for target, source in pairs:
         raise_if_cancelled(stop_event, "Measuring the batch was cancelled.")
-        entry = active_entry(lookup, target)
-        if entry is None:
-            raise AudioStudioError(f"The archives hold no {target}.")
-        original = read_archive_entry_data(entry)[0]
+        original = _original_media(target, lookup)
         info = read_wem_stream_info(original)
         new_duration = input_duration(Path(source), ffmpeg=ffmpeg, stop_event=stop_event)
         rate = info.sample_rate if info is not None else VOICE_SAMPLE_RATE
@@ -438,6 +465,9 @@ def measure_batch(pairs: Sequence[tuple[str, str]], lookup: EntriesLookup, *, st
 def _media_language(path: str) -> str:
     """The language folder of localized media, or "" for language-free media."""
 
+    bank_sound = split_bank_sound(path)
+    if bank_sound is not None:
+        return _bank_language(bank_sound[0])
     parts = str(path).replace("\\", "/").strip("/").casefold().split("/")
     return parts[3] if len(parts) == 5 and parts[2] == "media" else ""
 
@@ -461,16 +491,16 @@ def _banks_holding_media(plan: BatchPlan, archive_entries: Sequence[object], cac
     from cdmw.core.archive_audio import active_archive_entries
     from cdmw.core.archive_extraction import read_archive_entry_data
 
-    ids = {int(item.target_path.rsplit("/", 1)[-1][:-4]) for item in plan.items
-           if target_kind(item.target_path) == TARGET_MEDIA and item.target_path.rsplit("/", 1)[-1][:-4].isdigit()}
+    languages = {media_id: _media_language(item.target_path) for item in plan.items
+                 if target_kind(item.target_path) == TARGET_MEDIA
+                 and (media_id := _media_id(item.target_path)) is not None}
+    ids = set(languages)
     if not ids:
         return {}
     banks = active_archive_entries([entry for entry in archive_entries
                                     if str(getattr(entry, "path", "")).casefold().endswith(".bnk")])
     on_log(f"Looking for the banks that play {len(ids):,} media id(s) among {len(banks):,} banks...")
     needles = {media_id: struct.pack("<I", media_id) for media_id in ids}
-    languages = {media_id: _media_language(item.target_path) for item in plan.items
-                 for media_id in ids if item.target_path.endswith(f"/{media_id}.wem")}
     found: dict[int, list] = {}
     for index, bank in enumerate(banks):
         if index % 100 == 0:
@@ -527,10 +557,7 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
         originals: dict[str, bytes] = {}
         infos = {}
         for item in plan.items:
-            entry = active_entry(lookup, item.target_path)
-            if entry is None:
-                raise AudioStudioError(f"The archives hold no {item.target_path}.")
-            originals[item.target_path] = read_archive_entry_data(entry)[0]
+            originals[item.target_path] = _original_media(item.target_path, lookup)
             infos[item.target_path] = read_wem_stream_info(originals[item.target_path])
 
         # 1. Prepare every user file (normalized WAV, or the .wem itself).
@@ -589,15 +616,16 @@ def build_batch_replacements(plan: BatchPlan, lookup: EntriesLookup, archive_ent
                     media_out[item.target_path] = (Path(source).read_bytes(), hashlib.sha256(original).hexdigest(), ())
                 continue
             media = build_wwise_replacement_media(original, Path(source))
-            source_id = int(item.target_path.rsplit("/", 1)[-1][:-4])
+            source_id = _media_id(item.target_path)
             playing = banks_by_media.get(source_id, [])
             language = _media_language(item.target_path)
             if language and language not in _LOCALIZED_BANK_FOLDERS:
                 notes.append(f"No {language} bank folder ships; which bank plays {language} media is not measured, so only "
                              "language-free banks were updated.")
-            wem_entry = active_entry(lookup, item.target_path)
+            # A sound stored only inside banks has no loose file to write.
+            loose = [] if split_bank_sound(item.target_path) else [active_entry(lookup, item.target_path)]
             replacement = build_wwise_media_replacement(
-                source_id, media, original_media=original, wem_entries=[wem_entry], bank_entries=playing,
+                source_id, media, original_media=original, wem_entries=loose, bank_entries=playing,
                 read_entry=read_bank, stop_event=stop_event, on_log=log,
             )
             for entry, data in replacement.payloads:

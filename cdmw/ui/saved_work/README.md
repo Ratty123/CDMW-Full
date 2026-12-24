@@ -32,7 +32,7 @@ rules, the build and every file operation live below it. Archived plan:
   **Adopt Selected Work**, **Remove**, **Earlier**, **Later**.
 - **Build:** Preset box and **Save Preset...**, **Send to DMM**, **Check Build**, **Build
   Unified Mod...**, **Dry-Run in Conflict Inspector**, **Export .cdmwproj.zip...**, **Cancel**.
-- **Add to Active Project (.cdmwproj):** on Audio & Voiceover (Bus Mixer, Batch Replace),
+- **Add to Active Project (.cdmwproj):** at the bottom of Audio & Voiceover,
   UI & HUD Studio (Export) and Atmosphere & Weather. The Active Project is the project
   last opened in Drafts & Mods. Adding again under the same name replaces that component.
 

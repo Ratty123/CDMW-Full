@@ -1,4 +1,7 @@
-"""Bus Mixer: the runtime init bank's buses, with BusVolume and Volume written as a DMM loose mod."""
+"""Volume: the runtime init bank's buses as sound groups, with their BusVolume and Volume.
+
+A change waits with the replacements at the bottom of the workspace, which exports both.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +18,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QMessageBox,
     QPushButton,
     QSlider,
     QSplitter,
@@ -231,7 +233,7 @@ class _GainControl(QWidget):
             widget.setEnabled(editable)
         if not editable:
             self._set_widgets(0.0)
-            self.stored_label.setText("Not editable on this bus")
+            self.stored_label.setText("Cannot be changed here")
             self.reset_button.setEnabled(False)
             return
 
@@ -252,6 +254,9 @@ class _GainControl(QWidget):
 
 
 class BusMixerPage(QWidget):
+    #: The volume changes that wait to be exported became more, fewer or different.
+    changes_changed = Signal()
+
     def __init__(self, studio) -> None:
         super().__init__(studio)
         self.studio = studio
@@ -261,43 +266,43 @@ class BusMixerPage(QWidget):
         self._prefixes: list[str] = []
         self._routes: list[str] = []
         self._children: dict[int, int] = {}
-        self._base_status_text = "The mixer loads when this page is first shown."
+        self._base_status_text = "The volumes load when this page is first shown."
 
         layout = QVBoxLayout(self)
-        # Keep this hint as the first QLabel child for existing contract checks.
-        hint = QLabel(
-            f"Runtime buses from {INIT_BANK_PATH} (Init); soundcommon/ is ignored. BusVolume is a bus's own gain "
-            "(and its child buses); Volume reaches only sounds routed straight to that bus. Select a bus to adjust "
-            "its faders, or double-click a New cell. Changes export as a DMM loose mod; the installed game is not changed."
-        )
-        hint.setObjectName("HintLabel")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-
         filter_bar = WrappingLayout()
         filter_bar.setSpacing(6)
         self.filter_edit = QLineEdit()
         self.filter_edit.setObjectName("audioStudioMixerFilter")
         self.filter_edit.setMinimumWidth(220)
-        self.filter_edit.setPlaceholderText("Filter buses by name or id (e.g. bgm, sfx, voice)...")
+        self.filter_edit.setPlaceholderText("Search groups, such as bgm, sfx or voice")
         self.type_filter = QComboBox()
         self.type_filter.setObjectName("audioStudioMixerTypeFilter")
-        self.type_filter.addItem("All bus types", "")
+        self.type_filter.addItem("All types", "")
         self.type_filter.addItem("Audio bus", "Audio bus")
         self.type_filter.addItem("Auxiliary bus", "Auxiliary bus")
         self.named_only = QCheckBox("Named only")
         self.named_only.setObjectName("audioStudioMixerNamedOnly")
-        self.modified_only = QCheckBox("Modified only")
+        self.named_only.setChecked(True)
+        self.named_only.setToolTip("Hide the groups the game stores without a name")
+        self.modified_only = QCheckBox("Changed only")
         self.modified_only.setObjectName("audioStudioMixerModifiedOnly")
         filter_bar.addWidget(self.filter_edit)
         filter_bar.addWidget(self.type_filter)
         filter_bar.addWidget(self.named_only)
         filter_bar.addWidget(self.modified_only)
+        self.reload_button = QPushButton("Reload")
+        self.reload_button.setObjectName("audioStudioMixerReload")
+        self.reload_button.setToolTip("Read the volumes from the game again")
+        filter_bar.addWidget(self.reload_button)
         layout.addLayout(filter_bar)
 
         self.status_label = QLabel(self._base_status_text)
         self.status_label.setObjectName("audioStudioMixerStatus")
         self.status_label.setWordWrap(True)
+        self.status_label.setToolTip(
+            f"The groups are the runtime buses of {INIT_BANK_PATH} (Init); soundcommon/ is ignored. BusVolume is a "
+            "bus's own gain (and its child buses); Volume reaches only sounds routed straight to that bus."
+        )
         layout.addWidget(self.status_label)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
@@ -306,8 +311,14 @@ class BusMixerPage(QWidget):
         self.table = QTableWidget(0, 6)
         self.table.setObjectName("audioStudioMixerTable")
         self.table.setHorizontalHeaderLabels(
-            ["Bus", "Bus type", "BusVolume (dB)", "Volume (dB)", "New BusVolume", "New Volume"]
+            ["Sound group", "Type", "Volume (dB)", "Own sounds (dB)", "New volume", "New own sounds"]
         )
+        for column, tip in enumerate((
+            "A Wwise bus, inside the group it plays through", "Audio bus or auxiliary bus",
+            "BusVolume: this group and every group inside it", "Volume: only sounds played straight in this group",
+            "The new BusVolume. Double-click to type one.", "The new Volume. Double-click to type one.",
+        )):
+            self.table.horizontalHeaderItem(column).setToolTip(tip)
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -326,14 +337,14 @@ class BusMixerPage(QWidget):
         inspector_layout.setContentsMargins(0, 0, 0, 0)
         inspector_layout.setSpacing(8)
 
-        self.inspector_group = QGroupBox("Selected Bus")
+        self.inspector_group = QGroupBox("Selected group")
         self.inspector_group.setObjectName("audioStudioMixerInspector")
         selected_layout = QVBoxLayout(self.inspector_group)
         selected_layout.setSpacing(6)
 
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
-        self.bus_title_label = QLabel("Select a bus on the left")
+        self.bus_title_label = QLabel("Select a group on the left")
         self.bus_title_label.setObjectName("audioStudioMixerSelectedBusTitle")
         self.bus_title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         title_font = self.bus_title_label.font()
@@ -346,22 +357,22 @@ class BusMixerPage(QWidget):
         title_row.addWidget(self.bus_type_chip)
         selected_layout.addLayout(title_row)
 
-        self.bus_meta_label = QLabel("Load the init bank to inspect bus routing and gains.")
+        self.bus_meta_label = QLabel("")
         self.bus_meta_label.setObjectName("HintLabel")
         self.bus_meta_label.setWordWrap(True)
         self.bus_meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         selected_layout.addWidget(self.bus_meta_label)
 
         self.bus_volume_control = _GainControl(
-            "Bus Gain (BusVolume)",
-            "Affects this bus and its child buses",
+            "Volume",
+            "This group and every group inside it",
             presets=_BUS_VOLUME_PRESETS,
             parent=self.inspector_group,
         )
         self.bus_volume_control.setObjectName("audioStudioMixerBusVolumeControl")
         self.volume_control = _GainControl(
-            "Direct Sound Gain (Volume)",
-            "Affects only sounds routed straight to this bus",
+            "Own sounds only",
+            "Only the sounds played straight in this group",
             presets=_DIRECT_VOLUME_PRESETS,
             parent=self.inspector_group,
         )
@@ -370,13 +381,11 @@ class BusMixerPage(QWidget):
         selected_layout.addWidget(self.volume_control)
         inspector_layout.addWidget(self.inspector_group)
 
-        self.pending_group = QGroupBox("Pending Changes")
+        self.pending_group = QGroupBox("Changes")
         self.pending_group.setObjectName("audioStudioMixerPendingGroup")
         pending_layout = QVBoxLayout(self.pending_group)
         pending_layout.setSpacing(6)
-        self.pending_empty_label = QLabel(
-            "No changes yet. Select a bus and move a fader, click a dB preset, or double-click a New cell."
-        )
+        self.pending_empty_label = QLabel("No changes yet. Move a slider or press a dB button.")
         self.pending_empty_label.setObjectName("HintLabel")
         self.pending_empty_label.setWordWrap(True)
         self.pending_list = QListWidget()
@@ -387,12 +396,12 @@ class BusMixerPage(QWidget):
         pending_layout.addWidget(self.pending_list, 1)
 
         pending_buttons = QHBoxLayout()
-        self.revert_bus_button = QPushButton("Revert Selected Bus")
+        self.revert_bus_button = QPushButton("Undo This Group")
         self.revert_bus_button.setObjectName("audioStudioMixerRevertBus")
-        self.revert_bus_button.setEnabled(False)
-        self.reset_all_button = QPushButton("Reset All Changes")
+        self.revert_bus_button.hide()
+        self.reset_all_button = QPushButton("Undo All")
         self.reset_all_button.setObjectName("audioStudioMixerResetAll")
-        self.reset_all_button.setEnabled(False)
+        self.reset_all_button.setVisible(False)
         pending_buttons.addWidget(self.revert_bus_button)
         pending_buttons.addWidget(self.reset_all_button)
         pending_layout.addLayout(pending_buttons)
@@ -404,25 +413,6 @@ class BusMixerPage(QWidget):
         splitter.setSizes([680, 420])
         layout.addWidget(splitter, 1)
 
-        row = QHBoxLayout()
-        self.reload_button = QPushButton("Reload")
-        self.reload_button.setObjectName("audioStudioMixerReload")
-        self.write_button = QPushButton("Write Loose Mod...")
-        self.write_button.setObjectName("audioStudioMixerWrite")
-        self.write_button.setProperty("primaryAction", True)
-        self.write_button.setEnabled(False)
-        from cdmw.ui.saved_work.add_to_project import AddToProjectAction
-
-        self.project_action = AddToProjectAction(
-            self, kind="audio_edit", studio="audio_mixer", collect=self._project_edits
-        )
-        self.project_action.status.connect(lambda text, _error: self.status_label.setText(text))
-        row.addWidget(self.reload_button)
-        row.addStretch(1)
-        row.addWidget(self.write_button)
-        row.addWidget(self.project_action.button)
-        layout.addLayout(row)
-
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)
         self._filter_timer.setInterval(150)
@@ -433,7 +423,6 @@ class BusMixerPage(QWidget):
         self.modified_only.toggled.connect(lambda _checked: self._apply_filter())
 
         self.reload_button.clicked.connect(self.studio.load_mixer)
-        self.write_button.clicked.connect(self._write)
         self.table.itemSelectionChanged.connect(self._sync_inspector_from_selection)
         self.table.currentCellChanged.connect(lambda *_args: self._sync_inspector_from_selection())
         self.table.itemChanged.connect(self._on_table_item_changed)
@@ -449,7 +438,6 @@ class BusMixerPage(QWidget):
     def show_loading(self) -> None:
         self._base_status_text = f"Reading {INIT_BANK_PATH}..."
         self.status_label.setText(self._base_status_text)
-        self.write_button.setEnabled(False)
 
     def show_error(self, message: str) -> None:
         self._base_status_text = message
@@ -492,7 +480,7 @@ class BusMixerPage(QWidget):
                         cell.setToolTip(
                             "Double-click to enter dB (-96 to 24), or use the fader on the right"
                             if editable
-                            else "Not editable on this bus"
+                            else "Cannot be changed here"
                         )
                     self.table.setItem(index, column, cell)
                 self._style_row_change_state(index)
@@ -502,8 +490,7 @@ class BusMixerPage(QWidget):
 
         named = sum(1 for bus in rows if bus.name)
         notes = " ".join(view.notes)
-        self._base_status_text = f"{len(rows):,} buses ({named:,} named). {notes}".strip()
-        self.write_button.setEnabled(bool(rows))
+        self._base_status_text = f"{len(rows):,} sound groups ({named:,} named). {notes}".strip()
         self._apply_filter()
         if rows:
             first_visible = next((row for row in range(len(rows)) if not self.table.isRowHidden(row)), 0)
@@ -571,8 +558,8 @@ class BusMixerPage(QWidget):
                 pending_count = len(plan.values) + len(plan.properties)
             except BusMixerError:
                 pending_count = 0
-        prefix = f"Showing {shown:,} of {total:,} buses — " if shown != total else ""
-        suffix = f" · {pending_count:,} pending" if pending_count else ""
+        prefix = f"Showing {shown:,} of " if shown != total else ""
+        suffix = f" · {pending_count:,} changed" if pending_count else ""
         self.status_label.setText(f"{prefix}{self._base_status_text}{suffix}")
 
     def _selected_row_index(self) -> int:
@@ -596,12 +583,12 @@ class BusMixerPage(QWidget):
     def _sync_inspector_from_selection(self) -> None:
         row = self._selected_row_index()
         if row < 0 or self.view is None:
-            self.bus_title_label.setText("Select a bus on the left")
+            self.bus_title_label.setText("Select a group on the left")
             self.bus_type_chip.setText("—")
-            self.bus_meta_label.setText("Select a bus row to adjust BusVolume or Volume with the faders.")
+            self.bus_meta_label.setText("")
             self.bus_volume_control.set_state(editable=False, stored=None, pending=None)
             self.volume_control.set_state(editable=False, stored=None, pending=None)
-            self.revert_bus_button.setEnabled(False)
+            self.revert_bus_button.setVisible(False)
             return
 
         bus = self.view.rows[row]
@@ -610,7 +597,7 @@ class BusMixerPage(QWidget):
         children = self._children.get(bus.object_id, 0)
         meta_parts = [f"ID {bus.object_id}", f"Route: {self._routes[row]}"]
         if children:
-            meta_parts.append(f"{children:,} child bus" + ("es" if children != 1 else ""))
+            meta_parts.append(f"{children:,} group" + ("s" if children != 1 else "") + " inside")
         if bus.name_source == "hash_matched":
             meta_parts.append("name guessed by hash")
         self.bus_meta_label.setText(" · ".join(meta_parts))
@@ -625,7 +612,7 @@ class BusMixerPage(QWidget):
         self.volume_control.set_state(
             editable=vol_editable, stored=bus.value("Volume"), pending=vol_pending, invalid_text=vol_bad
         )
-        self.revert_bus_button.setEnabled(self._row_is_modified(row))
+        self.revert_bus_button.setVisible(self._row_is_modified(row))
 
     def _set_cell_text(self, row: int, column: int, text: str) -> None:
         item = self.table.item(row, column)
@@ -678,26 +665,30 @@ class BusMixerPage(QWidget):
         self._refresh_pending_summary()
 
     def _refresh_pending_summary(self) -> None:
+        self._show_pending_summary()
+        self.changes_changed.emit()
+
+    def _show_pending_summary(self) -> None:
         if self.view is None:
-            self.pending_group.setTitle("Pending Changes")
+            self.pending_group.setTitle("Changes")
             self.pending_list.clear()
             self.pending_list.setVisible(False)
             self.pending_empty_label.setVisible(True)
-            self.reset_all_button.setEnabled(False)
-            self.revert_bus_button.setEnabled(False)
+            self.reset_all_button.setVisible(False)
+            self.revert_bus_button.setVisible(False)
             return
 
         try:
             plan = self.plan()
             lines = describe_plan(self.view.rows, plan)
         except BusMixerError as error:
-            self.pending_group.setTitle("Pending Changes (check input)")
+            self.pending_group.setTitle("Changes (check input)")
             self.pending_list.clear()
             self.pending_list.setVisible(False)
             self.pending_empty_label.setText(str(error))
             self.pending_empty_label.setVisible(True)
-            self.reset_all_button.setEnabled(True)
-            self.revert_bus_button.setEnabled(self._row_is_modified(self._selected_row_index()))
+            self.reset_all_button.setVisible(True)
+            self.revert_bus_button.setVisible(self._row_is_modified(self._selected_row_index()))
             self._update_status_line(pending_count=0)
             return
 
@@ -709,16 +700,14 @@ class BusMixerPage(QWidget):
             self.pending_list.addItem(item)
 
         has_changes = bool(lines)
-        self.pending_group.setTitle(f"Pending Changes ({len(lines)})" if has_changes else "Pending Changes")
+        self.pending_group.setTitle(f"Changes ({len(lines)})" if has_changes else "Changes")
         self.pending_list.setVisible(has_changes)
         self.pending_empty_label.setVisible(not has_changes)
         if not has_changes:
-            self.pending_empty_label.setText(
-                "No changes yet. Select a bus and move a fader, click a dB preset, or double-click a New cell."
-            )
-        self.reset_all_button.setEnabled(has_changes)
+            self.pending_empty_label.setText("No changes yet. Move a slider or press a dB button.")
+        self.reset_all_button.setVisible(has_changes)
         selected = self._selected_row_index()
-        self.revert_bus_button.setEnabled(selected >= 0 and self._row_is_modified(selected))
+        self.revert_bus_button.setVisible(selected >= 0 and self._row_is_modified(selected))
         self._update_status_line(pending_count=len(lines))
 
     def _select_bus_from_pending_item(self, item: QListWidgetItem) -> None:
@@ -789,44 +778,19 @@ class BusMixerPage(QWidget):
     def plan(self):
         return bus_mixer_plan(self.view.rows if self.view is not None else (), self.pending_changes())
 
-    def _write(self) -> None:
-        try:
-            plan = self.plan()
-        except BusMixerError as error:
-            QMessageBox.warning(self, "Bus Mixer", str(error))
-            return
-        if plan.empty:
-            QMessageBox.information(self, "Bus Mixer", "Nothing has been changed yet.")
-            return
-        self.studio.write_bank_plan(INIT_BANK_PATH, plan, describe_plan(self.view.rows, plan))
+    def change_count(self) -> int:
+        """How many New cells hold something, valid or not."""
 
-    def _project_edits(self):
-        """The mixer change for Add to Active Project: the init bank's plan, with the SHA-256 of
-        the bank it was made against (read on the worker)."""
+        if self.view is None:
+            return 0
+        return sum(1 for row in range(len(self.view.rows)) for column in _NEW_COLUMNS
+                   if (item := self.table.item(row, column)) is not None and item.text().strip())
 
-        from cdmw.services.audio_studio_service import active_entry, lookup_from_browser_mapping
-        from cdmw.services.studio_project_components import AudioBankPlan, audio_component
+    def waiting_plan(self):
+        """(plan, its description lines) of the changes made here, or None when there are none."""
 
-        try:
-            plan = self.plan()
-        except BusMixerError as error:
-            raise ValueError(str(error)) from error
-        if plan.empty:
-            raise ValueError("Nothing has been changed yet.")
-        lookup = lookup_from_browser_mapping(self.studio._mapping())
-
-        def prepare(_stop, title):
-            import hashlib
-
-            from cdmw.core.archive_extraction import read_archive_entry_data
-
-            entry = active_entry(lookup, INIT_BANK_PATH)
-            if entry is None:
-                raise ValueError(f"The archives hold no {INIT_BANK_PATH}; scan the game's archives first.")
-            base = hashlib.sha256(read_archive_entry_data(entry)[0]).hexdigest()
-            return audio_component(title, banks=(AudioBankPlan(INIT_BANK_PATH, plan, base),))
-
-        return "Bus mix", prepare
+        plan = self.plan()
+        return None if plan.empty else (plan, describe_plan(self.view.rows, plan))
 
 
 __all__ = ["BusMixerPage"]

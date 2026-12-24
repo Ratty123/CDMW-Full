@@ -22,16 +22,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.domain.game_languages import GAME_LANGUAGE_NAMES as LANGUAGE_LABELS
 from cdmw.domain.new_item.rules import LOCALIZATION_LANGUAGES
 from cdmw.ui.new_item.controller import NewItemStudioController
 from cdmw.ui.new_item.ui_kit import BLOCK, OK, WARN, NoteLabel, note
-
-LANGUAGE_LABELS = {
-    "eng": "English", "kor": "Korean", "jpn": "Japanese", "tur": "Turkish",
-    "spa-es": "Spanish (Spain)", "spa-mx": "Spanish (Latin America)", "fre": "French", "ger": "German",
-    "ita": "Italian", "pol": "Polish", "por-br": "Portuguese (Brazil)", "zho-tw": "Chinese (Traditional)",
-    "zho-cn": "Chinese (Simplified)", "ara": "Arabic",
-}
 
 
 class IdentityPanel(QGroupBox):

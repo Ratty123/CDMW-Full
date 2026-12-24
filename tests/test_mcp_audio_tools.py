@@ -196,10 +196,10 @@ def test_state_reports_what_the_studio_shows(audio, tmp_path) -> None:
         studio.show()
         wait_for(lambda: studio.names is not None)
         state = client.ok("audio.state")
-        assert state["built"] and state["page"] == "HIRC & Events"
+        assert state["built"] and state["page"] == "Voice Lines"
         assert state["names"]["counts"]["sound"]["events"] == 3
         assert state["banks_listed"] == 2 and state["open_bank"] is None
-        assert state["batch"] == {"targets": [], "with_replacement": 0}
+        assert (state["batch"]["targets"], state["batch"]["with_replacement"], state["batch"]["volume_changes"]) == ([], 0, 0)
     finally:
         studio.shutdown()
         studio.runner.wait_for_done(5000)

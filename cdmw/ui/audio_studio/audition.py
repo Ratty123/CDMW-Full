@@ -134,7 +134,7 @@ class AuditionPanel(QWidget):
         self.volume_slider.setValue(85)
         self.volume_slider.setMaximumWidth(90)
         self.volume_slider.setToolTip("Playback volume")
-        self.status_label = QLabel("Nothing decoded yet.")
+        self.status_label = QLabel("")
         self.status_label.setObjectName("HintLabel")
         self.status_label.setWordWrap(True)
         row.addWidget(self.play_button)
