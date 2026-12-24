@@ -1570,7 +1570,8 @@ def mesh_tools() -> list[Tool]:
         Tool(name="mesh.replacement_state", family="mesh", title="Import Replacement state",
              description="Import Replacement in the shown document: whether it is offered and why not, the "
                          "parts, and the imported model waiting in the mapping step with its parts, the "
-                         "suggested targets, Existing Game Materials bindings, and the weights choices.",
+                         "suggested targets, Existing Game Materials bindings, the weights choices, and why it "
+                         "cannot be added as new parts (new_part_reason, empty when it can).",
              input_schema=object_schema(), effect=READ, route="service:mesh_rust_replacement.replacement_ui_state",
              handler=_replacement("replacement_state"), runs_on=ON_UI),
         Tool(name="mesh.replacement_import", family="mesh", title="Import Replacement",
@@ -1623,7 +1624,10 @@ def mesh_tools() -> list[Tool]:
                          "existing, or imported, optional 'part_materials' sets per-part choices, 'weights' "
                          "the choice for a rigged model (preserve, reduce, fold, extend or transfer). With "
                          "'add_to_part' (experimental, .pac only) the target parts keep what they have, with their "
-                         "material and cloth, and the model joins them. One "
+                         "material and cloth, and the model joins them. With 'new_parts' (experimental, .pac "
+                         "only) every game part stays and each imported part becomes a part of its own, with its "
+                         "own material; its target is the game part it starts as a copy of, and several can name "
+                         "the same one. One "
                          "History step; returns the history before and after and the status line.",
              input_schema=object_schema({"targets": {"type": "array", "maxItems": 4096,
                                                      "items": {"type": "string", "maxLength": 128}},
@@ -1639,6 +1643,9 @@ def mesh_tools() -> list[Tool]:
                                          "add_to_part": {"type": "boolean", "default": False,
                                                          "description": "Join the target parts instead of "
                                                                         "replacing them; takes no materials."},
+                                         "new_parts": {"type": "boolean", "default": False,
+                                                       "description": "Add the model as new parts beside the "
+                                                                      "game's own; not with add_to_part."},
                                          "weights": {"type": "string", "enum": ["preserve", "reduce", "fold",
                                                                                 "extend", "transfer"]}}),
              effect=EDIT, route="helper:cdmw_command replacement_apply",

@@ -530,6 +530,8 @@ def test_adding_to_a_part_and_combining_parts_are_offered_as_experimental() -> N
     apply = tools["mesh.replacement_apply"]
     assert apply.input_schema["properties"]["add_to_part"]["default"] is False
     assert "'add_to_part' (experimental" in apply.description
+    assert apply.input_schema["properties"]["new_parts"]["default"] is False
+    assert "'new_parts' (experimental" in apply.description
     combine = tools["mesh.part_options"]
     assert "combine (experimental" in combine.description and "combine {keep, part_ids" in combine.description
 

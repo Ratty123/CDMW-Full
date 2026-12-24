@@ -913,6 +913,7 @@ replacement.weights|import_output_export|"Transfer from Original"|UiAction::Cdmw
 replacement.export_rig|import_output_export|ChooseCdmwRigExport|choose_cdmw_rig_export
 replacement.inclusion|parts|"replacement_include"|UiAction::CdmwCommand
 replacement.add_to_part|import_output_export|"add_to_part"|UiAction::CdmwCommand
+replacement.new_parts|import_output_export|"new_parts"|UiAction::CdmwCommand
 replacement.combine|parts|"replacement_combine"|UiAction::CdmwCommand
 islands.selection|parts|"Mesh islands"|UiAction::SelectIsland
 islands.visibility|parts|"View"|UiAction::SetIslandVisibility

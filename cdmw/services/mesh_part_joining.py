@@ -1,6 +1,6 @@
 """Join geometry onto a game part that stays.
 
-A game model has a fixed number of parts, so a new piece needs a part to live in.
+Both keep the number of parts; ``mesh_new_parts`` adds to it instead.
 **Add to this part** keeps what an imported model's target already holds. **Combine
 parts** moves parts of the same model into one of them and frees the others for a
 later import. The part that stays keeps its material, options and moving cloth.

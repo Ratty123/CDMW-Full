@@ -6193,6 +6193,57 @@ fn integrated_replacement_adds_to_a_part_with_its_material() -> TestResult {
 }
 
 #[test]
+fn integrated_replacement_adds_new_parts_with_a_material_of_their_own() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        two_part_application()?,
+        egui::vec2(1440.0, 980.0),
+    );
+    let parts = json!([
+        {"index": 0, "id": "a", "name": "Strap_edge", "included": true, "cloth": true},
+        {"index": 1, "id": "b", "name": "Strap", "included": true}
+    ]);
+    let look = |wrapper: &str| json!({"label": wrapper, "wrapper_name": wrapper, "sidecar_path": "belt.pac_xml"});
+    ui.application.cdmw_state["replacement"] = json!({
+        "available": true, "active": false, "comparison": "edit", "parts": parts, "join_reason": "",
+        "pending": {"token": "plates", "source": "plates.glb", "targets": parts, "can_add": true,
+            "new_part_reason": "",
+            "sources": [{"name": "Left", "target": "a"}, {"name": "Right", "target": "a"}],
+            "materials": {"error": "", "textures": 0, "can_apply_existing": true, "default_mode": "existing",
+                "target_slots": {"a": "strap_edge", "b": "strap"},
+                "existing_parts": [look("plate"), look("belt")]}}
+    });
+    ui.open_tab(CdmwInspectorTab::Import);
+    // Two looks for one game part cannot be replaced, but each new part has its own.
+    ui.reveal("Apply Replacement")?;
+    assert!(ui.label_rect("Conflict").is_some());
+    ui.click("New part")?;
+    ui.settle_layout();
+    assert!(ui.label_rect("Conflict").is_none());
+    assert!(ui.label_rect("Swap assigned targets").is_none());
+    assert!(ui.label_rect("1 left out").is_none());
+    assert!(ui.label_rect("Game item").is_some());
+    let sent = ui
+        .actions_from_click("Add New Part")?
+        .into_iter()
+        .find_map(|action| match action {
+            UiAction::CdmwCommand { command: "replacement_apply", arguments, .. } => Some(arguments),
+            _ => None,
+        })
+        .expect("a new part is ready");
+    assert_eq!(sent["targets"], json!(["a", "a"]));
+    assert_eq!(sent["new_parts"], true);
+    assert_eq!(sent["materials"], "existing");
+    assert!(sent.get("add_to_part").is_none() && sent.get("preserve_cloth").is_none());
+    // A model that cannot take one says why, and goes back to Replace.
+    ui.application.cdmw_state["replacement"]["pending"]["new_part_reason"] =
+        json!("New parts need this model's material file (.pac_xml).");
+    ui.settle_layout();
+    assert!(ui.label_rect("Apply Replacement").is_some());
+    assert!(ui.hover_text("New part")?.contains("material file"));
+    Ok(())
+}
+
+#[test]
 fn integrated_replacement_combines_the_selected_parts_into_the_chosen_one() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         two_part_application()?,

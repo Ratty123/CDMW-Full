@@ -218,6 +218,25 @@ def test_add_to_part_keeps_the_target_and_takes_no_other_material(editor, tmp_pa
     assert part()[:len(before)] == before and len(part()) == len(before) + 3
 
 
+@pytest.mark.skipif(not native_mesh_core_available(), reason="the native mesh core is not built")
+def test_new_parts_are_asked_for_and_the_state_says_why_not(editor, tmp_path):
+    window = editor.window
+    model = tmp_path / "plate.obj"
+    model.write_text("o plate\nv 12 3 7\nv 16 3 7\nv 12 5 8\nf 1 2 3\n")
+    before = len(editor.host.shadow_service.working_mesh(editor.host.shadow_session_id).submeshes)
+    assert authoring_commands.replacement_import(window, {"path": str(model)})["sent"]
+    _wait(lambda: authoring_commands.replacement_state(window, {}).get("pending"))
+    _idle(editor)
+    # This fixture's archive has no material file for the model.
+    assert "material file" in authoring_commands.replacement_state(window, {})["pending"]["new_part_reason"]
+    assert authoring_commands.replacement_apply(window, {"new_parts": True})["sent"]
+    assert editor.sent[-1]["arguments"]["new_parts"] is True and "add_to_part" not in editor.sent[-1]["arguments"]
+    _wait(lambda: editor.ui.responses)
+    assert "material file" in str(editor.ui.responses.pop()[1])
+    _idle(editor)
+    assert len(editor.host.shadow_service.working_mesh(editor.host.shadow_session_id).submeshes) == before
+
+
 def test_replacement_commands_refuse_what_the_pass_must_not_do(editor, profile, tmp_path):
     window = editor.window
     fbx = tmp_path / "model.fbx"

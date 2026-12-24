@@ -154,7 +154,7 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
         return state
     pending = getattr(session, "pending_replacement", None)
     if pending is not None:
-        from cdmw.services.mesh_rust_replacement import existing_material_status
+        from cdmw.services.mesh_rust_replacement import existing_material_status, new_part_reason
 
         # The mapping step, read from the prepared import itself: the panel's full state
         # parses the original model again for its material notes.
@@ -169,6 +169,8 @@ def replacement_state(window, _args: dict) -> dict[str, object]:
             # The weights choices the mapping step offers a rigged model, as the helper shows them.
             "weights": skin.payload() if getattr(skin, "rigged", False) else {"rigged": False},
             "material_error": pending.material_error,
+            # Why New part is off, or "".
+            "new_part_reason": new_part_reason(session, pending),
             **existing_material_status(pending),
         }})
         return state
@@ -222,7 +224,8 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
     ``weights`` is the weights choice for a rigged model (preserve, reduce, fold, extend or
     transfer); without one the step's own default is taken, and with none the Apply
     button stays disabled, so this refuses. ``add_to_part`` is Add: the model joins its
-    target parts, which keep what they have and their material."""
+    target parts, which keep what they have and their material. ``new_parts`` is New part:
+    each imported part becomes a part of its own, started as a copy of its target part."""
 
     tab = _ready_editor(window)
     pending = getattr(getattr(tab, "standalone_rust_authoring_session", None), "pending_replacement", None)
@@ -240,6 +243,8 @@ def replacement_apply(window, args: dict) -> dict[str, object]:
     arguments: dict[str, object] = {"token": pending.token, "targets": targets, "materials": materials}
     if add_to_part:
         arguments["add_to_part"] = True
+    if args.get("new_parts") is True:
+        arguments["new_parts"] = True
     raw_part_materials = args.get("part_materials")
     if raw_part_materials is not None:
         if isinstance(raw_part_materials, list):

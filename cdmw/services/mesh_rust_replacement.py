@@ -92,7 +92,7 @@ def replacement_ui_state(authoring):
             # Hair Tools' own import and a return from Blender always replace their parts.
             "can_add": not payload["join_reason"] and not _bridge_import(authoring, pending)
                        and pending.token != authoring.pending_hair_import_token,
-            "new_part_reason": _new_part_reason(authoring, pending),
+            "new_part_reason": new_part_reason(authoring, pending),
             # ``material`` lets the mapping step apply the same helper rule as Apply.
             "sources": [{"name": part.name or f"Source {index}", "material": str(part.material or part.name),
                          "target": pending.suggested_targets[index]}
@@ -103,7 +103,7 @@ def replacement_ui_state(authoring):
     return payload
 
 
-def _new_part_reason(authoring, pending):
+def new_part_reason(authoring, pending):
     if _bridge_import(authoring, pending) or pending.token == authoring.pending_hair_import_token:
         return "This import replaces the parts it came from."
     return pending.new_part_reason
@@ -511,11 +511,15 @@ def run_replacement_command(authoring, command, args, stop_event):
                                                           or pending.token == authoring.pending_hair_import_token)):
             raise ValueError("New parts must be enabled or disabled, and cannot be used with Add to this part.")
         targets = tuple(args.get("targets", ()))
+        raw_part_materials = args.get("part_materials")
         if new_parts:
             # Everything below replaces the copies these parts start as.
-            pending, targets = with_new_parts(pending, targets)
+            started_from = targets
+            pending, targets = with_new_parts(pending, started_from)
             snapshot = replace(snapshot, original_data=pending.snapshot.original_data)
-        raw_part_materials = args.get("part_materials")
+            if isinstance(raw_part_materials, dict):
+                raw_part_materials = [raw_part_materials.get(str(index), raw_part_materials.get(key))
+                                      for index, key in enumerate(started_from)]
         part_choices_by_target: dict[str, str] = {}
         existing_by_target: dict[str, object] = {}
         if isinstance(raw_part_materials, list):

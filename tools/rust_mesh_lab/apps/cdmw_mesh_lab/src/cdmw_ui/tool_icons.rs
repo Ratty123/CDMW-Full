@@ -286,7 +286,7 @@ impl CdmwIcon {
             "Bring Forward" => Self::Forward,
             "Send Back" => Self::Backward,
             "Build Tattoo Mod…" => Self::Build,
-            "Apply Replacement" | "Add to Part" | "Keep Imported Weights" => Self::Apply,
+            "Apply Replacement" | "Add to Part" | "Add New Part" | "Keep Imported Weights" => Self::Apply,
             "Cancel Import" => Self::Close,
             "Choose for All Parts…" => Self::SelectAll,
             "Choose per Part…" => Self::Separate,

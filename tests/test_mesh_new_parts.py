@@ -122,7 +122,7 @@ def test_part_limits_and_names_are_checked():
                           ([AddedPart("a", 2)], "Invalid"), ([AddedPart("a", 0), AddedPart("A", 0)], "already has a part")):
         with pytest.raises(ValueError, match=reason):
             add_pac_parts(source, parts)
-    with pytest.raises(ValueError, match="readable|known PAC"):
+    with pytest.raises(ValueError, match="cannot read this .pac"):
         pac_part_layout(source[:40])
     value = add_pac_parts(source, [AddedPart("a", 0)])[1].to_dict()
     for broken in ({"parts": []}, {"parts": [["a b", 0]]}, {"parts": [["a", -1]]}, {"result_sha256": "0"}, {"extra": 1}):

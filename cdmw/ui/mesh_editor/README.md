@@ -1207,10 +1207,32 @@ without a mapped import are excluded from output. Selected Parts keeps originals
 outside that scope unchanged and excludes unmapped parts within it. The mapping
 dropdowns choose destinations for imported geometry.
 
+### New parts
+
+**New part** at the top of the **Import** tab keeps every game part and adds the imported
+model beside them, one new part per imported part, each with a material of its own. The
+**Parts** card then asks which game part each new part starts as a copy of; several can
+start from the same one. That part gives the bone and cloth settings, the shader and, with
+**Original**, the material. **Game item** and **From file** work as they do for Replace.
+
+A PAC lists its parts in the metadata: a u16 count and one record per part, whose length
+depends on the LODs that part stores. `cdmw/modding/pac_part_extension.py` writes the copy
+as the last record and as the last vertices and indices of every LOD, and adds a material
+wrapper to every colour variant of the `.pac_xml` in the same order. The records,
+vertices and indices already in the file keep their bytes. The import then replaces the copy through the normal writers
+(`cdmw/services/mesh_new_parts.py`), so a new part has its full mesh at every LOD.
+
+The session's source bytes and base mesh hold the new parts for as long as
+`MeshReplacementState.part_extension` is set, and `use_replacement_state` moves them
+together, in Undo and in a reopened draft too (replacement draft version 22).
+`archive_source` gives the game file's own bytes. New parts need a PAC outside Hair Tools,
+its `.pac_xml` and at most 64 parts in total; shipped files go up to 69. New parts are
+experimental and have not been tested in game.
+
 ### Adding to a part and combining parts
 
-A game model has a fixed number of parts with one material each. Two ways put
-something new in it without removing anything (`cdmw/services/mesh_part_joining.py`):
+Two more ways put something new in a model without removing anything, and keep its number
+of parts (`cdmw/services/mesh_part_joining.py`):
 
 - **Add** at the top of the **Import** tab keeps what the target part has. The
   imported model joins it and uses its material, so no material is asked for and the

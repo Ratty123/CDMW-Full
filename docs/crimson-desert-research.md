@@ -1037,6 +1037,26 @@ does not confer unrestricted PAC/PAM/PAMLOD writeback. Importing geometry from
 OBJ, glTF/GLB, DAE or the configured Blender FBX route also does not establish
 retention of every game-specific vertex or physics field.
 
+A PAC states how many parts it has, and nothing found so far fixes that number.
+After the flags, the LOD count and one vertex and one index offset per LOD, the
+metadata holds a u16 part count and that many records: two length-prefixed names and
+a descriptor of `40 + 6 * n` bytes, where `n` (byte 35) is how many LODs the part
+stores. A part that skips the last LODs therefore has a shorter record, which a reader
+that searches for descriptors does not notice. Each LOD section holds the vertices and
+then the indices of all parts in record order. Read-only inspection on 24 December
+2026 with game `1.0.0.4090` read the count of 13,048 shipped PACs: up to 69 parts, and
+up to 44 in player armour. The executable's part loader uses the count as its loop
+limit and compares it with no maximum; the material and drawing code after it was not
+read. No part name was found in the matching HKX or prefab of the armour examined.
+The `.pac_xml` has one material wrapper per part in every `ModelProperty`.
+
+**New part** in Mesh Editor (experimental) uses this layout: it appends a copy of a
+game part at every LOD, with a wrapper in every `ModelProperty`, and the replacement
+writers then replace the copy. Existing records, vertices and indices keep their
+bytes. Checked with owned fixtures and with `cd_phm_00_ub_00_0054.pac` (20 to 22
+parts), read back by a separate sequential reader. Whether the game shows an added
+part has not been tested.
+
 Mesh Editor replacement materials use the exact PAC sidecar part binding rather
 than the binary material label. Repeating bindings in distinct `ModelProperty`
 indices are separate variants; selected changes preserve each variant's unrelated
@@ -5157,6 +5177,7 @@ This is a research register, not a promised delivery schedule.
 | What do the high-volume string-only binaries contain? | `.pampg` (24,639) starts `PAM ` version 5 and names impostor `.pat` files; about half of 200 sampled also hold byte patterns shaped like 64-bit process addresses. `.binarygimmick` (15,713 interactive-object charts) repeats a 4-byte marker and keys its records by 32-bit hashes with no type table. `.pbd` (636 world-object rope and cloth files) starts `PBD ` and a version-like u32 (three values in 25 sampled files); the two files dumped continue with repeated 12-byte groups. `.imp` leaves ten floats unidentified | A record grammar checked against every file of each format, with any address-like or hashed fields explained |
 | Can exact mesh authoring be broadened? | Operation/LOD-specific writer gates | Source-preserving layouts, lower-LOD correspondence and physics/skin retention for each new operation |
 | Do imported authored-weight garments animate correctly in game? | New Item preserves compatible authored skin with explicit loss/transfer policies. The internal source/PAB-bound 93-to-95 extension passed complete Rosa primary output, materials and independently decoded four-LOD skin records. Current 1.0.0.2976 executable analysis confirms the counted reader, count-sized CPU remap, 1,024-entry/index bounds and remap-resource preparation. Sixty D3D12 captures compare four/six-weight LOD0 outputs with the original under seven controlled poses and three decoded PHW motion samples; six weights is closer, with localized reduction loss still present. | Final resource stride, matrix/upload/draw/shader and special-physics consumers; artist approval of the six-influence source; exact PABC/item/companion appearance, full playback, lower-LOD deformation and packaged/game animation comparisons |
+| Does the game show a part added to a PAC? | Stated part count and record layout, shipped files with up to 69 parts, no maximum in the part loader; the writer keeps every existing record (5.1) | An edited armour with added parts in game: visible, animated with its cloth, and correct at every LOD and in every colour variant |
 | Can skeletons be restructured? | Exact PAB layout and writer for all 269 files; appended child bones keep every existing index and hash | Game acceptance of an appended bone, a PAC weighted to it in game, and the engine meaning of the secondary parent and core-bone flag |
 | Do generated hair and new cloth/collider profiles behave correctly in game? | Experimental authoring and bounded preview | Exact exported equipment, activation, movement/collision and reload comparisons |
 | What is the remaining EyeCover overlap mechanism? | Inspected scene-buffer composition and overlap-related user observation | Active-frame resource/permutation capture and a verified fix or bounded workaround |

@@ -26,6 +26,7 @@ from cdmw.modding.pac_cloth_guide_builder import _validate_metadata_tail
 
 #: No shipped model goes far beyond this, so nothing larger has been seen to work.
 PART_LIMIT = 64
+PAC_NOT_READABLE = "New parts are not available because CDMW cannot read this .pac file completely."
 _STRIDE = 40
 
 
@@ -92,27 +93,27 @@ def _valid_name(name):
 def pac_part_layout(data):
     """Where the file keeps each part. Refused unless every byte is accounted for."""
     if len(data) < 80 or data[:6] != b"PAR \x03\x09":
-        raise ValueError("New parts need the known PAC 3/9 layout.")
+        raise ValueError(PAC_NOT_READABLE)
     sections = _parse_par_sections(data)
     metadata, lods = sections[0]["offset"], data[sections[0]["offset"] + 4]
     end = metadata + sections[0]["size"]
     if (not 2 <= lods <= 4 or [section["index"] for section in sections] != list(range(lods + 1))
             or any(a["offset"] + a["size"] != b["offset"] for a, b in zip(sections, sections[1:]))
             or sections[-1]["offset"] + sections[-1]["size"] != len(data)):
-        raise ValueError("New parts need a PAC with two to four complete LOD sections.")
+        raise ValueError(PAC_NOT_READABLE)
     if any(struct.unpack_from("<I", data, 16 + 8 * section["index"])[0] not in (0, section["size"])
            for section in sections):
-        raise ValueError("New parts need decompressed PAC sections.")
+        raise ValueError(PAC_NOT_READABLE)
     count_at = metadata + 5 + 8 * lods
     count, = struct.unpack_from("<H", data, count_at)
     descriptors = _find_pac_descriptors(data, metadata, sections[0]["size"], lods)
     if not count or len(descriptors) != count:
-        raise ValueError("New parts need every part record of the PAC to be readable.")
+        raise ValueError(PAC_NOT_READABLE)
     records, position = [], count_at + 2
     for descriptor in descriptors:
         start = descriptor.descriptor_offset
         if _pac_names_filling_gap(data[metadata:end], position - metadata, start - metadata) is None:
-            raise ValueError("New parts need every part record of the PAC to be readable.")
+            raise ValueError(PAC_NOT_READABLE)
         # A part that skips the last LODs has a shorter descriptor.
         records.append((position, start, start + 40 + 6 * descriptor.stored_lod_count))
         position = records[-1][2]
@@ -130,7 +131,7 @@ def pac_part_layout(data):
         stored = struct.unpack_from("<I", data, metadata + 5 + 4 * lod)[0], \
             struct.unpack_from("<I", data, metadata + 5 + 4 * lods + 4 * lod)[0]
         if stored != (vertices[0], indices[0]) or indices[-1] != section["offset"] + section["size"]:
-            raise ValueError("New parts need a PAC whose LOD sections hold only vertices and indices.")
+            raise ValueError(PAC_NOT_READABLE)
         levels.append(_Lod(section["offset"], tuple(vertices), tuple(indices)))
     return PacPartLayout(metadata, lods, count_at, tuple(d.name for d in descriptors), tuple(records), tuple(levels))
 
