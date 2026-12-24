@@ -47,6 +47,7 @@ from cdmw.ui.text_search.remote_catalogue import TextSearchArchiveCatalogueMixin
 from cdmw.ui.text_search.workers import TextSearchExportWorker, TextSearchPreviewWorker, TextSearchWorker
 from cdmw.ui.widgets import (
     CodePreviewEditor,
+    CollapsibleSection,
     EmptyStatePanel,
     FlatSectionPanel,
     LogHighlighter,
@@ -149,100 +150,27 @@ class TextSearchTab(
         controls_layout.setContentsMargins(10, 10, 10, 10)
         controls_layout.setSpacing(8)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(6)
-
-        self.source_combo = QComboBox()
-        self.source_combo.addItem("Archive files", "archive")
-        self.source_combo.addItem("Loose folder", "loose")
-
         self.query_edit = QLineEdit()
-        self.query_edit.setPlaceholderText("Search string or regex, e.g. material or <Texture")
+        self.query_edit.setPlaceholderText("Text to find, e.g. material or <Texture")
         self.query_edit.setClearButtonEnabled(True)
-        self.path_filter_edit = QLineEdit()
-        self.path_filter_edit.setPlaceholderText("Optional path filter, e.g. object/ or *.xml")
-        self.path_filter_edit.setClearButtonEnabled(True)
-        self.extensions_edit = QLineEdit(DEFAULT_TEXT_SEARCH_EXTENSIONS)
-        self.extensions_edit.setPlaceholderText(".xml;.txt;.json")
-        self.case_sensitive_checkbox = QCheckBox("Case sensitive")
-        self.regex_checkbox = QCheckBox("Regex")
+        self.query_edit.setMinimumWidth(0)
+        controls_layout.addWidget(self.query_edit)
 
-        self.loose_root_edit = QLineEdit()
-        self.loose_root_edit.setPlaceholderText("Loose root folder for non-archive text search")
-        self.loose_root_browse_button = QPushButton("Browse")
-
-        self.export_root_edit = QLineEdit(str(workspace_paths(base_dir)["text_search_export_root"].resolve()))
-        self.export_root_browse_button = QPushButton("Browse")
-
-        for field in (
-            self.source_combo,
-            self.extensions_edit,
-            self.query_edit,
-            self.path_filter_edit,
-            self.loose_root_edit,
-            self.export_root_edit,
-        ):
-            field.setMinimumWidth(0)
-
-        grid.addWidget(QLabel("Source"), 0, 0)
-        grid.addWidget(self.source_combo, 0, 1, 1, 2)
-
-        grid.addWidget(QLabel("Extensions"), 1, 0)
-        grid.addWidget(self.extensions_edit, 1, 1, 1, 2)
-
-        grid.addWidget(QLabel("Search"), 2, 0)
-        grid.addWidget(self.query_edit, 2, 1, 1, 2)
-
-        grid.addWidget(QLabel("Path filter"), 3, 0)
-        grid.addWidget(self.path_filter_edit, 3, 1, 1, 2)
-
-        self.loose_root_label = QLabel("Loose root")
-        grid.addWidget(self.loose_root_label, 4, 0)
-        grid.addWidget(self.loose_root_edit, 4, 1)
-        grid.addWidget(self.loose_root_browse_button, 4, 2)
-
-        grid.addWidget(QLabel("Export root"), 5, 0)
-        grid.addWidget(self.export_root_edit, 5, 1)
-        grid.addWidget(self.export_root_browse_button, 5, 2)
-
-        option_row = QHBoxLayout()
-        option_row.setSpacing(10)
-        option_row.addWidget(self.case_sensitive_checkbox)
-        option_row.addWidget(self.regex_checkbox)
-        option_row.addStretch(1)
-        grid.addLayout(option_row, 6, 1, 1, 2)
-
-        grid.setColumnStretch(0, 0)
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(2, 0)
-        controls_layout.addLayout(grid)
-
-        button_row = QGridLayout()
-        button_row.setHorizontalSpacing(6)
-        button_row.setVerticalSpacing(6)
+        search_row = QHBoxLayout()
+        search_row.setSpacing(6)
         self.search_button = QPushButton("Search")
         self.search_button.setProperty("primaryAction", True)
         self.stop_button = QPushButton("Stop")
         self.stop_button.setEnabled(False)
-        self.export_selected_button = QPushButton("Export")
-        self.export_all_button = QPushButton("Export Results")
-        self.clear_log_button = QPushButton("Clear Log")
-        for button in (
-            self.search_button,
-            self.stop_button,
-            self.export_selected_button,
-            self.export_all_button,
-            self.clear_log_button,
-        ):
+        for button in (self.search_button, self.stop_button):
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             button.setMinimumWidth(0)
-        button_row.addWidget(self.search_button, 0, 0)
-        button_row.addWidget(self.stop_button, 0, 1)
-        button_row.addWidget(self.export_selected_button, 0, 2)
-        button_row.addWidget(self.export_all_button, 1, 0, 1, 2)
-        button_row.addWidget(self.clear_log_button, 1, 2)
-        controls_layout.addLayout(button_row)
+            search_row.addWidget(button)
+        controls_layout.addLayout(search_row)
+
+        self.options_section = CollapsibleSection("Options")
+        self.options_section.body_layout.addLayout(self._build_options_grid(base_dir))
+        controls_layout.addWidget(self.options_section)
 
         self.results_summary_label = QLabel("No text search has been run yet.")
         self.results_summary_label.setObjectName("HintLabel")
@@ -259,13 +187,23 @@ class TextSearchTab(
         controls_layout.addWidget(self.search_progress_label)
         controls_layout.addWidget(self.search_progress_bar)
 
-        log_header = QLabel("Search Log")
-        log_header.setObjectName("FlatSectionTitle")
-        controls_layout.addWidget(log_header)
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
+        self.log_view.setMinimumHeight(160)
         self.log_view.document().setMaximumBlockCount(5000)
-        controls_layout.addWidget(self.log_view, stretch=1)
+        self.clear_log_button = QPushButton("Clear Log")
+        self.log_section = CollapsibleSection("Search Log")
+        self.log_section.body_layout.addWidget(self.log_view, stretch=1)
+        self.log_section.body_layout.addWidget(self.clear_log_button, alignment=Qt.AlignLeft)
+        controls_layout.addWidget(self.log_section)
+        controls_layout.addStretch(1)
+        # The opened log takes the free height; closed, everything stays at the top.
+        self.log_section.toggled.connect(
+            lambda opened: (
+                controls_layout.setStretchFactor(self.log_section, 1 if opened else 0),
+                controls_layout.setStretch(controls_layout.count() - 1, 0 if opened else 1),
+            )
+        )
         self.main_splitter.addWidget(controls_group)
 
         results_group = QFrame()
@@ -303,6 +241,20 @@ class TextSearchTab(
         self.results_stack.addWidget(self.results_empty_state)
         self.results_stack.addWidget(self.results_tree)
         results_layout.addWidget(self.results_stack, stretch=1)
+
+        # Under the list they act on, and only there while it has something to export.
+        self.export_bar = QWidget()
+        export_layout = QHBoxLayout(self.export_bar)
+        export_layout.setContentsMargins(8, 8, 8, 8)
+        export_layout.setSpacing(6)
+        self.export_selected_button = QPushButton("Export Selected")
+        self.export_selected_button.setToolTip("Save the selected files in the folder chosen under Options.")
+        self.export_all_button = QPushButton("Export All")
+        self.export_all_button.setToolTip("Save every file in this list in the folder chosen under Options.")
+        export_layout.addWidget(self.export_selected_button)
+        export_layout.addWidget(self.export_all_button)
+        export_layout.addStretch(1)
+        results_layout.addWidget(self.export_bar)
         self.main_splitter.addWidget(results_group)
 
         preview_group = QFrame()
@@ -433,12 +385,87 @@ class TextSearchTab(
         self.regex_checkbox.toggled.connect(self.schedule_settings_save)
         self.preview_wrap_checkbox.toggled.connect(self.schedule_settings_save)
         self.preview_find_case_checkbox.toggled.connect(self.schedule_settings_save)
+        for field in (self.path_filter_edit, self.extensions_edit):
+            field.textChanged.connect(self._sync_options_heading)
+        self.case_sensitive_checkbox.toggled.connect(self._sync_options_heading)
+        self.regex_checkbox.toggled.connect(self._sync_options_heading)
+        self.options_section.toggled.connect(self.schedule_settings_save)
+        self.log_section.toggled.connect(self.schedule_settings_save)
 
         self._initialize_archive_catalogue(archive_catalogue_service)
         self._load_settings()
         self._settings_ready = True
         self._apply_source_state()
         self._update_controls()
+
+    def _build_options_grid(self, base_dir: Path) -> QGridLayout:
+        """Where to search, which files, how to match and where exports go."""
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(6)
+
+        self.source_combo = QComboBox()
+        self.source_combo.addItem("Game files", "archive")
+        self.source_combo.addItem("Folder on this PC", "loose")
+        self.path_filter_edit = QLineEdit()
+        self.path_filter_edit.setPlaceholderText("e.g. object/ or *.xml")
+        self.path_filter_edit.setToolTip(
+            "Plain text matches anywhere in the path. With * or ?, *.xml matches file names "
+            "and object/* matches that folder at any depth."
+        )
+        self.path_filter_edit.setClearButtonEnabled(True)
+        self.extensions_edit = QLineEdit(DEFAULT_TEXT_SEARCH_EXTENSIONS)
+        self.extensions_edit.setPlaceholderText(".xml;.txt;.json")
+        self.extensions_edit.setToolTip("Only files with these extensions are read. Separate them with ;")
+        self.case_sensitive_checkbox = QCheckBox("Case sensitive")
+        self.regex_checkbox = QCheckBox("Regex")
+        self.regex_checkbox.setToolTip(
+            "Read the search text as a regular expression. ^ and $ mark the start and end of each line."
+        )
+
+        self.loose_root_edit = QLineEdit()
+        self.loose_root_edit.setPlaceholderText("Folder to search")
+        self.loose_root_browse_button = QPushButton("Browse")
+        self.export_root_edit = QLineEdit(str(workspace_paths(base_dir)["text_search_export_root"].resolve()))
+        self.export_root_edit.setToolTip("Exported files are written here, in the same folders as in the game.")
+        self.export_root_browse_button = QPushButton("Browse")
+
+        for field in (
+            self.source_combo,
+            self.extensions_edit,
+            self.path_filter_edit,
+            self.loose_root_edit,
+            self.export_root_edit,
+        ):
+            field.setMinimumWidth(0)
+
+        self.loose_root_label = QLabel("Folder")
+        grid.addWidget(QLabel("Search in"), 0, 0)
+        grid.addWidget(self.source_combo, 0, 1, 1, 2)
+        grid.addWidget(self.loose_root_label, 1, 0)
+        grid.addWidget(self.loose_root_edit, 1, 1)
+        grid.addWidget(self.loose_root_browse_button, 1, 2)
+        grid.addWidget(QLabel("Path contains"), 2, 0)
+        grid.addWidget(self.path_filter_edit, 2, 1, 1, 2)
+        grid.addWidget(QLabel("File types"), 3, 0)
+        grid.addWidget(self.extensions_edit, 3, 1, 1, 2)
+
+        match_row = QHBoxLayout()
+        match_row.setSpacing(10)
+        match_row.addWidget(self.case_sensitive_checkbox)
+        match_row.addWidget(self.regex_checkbox)
+        match_row.addStretch(1)
+        grid.addLayout(match_row, 4, 1, 1, 2)
+
+        grid.addWidget(QLabel("Export to"), 5, 0)
+        grid.addWidget(self.export_root_edit, 5, 1)
+        grid.addWidget(self.export_root_browse_button, 5, 2)
+
+        grid.setColumnStretch(0, 0)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(2, 0)
+        return grid
 
     def set_theme(self, theme_key: str) -> None:
         self.current_theme_key = theme_key

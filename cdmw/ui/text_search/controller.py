@@ -16,6 +16,7 @@ from cdmw.services.text_search_service import (
     TextSearchRunStats,
 )
 from cdmw.models import ArchiveEntry
+from cdmw.services.active_ui_translation import translate_active_ui_text as tr
 from cdmw.services.workspace_layout import workspace_paths
 from cdmw.ui.text_search.workers import TextSearchWorker, shutdown_thread as _shutdown_thread
 
@@ -30,14 +31,14 @@ OPEN_BROWSE_COMMAND = "shell.open.archive_browser"
 
 class TextSearchSettingsMixin:
     def _browse_loose_root(self) -> None:
-        selected = QFileDialog.getExistingDirectory(self, "Select Loose Root", self.loose_root_edit.text() or str(self.base_dir))
+        selected = QFileDialog.getExistingDirectory(self, "Choose the Folder to Search", self.loose_root_edit.text() or str(self.base_dir))
         if selected:
             self.loose_root_edit.setText(selected)
 
     def _browse_export_root(self) -> None:
         selected = QFileDialog.getExistingDirectory(
             self,
-            "Select Export Root",
+            "Choose the Export Folder",
             self.export_root_edit.text() or str(self.base_dir),
         )
         if selected:
@@ -52,6 +53,30 @@ class TextSearchSettingsMixin:
         self.loose_root_label.setVisible(loose_mode)
         self.loose_root_edit.setVisible(loose_mode)
         self.loose_root_browse_button.setVisible(loose_mode)
+        self._sync_options_heading()
+
+    def _sync_options_heading(self, *_args: object) -> None:
+        """Folded, the heading still says what narrows the search."""
+
+        chosen = []
+        if self.source_combo.currentData() == "loose":
+            chosen.append(self.source_combo.currentText())
+        path_filter = self.path_filter_edit.text().strip()
+        if path_filter:
+            chosen.append(path_filter)
+        extensions = self.extensions_edit.text().strip()
+        if extensions and extensions != DEFAULT_TEXT_SEARCH_EXTENSIONS:
+            chosen.append(extensions)
+        for checkbox in (self.case_sensitive_checkbox, self.regex_checkbox):
+            if checkbox.isChecked():
+                chosen.append(checkbox.text())
+        detail = ", ".join(chosen)
+        if len(detail) > 34:
+            detail = f"{detail[:33].rstrip()}…"
+        title = tr("Options")
+        self.options_section.toggle_button.setText(
+            (f"{title}: {detail}" if detail else title).replace("&", "&&")
+        )
 
     def _save_settings(self) -> None:
         if not self._settings_ready:
@@ -64,6 +89,8 @@ class TextSearchSettingsMixin:
         self.settings.setValue("text_search/export_root", self.export_root_edit.text())
         self.settings.setValue("text_search/case_sensitive", self.case_sensitive_checkbox.isChecked())
         self.settings.setValue("text_search/regex_enabled", self.regex_checkbox.isChecked())
+        self.settings.setValue("text_search/options_open", self.options_section.toggle_button.isChecked())
+        self.settings.setValue("text_search/log_open", self.log_section.toggle_button.isChecked())
         self.settings.setValue("text_search/preview_wrap", self.preview_wrap_checkbox.isChecked())
         self.settings.setValue("text_search/preview_find_case_sensitive", self.preview_find_case_checkbox.isChecked())
         self.settings.setValue("text_search/preview_font_size", self.preview_text_edit.font().pointSize())
@@ -98,6 +125,8 @@ class TextSearchSettingsMixin:
         self.regex_checkbox.setChecked(
             str(self.settings.value("text_search/regex_enabled", "false")).lower() in {"1", "true", "yes"}
         )
+        for key, section in (("options_open", self.options_section), ("log_open", self.log_section)):
+            section.set_expanded(str(self.settings.value(f"text_search/{key}", "false")).lower() in {"1", "true", "yes"})
         self.preview_wrap_checkbox.setChecked(
             str(self.settings.value("text_search/preview_wrap", "false")).lower() in {"1", "true", "yes"}
         )
@@ -168,7 +197,7 @@ class TextSearchControllerMixin:
             relative_path=entry.path.replace("\\", "/"),
             extension=entry.extension,
             match_count=1,
-            snippet="Opened from Research -> References for targeted XML/material review.",
+            snippet="Opened from Asset Research > Find References for targeted XML/material review.",
             package_label=entry.package_label,
             archive_entry=entry,
         )
@@ -263,10 +292,13 @@ class TextSearchControllerMixin:
         self.regex_checkbox.setEnabled(can_interact)
         self.search_button.setEnabled(can_interact)
         self.stop_button.setEnabled(busy)
+        self.stop_button.setVisible(busy)
+        self.search_progress_bar.setVisible(busy)
         has_results = bool(self.search_results)
         has_selection = bool(self.selected_results())
         self.export_selected_button.setEnabled(can_interact and has_selection)
         self.export_all_button.setEnabled(can_interact and has_results)
+        self.export_bar.setVisible(has_results)
         self.results_tree.setEnabled(not busy)
         if hasattr(self, "results_stack"):
             self._sync_results_empty_state(show_results=has_results or busy)
@@ -365,13 +397,14 @@ class TextSearchControllerMixin:
         else:
             loose_root_text = self.loose_root_edit.text().strip()
             if not loose_root_text:
-                message = "Select a loose root folder before searching loose files."
+                message = "Choose the folder to search under Options."
+                self.options_section.set_expanded(True)
                 self.status_message_requested.emit(message, True)
                 self.append_log(f"ERROR: {message}")
                 return
             loose_root = Path(loose_root_text).expanduser()
             if not loose_root.exists() or not loose_root.is_dir():
-                message = f"Loose root does not exist or is not a folder: {loose_root}"
+                message = f"This folder does not exist: {loose_root}"
                 self.status_message_requested.emit(message, True)
                 self.append_log(f"ERROR: {message}")
                 return
