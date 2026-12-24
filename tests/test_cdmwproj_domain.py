@@ -7,6 +7,7 @@ import json
 import pytest
 
 from cdmw.core.paloc_format import LocalizationEntry, encode_paloc, parse_paloc
+from cdmw.core.windows_paths import is_reserved_name
 from cdmw.domain.projects import project_composition as comp
 from cdmw.domain.projects.project_schema import (
     LOCAL_DIRNAME,
@@ -17,7 +18,9 @@ from cdmw.domain.projects.project_schema import (
     add_component,
     find_machine_paths,
     game_path,
+    machine_paths_in_text,
     move_component,
+    new_component_id,
     new_project,
     project_from_document,
     project_relative_path,
@@ -85,6 +88,32 @@ def test_machine_paths_are_found_anywhere_in_a_document():
     found = find_machine_paths({"a": ["fine/path", {"b": r"C:\Users\someone\mods"}], "c": "/home/me/x"})
     assert len(found) == 2
     assert find_machine_paths({"path": "components/x/y.json", "note": "ratio 1:2"}) == ()
+
+
+def test_a_json_file_is_judged_by_its_values_not_its_spelling():
+    harmless = json.dumps({"title": "Plan B:\nmore", "note": "Option A:\tyes"})
+    assert "B:\\n" in harmless and machine_paths_in_text("components/x/x.cdpatch", harmless) == ()
+    for path in (r"C:\Users\someone\x.dds", r"\\server\share\x.dds", "/home/me/x.dds"):
+        assert machine_paths_in_text("notes.json", json.dumps({"a": [path], path: 1})), path
+        assert machine_paths_in_text("notes.xml", f'line\n{path}\n'), path
+    # A file that only claims to be JSON is still read as text.
+    assert machine_paths_in_text("broken.json", r"{ C:\Users\someone\x.dds")
+
+
+@pytest.mark.parametrize("title", ["Aux", "CON", "com1", "nul"])
+def test_a_component_folder_never_gets_a_windows_device_name(title):
+    first = new_component_id(title, ())
+    assert not is_reserved_name(first) and first == f"component-{title.lower()}"
+    assert new_component_id(title, (first,)) == f"{first}-2"
+
+
+@pytest.mark.parametrize("value", [[1], "soon", float("inf"), float("nan"), {"a": 1}])
+@pytest.mark.parametrize("name", ["created_at", "updated_at", "built_at"])
+def test_a_time_that_is_no_time_is_refused_in_words(name, value):
+    document = new_project("Knight", now=1.0).to_document()
+    (document["witness"] if name == "built_at" else document)[name] = value
+    with pytest.raises(ProjectError, match="not a time"):
+        project_from_document(document)
 
 
 @pytest.mark.parametrize("change", [

@@ -29,6 +29,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Sequence
 
+from cdmw.core.filesystem import filesystem_path
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.packages.mesh_build_combine import (
     LAYOUT_ARCHIVE_GROUP,
@@ -129,7 +130,7 @@ def _payload_bytes(payload, stop_event) -> bytes:
         from cdmw.core.archive_extraction import read_archive_entry_data
 
         return read_archive_entry_data(payload.entry)[0]
-    return Path(payload.path).read_bytes()
+    return filesystem_path(payload.path).read_bytes()
 
 
 def _hash_payload(payload, stop_event, target: Path | None = None) -> tuple[str, int]:
@@ -146,7 +147,7 @@ def _hash_payload(payload, stop_event, target: Path | None = None) -> tuple[str,
                 output.write(data)
         return hashlib.sha256(data).hexdigest(), len(data)
     digest, size = hashlib.sha256(), 0
-    with Path(payload.path).open("rb") as source, (target.open("xb") if target else nullcontext()) as output:
+    with filesystem_path(payload.path).open("rb") as source, (target.open("xb") if target else nullcontext()) as output:
         while chunk := source.read(512 * 1024):
             raise_if_cancelled(stop_event, _CANCELLED)
             digest.update(chunk)

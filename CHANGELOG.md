@@ -21,6 +21,13 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.
 - **Create New Item** and **Mesh Editor** no longer stop with "DDS texture upload failed: compressed DDS dimensions ... are not aligned to 4x4 blocks" for a model that was already previewed in an older version. Previews saved before the alpha.16 fix for odd-sized maps are now rebuilt, and textures of opened sets and recovered replacement materials are also resized for the preview.
+- **Table recipes** (`.cdpatch`) combine correctly. A recipe that keeps the game's own value, or limits it, now counts when another recipe changes that value, and a recipe used by two mods takes the place of the later one. Before, one of the changes could be dropped without a warning.
+- **Projects** (`.cdmwproj`) list each table whose recipes disagree under **Priority winners**, so you can choose which one wins. A winner chosen for another file no longer decides it.
+- **Projects** (`.cdmwproj`) can be shared when a text such as "Plan B:" ends a line; the export refused them as holding a path on your PC. Importing a file that is damaged, password protected or not a project now says so, and large projects import faster.
+- **Projects** (`.cdmwproj`) and mods with file paths longer than Windows' 260 characters are copied, shared and built completely. Such files were left out without a warning.
+- **Patch Health** shows a project with table recipes as Verified Healthy after a build, instead of always Auto-Rebasable, and one project or mod that cannot be checked no longer stops the whole audit.
+- **Drafts & Mods** keeps the items already added to a project when a later one in the same selection is refused, and offers a project export name that Windows accepts.
+- Damaged item packages, ship part drafts and projects are refused with a clear message.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

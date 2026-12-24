@@ -28033,7 +28033,7 @@ MESSAGE_REFERENCE = [
     "message": "A required item resource is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/independent_item_package.py": 652
+      "cdmw/services/independent_item_package.py": 653
     }
   },
   {
@@ -28065,7 +28065,7 @@ MESSAGE_REFERENCE = [
     "message": "A v2 package requires a v2-aware editor. Refusing to discard its modules or provenance.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/independent_item_package.py": 914
+      "cdmw/services/independent_item_package.py": 916
     }
   },
   {
@@ -28137,7 +28137,7 @@ MESSAGE_REFERENCE = [
     "message": "An item resource exceeds the package size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/independent_item_package.py": 728
+      "cdmw/services/independent_item_package.py": 729
     }
   },
   {
@@ -28249,7 +28249,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW packages use the .cdmw extension.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 907
+      "cdmw/services/independent_item_package.py": 909
     }
   },
   {
@@ -28273,7 +28273,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose Item package · .cdmw and rebuild the plan first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 443
+      "cdmw/services/independent_item_package.py": 444
     }
   },
   {
@@ -28377,7 +28377,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate or missing package entries.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/independent_item_package.py": 864
+      "cdmw/services/independent_item_package.py": 865
     }
   },
   {
@@ -28385,7 +28385,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate package metadata key.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/independent_item_package.py": 879
+      "cdmw/services/independent_item_package.py": 880
     }
   },
   {
@@ -28393,7 +28393,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate prepared variant binding.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/independent_item_package.py": 695
+      "cdmw/services/independent_item_package.py": 696
     }
   },
   {
@@ -28441,7 +28441,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent item changes an existing {name} record.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 399
+      "cdmw/services/independent_item_package.py": 400
     }
   },
   {
@@ -28449,7 +28449,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent item changes shipped bones of {path}: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 409
+      "cdmw/services/independent_item_package.py": 410
     }
   },
   {
@@ -28473,7 +28473,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages cannot carry the shared change: {path}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 411
+      "cdmw/services/independent_item_package.py": 412
     }
   },
   {
@@ -28481,7 +28481,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages cannot modify existing reward consumers or include another mod base.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 376
+      "cdmw/services/independent_item_package.py": 377
     }
   },
   {
@@ -28489,7 +28489,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages may borrow only shipped game resources. Rebuild against the clean game baseline.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 479
+      "cdmw/services/independent_item_package.py": 480
     }
   },
   {
@@ -28497,7 +28497,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages require verified source dependencies.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 445
+      "cdmw/services/independent_item_package.py": 446
     }
   },
   {
@@ -28505,7 +28505,7 @@ MESSAGE_REFERENCE = [
     "message": "Independent packages support adding shop stock, not replacing existing stock.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 378
+      "cdmw/services/independent_item_package.py": 379
     }
   },
   {
@@ -28537,7 +28537,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid game dependency checksum.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/independent_item_package.py": 612
+      "cdmw/services/independent_item_package.py": 613
     }
   },
   {
@@ -28553,7 +28553,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid independent item package: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 901
+      "cdmw/services/independent_item_package.py": 903
     }
   },
   {
@@ -28561,7 +28561,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid independent item recipe.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 628
+      "cdmw/services/independent_item_package.py": 629
     }
   },
   {
@@ -28577,7 +28577,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid item package title.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 604
+      "cdmw/services/independent_item_package.py": 605
     }
   },
   {
@@ -28601,7 +28601,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid package resource path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 160
+      "cdmw/services/independent_item_package.py": 161
     }
   },
   {
@@ -28609,7 +28609,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared model.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 661
+      "cdmw/services/independent_item_package.py": 662
     }
   },
   {
@@ -28617,7 +28617,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared palette extension.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 679
+      "cdmw/services/independent_item_package.py": 680
     }
   },
   {
@@ -28625,7 +28625,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared palette extension: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 683
+      "cdmw/services/independent_item_package.py": 684
     }
   },
   {
@@ -28633,7 +28633,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared skeleton edit path.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 670
+      "cdmw/services/independent_item_package.py": 671
     }
   },
   {
@@ -28641,7 +28641,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared skeleton edit: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 674
+      "cdmw/services/independent_item_package.py": 675
     }
   },
   {
@@ -28649,7 +28649,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared variant binding.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 692
+      "cdmw/services/independent_item_package.py": 693
     }
   },
   {
@@ -28657,7 +28657,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid prepared variants.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 689
+      "cdmw/services/independent_item_package.py": 690
     }
   },
   {
@@ -28825,7 +28825,7 @@ MESSAGE_REFERENCE = [
     "message": "Item package exceeds the supported size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/independent_item_package.py": 616
+      "cdmw/services/independent_item_package.py": 617
     }
   },
   {
@@ -28833,7 +28833,7 @@ MESSAGE_REFERENCE = [
     "message": "Item package metadata exceeds the supported size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/independent_item_package.py": 726
+      "cdmw/services/independent_item_package.py": 727
     }
   },
   {
@@ -28857,7 +28857,7 @@ MESSAGE_REFERENCE = [
     "message": "Item resource failed its checksum or size check.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/services/independent_item_package.py": 788
+      "cdmw/services/independent_item_package.py": 789
     }
   },
   {
@@ -28865,7 +28865,7 @@ MESSAGE_REFERENCE = [
     "message": "Local dye mask files are not supported in independent packages. Clear the custom dye mask before exporting.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 648
+      "cdmw/services/independent_item_package.py": 649
     }
   },
   {
@@ -28921,7 +28921,7 @@ MESSAGE_REFERENCE = [
     "message": "Portable items must use symbolic identities.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 631
+      "cdmw/services/independent_item_package.py": 632
     }
   },
   {
@@ -29001,7 +29001,7 @@ MESSAGE_REFERENCE = [
     "message": "Select the existing package explicitly before updating it.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/independent_item_package.py": 912
+      "cdmw/services/independent_item_package.py": 914
     }
   },
   {
@@ -29089,7 +29089,7 @@ MESSAGE_REFERENCE = [
     "message": "The clean game catalogue changed during snapshot validation.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 292
+      "cdmw/services/independent_item_package.py": 293
     }
   },
   {
@@ -29097,7 +29097,7 @@ MESSAGE_REFERENCE = [
     "message": "The clean game catalogue changed while building its snapshot.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 330
+      "cdmw/services/independent_item_package.py": 331
     }
   },
   {
@@ -29145,7 +29145,7 @@ MESSAGE_REFERENCE = [
     "message": "The destination changed during package export.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 941
+      "cdmw/services/independent_item_package.py": 943
     }
   },
   {
@@ -29161,7 +29161,7 @@ MESSAGE_REFERENCE = [
     "message": "The game archive layout is unsupported for independent items.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 213
+      "cdmw/services/independent_item_package.py": 214
     }
   },
   {
@@ -29233,7 +29233,7 @@ MESSAGE_REFERENCE = [
     "message": "The package changed while it was being read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 890
+      "cdmw/services/independent_item_package.py": 891
     }
   },
   {
@@ -29241,7 +29241,7 @@ MESSAGE_REFERENCE = [
     "message": "The package contains unreferenced resources.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 709
+      "cdmw/services/independent_item_package.py": 710
     }
   },
   {
@@ -29265,7 +29265,7 @@ MESSAGE_REFERENCE = [
     "message": "The package has no verified game dependencies.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 606
+      "cdmw/services/independent_item_package.py": 607
     }
   },
   {
@@ -29281,7 +29281,7 @@ MESSAGE_REFERENCE = [
     "message": "The package resource inventory does not match its contents.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 614
+      "cdmw/services/independent_item_package.py": 615
     }
   },
   {
@@ -29289,7 +29289,7 @@ MESSAGE_REFERENCE = [
     "message": "The package selected for update is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/independent_item_package.py": 918
+      "cdmw/services/independent_item_package.py": 920
     }
   },
   {
@@ -29433,7 +29433,7 @@ MESSAGE_REFERENCE = [
     "message": "The shipped item tables contain custom items. Restore a clean game baseline before using independent packages.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 326
+      "cdmw/services/independent_item_package.py": 327
     }
   },
   {
@@ -29441,7 +29441,7 @@ MESSAGE_REFERENCE = [
     "message": "The source contains conflicting resource versions.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/independent_item_package.py": 482
+      "cdmw/services/independent_item_package.py": 483
     }
   },
   {
@@ -29449,7 +29449,7 @@ MESSAGE_REFERENCE = [
     "message": "The staged package failed final identity and content readback.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 932
+      "cdmw/services/independent_item_package.py": 934
     }
   },
   {
@@ -29585,7 +29585,7 @@ MESSAGE_REFERENCE = [
     "message": "Truncated item package resource.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/independent_item_package.py": 807
+      "cdmw/services/independent_item_package.py": 808
     }
   },
   {
@@ -29665,7 +29665,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsafe or unsupported package entry.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 871
+      "cdmw/services/independent_item_package.py": 872
     }
   },
   {
@@ -29705,7 +29705,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported independent item package version or fields.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 594
+      "cdmw/services/independent_item_package.py": 595
     }
   },
   {
@@ -29738,7 +29738,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported owned resource: {path}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 415
+      "cdmw/services/independent_item_package.py": 416
     }
   },
   {
@@ -29746,7 +29746,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported package resource path: {value}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 170
+      "cdmw/services/independent_item_package.py": 171
     }
   },
   {
@@ -29770,7 +29770,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported prepared model side file.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 664
+      "cdmw/services/independent_item_package.py": 665
     }
   },
   {
@@ -29778,7 +29778,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported shared metadata change.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 417
+      "cdmw/services/independent_item_package.py": 418
     }
   },
   {
@@ -29786,7 +29786,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported shared table: {name}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/independent_item_package.py": 393
+      "cdmw/services/independent_item_package.py": 394
     }
   },
   {
@@ -29971,7 +29971,7 @@ MESSAGE_REFERENCE = [
     "message": "{package.title}: only Create New Item packages can be rebuilt ({extra}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/independent_item_package.py": 564
+      "cdmw/services/independent_item_package.py": 565
     }
   },
   {
@@ -30702,7 +30702,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW cannot find its record of the items in {folder.name}. Its files were changed after export, or it was exported on another computer. Export the new item to a new mod instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 348
+      "cdmw/services/new_item_mod_base.py": 353
     }
   },
   {
@@ -30846,7 +30846,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a single existing mod folder. CDMW could not verify the contents of {root}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 165
+      "cdmw/services/new_item_mod_base.py": 170
     }
   },
   {
@@ -31136,7 +31136,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM field JSON cannot be read as ordinary mod files. For a CDMW export, import cdmw-source/cdmw-semantic.cdmw instead.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 126
+      "cdmw/services/new_item_mod_base.py": 128
     }
   },
   {
@@ -31739,7 +31739,7 @@ MESSAGE_REFERENCE = [
     "message": "Incompatible mod base {folder}: {'legacy' if current else 'current'} item tables cannot extend the active {'current' if current else 'legacy'} generation. Rebuild the affected items; the folder is preserved. Items: {', '.join(affected) or 'see the base ItemInfo table'}. Paths: {', '.join(rejected)}",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 269
+      "cdmw/services/new_item_mod_base.py": 274
     }
   },
   {
@@ -31747,7 +31747,7 @@ MESSAGE_REFERENCE = [
     "message": "Incompatible mod base {folder}: {path} uses a different static-table format. Rebuild the affected items for this game version; the folder is preserved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 286
+      "cdmw/services/new_item_mod_base.py": 291
     }
   },
   {
@@ -31771,7 +31771,7 @@ MESSAGE_REFERENCE = [
     "message": "Incomplete table pair in mod base: {path}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 277
+      "cdmw/services/new_item_mod_base.py": 282
     }
   },
   {
@@ -32099,7 +32099,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid or oversized field JSON manifest.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 122
+      "cdmw/services/new_item_mod_base.py": 124
     }
   },
   {
@@ -33045,7 +33045,7 @@ MESSAGE_REFERENCE = [
     "message": "New Item manifest is too large: {manifest}",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 344
+      "cdmw/services/new_item_mod_base.py": 349
     }
   },
   {
@@ -33760,7 +33760,7 @@ MESSAGE_REFERENCE = [
     "message": "Source folder does not exist.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 82
+      "cdmw/services/new_item_mod_base.py": 84
     }
   },
   {
@@ -35951,7 +35951,7 @@ MESSAGE_REFERENCE = [
     "message": "This mod's source data changed. Use Check mods for game updates and review or rebuild it before adding items. Changed files: {detail}",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 303
+      "cdmw/services/new_item_mod_base.py": 308
     }
   },
   {
@@ -36079,7 +36079,7 @@ MESSAGE_REFERENCE = [
     "message": "This semantic export retains required package intent. Import it through CDMW or select it in Merge; it cannot be used as an ordinary mod folder or a New Item base.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 113
+      "cdmw/services/new_item_mod_base.py": 115
     }
   },
   {
@@ -38241,7 +38241,7 @@ MESSAGE_REFERENCE = [
     "message": "{problem} Unrecognized file {path.relative_to(root)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 181
+      "cdmw/services/new_item_mod_base.py": 186
     }
   },
   {
@@ -38249,7 +38249,7 @@ MESSAGE_REFERENCE = [
     "message": "{problem} Unrecognized mod file {item.path.relative_to(root)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/new_item_mod_base.py": 198
+      "cdmw/services/new_item_mod_base.py": 203
     }
   },
   {
@@ -42782,7 +42782,7 @@ MESSAGE_REFERENCE = [
     "message": "\"{label}\" contains no mod files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 193
+      "cdmw/services/mesh_build_combine_service.py": 194
     }
   },
   {
@@ -42790,7 +42790,7 @@ MESSAGE_REFERENCE = [
     "message": "\"{source.label}\" changed since it was checked: {item.path}. Check the builds again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 309
+      "cdmw/services/mesh_build_combine_service.py": 310
     }
   },
   {
@@ -42798,7 +42798,7 @@ MESSAGE_REFERENCE = [
     "message": "\"{source.label}\" changed since it was checked: {min(changed)}. Check the builds again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 303
+      "cdmw/services/mesh_build_combine_service.py": 304
     }
   },
   {
@@ -43443,7 +43443,7 @@ MESSAGE_REFERENCE = [
     "message": "A selected file is missing. Check the builds again.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 311
+      "cdmw/services/mesh_build_combine_service.py": 312
     }
   },
   {
@@ -46329,7 +46329,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a new or empty output folder. The selected builds are kept as they are.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 284
+      "cdmw/services/mesh_build_combine_service.py": 285
     }
   },
   {
@@ -46548,7 +46548,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder separate from the game and every selected build.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 281
+      "cdmw/services/mesh_build_combine_service.py": 282
     }
   },
   {
@@ -47168,7 +47168,7 @@ MESSAGE_REFERENCE = [
     "message": "Combining these builds into a DMM archive group needs the game folder. Load the game first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 466
+      "cdmw/services/mesh_build_combine_service.py": 467
     }
   },
   {
@@ -48008,7 +48008,7 @@ MESSAGE_REFERENCE = [
     "message": "Destination already exists: {zip_path}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 445
+      "cdmw/services/mesh_build_combine_service.py": 446
     }
   },
   {
@@ -66468,7 +66468,7 @@ MESSAGE_REFERENCE = [
     "message": "The built mod folder no longer exists: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_build_combine_service.py": 189
+      "cdmw/services/mesh_build_combine_service.py": 190
     }
   },
   {
@@ -68054,7 +68054,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/domain/packages/mesh_build_combine.py": 128,
-      "cdmw/services/mesh_build_combine_service.py": 475
+      "cdmw/services/mesh_build_combine_service.py": 476
     }
   },
   {
@@ -83935,7 +83935,7 @@ MESSAGE_REFERENCE = [
     "message": "A component has no source.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 318
+      "cdmw/domain/projects/project_schema.py": 347
     }
   },
   {
@@ -83943,7 +83943,7 @@ MESSAGE_REFERENCE = [
     "message": "A component is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 330
+      "cdmw/domain/projects/project_schema.py": 359
     }
   },
   {
@@ -83951,7 +83951,7 @@ MESSAGE_REFERENCE = [
     "message": "A component's source and destination folders overlap.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 390
+      "cdmw/services/cdmwproj_service.py": 399
     }
   },
   {
@@ -84216,7 +84216,7 @@ MESSAGE_REFERENCE = [
     "message": "A preset has no name or no component list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 376
+      "cdmw/domain/projects/project_schema.py": 405
     }
   },
   {
@@ -84224,7 +84224,7 @@ MESSAGE_REFERENCE = [
     "message": "A preset is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 372
+      "cdmw/domain/projects/project_schema.py": 401
     }
   },
   {
@@ -84240,7 +84240,7 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_COMPONENTS} components.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 416
+      "cdmw/domain/projects/project_schema.py": 445
     }
   },
   {
@@ -84248,7 +84248,7 @@ MESSAGE_REFERENCE = [
     "message": "A project holds at most {MAX_PRESETS} presets.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 463
+      "cdmw/domain/projects/project_schema.py": 492
     }
   },
   {
@@ -84256,7 +84256,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe holds at most {MAX_APPENDS} DMM appends.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 221
+      "cdmw/domain/game_tables/cdpatch_schema.py": 223
     }
   },
   {
@@ -84264,7 +84264,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe holds at most {MAX_RULES} rules.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 209
+      "cdmw/domain/game_tables/cdpatch_schema.py": 211
     }
   },
   {
@@ -84272,7 +84272,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe is limited to {MAX_BYTES // (1024 * 1024)} MiB.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 167
+      "cdmw/domain/game_tables/cdpatch_schema.py": 169
     }
   },
   {
@@ -84288,7 +84288,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe must be JSON ({exc}).",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 177
+      "cdmw/domain/game_tables/cdpatch_schema.py": 179
     }
   },
   {
@@ -84296,7 +84296,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe must be UTF-8 text ({exc}).",
     "recovery": "format",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 171
+      "cdmw/domain/game_tables/cdpatch_schema.py": 173
     }
   },
   {
@@ -84304,7 +84304,7 @@ MESSAGE_REFERENCE = [
     "message": "A recipe needs at least one rule or DMM append.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 230
+      "cdmw/domain/game_tables/cdpatch_schema.py": 232
     }
   },
   {
@@ -84424,7 +84424,7 @@ MESSAGE_REFERENCE = [
     "message": "A semantic export requires its single opaque .cdmw wrapper; extra or linked files refuse.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 353
+      "cdmw/core/mod_compatibility.py": 355
     }
   },
   {
@@ -84432,7 +84432,7 @@ MESSAGE_REFERENCE = [
     "message": "A shared project cannot hold linked components.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 918
+      "cdmw/services/cdmwproj_service.py": 949
     }
   },
   {
@@ -84488,7 +84488,7 @@ MESSAGE_REFERENCE = [
     "message": "A static table's header and body must come from the same archive.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/static_table_records.py": 514
+      "cdmw/core/static_table_records.py": 535
     }
   },
   {
@@ -84712,7 +84712,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous or oversized compatibility metadata in ZIP package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 245
+      "cdmw/core/mod_compatibility.py": 247
     }
   },
   {
@@ -85024,7 +85024,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive payload escapes the selected mod: {physical}",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 194
+      "cdmw/services/mod_merge_service.py": 195
     }
   },
   {
@@ -85781,7 +85781,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {folder.name}; it is never replaced.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/patch_health_service.py": 740
+      "cdmw/services/patch_health_service.py": 768
     }
   },
   {
@@ -85789,7 +85789,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}, so it is only read; name another mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 614
+      "cdmw/services/cdpatch_integration.py": 634
     }
   },
   {
@@ -85797,7 +85797,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW did not write {plan.mod.name}; name the new mod its rebuild goes into.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 610
+      "cdmw/services/cdpatch_integration.py": 630
     }
   },
   {
@@ -86360,7 +86360,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a build destination separate from the project and its source files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 785
+      "cdmw/services/cdmwproj_build.py": 822
     }
   },
   {
@@ -86376,7 +86376,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a new or empty output folder. Existing mod packages are preserved.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 419
+      "cdmw/services/mod_merge_service.py": 420
     }
   },
   {
@@ -86473,7 +86473,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an output folder separate from the game and all selected mods.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 417
+      "cdmw/services/mod_merge_service.py": 418
     }
   },
   {
@@ -86537,7 +86537,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose where the unified mod goes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 768
+      "cdmw/services/cdmwproj_build.py": 805
     }
   },
   {
@@ -87553,7 +87553,7 @@ MESSAGE_REFERENCE = [
     "message": "Contradictory or duplicate semantic export contributor identity.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 548
+      "cdmw/core/mod_compatibility.py": 550
     }
   },
   {
@@ -87897,7 +87897,7 @@ MESSAGE_REFERENCE = [
     "message": "Cyclic baseline history for {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 256
+      "cdmw/services/mod_merge_service.py": 257
     }
   },
   {
@@ -88025,7 +88025,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM V3 requires retained .cdmw contributors. Use Export installed items or merge semantic exports.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 426
+      "cdmw/services/mod_merge_service.py": 427
     }
   },
   {
@@ -88345,7 +88345,7 @@ MESSAGE_REFERENCE = [
     "message": "DMM appends go to {', '.join(DMM_APPEND_FILES)} only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 440
+      "cdmw/domain/game_tables/cdpatch_schema.py": 444
     }
   },
   {
@@ -88505,7 +88505,7 @@ MESSAGE_REFERENCE = [
     "message": "Different source versions for {path}. Rebuild these mods against the same baseline.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 264
+      "cdmw/services/mod_merge_service.py": 265
     }
   },
   {
@@ -88601,7 +88601,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate or invalid mod baseline record.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 293
+      "cdmw/core/mod_compatibility.py": 295
     }
   },
   {
@@ -88609,7 +88609,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate or oversized semantic export entries.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 503
+      "cdmw/core/mod_compatibility.py": 505
     }
   },
   {
@@ -88633,7 +88633,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate semantic export metadata key.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 382
+      "cdmw/core/mod_compatibility.py": 384
     }
   },
   {
@@ -88641,7 +88641,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate semantic export payload path or invalid flags.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 607
+      "cdmw/core/mod_compatibility.py": 609
     }
   },
   {
@@ -88649,7 +88649,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate semantic export source path.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 580
+      "cdmw/core/mod_compatibility.py": 582
     }
   },
   {
@@ -88741,7 +88741,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit of row {key} changed bytes outside its fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 734
+      "cdmw/core/static_table_records.py": 755
     }
   },
   {
@@ -90369,7 +90369,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid New Item manifest: {manifest_file}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 180
+      "cdmw/services/mod_merge_service.py": 181
     }
   },
   {
@@ -90489,7 +90489,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid compatibility payload path: {text}",
     "recovery": "format",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 35
+      "cdmw/core/mod_compatibility.py": 36
     }
   },
   {
@@ -90675,7 +90675,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod baseline archive members.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 285
+      "cdmw/core/mod_compatibility.py": 287
     }
   },
   {
@@ -90683,7 +90683,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod baseline archive path.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 272
+      "cdmw/core/mod_compatibility.py": 274
     }
   },
   {
@@ -90691,7 +90691,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod baseline availability.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 296
+      "cdmw/core/mod_compatibility.py": 298
     }
   },
   {
@@ -90699,7 +90699,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod baseline checksum.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 303
+      "cdmw/core/mod_compatibility.py": 305
     }
   },
   {
@@ -90707,7 +90707,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod baseline record.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 290
+      "cdmw/core/mod_compatibility.py": 292
     }
   },
   {
@@ -90715,7 +90715,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod compatibility fields.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 270
+      "cdmw/core/mod_compatibility.py": 272
     }
   },
   {
@@ -90723,7 +90723,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod dependency checksum.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 317
+      "cdmw/core/mod_compatibility.py": 319
     }
   },
   {
@@ -90731,7 +90731,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod dependency records.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 313
+      "cdmw/core/mod_compatibility.py": 315
     }
   },
   {
@@ -90739,7 +90739,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid mod file path: {value}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 67
+      "cdmw/services/mod_merge_service.py": 68
     }
   },
   {
@@ -90779,7 +90779,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid or non-normalized semantic export path.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 368
+      "cdmw/core/mod_compatibility.py": 370
     }
   },
   {
@@ -90787,7 +90787,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid or oversized mod compatibility metadata.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 265
+      "cdmw/core/mod_compatibility.py": 267
     }
   },
   {
@@ -90843,7 +90843,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid previous_items in new-item.json.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 114
+      "cdmw/services/mod_merge_service.py": 115
     }
   },
   {
@@ -90891,7 +90891,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export archive-index path.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 371
+      "cdmw/core/mod_compatibility.py": 373
     }
   },
   {
@@ -90899,7 +90899,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export contributor inventory.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 532
+      "cdmw/core/mod_compatibility.py": 534
     }
   },
   {
@@ -90907,7 +90907,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export contributor record.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 540
+      "cdmw/core/mod_compatibility.py": 542
     }
   },
   {
@@ -90915,7 +90915,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export game digest.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 529
+      "cdmw/core/mod_compatibility.py": 531
     }
   },
   {
@@ -90923,7 +90923,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export game identity.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 526
+      "cdmw/core/mod_compatibility.py": 528
     }
   },
   {
@@ -90931,7 +90931,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export output inventory.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 588
+      "cdmw/core/mod_compatibility.py": 590
     }
   },
   {
@@ -90939,7 +90939,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export output record.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 604
+      "cdmw/core/mod_compatibility.py": 606
     }
   },
   {
@@ -90947,7 +90947,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export payload size or digest.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 392
+      "cdmw/core/mod_compatibility.py": 394
     }
   },
   {
@@ -90955,7 +90955,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export source witness inventory.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 572
+      "cdmw/core/mod_compatibility.py": 574
     }
   },
   {
@@ -90963,7 +90963,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export source witness.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 576
+      "cdmw/core/mod_compatibility.py": 578
     }
   },
   {
@@ -90971,7 +90971,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid semantic export: {error}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 624
+      "cdmw/core/mod_compatibility.py": 626
     }
   },
   {
@@ -90995,7 +90995,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid source records in {manifest_file}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 204
+      "cdmw/services/mod_merge_service.py": 205
     }
   },
   {
@@ -91011,7 +91011,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid texture registry ownership in {name}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 223
+      "cdmw/services/mod_merge_service.py": 224
     }
   },
   {
@@ -91051,7 +91051,7 @@ MESSAGE_REFERENCE = [
     "message": "Inventory {key}: default slots exceed the maximum.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/static_table_records.py": 728
+      "cdmw/core/static_table_records.py": 749
     }
   },
   {
@@ -91692,7 +91692,7 @@ MESSAGE_REFERENCE = [
     "message": "Linked files or folders are not supported in a mod: {path}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 78
+      "cdmw/services/mod_merge_service.py": 79
     }
   },
   {
@@ -91700,7 +91700,7 @@ MESSAGE_REFERENCE = [
     "message": "Linked semantic export files are unsupported.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 636
+      "cdmw/core/mod_compatibility.py": 638
     }
   },
   {
@@ -92209,7 +92209,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or oversized mod baseline archive.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 275
+      "cdmw/core/mod_compatibility.py": 277
     }
   },
   {
@@ -92233,7 +92233,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing required semantic export metadata.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 499
+      "cdmw/core/mod_compatibility.py": 501
     }
   },
   {
@@ -92241,7 +92241,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing semantic export source witnesses.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 568
+      "cdmw/core/mod_compatibility.py": 570
     }
   },
   {
@@ -92273,7 +92273,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod baseline archive changed since export.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 277
+      "cdmw/core/mod_compatibility.py": 279
     }
   },
   {
@@ -92281,7 +92281,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod baseline archive exceeds the supported size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 282
+      "cdmw/core/mod_compatibility.py": 284
     }
   },
   {
@@ -92289,7 +92289,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod baseline checksum mismatch: {path}",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 307
+      "cdmw/core/mod_compatibility.py": 309
     }
   },
   {
@@ -92297,7 +92297,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod folder changed: {folder}. Check compatibility again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 52
+      "cdmw/services/mod_merge_service.py": 53
     }
   },
   {
@@ -92305,7 +92305,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod folder does not exist: {folder}",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 73
+      "cdmw/services/mod_merge_service.py": 74
     }
   },
   {
@@ -92628,7 +92628,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the preset.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 458
+      "cdmw/domain/projects/project_schema.py": 487
     }
   },
   {
@@ -92709,7 +92709,7 @@ MESSAGE_REFERENCE = [
     "message": "New Item manifest is too large: {manifest_file}",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 177
+      "cdmw/services/mod_merge_service.py": 178
     }
   },
   {
@@ -92981,7 +92981,7 @@ MESSAGE_REFERENCE = [
     "message": "No edits were requested.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 686
+      "cdmw/core/static_table_records.py": 707
     }
   },
   {
@@ -93399,7 +93399,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/mcp/game_table_tools.py": 622,
-      "cdmw/services/cdpatch_integration.py": 398
+      "cdmw/services/cdpatch_integration.py": 418
     }
   },
   {
@@ -93856,7 +93856,7 @@ MESSAGE_REFERENCE = [
     "message": "Oversized mod baseline in ZIP package.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 249
+      "cdmw/core/mod_compatibility.py": 251
     }
   },
   {
@@ -94873,7 +94873,7 @@ MESSAGE_REFERENCE = [
     "message": "Recipe {index + 1} in the manifest is not valid: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 384
+      "cdmw/services/cdpatch_service.py": 387
     }
   },
   {
@@ -95097,7 +95097,7 @@ MESSAGE_REFERENCE = [
     "message": "Resolve the reported conflicts before writing a merged mod.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 412
+      "cdmw/services/mod_merge_service.py": 413
     }
   },
   {
@@ -95460,7 +95460,7 @@ MESSAGE_REFERENCE = [
     "message": "Select at least two different mod folders.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 128
+      "cdmw/services/mod_merge_service.py": 129
     }
   },
   {
@@ -95468,7 +95468,7 @@ MESSAGE_REFERENCE = [
     "message": "Select individual mod folders, not the game folder or its parent.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 131
+      "cdmw/services/mod_merge_service.py": 132
     }
   },
   {
@@ -95500,7 +95500,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected mod folders must not contain one another.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 133
+      "cdmw/services/mod_merge_service.py": 134
     }
   },
   {
@@ -95524,7 +95524,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export baseline disagrees with its original source witness.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 616
+      "cdmw/core/mod_compatibility.py": 618
     }
   },
   {
@@ -95532,7 +95532,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export bindings do not match its contributors.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 561
+      "cdmw/core/mod_compatibility.py": 563
     }
   },
   {
@@ -95540,7 +95540,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export contains undeclared or unreferenced entries.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 620
+      "cdmw/core/mod_compatibility.py": 622
     }
   },
   {
@@ -95548,7 +95548,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export contributor bindings disagree with retained intent.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 565
+      "cdmw/core/mod_compatibility.py": 567
     }
   },
   {
@@ -95556,7 +95556,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export contributor checksum or size mismatch.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 544
+      "cdmw/core/mod_compatibility.py": 546
     }
   },
   {
@@ -95564,7 +95564,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export contributors exceed the selected-package size limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 551
+      "cdmw/core/mod_compatibility.py": 553
     }
   },
   {
@@ -95572,7 +95572,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export dependencies disagree with original source witnesses.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 585
+      "cdmw/core/mod_compatibility.py": 587
     }
   },
   {
@@ -95580,7 +95580,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export failed final on-disk readback.",
     "recovery": "write",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 723
+      "cdmw/core/mod_compatibility.py": 725
     }
   },
   {
@@ -95588,7 +95588,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export game build changed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 450
+      "cdmw/core/mod_compatibility.py": 452
     }
   },
   {
@@ -95596,7 +95596,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export game identity changed: {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 432
+      "cdmw/core/mod_compatibility.py": 434
     }
   },
   {
@@ -95604,7 +95604,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export game identity is missing: {key}.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 438
+      "cdmw/core/mod_compatibility.py": 440
     }
   },
   {
@@ -95612,7 +95612,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export logical output or baseline size limit exceeded.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 673
+      "cdmw/core/mod_compatibility.py": 675
     }
   },
   {
@@ -95620,7 +95620,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export original source changed: {row['path']}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 473
+      "cdmw/core/mod_compatibility.py": 475
     }
   },
   {
@@ -95628,7 +95628,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export original texture registry changed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 479
+      "cdmw/core/mod_compatibility.py": 481
     }
   },
   {
@@ -95636,7 +95636,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export originals do not match every emitted payload.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 688
+      "cdmw/core/mod_compatibility.py": 690
     }
   },
   {
@@ -95644,7 +95644,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export payload checksum or size mismatch.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 598
+      "cdmw/core/mod_compatibility.py": 600
     }
   },
   {
@@ -95652,7 +95652,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export payload exceeds its supported size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 677
+      "cdmw/core/mod_compatibility.py": 679
     }
   },
   {
@@ -95660,7 +95660,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export payloads disagree with the reviewed merge plan.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 49
+      "cdmw/services/mod_merge_service.py": 50
     }
   },
   {
@@ -95668,7 +95668,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export source index changed: {row['path']}.",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 463
+      "cdmw/core/mod_compatibility.py": 465
     }
   },
   {
@@ -95676,7 +95676,7 @@ MESSAGE_REFERENCE = [
     "message": "Semantic export staging must be empty.",
     "recovery": "empty",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 714
+      "cdmw/core/mod_compatibility.py": 716
     }
   },
   {
@@ -96092,7 +96092,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed during the game build check: {path}",
     "recovery": "stale",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 52
+      "cdmw/core/mod_compatibility.py": 54
     }
   },
   {
@@ -96100,7 +96100,7 @@ MESSAGE_REFERENCE = [
     "message": "Source changed: {path}. Check compatibility again.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 56,
+      "cdmw/services/mod_merge_service.py": 57,
       "cdmw/services/mod_update_service.py": 52
     }
   },
@@ -96485,7 +96485,7 @@ MESSAGE_REFERENCE = [
     "message": "That Drafts & Mods project no longer exists.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 686
+      "cdmw/services/cdmwproj_service.py": 699
     }
   },
   {
@@ -97053,7 +97053,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 912
+      "cdmw/services/cdmwproj_service.py": 943
     }
   },
   {
@@ -97061,7 +97061,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name} twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 904
+      "cdmw/services/cdmwproj_service.py": 932
     }
   },
   {
@@ -97069,7 +97069,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive holds {name}, which is not a path inside a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 858
+      "cdmw/services/cdmwproj_service.py": 871
     }
   },
   {
@@ -97117,7 +97117,7 @@ MESSAGE_REFERENCE = [
     "message": "The archive's {PROJECT_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 916
+      "cdmw/services/cdmwproj_service.py": 947
     }
   },
   {
@@ -97349,7 +97349,7 @@ MESSAGE_REFERENCE = [
     "message": "The build destination changed. Check it and build again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 920
+      "cdmw/services/cdmwproj_build.py": 957
     }
   },
   {
@@ -97357,7 +97357,7 @@ MESSAGE_REFERENCE = [
     "message": "The build destination overlaps {item.title}. Choose another folder.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 792
+      "cdmw/services/cdmwproj_build.py": 829
     }
   },
   {
@@ -97365,7 +97365,7 @@ MESSAGE_REFERENCE = [
     "message": "The build is blocked: {count} problem(s). Disable a component or choose a priority winner.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/saved_work/project_panel.py": 804
+      "cdmw/ui/saved_work/project_panel.py": 814
     }
   },
   {
@@ -97570,18 +97570,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "The destination changed or is a link. Check {root} before exporting again.",
+    "message": "The destination changed or is a link. Check {path} before exporting again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_output_revision.py": 16
+      "cdmw/services/mod_output_revision.py": 17
     }
   },
   {
     "area": "other",
-    "message": "The destination contains a link. Choose a different folder than {root}.",
+    "message": "The destination contains a link. Choose a different folder than {path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_output_revision.py": 29
+      "cdmw/services/mod_output_revision.py": 30
     }
   },
   {
@@ -97789,7 +97789,7 @@ MESSAGE_REFERENCE = [
     "message": "The files of {row.display_name} are missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 648
+      "cdmw/services/cdmwproj_service.py": 661
     }
   },
   {
@@ -97909,7 +97909,7 @@ MESSAGE_REFERENCE = [
     "message": "The game changed since the preview. Preview the rebase again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 803
+      "cdmw/services/patch_health_service.py": 831
     }
   },
   {
@@ -97965,7 +97965,7 @@ MESSAGE_REFERENCE = [
     "message": "The game texture registry is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 288
+      "cdmw/services/mod_merge_service.py": 289
     }
   },
   {
@@ -98110,7 +98110,7 @@ MESSAGE_REFERENCE = [
     "message": "The id {append.id} is used twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 226
+      "cdmw/domain/game_tables/cdpatch_schema.py": 228
     }
   },
   {
@@ -98214,7 +98214,7 @@ MESSAGE_REFERENCE = [
     "message": "The key {name} appears twice in one object.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 185
+      "cdmw/domain/game_tables/cdpatch_schema.py": 187
     }
   },
   {
@@ -98334,7 +98334,7 @@ MESSAGE_REFERENCE = [
     "message": "The manifest's {MANIFEST_RECIPES_KEY} is not a list.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 378
+      "cdmw/services/cdpatch_service.py": 381
     }
   },
   {
@@ -98414,8 +98414,8 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 359,
-      "cdmw/services/cdpatch_service.py": 366
+      "cdmw/services/cdpatch_integration.py": 379,
+      "cdmw/services/cdpatch_service.py": 369
     }
   },
   {
@@ -98431,8 +98431,8 @@ MESSAGE_REFERENCE = [
     "message": "The mod manifest is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 361,
-      "cdmw/services/cdpatch_service.py": 368,
+      "cdmw/services/cdpatch_integration.py": 381,
+      "cdmw/services/cdpatch_service.py": 371,
       "cdmw/services/game_table_edits.py": 839
     }
   },
@@ -98457,7 +98457,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was written to {folder}, but its project record was not saved. {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 931
+      "cdmw/services/cdmwproj_build.py": 968
     }
   },
   {
@@ -98835,7 +98835,7 @@ MESSAGE_REFERENCE = [
     "message": "The priority must list every recipe being combined exactly once.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_merge.py": 85
+      "cdmw/domain/game_tables/cdpatch_merge.py": 91
     }
   },
   {
@@ -98843,7 +98843,7 @@ MESSAGE_REFERENCE = [
     "message": "The project already has a component {component.id}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 414
+      "cdmw/domain/projects/project_schema.py": 443
     }
   },
   {
@@ -98851,7 +98851,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive holds too many files.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 896
+      "cdmw/services/cdmwproj_service.py": 923
     }
   },
   {
@@ -98859,7 +98859,7 @@ MESSAGE_REFERENCE = [
     "message": "The project archive is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 910
+      "cdmw/services/cdmwproj_service.py": 941
     }
   },
   {
@@ -98867,7 +98867,7 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot adopt a folder that holds the project itself.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 540
+      "cdmw/services/cdmwproj_service.py": 553
     }
   },
   {
@@ -98875,7 +98875,7 @@ MESSAGE_REFERENCE = [
     "message": "The project cannot be built: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 853
+      "cdmw/services/cdmwproj_build.py": 890
     }
   },
   {
@@ -98883,7 +98883,7 @@ MESSAGE_REFERENCE = [
     "message": "The project changed. Reopen it and try again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 191
+      "cdmw/services/cdmwproj_service.py": 193
     }
   },
   {
@@ -98891,7 +98891,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no component {component_id}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 436
+      "cdmw/domain/projects/project_schema.py": 465
     }
   },
   {
@@ -98899,7 +98899,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no id.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 358
+      "cdmw/domain/projects/project_schema.py": 387
     }
   },
   {
@@ -98907,7 +98907,7 @@ MESSAGE_REFERENCE = [
     "message": "The project has no preset {name}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 486
+      "cdmw/domain/projects/project_schema.py": 515
     }
   },
   {
@@ -98915,7 +98915,7 @@ MESSAGE_REFERENCE = [
     "message": "The project names a path on this PC ({leaked[0][:80]}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 835
+      "cdmw/services/cdmwproj_service.py": 848
     }
   },
   {
@@ -98923,7 +98923,7 @@ MESSAGE_REFERENCE = [
     "message": "The project would record a path on this PC ({leaked[0]}); it was not saved.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 205
+      "cdmw/services/cdmwproj_service.py": 207
     }
   },
   {
@@ -98931,7 +98931,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's build witness is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 389
+      "cdmw/domain/projects/project_schema.py": 418
     }
   },
   {
@@ -98939,7 +98939,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's build witness is not one CDMW writes.",
     "recovery": "write",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 393
+      "cdmw/domain/projects/project_schema.py": 422
     }
   },
   {
@@ -98947,7 +98947,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's components are not a list CDMW reads.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 361
+      "cdmw/domain/projects/project_schema.py": 390
     }
   },
   {
@@ -98955,7 +98955,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's presets are not a list CDMW reads.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 368
+      "cdmw/domain/projects/project_schema.py": 397
     }
   },
   {
@@ -98963,7 +98963,7 @@ MESSAGE_REFERENCE = [
     "message": "The project's priority winners are not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 382
+      "cdmw/domain/projects/project_schema.py": 411
     }
   },
   {
@@ -99003,7 +99003,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipe does not compile: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 286
+      "cdmw/services/cdpatch_service.py": 289
     }
   },
   {
@@ -99035,7 +99035,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes cannot be combined: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 246
+      "cdmw/services/cdpatch_service.py": 249
     }
   },
   {
@@ -99043,7 +99043,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes cannot be exported: {detail}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 458
+      "cdmw/services/cdpatch_service.py": 461
     }
   },
   {
@@ -99051,7 +99051,7 @@ MESSAGE_REFERENCE = [
     "message": "The recipes change no value of the current game.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 460
+      "cdmw/services/cdpatch_service.py": 463
     }
   },
   {
@@ -99147,7 +99147,7 @@ MESSAGE_REFERENCE = [
     "message": "The row's inline key differs from its directory key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 621
+      "cdmw/core/static_table_records.py": 642
     }
   },
   {
@@ -99155,7 +99155,7 @@ MESSAGE_REFERENCE = [
     "message": "The rule id {rule.id} is used twice.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 214
+      "cdmw/domain/game_tables/cdpatch_schema.py": 216
     }
   },
   {
@@ -99267,7 +99267,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export archive indexes differ from the witnessed game baseline.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 457
+      "cdmw/core/mod_compatibility.py": 459
     }
   },
   {
@@ -99275,7 +99275,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export changed after review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 415
+      "cdmw/core/mod_compatibility.py": 417
     }
   },
   {
@@ -99283,7 +99283,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export changed while reading.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 654
+      "cdmw/core/mod_compatibility.py": 656
     }
   },
   {
@@ -99291,7 +99291,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export compiler is unsupported. Export again with the current compiler.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 422
+      "cdmw/core/mod_compatibility.py": 424
     }
   },
   {
@@ -99299,7 +99299,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export exceeds the supported size.",
     "recovery": "limits",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 492
+      "cdmw/core/mod_compatibility.py": 494
     }
   },
   {
@@ -99307,7 +99307,7 @@ MESSAGE_REFERENCE = [
     "message": "The semantic export folder changed after review.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 413
+      "cdmw/core/mod_compatibility.py": 415
     }
   },
   {
@@ -99336,6 +99336,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "The ship recipe is damaged: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/domain/ship_parts/recipe.py": 364
+    }
+  },
+  {
+    "area": "other",
     "message": "The ship-part recipe changes nothing yet.",
     "recovery": "internal",
     "sources": {
@@ -99355,7 +99363,7 @@ MESSAGE_REFERENCE = [
     "message": "The shop and group operations of {folder_path.name} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 365
+      "cdmw/services/mod_merge_service.py": 366
     }
   },
   {
@@ -99628,7 +99636,7 @@ MESSAGE_REFERENCE = [
     "message": "The witness for {path} is not a SHA-256.",
     "recovery": "integrity",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 397
+      "cdmw/domain/projects/project_schema.py": 426
     }
   },
   {
@@ -99780,8 +99788,8 @@ MESSAGE_REFERENCE = [
     "message": "There are no recipes to build.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 308,
-      "cdmw/services/cdpatch_service.py": 226
+      "cdmw/services/cdpatch_integration.py": 325,
+      "cdmw/services/cdpatch_service.py": 228
     }
   },
   {
@@ -100269,7 +100277,7 @@ MESSAGE_REFERENCE = [
     "message": "This is not a {PROJECT_FORMAT} project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 355
+      "cdmw/domain/projects/project_schema.py": 384
     }
   },
   {
@@ -100357,7 +100365,7 @@ MESSAGE_REFERENCE = [
     "message": "This plan left the item packages out; build again to compose them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 855
+      "cdmw/services/cdmwproj_build.py": 892
     }
   },
   {
@@ -100749,7 +100757,7 @@ MESSAGE_REFERENCE = [
     "message": "Two components share an id.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 365
+      "cdmw/domain/projects/project_schema.py": 394
     }
   },
   {
@@ -100757,7 +100765,7 @@ MESSAGE_REFERENCE = [
     "message": "Two presets share a name.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 379
+      "cdmw/domain/projects/project_schema.py": 408
     }
   },
   {
@@ -100765,7 +100773,7 @@ MESSAGE_REFERENCE = [
     "message": "Two recipes share an id; give each recipe its own id before combining them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_merge.py": 80
+      "cdmw/domain/game_tables/cdpatch_merge.py": 86
     }
   },
   {
@@ -101215,7 +101223,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsafe or unsupported semantic export entry.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 511
+      "cdmw/core/mod_compatibility.py": 513
     }
   },
   {
@@ -101601,7 +101609,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported mod compatibility metadata.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 268
+      "cdmw/core/mod_compatibility.py": 270
     }
   },
   {
@@ -101698,7 +101706,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported required semantic export format or capability version.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 521
+      "cdmw/core/mod_compatibility.py": 523
     }
   },
   {
@@ -102178,7 +102186,7 @@ MESSAGE_REFERENCE = [
     "message": "_stringKey compares with text.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 311
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 315
     }
   },
   {
@@ -102330,7 +102338,7 @@ MESSAGE_REFERENCE = [
     "message": "a factor cannot be negative.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 398
+      "cdmw/domain/game_tables/cdpatch_schema.py": 402
     }
   },
   {
@@ -102418,7 +102426,7 @@ MESSAGE_REFERENCE = [
     "message": "a part registration has the shape CDMW's DMM export writes.",
     "recovery": "write",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 459
+      "cdmw/domain/game_tables/cdpatch_schema.py": 463
     }
   },
   {
@@ -102426,7 +102434,7 @@ MESSAGE_REFERENCE = [
     "message": "a path ends with a member name such as '_percent'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 366
+      "cdmw/domain/game_tables/cdpatch_schema.py": 370
     }
   },
   {
@@ -102434,7 +102442,7 @@ MESSAGE_REFERENCE = [
     "message": "a path segment is a name, an index or '*'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 356
+      "cdmw/domain/game_tables/cdpatch_schema.py": 360
     }
   },
   {
@@ -102442,7 +102450,7 @@ MESSAGE_REFERENCE = [
     "message": "a path starts with a field name or an owner class.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 369
+      "cdmw/domain/game_tables/cdpatch_schema.py": 373
     }
   },
   {
@@ -102458,7 +102466,7 @@ MESSAGE_REFERENCE = [
     "message": "a query rule pins an object of row keys.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 423
+      "cdmw/domain/game_tables/cdpatch_schema.py": 427
     }
   },
   {
@@ -102514,7 +102522,7 @@ MESSAGE_REFERENCE = [
     "message": "a row rule pins one value or a list, not an object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 413
+      "cdmw/domain/game_tables/cdpatch_schema.py": 417
     }
   },
   {
@@ -102530,7 +102538,7 @@ MESSAGE_REFERENCE = [
     "message": "a stock line is an object.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 455
+      "cdmw/domain/game_tables/cdpatch_schema.py": 459
     }
   },
   {
@@ -102570,7 +102578,7 @@ MESSAGE_REFERENCE = [
     "message": "a switch is 0 or 1.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 200
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 204
     }
   },
   {
@@ -102738,7 +102746,7 @@ MESSAGE_REFERENCE = [
     "message": "an index must be 0-65535.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 359
+      "cdmw/domain/game_tables/cdpatch_schema.py": 363
     }
   },
   {
@@ -102746,7 +102754,7 @@ MESSAGE_REFERENCE = [
     "message": "an item group member is an item key.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 452
+      "cdmw/domain/game_tables/cdpatch_schema.py": 456
     }
   },
   {
@@ -102754,7 +102762,7 @@ MESSAGE_REFERENCE = [
     "message": "an owner path is exactly [Owner, '*', member].",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 371
+      "cdmw/domain/game_tables/cdpatch_schema.py": 375
     }
   },
   {
@@ -103219,7 +103227,7 @@ MESSAGE_REFERENCE = [
     "message": "clamp needs min, max or both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 404
+      "cdmw/domain/game_tables/cdpatch_schema.py": 408
     }
   },
   {
@@ -103453,7 +103461,7 @@ MESSAGE_REFERENCE = [
     "message": "format must be {FORMAT}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 199
+      "cdmw/domain/game_tables/cdpatch_schema.py": 201
     }
   },
   {
@@ -104362,6 +104370,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "holds half a character, which cannot be written as UTF-8.",
+    "recovery": "format",
+    "sources": {
+      "cdmw/domain/game_tables/cdpatch_schema.py": 258
+    }
+  },
+  {
+    "area": "other",
     "message": "icon {existing} is already registered",
     "recovery": "internal",
     "sources": {
@@ -104493,7 +104509,7 @@ MESSAGE_REFERENCE = [
     "message": "is nested too deeply.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 465
+      "cdmw/domain/game_tables/cdpatch_schema.py": 469
     }
   },
   {
@@ -104501,7 +104517,7 @@ MESSAGE_REFERENCE = [
     "message": "is too long.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 473
+      "cdmw/domain/game_tables/cdpatch_schema.py": 477
     }
   },
   {
@@ -104597,7 +104613,7 @@ MESSAGE_REFERENCE = [
     "message": "keys are decimal row keys.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 419
+      "cdmw/domain/game_tables/cdpatch_schema.py": 423
     }
   },
   {
@@ -104693,7 +104709,7 @@ MESSAGE_REFERENCE = [
     "message": "low must not exceed high.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 327
+      "cdmw/domain/game_tables/cdpatch_schema.py": 331
     }
   },
   {
@@ -104749,7 +104765,7 @@ MESSAGE_REFERENCE = [
     "message": "min must not exceed max.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 392
+      "cdmw/domain/game_tables/cdpatch_schema.py": 396
     }
   },
   {
@@ -104774,7 +104790,7 @@ MESSAGE_REFERENCE = [
     "message": "missing key(s) {', '.join(map(repr, missing))}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 242
+      "cdmw/domain/game_tables/cdpatch_schema.py": 244
     }
   },
   {
@@ -104863,7 +104879,7 @@ MESSAGE_REFERENCE = [
     "message": "must be 1-64 characters: {rule_text}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 248
+      "cdmw/domain/game_tables/cdpatch_schema.py": 250
     }
   },
   {
@@ -104871,7 +104887,7 @@ MESSAGE_REFERENCE = [
     "message": "must be [low, high].",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 324
+      "cdmw/domain/game_tables/cdpatch_schema.py": 328
     }
   },
   {
@@ -104879,7 +104895,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a field name or a path of 2-12 segments.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 350
+      "cdmw/domain/game_tables/cdpatch_schema.py": 354
     }
   },
   {
@@ -104887,7 +104903,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a field name such as '_maxStackCount'.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 345
+      "cdmw/domain/game_tables/cdpatch_schema.py": 349
     }
   },
   {
@@ -104895,7 +104911,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a finite number.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 262
+      "cdmw/domain/game_tables/cdpatch_schema.py": 266
     }
   },
   {
@@ -104903,7 +104919,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a list of 1-{MAX_IN_VALUES} values.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 317
+      "cdmw/domain/game_tables/cdpatch_schema.py": 321
     }
   },
   {
@@ -104911,7 +104927,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a list of at most {MAX_PREDICATES} predicates.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 304
+      "cdmw/domain/game_tables/cdpatch_schema.py": 308
     }
   },
   {
@@ -104919,7 +104935,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a list.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 207
+      "cdmw/domain/game_tables/cdpatch_schema.py": 209
     }
   },
   {
@@ -104927,7 +104943,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a number.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 260
+      "cdmw/domain/game_tables/cdpatch_schema.py": 264
     }
   },
   {
@@ -104935,7 +104951,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a table name such as 'iteminfo'.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 273
+      "cdmw/domain/game_tables/cdpatch_schema.py": 277
     }
   },
   {
@@ -104943,7 +104959,7 @@ MESSAGE_REFERENCE = [
     "message": "must be a whole row key.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 447
+      "cdmw/domain/game_tables/cdpatch_schema.py": 451
     }
   },
   {
@@ -104951,7 +104967,7 @@ MESSAGE_REFERENCE = [
     "message": "must be an object whose kind is one of {', '.join(SELECTOR_KINDS)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 291
+      "cdmw/domain/game_tables/cdpatch_schema.py": 295
     }
   },
   {
@@ -104959,7 +104975,7 @@ MESSAGE_REFERENCE = [
     "message": "must be an object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 236
+      "cdmw/domain/game_tables/cdpatch_schema.py": 238
     }
   },
   {
@@ -104967,7 +104983,7 @@ MESSAGE_REFERENCE = [
     "message": "must be at most {magnitude} in size.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 264
+      "cdmw/domain/game_tables/cdpatch_schema.py": 268
     }
   },
   {
@@ -104975,7 +104991,7 @@ MESSAGE_REFERENCE = [
     "message": "must be one of {', '.join(LAYERS)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 278
+      "cdmw/domain/game_tables/cdpatch_schema.py": 282
     }
   },
   {
@@ -104983,7 +104999,7 @@ MESSAGE_REFERENCE = [
     "message": "must be one of {', '.join(ROUNDING)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 388
+      "cdmw/domain/game_tables/cdpatch_schema.py": 392
     }
   },
   {
@@ -104991,7 +105007,7 @@ MESSAGE_REFERENCE = [
     "message": "must be one of {', '.join(VANILLA_POLICIES)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 284
+      "cdmw/domain/game_tables/cdpatch_schema.py": 288
     }
   },
   {
@@ -104999,7 +105015,7 @@ MESSAGE_REFERENCE = [
     "message": "must be text of at most {MAX_TEXT} characters.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 254
+      "cdmw/domain/game_tables/cdpatch_schema.py": 256
     }
   },
   {
@@ -105007,7 +105023,7 @@ MESSAGE_REFERENCE = [
     "message": "must be true or false.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 204
+      "cdmw/domain/game_tables/cdpatch_schema.py": 206
     }
   },
   {
@@ -105015,7 +105031,7 @@ MESSAGE_REFERENCE = [
     "message": "must hold only numbers or only text.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 320
+      "cdmw/domain/game_tables/cdpatch_schema.py": 324
     }
   },
   {
@@ -105231,7 +105247,7 @@ MESSAGE_REFERENCE = [
     "message": "object keys are short text.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 469
+      "cdmw/domain/game_tables/cdpatch_schema.py": 473
     }
   },
   {
@@ -105375,7 +105391,7 @@ MESSAGE_REFERENCE = [
     "message": "pins too many rows.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 415
+      "cdmw/domain/game_tables/cdpatch_schema.py": 419
     }
   },
   {
@@ -105383,7 +105399,7 @@ MESSAGE_REFERENCE = [
     "message": "pins too many values.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 430
+      "cdmw/domain/game_tables/cdpatch_schema.py": 434
     }
   },
   {
@@ -105521,7 +105537,7 @@ MESSAGE_REFERENCE = [
       "cdmw/services/audio_studio_service.py": 452,
       "cdmw/services/blender_bridge/catalog.py": 1040,
       "cdmw/services/blender_bridge/item_names.py": 233,
-      "cdmw/services/cdmwproj_service.py": 811,
+      "cdmw/services/cdmwproj_service.py": 825,
       "cdmw/services/diagnostic_bundle_service.py": 109,
       "cdmw/services/diagnostics_service.py": 233,
       "cdmw/services/effect_spline_track.py": 121,
@@ -105667,7 +105683,7 @@ MESSAGE_REFERENCE = [
     "message": "row {row.key} exists only in the DLC copy of {view.table}, and DMM does not take a mod's copy of a DLC table.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 404
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 409
     }
   },
   {
@@ -105675,7 +105691,7 @@ MESSAGE_REFERENCE = [
     "message": "row {row.key} has no value at {_label(rule.target)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 399
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 404
     }
   },
   {
@@ -105683,7 +105699,7 @@ MESSAGE_REFERENCE = [
     "message": "row {selector.key} could not be read with the closed schema.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 347
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 351
     }
   },
   {
@@ -105691,7 +105707,7 @@ MESSAGE_REFERENCE = [
     "message": "row {selector.key} is now {row.string_key}, not {selector.string_key}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 345
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 349
     }
   },
   {
@@ -105963,7 +105979,7 @@ MESSAGE_REFERENCE = [
     "message": "strict",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/mod_compatibility.py": 59,
+      "cdmw/core/mod_compatibility.py": 61,
       "cdmw/core/posemodifier_xml.py": 137,
       "cdmw/domain/pac_xml_editor.py": 164,
       "cdmw/domain/xml_text.py": 77
@@ -106590,7 +106606,7 @@ MESSAGE_REFERENCE = [
     "message": "this value only takes Set: its number type is unknown or it is a switch.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 205
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 209
     }
   },
   {
@@ -106662,7 +106678,7 @@ MESSAGE_REFERENCE = [
     "message": "unknown key(s) {', '.join(map(repr, unknown))}; a recipe holds data, not code.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 239
+      "cdmw/domain/game_tables/cdpatch_schema.py": 241
     }
   },
   {
@@ -106678,7 +106694,7 @@ MESSAGE_REFERENCE = [
     "message": "unknown operation {op}; use one of {', '.join(OPERATION_OPS)}. A recipe cannot run code.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 382
+      "cdmw/domain/game_tables/cdpatch_schema.py": 386
     }
   },
   {
@@ -106694,7 +106710,7 @@ MESSAGE_REFERENCE = [
     "message": "unknown predicate {op}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 293
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 297
     }
   },
   {
@@ -106702,7 +106718,7 @@ MESSAGE_REFERENCE = [
     "message": "unknown predicate {op}; use one of {', '.join(PREDICATE_OPS)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 312
+      "cdmw/domain/game_tables/cdpatch_schema.py": 316
     }
   },
   {
@@ -106878,7 +106894,7 @@ MESSAGE_REFERENCE = [
     "message": "{LOCAL_DIRNAME} is a link; CDMW keeps it as a plain folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 128
+      "cdmw/services/cdmwproj_service.py": 131
     }
   },
   {
@@ -106886,7 +106902,7 @@ MESSAGE_REFERENCE = [
     "message": "{PROJECT_FILE} cannot be read: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 176
+      "cdmw/services/cdmwproj_service.py": 178
     }
   },
   {
@@ -106958,7 +106974,7 @@ MESSAGE_REFERENCE = [
     "message": "{_label(predicate.field)} is a number; compare it with numbers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 314
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 318
     }
   },
   {
@@ -106966,7 +106982,7 @@ MESSAGE_REFERENCE = [
     "message": "{_label(rule.target)} is an experimental value; the recipe must set experimental_scalars to change it.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 414
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 419
     }
   },
   {
@@ -106974,7 +106990,7 @@ MESSAGE_REFERENCE = [
     "message": "{_label(rule.target)} is not an editable value of {view.table}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 412
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 417
     }
   },
   {
@@ -107142,7 +107158,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its files are not on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 314
+      "cdmw/services/cdmwproj_build.py": 318
     }
   },
   {
@@ -107150,7 +107166,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: its layer folder is missing.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 309
+      "cdmw/services/cdmwproj_build.py": 313
     }
   },
   {
@@ -107158,7 +107174,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: missing {', '.join(loaded.missing)}.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 297
+      "cdmw/services/cdmwproj_build.py": 301
     }
   },
   {
@@ -107198,7 +107214,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {item.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 244
+      "cdmw/services/cdmwproj_build.py": 248
     }
   },
   {
@@ -107206,7 +107222,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} is a link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 772
+      "cdmw/services/cdmwproj_service.py": 786
     }
   },
   {
@@ -107214,7 +107230,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {relative} names a path on this PC ({leaked[0][:80]}); it cannot be shared as it is.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 814
+      "cdmw/services/cdmwproj_service.py": 827
     }
   },
   {
@@ -107222,7 +107238,7 @@ MESSAGE_REFERENCE = [
     "message": "{component.title}: {swap.source} is missing from the project.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 274
+      "cdmw/services/cdmwproj_build.py": 278
     }
   },
   {
@@ -107230,7 +107246,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id} is not a component id.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 333
+      "cdmw/domain/projects/project_schema.py": 362
     }
   },
   {
@@ -107238,7 +107254,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id} is not a linked component.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 660
+      "cdmw/services/cdmwproj_service.py": 673
     }
   },
   {
@@ -107246,7 +107262,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: enabled must be true or false.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 345
+      "cdmw/domain/projects/project_schema.py": 374
     }
   },
   {
@@ -107254,7 +107270,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: its document is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 339
+      "cdmw/domain/projects/project_schema.py": 368
     }
   },
   {
@@ -107262,7 +107278,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: its order is not a whole number.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 342
+      "cdmw/domain/projects/project_schema.py": 371
     }
   },
   {
@@ -107270,7 +107286,7 @@ MESSAGE_REFERENCE = [
     "message": "{component_id}: {kind} is not a component kind.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 336
+      "cdmw/domain/projects/project_schema.py": 365
     }
   },
   {
@@ -107678,7 +107694,7 @@ MESSAGE_REFERENCE = [
     "message": "{float(value)} is not a whole number; choose a rounding.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 161
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 165
     }
   },
   {
@@ -107686,7 +107702,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} already exists and CDMW did not write it. Choose another folder or rename the mod.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 772
+      "cdmw/services/cdmwproj_build.py": 809
     }
   },
   {
@@ -107703,7 +107719,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} changed owner during the rebase; nothing was written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 780
+      "cdmw/services/patch_health_service.py": 808
     }
   },
   {
@@ -107711,7 +107727,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} contains a link. Rebuild into a plain folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 428
+      "cdmw/services/patch_health_service.py": 456
     }
   },
   {
@@ -107751,7 +107767,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder.name} is a link. Rebuild into a plain folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 419
+      "cdmw/services/patch_health_service.py": 447
     }
   },
   {
@@ -107953,7 +107969,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.title} changed since planning. Check the project and build again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 832
+      "cdmw/services/cdmwproj_build.py": 869
     }
   },
   {
@@ -108057,7 +108073,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no closed record schema.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/static_table_records.py": 373
+      "cdmw/core/static_table_records.py": 394
     }
   },
   {
@@ -108065,7 +108081,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no editable fields.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 684
+      "cdmw/core/static_table_records.py": 705
     }
   },
   {
@@ -108073,7 +108089,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} has no row with key {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 705
+      "cdmw/core/static_table_records.py": 726
     }
   },
   {
@@ -108081,7 +108097,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} is not a component made of mod files.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 542
+      "cdmw/services/cdmwproj_service.py": 555
     }
   },
   {
@@ -108089,7 +108105,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} is not a component source.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 325
+      "cdmw/domain/projects/project_schema.py": 354
     }
   },
   {
@@ -108105,7 +108121,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} lists key {key} more than once.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 707
+      "cdmw/core/static_table_records.py": 728
     }
   },
   {
@@ -108113,7 +108129,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} row {key} carries a different inline key; the header does not match the body.",
     "recovery": "format",
     "sources": {
-      "cdmw/core/static_table_records.py": 711
+      "cdmw/core/static_table_records.py": 732
     }
   },
   {
@@ -108121,7 +108137,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} row {key} has {len(found)} values at {target}; exactly one is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 656
+      "cdmw/core/static_table_records.py": 677
     }
   },
   {
@@ -108129,7 +108145,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} {member.owner}.{member.name} does not have the proven {rule.width}-byte width.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 662
+      "cdmw/core/static_table_records.py": 683
     }
   },
   {
@@ -108137,7 +108153,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} {member.owner}.{member.name} is not an editable field.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 660
+      "cdmw/core/static_table_records.py": 681
     }
   },
   {
@@ -108145,7 +108161,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind}.{field} does not have the proven {rule.width}-byte width in row {key}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 717
+      "cdmw/core/static_table_records.py": 738
     }
   },
   {
@@ -108153,7 +108169,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind}.{field} is not an editable field.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 703
+      "cdmw/core/static_table_records.py": 724
     }
   },
   {
@@ -108161,7 +108177,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind}.{name} identifies the row and cannot be edited.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 690
+      "cdmw/core/static_table_records.py": 711
     }
   },
   {
@@ -108585,7 +108601,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(named)} rows are named {selector.string_key}; the key no longer decides.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 343
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 347
     }
   },
   {
@@ -108633,7 +108649,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(view.refused)} rows of {view.table} could not be read with the closed schema; a query would miss them.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 388
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 393
     }
   },
   {
@@ -108737,7 +108753,7 @@ MESSAGE_REFERENCE = [
     "message": "{mod.name} carries no recipes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_integration.py": 574
+      "cdmw/services/cdpatch_integration.py": 594
     }
   },
   {
@@ -108753,7 +108769,7 @@ MESSAGE_REFERENCE = [
     "message": "{mode} is not link or adopt.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 683
+      "cdmw/services/cdmwproj_service.py": 696
     }
   },
   {
@@ -108825,7 +108841,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is a link; a project archive holds plain files only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 852
+      "cdmw/services/cdmwproj_service.py": 865
     }
   },
   {
@@ -108834,6 +108850,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/action_chart_edit_service.py": 299
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} is encrypted; a project archive has no password.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 935
     }
   },
   {
@@ -108857,7 +108881,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is not a number a recipe may use.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 191
+      "cdmw/domain/game_tables/cdpatch_schema.py": 193
     }
   },
   {
@@ -108878,10 +108902,26 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{name} is not a {ARCHIVE_SUFFIX} file or is damaged: {exc}",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 902
+    }
+  },
+  {
+    "area": "other",
     "message": "{name} is not an editable numeric or string field.",
     "recovery": "input",
     "sources": {
       "cdmw/core/effect_writer.py": 193
+    }
+  },
+  {
+    "area": "other",
+    "message": "{name} is packed in a way CDMW does not read: {exc}",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 904
     }
   },
   {
@@ -108897,7 +108937,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 906
+      "cdmw/services/cdmwproj_service.py": 937
     }
   },
   {
@@ -108953,7 +108993,7 @@ MESSAGE_REFERENCE = [
     "message": "{name} takes op {op} on field {member}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 444
+      "cdmw/domain/game_tables/cdpatch_schema.py": 448
     }
   },
   {
@@ -109041,7 +109081,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: incomplete table pair {paths[0]}.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 235
+      "cdmw/services/mod_merge_service.py": 236
     }
   },
   {
@@ -109049,7 +109089,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: no recorded baseline for {path}. Re-export this item with CDMW.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 247
+      "cdmw/services/mod_merge_service.py": 248
     }
   },
   {
@@ -109081,7 +109121,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: texture registry changes have no CDMW ownership information.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 297
+      "cdmw/services/mod_merge_service.py": 298
     }
   },
   {
@@ -109105,7 +109145,7 @@ MESSAGE_REFERENCE = [
     "message": "{name}: the recorded baseline for {path} is unavailable. Use the matching game version and include any required base mod.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mod_merge_service.py": 249
+      "cdmw/services/mod_merge_service.py": 250
     }
   },
   {
@@ -109273,7 +109313,7 @@ MESSAGE_REFERENCE = [
     "message": "{number} is outside {rule.minimum}-{rule.maximum}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 633
+      "cdmw/core/static_table_records.py": 654
     }
   },
   {
@@ -109498,7 +109538,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} is a link.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 145,
+      "cdmw/services/cdmwproj_service.py": 147,
       "cdmw/services/dmm_inventory_service.py": 108
     }
   },
@@ -109531,7 +109571,7 @@ MESSAGE_REFERENCE = [
     "message": "{path.name} is too large.",
     "recovery": "limits",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 147
+      "cdmw/services/cdmwproj_service.py": 149
     }
   },
   {
@@ -109547,7 +109587,7 @@ MESSAGE_REFERENCE = [
     "message": "{path[-1]} identifies the row; keys are never edited.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 373
+      "cdmw/domain/game_tables/cdpatch_schema.py": 377
     }
   },
   {
@@ -109571,7 +109611,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} did not read back as written.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 877,
+      "cdmw/services/cdmwproj_build.py": 914,
       "cdmw/services/ui_hud_export.py": 324
     }
   },
@@ -109612,7 +109652,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not a mod manifest CDMW can read.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 362
+      "cdmw/services/cdpatch_service.py": 365
     }
   },
   {
@@ -109653,7 +109693,7 @@ MESSAGE_REFERENCE = [
     "message": "{path} is not in the game archives",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_build.py": 155,
+      "cdmw/services/cdmwproj_build.py": 159,
       "cdmw/services/ui_hud_layout.py": 157
     }
   },
@@ -109865,7 +109905,7 @@ MESSAGE_REFERENCE = [
     "message": "{recipe.id}/{append.id}: the stock line names another shop.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdpatch_service.py": 407
+      "cdmw/services/cdpatch_service.py": 410
     }
   },
   {
@@ -109902,6 +109942,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{relative} cannot be read.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/services/cdmwproj_service.py": 417
+    }
+  },
+  {
+    "area": "other",
     "message": "{relative} changed since the check. Check again.",
     "recovery": "internal",
     "sources": {
@@ -109922,7 +109970,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} is a link; CDMW copies plain files only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 398
+      "cdmw/services/cdmwproj_service.py": 408
     }
   },
   {
@@ -109930,7 +109978,7 @@ MESSAGE_REFERENCE = [
     "message": "{relative} is outside the component's folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 473
+      "cdmw/services/cdmwproj_service.py": 485
     }
   },
   {
@@ -109995,7 +110043,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} holds no {PROJECT_FILE}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 172
+      "cdmw/services/cdmwproj_service.py": 174
     }
   },
   {
@@ -110003,7 +110051,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is a file.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 157
+      "cdmw/services/cdmwproj_service.py": 159
     }
   },
   {
@@ -110011,7 +110059,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is a link; choose the project folder itself.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 98
+      "cdmw/services/cdmwproj_service.py": 101
     }
   },
   {
@@ -110036,7 +110084,7 @@ MESSAGE_REFERENCE = [
     "message": "{root} is not empty; choose an empty folder for the new project.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 159
+      "cdmw/services/cdmwproj_service.py": 161
     }
   },
   {
@@ -110044,7 +110092,7 @@ MESSAGE_REFERENCE = [
     "message": "{row.display_name} cannot be added to a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 621
+      "cdmw/services/cdmwproj_service.py": 634
     }
   },
   {
@@ -110132,7 +110180,7 @@ MESSAGE_REFERENCE = [
     "message": "{self.folder.name} changed since the preview. Preview the rebase again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/patch_health_service.py": 437
+      "cdmw/services/patch_health_service.py": 465
     }
   },
   {
@@ -110356,7 +110404,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is a link; CDMW copies plain folders only.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 387
+      "cdmw/services/cdmwproj_service.py": 396
     }
   },
   {
@@ -110372,7 +110420,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a folder.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 538
+      "cdmw/services/cdmwproj_service.py": 551
     }
   },
   {
@@ -110380,7 +110428,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a plain file.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 593
+      "cdmw/services/cdmwproj_service.py": 606
     }
   },
   {
@@ -110388,7 +110436,7 @@ MESSAGE_REFERENCE = [
     "message": "{stem} has no closed record schema.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/core/static_table_records.py": 506
+      "cdmw/core/static_table_records.py": 527
     }
   },
   {
@@ -110397,6 +110445,14 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/core/item_icon_addition.py": 62
+    }
+  },
+  {
+    "area": "other",
+    "message": "{str(value)[:80]} is not a time a project records.",
+    "recovery": "input",
+    "sources": {
+      "cdmw/domain/projects/project_schema.py": 341
     }
   },
   {
@@ -110461,7 +110517,7 @@ MESSAGE_REFERENCE = [
     "message": "{table} is not a table CDMW has a closed schema for.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 275
+      "cdmw/domain/game_tables/cdpatch_schema.py": 279
     }
   },
   {
@@ -110477,7 +110533,7 @@ MESSAGE_REFERENCE = [
     "message": "{target.name} already exists and CDMW did not write it; nothing was written.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/services/patch_health_service.py": 743
+      "cdmw/services/patch_health_service.py": 771
     }
   },
   {
@@ -110533,7 +110589,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is not a whole number.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 197
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 201
     }
   },
   {
@@ -110541,7 +110597,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is not empty; choose an empty folder to import into.",
     "recovery": "empty",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 892
+      "cdmw/services/cdmwproj_service.py": 919
     }
   },
   {
@@ -110557,7 +110613,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is outside the safe range {rule.minimum} to {rule.maximum}.",
     "recovery": "limits",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 202
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 206
     }
   },
   {
@@ -110613,7 +110669,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} goes through a link; a project keeps its own files.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 115
+      "cdmw/services/cdmwproj_service.py": 118
     }
   },
   {
@@ -110629,7 +110685,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is not a game file path.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 134
+      "cdmw/domain/projects/project_schema.py": 138
     }
   },
   {
@@ -110677,7 +110733,7 @@ MESSAGE_REFERENCE = [
     "message": "{text} is outside the project.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/cdmwproj_service.py": 119
+      "cdmw/services/cdmwproj_service.py": 122
     }
   },
   {
@@ -110829,7 +110885,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(value).__name__} cannot be stored in a project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 307
+      "cdmw/domain/projects/project_schema.py": 326
     }
   },
   {
@@ -110853,7 +110909,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} does not fit a float32 value.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 177
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 181
     }
   },
   {
@@ -110877,7 +110933,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} does not fit in {rule.width} bytes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 644
+      "cdmw/core/static_table_records.py": 665
     }
   },
   {
@@ -110885,7 +110941,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} identifies the row; keys are never edited.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_schema.py": 347
+      "cdmw/domain/game_tables/cdpatch_schema.py": 351
     }
   },
   {
@@ -110893,7 +110949,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is in {LOCAL_DIRNAME}/, which stays on this PC.",
     "recovery": "internal",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 123
+      "cdmw/domain/projects/project_schema.py": 127
     }
   },
   {
@@ -110933,7 +110989,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is not a path inside the project.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/projects/project_schema.py": 121
+      "cdmw/domain/projects/project_schema.py": 125
     }
   },
   {
@@ -110989,7 +111045,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is not an integer.",
     "recovery": "input",
     "sources": {
-      "cdmw/core/static_table_records.py": 638
+      "cdmw/core/static_table_records.py": 659
     }
   },
   {
@@ -111005,7 +111061,7 @@ MESSAGE_REFERENCE = [
     "message": "{value} is outside {int(rule.minimum)}-{int(rule.maximum)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/static_table_records.py": 640
+      "cdmw/core/static_table_records.py": 661
     }
   },
   {
@@ -111013,7 +111069,7 @@ MESSAGE_REFERENCE = [
     "message": "{view.table} has no row {selector.key}.",
     "recovery": "input",
     "sources": {
-      "cdmw/domain/game_tables/cdpatch_compiler.py": 348
+      "cdmw/domain/game_tables/cdpatch_compiler.py": 352
     }
   },
   {
@@ -127715,6 +127771,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/domain/game_tables/cdpatch_schema.py",
     "cdmw/domain/hair_registration.py",
     "cdmw/domain/library/scene_selection.py",
+    "cdmw/domain/ship_parts/recipe.py",
     "cdmw/domain/ui_hud/fonts.py",
     "cdmw/domain/ui_hud/layout_edits.py",
     "cdmw/domain/ui_hud/recipe.py",
@@ -127817,6 +127874,7 @@ DYNAMIC_REFERENCE = {
     "cdmw/ui/replace_assistant/remote_catalogue.py",
     "cdmw/ui/replace_assistant/workers.py",
     "cdmw/ui/safe_upscale_wizard.py",
+    "cdmw/ui/saved_work/project_panel.py",
     "cdmw/ui/shell/app_window.py",
     "cdmw/ui/shell/compact/ai_connection_tab.py",
     "cdmw/ui/shell/dashboard_controller.py",
@@ -129320,7 +129378,7 @@ SOURCE_COVERAGE = {
     "raise": 2
   },
   "cdmw/domain/game_tables/cdpatch_schema.py": {
-    "raise": 65
+    "raise": 66
   },
   "cdmw/domain/game_tables/relation_graph.py": {},
   "cdmw/domain/game_tables/value_codec.py": {
@@ -129632,7 +129690,7 @@ SOURCE_COVERAGE = {
     "validation": 1
   },
   "cdmw/domain/projects/project_schema.py": {
-    "raise": 32
+    "raise": 33
   },
   "cdmw/domain/ship_parts/__init__.py": {},
   "cdmw/domain/ship_parts/allocation.py": {
@@ -129646,7 +129704,7 @@ SOURCE_COVERAGE = {
     "raise": 4
   },
   "cdmw/domain/ship_parts/recipe.py": {
-    "raise": 26
+    "raise": 28
   },
   "cdmw/domain/texture_editor_shortcuts.py": {},
   "cdmw/domain/textures/__init__.py": {},
@@ -130791,12 +130849,12 @@ SOURCE_COVERAGE = {
   "cdmw/services/cache_service.py": {},
   "cdmw/services/cancellable_file_service.py": {},
   "cdmw/services/cdmwproj_build.py": {
-    "finding": 21,
+    "finding": 22,
     "raise": 23
   },
   "cdmw/services/cdmwproj_service.py": {
     "diagnostic_field": 1,
-    "raise": 43
+    "raise": 47
   },
   "cdmw/services/cdpatch_integration.py": {
     "diagnostic_field": 3,
@@ -133734,7 +133792,9 @@ SOURCE_COVERAGE = {
   "cdmw/ui/saved_work/__init__.py": {},
   "cdmw/ui/saved_work/add_to_project.py": {},
   "cdmw/ui/saved_work/project_panel.py": {
+    "diagnostic_field": 1,
     "display": 2,
+    "raise": 1,
     "report": 2
   },
   "cdmw/ui/settings_helper_discovery.py": {

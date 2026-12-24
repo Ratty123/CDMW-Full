@@ -354,9 +354,14 @@ def recipe_from_data(data: object) -> ShipRecipe:
     version = data.get("version")
     if version != RECIPE_VERSION:
         raise RecipeError(f"Ship recipe version {version!r} is not one this CDMW reads (it reads {RECIPE_VERSION}).")
-    return ShipRecipe(title=data.get("title", ""),
-                      overrides=tuple(ShipPartEdit.from_data(value) for value in data.get("overrides") or ()),
-                      clones=tuple(_clone_from(value) for value in data.get("clones") or ()))
+    try:
+        return ShipRecipe(title=data.get("title", ""),
+                          overrides=tuple(ShipPartEdit.from_data(value) for value in data.get("overrides") or ()),
+                          clones=tuple(_clone_from(value) for value in data.get("clones") or ()))
+    except RecipeError:
+        raise
+    except (TypeError, ValueError) as exc:  # a list or an object where the other belongs
+        raise RecipeError(f"The ship recipe is damaged: {exc}") from None
 
 
 @dataclass(frozen=True, slots=True)

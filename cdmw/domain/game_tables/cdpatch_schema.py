@@ -76,6 +76,8 @@ _RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _TABLE = re.compile(r"[a-z0-9_]{1,64}")
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}(\[[0-9]{1,3}\])?")
 _ROW_KEY = re.compile(r"(0|[1-9][0-9]{0,19})")
+#: JSON can spell one (`"\ud800"`), but no UTF-8 file or digest can hold it.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 class CdpatchError(ValueError):
@@ -252,6 +254,8 @@ def _identifier(value, where, pattern, rule_text):
 def _text(value, where):
     if not isinstance(value, str) or len(value) > MAX_TEXT or any(ord(c) < 32 and c not in "\t\n" for c in value):
         raise CdpatchError(f"must be text of at most {MAX_TEXT} characters.", where)
+    if _LONE_SURROGATE.search(value):
+        raise CdpatchError("holds half a character, which cannot be written as UTF-8.", where)
     return value
 
 
@@ -436,7 +440,7 @@ def _append(value, where):
     item = _object(value, where, ("id", "file", "intent"), {"id", "file", "intent"})
     append_id = _identifier(item["id"], f"{where}.id", _RULE_ID, "letters, digits, '.', '_' and '-'")
     name = item["file"]
-    if name not in DMM_APPEND_FILES:
+    if not isinstance(name, str) or name not in DMM_APPEND_FILES:
         raise CdpatchError(f"DMM appends go to {', '.join(DMM_APPEND_FILES)} only.", f"{where}.file")
     intent = _object(item["intent"], f"{where}.intent", ("op", "key", "field", "new"), {"op", "key", "field", "new"})
     op, member = DMM_APPEND_FILES[name]
@@ -465,7 +469,7 @@ def _json_value(value, where, depth):
         raise CdpatchError("is nested too deeply.", where)
     if isinstance(value, dict):
         for name, item in value.items():
-            if not isinstance(name, str) or len(name) > 128:
+            if not isinstance(name, str) or len(name) > 128 or _LONE_SURROGATE.search(name):
                 raise CdpatchError("object keys are short text.", where)
             _json_value(item, f"{where}.{name}", depth + 1)
     elif isinstance(value, list):

@@ -131,6 +131,10 @@ class CompiledRecipe:
     changes: tuple[ValueChange, ...]
     reports: tuple[RuleReport, ...]
     health: str
+    #: Every operation that applied, in rule order: `changes` and those that left their
+    #: value as it was (a Set to the value it already has, a clamp already inside its
+    #: limits). A merge needs them, because another recipe may move that value.
+    applied: tuple[ValueChange, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -198,14 +202,14 @@ def apply_operation(operation: Operation, current, rule: FieldRule) -> Operation
                 target = int(target)
             if rule.kind == "bool" and target not in (0, 1):
                 raise OperationError("a switch is 0 or 1.")
-        if not rule.minimum <= target <= rule.maximum:
+        if not rule.allows(target):
             raise OperationError(f"{target} is outside the safe range {rule.minimum:g} to {rule.maximum:g}.")
         return OperationResult(stored(rule, target))
     if rule.kind in ("raw", "bool"):
         raise OperationError("this value only takes Set: its number type is unknown or it is a switch.")
     if is_sentinel(rule, current):
         return OperationResult(current, skipped="sentinel")
-    if not rule.minimum <= current <= rule.maximum:
+    if not rule.allows(current):
         return OperationResult(current, skipped="outside_safe_range")
     if is_float:
         value = float(current)
@@ -356,7 +360,7 @@ def compile_recipe(recipe: Recipe, views: Mapping[str, TableView]) -> CompiledRe
 
     state: dict[tuple, object] = {}
     indexes: dict[str, dict[int, RowView]] = {}
-    changes: list[ValueChange] = []
+    applied: list[ValueChange] = []
     reports: list[RuleReport] = []
     for rule in recipe.rules:
         view = views.get(rule.table)
@@ -367,14 +371,15 @@ def compile_recipe(recipe: Recipe, views: Mapping[str, TableView]) -> CompiledRe
         by_key = indexes.setdefault(rule.table, {row.key: row for row in view.rows})
         trial = dict(state)
         try:
-            rule_changes, report = _compile_rule(recipe, rule, view, by_key, trial)
+            rule_applied, report = _compile_rule(recipe, rule, view, by_key, trial)
         except (_RuleError, OperationError) as exc:
             reports.append(RuleReport(rule.id, rule.table, "incompatible", messages=(str(exc),)))
             continue
         state = trial
-        changes.extend(rule_changes)
+        applied.extend(rule_applied)
         reports.append(report)
-    return CompiledRecipe(recipe, tuple(changes), tuple(reports), worst_health([r.health for r in reports]))
+    changes = tuple(change for change in applied if change.after != change.before)
+    return CompiledRecipe(recipe, changes, tuple(reports), worst_health([r.health for r in reports]), tuple(applied))
 
 
 def _compile_rule(recipe: Recipe, rule: Rule, view: TableView, by_key, state):
@@ -389,7 +394,7 @@ def _compile_rule(recipe: Recipe, rule: Rule, view: TableView, by_key, state):
                              "a query would miss them.")
         rows = [row for row in view.rows if all(matches(row, predicate) for predicate in selector.where)]
     skipped: Counter = Counter()
-    changes: list[ValueChange] = []
+    applied: list[ValueChange] = []
     unchanged = clamped = 0
     snapshot: dict[int, object] = {}
     for row in rows:
@@ -422,10 +427,10 @@ def _compile_rule(recipe: Recipe, rule: Rule, view: TableView, by_key, state):
                 continue
             if result.after == current:
                 unchanged += 1
-                continue
-            clamped += int(result.clamped)
-            state[identity] = result.after
-            changes.append(ValueChange(recipe.id, rule.id, rule.table, row.key, row.string_key, row.layer,
+            else:
+                clamped += int(result.clamped)
+                state[identity] = result.after
+            applied.append(ValueChange(recipe.id, rule.id, rule.table, row.key, row.string_key, row.layer,
                                        value.target, value.owner, value.value, current, result.after,
                                        result.clamped, rule.operation, field_rule))
         snapshot[row.key] = pinned[0] if len(pinned) == 1 and not has_wildcard(rule.target) else tuple(pinned)
@@ -436,9 +441,9 @@ def _compile_rule(recipe: Recipe, rule: Rule, view: TableView, by_key, state):
     health, messages = _health(rule, vanilla, remapped)
     if selector.kind == "query" and not rows:
         messages = (*messages, "no row matches the query.")
-    report = RuleReport(rule.id, rule.table, health, len(rows), len(changes), unchanged, clamped,
+    report = RuleReport(rule.id, rule.table, health, len(rows), len(applied) - unchanged, unchanged, clamped,
                         tuple(sorted(skipped.items())), messages, remapped, vanilla)
-    return changes, report
+    return applied, report
 
 
 def _same(pinned, current) -> bool:
