@@ -470,7 +470,11 @@ def _relation_service(call):
             _RELATION_SERVICES.move_to_end(key)
             return cached[1]
     try:
-        service = for_game(root, language=language)
+        entries = call.context.resident_index(call.cancel_event)
+    except ToolError:
+        entries = None  # no archives loaded in Browse Archives: the service reads the folder itself
+    try:
+        service = for_game(root, entries=entries, language=language)
     except ValueError as exc:
         raise ToolError(UNAVAILABLE, str(exc)) from None
     with _CACHE_LOCK:

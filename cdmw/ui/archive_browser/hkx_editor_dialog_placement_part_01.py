@@ -151,14 +151,14 @@ def _dialog_step_0012(_state):
     def _edit_inline_socket_xml() -> None:
         socket_entry = _state.self._attachment_socket_entry_from_selection(_state.hkx_attachment_graph, _state.placement_tree)
         if not isinstance(socket_entry, _state.ArchiveEntry):
-            _state.self.set_status_message("No resolved socket XML descriptor is available for this placement chain.", error=True)
+            _state.self.shell.set_status_message("No resolved socket XML descriptor is available for this placement chain.", error=True)
             return
         _state.self._open_archive_socket_xml_editor_dialog(socket_entry, owner=_state.dialog)
     _state._edit_inline_socket_xml = _edit_inline_socket_xml
 
 def _dialog_step_0013(_state):
     def _copy_inline_placement_from_donor() -> None:
-        _state.self.set_status_message("Choose Placement Source is disabled - WIP.", error=True)
+        _state.self.shell.set_status_message("Choose Placement Source is disabled - WIP.", error=True)
         return
 
     _state._copy_inline_placement_from_donor = _copy_inline_placement_from_donor
@@ -220,7 +220,7 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_layout.addLayout(_state.hkx_preview_toolbar)
     _state.hkx_link_preview_widget = _state.NativePreviewPanel(
         "No model is loaded in this embedded preview.\n\nClick Load Model to choose a related .pac/.pam/.pamlod from the open archive.",
-        theme_key=_state.self.current_theme_key,
+        theme_key=_state.self.shell.current_theme_key,
     )
     _state.hkx_link_preview_widget.setMinimumHeight(220)
     _state.self._configure_model_preview_widget(_state.hkx_link_preview_widget, apply_toggle_defaults=True)
@@ -271,12 +271,12 @@ def _dialog_step_0014(_state):
     _state.line_numbers.setVerticalScrollBarPolicy(_state.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     _state.line_numbers.setHorizontalScrollBarPolicy(_state.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     _state.line_numbers.setFixedWidth(58)
-    _state.line_numbers.setFont(_state.build_monospace_font(_state.self.settings))
+    _state.line_numbers.setFont(_state.build_monospace_font(_state.self.shell.settings))
     _state.line_numbers.setObjectName("HkxLineNumbers")
     _state.editor = _state.QPlainTextEdit()
     _state.editor.setPlainText(_state.document_text)
     _state.editor.setLineWrapMode(_state.QPlainTextEdit.LineWrapMode.NoWrap)
-    _state.editor.setFont(_state.build_monospace_font(_state.self.settings))
+    _state.editor.setFont(_state.build_monospace_font(_state.self.shell.settings))
     _state._xml_highlighter = _state.HkxXmlHighlighter(_state.editor.document())
     _state.editor._hkx_xml_highlighter = _state._xml_highlighter
     _state.editor_row.addWidget(_state.line_numbers)

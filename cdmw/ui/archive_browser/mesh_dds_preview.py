@@ -19,6 +19,7 @@ from cdmw.models import ArchiveEntry, ArchiveModelTextureReference, ArchivePrevi
 
 
 class ArchiveMeshDdsPreviewMixin:
+    @staticmethod
     def _preview_slot_label(slot: str) -> str:
         normalized_slot = str(slot or "").strip().lower()
         return {

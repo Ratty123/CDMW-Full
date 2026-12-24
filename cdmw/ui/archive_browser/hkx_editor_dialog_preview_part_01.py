@@ -65,7 +65,7 @@ def _dialog_step_0021(_state):
         if index < 0 or index >= _state.tab_widget.count():
             return
         if index == _state.placement_tab_index:
-            _state.self.set_status_message("Placement view is disabled - WIP.", error=True)
+            _state.self.shell.set_status_message("Placement view is disabled - WIP.", error=True)
             index = 0
         _state.tab_widget.setCurrentIndex(index)
         _state.section_current_label.setText(_state.tab_widget.tabText(index))
@@ -191,7 +191,7 @@ def _dialog_step_0026(_state):
         guidance_columns: Sequence[int] = (),
         patchable_value_column: int = -1,
     ) -> None:
-        mono_font = _state.build_monospace_font(_state.self.settings)
+        mono_font = _state.build_monospace_font(_state.self.shell.settings)
         for item in _state._iter_tree_items(tree):
             patchable = _state._hkx_item_is_patchable(item, guidance_columns)
             for column in offset_columns:

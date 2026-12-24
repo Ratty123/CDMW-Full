@@ -543,7 +543,7 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
         asset_dir = Path(asset_dir_text) if asset_dir_text else source_path.parent
         if not asset_dir_text and not (asset_dir / "model_metadata.json").is_file():
             return None
-        if not asset_dir.is_dir() or not self._path_is_under(source_path, asset_dir):
+        if not asset_dir.is_dir() or not source_path.resolve().is_relative_to(asset_dir.resolve()):
             return None
         extract_name = "source" if source_path.name.lower().endswith(".source.zip") else "gltf"
         return asset_dir / extract_name

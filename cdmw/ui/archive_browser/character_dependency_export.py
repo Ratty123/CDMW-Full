@@ -552,7 +552,7 @@ class ArchiveCharacterDependencyExportMixin:
                 self.shell.append_log(f"Character dependency manifest: {manifest_error}")
             self.shell._refresh_dashboard()
 
-        self.shell._run_utility_task(
+        self.shell._run_utility_task_when_idle(
             status_message=f"Exporting character dependency package for {entry.basename}...",
             task=task,
             on_complete=on_complete,
