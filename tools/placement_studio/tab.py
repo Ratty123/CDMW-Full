@@ -170,15 +170,15 @@ def _prepare_startup(root, cancelled, progress, *, resident_source=None):
     if baseline is None or not len(baseline):
         if not root:
             raise ValueError(
-                "Motion & Combat could not read the archive package root.\n\n"
-                "Set it under Settings -> Archive Locations -> Game / Package, then reopen "
+                "Motion & Combat could not read the game folder.\n\n"
+                "Set it under Settings > Paths > Game folder, then reopen "
                 f"this tab.\n\nBaseline looked for at:\n{baseline_root()}"
             )
         if not Path(root).is_dir():
             raise ValueError(
-                "The configured archive package root does not exist:\n\n"
+                "The game folder does not exist:\n\n"
                 f"{root}\n\n"
-                "Fix it under Settings -> Archive Locations, then reopen this tab."
+                "Change it under Settings > Paths > Game folder, then reopen this tab."
             )
         worker = BaselineWorker(root, cancelled=cancelled, **(
             {"resident_source": resident_source} if resident_source is not None else {}

@@ -1241,7 +1241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 810,
+          "line": 809,
           "sink": "appendPlainText"
         }
       ]
@@ -3152,16 +3152,6 @@
       ]
     },
     {
-      "key": ", then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 436,
-          "sink": "python-return:_build_archive_mesh_sections"
-        }
-      ]
-    },
-    {
       "key": ", trimming, hold, distance, yaw and L↔R mirror. When clip length differs from the open chart move, the banner above the timeline offers",
       "origins": [
         {
@@ -4498,6 +4488,16 @@
           "path": "cdmw/ui/settings_tab.py",
           "line": 406,
           "sink": "addItem"
+        }
+      ]
+    },
+    {
+      "key": "16-bit PCM",
+      "origins": [
+        {
+          "path": "cdmw/ui/audio_studio/replacements.py",
+          "line": 51,
+          "sink": "python-data:_ROUTE_LABELS"
         }
       ]
     },
@@ -6911,7 +6911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 419,
+          "line": 420,
           "sink": "setToolTip"
         }
       ]
@@ -7131,7 +7131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 101,
+          "line": 100,
           "sink": "tr"
         }
       ]
@@ -9495,6 +9495,16 @@
       "key": "Add Bones...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 202,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 136,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
           "sink": "python-return:_build_archive_mesh_sections"
@@ -9886,7 +9896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 149,
+          "line": 148,
           "sink": "tr"
         }
       ]
@@ -9926,7 +9936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 710,
+          "line": 709,
           "sink": "tr"
         }
       ]
@@ -9996,7 +10006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 390,
+          "line": 391,
           "sink": "QPushButton"
         }
       ]
@@ -10016,7 +10026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 689,
+          "line": 688,
           "sink": "tr"
         }
       ]
@@ -10056,7 +10066,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 412,
+          "line": 413,
           "sink": "addRow"
         }
       ]
@@ -10086,7 +10096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 675,
+          "line": 674,
           "sink": "tr"
         }
       ]
@@ -10182,6 +10192,16 @@
       ]
     },
     {
+      "key": "Add child bones for capes, long hair or tails, then save the skeleton as a mod-ready loose package. Experimental: a skeleton with added bones has not been tested in game.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 136,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Add child bones for capes, long hair or tails. Pick a bone, then add a child bone or a chain. The game's own bones stay as they are, so existing meshes, animations and sockets keep working.",
       "origins": [
         {
@@ -10206,7 +10226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 418,
+          "line": 419,
           "sink": "QPushButton"
         }
       ]
@@ -10216,7 +10236,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 159,
+          "line": 158,
           "sink": "tr"
         }
       ]
@@ -10501,7 +10521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 155,
+          "line": 154,
           "sink": "tr"
         }
       ]
@@ -10545,6 +10565,16 @@
       "key": "Add textures...",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Add the child bones listed in Skeleton Edit JSON and write the skeleton as a mod-ready loose package.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 142,
+          "sink": "FileMenuItem"
+        }
+      ]
     },
     {
       "key": "Add the finished mesh to Browse Archives > Actions > Edited Results... so you can open it there for a fresh editing pass, or choose another mesh from a combined Refit result. Results stay available until you close CDMW. This does not install a mod or change your game archives.",
@@ -10764,6 +10794,16 @@
     {
       "key": "Add to scene",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 194,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 101,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
@@ -11011,7 +11051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 784,
+          "line": 785,
           "sink": "setText"
         }
       ]
@@ -11366,6 +11406,11 @@
         },
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 30,
+          "sink": "python-data:GROUP_TITLES"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 303,
           "sink": "addMenu"
         },
@@ -11476,7 +11521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 299,
+          "line": 300,
           "sink": "setText"
         }
       ]
@@ -11566,7 +11611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 320,
+          "line": 321,
           "sink": "QGroupBox"
         }
       ]
@@ -11763,6 +11808,16 @@
           "path": "cdmw/ui/new_item/panels_placement.py",
           "line": 128,
           "sink": "QCheckBox"
+        }
+      ]
+    },
+    {
+      "key": "Advanced: rig and charts",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -13206,7 +13261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 492,
+          "line": 491,
           "sink": "tr"
         }
       ]
@@ -13621,7 +13676,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 126,
+          "line": 127,
           "sink": "setToolTip"
         }
       ]
@@ -17146,7 +17201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 378,
+          "line": 379,
           "sink": "QPushButton"
         },
         {
@@ -17468,6 +17523,16 @@
           "path": "cdmw/ui/new_item/translucency_editor.py",
           "line": 129,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Arabic",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
         }
       ]
     },
@@ -20080,6 +20145,11 @@
       "key": "Asset Authoring",
       "origins": [
         {
+          "path": "cdmw/ui/shell/texture_workspace_layout.py",
+          "line": 118,
+          "sink": "_deferred_workflow_section"
+        },
+        {
           "path": "cdmw/ui/texture_workflow/asset_authoring_panel.py",
           "line": 94,
           "sink": "CollapsibleSection"
@@ -20219,6 +20289,11 @@
     {
       "key": "Asset Family...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 237,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 196,
@@ -20651,7 +20726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 657,
+          "line": 658,
           "sink": "tr"
         }
       ]
@@ -20661,7 +20736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 641,
+          "line": 642,
           "sink": "QPushButton"
         },
         {
@@ -20706,7 +20781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 632,
+          "line": 633,
           "sink": "intro_label"
         }
       ]
@@ -20773,6 +20848,16 @@
           "path": "tools/placement_studio/window_tasks.py",
           "line": 601,
           "sink": "addTab"
+        }
+      ]
+    },
+    {
+      "key": "Attach points, driven bones, rig behaviour, action charts, blend spaces and file changes.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -21161,7 +21246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 98,
+          "line": 99,
           "sink": "setToolTip"
         }
       ]
@@ -25236,7 +25321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 781,
+          "line": 782,
           "sink": "setToolTip"
         }
       ]
@@ -27572,6 +27657,16 @@
       ]
     },
     {
+      "key": "Browse the prefab's objects and declared fields, and retarget its asset paths.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 130,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Browse {count} formats from the stored archive inventory. Include application and non-shipped formats to see other supported workflows. Counts are not a live installation scan.",
       "origins": [
         {
@@ -28171,7 +28266,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 224,
+          "line": 223,
           "sink": "tr"
         }
       ]
@@ -29556,7 +29651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 877,
+          "line": 876,
           "sink": "tr"
         }
       ]
@@ -30142,6 +30237,16 @@
       ]
     },
     {
+      "key": "CDMW can update it",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 37,
+          "sink": "python-data:_STATE"
+        }
+      ]
+    },
+    {
       "key": "CDMW cannot encode Wwise Vorbis itself. A named voice line (a",
       "origins": [
         {
@@ -30473,6 +30578,11 @@
           "path": "cdmw/ui/archive_browser/action_controls.py",
           "line": 267,
           "sink": "_set_action_button_state"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 163,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -30766,7 +30876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 427,
+          "line": 426,
           "sink": "tr"
         }
       ]
@@ -30776,7 +30886,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 791,
+          "line": 790,
           "sink": "tr"
         }
       ]
@@ -32271,7 +32381,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 234,
+          "line": 233,
           "sink": "tr"
         },
         {
@@ -32636,7 +32746,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 87,
+          "line": 86,
           "sink": "tr"
         },
         {
@@ -33553,6 +33663,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -34052,6 +34167,16 @@
       ]
     },
     {
+      "key": "Change a clip, or make one from a webcam, a video, a motion capture file or Blender.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
+        }
+      ]
+    },
+    {
       "key": "Change a prefab's files, text, placements, values and objects, then save it as an item package or a DMM mod folder.",
       "origins": [
         {
@@ -34173,6 +34298,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -34292,6 +34422,16 @@
       ]
     },
     {
+      "key": "Change ragdoll joint limits and stiffness, rename physics names, or swap an item's collision, and save a DMM mod. Experimental: edited physics has not been tested in game.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 120,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Change references…",
       "origins": [
         {
@@ -34357,6 +34497,16 @@
       ]
     },
     {
+      "key": "Change the chart's clips, blend spaces, sockets, effects and timing, then export a DMM mod.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 176,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Change the resident .NET viewport without reloading geometry or textures.",
       "origins": [
         {
@@ -34413,6 +34563,16 @@
           "path": "cdmw/ui/new_item/game_tables_editor.py",
           "line": 226,
           "sink": "QLabel"
+        }
+      ]
+    },
+    {
+      "key": "Change values in this table's rows and export a DMM mod or loose files.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 163,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -35831,7 +35991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 227,
+          "line": 226,
           "sink": "tr"
         }
       ]
@@ -35856,7 +36016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 222,
+          "line": 221,
           "sink": "tr"
         }
       ]
@@ -36967,11 +37127,41 @@
       ]
     },
     {
+      "key": "Chinese",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
+      "key": "Chinese (Simplified)",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
+      "key": "Chinese (Traditional)",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Choice cleared.",
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 622,
+          "line": 621,
           "sink": "tr"
         }
       ]
@@ -36981,7 +37171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 612,
+          "line": 611,
           "sink": "tr"
         }
       ]
@@ -37786,7 +37976,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 123,
+          "line": 122,
           "sink": "tr"
         }
       ]
@@ -38121,7 +38311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 601,
+          "line": 600,
           "sink": "tr"
         }
       ]
@@ -38131,7 +38321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 181,
+          "line": 180,
           "sink": "tr"
         }
       ]
@@ -39151,7 +39341,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 376,
+          "line": 375,
           "sink": "tr"
         }
       ]
@@ -39821,7 +40011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 404,
+          "line": 403,
           "sink": "tr"
         }
       ]
@@ -39831,7 +40021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 468,
+          "line": 467,
           "sink": "tr"
         }
       ]
@@ -39841,7 +40031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 430,
+          "line": 429,
           "sink": "tr"
         }
       ]
@@ -41647,6 +41837,16 @@
       ]
     },
     {
+      "key": "Choose where a weapon hangs, try it with armour, and match its draws and timing.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
+        }
+      ]
+    },
+    {
       "key": "Choose where the merged recipe mod goes",
       "origins": [
         {
@@ -41671,7 +41871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 765,
+          "line": 764,
           "sink": "tr"
         }
       ]
@@ -41786,7 +41986,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 183,
+          "line": 182,
           "sink": "tr"
         }
       ]
@@ -42426,7 +42626,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 185,
+          "line": 184,
           "sink": "tr"
         }
       ]
@@ -45030,6 +45230,11 @@
           "sink": "_set_action_button_state"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 248,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 210,
           "sink": "setToolTip"
@@ -46985,6 +47190,11 @@
       "key": "Composite Preview...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 253,
+          "sink": "_button_item"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 173,
           "sink": "QPushButton"
@@ -48075,6 +48285,16 @@
       "key": "Continue Earlier Work...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 195,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 103,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/mesh_editor/tab.py",
           "line": 317,
           "sink": "QPushButton"
@@ -48651,7 +48871,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 518,
+          "line": 517,
           "sink": "tr"
         }
       ]
@@ -48950,6 +49170,11 @@
           "sink": "_current_archive_action_entry"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 219,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 184,
           "sink": "QPushButton"
@@ -48986,7 +49211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 151,
+          "line": 150,
           "sink": "tr"
         }
       ]
@@ -49196,7 +49421,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 704,
+          "line": 703,
           "sink": "tr"
         }
       ]
@@ -49206,7 +49431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 157,
+          "line": 156,
           "sink": "tr"
         }
       ]
@@ -49233,6 +49458,11 @@
           "path": "cdmw/ui/archive_browser/action_controls.py",
           "line": 102,
           "sink": "_set_action_button_state"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 219,
+          "sink": "FileMenuItem"
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
@@ -51542,6 +51772,16 @@
       ]
     },
     {
+      "key": "Create an edited sidecar copy using only fixed-size string edits or validated PABGH table rows.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 150,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Create and bind hair guides before building a hairstyle.",
       "origins": [
         {
@@ -52087,16 +52327,6 @@
       ]
     },
     {
-      "key": "Crimson Desert game/package path is not set.",
-      "origins": [
-        {
-          "path": "cdmw/ui/shell/startup_controller.py",
-          "line": 778,
-          "sink": "setText"
-        }
-      ]
-    },
-    {
       "key": "Crimson Desert install folder or package root",
       "origins": [
         {
@@ -52551,7 +52781,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 985,
+          "line": 986,
           "sink": "note"
         }
       ]
@@ -53783,6 +54013,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 297,
           "sink": "python-return:_build_workflow_planning_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/texture_workspace_layout.py",
+          "line": 99,
+          "sink": "_deferred_workflow_section"
         },
         {
           "path": "cdmw/ui/texture_workflow/dds_output_panel.py",
@@ -57111,7 +57346,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 253,
+          "line": 252,
           "sink": "tr"
         },
         {
@@ -58818,6 +59053,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1466,
           "sink": "python-return:_build_environment_sections"
+        }
+      ]
+    },
+    {
+      "key": "Does not fit this game version",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 39,
+          "sink": "python-data:_STATE"
         }
       ]
     },
@@ -60556,7 +60801,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 424,
+          "line": 425,
           "sink": "setToolTip"
         }
       ]
@@ -60566,7 +60811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 395,
+          "line": 396,
           "sink": "setToolTip"
         }
       ]
@@ -61661,7 +61906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 162,
+          "line": 161,
           "sink": "tr"
         }
       ]
@@ -61912,6 +62157,21 @@
       ]
     },
     {
+      "key": "Edit Action Chart (Experimental)...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 208,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 176,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Edit Chart",
       "origins": [
         {
@@ -61955,6 +62215,16 @@
       "key": "Edit Game Table Values...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 214,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 163,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
@@ -61995,6 +62265,11 @@
       "key": "Edit HKX Physics...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 120,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 281,
           "sink": "QPushButton"
@@ -62009,6 +62284,11 @@
     {
       "key": "Edit HKX Placement...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 124,
+          "sink": "_button_item"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 276,
@@ -62034,6 +62314,11 @@
     {
       "key": "Edit HKX as Text...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 125,
+          "sink": "_button_item"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 271,
@@ -62073,6 +62358,21 @@
           "path": "cdmw/ui/archive_browser/material_sidecar_editor_helpers.py",
           "line": 128,
           "sink": "python-return:material_sidecar_editor_window_title"
+        }
+      ]
+    },
+    {
+      "key": "Edit Material Values...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 216,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 156,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -62227,6 +62527,21 @@
       ]
     },
     {
+      "key": "Edit Skinned Decal...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 210,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 148,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Edit Socket Values - {value_0}",
       "origins": [
         {
@@ -62282,6 +62597,21 @@
       ]
     },
     {
+      "key": "Edit Sound Bank as Loose Mod...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 224,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 199,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Edit Sound Bank: {value_0}",
       "origins": [
         {
@@ -62304,6 +62634,16 @@
     {
       "key": "Edit Structured Data Safely...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 212,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 150,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "tools/format_explorer/catalogue.py",
           "line": 61,
@@ -62498,6 +62838,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -62858,6 +63203,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
+        },
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -63098,6 +63448,16 @@
           "path": "cdmw/ui/speed_prefabs/workspace.py",
           "line": 661,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Edit this texture in Textures.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 117,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -65402,11 +65762,21 @@
       ]
     },
     {
+      "key": "English",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Enhancement ladder",
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 268,
+          "line": 269,
           "sink": "QGroupBox"
         }
       ]
@@ -65416,7 +65786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 399,
+          "line": 400,
           "sink": "addRow"
         }
       ]
@@ -65616,7 +65986,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1173,
+          "line": 1174,
           "sink": "setToolTip"
         }
       ]
@@ -66556,7 +66926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 411,
+          "line": 412,
           "sink": "setToolTip"
         }
       ]
@@ -67001,7 +67371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 362,
+          "line": 363,
           "sink": "addRow"
         }
       ]
@@ -67656,7 +68026,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 97,
+          "line": 98,
           "sink": "NoteLabel"
         },
         {
@@ -67936,7 +68306,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 168,
+          "line": 169,
           "sink": "NoteLabel"
         }
       ]
@@ -68198,6 +68568,11 @@
           "path": "cdmw/ui/archive_browser/asset_family_references.py",
           "line": 607,
           "sink": "QPushButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 28,
+          "sink": "python-data:GROUP_TITLES"
         },
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
@@ -68550,6 +68925,11 @@
       "key": "Export Character and Related Game Files...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 248,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 209,
           "sink": "QPushButton"
@@ -68628,6 +69008,16 @@
           "path": "cdmw/ui/speed_prefabs/workspace.py",
           "line": 994,
           "sink": "QPushButton"
+        }
+      ]
+    },
+    {
+      "key": "Export Decode JSON...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 128,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -68775,6 +69165,11 @@
           "sink": "QPushButton"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 244,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 206,
           "sink": "QPushButton"
@@ -68820,6 +69215,11 @@
           "sink": "addAction"
         },
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 232,
+          "sink": "ContextCommand"
+        },
+        {
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 330,
           "sink": "QPushButton"
@@ -68829,6 +69229,11 @@
     {
       "key": "Export File...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 226,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 187,
@@ -68853,6 +69258,11 @@
           "path": "cdmw/ui/archive_browser/actions.py",
           "line": 259,
           "sink": "addAction"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 230,
+          "sink": "ContextCommand"
         }
       ]
     },
@@ -68920,6 +69330,11 @@
       "key": "Export HKX JSON...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 265,
+          "sink": "_button_item"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 246,
           "sink": "QPushButton"
@@ -68930,6 +69345,11 @@
       "key": "Export HKX XML...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 265,
+          "sink": "_button_item"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 256,
           "sink": "QPushButton"
@@ -68939,6 +69359,11 @@
     {
       "key": "Export Havok XML View...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 265,
+          "sink": "_button_item"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 261,
@@ -69142,6 +69567,26 @@
       ]
     },
     {
+      "key": "Export Model...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 186,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 188,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 107,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Export Morph preset with slider definitions",
       "origins": [
         {
@@ -69323,6 +69768,21 @@
           "path": "cdmw/ui/archive_browser/prefab_json_actions.py",
           "line": 36,
           "sink": "getSaveFileName"
+        }
+      ]
+    },
+    {
+      "key": "Export Prefab Edit JSON...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 198,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 133,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -69522,6 +69982,21 @@
       ]
     },
     {
+      "key": "Export Skeleton Edit JSON...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 204,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 140,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Export Speed Tuning Mod (Experimental)",
       "origins": [
         {
@@ -69582,6 +70057,16 @@
       ]
     },
     {
+      "key": "Export This Model as OBJ (Neutral Appearance)...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 188,
+          "sink": "ContextCommand"
+        }
+      ]
+    },
+    {
       "key": "Export This Model as OBJ...",
       "origins": [
         {
@@ -69605,6 +70090,21 @@
       "key": "Export Values",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Export WAV...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 218,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 193,
+          "sink": "FileMenuItem"
+        }
+      ]
     },
     {
       "key": "Export XML...",
@@ -69686,7 +70186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 789,
+          "line": 788,
           "sink": "tr"
         }
       ]
@@ -70066,6 +70566,11 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 34,
+          "sink": "python-data:GROUP_TOOLTIPS"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 318,
           "sink": "setToolTip"
         }
@@ -70325,6 +70830,11 @@
           "sink": "_set_action_button_state"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 244,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 207,
           "sink": "setToolTip"
@@ -70437,6 +70947,16 @@
       ]
     },
     {
+      "key": "Export this model, or every selected model, as GLB, FBX or OBJ.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 107,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Export to",
       "origins": [
         {
@@ -70526,7 +71046,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 231,
+          "line": 230,
           "sink": "tr"
         }
       ]
@@ -70826,7 +71346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 852,
+          "line": 851,
           "sink": "tr"
         }
       ]
@@ -70836,7 +71356,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 849,
+          "line": 848,
           "sink": "tr"
         }
       ]
@@ -71662,6 +72182,16 @@
       ]
     },
     {
+      "key": "Extra ZIP",
+      "origins": [
+        {
+          "path": "cdmw/ui/model_library/online_catalogue.py",
+          "line": 30,
+          "sink": "python-data:_FILE_OPTIONS"
+        }
+      ]
+    },
+    {
       "key": "Extra instruction",
       "origins": [
         {
@@ -71705,6 +72235,11 @@
       "key": "Extract File...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 228,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 190,
           "sink": "QPushButton"
@@ -71715,9 +72250,19 @@
       "key": "Extract Filtered",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 180,
+          "sink": "ContextCommand"
+        },
+        {
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 329,
           "sink": "QPushButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 232,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -71760,9 +72305,19 @@
       "key": "Extract Selected",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 178,
+          "sink": "ContextCommand"
+        },
+        {
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 328,
           "sink": "QPushButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 230,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -71813,6 +72368,26 @@
           "path": "cdmw/ui/archive_browser/actions.py",
           "line": 260,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Extract every file the list shows now into its game folders.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 232,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
+      "key": "Extract every selected file into its game folders.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 230,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -71887,17 +72462,22 @@
       ]
     },
     {
+      "key": "Extract this file into its game folders.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 228,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Extract to",
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 394,
           "sink": "QLabel"
-        },
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 436,
-          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -72101,7 +72681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 323,
+          "line": 324,
           "sink": "set_note"
         }
       ]
@@ -72279,6 +72859,11 @@
     {
       "key": "FBX",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 21,
+          "sink": "python-data:FORMATS"
+        },
         {
           "path": "cdmw/ui/new_item/panels_model.py",
           "line": 1347,
@@ -74005,6 +74590,11 @@
           "sink": "setToolTip"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 239,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 202,
           "sink": "setToolTip"
@@ -74585,6 +75175,11 @@
           "sink": "_archive_asset_family_graph_or_prepare"
         },
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 239,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 201,
           "sink": "QPushButton"
@@ -75058,6 +75653,16 @@
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
           "line": 122,
           "sink": "addAction"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 234,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 183,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -75139,6 +75744,11 @@
     {
       "key": "Find Related",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 29,
+          "sink": "python-data:GROUP_TITLES"
+        },
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 303,
@@ -75429,6 +76039,11 @@
     {
       "key": "Find the files that belong to the selected file.",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 35,
+          "sink": "python-data:GROUP_TOOLTIPS"
+        },
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 318,
@@ -78267,6 +78882,16 @@
       ]
     },
     {
+      "key": "For Blender and most 3D programs. Includes the skeleton when the game has one for this model.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 20,
+          "sink": "python-data:FORMATS"
+        }
+      ]
+    },
+    {
       "key": "For Blender touch-up, Finish Edit Mesh also offers a Free Edit / GLB package.",
       "origins": [
         {
@@ -78483,6 +79108,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "For programs that do not open GLB. Includes the skeleton when the game has one for this model.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 21,
+          "sink": "python-data:FORMATS"
         }
       ]
     },
@@ -78851,7 +79486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 187,
+          "line": 186,
           "sink": "tr"
         }
       ]
@@ -79537,6 +80172,16 @@
       ]
     },
     {
+      "key": "French",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Fresh zip:\n{value_0}",
       "origins": [
         {
@@ -79623,6 +80268,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 4138,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "From others",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 33,
+          "sink": "python-data:_KIND"
         }
       ]
     },
@@ -80085,6 +80740,16 @@
       "key": "GLB",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 20,
+          "sink": "python-data:FORMATS"
+        },
+        {
+          "path": "cdmw/ui/model_library/online_catalogue.py",
+          "line": 28,
+          "sink": "python-data:_FILE_OPTIONS"
+        },
+        {
           "path": "cdmw/ui/model_library/panels.py",
           "line": 300,
           "sink": "addItem"
@@ -80281,7 +80946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 188,
+          "line": 189,
           "sink": "add_advanced_tab"
         },
         {
@@ -80483,6 +81148,11 @@
           "path": "cdmw/ui/mesh_editor/textures_panel.py",
           "line": 787,
           "sink": "setHeaderLabels"
+        },
+        {
+          "path": "cdmw/ui/saved_work/project_panel.py",
+          "line": 193,
+          "sink": "tr"
         },
         {
           "path": "cdmw/ui/tools/conflict_inspector_page.py",
@@ -80726,7 +81396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 125,
+          "line": 126,
           "sink": "QPushButton"
         }
       ]
@@ -81478,6 +82148,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 5119,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "German",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
         }
       ]
     },
@@ -87686,7 +88366,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 469,
+          "line": 470,
           "sink": "setToolTip"
         }
       ]
@@ -89115,6 +89795,11 @@
       "key": "Import HKX JSON...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 265,
+          "sink": "_button_item"
+        },
+        {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 251,
           "sink": "QPushButton"
@@ -89124,6 +89809,11 @@
     {
       "key": "Import HKX XML...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 265,
+          "sink": "_button_item"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 266,
@@ -89209,6 +89899,16 @@
     {
       "key": "Import Loose Mod Folder...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 182,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 255,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 310,
@@ -89362,6 +90062,21 @@
       ]
     },
     {
+      "key": "Import Prefab Edit JSON...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 200,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 134,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Import Profile",
       "origins": [
         {
@@ -89452,6 +90167,21 @@
       ]
     },
     {
+      "key": "Import Skeleton Edit JSON...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 206,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 142,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Import Socket Evidence Folder...",
       "origins": [
         {
@@ -89489,6 +90219,16 @@
     {
       "key": "Import WAV as Loose Mod...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 220,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 195,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "tools/format_explorer/catalogue.py",
           "line": 59,
@@ -89596,7 +90336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 426,
+          "line": 425,
           "sink": "tr"
         }
       ]
@@ -90001,7 +90741,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 112,
+          "line": 111,
           "sink": "tr"
         }
       ]
@@ -90581,7 +91321,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 844,
+          "line": 843,
           "sink": "tr"
         }
       ]
@@ -90641,7 +91381,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 841,
+          "line": 840,
           "sink": "tr"
         }
       ]
@@ -91846,7 +92586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 450,
+          "line": 451,
           "sink": "QCheckBox"
         }
       ]
@@ -93256,7 +93996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 416,
+          "line": 417,
           "sink": "addRow"
         }
       ]
@@ -93432,6 +94172,21 @@
       ]
     },
     {
+      "key": "Inspect / Patch Hex (Advanced)...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 228,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 266,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Inspect File Formats",
       "origins": [
         {
@@ -93502,9 +94257,29 @@
       ]
     },
     {
+      "key": "Inspect Structured Data...",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 127,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Inspect a local session receipt without granting producer or save-admission authority.",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Inspect and edit values in this material sidecar and export a DMM loose mod.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 156,
+          "sink": "FileMenuItem"
+        }
+      ]
     },
     {
       "key": "Inspect and extract DDS entries without editing them here.",
@@ -93568,6 +94343,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_vertex_inspector.rs",
           "line": 517,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Inspect raw bytes with decoded structure highlights and optionally export fixed-size in-place byte patches as a DMM mod. Experimental; raw patches are tied to the current game build.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 266,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -96002,6 +96787,16 @@
       "manual": true
     },
     {
+      "key": "Italian",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Item",
       "origins": [
         {
@@ -96521,7 +97316,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 173,
+          "line": 174,
           "sink": "add_advanced_tab"
         },
         {
@@ -97928,6 +98723,16 @@
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
           "line": 162,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Japanese",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
         }
       ]
     },
@@ -99707,6 +100512,16 @@
       ]
     },
     {
+      "key": "Korean",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "L ↔ R symmetry",
       "origins": [
         {
@@ -99971,7 +100786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 387,
+          "line": 388,
           "sink": "addRow"
         }
       ]
@@ -100306,7 +101121,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 164,
+          "line": 163,
           "sink": "tr"
         }
       ]
@@ -101391,7 +102206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 793,
+          "line": 794,
           "sink": "setVerticalHeaderLabels"
         }
       ]
@@ -101401,7 +102216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 793,
+          "line": 794,
           "sink": "setVerticalHeaderLabels"
         }
       ]
@@ -101411,7 +102226,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 972,
+          "line": 973,
           "sink": "note"
         }
       ]
@@ -102036,7 +102851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 380,
+          "line": 381,
           "sink": "setToolTip"
         }
       ]
@@ -102106,7 +102921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 462,
+          "line": 461,
           "sink": "tr"
         }
       ]
@@ -102116,7 +102931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 704,
+          "line": 703,
           "sink": "tr"
         }
       ]
@@ -102126,7 +102941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 153,
+          "line": 152,
           "sink": "tr"
         }
       ]
@@ -102146,7 +102961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 517,
+          "line": 516,
           "sink": "tr"
         },
         {
@@ -102408,6 +103223,16 @@
           "path": "cdmw/ui/tools/conflict_inspector_page.py",
           "line": 89,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "List only this file. Clear the search to list all files again.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 221,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -103237,6 +104062,16 @@
       ]
     },
     {
+      "key": "Load a whole loose mod folder, match its files and write selected replacements as one loose package.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 255,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Load an .mp4, .mov, .mkv, or .avi recording.",
       "origins": [
         {
@@ -103839,6 +104674,11 @@
     {
       "key": "Load the game archives in Browse Archives first.",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 95,
+          "sink": "python-return:scene_add_reason"
+        },
         {
           "path": "cdmw/ui/mesh_editor/rig_archive_flow.py",
           "line": 51,
@@ -106447,6 +107287,16 @@
       ]
     },
     {
+      "key": "Made with CDMW",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 33,
+          "sink": "python-data:_KIND"
+        }
+      ]
+    },
+    {
       "key": "Magentas",
       "origins": [
         {
@@ -106556,7 +107406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 458,
+          "line": 457,
           "sink": "tr"
         }
       ]
@@ -106576,7 +107426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 117,
+          "line": 116,
           "sink": "tr"
         }
       ]
@@ -108906,7 +109756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 494,
+          "line": 495,
           "sink": "addRow"
         }
       ]
@@ -108936,7 +109786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 479,
+          "line": 480,
           "sink": "addRow"
         }
       ]
@@ -116551,7 +117401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 446,
+          "line": 447,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -117202,7 +118052,7 @@
       ]
     },
     {
-      "key": "Motion & Combat could not read the archive package root.\n\nSet it under Settings -> Archive Locations -> Game / Package, then reopen this tab.\n\nBaseline looked for at:\n{value_0}",
+      "key": "Motion & Combat could not read the game folder.\n\nSet it under Settings > Paths > Game folder, then reopen this tab.\n\nBaseline looked for at:\n{value_0}",
       "origins": [
         {
           "path": "tools/placement_studio/tab.py",
@@ -118566,7 +119416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 341,
+          "line": 342,
           "sink": "setToolTip"
         }
       ]
@@ -120487,6 +121337,16 @@
       ]
     },
     {
+      "key": "Needs your check",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 38,
+          "sink": "python-data:_STATE"
+        }
+      ]
+    },
+    {
       "key": "Needs {value_0}. These are the clips a chart names alongside this socket.",
       "origins": [
         {
@@ -120791,7 +121651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 407,
+          "line": 406,
           "sink": "tr"
         }
       ]
@@ -120916,17 +121776,17 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 451,
+          "line": 450,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 457,
+          "line": 456,
           "sink": "tr"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 461,
+          "line": 460,
           "sink": "tr"
         }
       ]
@@ -120936,7 +121796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 115,
+          "line": 114,
           "sink": "tr"
         }
       ]
@@ -121431,7 +122291,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 108,
+          "line": 107,
           "sink": "tr"
         }
       ]
@@ -122716,7 +123576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 693,
+          "line": 694,
           "sink": "setText"
         }
       ]
@@ -124751,12 +125611,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 122,
+          "line": 123,
           "sink": "QLabel"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 239,
+          "line": 240,
           "sink": "setText"
         }
       ]
@@ -125946,7 +126806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1076,
+          "line": 1077,
           "sink": "setToolTip"
         }
       ]
@@ -125966,7 +126826,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1075,
+          "line": 1076,
           "sink": "set_note"
         }
       ]
@@ -125991,7 +126851,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 853,
+          "line": 854,
           "sink": "set_note"
         }
       ]
@@ -127776,7 +128636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 670,
+          "line": 671,
           "sink": "setText"
         }
       ]
@@ -129020,6 +129880,11 @@
       "key": "OBJ",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 22,
+          "sink": "python-data:FORMATS"
+        },
+        {
           "path": "cdmw/ui/shell/problem_report_catalog.py",
           "line": 33,
           "sink": "python-data:MODEL_SOURCES"
@@ -129526,7 +130391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 403,
+          "line": 404,
           "sink": "setToolTip"
         }
       ]
@@ -129992,6 +130857,16 @@
       ]
     },
     {
+      "key": "One factor for a whole set, or one for each kind of move.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
+        }
+      ]
+    },
+    {
       "key": "One material per game part",
       "origins": [
         {
@@ -130016,7 +130891,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 391,
+          "line": 392,
           "sink": "setToolTip"
         }
       ]
@@ -130596,6 +131471,11 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 27,
+          "sink": "python-data:GROUP_TITLES"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 303,
           "sink": "addMenu"
         },
@@ -130713,16 +131593,11 @@
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
           "line": 125,
           "sink": "addAction"
-        }
-      ]
-    },
-    {
-      "key": "Open Archive Locations",
-      "origins": [
+        },
         {
-          "path": "cdmw/ui/shell/startup_controller.py",
-          "line": 786,
-          "sink": "addButton"
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 236,
+          "sink": "ContextCommand"
         }
       ]
     },
@@ -131465,6 +132340,16 @@
       "key": "Open Prefab Inspector (Quick Dialog)...",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 196,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 130,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
           "sink": "python-return:_build_placement_texture_sections"
@@ -131519,6 +132404,11 @@
     {
       "key": "Open Preview Window...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 213,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 181,
@@ -131622,6 +132512,16 @@
       ]
     },
     {
+      "key": "Open Settings > Paths",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/startup_controller.py",
+          "line": 786,
+          "sink": "addButton"
+        }
+      ]
+    },
+    {
       "key": "Open Skeleton panel and refresh the Preview skeleton overlay metadata.",
       "origins": [
         {
@@ -131716,7 +132616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 421,
+          "line": 420,
           "sink": "tr"
         }
       ]
@@ -132602,6 +133502,21 @@
       ]
     },
     {
+      "key": "Open in Audio & Voiceover",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 226,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 189,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Open in Edit",
       "origins": [
         {
@@ -132628,6 +133543,11 @@
           "path": "cdmw/ui/archive_browser/edited_results.py",
           "line": 27,
           "sink": "QPushButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 78,
+          "sink": "FileMenuItem"
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
@@ -132687,6 +133607,16 @@
       ]
     },
     {
+      "key": "Open in Motion & Combat",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 180,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Open in NPC Finder",
       "origins": [
         {
@@ -132724,6 +133654,16 @@
     {
       "key": "Open in Textures",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 184,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 117,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/texture_workflow/setup_overview_panel.py",
           "line": 32,
@@ -132806,6 +133746,11 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 33,
+          "sink": "python-data:GROUP_TOOLTIPS"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 318,
           "sink": "setToolTip"
         }
@@ -132839,6 +133784,16 @@
     {
       "key": "Open set in Mesh Editor",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 191,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 90,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
@@ -133536,7 +134491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 110,
+          "line": 109,
           "sink": "tr"
         }
       ]
@@ -133901,7 +134856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 826,
+          "line": 825,
           "sink": "tr"
         }
       ]
@@ -135635,6 +136590,16 @@
       "key": "Original source SHA-256: {value_0}",
       "origins": [],
       "manual": true
+    },
+    {
+      "key": "Original source ZIP (OBJ/FBX/etc.)",
+      "origins": [
+        {
+          "path": "cdmw/ui/model_library/online_catalogue.py",
+          "line": 29,
+          "sink": "python-data:_FILE_OPTIONS"
+        }
+      ]
     },
     {
       "key": "Original target slot. Source child rows below this target feed replacement geometry into it.",
@@ -141426,7 +142391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 156,
+          "line": 157,
           "sink": "addTab"
         }
       ]
@@ -141436,7 +142401,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 146,
+          "line": 147,
           "sink": "QLabel"
         }
       ]
@@ -141998,6 +142963,11 @@
           "path": "cdmw/ui/archive_browser/action_chart_actions.py",
           "line": 123,
           "sink": "setToolTip"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 183,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -142093,6 +143063,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1226,
           "sink": "python-return:_build_utility_sections"
+        }
+      ]
+    },
+    {
+      "key": "Pick a move, then change its hits, parry windows, sounds and effects on the timeline.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/window.py",
+          "line": 508,
+          "sink": "TaskStartPage"
         }
       ]
     },
@@ -144197,6 +145177,16 @@
       ]
     },
     {
+      "key": "Polish",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Popular sources: {value_0}",
       "origins": [
         {
@@ -144333,6 +145323,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs",
           "line": 194,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Portuguese (Brazil)",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
         }
       ]
     },
@@ -144933,6 +145933,16 @@
           "path": "cdmw/ui/archive_browser/speed_tuning_actions.py",
           "line": 989,
           "sink": "log"
+        }
+      ]
+    },
+    {
+      "key": "Prefab Values",
+      "origins": [
+        {
+          "path": "cdmw/ui/speed_prefabs/prefab_speeds_window.py",
+          "line": 14,
+          "sink": "python-data:WINDOW_PAGES"
         }
       ]
     },
@@ -147141,7 +148151,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 207,
+          "line": 206,
           "sink": "tr"
         },
         {
@@ -147236,7 +148246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 666,
+          "line": 665,
           "sink": "tr"
         }
       ]
@@ -147246,7 +148256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 672,
+          "line": 671,
           "sink": "tr"
         }
       ]
@@ -147388,6 +148398,11 @@
           "path": "cdmw/ui/archive_browser/appearance_composite.py",
           "line": 274,
           "sink": "QPushButton"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 212,
+          "sink": "FileMenuItem"
         },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
@@ -149390,6 +150405,16 @@
       "key": "Preview only this file",
       "origins": [
         {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 192,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 106,
+          "sink": "FileMenuItem"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 436,
           "sink": "python-return:_build_archive_mesh_sections"
@@ -150971,7 +151996,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 446,
+          "line": 447,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -150981,7 +152006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 788,
+          "line": 789,
           "sink": "replace"
         }
       ]
@@ -151577,6 +152602,16 @@
       ]
     },
     {
+      "key": "Profiles, Rules && Matches",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/texture_workspace_layout.py",
+          "line": 105,
+          "sink": "_deferred_workflow_section"
+        }
+      ]
+    },
+    {
       "key": "Program && Model Folder",
       "origins": [
         {
@@ -151636,8 +152671,13 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 99,
+          "line": 98,
           "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 33,
+          "sink": "python-data:_KIND"
         }
       ]
     },
@@ -151646,7 +152686,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 407,
+          "line": 406,
           "sink": "tr"
         }
       ]
@@ -153371,6 +154411,11 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 36,
+          "sink": "python-data:GROUP_TOOLTIPS"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
           "line": 318,
           "sink": "setToolTip"
         }
@@ -153381,7 +154426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 491,
+          "line": 492,
           "sink": "setToolTip"
         }
       ]
@@ -153411,7 +154456,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 269,
+          "line": 270,
           "sink": "setToolTip"
         }
       ]
@@ -153621,7 +154666,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 113,
+          "line": 112,
           "sink": "tr"
         }
       ]
@@ -153791,7 +154836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 222,
+          "line": 223,
           "sink": "show_error"
         }
       ]
@@ -155921,7 +156966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 863,
+          "line": 862,
           "sink": "tr"
         }
       ]
@@ -158605,6 +159650,11 @@
       "key": "References",
       "origins": [
         {
+          "path": "cdmw/ui/research/tab.py",
+          "line": 627,
+          "sink": "add_group"
+        },
+        {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 1466,
           "sink": "python-return:_build_environment_sections"
@@ -159252,6 +160302,16 @@
       ]
     },
     {
+      "key": "Refused",
+      "origins": [
+        {
+          "path": "cdmw/ui/audio_studio/replacements.py",
+          "line": 52,
+          "sink": "python-data:_ROUTE_LABELS"
+        }
+      ]
+    },
+    {
       "key": "Refused: save or undo the pending changes before changing the object list.",
       "origins": [
         {
@@ -159801,7 +160861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 347,
+          "line": 348,
           "sink": "addRow"
         }
       ]
@@ -160126,7 +161186,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 644,
+          "line": 645,
           "sink": "QPushButton"
         },
         {
@@ -160136,7 +161196,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 160,
+          "line": 159,
           "sink": "tr"
         },
         {
@@ -160421,12 +161481,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 423,
+          "line": 424,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1019,
+          "line": 1020,
           "sink": "setText"
         }
       ]
@@ -160711,7 +161771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 394,
+          "line": 395,
           "sink": "QPushButton"
         }
       ]
@@ -160771,7 +161831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1016,
+          "line": 1017,
           "sink": "setText"
         }
       ]
@@ -160931,7 +161991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 735,
+          "line": 734,
           "sink": "tr"
         }
       ]
@@ -161481,8 +162541,18 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 163,
+          "line": 164,
           "sink": "add_advanced_tab"
+        }
+      ]
+    },
+    {
+      "key": "Repairs and extraction, item rules, other game tables and .cdpatch recipes.",
+      "origins": [
+        {
+          "path": "cdmw/ui/new_item/panels_stats.py",
+          "line": 60,
+          "sink": "setToolTip"
         }
       ]
     },
@@ -161599,6 +162669,16 @@
     {
       "key": "Replace Embedded Sound as Loose Mod...",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/context_commands.py",
+          "line": 222,
+          "sink": "ContextCommand"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 197,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "tools/format_explorer/catalogue.py",
           "line": 60,
@@ -163452,6 +164532,16 @@
       "manual": true
     },
     {
+      "key": "Reports",
+      "origins": [
+        {
+          "path": "cdmw/ui/research/tab.py",
+          "line": 632,
+          "sink": "add_group"
+        }
+      ]
+    },
+    {
       "key": "Representative real HKX corpus: {value_0}",
       "origins": [
         {
@@ -163631,7 +164721,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 494,
+          "line": 495,
           "sink": "addRow"
         }
       ]
@@ -167111,7 +168201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 292,
+          "line": 293,
           "sink": "QPushButton"
         }
       ]
@@ -167931,7 +169021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 293,
+          "line": 294,
           "sink": "setToolTip"
         }
       ]
@@ -170432,6 +171522,16 @@
       ]
     },
     {
+      "key": "Run Options",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/texture_workspace_layout.py",
+          "line": 111,
+          "sink": "_deferred_workflow_section"
+        }
+      ]
+    },
+    {
       "key": "Run Scan first to analyze mod folders.",
       "origins": [
         {
@@ -170768,6 +171868,16 @@
           "path": "cdmw/ui/new_item/read_failure.py",
           "line": 66,
           "sink": "python-return:_report_text"
+        }
+      ]
+    },
+    {
+      "key": "Russian",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
         }
       ]
     },
@@ -171461,7 +172571,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 666,
+          "line": 665,
           "sink": "tr"
         },
         {
@@ -171476,7 +172586,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 212,
+          "line": 211,
           "sink": "tr"
         }
       ]
@@ -172251,8 +173361,18 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 214,
+          "line": 213,
           "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "Save this file where you choose.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 226,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -172751,7 +173871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 451,
+          "line": 450,
           "sink": "tr"
         }
       ]
@@ -172836,7 +173956,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 835,
+          "line": 834,
           "sink": "tr"
         }
       ]
@@ -173376,7 +174496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 340,
+          "line": 341,
           "sink": "QPushButton"
         }
       ]
@@ -175782,6 +176902,16 @@
       ]
     },
     {
+      "key": "See this chart's combat events and play its moves on its own skeleton (Moves & Animation > Moves).",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 180,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "See what CDMW shows, list the controls of a page or dialog, press, fill, tick or pick any control, open right-click and drop-down menus, run any command by its id, and take pictures of windows and 3D views.",
       "origins": [
         {
@@ -176896,7 +178026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 962,
+          "line": 963,
           "sink": "set_note"
         }
       ]
@@ -177841,12 +178971,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1245,
+          "line": 1246,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1265,
+          "line": 1266,
           "sink": "emit"
         }
       ]
@@ -178473,6 +179603,11 @@
           "path": "cdmw/ui/archive_browser/hex_inspector_actions.py",
           "line": 57,
           "sink": "set_status_message"
+        },
+        {
+          "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
+          "line": 502,
+          "sink": "python-return:scene_add_reason"
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
@@ -179251,7 +180386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 711,
+          "line": 710,
           "sink": "tr"
         }
       ]
@@ -182246,7 +183381,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 217,
+          "line": 216,
           "sink": "tr"
         },
         {
@@ -182327,11 +183462,6 @@
       ]
     },
     {
-      "key": "Send to Icon Creator",
-      "origins": [],
-      "manual": true
-    },
-    {
       "key": "Send to Item Icons",
       "origins": [
         {
@@ -182352,12 +183482,12 @@
       ]
     },
     {
-      "key": "Send to Texture Replacer",
+      "key": "Send to Textures > Replace",
       "origins": [],
       "manual": true
     },
     {
-      "key": "Send to Texture Workflow",
+      "key": "Send to Textures > Upscale",
       "origins": [],
       "manual": true
     },
@@ -182511,7 +183641,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 402,
+          "line": 403,
           "sink": "QCheckBox"
         }
       ]
@@ -182653,11 +183783,6 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 297,
           "sink": "python-return:_build_workflow_planning_sections"
-        },
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 436,
-          "sink": "python-return:_build_archive_mesh_sections"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_vertex_inspector.rs",
@@ -182936,7 +184061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 287,
+          "line": 288,
           "sink": "setToolTip"
         }
       ]
@@ -183061,7 +184186,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 356,
+          "line": 357,
           "sink": "setToolTip"
         }
       ]
@@ -183086,12 +184211,12 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 286,
+          "line": 287,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 458,
+          "line": 459,
           "sink": "QPushButton"
         }
       ]
@@ -183141,12 +184266,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 355,
+          "line": 356,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1012,
+          "line": 1013,
           "sink": "setText"
         }
       ]
@@ -183182,12 +184307,12 @@
       ]
     },
     {
-      "key": "Set the Game / Package path before you {value_0}. Choose Auto-detect to search common install locations, or Browse to select the folder manually.",
+      "key": "Set the Extract to folder in Settings > Paths, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.",
       "origins": [
         {
-          "path": "cdmw/ui/shell/startup_controller.py",
-          "line": 780,
-          "sink": "setInformativeText"
+          "path": "cdmw/ui/shell/about_documentation_en.py",
+          "line": 436,
+          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -183198,6 +184323,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
           "line": 3303,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Set the game folder before you {value_0}. Choose Auto-detect to search common install locations, or Browse to select the folder manually.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/startup_controller.py",
+          "line": 780,
+          "sink": "setInformativeText"
         }
       ]
     },
@@ -183218,16 +184353,6 @@
           "path": "cdmw/ui/tools/conflict_inspector_page.py",
           "line": 403,
           "sink": "tr"
-        }
-      ]
-    },
-    {
-      "key": "Set the game folder in Archive Locations first.",
-      "origins": [
-        {
-          "path": "cdmw/ui/archive_ignored_folders.py",
-          "line": 111,
-          "sink": "setText"
         }
       ]
     },
@@ -183283,6 +184408,16 @@
           "path": "cdmw/ui/archive_browser/speed_tuning_actions.py",
           "line": 1340,
           "sink": "python-return:reason"
+        }
+      ]
+    },
+    {
+      "key": "Set the game folder in Settings > Paths first.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_ignored_folders.py",
+          "line": 111,
+          "sink": "setText"
         }
       ]
     },
@@ -183426,7 +184561,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1009,
+          "line": 1010,
           "sink": "setText"
         }
       ]
@@ -183713,11 +184848,6 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 153,
           "sink": "python-return:_build_start_sections"
-        },
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 436,
-          "sink": "python-return:_build_archive_mesh_sections"
         }
       ]
     },
@@ -184227,6 +185357,16 @@
       ]
     },
     {
+      "key": "Shape and textures only, with the mesh's original vertex positions.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/model_export_dialog.py",
+          "line": 22,
+          "sink": "python-data:FORMATS"
+        }
+      ]
+    },
+    {
       "key": "Shape softness",
       "origins": [
         {
@@ -184586,7 +185726,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1083,
+          "line": 1084,
           "sink": "setToolTip"
         }
       ]
@@ -184596,7 +185736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 989,
+          "line": 990,
           "sink": "note"
         }
       ]
@@ -184606,7 +185746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 995,
+          "line": 996,
           "sink": "note"
         }
       ]
@@ -184616,7 +185756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 993,
+          "line": 994,
           "sink": "note"
         }
       ]
@@ -184626,7 +185766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1079,
+          "line": 1080,
           "sink": "set_note"
         }
       ]
@@ -184671,7 +185811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 438,
+          "line": 439,
           "sink": "QGroupBox"
         }
       ]
@@ -185254,6 +186394,11 @@
     {
       "key": "Show Only This File",
       "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 221,
+          "sink": "FileMenuItem"
+        },
         {
           "path": "cdmw/ui/archive_browser/preview_layout.py",
           "line": 193,
@@ -185876,7 +187021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 229,
+          "line": 228,
           "sink": "tr"
         }
       ]
@@ -186417,6 +187562,16 @@
       ]
     },
     {
+      "key": "Show the Wwise names this file holds in Audio & Voiceover.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 189,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Show the character",
       "origins": [
         {
@@ -186508,6 +187663,16 @@
           "path": "cdmw/ui/new_item/preview_controls.py",
           "line": 20,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Show the models, textures, materials and other files that belong together.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 237,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -186608,6 +187773,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_authoring.rs",
           "line": 253,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Show this model in the preview with the scene's other models. Models in the scene now: {value_0}. Open ticked parts in Mesh Editor then edits them together.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 101,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -186728,6 +187903,16 @@
           "path": "cdmw/ui/research/tab.py",
           "line": 597,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Show your saved drafts and built mods made from this file.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 103,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -190952,6 +192137,16 @@
       ]
     },
     {
+      "key": "Source ZIP",
+      "origins": [
+        {
+          "path": "cdmw/ui/model_library/online_catalogue.py",
+          "line": 29,
+          "sink": "python-data:_FILE_OPTIONS"
+        }
+      ]
+    },
+    {
       "key": "Source action",
       "origins": [
         {
@@ -191657,6 +192852,26 @@
       ]
     },
     {
+      "key": "Spanish (Latin America)",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
+      "key": "Spanish (Spain)",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Spare attach points",
       "origins": [
         {
@@ -191963,6 +193178,16 @@
           "path": "tools/placement_studio/mocap_import_dialog.py",
           "line": 222,
           "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "Speed Tables",
+      "origins": [
+        {
+          "path": "cdmw/ui/speed_prefabs/prefab_speeds_window.py",
+          "line": 14,
+          "sink": "python-data:WINDOW_PAGES"
         }
       ]
     },
@@ -192902,6 +194127,16 @@
       ]
     },
     {
+      "key": "Start a scene with this model, then add more models to show them together.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 101,
+          "sink": "FileMenuItem"
+        }
+      ]
+    },
+    {
       "key": "Start always uses the current settings shown in Texture Workflow. Run Summary is optional and shows the current sources, backend, and policy without duplicating those controls.",
       "origins": [],
       "manual": true
@@ -193626,7 +194861,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 276,
+          "line": 277,
           "sink": "setToolTip"
         }
       ]
@@ -193911,7 +195146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 135,
+          "line": 136,
           "sink": "addTab"
         }
       ]
@@ -194093,6 +195328,11 @@
           "path": "cdmw/ui/replace_assistant_tab.py",
           "line": 328,
           "sink": "setHeaderLabels"
+        },
+        {
+          "path": "cdmw/ui/saved_work/project_panel.py",
+          "line": 193,
+          "sink": "tr"
         },
         {
           "path": "cdmw/ui/texture_workflow/dds_output_panel.py",
@@ -196496,7 +197736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 676,
+          "line": 675,
           "sink": "tr"
         }
       ]
@@ -198176,7 +199416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 784,
+          "line": 785,
           "sink": "setText"
         }
       ]
@@ -198261,7 +199501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 974,
+          "line": 975,
           "sink": "note"
         }
       ]
@@ -198271,7 +199511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 881,
+          "line": 882,
           "sink": "setToolTip"
         },
         {
@@ -198291,7 +199531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 983,
+          "line": 984,
           "sink": "note"
         }
       ]
@@ -198301,7 +199541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 981,
+          "line": 982,
           "sink": "note"
         }
       ]
@@ -198311,7 +199551,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 976,
+          "line": 977,
           "sink": "note"
         }
       ]
@@ -199735,6 +200975,11 @@
           "sink": "FlatSectionPanel"
         },
         {
+          "path": "cdmw/ui/research/tab.py",
+          "line": 623,
+          "sink": "add_group"
+        },
+        {
           "path": "cdmw/ui/research/tab_builders.py",
           "line": 501,
           "sink": "setHeaderLabels"
@@ -200778,6 +202023,16 @@
           "path": "cdmw/ui/archive_browser/controls_panel.py",
           "line": 403,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "The Crimson Desert game folder is not set.",
+      "origins": [
+        {
+          "path": "cdmw/ui/shell/startup_controller.py",
+          "line": 778,
+          "sink": "setText"
         }
       ]
     },
@@ -202591,7 +203846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 860,
+          "line": 859,
           "sink": "tr"
         }
       ]
@@ -202993,16 +204248,6 @@
           "path": "cdmw/ui/audio_studio/config_page.py",
           "line": 45,
           "sink": "QLabel"
-        }
-      ]
-    },
-    {
-      "key": "The configured archive package root does not exist:\n\n{value_0}\n\nFix it under Settings -> Archive Locations, then reopen this tab.",
-      "origins": [
-        {
-          "path": "tools/placement_studio/tab.py",
-          "line": 178,
-          "sink": "ValueError"
         }
       ]
     },
@@ -204327,6 +205572,16 @@
       ]
     },
     {
+      "key": "The game folder does not exist:\n\n{value_0}\n\nChange it under Settings > Paths > Game folder, then reopen this tab.",
+      "origins": [
+        {
+          "path": "tools/placement_studio/tab.py",
+          "line": 178,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "The game folder, the workspace folder, texture folders, ignored folders and mods mounted in DMM.",
       "origins": [
         {
@@ -204468,6 +205723,16 @@
           "path": "cdmw/ui/new_item/appearance_studio.py",
           "line": 94,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "The game's Wwise sound banks (HIRC objects) and its sound config files",
+      "origins": [
+        {
+          "path": "cdmw/ui/audio_studio/workspace.py",
+          "line": 129,
+          "sink": "_CurrentPageTabWidget"
         }
       ]
     },
@@ -205066,12 +206331,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 447,
+          "line": 448,
           "sink": "setToolTip"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 459,
+          "line": 460,
           "sink": "setToolTip"
         }
       ]
@@ -206906,7 +208171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 830,
+          "line": 829,
           "sink": "tr"
         }
       ]
@@ -209081,7 +210346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 879,
+          "line": 880,
           "sink": "setToolTip"
         }
       ]
@@ -209871,7 +211136,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 327,
+          "line": 328,
           "sink": "setToolTip"
         }
       ]
@@ -210741,12 +212006,12 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 946,
+          "line": 947,
           "sink": "set_note"
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 970,
+          "line": 971,
           "sink": "set_note"
         }
       ]
@@ -212716,7 +213981,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 853,
+          "line": 854,
           "sink": "set_note"
         }
       ]
@@ -213171,7 +214436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 512,
+          "line": 511,
           "sink": "tr"
         }
       ]
@@ -213206,7 +214471,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 494,
+          "line": 495,
           "sink": "addRow"
         }
       ]
@@ -215812,6 +217077,16 @@
       ]
     },
     {
+      "key": "Turkish",
+      "origins": [
+        {
+          "path": "cdmw/domain/game_languages.py",
+          "line": 1,
+          "sink": "python-data:GameLanguages"
+        }
+      ]
+    },
+    {
       "key": "Turn",
       "origins": [
         {
@@ -215941,7 +217216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 451,
+          "line": 452,
           "sink": "setToolTip"
         }
       ]
@@ -218030,6 +219305,11 @@
           "sink": "setText"
         },
         {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 40,
+          "sink": "python-data:_STATE"
+        },
+        {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs",
           "line": 805,
           "sink": "rust-presentation"
@@ -219512,6 +220792,16 @@
       ]
     },
     {
+      "key": "Up to date",
+      "origins": [
+        {
+          "path": "cdmw/ui/tools/patch_health_page.py",
+          "line": 36,
+          "sink": "python-data:_STATE"
+        }
+      ]
+    },
+    {
       "key": "Up to four tabs keep their 3D view open. Extra views reopen with their edits when selected. If a step times out, only that tab's session reopens.",
       "origins": [
         {
@@ -220398,6 +221688,11 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 235,
           "sink": "python-return:_build_workflow_core_sections"
+        },
+        {
+          "path": "cdmw/ui/shell/texture_workspace_layout.py",
+          "line": 83,
+          "sink": "_deferred_workflow_section"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
@@ -222611,7 +223906,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 376,
+          "line": 377,
           "sink": "setToolTip"
         }
       ]
@@ -223541,7 +224836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 180,
+          "line": 181,
           "sink": "setToolTip"
         }
       ]
@@ -225593,8 +226888,13 @@
     },
     {
       "key": "Wait for the scene to finish loading.",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/remote_window_bridge.py",
+          "line": 504,
+          "sink": "python-return:scene_add_reason"
+        }
+      ]
     },
     {
       "key": "Wait for the selected folder check to finish, or choose a valid Crimson Desert package root.",
@@ -228091,7 +229391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 179,
+          "line": 178,
           "sink": "tr"
         }
       ]
@@ -228631,7 +229931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 602,
+          "line": 601,
           "sink": "tr"
         }
       ]
@@ -229058,6 +230358,16 @@
           "path": "cdmw/services/error_capture_service.py",
           "line": 83,
           "sink": "python-return:_os_summary"
+        }
+      ]
+    },
+    {
+      "key": "Wins",
+      "origins": [
+        {
+          "path": "cdmw/ui/saved_work/project_panel.py",
+          "line": 193,
+          "sink": "tr"
         }
       ]
     },
@@ -229581,7 +230891,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 330,
+          "line": 329,
           "sink": "tr"
         },
         {
@@ -230161,7 +231471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 233,
+          "line": 232,
           "sink": "tr"
         }
       ]
@@ -230486,7 +231796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 219,
+          "line": 218,
           "sink": "tr"
         }
       ]
@@ -230558,6 +231868,16 @@
           "path": "cdmw/ui/archive_browser/pab_bone_editor_dialog.py",
           "line": 437,
           "sink": "setToolTip"
+        }
+      ]
+    },
+    {
+      "key": "Write the skeleton's bones as JSON with an empty list for adding child bones.",
+      "origins": [
+        {
+          "path": "cdmw/ui/archive_browser/file_menu.py",
+          "line": 140,
+          "sink": "FileMenuItem"
         }
       ]
     },
@@ -231737,6 +233057,16 @@
       ]
     },
     {
+      "key": "Wwise Vorbis (WwiseConsole)",
+      "origins": [
+        {
+          "path": "cdmw/ui/audio_studio/replacements.py",
+          "line": 51,
+          "sink": "python-data:_ROUTE_LABELS"
+        }
+      ]
+    },
+    {
       "key": "WwiseConsole",
       "origins": [
         {
@@ -232236,7 +233566,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 576,
+          "line": 575,
           "sink": "tr"
         }
       ]
@@ -233866,17 +235196,17 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 686,
+          "line": 685,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 700,
+          "line": 699,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 724,
+          "line": 723,
           "sink": "_run"
         },
         {
@@ -236151,7 +237481,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 780,
+          "line": 779,
           "sink": "_run"
         }
       ]
@@ -236171,7 +237501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 778,
+          "line": 777,
           "sink": "python-return:job"
         }
       ]
@@ -237941,7 +239271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 658,
+          "line": 659,
           "sink": "tr"
         }
       ]
@@ -241796,7 +243126,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 803,
+          "line": 802,
           "sink": "_run"
         }
       ]
@@ -241816,7 +243146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 801,
+          "line": 800,
           "sink": "python-return:job"
         }
       ]
@@ -243181,7 +244511,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 221,
+          "line": 222,
           "sink": "start_authoring_index"
         }
       ]
@@ -243354,6 +244684,11 @@
     {
       "key": "glTF ZIP",
       "origins": [
+        {
+          "path": "cdmw/ui/model_library/online_catalogue.py",
+          "line": 27,
+          "sink": "python-data:_FILE_OPTIONS"
+        },
         {
           "path": "cdmw/ui/model_library/panels.py",
           "line": 299,
@@ -244511,7 +245846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 443,
+          "line": 442,
           "sink": "_run"
         }
       ]
@@ -244526,7 +245861,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 441,
+          "line": 440,
           "sink": "python-return:job"
         }
       ]
@@ -244594,11 +245929,6 @@
     {
       "key": "in",
       "origins": [
-        {
-          "path": "cdmw/ui/shell/about_documentation_en.py",
-          "line": 436,
-          "sink": "python-return:_build_archive_mesh_sections"
-        },
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 963,
@@ -245306,7 +246636,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 216,
+          "line": 217,
           "sink": "bind_retry_button"
         }
       ]
@@ -245901,12 +247231,12 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 370,
+          "line": 369,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 372,
+          "line": 371,
           "sink": "_run"
         }
       ]
@@ -249401,7 +250731,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 418,
+          "line": 417,
           "sink": "_run"
         }
       ]
@@ -250576,22 +251906,22 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 399,
+          "line": 398,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 401,
+          "line": 400,
           "sink": "_run"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 416,
+          "line": 415,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 476,
+          "line": 475,
           "sink": "python-return:job"
         }
       ]
@@ -251916,7 +253246,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 775,
+          "line": 774,
           "sink": "python-return:job"
         }
       ]
@@ -254456,7 +255786,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 343,
+          "line": 342,
           "sink": "python-return:run"
         }
       ]
@@ -255826,7 +257156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 648,
+          "line": 647,
           "sink": "_run"
         }
       ]
@@ -255856,22 +257186,22 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 646,
+          "line": 645,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 684,
+          "line": 683,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 697,
+          "line": 696,
           "sink": "python-return:job"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 722,
+          "line": 721,
           "sink": "python-return:job"
         }
       ]
@@ -260936,7 +262266,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 478,
+          "line": 477,
           "sink": "_run"
         }
       ]
@@ -262476,7 +263806,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 337,
+          "line": 338,
           "sink": "setPrefix"
         }
       ]
@@ -262821,7 +264151,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 378,
+          "line": 377,
           "sink": "tr"
         }
       ]
@@ -264236,7 +265566,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 599,
+          "line": 598,
           "sink": "getItem"
         },
         {
@@ -265966,7 +267296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 693,
+          "line": 694,
           "sink": "setText"
         }
       ]
@@ -268481,7 +269811,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 239,
+          "line": 240,
           "sink": "setText"
         }
       ]
@@ -270846,7 +272176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 692,
+          "line": 693,
           "sink": "addItem"
         }
       ]
@@ -270971,7 +272301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 1056,
+          "line": 1057,
           "sink": "addItem"
         }
       ]
@@ -270981,7 +272311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_stats.py",
-          "line": 787,
+          "line": 788,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -272896,12 +274226,12 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 810,
+          "line": 809,
           "sink": "appendPlainText"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 839,
+          "line": 838,
           "sink": "appendPlainText"
         },
         {

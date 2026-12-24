@@ -288,7 +288,7 @@ def test_settings_names_the_service_history_limits() -> None:
 
     assert mesh_history_limits() == (MeshService().max_history, _DEFAULT_MESH_HISTORY_BYTES // (1024 * 1024))
     source = Path("cdmw/ui/settings_tab.py").read_text(encoding="utf-8")
-    assert "up to {steps} steps and {mib} MiB a draft" in source
+    assert "up to {steps} undo steps and {mib} MiB each" in source
 
 
 def test_the_recovery_point_counts_toward_the_history_cap(tmp_path) -> None:

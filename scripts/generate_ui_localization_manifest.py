@@ -586,9 +586,9 @@ MANUAL_SOURCE_KEYS = NATIVE_REASON_KEYS | frozenset(
         "Save project",
         "Paste centered",
         "Paste layer or selection",
-        "Send to Icon Creator",
-        "Send to Texture Replacer",
-        "Send to Texture Workflow",
+        "Send to Item Icons",
+        "Send to Textures > Replace",
+        "Send to Textures > Upscale",
         "Toggle quick mask overlay",
         "Switch Textures to Edit first.",
         "The Mesh Editor cannot use this key.",
@@ -623,6 +623,9 @@ RETIRED_MANUAL_SOURCE_KEYS = frozenset({
     "Recolor Variants",
     "Try Experimental Replacement",
     "Enable experimental replacement",
+    "Send to Icon Creator",
+    "Send to Texture Replacer",
+    "Send to Texture Workflow",
 })
 
 _MULTI_VALUE_SINKS = {
@@ -630,6 +633,15 @@ _MULTI_VALUE_SINKS = {
     "setHeaderLabels",
     "setHorizontalHeaderLabels",
     "setVerticalHeaderLabels",
+}
+#: Calls whose text arguments are declared: name -> (positions, parameter names).
+_DECLARED_SINK_ARGUMENTS = {
+    "FileMenuItem": ((0, 2), ("text", "run", "tooltip", "enabled", "separated", "key")),
+    "_button_item": ((2,), ("browser", "attribute", "text")),
+    "ContextCommand": ((1, 6), ("name", "label", "effect", "offered", "run", "needs", "menu_label")),
+    "_CurrentPageTabWidget": ((1,), ("parent", "tooltip")),
+    "_deferred_workflow_section": ((1,), ("attribute", "title", "builder_name")),
+    "add_group": ((0, 1), ("title", "tooltip", "pages")),
 }
 _PYTHON_SINKS = {
     "QAction",
@@ -655,6 +667,13 @@ _PYTHON_SINKS = {
     "VirtualSessionStatus",
     "AssetAuthoringHelperSpec",
     "CompactToolSpec",
+    "ContextCommand",
+    "FileMenuItem",
+    "TaskStartPage",
+    "_CurrentPageTabWidget",
+    "_button_item",
+    "_deferred_workflow_section",
+    "add_group",
     "build_region_slider_profile",
     "EmptyStateTreeWidget",
     "Guide",
@@ -1076,6 +1095,20 @@ def _python_candidate_nodes(call: ast.Call, sink: str) -> Iterable[ast.AST]:
         yield from _python_wrapper_candidates(
             call, (1, 2), (("key", "label", "category", "icon"),)
         )
+        return
+    if sink in _DECLARED_SINK_ARGUMENTS:
+        # The other arguments are handlers, state and machine keys.
+        indexes, names = _DECLARED_SINK_ARGUMENTS[sink]
+        yield from _python_wrapper_candidates(call, indexes, (names,))
+        return
+    if sink == "TaskStartPage":
+        # (question, tasks, more): a task is (key, title, description, icon, handler).
+        rows = [*call.args[1:], *(keyword.value for keyword in call.keywords if keyword.arg in {"tasks", "more"})]
+        yield from call.args[:1]
+        for table in rows:
+            for row in table.elts if isinstance(table, (ast.List, ast.Tuple)) else ():
+                if isinstance(row, (ast.List, ast.Tuple)):
+                    yield from row.elts[1:3]
         return
     if sink in {"information", "warning", "critical", "question"}:
         indexes = (1, 2)
@@ -1724,16 +1757,20 @@ def _python_ui_catalogue_sources(
         "cdmw/constants.py": ("UI_LOG_TEXT_STYLE_OPTIONS", "UI_TEXT_COLOR_SCHEME_OPTIONS"),
         "tools/placement_studio/carry.py": ("CARRY_SOCKETS",),
         "tools/placement_studio/clip_names.py": ("_CONTEXT", "_ACTION"),
+        "cdmw/ui/archive_browser/model_export_dialog.py": ("FORMATS",),
+        "cdmw/ui/model_library/online_catalogue.py": ("_FILE_OPTIONS",),
     }
+    #: Rows that also show their third cell, as a tooltip.
+    with_tooltips = {"FORMATS", "_FILE_OPTIONS"}
     for name in tuple_tables.get(relative, ()):
         for table in assignments.get(name, ()):
             if isinstance(table, (ast.Tuple, ast.List)):
                 for row in table.elts:
                     if isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) > 1:
-                        node = row.elts[1]
-                        source = _python_source_value(node)
-                        if source:
-                            yield source, node, f"python-data:{name}"
+                        for node in row.elts[1:3 if name in with_tooltips else 2]:
+                            source = _python_source_value(node)
+                            if source:
+                                yield source, node, f"python-data:{name}"
     if relative == "cdmw/ui/mesh_editor/action_bar.py":
         names = ("_BUTTON_LABELS",)
     elif relative == "cdmw/ui/mesh_editor/actions.py":
@@ -1750,6 +1787,14 @@ def _python_ui_catalogue_sources(
         names = ("MESSAGE_REFERENCE_INTRO", "MESSAGE_AREAS", "RECOVERY_GUIDANCE", "EXTERNAL_ERROR_GUIDE", "WIKI_REFERENCE_FILES", "ARCHIVE_PREVIEW_GUIDANCE")
     elif relative == "cdmw/ui/shell/compact/registry.py":
         names = ("COMPACT_CATEGORY_ORDER",)
+    elif relative == "cdmw/ui/archive_browser/file_menu.py":
+        names = ("GROUP_TITLES", "GROUP_TOOLTIPS")
+    elif relative == "cdmw/ui/audio_studio/replacements.py":
+        names = ("_ROUTE_LABELS",)
+    elif relative == "cdmw/ui/tools/patch_health_page.py":
+        names = ("_KIND", "_STATE")
+    elif relative == "cdmw/ui/speed_prefabs/prefab_speeds_window.py":
+        names = ("WINDOW_PAGES",)
     elif relative == "tools/format_explorer/catalogue.py":
         names = ("TOOLS", "_TEXT_TOOL", "_NO_TOOL", "READ_WORDS", "WRITE_WORDS", "NO_REMAINING_NOTE", "_HEADLINE")
     elif relative == "tools/format_explorer/workflows.py":
@@ -2060,6 +2105,13 @@ def build_manifest() -> dict[str, object]:
     ):
         origins.setdefault(text, []).append({
             "path": "cdmw/domain/atmosphere/catalog.py", "line": 1, "sink": "python-data:AtmosphereCatalog",
+        })
+    from cdmw.domain.game_languages import GAME_LANGUAGE_NAMES, VOICE_LANGUAGE_NAMES
+
+    # Edit Translations and Audio & Voiceover list the game's languages by name.
+    for text in sorted({*GAME_LANGUAGE_NAMES.values(), *VOICE_LANGUAGE_NAMES.values()}):
+        origins.setdefault(text, []).append({
+            "path": "cdmw/domain/game_languages.py", "line": 1, "sink": "python-data:GameLanguages",
         })
     # Create New Item studio and the Rig page: choosers and rows the widgets fill from domain tables
     # (a loop variable reaches addItem or addRow, which the syntax walk cannot follow).

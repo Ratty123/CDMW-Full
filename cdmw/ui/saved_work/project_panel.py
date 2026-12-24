@@ -49,7 +49,6 @@ class ProjectWorkspacePanel(QFrame):
     project_changed = Signal(object)
 
     COLUMNS = ("Included", "Name", "Kind", "Build step", "In the project as")
-    PRIORITY_COLUMNS = ("Game file", "Status", "Wins")
 
     def __init__(
         self,
@@ -189,9 +188,9 @@ class ProjectWorkspacePanel(QFrame):
         priority_header.addWidget(self.clear_winner_button)
         priority_layout.addLayout(priority_header)
 
-        self.priority_table = QTableWidget(0, len(self.PRIORITY_COLUMNS), self)
+        self.priority_table = QTableWidget(0, 3, self)
         self.priority_table.setObjectName("SavedWorkProjectPriorityWinners")
-        self.priority_table.setHorizontalHeaderLabels([self.tr(name) for name in self.PRIORITY_COLUMNS])
+        self.priority_table.setHorizontalHeaderLabels([self.tr("Game file"), self.tr("Status"), self.tr("Wins")])
         self.priority_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.priority_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.priority_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)

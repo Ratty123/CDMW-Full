@@ -969,8 +969,8 @@ archive worker. **Extract Filtered** uses every result of the applied search,
 including pages not loaded on screen; apply changed filters with **Search** first.
 Individual selections are limited to 4,096 rows. For larger sets, use
 **Extract Filtered** or right-click one folder and choose **Export Folder...**.
-Folder exports include matching subfolders. Set the **Extract** folder under
-**Archive Locations**, then review the destination and existing-file choices.
+Folder exports include matching subfolders. Set **Extract to** under
+**Settings > Paths**, then review the destination and existing-file choices.
 Extraction retains original formats and folder paths; it does not convert files.
 Filter availability uses the current catalogue query, including after a background
 operation finishes, rather than the retired local entry list.

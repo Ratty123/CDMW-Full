@@ -775,15 +775,15 @@ class StartupPromptMixin:
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle("Crimson Desert Path Required")
-        box.setText("Crimson Desert game/package path is not set.")
+        box.setText("The Crimson Desert game folder is not set.")
         action_text = "scan archives" if reason in {"scan", "refresh"} else "use archive workflows"
         box.setInformativeText(
-            f"Set the Game / Package path before you {action_text}. "
+            f"Set the game folder before you {action_text}. "
             "Choose Auto-detect to search common install locations, or Browse to select the folder manually."
         )
         autodetect_button = box.addButton("Auto-detect", QMessageBox.AcceptRole)
         browse_button = box.addButton("Browse...", QMessageBox.ActionRole)
-        settings_button = box.addButton("Open Archive Locations", QMessageBox.ActionRole)
+        settings_button = box.addButton("Open Settings > Paths", QMessageBox.ActionRole)
         cancel_button = box.addButton(QMessageBox.Cancel)
         box.setDefaultButton(autodetect_button)
         box.exec()

@@ -33236,7 +33236,7 @@ MESSAGE_REFERENCE = [
     "message": "Not attached: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_stats.py": 670
+      "cdmw/ui/new_item/panels_stats.py": 671
     }
   },
   {
@@ -86029,7 +86029,7 @@ MESSAGE_REFERENCE = [
       "cdmw/mcp/server.py": 94,
       "cdmw/ui/ai_connections/catalogue_calls.py": 101,
       "cdmw/ui/ai_connections/context.py": 149,
-      "cdmw/ui/saved_work/project_panel.py": 87,
+      "cdmw/ui/saved_work/project_panel.py": 86,
       "cdmw/ui/tools/conflict_inspector_page.py": 68,
       "cdmw/ui/tools/patch_health_page.py": 64
     }
@@ -97381,7 +97381,7 @@ MESSAGE_REFERENCE = [
     "message": "The build is blocked: {count} problem(s). Untick a component or choose which one wins.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/saved_work/project_panel.py": 860
+      "cdmw/ui/saved_work/project_panel.py": 859
     }
   },
   {
@@ -115147,7 +115147,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
-    "message": "Motion & Combat could not read the archive package root. Set it under Settings -> Archive Locations -> Game / Package, then reopen this tab. Baseline looked for at: {baseline_root()}",
+    "message": "Motion & Combat could not read the game folder. Set it under Settings > Paths > Game folder, then reopen this tab. Baseline looked for at: {baseline_root()}",
     "recovery": "configuration",
     "sources": {
       "tools/placement_studio/tab.py": 172
@@ -117427,14 +117427,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
-    "message": "The configured archive package root does not exist: {root} Fix it under Settings -> Archive Locations, then reopen this tab.",
-    "recovery": "configuration",
-    "sources": {
-      "tools/placement_studio/tab.py": 178
-    }
-  },
-  {
-    "area": "placement",
     "message": "The current animation draft was kept.",
     "recovery": "internal",
     "sources": {
@@ -117505,6 +117497,14 @@ MESSAGE_REFERENCE = [
     "recovery": "format",
     "sources": {
       "tools/placement_studio/dmm_patch.py": 138
+    }
+  },
+  {
+    "area": "placement",
+    "message": "The game folder does not exist: {root} Change it under Settings > Paths > Game folder, then reopen this tab.",
+    "recovery": "configuration",
+    "sources": {
+      "tools/placement_studio/tab.py": 178
     }
   },
   {

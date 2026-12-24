@@ -56,7 +56,8 @@ class Step4Tabs(AdvancedTabs):
     """Step 4's tab bar. Selecting the settings editor selects the tab that holds it."""
 
     def __init__(self, panel: "StatsPanel") -> None:
-        super().__init__(tooltip="Repairs and extraction, item rules, other game tables and .cdpatch recipes.")
+        super().__init__()
+        self.advanced_button.setToolTip("Repairs and extraction, item rules, other game tables and .cdpatch recipes.")
         self._panel = panel
 
     def setCurrentWidget(self, widget) -> None:  # noqa: N802 - Qt API name

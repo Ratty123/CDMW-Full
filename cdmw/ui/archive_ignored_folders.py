@@ -108,7 +108,7 @@ class ArchiveIgnoredFoldersGroup(QGroupBox):
     def _browse_folder(self):
         root_text = self.get_package_root().strip()
         if not root_text:
-            self.status_label.setText("Set the game folder in Archive Locations first.")
+            self.status_label.setText("Set the game folder in Settings > Paths first.")
             return
         selected = QFileDialog.getExistingDirectory(self, "Select folder to ignore", root_text)
         if not selected:

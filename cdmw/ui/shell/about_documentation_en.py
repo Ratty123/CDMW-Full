@@ -643,7 +643,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Select any file types with Ctrl or Shift, then right-click a selected row and choose Extract Selected. Mixed formats are supported.</li>
                   <li>Choose Extract Filtered from Actions or a file's right-click menu to extract every result of the applied search, including unloaded pages. Apply changed filters with Search first.</li>
                   <li>Right-click a folder and choose Export Folder... to extract its matching contents and subfolders.</li>
-                  <li>Set <b>Extract to</b> in <b>Settings &gt; Paths</b>, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
+                  <li>Set the Extract to folder in Settings &gt; Paths, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
                   <li>Individual file selections are limited to 4,096 rows. Use Extract Filtered or Export Folder... for larger sets.</li>
                   <li>Exports wait until every file is on disk before reporting success. Turn off <b>Settings &gt; Performance &gt; Export safety</b> for much faster exports of many files; a power loss or system crash right after such an export can leave some exported files empty or incomplete.</li>
                   <li>Extract supported DDS/images when needed, then open the dedicated texture tool directly. Browse Archives keeps texture processing out of its normal action surface.</li>

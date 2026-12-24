@@ -1702,7 +1702,7 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "Replacement source:",
         "Anthropic (Claude)",
         "No unapplied source-part changes.",
-        "Preparing Archive Browser",
+        "Preparing Browse Archives",
         "Disabled - WIP. Placement swap/package flow is paused.",
         "No skeleton loaded",
         "Partial",
@@ -1722,15 +1722,15 @@ def test_generated_manifest_contains_reviewed_source_keys() -> None:
         "Compatible  ·  {value_0} target",
         "Compatible  ·  {value_0} targets",
         ", choose the language and shared theme you want.",
-        "Settings > Paths > Archive Locations",
+        "Settings > Paths",
         "Choose output folders outside the game folder. Enable and mount finished mods in DMM.",
         (
             "first run checklist setup appearance language layout archive paths "
             "browser tools safety profile texture policy"
         ),
         (
-            "to the Crimson Desert folder or package root before the first Archive "
-            "Browser scan."
+            "to the Crimson Desert folder or package root before the first archive "
+            "scan."
         ),
         "Use selection, transforms, brushes, topology, cleanup, normals, UVs, layers, and Morph & Refit where enabled. Each disabled control explains its limit.",
         " Placement workspace has {value_0} prefab/socket chain(s).",
@@ -1806,7 +1806,7 @@ def test_generated_manifest_records_expected_origins() -> None:
     assert any(
         origin["path"] == "cdmw/ui/archive_browser/remote_window_bridge.py"
         and origin["sink"] == "_set_archive_warmup_overlay"
-        for origin in entries["Preparing Archive Browser"]["origins"]
+        for origin in entries["Preparing Browse Archives"]["origins"]
     )
     assert any(
         origin["sink"] == "setItemData"
@@ -1875,8 +1875,8 @@ def test_first_run_checklist_uses_reviewed_mode_and_navigation_terms() -> None:
             language_code=code,
         )
         assert localizer.translate("Disabled") == expected
-        assert localizer.translate("Settings > Paths > Archive Locations") != (
-            "Settings > Paths > Archive Locations"
+        assert localizer.translate("Settings > Paths") != (
+            "Settings > Paths"
         )
         assert localizer.translate("Real-ESRGAN NCNN") == "Real-ESRGAN NCNN"
         assert localizer.translate("chaiNNer") == "chaiNNer"

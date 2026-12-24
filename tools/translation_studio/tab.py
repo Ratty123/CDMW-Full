@@ -80,7 +80,7 @@ _NONE = "(none)"
 TRANSLATIONS_NO_GAME_TEXT = "Choose your game folder to see its translations, or open a .paloc file above."
 TRANSLATIONS_CHOOSE_GAME_TEXT = "Choose Game Folder"
 TRANSLATIONS_LOAD_TEXT = "Pick a language above and load it to see and edit its lines."
-TRANSLATIONS_NO_LANGUAGES_TEXT = "No game languages were found. Check the game folder in Archive Locations."
+TRANSLATIONS_NO_LANGUAGES_TEXT = "No game languages were found. Check the game folder in Settings > Paths."
 #: Cap the rows a search returns. Nobody reads 90,000 hits, and building that view
 #: costs more than the search itself.
 _MAX_HITS = 5000

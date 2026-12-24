@@ -217,7 +217,7 @@ def test_settings_states_the_document_budget() -> None:
 
     source = Path("cdmw/ui/settings_tab.py").read_text(encoding="utf-8")
     texts = " ".join(node.value for node in ast.walk(ast.parse(source))
-                     if isinstance(node, ast.Constant) and isinstance(node.value, str) and "parked" in node.value)
+                     if isinstance(node, ast.Constant) and isinstance(node.value, str) and "open documents" in node.value)
     assert f"up to {MAX_LOADED_DOCUMENTS} open documents" in texts
 
 
