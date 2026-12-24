@@ -61,7 +61,9 @@ CHECKLIST = (
 class OutputPanel(QGroupBox):
 
     def _build_plan_review(self, content):
-        content.addWidget(QLabel("Review the plan"))
+        heading = QLabel("Review the plan")
+        heading.setObjectName("SectionTitle")
+        content.addWidget(heading)
         self.review_tabs = QTabWidget()
         self.file_changes = QTreeView()
         self._file_model = FileChangeModel(["File", "Change"], self.file_changes)

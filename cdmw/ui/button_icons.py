@@ -132,7 +132,8 @@ def dress_button(button: QAbstractButton) -> None:
         return
     source = button.property("_i18n_source_text")
     name = icon_name_for(source if isinstance(source, str) and source else button.text())
-    on_accent = button.property("primaryAction") is True or button.objectName() == "EditorPrimaryButton"
+    on_accent = (button.property("primaryAction") is True or button.property("newItemPrimary") is True
+                 or button.objectName() == "EditorPrimaryButton")
     wanted = f"{name}{'!' if on_accent else ''}"
     if worn == wanted or (worn is None and not name):
         return

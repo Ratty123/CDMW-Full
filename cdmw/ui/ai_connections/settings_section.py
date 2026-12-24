@@ -59,6 +59,7 @@ class AiConnectionsSettingsSection(QGroupBox):
         layout.addWidget(self.status_label)
 
         form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
         self.approval_combos: dict[str, QComboBox] = {}
         for effect, label, tooltip in CLASS_ROWS:
             combo = QComboBox()
@@ -66,8 +67,10 @@ class AiConnectionsSettingsSection(QGroupBox):
             for text, value in APPROVAL_CHOICES:
                 combo.addItem(text, value)
             combo.setToolTip(tooltip)
+            combo.setMinimumWidth(320)
             self.approval_combos[effect] = combo
             form.addRow(label, combo)
+            form.labelForField(combo).setMinimumWidth(190)
         layout.addLayout(form)
         read_hint = QLabel("Read tools, which change nothing, always run without asking.")
         read_hint.setWordWrap(True)

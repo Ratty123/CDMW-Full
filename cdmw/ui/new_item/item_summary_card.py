@@ -22,7 +22,7 @@ class ItemSummaryCard(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         heading = QLabel("Live item summary")
-        heading.setObjectName("new_item_summary_heading")
+        heading.setObjectName("SectionTitle")
         layout.addWidget(heading)
         self.form = QFormLayout()
         self.form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)

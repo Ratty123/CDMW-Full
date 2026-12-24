@@ -18,6 +18,7 @@ fn available_fonts() -> &'static BTreeMap<String, Arc<FontData>> {
         let root = PathBuf::from(windows).join("Fonts");
         [
             "segoeui.ttf",
+            "seguisb.ttf",
             "arial.ttf",
             "tahoma.ttf",
             "calibri.ttf",
@@ -106,6 +107,14 @@ fn configure_fonts(context: &egui::Context, theme: &Value, keep_primary: bool) {
             }
         }
     }
+    // Section titles: the semibold cut of the usual font, with the same glyphs behind it.
+    let mut titles = fonts.families[&FontFamily::Proportional].clone();
+    if primary == "segoeui.ttf" && available.contains_key("seguisb.ttf") {
+        titles.insert(0, "seguisb.ttf".to_owned());
+    }
+    fonts
+        .families
+        .insert(FontFamily::Name(crate::look::TITLE_FAMILY.into()), titles);
     context.set_fonts(fonts);
     context.data_mut(|data| data.insert_temp(cache_id, key));
 }

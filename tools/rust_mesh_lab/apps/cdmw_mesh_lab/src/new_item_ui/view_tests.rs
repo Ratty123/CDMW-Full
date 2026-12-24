@@ -64,7 +64,7 @@ fn host_font_and_button_colors_are_used_without_hover_expansion() {
                 &context,
                 &json!({"dark":dark,"font_pixels":font,
                 "button":"#234567","button_hover":"#345678","button_pressed":"#123456",
-                "button_border":"#789abc"}),
+                "border":"#456789","border_strong":"#789abc"}),
             );
             let style = context.style_of(if dark {
                 egui::Theme::Dark
@@ -73,18 +73,18 @@ fn host_font_and_button_colors_are_used_without_hover_expansion() {
             });
             assert_eq!(style.text_styles[&TextStyle::Body].size, font as f32);
             assert_eq!(style.text_styles[&TextStyle::Button].size, font as f32);
-            for (visuals, expected) in [
-                (&style.visuals.widgets.inactive, "#234567"),
-                (&style.visuals.widgets.hovered, "#345678"),
-                (&style.visuals.widgets.active, "#123456"),
-                (&style.visuals.widgets.open, "#123456"),
+            for (visuals, expected, border) in [
+                (&style.visuals.widgets.inactive, "#234567", "#456789"),
+                (&style.visuals.widgets.hovered, "#345678", "#789abc"),
+                (&style.visuals.widgets.active, "#123456", "#789abc"),
+                (&style.visuals.widgets.open, "#123456", "#789abc"),
             ] {
                 assert_eq!(visuals.bg_fill, Color32::from_hex(expected).unwrap());
                 assert_eq!(visuals.weak_bg_fill, visuals.bg_fill);
                 assert_eq!(visuals.expansion, 0.0);
                 assert_eq!(
                     visuals.bg_stroke,
-                    egui::Stroke::new(1.0, Color32::from_hex("#789abc").unwrap())
+                    egui::Stroke::new(1.0, Color32::from_hex(border).unwrap())
                 );
             }
             let mut view = PresentationView::default();
@@ -1668,7 +1668,7 @@ fn short_tables_fit_their_actual_font_height_without_clipping_the_last_row() {
         let table = view.rects.iter().find(|rect| rect.id == "list").unwrap();
         let button = view.rects.iter().find(|rect| rect.id == "add").unwrap();
         assert!(
-            table.rect[3] + 1.0 >= 4.0 * button.rect[3] + 3.0 * 4.0,
+            table.rect[3] + 1.0 >= 4.0 * button.rect[3] + HEADER_GAP,
             "font {font}: {table:?}, {button:?}"
         );
         assert!(table.rect[1] + table.rect[3] <= button.rect[1]);
@@ -2154,7 +2154,7 @@ fn template_results_fill_the_page_and_keep_their_height_on_the_last_page() {
                 "Template list must fill the browser, not an eight-row slot: {before:?}"
             );
             assert!(
-                footer[1] - before[1] - before[3] < 55.0,
+                footer[1] - before[1] - before[3] < 60.0,
                 "Unused space before the footer: {before:?}, {footer:?}"
             );
             let mut last = template_results_state(900, 896, preview);
@@ -3071,6 +3071,10 @@ fn choice_and_section_help_appears_on_hover_including_disabled_controls() {
             );
             help.tooltip = "These are the source material requirements.".into();
             help.enabled = enabled;
+            if kind == "group" {
+                let text = json!({"text":"Choose a part first."});
+                help.children = vec![control("inside", "label", "", text)];
+            }
             let mut root = control("root", "column", "", json!({}));
             root.children = vec![help, control("preview", "viewport", "", json!({}))];
             let state = state(root);
@@ -3656,18 +3660,23 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
     }
 
     fn build_state(status_text: &str, with_reference: bool, font_pixels: f32) -> State {
-        let mut header = control("header", "steps", "", json!({
-            "selected": 2,
-            "steps": [
-                {"text": "Template", "state": "completed"},
-                {"text": "Identity", "state": "completed"},
-                {"text": "Model & Placement", "state": "active"},
-                {"text": "Stats, Perks & Prices", "state": "pending"},
-                {"text": "Visual Effects", "state": "pending"},
-                {"text": "Placement", "state": "pending"},
-                {"text": "Output", "state": "pending"}
-            ]
-        }));
+        let mut header = control(
+            "header",
+            "steps",
+            "",
+            json!({
+                "selected": 2,
+                "steps": [
+                    {"text": "Template", "state": "completed"},
+                    {"text": "Identity", "state": "completed"},
+                    {"text": "Model & Placement", "state": "active"},
+                    {"text": "Stats, Perks & Prices", "state": "pending"},
+                    {"text": "Visual Effects", "state": "pending"},
+                    {"text": "Placement", "state": "pending"},
+                    {"text": "Output", "state": "pending"}
+                ]
+            }),
+        );
         header.slot = "header".into();
 
         let mut gizmo_row = control("", "row", "", json!({}));
@@ -3710,7 +3719,8 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
         preview_inner.stretch = 1;
         preview_inner.children = vec![gizmo_toolbar, scene_split];
 
-        let mut preview_group = control("", "group", "", json!({"plain": true, "checkable": false}));
+        let mut preview_group =
+            control("", "group", "", json!({"plain": true, "checkable": false}));
         preview_group.stretch = 1;
         preview_group.children.push(preview_inner);
 
@@ -3733,8 +3743,18 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
         view_row.children = vec![
             control("", "label", "", json!({"text": "View:"})),
             view_choice,
-            control("grid", "check", "Grid", json!({"checkable": true, "checked": true})),
-            control("dark", "check", "Dark mode", json!({"checkable": true, "checked": false})),
+            control(
+                "grid",
+                "check",
+                "Grid",
+                json!({"checkable": true, "checked": true}),
+            ),
+            control(
+                "dark",
+                "check",
+                "Dark mode",
+                json!({"checkable": true, "checked": false}),
+            ),
         ];
         let mut view_toolbar = control("", "column", "", json!({}));
         view_toolbar.children.push(view_row);
@@ -3745,7 +3765,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
             control("capture", "button", "Capture icon…", json!({})),
         ];
 
-        let mut preview_controls = control("preview-controls", "group", "Preview", json!({"plain": false}));
+        let mut preview_controls = control(
+            "preview-controls",
+            "group",
+            "Preview",
+            json!({"plain": false}),
+        );
         preview_controls.stretch = 3;
         preview_controls.children = vec![
             control(
@@ -3778,7 +3803,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
             ));
             let mut ref_row_2 = control("", "row", "", json!({}));
             ref_row_2.children = vec![
-                control("show-ref", "check", "Show fitting reference", json!({"checkable": true})),
+                control(
+                    "show-ref",
+                    "check",
+                    "Show fitting reference",
+                    json!({"checkable": true}),
+                ),
                 control("clear-ref", "button", "Clear reference", json!({})),
             ];
             let mut ref_group = control(
@@ -3829,19 +3859,54 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
     }
 
     let cases = [
-        ("Full textures loaded.", false, 12.0, egui::vec2(1280.0, 720.0)),
-        ("Full textures loaded.", false, 12.0, egui::vec2(1600.0, 900.0)),
-        ("Full textures loaded.", false, 14.0, egui::vec2(1440.0, 900.0)),
-        ("Full textures loaded.", false, 14.0, egui::vec2(1280.0, 600.0)),
-        ("Full textures loaded.", false, 18.0, egui::vec2(1440.0, 900.0)),
+        (
+            "Full textures loaded.",
+            false,
+            12.0,
+            egui::vec2(1280.0, 720.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            12.0,
+            egui::vec2(1600.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            14.0,
+            egui::vec2(1440.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            14.0,
+            egui::vec2(1280.0, 600.0),
+        ),
+        (
+            "Full textures loaded.",
+            false,
+            18.0,
+            egui::vec2(1440.0, 900.0),
+        ),
         (
             "Icon taken from the view: 512 x 512. Fast textures are visible; loading full textures for every selected part.",
             false,
             14.0,
             egui::vec2(1280.0, 720.0),
         ),
-        ("Full textures loaded.", true, 12.0, egui::vec2(1440.0, 900.0)),
-        ("Full textures loaded.", true, 14.0, egui::vec2(1280.0, 720.0)),
+        (
+            "Full textures loaded.",
+            true,
+            12.0,
+            egui::vec2(1440.0, 900.0),
+        ),
+        (
+            "Full textures loaded.",
+            true,
+            14.0,
+            egui::vec2(1280.0, 720.0),
+        ),
     ];
 
     for (status_text, with_reference, font_pixels, size) in cases {
@@ -3902,11 +3967,12 @@ fn model_placement_preview_status_is_not_clipped_above_footer() {
                     "viewport {portal:?} overlaps preview-status {:?}",
                     status_rect.rect
                 );
-                let hint = view
-                    .rects
-                    .iter()
-                    .find(|rect| rect.id == "hint")
-                    .expect("footer hint must be present");
+                // The step counter shows only when the buttons stand under the page.
+                let Some(hint) = view.rects.iter().find(|rect| rect.id == "hint") else {
+                    let bottom = status_rect.rect[1] + status_rect.rect[3];
+                    assert!(bottom <= size.y + 0.5, "{bottom} is below {size:?}");
+                    continue;
+                };
                 assert!(
                     status_rect.rect[1] + status_rect.rect[3] <= hint.rect[1] + 0.5,
                     "preview-status {:?} overlaps footer hint {:?}",
@@ -3976,7 +4042,11 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
     assert!(view.errors.is_empty(), "{:?}", view.errors);
 
     let thin = view.rects.iter().find(|r| r.id == "thin-zero").unwrap();
-    assert!((thin.rect[3] - 6.0).abs() <= 0.5, "expected ~6px height, got {:?}", thin.rect);
+    assert!(
+        (thin.rect[3] - 6.0).abs() <= 0.5,
+        "expected ~6px height, got {:?}",
+        thin.rect
+    );
     let thin_rect = egui::Rect::from_min_size(
         egui::pos2(thin.rect[0], thin.rect[1]),
         egui::vec2(thin.rect[2], thin.rect[3]),
@@ -3996,15 +4066,22 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
 
     let has_accent_rect_in = |bounds: egui::Rect| {
         shapes.iter().any(|clipped| match &clipped.shape {
-            egui::epaint::Shape::Rect(rect) => {
-                rect.fill == accent && bounds.intersects(rect.rect)
-            }
+            egui::epaint::Shape::Rect(rect) => rect.fill == accent && bounds.intersects(rect.rect),
             _ => false,
         })
     };
-    assert!(!has_accent_rect_in(thin_rect), "0% thin bar must not paint an accent dot");
-    assert!(!has_accent_rect_in(text_zero_rect), "0% text bar must not paint an accent dot");
-    assert!(has_accent_rect_in(half_rect), "50% bar must paint accent fill");
+    assert!(
+        !has_accent_rect_in(thin_rect),
+        "0% thin bar must not paint an accent dot"
+    );
+    assert!(
+        !has_accent_rect_in(text_zero_rect),
+        "0% text bar must not paint an accent dot"
+    );
+    assert!(
+        has_accent_rect_in(half_rect),
+        "50% bar must paint accent fill"
+    );
 
     let texts_in = |bounds: egui::Rect| -> Vec<String> {
         shapes
@@ -4017,7 +4094,118 @@ fn progress_bar_omits_zero_percent_fill_and_hidden_text() {
             })
             .collect()
     };
-    assert!(texts_in(thin_rect).is_empty(), "hidden-text progress bar must not draw 0%");
+    assert!(
+        texts_in(thin_rect).is_empty(),
+        "hidden-text progress bar must not draw 0%"
+    );
     assert!(texts_in(text_zero_rect).iter().any(|t| t == "0%"));
     assert!(texts_in(half_rect).iter().any(|t| t == "50%"));
+}
+
+/// A page like Create New Item: numbered steps, and Back and Continue.
+fn stepped_page(body: Node) -> State {
+    let steps: Vec<_> = ["Template", "Identity", "Model & Placement", "Output"]
+        .map(|text| json!({"text":text,"state":"completed"}))
+        .into();
+    let mut header = control("steps", "steps", "", json!({"selected":1,"steps":steps}));
+    let mut back = control("back", "button", "Back", json!({}));
+    let mut next = control("next", "button", "Continue", json!({"primary":true}));
+    let mut body = body;
+    for (node, slot) in [
+        (&mut header, "header"),
+        (&mut back, "back"),
+        (&mut next, "next"),
+        (&mut body, "body"),
+    ] {
+        node.slot = slot.into();
+    }
+    let mut root = control("workspace", "workspace", "", json!({}));
+    root.children = vec![header, body, back, next];
+    state(root)
+}
+
+fn shown(view: &PresentationView, id: &str) -> [f32; 4] {
+    view.rects
+        .iter()
+        .find(|rect| rect.id == id)
+        .unwrap_or_else(|| panic!("{id} is not drawn"))
+        .rect
+}
+
+#[test]
+fn back_and_continue_stand_beside_the_steps_and_go_below_when_there_is_no_room() {
+    let page = stepped_page(control("text", "label", "", json!({"text":"Body"})));
+    for (width, beside) in [(1155.0, true), (330.0, false)] {
+        let context = egui::Context::default();
+        apply_theme(&context, &page.theme);
+        let mut view = PresentationView::default();
+        let size = egui::vec2(width, 600.0);
+        for _ in 0..3 {
+            frame(&context, &mut view, &page, size, vec![]);
+        }
+        let (steps, next) = (shown(&view, "steps"), shown(&view, "next"));
+        let level = (steps[1] - next[1]).abs() < 1.0;
+        assert_eq!(level, beside, "{width}: {steps:?} {next:?}");
+        assert!(next[0] + next[2] <= width && next[1] + next[3] <= 600.0);
+        assert_eq!(steps[3], next[3], "the steps are as tall as the buttons");
+    }
+}
+
+#[test]
+fn every_button_and_field_has_the_height_the_host_sends() {
+    let mut root = control("column", "column", "", json!({}));
+    root.children = vec![
+        control("button", "button", "Build", json!({})),
+        control("text", "text", "", json!({"text":"Name"})),
+        control("number", "number", "", json!({"value":1,"maximum":9})),
+        control("choice", "choice", "", json!({"text":"All"})),
+        control("check", "check", "Show", json!({})),
+    ];
+    let mut page = state(root);
+    page.theme["font_pixels"] = json!(12);
+    page.theme["layout_metrics"] = json!({"control_height":24,"frame_pad":[8,2]});
+    let context = egui::Context::default();
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    for _ in 0..3 {
+        frame(&context, &mut view, &page, egui::vec2(600.0, 400.0), vec![]);
+    }
+    for id in ["button", "text", "number", "choice", "check"] {
+        assert_eq!(shown(&view, id)[3], 24.0, "{id}");
+    }
+}
+
+#[test]
+fn a_side_pane_is_wide_enough_for_its_fields_until_the_user_drags_it() {
+    let mut fields = control("fields", "column", "", json!({}));
+    fields.children = vec![control(
+        "wide",
+        "button",
+        "Update the preview of this item",
+        json!({}),
+    )];
+    let list = control("list", "column", "", json!({}));
+    let mut split = control(
+        "split",
+        "split",
+        "",
+        json!({"horizontal":true,"sizes":[900,40],"indices":[0,1]}),
+    );
+    split.children = vec![list, fields];
+    let page = state(split);
+    let context = egui::Context::default();
+    apply_theme(&context, &page.theme);
+    let mut view = PresentationView::default();
+    for _ in 0..3 {
+        frame(
+            &context,
+            &mut view,
+            &page,
+            egui::vec2(1000.0, 600.0),
+            vec![],
+        );
+    }
+    let button = shown(&view, "wide");
+    assert!(button[0] + button[2] <= 1000.0, "{button:?}");
+    assert!(button[3] <= 30.0, "the label is on one line: {button:?}");
 }

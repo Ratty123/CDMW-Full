@@ -258,8 +258,7 @@ def build_preview_panel(tab: object) -> QWidget:
     target_layout = tab._item_icons_target_layout = QVBoxLayout(target_group)
     target_layout.setContentsMargins(8, 8, 8, 8)
     target_layout.setSpacing(6)
-    background_row = QHBoxLayout()
-    background_row.setContentsMargins(0, 0, 0, 0)
+    background_row = WrappingLayout()
     background_row.setSpacing(6)
     background_row.addWidget(QLabel("Background"))
     tab.background_mode_combo = QComboBox()
@@ -273,7 +272,7 @@ def build_preview_panel(tab: object) -> QWidget:
     saved_index = tab.background_mode_combo.findData(saved_background_mode)
     if saved_index >= 0:
         tab.background_mode_combo.setCurrentIndex(saved_index)
-    background_row.addWidget(tab.background_mode_combo, stretch=1)
+    background_row.addWidget(tab.background_mode_combo)
     tab.preview_final_button = QPushButton("Update Preview")
     background_row.addWidget(tab.preview_final_button)
     target_layout.addLayout(background_row)

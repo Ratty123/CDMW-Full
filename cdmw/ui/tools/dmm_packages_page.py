@@ -79,7 +79,7 @@ class DmmPackagesPage(QWidget):
         self.selection.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.selection.customContextMenuRequested.connect(self._context_menu)
         self.selection.itemSelectionChanged.connect(self._buttons)
-        list_card_layout.addWidget(self.selection)
+        list_card_layout.addWidget(self.selection, 1)
         layout.addWidget(list_card, 1)
         row = QHBoxLayout()
         row.setSpacing(6)

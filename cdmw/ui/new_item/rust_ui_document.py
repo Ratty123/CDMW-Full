@@ -11,7 +11,7 @@ import re
 import weakref
 from collections import OrderedDict
 
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QRectF, Qt
+from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QAction, QIcon, QImage, QIntValidator, QPainter, QPalette, QPixmap, QRegion, QTextDocument
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QApplication, QBoxLayout, QCheckBox, QComboBox,
@@ -90,7 +90,8 @@ def theme_snapshot(widget):
     theme_key = app.property("_cdmw_theme_key") if app is not None else None
     if theme_key:
         theme = get_theme(str(theme_key))
-        for key in ("button_hover", "button_pressed", "button_border"):
+        for key in ("surface", "surface_alt", "accent_soft", "text_strong", "border_strong", "warning_text",
+                    "error", "button_hover", "button_pressed", "button_border"):
             result[key] = theme[key]
     result["disabled"] = palette.color(QPalette.Disabled, QPalette.WindowText).name()
     font = widget.font()
@@ -121,6 +122,9 @@ PICTURE_MAX_BYTES = 1_000_000
 PICTURE_MAX_ZOOM = 4.0
 #: Encoded images kept between snapshots, least recently used first out.
 IMAGE_CACHE_ENTRIES = 512
+
+#: An icon in a button, as the page draws it.
+BUTTON_ICON_SIZE = QSize(16, 16)
 
 _QT_MODULE_PREFIX = "PySide6"
 _PLAIN_CONTAINERS = (QWidget, QFrame)
@@ -483,19 +487,15 @@ class PresentationDocument:
             node["kind"] = "table"
             props.update(self.models.view(widget, identifier, self.widget, self.icon))
             props['empty_text'] = widget.accessibleDescription()
-            if node['name'] == 'mod_management_archives':
-                props['folder_states'] = dict(widget.property('modManagementFolderStates') or {})
         elif isinstance(widget, QLabel):
             node["kind"] = "label"
             text, links = self._format_text(widget.text(), plain_text) if widget.textFormat() != Qt.PlainText else (widget.text(), [])
-            props.update(text=text, links=links, bold=widget.font().bold(), wrap=widget.wordWrap(),
+            props.update(text=text, links=links, bold=widget.font().bold() or node["name"] == "SectionTitle", wrap=widget.wordWrap(),
                          image=self.image(widget.pixmap()), align=int(widget.alignment()),
                          spans=self._format_text(widget.text(), rich_spans) if widget.textFormat() != Qt.PlainText else [])
             margins = widget.contentsMargins()
             if not margins.isNull():
                 props["margins"] = [margins.left(), margins.top(), margins.right(), margins.bottom()]
-            if node['name'] == 'mod_management_status':
-                props['management_warning'] = bool(widget.property('modManagementWarning'))
         elif isinstance(widget, QProgressBar):
             node["kind"] = "progress"
             text_visible = widget.isTextVisible()
@@ -543,6 +543,8 @@ class PresentationDocument:
             for index in range(widget.count()):
                 child = self.widget(widget.widget(index))
                 if child is not None:
+                    if child["kind"] == "table":
+                        child["stretch"] = 1  # A list that is a pane by itself fills it.
                     node["children"].append(child)
                     props["indices"].append(index)
         elif isinstance(widget, QMenu):
@@ -569,8 +571,6 @@ class PresentationDocument:
                     child for child in widget.findChildren(QWidget, options=Qt.FindDirectChildrenOnly)
                     if not child.isHidden())
         else:
-            if node['name'] == 'mod_management_workspace':
-                props['management_surface'] = widget.palette().color(QPalette.ToolTipBase).name()
             if isinstance(widget, QGroupBox):
                 node["kind"] = "group"
                 node["label"] = qt_caption(widget.title())
@@ -620,7 +620,7 @@ class PresentationDocument:
         props.update(checkable=widget.isCheckable(), checked=widget.isChecked(),
                      primary=bool(widget.property("newItemPrimary")),
                      default=bool(hasattr(widget, "isDefault") and widget.isDefault()),
-                     image=self.image(widget.icon().pixmap(24, 24)) if not widget.icon().isNull() else None)
+                     image=self.icon(widget.icon(), BUTTON_ICON_SIZE))
         # The colour-curve editor and dye studio use explicit border swatches; glow uses background-color.
         stylesheet = widget.styleSheet()
         swatch = re.search(r"border-(?:bottom|left):\s*\d+px\s+solid\s+(#[0-9a-fA-F]{6})", stylesheet)

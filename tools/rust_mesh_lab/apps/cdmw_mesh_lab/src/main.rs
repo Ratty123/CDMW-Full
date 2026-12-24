@@ -52,6 +52,7 @@ mod headless_ui_tests;
 mod host_scale;
 mod loader;
 mod localization;
+mod look;
 mod new_item_ui;
 mod package_capture;
 mod preview_core_material;

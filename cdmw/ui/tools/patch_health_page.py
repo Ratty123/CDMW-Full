@@ -113,6 +113,7 @@ class PatchHealthPage(QWidget):
         self.details = QPlainTextEdit(split)
         self.details.setObjectName("PatchHealthDetails")
         self.details.setReadOnly(True)
+        self.details.setPlaceholderText(self.tr("Select a mod to see what the update changes for it."))
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
         layout.addWidget(split, 1)
