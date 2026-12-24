@@ -202,6 +202,29 @@ def test_the_mod_management_tab_hosts_the_page_and_hands_a_merge_to_combine(app,
         app.processEvents()
 
 
+def test_conflicts_looks_where_dmm_is_usually_installed(app, tmp_path, monkeypatch):
+    from cdmw.services import dmm_send
+    from cdmw.services.settings_service import create_settings
+    from cdmw.ui.tools.mod_management import ModManagementTab
+
+    usual = tmp_path / "DMM"
+    settings = create_settings(settings_file_path=tmp_path / "mods.cfg")
+    window = QWidget()
+    window.settings = settings
+    tab = ModManagementTab(window=window, get_package_root=lambda: str(tmp_path))
+    try:
+        assert tab.conflicts_page._get_dmm_folder() == ""
+        monkeypatch.setattr(dmm_send, "find_dmm", lambda *_a, **_k: usual)
+        assert tab.conflicts_page._get_dmm_folder() == str(usual)
+        settings.setValue(dmm_send.DMM_FOLDER_SETTING, "E:/Mods/DMM")
+        assert tab.conflicts_page._get_dmm_folder() == "E:/Mods/DMM"
+    finally:
+        tab.shutdown()
+        tab.deleteLater()
+        window.deleteLater()
+        app.processEvents()
+
+
 def test_layer_two_shows_a_clean_merge_for_the_selected_file(app, tmp_path, monkeypatch):
     from cdmw.ui.tools import conflict_inspector_page as module
 

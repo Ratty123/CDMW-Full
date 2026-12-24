@@ -381,6 +381,10 @@ class TextSearchControllerMixin:
             self.preview_worker.stop()
 
         query = self.query_edit.text().strip()
+        if not query:
+            self.status_message_requested.emit("Type the text to find first.", True)
+            self.query_edit.setFocus()
+            return
         source_kind = str(self.source_combo.currentData())
         if not self.regex_checkbox.isChecked() and query in {".", "*", "?"}:
             self.append_log(

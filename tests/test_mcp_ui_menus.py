@@ -194,3 +194,22 @@ def test_browse_archives_right_click_menu_of_a_prefab_lists_the_prefab_inspector
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+@pytest.mark.parametrize("wanted", ["Body & Face", "body & face...", "Body && Face...", "Body Face"])
+def test_an_entry_with_an_ampersand_is_found_as_it_is_read(app, wanted):
+    seen: list[str] = []
+    menu = QMenu()
+    menu.addAction("Item...", lambda: seen.append("item"))
+    menu.addAction("Body && Face...", lambda: seen.append("face"))
+    button = QPushButton("Find by...")
+    button.setMenu(menu)
+    button.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    button.show()
+    try:
+        assert "Body & Face" in [entry["text"] for entry in act(button, "menu")["entries"]]
+        act(button, "menu", menu=wanted)
+        assert seen == ["face"]
+    finally:
+        button.deleteLater()
+        menu.deleteLater()

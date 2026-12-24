@@ -27,7 +27,7 @@ def _line(painter: QPainter, *points: tuple[float, float]) -> None:
         painter.drawLine(QPointF(*start), QPointF(*end))
 
 
-class _LineIconEngine(QIconEngine):
+class LineIconEngine(QIconEngine):
     def __init__(self, name: str, palette: QPalette, extent: int) -> None:
         super().__init__()
         self.name = name
@@ -40,14 +40,22 @@ class _LineIconEngine(QIconEngine):
         )
 
     def clone(self):
-        return _LineIconEngine(self.name, self.palette, self.extent)
+        return LineIconEngine(self.name, self.palette, self.extent)
 
     def paint(self, painter, rect, mode, state):
         painter.save()
         extent = min(rect.width(), rect.height(), self.extent)
         painter.translate(rect.x() + (rect.width() - extent) / 2, rect.y() + (rect.height() - extent) / 2)
-        _paint_icon(painter, self.name, self.palette, extent)
+        self.draw(painter, extent, mode, state)
         painter.restore()
+
+    def draw(self, painter, extent: float, mode, state) -> None:
+        _paint_icon(painter, self.name, self.palette, extent)
+
+    def state_key(self, mode, state) -> tuple:
+        """What of the button's state the drawing depends on; these icons look the same in all."""
+
+        return ()
 
     def pixmap(self, size, mode, state):
         return self.scaledPixmap(size, mode, state, 1.0)
@@ -57,6 +65,7 @@ class _LineIconEngine(QIconEngine):
             self.name,
             self.extent,
             self._color_key,
+            self.state_key(mode, state),
             size.width(),
             size.height(),
             round(float(scale), 3),
@@ -80,7 +89,7 @@ class _LineIconEngine(QIconEngine):
 
 def compact_line_icon(name: str, palette: QPalette, *, size: int = 18) -> QIcon:
     """Rasterize vector artwork at the requesting window's device pixel ratio."""
-    return QIcon(_LineIconEngine(name, palette, size))
+    return QIcon(LineIconEngine(name, palette, size))
 
 
 def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) -> None:

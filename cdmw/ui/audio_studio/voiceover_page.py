@@ -228,7 +228,9 @@ class VoiceoverPage(QWidget):
         entries = self.studio._archive_entries()
         if not entries:
             self.status_label.setText(
-                "Set your Crimson Desert game folder in Browse Archives or Settings to list voice lines."
+                "Reading the game's sounds. The voice lines are listed after that."
+                if self.studio.game_folder_scan_expected()
+                else "Set your Crimson Desert game folder in Browse Archives or Settings to list voice lines."
             )
             return
         self._requested = True

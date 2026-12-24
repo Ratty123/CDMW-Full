@@ -249,7 +249,7 @@ def _dialog_step_0059(_state):
     def _load_hkx_embedded_preview_model(model_entry: Optional[ArchiveEntry]) -> None:
         if not isinstance(model_entry, _state.ArchiveEntry):
             return
-        if _state.self._background_task_active():
+        if _state.self.shell._background_task_active():
             _state.hkx_preview_status_label.setText("Another background task is running. Wait for it to finish before loading a 3D preview.")
             return
         _state._set_hkx_preview_panel_visible(True)
@@ -318,7 +318,7 @@ def _dialog_step_0059(_state):
             _state._sync_hkx_edited_overlay_targets(_state._silent_xml_root_from_editor())
             _state._apply_hkx_browser_filter()
 
-        _state.self._run_utility_task(
+        _state.self.shell._run_utility_task(
             status_message=f"Building embedded HKX 3D preview for {model_entry.basename}...",
             task=_task,
             on_complete=_handle_complete,

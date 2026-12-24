@@ -65,7 +65,7 @@ def _dialog_step_0021(_state):
         if index < 0 or index >= _state.tab_widget.count():
             return
         if index == _state.placement_tab_index:
-            _state.self.set_status_message("Placement view is disabled - WIP.", error=True)
+            _state.self.shell.set_status_message("Placement view is disabled - WIP.", error=True)
             index = 0
         _state.tab_widget.setCurrentIndex(index)
         _state.section_current_label.setText(_state.tab_widget.tabText(index))

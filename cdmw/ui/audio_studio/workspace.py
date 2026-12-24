@@ -106,6 +106,7 @@ class AudioStudioWorkspace(QWidget):
         self._scanned_entries: tuple[object, ...] = ()
         self._loaded_once = False
         self._names_done = False
+        self._scan_found_nothing = False
         self._mixer_loaded = False
         self._configs_loaded = False
         self._pending_open = ""
@@ -172,7 +173,7 @@ class AudioStudioWorkspace(QWidget):
             reset_vo = getattr(self.voiceover_page, "reset_catalog", None)
             if callable(reset_vo):
                 reset_vo()
-        self._mixer_loaded = self._configs_loaded = self._names_done = False
+        self._mixer_loaded = self._configs_loaded = self._names_done = self._scan_found_nothing = False
         mapping = self._mapping()
         if not mapping:
             game_root = self._game_root()
@@ -354,8 +355,7 @@ class AudioStudioWorkspace(QWidget):
             self._scanned_mapping = dict(mapping or {})
             self._scanned_entries = tuple(entries or ())
             if not self._scanned_mapping:
-                self._loaded_once = False
-                self._status("No audio files were found in the configured game folder.", True)
+                self._scan_gave_nothing("No audio files were found in the configured game folder.")
                 return
             self._start_names_load(self._mapping())
             return
@@ -393,10 +393,17 @@ class AudioStudioWorkspace(QWidget):
                 return
             self.replacements.lane_succeeded(lane, result)
 
+    def _scan_gave_nothing(self, message: str) -> None:
+        self._loaded_once = False
+        self._scan_found_nothing = True
+        self._status(message, True)
+        load = getattr(self.voiceover_page, "load_catalog", None)
+        if callable(load):
+            load()  # it was waiting for this scan
+
     def _failed(self, lane: str, message: str) -> None:
         if lane == LANE_SCAN:
-            self._loaded_once = False
-            self._status(message, True)
+            self._scan_gave_nothing(message)
             return
         if lane == LANE_NAMES:
             self._names_done = True
@@ -444,6 +451,12 @@ class AudioStudioWorkspace(QWidget):
             return str(self.host.game_root() or "").strip()
         except Exception:  # noqa: BLE001
             return ""
+
+    def game_folder_scan_expected(self) -> bool:
+        """True while the sounds are still to be read from a game folder that is set."""
+
+        root = self._game_root()
+        return bool(root) and Path(root).is_dir() and not self._scan_found_nothing
 
     def current_entries_mapping(self) -> Mapping:
         return self._mapping()

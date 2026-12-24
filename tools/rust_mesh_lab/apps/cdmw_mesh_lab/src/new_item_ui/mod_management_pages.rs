@@ -365,6 +365,12 @@ impl PresentationView {
             .sum::<f32>()
             .max(1.0);
         let extra = (available - minimum).max(0.0);
+        // A caption reads with the control beside it, so it takes that control's middle line.
+        let line = control_height(ui);
+        let captions = children.iter().any(|child| {
+            matches!(child.kind.as_str(), "button" | "action" | "choice")
+                || child.kind == "text" && !child.flag("multiline")
+        });
         ui.horizontal_top(|ui| {
             for (i, child) in children.iter().enumerate() {
                 let width = wanted[i]
@@ -384,6 +390,9 @@ impl PresentationView {
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_width(width);
+                            if captions && child.kind == "label" && height < line {
+                                ui.add_space((line - height) / 2.0);
+                            }
                             if child.kind == "spacer" {
                                 ui.allocate_space(vec2(width, 0.0));
                             } else {

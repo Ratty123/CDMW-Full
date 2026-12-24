@@ -3624,7 +3624,7 @@ ERROR_REFERENCE = [
       "Name the control: widget (its id from app_ui) or text (what it says).",
       "Name the file: path, or several with paths.",
       "Name the project with 'folder' or 'project_id'.",
-      "Name the template: match (text in its row) or row (its number).",
+      "Name the template: match (its internal or in-game name) or row (its number).",
       "No installed DMM character mod matched {mod_filter}.",
       "No installed model matched {model_path}.",
       "No replacement model waits in the mapping step; import one first.",
@@ -15051,7 +15051,7 @@ MESSAGE_REFERENCE = [
     "message": "Parent export root is required.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/mod_ready_export.py": 213
+      "cdmw/ui/archive_browser/mod_ready_export.py": 214
     }
   },
   {
@@ -31102,7 +31102,7 @@ MESSAGE_REFERENCE = [
     "message": "Create New Item is not open yet: app_open_tool new_item_studio shows it; ask again when it is built.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 117,
+      "cdmw/mcp/new_item_tools.py": 119,
       "cdmw/mcp/new_item_workflow.py": 45
     }
   },
@@ -32985,10 +32985,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "items",
-    "message": "Name the template: match (text in its row) or row (its number).",
+    "message": "Name the template: match (its internal or in-game name) or row (its number).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 158
+      "cdmw/mcp/new_item_tools.py": 160
     }
   },
   {
@@ -33076,7 +33076,7 @@ MESSAGE_REFERENCE = [
     "message": "New painting is not open: new_item_painting_open opens it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 221
+      "cdmw/mcp/new_item_tools.py": 223
     }
   },
   {
@@ -33196,7 +33196,7 @@ MESSAGE_REFERENCE = [
     "message": "No template in the list matches. new_item_search changes the list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 167
+      "cdmw/mcp/new_item_tools.py": 169
     }
   },
   {
@@ -33236,7 +33236,7 @@ MESSAGE_REFERENCE = [
     "message": "Not attached: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_stats.py": 671
+      "cdmw/ui/new_item/panels_stats.py": 674
     }
   },
   {
@@ -37322,7 +37322,7 @@ MESSAGE_REFERENCE = [
     "message": "remove index is 1-based and must be >= 1, got {remove_idx}.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 203
+      "cdmw/mcp/new_item_tools.py": 205
     }
   },
   {
@@ -37774,7 +37774,7 @@ MESSAGE_REFERENCE = [
     "message": "{key} is 1-based and must be >= 1, got {idx}.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/new_item_tools.py": 198
+      "cdmw/mcp/new_item_tools.py": 200
     }
   },
   {
@@ -86039,7 +86039,7 @@ MESSAGE_REFERENCE = [
     "message": "Cancelled; nothing was saved.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 459
+      "cdmw/ui/audio_studio/voiceover_page.py": 461
     }
   },
   {
@@ -87360,7 +87360,7 @@ MESSAGE_REFERENCE = [
     "message": "Compact status providers must cover the stable tool registry.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/shell/compact/snapshots.py": 401
+      "cdmw/ui/shell/compact/snapshots.py": 406
     }
   },
   {
@@ -88731,7 +88731,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/replace_assistant/build.py": 211,
       "cdmw/ui/replace_assistant/queue.py": 226,
       "cdmw/ui/shell/utility_controller.py": 225,
-      "cdmw/ui/text_search/controller.py": 649,
+      "cdmw/ui/text_search/controller.py": 653,
       "cdmw/ui/text_search/export_actions.py": 141
     }
   },
@@ -88772,7 +88772,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Translations is not available here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 425
+      "cdmw/ui/audio_studio/voiceover_page.py": 427
     }
   },
   {
@@ -93197,7 +93197,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching file was found for the current query.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/text_search/controller.py": 562
+      "cdmw/ui/text_search/controller.py": 566
     }
   },
   {
@@ -93702,7 +93702,7 @@ MESSAGE_REFERENCE = [
     "message": "Only you can use this control in CDMW: AI connections, their approvals, Full access, the game folder and what writes into the game are never driven by a tool.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 386
+      "cdmw/mcp/ui_menus.py": 392
     }
   },
   {
@@ -95289,7 +95289,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {row} showed no menu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 404
+      "cdmw/mcp/ui_menus.py": 410
     }
   },
   {
@@ -96524,7 +96524,7 @@ MESSAGE_REFERENCE = [
     "message": "Textures export not found: {resolved_output}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/replace_assistant/queue.py": 515
+      "cdmw/ui/replace_assistant/queue.py": 516
     }
   },
   {
@@ -98398,7 +98398,7 @@ MESSAGE_REFERENCE = [
     "message": "The menu did not answer in time; it was closed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 297
+      "cdmw/mcp/ui_menus.py": 303
     }
   },
   {
@@ -100150,7 +100150,7 @@ MESSAGE_REFERENCE = [
     "message": "This control has no menu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 357
+      "cdmw/mcp/ui_menus.py": 363
     }
   },
   {
@@ -100158,7 +100158,7 @@ MESSAGE_REFERENCE = [
     "message": "This control showed no menu here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 404
+      "cdmw/mcp/ui_menus.py": 410
     }
   },
   {
@@ -104734,7 +104734,7 @@ MESSAGE_REFERENCE = [
     "message": "menu names an entry by its text, or a path such as 'Export > Export File'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 57
+      "cdmw/mcp/ui_menus.py": 63
     }
   },
   {
@@ -105577,7 +105577,7 @@ MESSAGE_REFERENCE = [
     "message": "row applies to a list, table or tree.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 351
+      "cdmw/mcp/ui_menus.py": 357
     }
   },
   {
@@ -107103,7 +107103,7 @@ MESSAGE_REFERENCE = [
     "message": "{clean_label(action.text())} has no submenu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 246
+      "cdmw/mcp/ui_menus.py": 252
     }
   },
   {
@@ -107111,7 +107111,7 @@ MESSAGE_REFERENCE = [
     "message": "{clean_label(found.text())} has no submenu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 115
+      "cdmw/mcp/ui_menus.py": 121
     }
   },
   {
@@ -110381,7 +110381,7 @@ MESSAGE_REFERENCE = [
     "message": "{source} is not a file.",
     "recovery": "input",
     "sources": {
-      "cdmw/automation/review_commands.py": 942
+      "cdmw/automation/review_commands.py": 950
     }
   },
   {
@@ -111286,7 +111286,7 @@ MESSAGE_REFERENCE = [
     "message": "{where} has no entry {part}. It has: {known}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 110
+      "cdmw/mcp/ui_menus.py": 116
     }
   },
   {
@@ -120847,7 +120847,7 @@ MESSAGE_REFERENCE = [
     "message": "The sound names could not be read: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/workspace.py": 403
+      "cdmw/ui/audio_studio/workspace.py": 410
     }
   },
   {
@@ -121776,7 +121776,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open any external URLs for {label}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/setup_panel.py": 486
+      "cdmw/ui/texture_workflow/setup_panel.py": 487
     }
   },
   {
@@ -121792,7 +121792,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not open external URL for {label}: {url}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/setup_panel.py": 477
+      "cdmw/ui/texture_workflow/setup_panel.py": 478
     }
   },
   {
@@ -134129,6 +134129,7 @@ SOURCE_COVERAGE = {
     "validation": 1
   },
   "cdmw/ui/texture_workflow/editor_tool_coordination.py": {},
+  "cdmw/ui/texture_workflow/editor_tool_icons.py": {},
   "cdmw/ui/texture_workflow/editor_tool_operation_ui.py": {},
   "cdmw/ui/texture_workflow/editor_tool_state.py": {},
   "cdmw/ui/texture_workflow/editor_transform_state.py": {},

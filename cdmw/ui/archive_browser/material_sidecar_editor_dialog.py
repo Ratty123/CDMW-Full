@@ -98,7 +98,7 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
             return
         is_pac_xml = str(getattr(entry, "extension", "") or "").strip().casefold() == ".pac_xml" or entry.basename.casefold().endswith((".pac_xml", ".pac.xml"))
         dialog = PacXmlEditorDialog(self)
-        dialog.setWindowTitle(f"PAC XML Editor - {entry.basename}" if is_pac_xml else material_sidecar_text.material_sidecar_editor_window_title(entry.basename))
+        dialog.setWindowTitle(material_sidecar_text.material_sidecar_editor_window_title(entry.basename))
         dialog.setModal(True)
         dialog.resize(*material_sidecar_text.material_sidecar_dialog_size())
         layout = QVBoxLayout(dialog)

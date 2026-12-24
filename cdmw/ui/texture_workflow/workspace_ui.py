@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
@@ -192,7 +193,7 @@ class TextureJobUiMixin:
         assets_layout.addWidget(self.asset_search)
         self.asset_list = QTreeWidget()
         self.asset_list.setObjectName("TextureJobAssets")
-        self.asset_list.setHeaderLabels(["Asset", "Target"])
+        self.asset_list.setHeaderLabels(["Texture", "Game file"])
         self.asset_list.setRootIsDecorated(False)
         self.asset_list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.asset_list.setMinimumHeight(110)
@@ -358,7 +359,7 @@ class TextureJobUiMixin:
             self._queue_next_texture_source()
 
     def _size_mode_controls(self, mode: str) -> None:
-        """Edit's tools are a slim column of icons; Recolor and Upscale need room for controls."""
+        """Edit's tools are one narrow column; Recolor and Upscale need room for controls."""
 
         slim = mode == "edit" and self._editor_controls is not None
         if slim:
@@ -488,6 +489,9 @@ class TextureJobUiMixin:
         for path in paths:
             source = Path(path).expanduser().resolve()
             source_binding = binding or TextureEditorSourceBinding(source_path=str(source))
+            if not source_binding.source_identity_path:
+                # The opened document keeps this, so it joins its own row however its path is written.
+                source_binding = replace(source_binding, source_identity_path=str(source))
             self.job.add_source(source, source_binding)
             if _source_key(source) not in pending:
                 self._pending_texture_sources.append((source, source_binding))
@@ -530,10 +534,12 @@ class TextureJobUiMixin:
             for asset in self.job.assets.values():
                 binding = asset.source_binding
                 target = binding.archive_relative_path or binding.relative_path
-                item = QTreeWidgetItem([asset.label, target or "Choose target"])
+                item = QTreeWidgetItem([asset.label, target.replace("\\", "/").rsplit("/", 1)[-1] or "Not set"])
                 item.setData(0, Qt.UserRole, asset.key)
                 item.setCheckState(0, Qt.Checked if asset.key in self.job.selected else Qt.Unchecked)
                 item.setToolTip(0, str(asset.source_path or target))
+                item.setData(1, Qt.UserRole, target)
+                item.setToolTip(1, target or "The game file this texture replaces. Choose it under Replace.")
                 self.asset_list.addTopLevelItem(item)
                 if asset.key == self.job.active_asset_key:
                     self.asset_list.setCurrentItem(item)
@@ -552,7 +558,8 @@ class TextureJobUiMixin:
         needle = self.asset_search.text().strip().casefold()
         for index in range(self.asset_list.topLevelItemCount()):
             item = self.asset_list.topLevelItem(index)
-            item.setHidden(bool(needle and needle not in (item.text(0) + " " + item.text(1)).casefold()))
+            named = f"{item.text(0)} {item.data(1, Qt.UserRole)}".casefold()
+            item.setHidden(bool(needle and needle not in named))
 
     def _change_texture_selection(self, item, _column) -> None:
         if self._syncing_texture_assets:

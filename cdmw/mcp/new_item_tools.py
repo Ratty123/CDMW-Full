@@ -98,7 +98,9 @@ def _templates(workflow) -> dict[str, object]:
     return {"search": workflow.template_panel.filter_edit.text(),
             "template_count": int(matches.topLevelItemCount()),
             "templates": [str(matches.topLevelItem(row).text(0))
-                          for row in range(min(matches.topLevelItemCount(), 200))]}
+                          for row in range(min(matches.topLevelItemCount(), 200))],
+            "item_names": [str(matches.topLevelItem(row).text(1))
+                           for row in range(min(matches.topLevelItemCount(), 200))]}
 
 
 def _search(call) -> dict[str, object]:
@@ -155,7 +157,7 @@ def _pick(call) -> dict[str, object]:
     context = call.context
     a = call.arguments
     if not a.get("match") and a.get("row") is None:
-        raise ToolError(INVALID_ARGUMENTS, "Name the template: match (text in its row) or row (its number).")
+        raise ToolError(INVALID_ARGUMENTS, "Name the template: match (its internal or in-game name) or row (its number).")
 
     def pick() -> dict[str, object]:
         _tab, workflow = _workflow(context)
@@ -263,12 +265,12 @@ def new_item_tools() -> list[Tool]:
              runs_on=ON_UI),
         Tool(name="new_item.search", family="new_item", title="Search templates",
              description="Types into Create New Item's template search, as the user does; returns the "
-                         "templates then listed.",
+                         "templates then listed, with their in-game names in 'item_names'.",
              input_schema=object_schema({"text": text}), effect=EDIT, route="ui:TemplatePanel.filter_edit",
              handler=_search, runs_on=ON_CALL),
         Tool(name="new_item.pick", family="new_item", title="Pick a template",
              description="Picks a template in Create New Item's list, as a click on its row does: 'match' "
-                         "(text in the row) or 'row' (its number).",
+                         "(its internal name, in-game name or key, whole or in part) or 'row' (its number).",
              input_schema=object_schema({"match": text, "row": {"type": "integer", "minimum": 0}}),
              effect=EDIT, route="ui:TemplatePanel.matches", handler=_pick, runs_on=ON_CALL),
         *draft_tools(),

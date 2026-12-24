@@ -527,9 +527,7 @@ class PlacementStudioTab(QWidget):
             studio_status = self._studio.statusBar()
             if studio_status is not None:
                 studio_status.setVisible(False)
-                host_status_fn = getattr(self._window, "statusBar", None)
-                if callable(host_status_fn):
-                    studio_status.messageChanged.connect(self._forward_status_message)
+                studio_status.messageChanged.connect(self._forward_status_message)
         self._layout.addWidget(self._studio, 1)
         self._studio.show()
         if self._speed_requested:
@@ -546,10 +544,10 @@ class PlacementStudioTab(QWidget):
     def _forward_status_message(self, message: str) -> None:
         if not message or self._window is None:
             return
-        host_status_fn = getattr(self._window, "statusBar", None)
-        host_status = host_status_fn() if callable(host_status_fn) else None
-        if host_status is not None:
-            host_status.showMessage(message, 5000)
+        # Not the window's own statusBar(): asking for it adds an empty strip below CDMW's status row.
+        show = getattr(self._window, "set_status_message", None)
+        if callable(show):
+            show(message, tool_key="placement_studio")
 
     def show_all_charts(self, path: str = "") -> None:
         """Open Moves & Animation > Moves (on ``path``), now or once the studio is ready."""

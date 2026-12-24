@@ -1085,7 +1085,8 @@ if ($NativeHelpersOnly) {
 
 $pythonExe = Join-Path $scriptDir ".venv\Scripts\python.exe"
 if (-not (Test-Path -LiteralPath $pythonExe)) {
-    $pythonExe = "python"
+    # Packaging trims PATH, where the bare name could find another Python.
+    $pythonExe = (Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 }
 
 if (-not (Test-Path -LiteralPath $specPath)) {

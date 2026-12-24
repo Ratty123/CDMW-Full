@@ -232,6 +232,10 @@ _NATIVE_TOOL_QSS = """
     QToolButton#SectionToggle:checked {{
         background: {surface_alt};
     }}
+    QFrame#EditorToolGroupLine {{
+        background: {border};
+        border: none;
+    }}
     QToolButton#EditorToolButton {{
         background: transparent;
         border: none;

@@ -190,7 +190,7 @@ class AboutDocumentationEnglishMixin:
                   <li>In <b>Settings &gt; Paths</b>, set <b>Game folder</b> to the Crimson Desert folder or package root before the first archive scan.</li>
                   <li>Start in <b>Browse Archives</b> for read-only discovery: scan, filter, preview, inspect Asset Family links, and extract a small sample before opening an authoring tool.</li>
                   <li>Use the <a href="topic:documentation_index">Documentation Index</a> or search to choose a tool.</li>
-                  <li>For <b>Textures &gt; Upscale</b>, set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. Test with <b>Disabled</b> first, then a configured <b>Real-ESRGAN NCNN</b> or <b>chaiNNer</b> backend.</li>
+                  <li>For <b>Textures &gt; Upscale</b>, set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. Test with <b>No upscaling</b> first, then a configured <b>Real-ESRGAN NCNN</b> or <b>chaiNNer</b> backend.</li>
                   <li>Keep preserve-first texture policy and automatic rules enabled, preview the plan, and test a small filtered batch before expanding it.</li>
                   <li>Choose output folders outside the game folder. Enable and mount finished mods in DMM.</li>
                   <li>When setup is stable, export an app profile from <b>Settings &gt; General</b> so paths, preferences, language, and layout can be restored together.</li>
@@ -330,7 +330,7 @@ class AboutDocumentationEnglishMixin:
                 </ul>
                 <h4>Backend behavior</h4>
                 <ul>
-                  <li><b>Disabled backend</b>: visible-color path rebuilds from current PNG inputs. The high-precision path can rebuild from valid high-bit-depth PNG data if present.</li>
+                  <li><b>No upscaling</b>: visible-color path rebuilds from current PNG inputs. The high-precision path can rebuild from valid high-bit-depth PNG data if present.</li>
                   <li><b>Direct Real-ESRGAN NCNN</b>: visible-color path is supported. Technical high-precision path is not supported in the current tranche, so preserve behavior wins when that path is chosen.</li>
                   <li><b>chaiNNer</b>: only the visible-color path is trusted in the current tranche. Technical preserve/high-precision paths stay preserve-first.</li>
                 </ul>
@@ -381,7 +381,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <p>The app supports three high-level modes in <b>Upscaling</b>.</p>
                 <ul>
-                  <li><b>Disabled</b>: no upscale backend. The workflow can still rebuild DDS from existing PNG inputs.</li>
+                  <li><b>No upscaling</b>: no upscale backend. The workflow can still rebuild DDS from existing PNG inputs.</li>
                   <li><b>Real-ESRGAN NCNN</b>: direct in-app backend with global model, scale, tile, extra args, retry/fallback behavior, and optional post correction.</li>
                   <li><b>chaiNNer</b>: external chain-based backend. The chain remains the source of truth for what actually happens.</li>
                 </ul>
@@ -403,7 +403,7 @@ class AboutDocumentationEnglishMixin:
                 <h4>Rebuild DDS without upscaling</h4>
                 <ol>
                   <li>Set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. The bundled native DDS helper is selected automatically.</li>
-                  <li>Set backend to <b>Disabled</b>.</li>
+                  <li>Set <b>Method</b> to <b>No upscaling</b>.</li>
                   <li>Place edited PNG files under <b>PNG root</b> using matching relative paths.</li>
                   <li>Use <b>Scan</b>, then <b>Preview Policy</b>, then <b>Start</b>.</li>
                 </ol>
@@ -1528,7 +1528,7 @@ class AboutDocumentationEnglishMixin:
                 <p><b>Do I need to install a DDS converter?</b><br/>No. The bundled cd-texture-dx.exe handles DDS conversion and rebuilding. Supported GPU previews read DDS directly; other previews still use the converter.</p>
                 <p><b>Should I upscale every texture?</b><br/>No. Start with visible color, UI, or emissive textures. Normals, packed masks, vectors, height maps, and displacement maps should usually stay preserve-first unless you know the family.</p>
                 <p><b>When should I use Textures &gt; Replace?</b><br/>Use it for one-off edited PNG/DDS replacements. Use Textures &gt; Upscale for batch rebuild or batch upscale of a loose DDS tree.</p>
-                <p><b>What is the safest first backend?</b><br/>Use <b>Disabled</b> first to prove paths and DDS rebuild behavior. Then test direct <b>Real-ESRGAN NCNN</b> or a known-good <b>chaiNNer</b> chain on a small subset.</p>
+                <p><b>What is the safest first backend?</b><br/>Use <b>No upscaling</b> first to prove paths and DDS rebuild behavior. Then test direct <b>Real-ESRGAN NCNN</b> or a known-good <b>chaiNNer</b> chain on a small subset.</p>
                 <p><b>Why did output brightness or detail change?</b><br/>Upscale models and correction modes can shift luma, contrast, alpha, or detail. Compare against the original, test a different model, reduce aggressive settings, or try Source Match correction for visible textures.</p>
                 <h4>General</h4>
                 <p><b>Can an AI app make mods for me?</b><br/>An AI app can work in CDMW's tools while you watch, but it is a helper, not a mod maker: review every change before building, and test the mod in game yourself. See <a href="topic:ai_connections">AI Connections (MCP)</a>.</p>

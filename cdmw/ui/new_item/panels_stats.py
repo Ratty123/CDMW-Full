@@ -297,7 +297,10 @@ class StatsPanel(QGroupBox):
         self.reset_button.clicked.connect(self._reset)
         quick.addWidget(self.reset_button)
         self.advanced_toggle = QToolButton()
-        self.advanced_toggle.setText("Advanced / experimental")
+        self.advanced_toggle.setText("Column and level tools")
+        self.advanced_toggle.setToolTip(
+            "Scale or set a whole stat column, shape how a stat grows, and add stats or levels (experimental)."
+        )
         self.advanced_toggle.setCheckable(True)
         self.advanced_toggle.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.advanced_toggle.setArrowType(Qt.RightArrow)

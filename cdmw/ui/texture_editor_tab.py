@@ -78,7 +78,6 @@ from cdmw.ui.texture_workflow.editor_file_io_ui import TextureEditorFileIoUiMixi
 from cdmw.ui.texture_workflow.editor_history_ui import TextureEditorHistoryUiMixin
 from cdmw.ui.texture_workflow.editor_floating_ui import TextureEditorFloatingUiMixin
 from cdmw.ui.texture_workflow.editor_images import (
-    _create_tool_icon,
     _rgba_array_to_qimage,
     texture_editor_layer_thumbnail_preview_pixels,
     texture_editor_quick_mask_overlay_image,
@@ -99,6 +98,7 @@ from cdmw.ui.texture_workflow.editor_session import (
 )
 from cdmw.ui.texture_workflow.job import TextureJob
 from cdmw.ui.texture_workflow.editor_shortcuts_ui import TextureEditorShortcutsUiMixin
+from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon, texture_tool_icon_size
 from cdmw.ui.texture_workflow.editor_selection_ui import TextureEditorSelectionUiMixin
 from cdmw.ui.texture_workflow.editor_session_ui import TextureEditorSessionUiMixin
 from cdmw.ui.texture_workflow.editor_refresh_ui import TextureEditorRefreshUiMixin
@@ -549,12 +549,17 @@ class TextureEditorTab(
             tool_layout.addWidget(left_actions_body)
         self._build_tool_buttons()
         if self.workspace_embedded:
-            # A slim column of icons; the tool's name is its tooltip.
+            # One column: painting, then retouching, then selecting and moving.
             tool_layout.setContentsMargins(0, 0, 0, 0)
             tool_layout.setSpacing(2)
-            for button in self.tool_buttons.values():
-                button.setToolButtonStyle(Qt.ToolButtonIconOnly)
-                button.setAccessibleName(button.text())
+            for tool_key, button in self.tool_buttons.items():
+                if tool_key in ("sharpen", "select_rect"):
+                    line = QFrame()
+                    line.setObjectName("EditorToolGroupLine")
+                    line.setFixedHeight(1)
+                    tool_layout.addSpacing(3)
+                    tool_layout.addWidget(line)
+                    tool_layout.addSpacing(3)
                 tool_layout.addWidget(button)
         else:
             tool_group = QGroupBox("Tools")
@@ -635,7 +640,9 @@ class TextureEditorTab(
         self.grid_size_spin.setRange(4, 1024)
         self.grid_size_spin.setSingleStep(4)
         self.grid_size_spin.setValue(64)
-        self.grid_size_spin.setMinimumWidth(60)
+        self.grid_size_spin.setPrefix("Grid size ")
+        self.grid_size_spin.setSuffix(" px")
+        self.grid_size_spin.setToolTip("How far apart the grid lines are.")
         self.grid_size_spin.setMinimumWidth(90)
         self.grid_color_button = QToolButton()
         self.grid_color_button.setFixedSize(24, 24)
@@ -643,10 +650,10 @@ class TextureEditorTab(
         self.grid_color_button.setAutoRaise(False)
         self.grid_opacity_spin = QSpinBox()
         self.grid_opacity_spin.setRange(5, 100)
+        self.grid_opacity_spin.setPrefix("Grid opacity ")
         self.grid_opacity_spin.setSuffix("%")
         self.grid_opacity_spin.setValue(42)
         self.grid_opacity_spin.setToolTip("Grid opacity")
-        self.grid_opacity_spin.setMinimumWidth(64)
         self.grid_opacity_spin.setMinimumWidth(90)
         self.zoom_out_button.setMinimumSize(32, 28)
         self.zoom_fit_button.setMinimumSize(42, 28)
@@ -1198,26 +1205,27 @@ class TextureEditorTab(
         self.tool_buttons: Dict[str, QToolButton] = {}
         palette = QApplication.palette()
         self._tool_icon_palette_key = self._tool_icon_palette_signature(palette)
-        for tool_key, label in (
-            ("paint", "Paint"),
-            ("erase", "Erase"),
-            ("fill", "Fill"),
-            ("gradient", "Gradient"),
-            ("sharpen", "Sharpen"),
-            ("soften", "Soften"),
-            ("smudge", "Smudge"),
-            ("dodge_burn", "Dodge/Burn"),
-            ("clone", "Clone"),
-            ("heal", "Heal"),
-            ("patch", "Patch"),
-            ("move", "Move"),
-            ("select_rect", "Rect Select"),
-            ("lasso", "Lasso"),
-            ("recolor", "Recolor"),
+        for tool_key, label, tooltip in (
+            ("paint", "Paint", "Paint with the brush."),
+            ("erase", "Erase", "Rub out the active layer with the brush."),
+            ("fill", "Fill", "Click to fill an area of similar color."),
+            ("gradient", "Gradient", "Drag to blend from the first color to the second."),
+            ("recolor", "Recolor", "Change one color into another on the active layer."),
+            ("sharpen", "Sharpen", "Make details crisper with the brush."),
+            ("soften", "Soften", "Blur details with the brush."),
+            ("smudge", "Smudge", "Drag colors along, like a finger through wet paint."),
+            ("dodge_burn", "Dodge/Burn", "Lighten or darken with the brush."),
+            ("clone", "Clone", "Copy from another spot with the brush. Ctrl+right-click sets the spot."),
+            ("heal", "Heal", "Cover a flaw with detail from another spot, matched to its surroundings. "
+                             "Ctrl+right-click sets the spot."),
+            ("patch", "Patch", "Repair the selected area: drag to the spot that should cover it."),
+            ("select_rect", "Rect Select", "Drag a rectangle to select it."),
+            ("lasso", "Lasso", "Draw around an area to select it."),
+            ("move", "Move", "Drag to move the active layer or the cut-out selection."),
         ):
             button = QToolButton(parent)
             button.setText(label)
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
             button.setCheckable(True)
             button.setObjectName("EditorToolButton")
             button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
@@ -1225,7 +1233,7 @@ class TextureEditorTab(
             button.setMinimumHeight(22)
             button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             button.setAutoRaise(False)
-            button.setToolTip(label)
+            button.setToolTip(tooltip)
             self.tool_buttons[tool_key] = button
 
     def _build_tool_settings_section(self) -> QWidget:
@@ -1721,7 +1729,7 @@ class TextureEditorTab(
             return
         self._tool_icon_palette_key = palette_key
         for tool_key, button in self.tool_buttons.items():
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
 
     def _apply_font_sensitive_metrics(self, font: QFont) -> None:
         if not self._embedded_tools_only:
@@ -1729,8 +1737,8 @@ class TextureEditorTab(
             return
         metrics = QFontMetrics(font)
         compact_button_height = max(22, metrics.height() + 6)
-        tool_button_height = max(22, metrics.height() + 6)
-        tool_icon_size = max(14, min(18, metrics.height() + 2))
+        tool_button_height = max(22, metrics.height() + 6, texture_tool_icon_size(metrics) + 4)
+        tool_icon_size = texture_tool_icon_size(metrics)
         for button in (self.history_restore_button, self.history_clear_button):
             button.setMinimumHeight(compact_button_height)
         self._refresh_tool_button_icons()

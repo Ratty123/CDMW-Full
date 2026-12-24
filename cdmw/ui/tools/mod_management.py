@@ -76,13 +76,13 @@ class ModManagementTab(QWidget):
         from cdmw.ui.tools.conflict_inspector_page import ConflictInspectorPage
 
         self.conflicts_page = ConflictInspectorPage(self, get_game_root=self._get_package_root,
-                                                    get_dmm_folder=self._saved_dmm_folder)
+                                                    get_dmm_folder=self._dmm_folder)
         self.conflicts_page.activity.connect(self._append_activity)
         self.conflicts_page.handoff_requested.connect(self._conflict_handoff)
         from cdmw.ui.tools.patch_health_page import PatchHealthPage
 
         self.health_page = PatchHealthPage(self, get_game_root=self._get_package_root,
-                                           get_dmm_folder=self._saved_dmm_folder, get_draft_root=self._draft_root)
+                                           get_dmm_folder=self._dmm_folder, get_draft_root=self._draft_root)
         self.health_page.activity.connect(self._append_activity)
         self.health_page.open_project_requested.connect(self._open_project_from_health)
         #: The name earlier callers and tests use for the Mods page.
@@ -273,14 +273,17 @@ class ModManagementTab(QWidget):
                     page._buttons()
             QTimer.singleShot(0, self, self._refresh_pages)
 
-    def _saved_dmm_folder(self):
-        from cdmw.services.dmm_send import DMM_FOLDER_SETTING
+    def _dmm_folder(self):
+        """The saved DMM folder, else DMM where it is usually installed."""
+
+        from cdmw.services.dmm_send import DMM_FOLDER_SETTING, find_dmm
 
         settings = getattr(self._window, 'settings', None)
         try:
-            return str(settings.value(DMM_FOLDER_SETTING, '') or '') if settings is not None else ''
+            saved = str(settings.value(DMM_FOLDER_SETTING, '') or '') if settings is not None else ''
         except (AttributeError, RuntimeError, TypeError):
-            return ''
+            saved = ''
+        return saved or str(find_dmm() or '')
 
     def _draft_root(self):
         getter = getattr(self._window, '_mesh_saved_work_root', None)

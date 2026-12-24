@@ -62,6 +62,19 @@ fn margin(x: f32, y: f32) -> Margin {
     }
 }
 
+/// One line of controls. egui centres a widget on the line as it stands when the widget is
+/// added, so the line starts at its full height; otherwise a leading label sits above its field.
+fn control_line<R>(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let usual = ui.spacing().interact_size.y;
+    ui.spacing_mut().interact_size.y = height;
+    let shown = ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = usual;
+        add(ui)
+    });
+    ui.spacing_mut().interact_size.y = usual;
+    shown.inner
+}
+
 impl PresentationView {
     pub(super) fn mod_management(&mut self, ui: &mut Ui, root: &Node) {
         let Some(pages) = named(root, "mod_management_pages") else {
@@ -151,7 +164,7 @@ impl PresentationView {
                     })
                     .unwrap_or(0.0);
                 if ui.available_width() > title_width + 480.0 * s {
-                    ui.horizontal(|ui| {
+                    control_line(ui, 34.0 * s, |ui| {
                         self.management_heading(ui, root);
                         ui.add_space(12.0 * s);
                         self.management_game_folder(ui, root);
@@ -210,7 +223,7 @@ impl PresentationView {
             );
             self.record(ui, label, &response);
         }
-        ui.horizontal(|ui| {
+        control_line(ui, 34.0 * s, |ui| {
             if !stacked {
                 let response = ui.add(egui::Label::new(
                     RichText::new(label.text("text"))

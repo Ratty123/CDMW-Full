@@ -65,16 +65,33 @@ class WrappingLayout(QLayout):
             count = max(1, min(self._columns, (area.width() + gap) // max(1, minimum + gap)))
             column_width = max(minimum, (area.width() - gap * (count - 1)) // count)
         x, y, row_height = area.x(), area.y(), 0
+        row: list = []
         for item in items:
             width = column_width or item.sizeHint().expandedTo(item.minimumSize()).width()
             height = item.heightForWidth(width) if item.hasHeightForWidth() else item.sizeHint().height()
             height = max(height, item.minimumSize().height())
             if x > area.x() and x + width > area.right() + 1:
+                if apply:
+                    self._place_row(row, row_height)
                 x = area.x()
                 y += row_height + gap
-                row_height = 0
-            if apply:
-                item.setGeometry(QRect(x, y, width, height))
+                row, row_height = [], 0
+            row.append((item, QRect(x, y, width, height)))
             x += width + gap
             row_height = max(row_height, height)
+        if apply:
+            self._place_row(row, row_height)
         return y + row_height - rect.y() + margins.bottom()
+
+    def _place_row(self, row: list, row_height: int) -> None:
+        """Controls share one middle line, so a label reads with its field; cards and taller blocks start level."""
+
+        middle = not self._columns and row_height <= 3 * self._line_height()
+        for item, place in row:
+            if middle:
+                place.translate(0, (row_height - place.height()) // 2)
+            item.setGeometry(place)
+
+    def _line_height(self) -> int:
+        host = self.parentWidget()
+        return host.fontMetrics().height() if host is not None else 16

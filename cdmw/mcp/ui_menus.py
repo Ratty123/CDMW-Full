@@ -46,6 +46,12 @@ def clean_label(text: object) -> str:
     return label
 
 
+def label_key(text: object) -> str:
+    """How two labels are compared: any case, and "Body & Face" is the same as the label "Body && Face..."."""
+
+    return " ".join(clean_label(text).replace("&", " ").casefold().split())
+
+
 def menu_path(text: object) -> list[str]:
     """``"Export > Batch Export Selected Models as GLB..."`` as its entries."""
 
@@ -98,9 +104,9 @@ def find_entry(actions, path: list[str]):
     current = list(actions)
     found = None
     for depth, part in enumerate(path):
-        wanted = part.casefold()
+        wanted = label_key(part)
         shown = _visible_actions(current)
-        labels = [clean_label(action.text()).casefold() for action in shown]
+        labels = [label_key(action.text()) for action in shown]
         matches = [action for action, label in zip(shown, labels) if label == wanted]
         if not matches:
             matches = [action for action, label in zip(shown, labels) if label.startswith(wanted)]
@@ -138,9 +144,9 @@ def _command_for(label: str):
     registry = command_registry()
     if registry is None:
         return None
-    wanted = clean_label(label).casefold()
+    wanted = label_key(label)
     for command in registry.commands():
-        if clean_label(display_label(command.label)).casefold() == wanted:
+        if label_key(display_label(command.label)) == wanted:
             return command
     return None
 

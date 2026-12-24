@@ -287,6 +287,24 @@ def test_opening_before_the_scan_retries_when_shown_again(app, archives, tmp_pat
     app.processEvents()
 
 
+def test_the_voice_page_says_the_sounds_are_still_being_read(app, tmp_path) -> None:
+    from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace
+
+    workspace = AudioStudioWorkspace(AudioStudioHost(entries_by_normalized_path=dict, cache_dir=tmp_path,
+                                                     game_root=lambda: str(tmp_path)))
+    try:
+        assert workspace.game_folder_scan_expected()
+        workspace.voiceover_page.load_catalog()
+        assert "Reading the game's sounds" in workspace.voiceover_page.status_label.text()
+        workspace._scan_gave_nothing("No audio files were found in the configured game folder.")
+        assert not workspace.game_folder_scan_expected()
+        assert "Set your Crimson Desert game folder" in workspace.voiceover_page.status_label.text()
+    finally:
+        workspace.shutdown()
+        workspace.deleteLater()
+        app.processEvents()
+
+
 def test_standalone_browser_falls_back_to_game_root_audio_scan(app, archives, tmp_path, monkeypatch) -> None:
     from cdmw.services import audio_studio_service
     from cdmw.ui.audio_studio.workspace import AudioStudioHost, AudioStudioWorkspace

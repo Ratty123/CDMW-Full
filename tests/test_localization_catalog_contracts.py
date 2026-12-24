@@ -1855,26 +1855,12 @@ def test_html_manifest_keeps_sentence_after_inline_tag() -> None:
 
 
 def test_first_run_checklist_uses_reviewed_mode_and_navigation_terms() -> None:
-    disabled = {
-        "de": "Deaktiviert",
-        "es-ES": "Desactivado",
-        "es-419": "Desactivado",
-        "fr": "Désactivé",
-        "it": "Disabilitato",
-        "pt-BR": "Desativado",
-        "pl": "Wyłączone",
-        "tr": "Devre dışı",
-        "ja": "無効",
-        "ko": "사용 안 함",
-        "zh-Hans": "已禁用",
-        "zh-Hant": "已停用",
-    }
-    for code, expected in disabled.items():
+    for code in ("de", "es-ES", "es-419", "fr", "it", "pt-BR", "pl", "tr", "ja", "ko", "zh-Hans", "zh-Hant"):
         localizer = UiLocalizer(
             language_dir=Path("__unused__"),
             language_code=code,
         )
-        assert localizer.translate("Disabled") == expected
+        assert localizer.translate("No upscaling") != "No upscaling"
         assert localizer.translate("Settings > Paths") != (
             "Settings > Paths"
         )

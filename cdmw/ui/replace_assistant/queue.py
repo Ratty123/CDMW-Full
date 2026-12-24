@@ -281,10 +281,11 @@ class ReplaceAssistantQueueMixin:
                     original_text = item.matched_original.archive_relative_path
                 elif item.matched_original.original_dds_path is not None:
                     original_text = item.matched_original.original_dds_path.name
+            # File names only, so long folders cannot hide which row is which; the tooltips have the paths.
             row = QTreeWidgetItem(
                 [
-                    item.detected_relative_path or item.source_path.name,
-                    original_text or "Unmatched",
+                    item.source_path.name,
+                    PurePosixPath(original_text.replace("\\", "/")).name or "Unmatched",
                     item.detected_package_root or (item.matched_original.package_root if item.matched_original else ""),
                     item.source_kind,
                     item.status_detail or item.status,

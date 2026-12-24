@@ -270,3 +270,23 @@ def test_a_chain_switched_off_can_be_turned_back_up(window) -> None:
     window._apply_strength(int(shipped))
     assert window._selected_chain().strength == pytest.approx(shipped, abs=1)
     assert window.constraint_mod_files() == {}
+
+
+def test_a_studio_message_goes_to_cdmws_own_status_row():
+    """Asking a main window for its statusBar() makes one: an empty strip below CDMW's status row."""
+
+    from types import SimpleNamespace
+
+    from tools.placement_studio.tab import PlacementStudioTab
+
+    said = []
+
+    class _Window:
+        def set_status_message(self, message, *, tool_key):
+            said.append((message, tool_key))
+
+        def statusBar(self):  # noqa: N802 - Qt API name
+            raise AssertionError("the window's own status bar was asked for")
+
+    PlacementStudioTab._forward_status_message(SimpleNamespace(_window=_Window()), "Clip loaded.")
+    assert said == [("Clip loaded.", "placement_studio")]

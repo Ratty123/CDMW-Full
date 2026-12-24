@@ -103,7 +103,7 @@ class TaskPanelMixin:
         row.addWidget(kit.caption("Character"))
         self._model_box.setMinimumWidth(140)
         self._model_box.setMaximumWidth(210)
-        row.addWidget(self._model_box, 1)
+        row.addWidget(self._model_box, 2)
         row.addSpacing(4)
 
         self._header_carry_controls = QWidget()
@@ -112,14 +112,14 @@ class TaskPanelMixin:
         carry_row.setSpacing(8)
         for label, box, min_width, max_width in (
             ("Weapon", self._weapon_box, 180, 340),
-            ("Slot", self._part_box, 170, 280),
+            ("Slot", self._part_box, 200, 400),
         ):
             carry_row.addWidget(kit.caption(label))
             box.setMinimumWidth(min_width)
             box.setMaximumWidth(max_width)
             carry_row.addWidget(box, 1)
             carry_row.addSpacing(4)
-        row.addWidget(self._header_carry_controls, 2)
+        row.addWidget(self._header_carry_controls, 8)
 
         self._header_move_controls = QWidget()
         move_row = QHBoxLayout(self._header_move_controls)
@@ -137,7 +137,7 @@ class TaskPanelMixin:
         self._header_foreign_back_button.setVisible(False)
         move_row.addWidget(self._header_foreign_back_button)
         self._header_move_controls.setVisible(False)
-        row.addWidget(self._header_move_controls, 2)
+        row.addWidget(self._header_move_controls, 8)
 
         row.addStretch(1)
         row.addWidget(self._undo_button)

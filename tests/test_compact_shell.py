@@ -439,6 +439,17 @@ def test_compact_status_snapshots_render_representative_existing_facts() -> None
     _app().processEvents()
 
 
+def test_browse_archives_counts_the_files_the_archive_index_holds() -> None:
+    _app()
+    owner = _bind_feature_test_owner(QWidget())
+    owner._tool_widgets_by_key = {}
+    owner.archive_entries = owner.archive_filtered_entries = ()
+    owner.archive_remote_total_matches = 1_204_511
+    assert compact_status_snapshot_for(owner, "archive_browser").facts == ("1,204,511 files",)
+    owner.deleteLater()
+    _app().processEvents()
+
+
 def test_compact_workspace_refreshes_bottom_status_and_retains_explicit_snapshot(
     tmp_path: Path,
 ) -> None:

@@ -101,6 +101,7 @@ class TextureWorkflowSetupPanelMixin:
         self.texture_policy_group.setVisible(True)
         self.direct_backend_controls_group.setVisible(direct_backend_enabled)
         self.upscale_size_row.setVisible(direct_backend_enabled)
+        self.show_upscale_run_action(upscaling=backend != UPSCALE_BACKEND_NONE)
         self.ncnn_scale_spin.setEnabled(direct_backend_enabled)
         self.ncnn_tile_size_spin.setEnabled(direct_backend_enabled)
         self.upscale_post_correction_combo.setEnabled(direct_backend_enabled)

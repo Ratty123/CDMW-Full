@@ -12,14 +12,14 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Settings > Paths > Workspace folder** lets you choose where CDMW keeps drafts, projects, extracted files, caches and logs, for example on another drive or in a folder with a short path. The change happens the next time CDMW starts. On the same drive your files are moved; to another drive they are copied and the earlier ones stay. Caches are built again, and saved paths follow the new folder. If you installed the Blender add-on, install it again after a change.
 - **Audio & Voiceover** (experimental) has a **Sounds** tab that lists every named sound effect and piece of music, with each version to play and replace. A sound stored only inside a sound bank can now be replaced too.
 - **Browse Archives** can open a DDS file straight in **Textures**, and **Actions > Prefab Speeds** opens the search for prefabs with speed values and **Scale Listed Prefabs...** again.
-- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, and export an edited animation as a motion pack.
+- **AI connections** (experimental) can read which workspace folder CDMW uses, and choose another one when you ask for it. They can also list a sound's versions, replace sounds and voice lines as a mod, and export an edited animation as a motion pack. A template for a new item can be picked by its in-game name.
 
 ### Changed
 
 - **Every tool** is easier to start with: the next step is highlighted, controls you cannot use yet stay hidden or say what is missing, and each tool has the same name everywhere. No feature was removed. The sidebar groups are now **Find**, **Make**, **My mods** and **Look things up**.
 - **Browse Archives** puts search first, and **Find by** holds the item, body, NPC and action chart finders. A file's actions are grouped as **Open**, **Export**, **Find Related** and **Advanced**, both on a right-click and above the preview, and list only what works for that file. One **Export Model** window asks for GLB, FBX or OBJ, and for one or all selected models.
 - **Create New Item** lists templates by their in-game names and loads the archives when it opens. **Advanced** holds the tabs that few items need: repairs, item rules and game tables in the stats step, and layers, emitters and stage in **Visual Effects**. **Capture icon** is in the **Icon** tab, and all recipes are on **Recipes**.
-- **Textures** shows the same texture list and one **Export** button in every mode. **Edit** has a slim column of tools and one strip with the active tool's options. **Upscale** asks for a method, a model and a size, with the rest under **Advanced**, and **PBR Studio** opens with the texture you chose.
+- **Textures** shows the same texture list and one **Export** button in every mode. **Edit** has its tools in one column with names and clearer icons, and one strip with the active tool's options. **Upscale** asks for a method, a model and a size, with the rest under **Advanced**, and its button says when a run only makes DDS files. **PBR Studio** opens with the texture you chose.
 - **Drafts & Mods** has two tabs, **Saved work** and **Combine into one mod** (experimental). Groups of saved work are called folders, so a project always means a combined mod. Double-click a row to continue editing it.
 - **Motion & Combat** starts with what you want to change: how a weapon is carried, how fast moves are, an animation, or a move's events. **Set Speed** shows one factor for the whole set first, and **Get an animation from** holds every way to record or import one.
 - **Audio & Voiceover** opens on **Voice Lines** in your own language, with **Replace...** on each line. **Sounds** and **Volume** follow, and the raw banks are under **Advanced**. The replacements and volume changes that wait to be exported show at the bottom of every tab and become one mod.
@@ -37,8 +37,10 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 - **Edit Game Table Values** opens large tables such as Items faster.
 - **Create New Item** shows the right step number in the status bar.
+- Opening **Motion & Combat** no longer leaves an empty strip at the bottom of the window.
+- **Conflicts** in **Mod Management** finds DMM in its usual folder when no folder is saved.
 - **Search File Text** and **Item Icons** no longer ask for archives that are already loaded, and **Search File Text** no longer says that files are pending after it finishes. **Edit Translations** shows how many lines it loaded.
-- The command list can run **Edit HKX as Text**, and closing the material editor or CDMW no longer logs an error.
+- **Edit HKX as Text** opens again, also from the command list, and closing the material editor or CDMW no longer logs an error.
 - **Mesh Editor** saves replacement drafts again when CDMW is in a folder with a long path. The saved files could pass Windows' 260-character limit, and the editor then showed "Your latest changes could not be saved to the draft." after **Apply Replacement**. Moving CDMW to a shorter path is no longer needed.
 - **Create New Item** and **Mesh Editor** no longer stop with "DDS texture upload failed: compressed DDS dimensions ... are not aligned to 4x4 blocks" for a model that was already previewed in an older version. Previews saved before the alpha.16 fix for odd-sized maps are now rebuilt, and textures of opened sets and recovered replacement materials are also resized for the preview.
 

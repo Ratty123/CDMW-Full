@@ -199,3 +199,36 @@ fn narrow_package_details_open_in_view_and_can_be_closed_without_scrolling() {
         }
     }
 }
+
+#[test]
+fn captions_share_the_middle_line_of_the_field_beside_them() {
+    let mut state = fixture(3, false);
+    let page = &mut state.root.children[4].children[0].children[0];
+    page.children[0].children.insert(
+        0,
+        node("source-label", "label", json!({"text":"Mod folder"})),
+    );
+    for (width, pixels) in [(900., 11.), (1440., 14.), (2560., 24.)] {
+        let ctx = egui::Context::default();
+        apply_theme(&ctx, &json!({"font_pixels":pixels}));
+        let mut view = PresentationView::default();
+        for _ in 0..4 {
+            draw(&ctx, &mut view, &state, vec2(width, 1200.));
+        }
+        let middle = |id: &str| {
+            let rect = view.rects.iter().find(|r| r.id == id).unwrap().rect;
+            rect[1] + rect[3] / 2.0
+        };
+        for (caption, field) in [
+            ("source-label", "source"),
+            ("mod_management_game_label", "mod_management_game_folder"),
+        ] {
+            assert!(
+                (middle(caption) - middle(field)).abs() <= 2.0,
+                "{caption} is off {field}'s line at {width}/{pixels}: {} and {}",
+                middle(caption),
+                middle(field)
+            );
+        }
+    }
+}

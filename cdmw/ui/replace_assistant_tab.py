@@ -325,7 +325,7 @@ class ReplaceAssistantTab(
         self.queue_tree.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.queue_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.queue_tree.setTextElideMode(Qt.ElideMiddle)
-        self.queue_tree.setHeaderLabels(["Edited File", "Original", "Package", "Kind", "Status"])
+        self.queue_tree.setHeaderLabels(["Texture", "Game file", "Package", "Kind", "Status"])
         queue_header = self.queue_tree.header()
         queue_header.setStretchLastSection(False)
         queue_header.setSectionsMovable(True)

@@ -149,7 +149,7 @@ class SafeUpscaleWizard(QDialog):
         backend_row = QHBoxLayout()
         backend_row.setSpacing(10)
         self.backend_combo = QComboBox()
-        self.backend_combo.addItem("Disabled", UPSCALE_BACKEND_NONE)
+        self.backend_combo.addItem("No upscaling", UPSCALE_BACKEND_NONE)
         self.backend_combo.addItem("chaiNNer", UPSCALE_BACKEND_CHAINNER)
         self.backend_combo.addItem("Real-ESRGAN NCNN (direct)", UPSCALE_BACKEND_REALESRGAN_NCNN)
         backend_row.addWidget(QLabel("Backend"))

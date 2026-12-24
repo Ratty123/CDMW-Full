@@ -60,6 +60,13 @@ class ArchiveModReadyExportMixin:
         show_active_file_authority_audit_option: bool = False,
         parent: Optional[QWidget] = None,
     ) -> Optional[Tuple[Path, ModPackageInfo, bool, bool, ModPackageExportOptions]]:
+        # Only exports that rebuild a model offer these options.
+        rebuilds_mesh = (
+            show_include_related_files_option
+            or show_texture_resolution_manifest_option
+            or show_material_authority_report_option
+            or show_active_file_authority_audit_option
+        )
         dialog_parent = parent if parent is not None else self
         dialog = QDialog(dialog_parent)
         dialog.setObjectName("layout_cdmw_ui_archive_browser_mod_ready_export__prompt_archive_mod_ready_export_target_dialog")
@@ -67,14 +74,7 @@ class ArchiveModReadyExportMixin:
         dialog.setModal(True)
         dialog.resize(
             860,
-            500
-            if (
-                show_include_related_files_option
-                or show_texture_resolution_manifest_option
-                or show_material_authority_report_option
-                or show_active_file_authority_audit_option
-            )
-            else 420,
+            500 if rebuilds_mesh else 420,
         )
 
         layout = QVBoxLayout(dialog)
@@ -184,6 +184,7 @@ class ArchiveModReadyExportMixin:
         )
         hint_label.setWordWrap(True)
         hint_label.setObjectName("HintLabel")
+        hint_label.setVisible(rebuilds_mesh)
         layout.addWidget(hint_label)
 
         button_row = QHBoxLayout()

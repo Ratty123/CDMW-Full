@@ -4,7 +4,7 @@ from PySide6.QtCore import QSize, QTimer, Qt
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
-from cdmw.ui.texture_workflow.editor_images import _create_tool_icon
+from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon, texture_tool_icon_size
 from cdmw.ui.layout_utils import build_responsive_splitter_sizes, clamp_splitter_sizes, responsive_sidebar_bounds
 
 
@@ -128,8 +128,8 @@ class TextureEditorUiShellMixin:
 
     def _apply_font_sensitive_metrics(self, font: QFont) -> None:
         metrics = QFontMetrics(font)
-        tool_button_height = max(22, metrics.height() + 6)
-        tool_icon_size = max(14, min(18, metrics.height() + 2))
+        tool_button_height = texture_tool_icon_size(metrics) + 8
+        tool_icon_size = texture_tool_icon_size(metrics)
 
         self._apply_document_tab_bar_style(font)
         self._refresh_tool_button_icons()
@@ -140,7 +140,7 @@ class TextureEditorUiShellMixin:
     def _refresh_tool_button_icons(self) -> None:
         palette = QApplication.palette()
         for tool_key, button in self.tool_buttons.items():
-            button.setIcon(_create_tool_icon(tool_key, palette))
+            button.setIcon(texture_tool_icon(tool_key, palette))
 
     def sync_ui_font(self, font: QFont) -> None:
         applied_font = QFont(font)

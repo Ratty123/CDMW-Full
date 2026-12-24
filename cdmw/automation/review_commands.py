@@ -885,24 +885,32 @@ def new_item_search(window, args: dict) -> dict[str, object]:
 
 
 def new_item_pick(window, args: dict) -> dict[str, object]:
-    """Click the first template whose row holds ``match`` (any case), or row ``row``."""
+    """Click the template named ``match`` (any case), or row ``row``.
+
+    ``match`` is an internal name, an in-game name or an item key: the whole name first,
+    then the first row that holds it.
+    """
 
     _tab, workflow = _new_item(window)
     if workflow is None:
         raise RuntimeError("Create New Item is not open yet.")
     matches = workflow.template_panel.matches
-    wanted = str(args.get("match", "")).casefold()
-    chosen = None
-    for row in range(matches.topLevelItemCount()):
-        item = matches.topLevelItem(row)
-        if (wanted and wanted in str(item.text(0)).casefold()) or (not wanted and row == int(args.get("row", 0))):
-            chosen = item
-            break
+    wanted = str(args.get("match", "")).strip().casefold()
+    rows = [matches.topLevelItem(row) for row in range(matches.topLevelItemCount())]
+    if wanted:
+        named = [(item, [str(item.text(column)).casefold() for column in range(3)]) for item in rows]
+        chosen = next((item for item, names in named if wanted in names), None)
+        for column in (0, 1):
+            if chosen is None:
+                chosen = next((item for item, names in named if wanted in names[column]), None)
+    else:
+        row = int(args.get("row", 0))
+        chosen = rows[row] if 0 <= row < len(rows) else None
     if chosen is None:
         return {"picked": ""}
     matches.setCurrentItem(chosen)
     matches.itemClicked.emit(chosen, 0)
-    return {"picked": str(chosen.text(0))}
+    return {"picked": str(chosen.text(0)), "item_name": str(chosen.text(1))}
 
 
 def model_library_state(window, _args: dict) -> dict[str, object]:

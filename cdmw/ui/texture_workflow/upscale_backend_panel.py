@@ -131,6 +131,11 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         run_row.addStretch(1)
         upscale_layout.addLayout(run_row)
 
+    def show_upscale_run_action(self, *, upscaling: bool) -> None:
+        """The button names what the run does: without a method it only makes DDS files."""
+
+        self.run_upscale_button.setText("Run Upscale" if upscaling else "Make DDS Files")
+
     def _run_upscale(self) -> None:
         self.show_texture_review(operation="upscale")
         self.start_button.click()
@@ -139,7 +144,7 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         upscale_backend_grid = QVBoxLayout()
         upscale_backend_grid.setSpacing(8)
         self.upscale_backend_combo = QComboBox()
-        self._add_combo_choice(self.upscale_backend_combo, "Disabled", UPSCALE_BACKEND_NONE)
+        self._add_combo_choice(self.upscale_backend_combo, "No upscaling", UPSCALE_BACKEND_NONE)
         self._add_combo_choice(self.upscale_backend_combo, "chaiNNer", UPSCALE_BACKEND_CHAINNER)
         self._add_combo_choice(self.upscale_backend_combo, "Real-ESRGAN NCNN", UPSCALE_BACKEND_REALESRGAN_NCNN)
         self.upscale_backend_combo.setToolTip(
@@ -159,7 +164,7 @@ class TextureWorkflowUpscaleBackendPanelMixin:
         upscale_none_layout.setContentsMargins(0, 0, 0, 0)
         upscale_none_layout.setSpacing(8)
         no_upscale_hint = QLabel(
-            "Disabled: the app will rebuild DDS from the existing PNG root. If DDS-to-PNG conversion is enabled, Start stops after PNG creation."
+            "Makes DDS files from the PNG files you already have. With DDS-to-PNG conversion on, it stops after making the PNG files."
         )
         no_upscale_hint.setObjectName("HintLabel")
         no_upscale_hint.setWordWrap(True)

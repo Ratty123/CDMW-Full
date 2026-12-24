@@ -290,6 +290,25 @@ def test_actions_wrap_without_squeezing_translated_text(app):
     panel.deleteLater()
 
 
+def test_a_caption_shares_the_middle_line_of_the_field_beside_it(app):
+    panel = QWidget()
+    layout = WrappingLayout(panel)
+    caption, field, tall = QLabel("Speaker"), QPushButton("Everyone"), QWidget()
+    field.setMinimumHeight(32)
+    layout.addWidget(caption)
+    layout.addWidget(field)
+    panel.resize(500, 200)
+    panel.show()
+    _settle(app)
+    assert abs(caption.geometry().center().y() - field.geometry().center().y()) <= 1
+    tall.setMinimumSize(60, 160)  # a block beside them: every item starts at the top
+    layout.addWidget(tall)
+    _settle(app)
+    assert caption.y() == field.y() == tall.y()
+    panel.close()
+    panel.deleteLater()
+
+
 def test_settings_performance_cards_use_one_column_when_narrow(app, tmp_path):
     from cdmw.services.settings_service import create_settings
     from cdmw.ui.settings_tab import SettingsTab

@@ -726,3 +726,52 @@ def test_editor_controls_come_back_after_a_visit_to_replace(workspace, tmp_path)
     assert editor.tool_buttons["paint"].isEnabled()
     assert editor.canvas.isEnabled() and editor.save_png_button.isEnabled()
     assert editor.status_label.property("_i18n_source_text") != "Preparing replacement review..."
+
+
+def test_edit_tools_show_a_name_and_an_icon_of_their_own(workspace):
+    from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon
+
+    window, textures, _matcher = workspace
+    textures.set_texture_mode("edit")
+    wait_for(lambda: created_tool_widget(window.texture_editor_tab) is not None)
+    editor = created_tool_widget(window.texture_editor_tab)
+    pictures = set()
+    for key, button in editor.tool_buttons.items():
+        assert button.text().strip() and button.toolButtonStyle() == Qt.ToolButtonTextBesideIcon
+        assert button.toolTip() and button.toolTip() != button.text()
+        image = texture_tool_icon(key, button.palette()).pixmap(24, 24).toImage()
+        assert any(image.pixelColor(x, y).alpha() for x in range(image.width()) for y in range(image.height())), key
+        pictures.add(bytes(image.constBits()))
+    assert len(pictures) == len(editor.tool_buttons) == 15
+
+
+def test_upscale_names_what_the_run_does(workspace):
+    from cdmw.constants import UPSCALE_BACKEND_NONE, UPSCALE_BACKEND_REALESRGAN_NCNN
+
+    _window, textures, _matcher = workspace
+    textures.set_texture_mode("upscale")
+    textures.chainner_section.ensure_body_built()
+    for backend, label in ((UPSCALE_BACKEND_NONE, "Make DDS Files"), (UPSCALE_BACKEND_REALESRGAN_NCNN, "Run Upscale")):
+        textures.upscale_backend_combo.setCurrentIndex(textures.upscale_backend_combo.findData(backend))
+        textures._apply_upscale_backend_state()
+        assert textures.run_upscale_button.text() == label
+
+
+def test_a_texture_opened_twice_by_differently_written_paths_is_one_row(workspace, tmp_path):
+    from PIL import Image
+
+    window, textures, _matcher = workspace
+    folder = tmp_path / "cache" / "0012"
+    folder.mkdir(parents=True)
+    source = folder / "cd_sword_01.png"
+    Image.new("RGBA", (8, 8), (90, 40, 20, 255)).save(source)
+    textures.set_texture_mode("edit")
+    entry = ArchiveEntry("character/texture/cd_sword_01.dds", tmp_path / "0.pamt", tmp_path / "0.paz", 0, 0, 0, 0, 0)
+    for written in (source, folder / ".." / "0012" / "cd_sword_01.png"):
+        textures.open_prepared_archive_texture(entry, written)
+        wait_for(lambda: len(textures.job.sessions) == 1 and not textures.job.busy
+                 and not created_tool_widget(window.texture_editor_tab)._busy())
+        assert len(textures.job.assets) == 1
+        assert textures.asset_list.topLevelItemCount() == 1
+        row = textures.asset_list.topLevelItem(0)
+        assert row.text(1) == "cd_sword_01.dds" and row.toolTip(1) == "character/texture/cd_sword_01.dds"

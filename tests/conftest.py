@@ -80,6 +80,12 @@ def _isolate_legacy_appdata_stores(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_installed_dmm(monkeypatch):
+    """Tests must never find, or read, a developer's real DMM; a test that needs one names its folder."""
+    monkeypatch.setattr("cdmw.services.dmm_send.usual_dmm_places", lambda: [])
+
+
+@pytest.fixture(autouse=True)
 def _isolate_shared_preview_settings(tmp_path, monkeypatch):
     """Give each test its own shared Preview settings store.
 

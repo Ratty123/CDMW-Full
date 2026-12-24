@@ -192,6 +192,11 @@ def _archive_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     selected = _selected_row_count(tree)
     shown = _collection_count(sources, "archive_filtered_entries")
     total = _collection_count(sources, "archive_entries")
+    if not shown and not total:
+        # The archive index keeps the rows itself; Browse Archives knows how many matched.
+        matches = _first_attribute(sources, "archive_remote_total_matches")
+        if isinstance(matches, int) and matches > 0:
+            shown = total = matches
     count_fact = ""
     if shown is not None:
         count_fact = f"{shown:,}/{total:,} files" if total is not None and total != shown else f"{shown:,} files"

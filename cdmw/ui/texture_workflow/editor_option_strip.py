@@ -1,6 +1,6 @@
 """The option strip above the Textures canvas: the settings of the tool that is active.
 
-Textures > Edit shows its tools as a slim column of icons, and what the chosen tool can
+Textures > Edit shows its tools as one narrow column, and what the chosen tool can
 be set to in one strip over the canvas. The options used most are always there; the rest
 of the tool's options come with "More options". The Mesh Editor's texture panel keeps the
 form of the same rows (``TextureEditorTab._build_tool_settings_section``).
