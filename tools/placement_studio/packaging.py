@@ -80,6 +80,49 @@ PASS_CRITERIA: Tuple[str, ...] = (
 )
 
 
+# For a mod that only changes how moves play: speeds, chart timing and edited clips.
+MOVES_CHECKLIST: Tuple[str, ...] = (
+    "Load a save.",
+    "Play each move listed under Changes on its own, standing still.",
+    "Play the same moves in a combo, and let each one lead into the next.",
+    "Use them in a fight: hits, effects and sounds should come when the weapon reaches the target.",
+    "Dodge, block and jump out of the changed moves.",
+    "Get hit during a changed move.",
+    "Reload the save and play the moves again.",
+)
+
+MOVES_PASS_CRITERIA: Tuple[str, ...] = (
+    "Every changed move plays to its end, and the character never freezes or slides.",
+    "The next move starts when you expect it to.",
+    "Hits, effects and sounds still fit the motion.",
+    "Moves that are not listed under Changes play as before.",
+)
+
+# For a mod that only changes how the body hangs together: driven bones and rig behaviour.
+RIG_CHECKLIST: Tuple[str, ...] = (
+    "Load a save.",
+    "Stand idle and look at the body parts listed under Changes from all sides.",
+    "Walk, run, crouch, jump and turn quickly.",
+    "Draw a weapon, attack and dodge.",
+    "Ride a horse.",
+    "Look at other characters that share the changed skeleton.",
+    "Reload the save and look again.",
+)
+
+RIG_PASS_CRITERIA: Tuple[str, ...] = (
+    "The changed parts move the way you meant, without shaking or stretching.",
+    "Clothes, hair and weapons still follow the body.",
+    "Other characters look as before, unless the change was meant for them too.",
+)
+
+#: What `PackageNotes.checks` picks: the checklist and what passing it means.
+_CHECKS: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = {
+    "carry": (IN_GAME_CHECKLIST, PASS_CRITERIA),
+    "moves": (MOVES_CHECKLIST, MOVES_PASS_CRITERIA),
+    "rig": (RIG_CHECKLIST, RIG_PASS_CRITERIA),
+}
+
+
 class PackagingError(RuntimeError):
     """Raised when a package cannot be laid out as requested."""
 
@@ -95,6 +138,17 @@ class PackageMetadata:
 
     def title_for(self, manager: str) -> str:
         return self.name
+
+
+@dataclass(frozen=True, slots=True)
+class PackageNotes:
+    """What the README has to say about changes that no operation in the plan describes."""
+
+    #: (title, detail lines) for each: speeds, chart edits, driven bones, rig behaviour.
+    changes: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
+    #: What has to be looked at in game: how items are carried ("carry"), how changed moves
+    #: play ("moves"), or how the body moves ("rig").
+    checks: str = "carry"
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +195,7 @@ def build_readme(
     new_paths: Sequence[str],
     scope=None,
     patched: Sequence[str] = (),
+    notes: PackageNotes = PackageNotes(),
 ) -> str:
     """A README describing what the mod changes, generated from the operation list.
 
@@ -198,6 +253,11 @@ def build_readme(
         lines.append(f"  {len(animation_ops):>4}  animation substitutions")
     if retime_ops:
         lines.append(f"  {len(retime_ops):>4}  draw and put-away timing changes")
+    for title, detail in notes.changes:
+        lines.append(f"  {title}")
+        lines += [f"    {line}" for line in detail[:60]]
+        if len(detail) > 60:
+            lines.append(f"    ... and {len(detail) - 60} more")
     lines.append("")
 
     if retime_ops:
@@ -290,9 +350,10 @@ def build_readme(
         lines.append("")
 
     lines += ["Test checklist", "--------------"]
-    lines += [f"  [ ] {item}" for item in IN_GAME_CHECKLIST]
+    checklist, criteria = _CHECKS[notes.checks]
+    lines += [f"  [ ] {item}" for item in checklist]
     lines += ["", "Pass means", "----------"]
-    lines += [f"  - {item}" for item in PASS_CRITERIA]
+    lines += [f"  - {item}" for item in criteria]
     lines.append("")
     return "\n".join(lines)
 
@@ -433,6 +494,7 @@ def build_package(
     dmm_xml_patches: bool = True,
     manifest_json_extra: Optional[Mapping[str, object]] = None,
     shipped_paths: Sequence[str] = (),
+    notes: PackageNotes = PackageNotes(),
 ) -> PackageResult:
     """Build fresh output; explicitly approved replacement retains the complete old folder.
 
@@ -521,6 +583,7 @@ def build_package(
                     new_paths=new_paths,
                     scope=scope,
                     patched=patched,
+                    notes=notes,
                 ),
                 encoding="utf-8",
             )
@@ -590,6 +653,7 @@ def build_all(
     base_for: Optional[Callable[[str], Optional[bytes]]] = None,
     manifest_json_extra: Optional[Mapping[str, object]] = None,
     shipped_paths: Sequence[str] = (),
+    notes: PackageNotes = PackageNotes(),
 ) -> List[PackageResult]:
     """Emit every manager layout from one plan — the point of the operation model."""
 
@@ -617,6 +681,7 @@ def build_all(
                 base_for=base_for,
                 manifest_json_extra=manifest_json_extra,
                 shipped_paths=shipped_paths,
+                notes=notes,
             )
         )
     return results
@@ -685,6 +750,7 @@ def build_for_operations(
     managed_folder: bool = False,
     file_transforms: Optional[Mapping[str, object]] = None,
     manifest_json_extra: Optional[Mapping[str, object]] = None,
+    notes: PackageNotes = PackageNotes(),
 ) -> Tuple[List[PackageResult], object]:
     """Package exactly these operations, replayed onto vanilla, or refuse and say why.
 
@@ -703,6 +769,7 @@ def build_for_operations(
     `motion_mod_compose.ChartTransform`) are applied after the replay: to the bytes an
     operation wrote for that path, else to the transform's own shipped bytes. Chart edits
     from Moves & Speed compose with a carry hand-off retime on the same `.paac` this way.
+    `notes` describes them in the README, which is otherwise written from the operations.
     """
 
     from .preflight import operation_manifest, run_preflight
@@ -789,5 +856,6 @@ def build_for_operations(
         base_for=base_for,
         manifest_json_extra=manifest_json_extra,
         shipped_paths=shipped,
+        notes=notes,
     )
     return results, verdict

@@ -164,13 +164,17 @@ _LAZY_TAB_NAMES = {
         "_combat_friendly_layout _combat_friendly_widgets _combat_inspector_page _combat_mirror "
         "_combat_only_this _combat_play_button _combat_raw_section _combat_shared "
         "_combat_sound_apply_button _combat_sound_combo _combat_sound_picker _combat_sound_search "
-        "_combat_start_spin _combat_status _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
+        "_combat_start_spin _combat_status _combat_blend_timing _combat_timeline _combat_timeline_scroll _combat_title _combat_value_edit "
         "_duration_sync_bar _duration_sync_dismiss_button _duration_sync_end_button "
         "_duration_sync_label _duration_sync_scale_button "
         "_timeline_hscroll _timeline_show_empty_box _timeline_unit_switch _timeline_zoom_in "
         "_timeline_zoom_label _timeline_zoom_reset _timeline_zoom_out _timeline_collapse_button"
     ),
     "edit": (
+        "_clip_blend_note _facial_add _facial_browse_button _facial_browse_path _facial_clip_combo "
+        "_facial_duration _facial_ease _facial_fade _facial_list _facial_play_motion _facial_remove "
+        "_facial_start _facial_strength _mocap_fit_contacts_box _mocap_joint_limits_box "
+        "_reach_joint_limits _reach_spine_give "
         "_advanced_edit_layers _advanced_edit_section _animation_editor_page _bridge_apply_blender_button _bridge_blender_status "
         "_bridge_edit_blender_button _clip_edit_add_button _clip_edit_body "
         "_clip_edit_export_button _clip_edit_picker_combo _clip_edit_picker_load_button "
@@ -209,6 +213,7 @@ _LAZY_TAB_NAMES = {
         "_start_over_button"
     ),
     "advanced": (
+        "_blend_advice _blend_durations _blend_space _blend_window "
         "_advanced_mode_buttons _advanced_page_box _advanced_tabs _behaviour_apply "
         "_blend_add_button _blend_box _blend_data _blend_path _blend_read_button _blend_rows "
         "_blend_status _blend_table "
@@ -895,6 +900,9 @@ class PlacementStudioWindow(
         model = self._model_box.currentData()
         if not model:
             return
+        if getattr(self, "_pending_chart_play", None) is None:
+            # Picked by hand. A move that brings its own character along keeps its set open.
+            self._show_character_movesets()
         if self._background_loading:
             self._request_model(model)
             return

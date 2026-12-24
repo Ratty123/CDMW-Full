@@ -132,7 +132,25 @@ class MovesBrowserMixin:
             switch.set_value(source)
         self._on_moves_source_changed(source)
 
-    def _refresh_playable_sets(self) -> None:
+    def _show_character_movesets(self) -> None:
+        """After another character was picked: list their sets first and open one of theirs.
+
+        A chart opened under All charts stays, and so does a set this character already plays.
+        """
+
+        box = self.__dict__.get("_playable_chart_box")
+        model = str(self._model_box.currentData() or "").lower()
+        if box is None or not model or not box.count():
+            return
+        opened = str(box.currentData() or "").lower()
+        entry = self._catalog_entry(opened)
+        if entry is None or not entry.playable or f"/{model}/" in opened \
+                or opened != str(getattr(self, "_combat_path", "") or "").lower() \
+                or not any(f"/{model}/" in str(item.path).lower() for item in self._catalog):
+            return
+        self._refresh_playable_sets(keep=False)
+
+    def _refresh_playable_sets(self, *, keep: bool = True) -> None:
         """Populate the Playable sets dropdown from the loaded chart catalog."""
 
         box = self.__dict__.get("_playable_chart_box")
@@ -142,7 +160,9 @@ class MovesBrowserMixin:
         playable = [entry for entry in catalog if getattr(entry, "playable", "") or getattr(entry, "characters", ())]
         if not playable:
             playable = list(catalog)
-        current_model = (getattr(getattr(self, "_session", None), "model", "") or "").lower()
+        # The picked character, not the loaded one: the body is still being read after a switch.
+        current_model = str(self._model_box.currentData()
+                            or getattr(getattr(self, "_session", None), "model", "") or "").lower()
         # The character's own folder first: Damiane's pistol legs play on Kliff's skeleton, so the
         # skeleton alone put `sub_pistol_lower` at the top of Kliff's list.
         playable.sort(key=lambda entry: (
@@ -151,7 +171,7 @@ class MovesBrowserMixin:
             str(getattr(entry, "playable", "") or ""),
             str(getattr(entry, "label", "")),
         ))
-        previous = str(box.currentData() or self._playable_chart_path or "")
+        previous = str(box.currentData() or self._playable_chart_path or "") if keep else ""
         box.blockSignals(True)
         box.clear()
         for entry in playable:

@@ -317,7 +317,7 @@ _TRIM_WORDS = {
 
 #: Phase suffixes. These are kept — three clips that differ only by phase are three different
 #: clips, and collapsing them would put identical rows in the list.
-_PHASE = {"stt": "start", "ing": "during", "end": "end"}
+_PHASE = {"stt": "start", "ing": "during", "end": "end", "endl": "end, left", "endr": "end, right"}
 
 #: Tokens that name a stance. `std` is only "standing" when none of these is present: in
 #: `sit_base_std` it marks the standard variant *of sitting*, so spelling it out as well gave
@@ -339,7 +339,10 @@ _TRIM_ABBREV = {
     "swd": "Sword", "lswd": "Longsword", "dlsd": "Dual swords",
     "swds": "Sword and shield", "spr": "Spear", "hm": "Hammer",
     "sythe": "Scythe", "bow": "Bow", "arw": "Arrow", "pst": "Pistol",
+    "rpr": "Rapier", "2rpr": "Dual rapiers", "baxe": "Battle axe", "1hcn": "Hand cannon",
+    "att": "Attack", "def": "Defend", "comb": "Combo",
     "f": "forward", "b": "back", "l": "left", "r": "right", "s": "sideways",
+    "fl": "forward left", "fr": "forward right", "bl": "back left", "br": "back right",
     "lk": "corpse", "rd": "riding",
 }
 

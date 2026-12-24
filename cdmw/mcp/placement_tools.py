@@ -997,7 +997,8 @@ def _save(call):
                 groups = inputs.get("chart_groups") or ()
                 if groups:
                     window._forget_saved_speed({group.key for group in groups})
-                window._show_saved_mod(request, result.results[0].root, window._backup_note(result.backup))
+                window._show_saved_mod(
+                    request, result.results[0].root, window._backup_note(result.backup), result.checks)
             return _history(window)
         return None
 
