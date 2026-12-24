@@ -455,7 +455,7 @@ class ReplaceFromArchivePickerDialog(QDialog):
             self.setWindowTitle("Choose Damiane Head Reference")
         self.resize(1360, 820)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Choose another PAC, PAM, or PAMLOD already present in the loaded archives. "
@@ -851,7 +851,7 @@ class ReplaceFromArchiveReviewDialog(QDialog):
         self.resize(1220, 760)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         summary = QLabel(
             f"Source: {plan.request.source_entry.path}\nTarget: {plan.request.target_entry.path}"

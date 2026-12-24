@@ -176,8 +176,8 @@ class ArchiveBinarySidecarActionsMixin(SkinnedDecalActionsMixin):
         dialog.setWindowTitle(f"Inspect Sidecar - {entry.basename}")
         dialog.resize(940, 680)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         guidance = QLabel(
             "Experimental read-only decode. Strings, references, offsets, count/table candidates, and numeric rows are shown for schema recovery; writing is disabled until safe rebuilds are proven."

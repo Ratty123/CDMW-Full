@@ -281,8 +281,8 @@ class ArchiveSourceMixActionsMixin:
         dialog.resize(980, 520)
         source_task_controller = source_mix_task_controller_for_guard(self.shell, dialog)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Add a loose mod folder or .pamt/.paz source, then choose replacement payloads by virtual path. "
             "No binary merge is performed; selected source bytes replace the matching archive target in a loose package."

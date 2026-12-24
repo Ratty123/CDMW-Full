@@ -136,10 +136,10 @@ class TextureEditorNavigator(QWidget):
     def paintEvent(self, event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         try:
-            painter.fillRect(self.rect(), QColor("#1B202A"))
+            painter.fillRect(self.rect(), self.palette().color(QPalette.ColorRole.Base))
             target = self._target_rect()
             if target.isEmpty():
-                painter.setPen(QColor("#8B97AA"))
+                painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
                 painter.drawText(self.rect(), Qt.AlignCenter, translate_active_ui_text("Navigator"))
                 return
             painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
@@ -288,7 +288,6 @@ class TextureEditorRuler(QWidget):
             line = QColor(ink)
             line.setAlpha(60)
             ink.setAlpha(165)
-            painter.fillRect(self.rect(), palette.color(QPalette.Window))
             if self._image_length <= 0:
                 return
             across = self._orientation == Qt.Horizontal

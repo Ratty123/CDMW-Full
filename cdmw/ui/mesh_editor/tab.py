@@ -243,7 +243,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         self.character_context_toolbar = QFrame(self)
         self.character_context_toolbar.setObjectName("MeshEditorCharacterContextToolbar")
         character_context_toolbar_layout = QHBoxLayout(self.character_context_toolbar)
-        character_context_toolbar_layout.setContentsMargins(8, 3, 8, 3)
+        character_context_toolbar_layout.setContentsMargins(8, 4, 8, 4)
         character_context_toolbar_layout.addStretch(1)
         self.character_context_toggle_button = QPushButton("Character Context")
         self.character_context_toggle_button.setCheckable(True)

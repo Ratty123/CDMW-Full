@@ -229,7 +229,7 @@ class PacXmlConnectionGraphView(QWidget):
         self._edge_list_items: dict[str, QTreeWidgetItem] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(4)
 
         header = QHBoxLayout()
         self.status_label = QLabel("Connections have not been resolved yet.")

@@ -53,7 +53,7 @@ def add_titled_help_header(layout: QVBoxLayout, title: str, text: str) -> None:
     container.setFixedHeight(24)
     row = QHBoxLayout(container)
     row.setContentsMargins(0, 0, 0, 0)
-    row.setSpacing(8)
+    row.setSpacing(6)
     title_label = QLabel(title)
     title_label.setObjectName("FlatSectionTitle")
     row.addWidget(title_label, alignment=Qt.AlignLeft | Qt.AlignVCenter)

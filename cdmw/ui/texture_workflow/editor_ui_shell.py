@@ -136,7 +136,7 @@ class TextureEditorUiShellMixin:
         self._refresh_tool_button_icons()
         for button in self.tool_buttons.values():
             button.setMinimumHeight(tool_button_height)
-            button.setIconSize(QSize(tool_icon_size, tool_icon_size))
+            button.setIconSize(QSize(tool_icon_size + 4, tool_icon_size))  # the 4 px stand before the name
         if self.workspace_embedded:
             for color_field in (self.paint_color_edit, self.secondary_color_edit):
                 color_field.setFixedWidth(metrics.horizontalAdvance("#DDDDDD") + 28)

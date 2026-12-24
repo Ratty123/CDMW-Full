@@ -29,7 +29,6 @@ class ToolOptionStrip(QFrame):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setObjectName("EditorActionPane")
         self._cells: dict[str, tuple[QWidget, QWidget]] = {}
         self._arranged = False
         self._layout = WrappingLayout(self)

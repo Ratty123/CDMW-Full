@@ -63,8 +63,8 @@ class RemoteArchiveOriginalDialog(QDialog):
         self.setWindowTitle(title)
         self.resize(900, 620)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         hint = QLabel(hint if hint is not None else
             "Filter the standalone archive catalogue, then choose the original that matches the edited texture.")

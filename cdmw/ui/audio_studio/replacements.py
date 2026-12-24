@@ -154,7 +154,6 @@ class ReplacementTray(QFrame):
         row.addWidget(self.list_button)
         row.addWidget(self.status_label, 1)
         row.addWidget(self.project_action.button)
-        row.addWidget(self.write_button)
         return row
 
     def _build_details(self) -> QWidget:

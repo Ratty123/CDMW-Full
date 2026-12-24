@@ -328,7 +328,7 @@ def _preview_model_step_013(_state):
     _state.parts_outliner_panel.setObjectName('PartsRoutingOutlinerPropertiesStack')
     _state.parts_outliner_layout = _state.QVBoxLayout(_state.parts_outliner_panel)
     _state.parts_outliner_layout.setContentsMargins(0, 0, 0, 0)
-    _state.parts_outliner_layout.setSpacing(3)
+    _state.parts_outliner_layout.setSpacing(4)
     _state.advanced_part_tools_section = _state.CollapsibleSection('Transform and Parts', expanded=False)
     # The transform factory inserts the whole-model controls before this
     # per-part inspector and routing overview in the same section.

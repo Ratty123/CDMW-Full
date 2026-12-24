@@ -52,7 +52,7 @@ class InstalledCharacterModels(QDialog):
         self._models.completed.connect(self._models_ready)
         self._models.failed.connect(self._models_failed)
         layout = QVBoxLayout(self)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
         self.context = QLabel()
         self.context.setTextFormat(Qt.TextFormat.PlainText)
         self.context.setWordWrap(True)

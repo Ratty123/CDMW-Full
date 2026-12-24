@@ -42,6 +42,16 @@ def _button_signature(widget: QAbstractButton, text: str) -> tuple:
     )
 
 
+def _mark_menu_button(widget: QPushButton | QToolButton) -> None:
+    """The style sheet leaves room for the arrow of a button that opens a menu."""
+
+    has_menu = widget.menu() is not None
+    if has_menu != bool(widget.property("hasMenu")):
+        widget.setProperty("hasMenu", has_menu)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
 def protect_control_text(widget: QWidget) -> None:
     """Remove pixel caps that are smaller than the current styled text hint."""
     if isinstance(widget, QLineEdit) and isinstance(widget.parent(), (QAbstractSpinBox, QComboBox)):
@@ -49,6 +59,11 @@ def protect_control_text(widget: QWidget) -> None:
     is_button = isinstance(widget, QAbstractButton)
     button_text = widget.text() if is_button else ""
     text_button = is_button and bool(button_text)
+    if text_button and isinstance(widget, (QPushButton, QToolButton)):
+        from cdmw.ui.button_icons import dress_button
+
+        dress_button(widget)
+        _mark_menu_button(widget)
     if text_button and isinstance(widget, QToolButton) and widget.toolButtonStyle() == Qt.ToolButtonIconOnly:
         text_button = False
     if text_button or isinstance(widget, (QComboBox, QLineEdit, QAbstractSpinBox)):
@@ -70,7 +85,7 @@ def protect_control_text(widget: QWidget) -> None:
                 if value != previous[1][index]:
                     base[index] = value  # An owning feature changed its constraint.
         hint = widget.sizeHint()
-        height = max(base[1], hint.height(), widget.fontMetrics().height() + 12)
+        height = max(base[1], hint.height(), widget.fontMetrics().height() + 8)
         width = base[0]
         if text_button:
             text_width = widget.fontMetrics().size(Qt.TextShowMnemonic, button_text).width()

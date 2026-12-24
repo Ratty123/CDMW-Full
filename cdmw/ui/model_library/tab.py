@@ -162,8 +162,8 @@ class ModelLibraryTab(
         self._updating_column_filters = False
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setSpacing(6)
         root_layout.addWidget(build_command_strip(self))
         root_layout.addWidget(build_filters_strip(self))
 

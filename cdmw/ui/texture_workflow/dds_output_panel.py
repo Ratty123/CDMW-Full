@@ -48,7 +48,7 @@ class TextureWorkflowDdsOutputPanelMixin:
         dds_output_group = QWidget()
         dds_output_layout = QVBoxLayout(dds_output_group)
         dds_output_layout.setContentsMargins(0, 0, 0, 0)
-        dds_output_layout.setSpacing(8)
+        dds_output_layout.setSpacing(6)
 
         self.enable_dds_staging_checkbox = QCheckBox("Convert DDS to PNG")
         self.enable_dds_staging_checkbox.setToolTip("Create source PNGs from DDS before processing")
@@ -122,7 +122,7 @@ class TextureWorkflowDdsOutputPanelMixin:
         self.dds_custom_size_widget = QWidget()
         custom_size_row = QHBoxLayout(self.dds_custom_size_widget)
         custom_size_row.setContentsMargins(0, 0, 0, 0)
-        custom_size_row.setSpacing(8)
+        custom_size_row.setSpacing(6)
         custom_size_row.addWidget(self.dds_custom_width_spin)
         custom_size_row.addWidget(QLabel("x"))
         custom_size_row.addWidget(self.dds_custom_height_spin)
@@ -130,22 +130,22 @@ class TextureWorkflowDdsOutputPanelMixin:
 
         dds_output_summary_row = QVBoxLayout()
         dds_output_summary_row.setContentsMargins(0, 0, 0, 0)
-        dds_output_summary_row.setSpacing(10)
+        dds_output_summary_row.setSpacing(6)
 
         dds_output_options_panel = QFrame()
         dds_output_options_panel.setObjectName("DdsFlowPanel")
         dds_output_options_panel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         dds_output_options_layout = QFormLayout(dds_output_options_panel)
-        dds_output_options_layout.setContentsMargins(10, 10, 10, 10)
-        dds_output_options_layout.setHorizontalSpacing(10)
-        dds_output_options_layout.setVerticalSpacing(8)
+        dds_output_options_layout.setContentsMargins(8, 8, 8, 8)
+        dds_output_options_layout.setHorizontalSpacing(6)
+        dds_output_options_layout.setVerticalSpacing(6)
         dds_output_options_layout.setRowWrapPolicy(QFormLayout.WrapAllRows)
 
         self.enable_dds_staging_checkbox.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         dds_output_header_widget = QWidget()
         dds_output_header_layout = QHBoxLayout(dds_output_header_widget)
         dds_output_header_layout.setContentsMargins(0, 0, 0, 0)
-        dds_output_header_layout.setSpacing(8)
+        dds_output_header_layout.setSpacing(6)
         dds_output_header_layout.addWidget(self.enable_dds_staging_checkbox, 1)
         dds_output_header_layout.addWidget(make_help_button(
             "DDS Output defines the global rebuild defaults for files without a workflow-profile override. "

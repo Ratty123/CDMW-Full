@@ -442,7 +442,7 @@ class MediaPreviewWidget(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
         self.info_label = QLabel(message)
         self.info_label.setWordWrap(True)
@@ -458,7 +458,7 @@ class MediaPreviewWidget(QWidget):
         # decoded one sound at a time, so the reader picks which one plays. The
         # row stays hidden for the ordinary single-stream file.
         self.track_row = QHBoxLayout()
-        self.track_row.setSpacing(8)
+        self.track_row.setSpacing(6)
         self.track_label = QLabel("Sound:")
         self.track_label.setObjectName("HintLabel")
         self.track_combo = QComboBox()
@@ -477,7 +477,7 @@ class MediaPreviewWidget(QWidget):
             layout.addWidget(self.video_widget, stretch=1)
 
             controls_row = QHBoxLayout()
-            controls_row.setSpacing(8)
+            controls_row.setSpacing(6)
             self.play_button = QPushButton("Play")
             self.stop_button = QPushButton("Stop")
             self.position_slider = QSlider(Qt.Horizontal)

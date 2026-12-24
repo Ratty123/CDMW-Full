@@ -85,8 +85,8 @@ class ArchiveReferencePreviewMixin:
         dialog.resize(1040, 760)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         title_label = QLabel(result.title or entry.basename)
         title_label.setObjectName("SectionTitle")
@@ -98,7 +98,7 @@ class ArchiveReferencePreviewMixin:
         layout.addWidget(meta_label)
 
         action_row = QHBoxLayout()
-        action_row.setSpacing(8)
+        action_row.setSpacing(6)
         export_button = QPushButton("Export DDS..." if entry.extension == ".dds" else "Export...")
         action_row.addWidget(export_button)
         edit_hkx_button: Optional[QPushButton] = None

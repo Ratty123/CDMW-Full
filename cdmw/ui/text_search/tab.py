@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSplitter,
     QSizePolicy,
@@ -45,6 +44,7 @@ from cdmw.ui.text_search.export_actions import TextSearchExportMixin
 from cdmw.ui.text_search.preview_panel import TextSearchPreviewMixin
 from cdmw.ui.text_search.remote_catalogue import TextSearchArchiveCatalogueMixin
 from cdmw.ui.text_search.workers import TextSearchExportWorker, TextSearchPreviewWorker, TextSearchWorker
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.widgets import (
     CodePreviewEditor,
     CollapsibleSection,
@@ -137,8 +137,8 @@ class TextSearchTab(
         self._column_autofit_timer.timeout.connect(self.auto_fit_columns)
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setSpacing(6)
 
         self.main_splitter = QSplitter(Qt.Horizontal)
         self.main_splitter.setChildrenCollapsible(False)
@@ -147,8 +147,8 @@ class TextSearchTab(
         controls_group = QFrame()
         controls_group.setProperty("surfaceCard", True)
         controls_layout = QVBoxLayout(controls_group)
-        controls_layout.setContentsMargins(10, 10, 10, 10)
-        controls_layout.setSpacing(8)
+        controls_layout.setContentsMargins(8, 8, 8, 8)
+        controls_layout.setSpacing(6)
 
         self.query_edit = QLineEdit()
         self.query_edit.setPlaceholderText("Text to find, e.g. material or <Texture")
@@ -178,7 +178,7 @@ class TextSearchTab(
         self.search_progress_label = QLabel("Ready.")
         self.search_progress_label.setObjectName("HintLabel")
         self.search_progress_label.setWordWrap(True)
-        self.search_progress_bar = QProgressBar()
+        self.search_progress_bar = WorkProgressBar()
         self.search_progress_bar.setRange(0, 1)
         self.search_progress_bar.setValue(0)
         self.search_progress_bar.setFormat("Ready")
@@ -237,7 +237,7 @@ class TextSearchTab(
         from cdmw.ui.empty_states import ActionEmptyState
 
         self._searched_query = None
-        self.results_empty_state = ActionEmptyState(SEARCH_READY_TEXT, SEARCH_BUTTON_TEXT, run=self.start_search)
+        self.results_empty_state = ActionEmptyState(SEARCH_READY_TEXT, SEARCH_BUTTON_TEXT, icon="search", run=self.start_search)
         self.results_stack.addWidget(self.results_empty_state)
         self.results_stack.addWidget(self.results_tree)
         results_layout.addWidget(self.results_stack, stretch=1)
@@ -260,7 +260,7 @@ class TextSearchTab(
         preview_group = QFrame()
         preview_group.setProperty("surfaceCard", True)
         preview_layout = QVBoxLayout(preview_group)
-        preview_layout.setContentsMargins(10, 10, 10, 10)
+        preview_layout.setContentsMargins(8, 8, 8, 8)
         preview_layout.setSpacing(6)
         self.preview_title_label = QLabel("Select a matching file")
         self.preview_title_label.setObjectName("FlatSectionTitle")
@@ -402,7 +402,7 @@ class TextSearchTab(
         """Where to search, which files, how to match and where exports go."""
 
         grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
+        grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(6)
 
         self.source_combo = QComboBox()
@@ -452,7 +452,7 @@ class TextSearchTab(
         grid.addWidget(self.extensions_edit, 3, 1, 1, 2)
 
         match_row = QHBoxLayout()
-        match_row.setSpacing(10)
+        match_row.setSpacing(6)
         match_row.addWidget(self.case_sensitive_checkbox)
         match_row.addWidget(self.regex_checkbox)
         match_row.addStretch(1)

@@ -85,8 +85,8 @@ class ArchiveAppearanceCommonMixin:
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_common__select_archive_appearance_candidate_dialog")
         dialog.setWindowTitle("Choose Body Appearance Context")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         label = QLabel(
             "Multiple appearance XML files reference this selection. Choose the body/head/hair/armor context to use for the composite preview."
         )

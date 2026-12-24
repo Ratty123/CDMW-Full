@@ -10,7 +10,7 @@ class WrappingLayout(QLayout):
         self._items = []
         self._columns = columns
         self.setContentsMargins(0, 0, 0, 0)
-        self.setSpacing(8)
+        self.setSpacing(6)
 
     def addItem(self, item) -> None:
         self._items.append(item)

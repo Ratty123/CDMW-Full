@@ -22,7 +22,7 @@ class ShortcutEditorDialog(QDialog):
         self._edits: Dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
         hint = QLabel("Set the shortcuts you want for common Textures actions.")
         hint.setWordWrap(True)
@@ -32,7 +32,7 @@ class ShortcutEditorDialog(QDialog):
         form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
+        form.setVerticalSpacing(6)
         for key, label in labels.items():
             edit = QKeySequenceEdit()
             edit.setMaximumSequenceLength(1)

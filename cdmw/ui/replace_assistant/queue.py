@@ -793,8 +793,8 @@ class ReplaceAssistantQueueMixin:
         dialog.setWindowTitle("Choose archive original DDS")
         dialog.resize(900, 620)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         hint_label = QLabel(
             "Filter the loaded archive DDS entries, then choose the original that matches the edited texture."

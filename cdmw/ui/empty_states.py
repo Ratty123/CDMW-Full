@@ -1,6 +1,6 @@
 """Empty states that say what to do next (P11 step 6).
 
-An empty panel shows one short sentence and one button, and the button runs the next
+An empty panel shows a picture of what belongs there, one short sentence and one button, and the button runs the next
 step as a registry command (P12), so it shares the command's label, availability and
 reason with the menus, the palette and the keys. The empty state replaces the panel's
 controls: `EmptyStateSwitch` shows either the content or its empty state, never both.
@@ -11,8 +11,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget
+
+
+#: The picture's size; small enough to stay quiet, large enough to be seen first.
+PICTURE_EXTENT = 40
 
 
 def _localize(widget: QWidget) -> None:
@@ -39,7 +43,8 @@ class ActionEmptyState(QWidget):
 
     def __init__(self, sentence: str, button_text: str = "", command_id: str = "", *,
                  run: Callable[[], object] | None = None, reason: Callable[[], str] | None = None,
-                 registry=None, density: str | None = None, parent: QWidget | None = None) -> None:
+                 icon: str = "folder", registry=None, density: str | None = None,
+                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("EmptyStatePanel")
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -53,6 +58,10 @@ class ActionEmptyState(QWidget):
 
         self._layout = QVBoxLayout(self)
         self._layout.addStretch(1)
+        self._icon = icon
+        self.picture = QLabel(self)
+        self.picture.setAlignment(Qt.AlignCenter)
+        self._layout.addWidget(self.picture)
         self.sentence_label = QLabel(self)
         self.sentence_label.setObjectName("EmptyStateTitle")
         self.sentence_label.setAlignment(Qt.AlignCenter)
@@ -62,6 +71,7 @@ class ActionEmptyState(QWidget):
         row.addStretch(1)
         self.button = QPushButton(self)
         self.button.setObjectName("EmptyStateAction")
+        self.button.setProperty("primaryAction", True)
         self.button.clicked.connect(self._clicked)
         row.addWidget(self.button)
         row.addStretch(1)
@@ -171,10 +181,21 @@ class ActionEmptyState(QWidget):
         # A little more air than a panel's own padding: the state is the panel's content.
         self._layout.setContentsMargins(pad_x * 3, pad_y * 3, pad_x * 3, pad_y * 3)
         self._layout.setSpacing(spacing * 2)
-        self.button.setMinimumHeight(metrics.control_height + metrics.frame_pad[1] * 2)
+        self._draw_picture()
+
+    def _draw_picture(self) -> None:
+        from cdmw.ui.button_icons import quiet_icon
+
+        extent = PICTURE_EXTENT
+        self.picture.setPixmap(quiet_icon(self._icon, extent).pixmap(QSize(extent, extent), self.devicePixelRatioF()))
+
+    def resizeEvent(self, event) -> None:
+        # A low panel has room for the sentence and the button, not for the picture.
+        self.picture.setVisible(event.size().height() >= PICTURE_EXTENT * 4)
+        super().resizeEvent(event)
 
     def changeEvent(self, event) -> None:
-        if event.type() in (QEvent.FontChange, QEvent.StyleChange):
+        if event.type() in (QEvent.FontChange, QEvent.StyleChange, QEvent.PaletteChange):
             self._apply_metrics()
         super().changeEvent(event)
 

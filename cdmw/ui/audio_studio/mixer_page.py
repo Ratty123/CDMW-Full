@@ -335,7 +335,7 @@ class BusMixerPage(QWidget):
         inspector_pane.setMinimumWidth(350)
         inspector_layout = QVBoxLayout(inspector_pane)
         inspector_layout.setContentsMargins(0, 0, 0, 0)
-        inspector_layout.setSpacing(8)
+        inspector_layout.setSpacing(6)
 
         self.inspector_group = QGroupBox("Selected group")
         self.inspector_group.setObjectName("audioStudioMixerInspector")

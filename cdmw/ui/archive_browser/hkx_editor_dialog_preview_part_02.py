@@ -128,7 +128,7 @@ def _dialog_step_0058(_state):
         picker.resize(960, 560)
         picker_layout = _state.QVBoxLayout(picker)
         picker_layout.setContentsMargins(12, 12, 12, 12)
-        picker_layout.setSpacing(8)
+        picker_layout.setSpacing(6)
         picker_hint = _state.QLabel(
             "Choose the .pac, .pam, or .pamlod model that should be used for this HKX preview. "
             "Rows are ranked by same-stem, package, role, and path-token evidence; use the filter when the automatic match is weak."

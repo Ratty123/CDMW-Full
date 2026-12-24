@@ -222,7 +222,7 @@ class GameTablesEditor(QWidget):
         layout = QVBoxLayout(self)
         if side_by_side:
             layout.setContentsMargins(0, 0, 0, 0)
-            layout.setSpacing(8)
+            layout.setSpacing(6)
         intro = QLabel("Change values in existing rows of the game's tables. Their effect in game has not "
                        "been verified.")
         intro.setObjectName("HintLabel")

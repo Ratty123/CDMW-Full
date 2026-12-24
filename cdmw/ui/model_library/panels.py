@@ -349,7 +349,7 @@ def build_controls_panel(tab: object) -> QWidget:
     panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
     layout = tab._model_library_controls_layout = QVBoxLayout(panel)
     layout.setContentsMargins(0, 0, 6, 0)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
 
     local_group = tab.local_group = QGroupBox("Local Folders")
     local_layout = QVBoxLayout(local_group)

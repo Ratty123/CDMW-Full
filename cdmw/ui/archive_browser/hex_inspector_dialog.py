@@ -336,8 +336,8 @@ class HexInspectorDialog(QDialog):
         self._fit_to_screen()
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 12, 12, 10)
-        root.setSpacing(8)
+        root.setContentsMargins(12, 12, 12, 12)
+        root.setSpacing(6)
 
         # Header
         top = QHBoxLayout()
@@ -446,7 +446,7 @@ class HexInspectorDialog(QDialog):
         side = QWidget()
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(4, 0, 4, 0)
-        side_layout.setSpacing(8)
+        side_layout.setSpacing(6)
 
         inspect_group = QGroupBox("Selected offset")
         inspect_layout = QVBoxLayout(inspect_group)

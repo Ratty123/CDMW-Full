@@ -43,7 +43,7 @@ class IdentityPanel(QGroupBox):
         self.editor = QWidget()
         layout = QVBoxLayout(self.editor)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         editor_scroll = QScrollArea()
         editor_scroll.setWidgetResizable(True)
         editor_scroll.setFrameShape(QScrollArea.NoFrame)

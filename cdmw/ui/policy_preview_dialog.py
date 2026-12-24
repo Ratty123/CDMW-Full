@@ -42,8 +42,8 @@ class TexturePolicyPreviewDialog(QDialog):
 
     def _build_ui(self) -> None:
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 14, 14, 14)
-        root_layout.setSpacing(10)
+        root_layout.setContentsMargins(12, 12, 12, 12)
+        root_layout.setSpacing(6)
 
         title = QLabel("Per-Texture Processing Plan")
         title.setObjectName("WizardTitle")
@@ -67,13 +67,13 @@ class TexturePolicyPreviewDialog(QDialog):
         root_layout.addWidget(self.warning_label)
 
         content_row = QHBoxLayout()
-        content_row.setSpacing(10)
+        content_row.setSpacing(6)
         root_layout.addLayout(content_row, stretch=1)
 
         list_group = QGroupBox("Policy Rows")
         list_layout = QVBoxLayout(list_group)
-        list_layout.setContentsMargins(10, 12, 10, 10)
-        list_layout.setSpacing(8)
+        list_layout.setContentsMargins(12, 12, 12, 12)
+        list_layout.setSpacing(6)
         self.tree = QTreeWidget()
         self.tree.setRootIsDecorated(False)
         self.tree.setAlternatingRowColors(True)
@@ -100,8 +100,8 @@ class TexturePolicyPreviewDialog(QDialog):
 
         detail_group = QGroupBox("Selected Row Details")
         detail_layout = QVBoxLayout(detail_group)
-        detail_layout.setContentsMargins(10, 12, 10, 10)
-        detail_layout.setSpacing(8)
+        detail_layout.setContentsMargins(12, 12, 12, 12)
+        detail_layout.setSpacing(6)
         self.detail_label = QLabel(
             "Select a row to inspect the inferred semantic subtype, evidence, and planned DDS policy."
         )

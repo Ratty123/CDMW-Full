@@ -20,7 +20,7 @@ class ItemSummaryCard(QFrame):
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setMinimumWidth(220)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(8, 8, 8, 8)
         heading = QLabel("Live item summary")
         heading.setObjectName("new_item_summary_heading")
         layout.addWidget(heading)

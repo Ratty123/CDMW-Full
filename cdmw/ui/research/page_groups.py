@@ -17,6 +17,7 @@ class GroupedTabs(QTabWidget):
         #: Goes wherever the page's header row wants it.
         self.group_bar = QTabBar()
         self.group_bar.setObjectName("ResearchPageGroups")
+        self.group_bar.setProperty("pageTabs", True)
         self.group_bar.setDrawBase(False)
         self.group_bar.setExpanding(False)
         self._pages: list[list[QWidget]] = []

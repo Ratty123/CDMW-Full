@@ -298,8 +298,8 @@ class SpeedPrefabsWorkspace(QWidget):
         self._review_timer.timeout.connect(self.refresh_review)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         self.tabs = QTabWidget()
         self.tabs.setObjectName("speedPrefabsTabs")
@@ -635,7 +635,7 @@ class SpeedPrefabsWorkspace(QWidget):
         cmd_bar.setProperty("commandBar", True)
         cmd_layout = WrappingLayout(cmd_bar)
         cmd_layout.setSpacing(4)
-        cmd_layout.setContentsMargins(6, 3, 6, 3)
+        cmd_layout.setContentsMargins(6, 4, 6, 4)
         self.start_combo = QComboBox()
         self.start_combo.setObjectName("speedStartCombo")
         self.start_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -716,7 +716,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._kinds_columns = 2
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(6, 0, 0, 0)
-        right_layout.setSpacing(8)
+        right_layout.setSpacing(6)
 
         heading_box = QWidget()
         heading = QVBoxLayout(heading_box)
@@ -768,7 +768,7 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_col.setSpacing(2)
         whole_row = QHBoxLayout()
         whole_row.setContentsMargins(0, 0, 0, 0)
-        whole_row.setSpacing(8)
+        whole_row.setSpacing(6)
         whole = QLabel("Whole set:")
         whole.setToolTip("ActionSpeedRate: scales every move in this set.")
         whole.setStyleSheet("font-weight: 600;")
@@ -807,7 +807,7 @@ class SpeedPrefabsWorkspace(QWidget):
         kinds_grid = QGridLayout(self._kinds_container)
         kinds_grid.setContentsMargins(0, 0, 0, 0)
         kinds_grid.setHorizontalSpacing(18)
-        kinds_grid.setVerticalSpacing(8)
+        kinds_grid.setVerticalSpacing(6)
         self._kinds_grid = kinds_grid
         self.kind_spins: dict[str, QDoubleSpinBox] = {}
         self.kind_labels: dict[str, QLabel] = {}
@@ -819,7 +819,7 @@ class SpeedPrefabsWorkspace(QWidget):
             row_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             row_layout = QHBoxLayout(row_widget)
             row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(8)
+            row_layout.setSpacing(6)
             text = QLabel(label + ":", row_widget)
             text.setMinimumWidth(148)
             spin = _spin(f"speedKindFactor_{kind}")
@@ -865,7 +865,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._named_left = named_left
         named_left_layout = QHBoxLayout(named_left)
         named_left_layout.setContentsMargins(0, 0, 0, 0)
-        named_left_layout.setSpacing(8)
+        named_left_layout.setSpacing(6)
         self.named_label = QLabel(NAMED_LABEL + ":", named_left)
         self.named_label.setObjectName("speedNamedLabel")
         self.named_label.setToolTip(named_tip)
@@ -888,7 +888,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self._named_right = named_right
         named_right_layout = QHBoxLayout(named_right)
         named_right_layout.setContentsMargins(0, 0, 0, 0)
-        named_right_layout.setSpacing(8)
+        named_right_layout.setSpacing(6)
         self.named_factor_label = QLabel("Factor for these moves:", named_right)
         self.named_factor_label.setObjectName("speedNamedFactorLabel")
         self.named_factor_label.setMinimumWidth(148)
@@ -961,11 +961,11 @@ class SpeedPrefabsWorkspace(QWidget):
         footer.setObjectName("speedExportFooter")
         footer.setProperty("footerBar", True)
         footer_layout = QVBoxLayout(footer)
-        footer_layout.setContentsMargins(10, 8, 10, 8)
+        footer_layout.setContentsMargins(8, 8, 8, 8)
         footer_layout.setSpacing(6)
 
         footer_link_row = QHBoxLayout()
-        footer_link_row.setSpacing(8)
+        footer_link_row.setSpacing(6)
         self.linked_checkbox = QCheckBox("Also change linked charts")
         self.linked_checkbox.setObjectName("speedLinkedCheckbox")
         self.linked_checkbox.setToolTip("Also change these moves in the charts that include this set's clips.")
@@ -978,7 +978,7 @@ class SpeedPrefabsWorkspace(QWidget):
         footer_layout.addLayout(footer_link_row)
 
         footer_row = QHBoxLayout()
-        footer_row.setSpacing(8)
+        footer_row.setSpacing(6)
         self.impact_summary_label = _hint("No speed values changed")
         self.impact_summary_label.setObjectName("speedImpactSummaryLabel")
         self.impact_summary_label.setWordWrap(True)
@@ -1023,15 +1023,15 @@ class SpeedPrefabsWorkspace(QWidget):
         page.setObjectName("speedPrefabPage")
         outer = QVBoxLayout(page)
         outer.setContentsMargins(0, 8, 0, 0)
-        outer.setSpacing(8)
+        outer.setSpacing(6)
 
         # Top Command Bar
         cmd = QFrame()
         cmd.setObjectName("speedPrefabCommandBar")
         cmd.setProperty("commandBar", True)
         cmd_row = QHBoxLayout(cmd)
-        cmd_row.setContentsMargins(10, 6, 10, 6)
-        cmd_row.setSpacing(8)
+        cmd_row.setContentsMargins(8, 6, 8, 6)
+        cmd_row.setSpacing(6)
         self.prefab_category_combo = QComboBox()
         self.prefab_category_combo.setObjectName("speedPrefabCategoryCombo")
         self.prefab_category_combo.setToolTip("Category")
@@ -1069,7 +1069,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
         status_row = QHBoxLayout()
         status_row.setContentsMargins(2, 0, 2, 0)
-        status_row.setSpacing(10)
+        status_row.setSpacing(6)
         self.prefab_status_label = _hint("Choose a category and search.")
         self.prefab_status_label.setObjectName("speedPrefabStatusLabel")
         status_row.addWidget(self.prefab_status_label, 1)
@@ -1154,13 +1154,13 @@ class SpeedPrefabsWorkspace(QWidget):
         page.setObjectName("speedTablePage")
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 8, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         choose_bar = QFrame()
         choose_bar.setObjectName("speedTableCommandBar")
         choose_bar.setProperty("commandBar", True)
         choose = QHBoxLayout(choose_bar)
-        choose.setContentsMargins(10, 6, 10, 6)
+        choose.setContentsMargins(8, 6, 8, 6)
         choose.setSpacing(6)
         self.table_buttons: dict[str, QPushButton] = {}
         for table, label, detail in (

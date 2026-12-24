@@ -130,7 +130,7 @@ class NavigationControllerMixin:
         detail_label.setWordWrap(True)
         detail_label.setAlignment(Qt.AlignCenter)
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         show_button = QPushButton("Show Window")
         attach_button = QPushButton("Reattach Tool")

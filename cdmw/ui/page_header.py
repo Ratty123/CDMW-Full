@@ -1,0 +1,92 @@
+"""The bar at the top of every page: its modes on the left, its main button on the right.
+
+A page has one row of controls under the window's top edge. From left to right it holds what
+the page can show (its modes), what narrows it down (a search field or a short status), the
+buttons for the whole page, and last the one main button in the accent colour. The pages use
+the helpers here, so the row has the same place, height and look in every tool.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
+
+#: Between the window's edges and a page's content, and between a page's panels.
+PAGE_MARGIN = 8
+PANEL_GAP = 8
+#: Between the controls of a row, and between a panel's edge and its content.
+GAP = 6
+PANEL_PADDING = 8
+
+
+def page_layout(page: QWidget) -> QVBoxLayout:
+    """The page's own column: the header bar first, then its content."""
+
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN)
+    layout.setSpacing(PANEL_GAP)
+    return layout
+
+
+def panel(widget: QWidget, *, padding: int | None = PANEL_PADDING) -> QWidget:
+    """Make ``widget`` one of the page's panels; its layout keeps ``padding`` from the edges.
+
+    A panel stands one tone above the window, with no line around it. Lists and groups are panels
+    by themselves; inside another panel they show no box of their own.
+    """
+
+    widget.setProperty("panel", True)
+    widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    layout = widget.layout()
+    if padding is not None and layout is not None:
+        layout.setContentsMargins(padding, padding, padding, padding)
+    return widget
+
+
+def header_bar(name: str, parent: QWidget | None = None) -> tuple[QFrame, QHBoxLayout]:
+    """An empty header bar and the row its controls go into."""
+
+    bar = QFrame(parent)
+    bar.setObjectName(name)
+    bar.setProperty("commandBar", True)
+    bar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+    row = QHBoxLayout(bar)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(GAP)
+    return bar, row
+
+
+def use_page_tabs(tabs: QTabWidget, tools: Iterable[QWidget] = ()) -> QWidget:
+    """Show ``tabs`` as the page's modes, with ``tools`` at the right end of the same row."""
+
+    tabs.setProperty("pageTabs", True)
+    tabs.tabBar().setProperty("pageTabs", True)
+    tabs.tabBar().setDrawBase(False)
+    corner = QWidget(tabs)
+    corner.setObjectName("PageHeaderTools")
+    row = QHBoxLayout(corner)
+    row.setContentsMargins(GAP, 0, 0, GAP)
+    row.setSpacing(GAP)
+    for tool in tools:
+        row.addWidget(tool)
+    tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+    corner.show()
+    return corner
+
+
+def header_status(label: QLabel) -> QLabel:
+    """A page's short status in its header: one line, cut with an ellipsis rather than wrapped."""
+
+    label.setWordWrap(False)
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    if not label.objectName():
+        label.setObjectName("HintLabel")
+    return label
+
+
+__all__ = [
+    "GAP", "PAGE_MARGIN", "PANEL_GAP", "PANEL_PADDING",
+    "header_bar", "header_status", "page_layout", "panel", "use_page_tabs",
+]

@@ -63,7 +63,7 @@ class EffectPlacementGuidedMixin:
         viewport.setObjectName("effect_viewport_panel")
         viewport.setMinimumWidth(480)
         layout = QVBoxLayout(viewport)
-        layout.setContentsMargins(12, 8, 0, 8)
+        layout.setContentsMargins(8, 8, 0, 8)
         layout.setSpacing(4)
 
         toolbar_panel = QWidget(viewport)
@@ -153,7 +153,7 @@ class EffectPlacementGuidedMixin:
         self.status.setObjectName("effect_workspace_status")
         # The viewport's camera hint insets its text by these; the status line
         # under it keeps the same edge rather than starting on the pane's border.
-        self.status.setContentsMargins(6, 3, 6, 3)
+        self.status.setContentsMargins(6, 4, 6, 4)
         layout.addWidget(self.status)
         return viewport
 
@@ -205,7 +205,7 @@ class EffectPlacementGuidedMixin:
         inspector = QWidget()
         inspector.setObjectName("effect_inspector")
         layout = QVBoxLayout(inspector)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         self.inspector_widget = inspector
         self._add_inspector_tab(inspector, self.tr("Placement"), "effect_inspector_scroll")
@@ -247,7 +247,7 @@ class EffectPlacementGuidedMixin:
         layout.addStretch(1)
         look = QWidget()
         look_layout = QVBoxLayout(look)
-        look_layout.setContentsMargins(10, 8, 10, 8)
+        look_layout.setContentsMargins(8, 8, 8, 8)
         look_layout.setSpacing(6)
         self._add_guided_look_controls(look_layout)
         look_layout.addStretch(1)
@@ -255,7 +255,7 @@ class EffectPlacementGuidedMixin:
         action_bar = QWidget(panel)
         action_bar.setObjectName("effect_action_bar")
         actions = QVBoxLayout(action_bar)
-        actions.setContentsMargins(12, 8, 12, 8)
+        actions.setContentsMargins(8, 8, 8, 8)
         self.staging_state = QLabel("No unapplied changes")
         self.staging_state.setObjectName("effect_staging_state")
         actions.addWidget(self.staging_state)

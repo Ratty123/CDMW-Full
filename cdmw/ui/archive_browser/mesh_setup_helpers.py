@@ -222,8 +222,8 @@ class ArchiveMeshSetupHelperMixin:
         }
         group = QGroupBox("Asset Compatibility")
         group_layout = QVBoxLayout(group)
-        group_layout.setContentsMargins(5, 3, 5, 3)
-        group_layout.setSpacing(3)
+        group_layout.setContentsMargins(4, 4, 4, 4)
+        group_layout.setSpacing(4)
         facts = {str(label): str(value) for label, value in profile.facts}
 
         def _section_label(title: str, body_html: str, *, accent: str = theme["border_strong"]) -> QLabel:
@@ -282,9 +282,9 @@ class ArchiveMeshSetupHelperMixin:
             "}"
         )
         metrics_grid = QGridLayout(metrics_frame)
-        metrics_grid.setContentsMargins(5, 3, 5, 3)
-        metrics_grid.setHorizontalSpacing(8)
-        metrics_grid.setVerticalSpacing(1)
+        metrics_grid.setContentsMargins(4, 4, 4, 4)
+        metrics_grid.setHorizontalSpacing(6)
+        metrics_grid.setVerticalSpacing(0)
         metric_index = 0
         for label_text, value_text in profile.facts:
             if label_text not in metric_labels:

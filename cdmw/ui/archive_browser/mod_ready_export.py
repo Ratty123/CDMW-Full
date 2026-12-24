@@ -78,8 +78,8 @@ class ArchiveModReadyExportMixin:
         )
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro_label = QLabel(
             "Choose target mod managers. The app will write the right folders and metadata for each selected manager."
@@ -94,8 +94,8 @@ class ArchiveModReadyExportMixin:
         layout.addWidget(intro_label)
 
         form_layout = QGridLayout()
-        form_layout.setHorizontalSpacing(8)
-        form_layout.setVerticalSpacing(8)
+        form_layout.setHorizontalSpacing(6)
+        form_layout.setVerticalSpacing(6)
 
         export_root_edit = QLineEdit(str(initial_export_root))
         browse_button = QPushButton("Browse...")
@@ -107,7 +107,7 @@ class ArchiveModReadyExportMixin:
         profile_checks_widget = QWidget()
         profile_checks_layout = QHBoxLayout(profile_checks_widget)
         profile_checks_layout.setContentsMargins(0, 0, 0, 0)
-        profile_checks_layout.setSpacing(10)
+        profile_checks_layout.setSpacing(6)
         profile_checkboxes: Dict[str, QCheckBox] = {}
         for profile in MOD_PACKAGE_EXPORT_PROFILES:
             checkbox = QCheckBox(MOD_PACKAGE_MANAGER_PROFILE_LABELS.get(profile, profile))
@@ -188,7 +188,7 @@ class ArchiveModReadyExportMixin:
         layout.addWidget(hint_label)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         cancel_button = QPushButton("Cancel")
         continue_button = QPushButton("Continue")

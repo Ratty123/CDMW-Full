@@ -191,8 +191,8 @@ class ArchiveMaterialSidecarActionsMixin:
         dialog.resize(920, 520)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel("Review related files to include with the edited material sidecar.")
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)

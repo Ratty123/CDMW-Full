@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSplitter,
     QStackedWidget,
@@ -26,6 +25,7 @@ from cdmw.domain.research.classification import (
     unknown_resolver_choice_label,
     unknown_resolver_label_choices,
 )
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.research.analysis_state import ANALYSIS_CONTEXT_HELP_TEXT
 from cdmw.ui.research.help_widgets import (
     add_titled_help_header as _add_titled_help_header,
@@ -59,7 +59,7 @@ def _page(margins: tuple[int, int, int, int] = (0, 8, 10, 0)) -> tuple[QWidget, 
     page = QWidget()
     layout = QVBoxLayout(page)
     layout.setContentsMargins(*margins)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
     return page, layout
 
 
@@ -67,7 +67,7 @@ def build_texture_sets_page(self) -> QWidget:
     tab, groups_layout = _page()
 
     group_buttons_row = QHBoxLayout()
-    group_buttons_row.setSpacing(8)
+    group_buttons_row.setSpacing(6)
     self.texture_group_extract_button = QPushButton("Extract Selected Set")
     self.texture_group_extract_button.setEnabled(False)
     self.texture_group_status_label = QLabel("No grouped texture set selected.")
@@ -138,7 +138,7 @@ def build_classification_review_page(self) -> QWidget:
     unknown_layout.addWidget(self.unknown_resolver_status_label)
 
     unknown_filter_row = QHBoxLayout()
-    unknown_filter_row.setSpacing(8)
+    unknown_filter_row.setSpacing(6)
     self.unknown_show_classified_checkbox = QCheckBox("Also show already classified DDS families")
     self.unknown_show_classified_checkbox.setToolTip(
         "Include already classified texture families too, so you can override them manually if you want."
@@ -164,7 +164,7 @@ def build_classification_review_page(self) -> QWidget:
     unknown_left_panel = QWidget()
     unknown_left_layout = QVBoxLayout(unknown_left_panel)
     unknown_left_layout.setContentsMargins(0, 0, 0, 0)
-    unknown_left_layout.setSpacing(8)
+    unknown_left_layout.setSpacing(6)
 
     self.unknown_group_tree = EmptyStateTreeWidget(
         "No unknown groups",
@@ -185,7 +185,7 @@ def build_classification_review_page(self) -> QWidget:
     unknown_left_layout.addWidget(self.unknown_group_tree, stretch=1)
 
     selection_row = QHBoxLayout()
-    selection_row.setSpacing(8)
+    selection_row.setSpacing(6)
     self.unknown_select_all_button = QPushButton("Select All Shown")
     self.unknown_clear_family_selection_button = QPushButton("Clear Selection")
     selection_hint = QLabel("Ctrl+click or Shift+click to select several families.")
@@ -231,7 +231,7 @@ def build_classification_review_page(self) -> QWidget:
     label_outer.addWidget(label_title)
     label_grid = QGridLayout()
     label_grid.setContentsMargins(0, 0, 0, 0)
-    label_grid.setHorizontalSpacing(8)
+    label_grid.setHorizontalSpacing(6)
     label_grid.setVerticalSpacing(6)
     self.unknown_label_combo = QComboBox()
     for choice_key, texture_type, semantic_subtype in unknown_resolver_label_choices():
@@ -355,7 +355,7 @@ def build_references_page(self) -> QWidget:
     reference_tab, reference_layout = _page()
 
     target_input_row = QHBoxLayout()
-    target_input_row.setSpacing(8)
+    target_input_row.setSpacing(6)
     self.reference_target_edit = QLineEdit()
     self.reference_target_edit.setPlaceholderText(
         "Archive path, e.g. object/texture/example_diffuse.dds"
@@ -371,7 +371,7 @@ def build_references_page(self) -> QWidget:
     reference_layout.addLayout(target_input_row)
 
     target_actions_row = QHBoxLayout()
-    target_actions_row.setSpacing(8)
+    target_actions_row.setSpacing(6)
     self.reference_extract_button = QPushButton("Extract Related Set")
     self.reference_review_text_button = QPushButton("Open in Search File Text")
     self.reference_review_text_button.setEnabled(False)
@@ -381,12 +381,7 @@ def build_references_page(self) -> QWidget:
     self.reference_status_label = QLabel("Select an archive file or enter a path to resolve relationships.")
     self.reference_status_label.setWordWrap(True)
     self.reference_status_label.setObjectName("HintLabel")
-    self.reference_progress = QProgressBar()
-    self.reference_progress.setRange(0, 1)
-    self.reference_progress.setValue(0)
-    self.reference_progress.setFormat("Idle")
-    self.reference_progress.setMaximumWidth(180)
-    self.reference_progress.setMaximumHeight(18)
+    self.reference_progress = WorkProgressBar()
     target_actions_row.addWidget(self.reference_extract_button)
     target_actions_row.addWidget(self.reference_review_text_button)
     target_actions_row.addWidget(self.reference_status_label, stretch=1)
@@ -446,7 +441,7 @@ def build_references_page(self) -> QWidget:
 def build_ui_constraints_page(self) -> QWidget:
     ui_constraints_tab, ui_constraints_layout = _page()
     ui_constraints_actions = QHBoxLayout()
-    ui_constraints_actions.setSpacing(8)
+    ui_constraints_actions.setSpacing(6)
     self.ui_constraint_refresh_button = QPushButton("Find Fixed Sizes")
     self.ui_constraint_refresh_button.setProperty("primaryAction", True)
     self.ui_constraint_refresh_button.setToolTip(
@@ -457,12 +452,7 @@ def build_ui_constraints_page(self) -> QWidget:
     self.ui_constraint_status_label = QLabel(ui_constraint_initial_status_text())
     self.ui_constraint_status_label.setWordWrap(True)
     self.ui_constraint_status_label.setObjectName("HintLabel")
-    self.ui_constraint_progress = QProgressBar()
-    self.ui_constraint_progress.setRange(0, 1)
-    self.ui_constraint_progress.setValue(0)
-    self.ui_constraint_progress.setFormat("Idle")
-    self.ui_constraint_progress.setMaximumWidth(180)
-    self.ui_constraint_progress.setMaximumHeight(18)
+    self.ui_constraint_progress = WorkProgressBar()
     ui_constraints_actions.addWidget(self.ui_constraint_refresh_button)
     ui_constraints_actions.addWidget(self.ui_constraint_status_label, stretch=1)
     ui_constraints_actions.addWidget(self.ui_constraint_progress)
@@ -533,7 +523,7 @@ def build_texture_tab(self) -> QWidget:
     layout.addWidget(self.analysis_roots_label)
 
     export_buttons_row = QHBoxLayout()
-    export_buttons_row.setSpacing(8)
+    export_buttons_row.setSpacing(6)
     self.export_report_csv_button = QPushButton("Export Report CSV")
     self.export_report_json_button = QPushButton("Export Report JSON")
     self.analysis_status_label = QLabel("Ready.")

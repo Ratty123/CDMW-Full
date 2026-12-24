@@ -115,7 +115,7 @@ def build_library_panel(tab: object) -> QWidget:
     sources_layout = QVBoxLayout(sources_area)
     sources_layout.setContentsMargins(0, 0, 0, 0)
     sources_layout.setSpacing(layout.spacing())
-    tab.sources_empty_state = ActionEmptyState(ICON_SOURCES_NO_FOLDER_TEXT, "Add Folder", run=tab.add_library_root)
+    tab.sources_empty_state = ActionEmptyState(ICON_SOURCES_NO_FOLDER_TEXT, "Add Folder", icon="image", run=tab.add_library_root)
     tab.sources_switch = EmptyStateSwitch(sources_area, tab.sources_empty_state)
     layout.addWidget(tab.sources_switch, stretch=1)
     filter_row = QHBoxLayout()
@@ -162,7 +162,7 @@ def build_preview_panel(tab: object) -> QWidget:
     panel = QWidget()
     layout = tab._item_icons_preview_layout = QVBoxLayout(panel)
     layout.setContentsMargins(6, 0, 0, 0)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
 
     source_group = tab.source_group = QGroupBox("1. Picture")
     source_layout = tab._item_icons_source_layout = QVBoxLayout(source_group)

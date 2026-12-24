@@ -204,8 +204,8 @@ class ArchiveAppearanceSwapMixin:
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_swap__prompt_appearance_swap_target_model_dialog")
         dialog.setWindowTitle("Choose Target Model Path")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         label = QLabel(
             "The selected target component resolves multiple model paths. Choose exactly one virtual model path for single-PAC swap output.\n"
             f"Component: {getattr(component, 'section', 'Component')} / {getattr(component, 'prefab_name', '')}"
@@ -297,8 +297,8 @@ class ArchiveAppearanceSwapMixin:
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_swap__open_archive_appearance_swap_review_dialog_dialog")
         dialog.setWindowTitle("Appearance Armor Swap Review")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         review_edit = QPlainTextEdit()
         review_edit.setReadOnly(True)
         review_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)

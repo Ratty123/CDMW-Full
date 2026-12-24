@@ -11,11 +11,9 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHeaderView,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
-    QProgressBar,
     QPushButton,
     QSizePolicy,
     QSplitter,
@@ -192,6 +190,9 @@ from cdmw.ui.research.preview_state import (
     unknown_clear_preview_state,
     unknown_loading_preview_state,
 )
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import header_bar
+from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.research.progress_helpers import (
     set_progress_error,
     set_progress_idle,
@@ -572,7 +573,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_research_uses_full_archive_view = False
 
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(10, 10, 10, 10)
+        outer_layout.setContentsMargins(8, 8, 8, 8)
         # P11 step 6: nothing here works before the archives are scanned, so until then the
         # whole page gives its place to an empty state that opens Browse Archives.
         from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
@@ -580,13 +581,12 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         research_area = QWidget()
         root_layout = QVBoxLayout(research_area)
         root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(8)
-        self.research_empty_state = ActionEmptyState(RESEARCH_NOT_SCANNED_TEXT, "", "shell.open.archive_browser")
+        root_layout.setSpacing(6)
+        self.research_empty_state = ActionEmptyState(RESEARCH_NOT_SCANNED_TEXT, "", "shell.open.archive_browser", icon="book")
         self.research_switch = EmptyStateSwitch(research_area, self.research_empty_state)
         outer_layout.addWidget(self.research_switch, 1)
 
-        top_row = QHBoxLayout()
-        top_row.setSpacing(8)
+        header, top_row = header_bar("ResearchHeader", self)
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.setToolTip(
             "Read the current Browse Archives view again. Asset Research reads it by itself when you open it. "
@@ -595,22 +595,17 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.notes_button = QPushButton("Notes")
         self.notes_button.setCheckable(True)
         self.notes_button.setToolTip("Show your notes beside any page.")
-        self.refresh_status_label = QLabel("Ready.")
-        self.refresh_status_label.setWordWrap(True)
+        self.refresh_status_label = ElidedLabel()
+        self.refresh_status_label.setText("Ready.")
         self.refresh_status_label.setObjectName("HintLabel")
-        self.refresh_progress = QProgressBar()
-        self.refresh_progress.setRange(0, 1)
-        self.refresh_progress.setValue(0)
-        self.refresh_progress.setFormat("Idle")
-        self.refresh_progress.setMaximumWidth(180)
-        self.refresh_progress.setMaximumHeight(18)
+        self.refresh_progress = WorkProgressBar()
         self.tab_widget = GroupedTabs()
         top_row.addWidget(self.tab_widget.group_bar)
         top_row.addWidget(self.refresh_status_label, stretch=1)
         top_row.addWidget(self.refresh_progress)
         top_row.addWidget(self.refresh_button)
         top_row.addWidget(self.notes_button)
-        root_layout.addLayout(top_row)
+        root_layout.addWidget(header)
 
         self.main_splitter = QSplitter(Qt.Horizontal)
         self.main_splitter.setChildrenCollapsible(False)

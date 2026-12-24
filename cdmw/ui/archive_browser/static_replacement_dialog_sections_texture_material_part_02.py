@@ -113,7 +113,7 @@ def _texture_material_step_022(_state):
         _state.texture_workflow = _state.QWidget()
         _state.texture_workflow_layout = _state.QVBoxLayout(_state.texture_workflow)
         _state.texture_workflow_layout.setContentsMargins(0, 0, 0, 0)
-        _state.texture_workflow_layout.setSpacing(3)
+        _state.texture_workflow_layout.setSpacing(4)
         _state.texture_summary_label = _state.QLabel()
         _state.texture_summary_label.setWordWrap(True)
         _state.texture_summary_label.setTextFormat(_state.Qt.RichText)

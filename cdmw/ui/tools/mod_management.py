@@ -36,13 +36,13 @@ class ModManagementTab(QWidget):
         self._refresh_needed = True
         self._last_progress_message = None
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         source_card = QFrame()
         source_card.setProperty('surfaceCard', True)
         source_row = QHBoxLayout(source_card)
-        source_row.setContentsMargins(10, 8, 10, 8)
-        source_row.setSpacing(8)
+        source_row.setContentsMargins(8, 8, 8, 8)
+        source_row.setSpacing(6)
         source_label = QLabel('Game folder')
         source_label.setObjectName('mod_management_game_label')
         source_row.addWidget(source_label)

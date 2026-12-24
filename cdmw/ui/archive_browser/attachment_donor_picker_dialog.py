@@ -67,7 +67,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         picker.resize(1180, 720)
         layout = QVBoxLayout(picker)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         intro = QLabel(
             "Choose the weapon/model that supplies placement values only. The opened target keeps its own model, textures, icon, prefab, and physics. "
             "Pick the visible .pac when possible; CDMW resolves the matching placement evidence before showing the package plan."
@@ -738,7 +738,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             finder.resize(1180, 740)
             finder_layout = QVBoxLayout(finder)
             finder_layout.setContentsMargins(12, 12, 12, 12)
-            finder_layout.setSpacing(8)
+            finder_layout.setSpacing(6)
             finder_intro = QLabel(
                 "Search or browse Item Finder visually, then choose the resolved .pac/.prefab/.hkx/socket file to use as the placement source. "
                 "The target opened in Placement Swap is the asset that will be packaged with this source placement."
@@ -747,7 +747,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             finder_intro.setWordWrap(True)
             finder_layout.addWidget(finder_intro)
             finder_controls = QHBoxLayout()
-            finder_controls.setSpacing(8)
+            finder_controls.setSpacing(6)
             finder_category = QComboBox()
             finder_category.addItem("All categories", "")
             for category in self._archive_asset_catalog_categories():
@@ -768,7 +768,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             item_grid.setSelectionMode(QAbstractItemView.SingleSelection)
             item_grid.setIconSize(QSize(78, 78))
             item_grid.setGridSize(QSize(166, 136))
-            item_grid.setSpacing(8)
+            item_grid.setSpacing(6)
             item_grid.setWordWrap(True)
             item_grid.setWrapping(True)
             item_grid.setUniformItemSizes(True)
@@ -778,7 +778,7 @@ class ArchiveAttachmentDonorPickerDialogMixin:
             detail_panel = QWidget()
             detail_layout = QVBoxLayout(detail_panel)
             detail_layout.setContentsMargins(8, 0, 0, 0)
-            detail_layout.setSpacing(8)
+            detail_layout.setSpacing(6)
             item_detail = QLabel("Select an item to see resolved placement-source candidates.")
             item_detail.setObjectName("HintLabel")
             item_detail.setWordWrap(True)

@@ -914,7 +914,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         quick_turn_content = QWidget()
         quick_turns = QGridLayout(quick_turn_content)
         quick_turns.setContentsMargins(0, 0, 0, 0)
-        quick_turns.setHorizontalSpacing(3)
+        quick_turns.setHorizontalSpacing(4)
         quick_turns.setVerticalSpacing(4)
         self.quick_turn_buttons = {}
         for axis, name in enumerate("XYZ"):
@@ -1105,7 +1105,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         model.setObjectName("new_item_selected_component")
         model_layout = QVBoxLayout(model)
         model_layout.setContentsMargins(6, 4, 6, 4)
-        model_layout.setSpacing(3)
+        model_layout.setSpacing(4)
         self.model_layout = model_layout
         self.editing_label = QLabel("")
         self.editing_label.setObjectName("new_item_editing_label")
@@ -1136,7 +1136,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.source_radio_row.setVisible(False)
         model_layout.addWidget(self.source_radio_row)
         row = QHBoxLayout()
-        row.setContentsMargins(0,0,0,0)
+        row.setContentsMargins(0, 0, 0, 0)
         picker_row = QHBoxLayout()
         picker_row.setContentsMargins(0, 0, 0, 0)
         self.import_button = QPushButton("Import model…")
@@ -1158,7 +1158,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         # Label/value rows: what the model is, where it comes from, how it is weighted.
         self.model_grid = QFormLayout()
         self.model_grid.setContentsMargins(0, 2, 0, 2)
-        self.model_grid.setHorizontalSpacing(10)
+        self.model_grid.setHorizontalSpacing(6)
         self.model_grid.setVerticalSpacing(6)
         self._model_rows = []
         self.source_field = QWidget()
@@ -1191,7 +1191,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         reference_group = QGroupBox("Fitting reference — preview only")
         reference_layout = QVBoxLayout(reference_group)
         reference_layout.setContentsMargins(6, 4, 6, 4)
-        reference_layout.setSpacing(3)
+        reference_layout.setSpacing(4)
         reference_group.setToolTip("Compare installed refits with your own model. The reference is never exported.")
         reference_row = QHBoxLayout()
         self.installed_model_button = QPushButton("Browse installed models…")
@@ -1230,7 +1230,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.weights_rig_group = QWidget()
         self.weights_rig_group.setObjectName("new_item_weights_rig")
         weights_rig_layout = QVBoxLayout(self.weights_rig_group)
-        weights_rig_layout.setContentsMargins(12, 0, 0, 2)
+        weights_rig_layout.setContentsMargins(8, 0, 0, 2)
         weights_rig_layout.setSpacing(4)
         self.import_skin_policy = QComboBox()
         self.import_skin_policy.addItem("Keep imported weights", "preserve")

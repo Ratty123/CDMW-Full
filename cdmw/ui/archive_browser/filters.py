@@ -272,8 +272,8 @@ class ArchiveFilterStateMixin:
         dialog.setWindowTitle("Select Archive Extension")
         dialog.resize(560, 660)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro = QLabel("Pick a loaded extension group, or keep typing a rare extension in the search box.")
         intro.setObjectName("HintLabel")
@@ -303,7 +303,7 @@ class ArchiveFilterStateMixin:
         layout.addWidget(extension_tree, stretch=1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(8)
+        actions.setSpacing(6)
         clear_button = QPushButton("All Files")
         select_button = QPushButton("Select Extension")
         cancel_button = QPushButton("Cancel")

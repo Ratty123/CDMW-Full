@@ -39,7 +39,7 @@ class ArchiveMeshComparisonPreview(QFrame):
         self._cleanup_timer.timeout.connect(self._cleanup_finished)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(8, 8, 8, 8)
         controls = QGridLayout()
         layout.addLayout(controls)
         self.target_mode_combo = QComboBox()

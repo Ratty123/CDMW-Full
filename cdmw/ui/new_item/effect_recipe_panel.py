@@ -430,8 +430,8 @@ class EffectRecipePanel(QWidget):
             self.parameters.setItem(row,1,item)
             holder = QWidget()
             line = QVBoxLayout(holder) if dimensions > 1 else QHBoxLayout(holder)
-            line.setContentsMargins(0,0,0,0)
-            line.setSpacing(1)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(0)
             spins=[]
             for axis in range(dimensions):
                 spin=QDoubleSpinBox()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from math import ceil
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QIcon, QIconEngine, QPainter, QPainterPath, QPalette, QPen, QPixmap
+from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 
@@ -16,6 +16,9 @@ _DISCORD_SYMBOL = b'''<svg viewBox="0 0 64 48" xmlns="http://www.w3.org/2000/svg
 <path d="M40.575 0C39.9562 1.09866 39.4006 2.2352 38.8954 3.397C34.0967 2.67719 29.2096 2.67719 24.3982 3.397C23.9057 2.2352 23.3374 1.09866 22.7186 0C18.2104 0.770324 13.8157 2.12155 9.64839 4.02841C1.38951 16.2652 -0.845688 28.1863 0.265599 39.9432C5.10222 43.517 10.5197 46.2447 16.2909 47.9874C17.5916 46.2447 18.7407 44.3883 19.7257 42.4562C17.8568 41.7616 16.0509 40.8903 14.3208 39.88C14.7755 39.5517 15.2175 39.2107 15.6468 38.8824C25.7873 43.6559 37.5316 43.6559 47.6847 38.8824C48.1141 39.236 48.5561 39.577 49.0107 39.88C47.2806 40.9029 45.4748 41.7616 43.5931 42.4688C44.5781 44.4009 45.7273 46.2573 47.028 48C52.7991 46.2573 58.2167 43.5422 63.0533 39.9684C64.3666 26.3299 60.8055 14.5099 53.6452 4.04104C49.4905 2.13418 45.0959 0.782952 40.5876 0.0252565L40.575 0ZM21.1401 32.7072C18.0209 32.7072 15.4321 29.8785 15.4321 26.3804C15.4321 22.8824 17.9199 20.041 21.1275 20.041C24.3351 20.041 26.886 22.895 26.8354 26.3804C26.7849 29.8658 24.3224 32.7072 21.1401 32.7072ZM42.1788 32.7072C39.047 32.7072 36.4834 29.8785 36.4834 26.3804C36.4834 22.8824 38.9712 20.041 42.1788 20.041C45.3864 20.041 47.9246 22.895 47.8741 26.3804C47.8236 29.8658 45.3611 32.7072 42.1788 32.7072Z" fill="white"/>
 </svg>'''
 
+
+#: The one icon that is not in the theme's colours: a heart is red.
+_HEART = QColor("#e05263")
 
 _PIXMAP_CACHE: dict[tuple, QPixmap] = {}
 _PIXMAP_CACHE_MAX = 512
@@ -45,7 +48,8 @@ class LineIconEngine(QIconEngine):
     def paint(self, painter, rect, mode, state):
         painter.save()
         extent = min(rect.width(), rect.height(), self.extent)
-        painter.translate(rect.x() + (rect.width() - extent) / 2, rect.y() + (rect.height() - extent) / 2)
+        # At the left of its room: a size wider than the icon leaves clear space before the text.
+        painter.translate(rect.x(), rect.y() + (rect.height() - extent) / 2)
         self.draw(painter, extent, mode, state)
         painter.restore()
 
@@ -269,6 +273,78 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
         painter.drawPath(path)
         _line(painter, (9.0, 6.8), (9.0, 10.6))
         painter.drawEllipse(QPointF(9.0, 12.6), 0.65, 0.65)
+    elif key == "heart":
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(_HEART)
+        path = QPainterPath(QPointF(9.0, 15.0))
+        path.cubicTo(2.8, 10.2, 2.0, 7.2, 3.4, 4.8)
+        path.cubicTo(4.6, 2.8, 7.2, 2.6, 9.0, 4.7)
+        path.cubicTo(10.8, 2.6, 13.4, 2.8, 14.6, 4.8)
+        path.cubicTo(16.0, 7.2, 15.2, 10.2, 9.0, 15.0)
+        painter.drawPath(path)
+    elif key == "plus":
+        _line(painter, (9, 3.5), (9, 14.5))
+        _line(painter, (3.5, 9), (14.5, 9))
+    elif key == "refresh":
+        painter.drawArc(QRectF(3.0, 3.0, 12.0, 12.0), 50 * 16, 285 * 16)
+        _line(painter, (13.6, 2.2), (13.4, 5.6), (10.0, 5.4))
+    elif key in {"export", "import"}:
+        # A tray, with an arrow out of it or into it.
+        _line(painter, (3, 11), (3, 15), (15, 15), (15, 11))
+        _line(painter, (9, 2.5), (9, 11))
+        if key == "export":
+            _line(painter, (5.8, 5.7), (9, 2.5), (12.2, 5.7))
+        else:
+            _line(painter, (5.8, 7.8), (9, 11), (12.2, 7.8))
+    elif key == "save":
+        _line(painter, (3, 3), (12.5, 3), (15, 5.5), (15, 15), (3, 15), (3, 3))
+        _line(painter, (6, 3), (6, 6.5), (11, 6.5), (11, 3))
+        _line(painter, (5.5, 15), (5.5, 10.5), (12.5, 10.5), (12.5, 15))
+    elif key == "trash":
+        _line(painter, (3, 4.8), (15, 4.8))
+        _line(painter, (6.8, 4.6), (7.2, 2.6), (10.8, 2.6), (11.2, 4.6))
+        _line(painter, (4.4, 5), (5.2, 15.4), (12.8, 15.4), (13.6, 5))
+        _line(painter, (7.4, 7.8), (7.6, 12.6))
+        _line(painter, (10.6, 7.8), (10.4, 12.6))
+    elif key in {"undo", "redo"}:
+        if key == "redo":
+            painter.translate(18, 0)
+            painter.scale(-1, 1)
+        path = QPainterPath(QPointF(3, 6.5))
+        path.lineTo(10.5, 6.5)
+        path.cubicTo(16.5, 6.5, 16.5, 14.5, 10.5, 14.5)
+        path.lineTo(6.5, 14.5)
+        painter.drawPath(path)
+        _line(painter, (6.4, 3), (3, 6.5), (6.4, 10))
+    elif key == "play":
+        painter.setBrush(color)
+        painter.drawPolygon([QPointF(5.5, 3.5), QPointF(14, 9), QPointF(5.5, 14.5)])
+    elif key == "pause":
+        painter.setBrush(color)
+        painter.drawRect(QRectF(5, 4, 2, 10))
+        painter.drawRect(QRectF(11, 4, 2, 10))
+    elif key == "stop":
+        painter.setBrush(color)
+        painter.drawRoundedRect(QRectF(4.5, 4.5, 9, 9), 0.8, 0.8)
+    elif key == "copy":
+        painter.drawRoundedRect(QRectF(6.5, 6.5, 9, 9), 1.2, 1.2)
+        _line(painter, (4, 11.5), (2.5, 11.5), (2.5, 2.5), (11.5, 2.5), (11.5, 4))
+    elif key == "filter":
+        _line(painter, (2.5, 3.5), (15.5, 3.5), (10.7, 9.3), (10.7, 14.5), (7.3, 12.7), (7.3, 9.3), (2.5, 3.5))
+    elif key == "edit":
+        _line(painter, (3, 15), (3.8, 11.4), (12, 3.2), (14.8, 6), (6.6, 14.2), (3, 15))
+        _line(painter, (10, 5.2), (12.8, 8))
+    elif key == "up":
+        _line(painter, (4.5, 7.5), (9, 3), (13.5, 7.5))
+        _line(painter, (9, 3.4), (9, 15))
+    elif key == "down":
+        _line(painter, (4.5, 10.5), (9, 15), (13.5, 10.5))
+        _line(painter, (9, 14.6), (9, 3))
+    elif key == "link":
+        # An arrow out of a frame: the thing opens in another place.
+        _line(painter, (8, 3.5), (3, 3.5), (3, 15), (14.5, 15), (14.5, 10))
+        _line(painter, (11, 2.8), (15.2, 2.8), (15.2, 7))
+        _line(painter, (15, 3), (8.5, 9.5))
     elif key.startswith("spinner_"):
         try:
             frame = int(key.split("_", 1)[1]) % 8

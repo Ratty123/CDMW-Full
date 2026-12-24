@@ -103,7 +103,7 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
         dialog.resize(*material_sidecar_text.material_sidecar_dialog_size())
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         intro = QLabel(material_sidecar_text.material_sidecar_editor_intro_text())
         intro.setObjectName("HintLabel")
         intro.setWordWrap(True)
@@ -116,11 +116,11 @@ class ArchiveMaterialSidecarEditorMixin(ArchiveMaterialSidecarDocumentController
         editor_panel = QWidget()
         editor_layout = QVBoxLayout(editor_panel)
         editor_layout.setContentsMargins(0, 0, 0, 0)
-        editor_layout.setSpacing(8)
+        editor_layout.setSpacing(6)
         preview_panel = QWidget()
         preview_layout = QVBoxLayout(preview_panel)
         preview_layout.setContentsMargins(8, 0, 0, 0)
-        preview_layout.setSpacing(8)
+        preview_layout.setSpacing(6)
         structured_views = build_pac_xml_editor_views(rows, original_text, is_pac_xml=is_pac_xml)
         editor_tabs = structured_views.tabs
         parameter_panel = structured_views.parameters

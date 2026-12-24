@@ -268,7 +268,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self.setMinimumSize(940, 640)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Browse recovered item names, icons, model links, and categories. Results are paged so the Finder stays responsive."
@@ -531,7 +531,7 @@ class RemoteArchiveFinderDialog(QDialog):
         font = label.font()
         font.setBold(True)
         label.setFont(font)
-        label.setContentsMargins(0, 10, 0, 0)
+        label.setContentsMargins(0, 12, 0, 0)
         return label
 
     def _add_detail_section(self, layout: QVBoxLayout, title: str) -> _ItemFinderDetailText:

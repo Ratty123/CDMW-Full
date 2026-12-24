@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QSize
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from cdmw.ui.advanced_tabs import AdvancedTabs
 from cdmw.ui.audio_studio.config_page import SoundConfigPage
@@ -22,6 +22,8 @@ from cdmw.ui.audio_studio.hirc_page import HircEventsPage
 from cdmw.ui.audio_studio.mixer_page import BusMixerPage
 from cdmw.ui.audio_studio.replacements import ReplacementTray
 from cdmw.ui.audio_studio.sounds_page import SoundsPage
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import page_layout, use_page_tabs
 from cdmw.workers.audio_studio_workers import AudioStudioTaskRunner
 
 
@@ -111,11 +113,9 @@ class AudioStudioWorkspace(QWidget):
         self._configs_loaded = False
         self._pending_open = ""
 
-        layout = QVBoxLayout(self)
-        header = QHBoxLayout()
-        self.status_label = QLabel("")
+        layout = page_layout(self)
+        self.status_label = ElidedLabel(max_chars=40)
         self.status_label.setObjectName("audioStudioStatus")
-        self.status_label.setWordWrap(True)
         self.reload_button = QPushButton("Reload Archives")
         self.reload_button.setObjectName("audioStudioReloadButton")
         self.reload_button.setToolTip("Read the sounds, voice lines and subtitles from the game folder again")
@@ -123,10 +123,6 @@ class AudioStudioWorkspace(QWidget):
         self.experimental_label = QLabel("Experimental")
         self.experimental_label.setObjectName("WarningBadge")
         self.experimental_label.setToolTip("Edits made here are checked offline only. Test exported mods in game.")
-        header.addWidget(self.status_label, 1)
-        header.addWidget(self.experimental_label)
-        header.addWidget(self.reload_button)
-        layout.addLayout(header)
         self.tabs = _CurrentPageTabWidget(
             self, tooltip="The game's Wwise sound banks (HIRC objects) and its sound config files")
         self.tabs.setObjectName("audioStudioTabs")
@@ -142,6 +138,8 @@ class AudioStudioWorkspace(QWidget):
         self.tabs.add_advanced_tab(self.config_page, "Sound Configs")
         layout.addWidget(self.tabs, 1)
         self.replacements = ReplacementTray(self)
+        use_page_tabs(self.tabs, (self.tabs.advanced_button, self.status_label, self.experimental_label,
+                                  self.reload_button, self.replacements.write_button))
         self.mixer_page.changes_changed.connect(self.replacements.refresh)
         layout.addWidget(self.replacements)
         self.tabs.currentChanged.connect(lambda _idx: self.tabs.updateGeometry())

@@ -16,12 +16,12 @@ class TextureWorkflowSetupOverviewPanelMixin:
         setup_group = QWidget()
         setup_layout = QVBoxLayout(setup_group)
         setup_layout.setContentsMargins(0, 0, 0, 0)
-        setup_layout.setSpacing(8)
+        setup_layout.setSpacing(6)
 
         setup_workspace_group = QGroupBox("Workspace")
         setup_workspace_layout = WrappingLayout(setup_workspace_group)
-        setup_workspace_layout.setContentsMargins(10, 10, 10, 10)
-        setup_workspace_layout.setSpacing(8)
+        setup_workspace_layout.setContentsMargins(8, 8, 8, 8)
+        setup_workspace_layout.setSpacing(6)
         self.init_workspace_button = QPushButton("Init Workspace")
         self.init_workspace_button.setToolTip(
             "Recommended first run: put the portable EXE in its own folder, set the game folder under Settings > Paths, "
@@ -35,8 +35,8 @@ class TextureWorkflowSetupOverviewPanelMixin:
 
         setup_tools_group = QGroupBox("External Tools")
         setup_tools_layout = WrappingLayout(setup_tools_group)
-        setup_tools_layout.setContentsMargins(10, 10, 10, 10)
-        setup_tools_layout.setSpacing(8)
+        setup_tools_layout.setContentsMargins(8, 8, 8, 8)
+        setup_tools_layout.setSpacing(6)
         self.download_chainner_button = QPushButton("Open chaiNNer Download Page")
         self.download_chainner_button.setToolTip("Open the official chaiNNer download page in your default browser.")
         self.download_ncnn_button = QPushButton("Open Real-ESRGAN NCNN Download Page")

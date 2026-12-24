@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.models import TextureEditorSourceBinding
+from cdmw.ui.page_header import PANEL_GAP, panel
 from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.texture_workflow.job import (
@@ -26,6 +27,7 @@ from cdmw.ui.texture_workflow.job import (
 QWIDGETSIZE_MAX = 16777215
 #: The room of the Recolor and Upscale controls beside the preview.
 CONTROLS_MIN_WIDTH = 250
+CONTROLS_WIDTH = 340
 CONTROLS_MAX_WIDTH = 460
 
 
@@ -97,16 +99,16 @@ class TextureJobUiMixin:
         self.job.mode = normalize_texture_mode(self.shell.settings.value(TEXTURE_MODE_SETTING, "edit"))
         self.setObjectName("TexturesWorkspace")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(PANEL_GAP)
         cmd_bar = QFrame(self)
         cmd_bar.setObjectName("TexturesCommandBar")
         cmd_bar.setProperty("commandBar", True)
         bar_row = QHBoxLayout(cmd_bar)
-        bar_row.setContentsMargins(0, 0, 10, 0)
+        bar_row.setContentsMargins(0, 0, 0, 0)
         toolbar = WrappingLayout()
-        toolbar.setContentsMargins(10, 6, 10, 6)
-        toolbar.setSpacing(6)
+        toolbar.setContentsMargins(0, 0, 0, 0)
+        toolbar.setSpacing(4)
         self.mode_buttons = {}
         self.mode_button_group = QButtonGroup(self)
         self.mode_button_group.setExclusive(True)
@@ -120,6 +122,7 @@ class TextureJobUiMixin:
             button = QPushButton()
             button.setText(label)
             button.setCheckable(True)
+            button.setProperty("modeButton", True)
             button.clicked.connect(lambda _checked=False, mode=key: self.set_texture_mode(mode))
             self.mode_button_group.addButton(button)
             self.mode_buttons[key] = button
@@ -162,11 +165,10 @@ class TextureJobUiMixin:
         self.textures_splitter = QSplitter(Qt.Horizontal)
         self.textures_splitter.setChildrenCollapsible(False)
         self.assets_panel = QWidget()
-        self.assets_panel.setMinimumWidth(200)
         self.assets_panel.setMaximumWidth(420)
         side_layout = QVBoxLayout(self.assets_panel)
-        side_layout.setContentsMargins(0, 0, 0, 0)
         side_layout.setSpacing(6)
+        panel(self.assets_panel)
         add_row = QHBoxLayout()
         self.add_texture_button = QPushButton("Add Textures...")
         self.add_texture_button.clicked.connect(self._choose_texture_sources)
@@ -184,7 +186,8 @@ class TextureJobUiMixin:
         assets_layout = QVBoxLayout(assets_area)
         assets_layout.setContentsMargins(0, 0, 0, 0)
         assets_layout.setSpacing(6)
-        self.assets_empty_state = ActionEmptyState(TEXTURES_EMPTY_TEXT, "Add Textures", run=self._choose_texture_sources)
+        self.assets_empty_state = ActionEmptyState(TEXTURES_EMPTY_TEXT, "Add Textures", icon="image",
+                                                    run=self._choose_texture_sources)
         self.assets_switch = EmptyStateSwitch(assets_area, self.assets_empty_state)
         side_layout.addWidget(self.assets_switch, stretch=1)
         self.asset_search = QLineEdit()
@@ -217,7 +220,7 @@ class TextureJobUiMixin:
 
         self.job_splitter = QSplitter(Qt.Horizontal)
         self.job_splitter.setChildrenCollapsible(False)
-        self.mode_controls = QStackedWidget()
+        self.mode_controls = panel(QStackedWidget())
         self.mode_controls.addWidget(QLabel("Opening texture controls..."))
         self.mode_controls.addWidget(self.upscale_controls)
         # Keep lazy content in its page: publication shows the child even if
@@ -252,7 +255,7 @@ class TextureJobUiMixin:
         self.textures_splitter.addWidget(self.texture_pages)
         self.textures_splitter.setStretchFactor(0, 0)
         self.textures_splitter.setStretchFactor(1, 1)
-        self.textures_splitter.setSizes([240, 1180])
+        self.textures_splitter.setSizes([256, 1164])
         layout.addWidget(self.textures_splitter, stretch=1)
         editor.when_created(self._install_texture_editor)
         recolor.when_created(self._install_recolor_controls)
@@ -460,7 +463,9 @@ class TextureJobUiMixin:
         available = sum(sizes)
         if side_by_side:
             sidebar.setMaximumWidth(max(CONTROLS_MAX_WIDTH, required_width))
-            width = min(sidebar.maximumWidth(), max(sidebar.minimumWidth(), available - preview_minimum.width()))
+            # As wide as the controls need; the picture gets the rest.
+            width = min(max(CONTROLS_WIDTH, required_width),
+                        max(sidebar.minimumWidth(), available - preview_minimum.width()))
             if sizes[0] != width:
                 splitter.setSizes([width, available - width])
             return

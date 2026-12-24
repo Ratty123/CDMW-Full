@@ -136,11 +136,11 @@ class OutputPanel(QGroupBox):
         self.sidebar = QGroupBox("Destination")
         self.sidebar.setMinimumWidth(320)
         sidebar_layout = QVBoxLayout(self.sidebar)
-        sidebar_layout.setSpacing(10)
+        sidebar_layout.setSpacing(6)
         write = QWidget()
         write_layout = QVBoxLayout(write)
         write_layout.setContentsMargins(0, 0, 0, 0)
-        write_layout.setSpacing(8)
+        write_layout.setSpacing(6)
         # Keep one mode value for both the visible choices and existing callers.
         self.output_mode = QComboBox(self)
         # DMM and .cdmw are the only outputs; other managers are not updated for the DLC.
@@ -318,7 +318,7 @@ class OutputPanel(QGroupBox):
         self.actions_row = QWidget()
         actions_row = QHBoxLayout(self.actions_row)
         actions_row.setContentsMargins(0, 0, 0, 0)
-        actions_row.setSpacing(10)
+        actions_row.setSpacing(6)
         actions_row.addWidget(self.actions, 0, Qt.AlignmentFlag.AlignTop)
         self.busy_box = QWidget()
         busy_layout = QVBoxLayout(self.busy_box)

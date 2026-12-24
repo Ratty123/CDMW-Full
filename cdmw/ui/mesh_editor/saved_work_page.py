@@ -242,14 +242,14 @@ class SavedWorkPage(QWidget):
         self.combine_flow.finished.connect(self._combine_finished)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         cmd_bar = QFrame(self)
         cmd_bar.setObjectName("SavedWorkCommandBar")
         cmd_bar.setProperty("commandBar", True)
         toolbar = QHBoxLayout(cmd_bar)
-        toolbar.setContentsMargins(10, 6, 10, 6)
-        toolbar.setSpacing(8)
+        toolbar.setContentsMargins(8, 6, 8, 6)
+        toolbar.setSpacing(6)
         self.filter_edit = QLineEdit(cmd_bar)
         self.filter_edit.setObjectName("SavedWorkFilter")
         self.filter_edit.setPlaceholderText("Filter by name, game file or notes")
@@ -281,7 +281,7 @@ class SavedWorkPage(QWidget):
         self.saved_page = QWidget(self.tabs)
         saved_layout = QVBoxLayout(self.saved_page)
         saved_layout.setContentsMargins(0, 8, 0, 0)
-        saved_layout.setSpacing(8)
+        saved_layout.setSpacing(6)
         saved_layout.addWidget(cmd_bar)
         self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self.saved_page)
         splitter.setChildrenCollapsible(False)
@@ -390,7 +390,7 @@ class SavedWorkPage(QWidget):
         # P11 step 6: an empty list says what to do next, in the table's place.
         from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
 
-        self.empty_state = ActionEmptyState(SAVED_WORK_EMPTY_TEXT, "", OPEN_BROWSE_COMMAND, parent=panel)
+        self.empty_state = ActionEmptyState(SAVED_WORK_EMPTY_TEXT, "", OPEN_BROWSE_COMMAND, icon="layers", parent=panel)
         self.table_switch = EmptyStateSwitch(self.table, self.empty_state, panel)
         layout.addWidget(self.table_switch, 1)
         self.empty_label = QLabel("", panel)
@@ -412,8 +412,8 @@ class SavedWorkPage(QWidget):
         panel.setObjectName("SavedWorkDetails")
         panel.setProperty("surfaceCard", True)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         self.continue_button = QPushButton("Continue Editing", panel)
         # The theme's primary action.
         self.continue_button.setObjectName("EditorPrimaryButton")

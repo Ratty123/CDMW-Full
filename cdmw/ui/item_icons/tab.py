@@ -113,8 +113,8 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         self._selection_preview_timer.timeout.connect(self._refresh_selected_record_previews)
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 10, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(8, 8, 8, 8)
+        root_layout.setSpacing(6)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
@@ -427,7 +427,7 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         dialog.setWindowTitle("Choose Item Icon Library Source")
         dialog.resize(880, 560)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
         filter_edit = QLineEdit()
         filter_edit.setPlaceholderText("Filter icon library")

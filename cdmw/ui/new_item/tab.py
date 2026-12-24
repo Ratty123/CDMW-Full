@@ -617,7 +617,7 @@ class NewItemStudioTab(QWidget):
 
         body = QWidget()
         body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(10, 0, 10, 0)
+        body_layout.setContentsMargins(8, 0, 8, 0)
         body_layout.setSpacing(0)
         body_layout.addWidget(self.steps)
         body_layout.addWidget(self.pages, 1)

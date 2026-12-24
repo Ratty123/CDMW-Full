@@ -259,8 +259,8 @@ class ArchiveSourceMixOverlayMixin:
         dialog.setWindowTitle("Loose Mod Overlay Review")
         dialog.resize(1180, 760)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         summary = QLabel(
             f"{len(candidates):,} source file(s) scanned from {Path(selected_dir).name}. "
             f"{len(exact_candidates):,} archive target match(es), {len(family_groups):,} asset family group(s), "

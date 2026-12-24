@@ -236,7 +236,7 @@ def build_notes_tab(self) -> QWidget:
     tab = QWidget()
     layout = QVBoxLayout(tab)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(8)
+    layout.setSpacing(6)
 
     self.notes_splitter = QSplitter(Qt.Vertical)
     splitter = self.notes_splitter
@@ -258,7 +258,7 @@ def build_notes_tab(self) -> QWidget:
     notes_layout.addLayout(use_row)
 
     form = QFormLayout()
-    form.setHorizontalSpacing(10)
+    form.setHorizontalSpacing(6)
     form.setVerticalSpacing(6)
     self.notes_target_edit = QLineEdit()
     self.notes_target_edit.setPlaceholderText("Archive path, search result, or any name")
@@ -276,7 +276,7 @@ def build_notes_tab(self) -> QWidget:
     )
     notes_layout.addWidget(self.notes_edit, stretch=1)
     buttons = QHBoxLayout()
-    buttons.setSpacing(8)
+    buttons.setSpacing(6)
     self.notes_save_button = QPushButton("Save Note")
     self.notes_save_button.setProperty("primaryAction", True)
     self.notes_delete_button = QPushButton("Delete Note")

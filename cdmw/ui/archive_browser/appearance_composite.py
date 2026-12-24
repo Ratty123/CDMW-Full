@@ -86,8 +86,8 @@ class ArchiveAppearanceCompositeMixin:
         package_mode = str(purpose or "").strip().lower() == "package"
         dialog.setWindowTitle("Choose Target Component" if package_mode else "Choose Component To Replace")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         label_text = (
             "Choose the target app XML component whose existing model virtual path will receive the donor model in a loose package. "
             "The target app XML, game archives, skeleton, ragdoll, and part-hide files are not patched.\n"
@@ -174,8 +174,8 @@ class ArchiveAppearanceCompositeMixin:
         dialog.setObjectName("layout_cdmw_ui_archive_browser_appearance_composite__prompt_appearance_composite_component_selection_dialog")
         dialog.setWindowTitle("Preview Composite Appearance")
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         appearance_path = str(getattr(plan.appearance_entry, "path", "") or "").strip()
         source_path = str(getattr(plan.source_entry, "path", "") or "").strip()
         label_text = (

@@ -15,8 +15,8 @@ class TextureWorkflowPathsPanelMixin:
         paths_group = QWidget()
         paths_layout = QGridLayout(paths_group)
         paths_layout.setContentsMargins(0, 0, 0, 0)
-        paths_layout.setHorizontalSpacing(10)
-        paths_layout.setVerticalSpacing(10)
+        paths_layout.setHorizontalSpacing(6)
+        paths_layout.setVerticalSpacing(6)
         paths_layout.setColumnMinimumWidth(0, 136)
         paths_layout.setColumnStretch(1, 1)
 

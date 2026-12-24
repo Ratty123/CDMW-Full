@@ -142,8 +142,7 @@ _NATIVE_TOOL_QSS = """
     QFrame#EditorSectionBody,
     QFrame#EditorActionPane,
     QWidget#EditorLeftSidebar,
-    QWidget#EditorInspectorSidebar,
-    QWidget#EditorCanvasPane {{
+    QWidget#EditorInspectorSidebar {{
         background: transparent;
         border: none;
         border-radius: 0px;
@@ -151,10 +150,6 @@ _NATIVE_TOOL_QSS = """
     QGroupBox {{
         background: {surface};
         border: 1px solid {border};
-        border-radius: 6px;
-        margin-top: 0px;
-        padding: 22px 6px 6px 6px;
-        font-weight: 400;
     }}
     QGroupBox::title {{
         subcontrol-origin: padding;
@@ -162,10 +157,8 @@ _NATIVE_TOOL_QSS = """
         left: 8px;
         top: 5px;
         margin: 0px;
-        padding: 0px 2px;
         color: {text_muted};
         background: transparent;
-        font-weight: 600;
     }}
     QWidget[compactStructural="true"],
     QFrame[compactStructural="true"],
@@ -268,20 +261,16 @@ _NATIVE_TOOL_QSS = """
     QToolButton#EditorToolButton:hover {{
         background: {button_hover};
     }}
-    QToolButton#EditorToolButton:checked {{
+    QToolButton#EditorToolButton:checked,
+    QToolButton#EditorToolButton:checked:hover {{
         background: {accent_soft};
         color: {text_strong};
         border: none;
-        border-left: 2px solid {accent};
     }}
-    QToolButton#EditorToolButton:checked:hover {{
-        background: {accent};
-        color: {accent_text};
-    }}
-    QToolButton,
-    QToolButton[effectChip="true"] {{
-        border-radius: 4px;
-        padding: 3px 6px;
+    QToolButton#EditorToolButton:disabled {{
+        background: transparent;
+        color: {button_disabled_text};
+        border: none;
     }}
     QToolButton#CompactArchiveSelectButton,
     QToolButton#CompactArchiveFindButton,
@@ -290,15 +279,6 @@ _NATIVE_TOOL_QSS = """
         background: {button};
         color: {text};
         border: 1px solid {border};
-        border-radius: 4px;
-        padding: 4px 10px;
-        min-height: 22px;
-        font-weight: 400;
-    }}
-    QToolButton#CompactArchiveFindButton,
-    QToolButton#CompactArchiveActionsButton,
-    QToolButton#CompactArchiveMoreFiltersButton {{
-        padding-right: 20px;
     }}
     QToolButton#CompactArchiveSelectButton:hover:enabled,
     QToolButton#CompactArchiveFindButton:hover:enabled,
@@ -339,6 +319,19 @@ _NATIVE_TOOL_QSS = """
         subcontrol-position: right center;
         right: 6px;
     }}
+    QPushButton::menu-indicator,
+    QToolButton::menu-indicator {{
+        {combo_chevron}
+        width: 10px;
+        height: 7px;
+    }}
+    QPushButton[primaryAction="true"]::menu-indicator {{
+        {primary_chevron}
+    }}
+    QPushButton::menu-indicator:disabled,
+    QToolButton::menu-indicator:disabled {{
+        {combo_chevron_disabled}
+    }}
     QPushButton,
     QFrame#MeshEditorEntryBar QPushButton,
     QFrame#MeshEditorDraftChoiceCard QPushButton,
@@ -346,10 +339,6 @@ _NATIVE_TOOL_QSS = """
         background: {button};
         color: {text};
         border: 1px solid {border};
-        border-radius: 4px;
-        padding: 4px 10px;
-        min-height: 22px;
-        font-weight: 400;
     }}
     QPushButton:hover:enabled,
     QFrame#MeshEditorEntryBar QPushButton:hover:enabled,
@@ -368,9 +357,6 @@ _NATIVE_TOOL_QSS = """
         color: {accent_text};
         background: {accent};
         border-color: {accent};
-        padding: 4px 10px;
-        min-height: 22px;
-        font-weight: 400;
     }}
     QPushButton:checked:hover {{
         color: {text_strong};
@@ -378,20 +364,11 @@ _NATIVE_TOOL_QSS = """
         border-color: {accent};
     }}
     /* Create New Item's effect toolbar keeps its eight icon buttons on one row. */
-    QPushButton[effectToolbarButton="true"],
-    QPushButton[effectToolbarButton="true"]:checked {{
-        padding: 3px 5px;
-    }}
     QPushButton#EditorPrimaryButton,
     QPushButton[primaryAction="true"] {{
         color: {accent_text};
         background: {accent};
         border-color: {accent};
-        padding: 4px 10px;
-        min-height: 22px;
-        /* Regular weight: CDMW sets each widget's font itself, so a heavier style sheet
-           weight is painted but not measured, and the text overruns the button. */
-        font-weight: 400;
     }}
     QPushButton#EditorPrimaryButton:hover:enabled,
     QPushButton[primaryAction="true"]:hover:enabled {{
@@ -415,11 +392,6 @@ _NATIVE_TOOL_QSS = """
     QDoubleSpinBox {{
         background: {field};
         border: 1px solid {border};
-        border-radius: 4px;
-        padding: 5px 8px;
-    }}
-    QComboBox {{
-        padding: 5px 24px 5px 8px;
     }}
     QComboBox::drop-down {{
         subcontrol-origin: padding;
@@ -436,10 +408,6 @@ _NATIVE_TOOL_QSS = """
     }}
     QComboBox::down-arrow:disabled {{
         {combo_chevron_disabled}
-    }}
-    QSpinBox,
-    QDoubleSpinBox {{
-        padding-right: 4px;
     }}
     QSpinBox::up-button,
     QSpinBox::down-button,
@@ -535,8 +503,6 @@ _NATIVE_TOOL_QSS = """
     QTableWidget {{
         background: {field};
         border: 1px solid {border};
-        border-radius: 6px;
-        padding: 2px;
         outline: 0;
     }}
     QListWidget,
@@ -569,14 +535,6 @@ _NATIVE_TOOL_QSS = """
     QTableWidget:focus {{
         border-color: {border_strong};
     }}
-    QListWidget::item,
-    QListView::item,
-    QTreeWidget::item,
-    QTreeView[cdmwUnifiedList="true"]::item,
-    QTableView::item,
-    QTableWidget::item {{
-        padding: 5px 10px;
-    }}
     QListWidget::item:hover:!selected,
     QListView::item:hover:!selected,
     QTreeWidget::item:hover:!selected,
@@ -607,16 +565,11 @@ _NATIVE_TOOL_QSS = """
         background: {selection_inactive};
         color: {text_strong};
     }}
-    QTreeWidget#MeshEditorTexturesTree::item {{
-        padding: 2px 6px;
-    }}
     QHeaderView::section {{
         background: {surface};
         color: {text_muted};
         border: none;
         border-bottom: 1px solid {border};
-        padding: 6px 10px;
-        font-weight: 600;
     }}
     QTableView QHeaderView,
     QTreeWidget QHeaderView,
@@ -631,8 +584,6 @@ _NATIVE_TOOL_QSS = """
         color: {text_muted};
         border: none;
         border-bottom: 1px solid {border};
-        padding: 6px 10px;
-        font-weight: 500;
         text-align: left;
     }}
     QTableView QHeaderView::section:hover,
@@ -673,14 +624,6 @@ _NATIVE_TOOL_QSS = """
         border: none;
         image: none;
     }}
-    QSplitter::handle:horizontal {{
-        width: 5px;
-        {splitter_h_idle}
-    }}
-    QSplitter::handle:vertical {{
-        height: 5px;
-        {splitter_v_idle}
-    }}
     QSplitter::handle:horizontal:hover,
     QSplitter::handle:horizontal:pressed {{
         {splitter_h_hover}
@@ -709,10 +652,6 @@ _NATIVE_TOOL_QSS = """
         color: {text_muted};
         border: none;
         border-bottom: 2px solid transparent;
-        border-radius: 0px;
-        padding: 7px 14px;
-        margin-right: 4px;
-        font-weight: 500;
     }}
     QTabBar::tab:hover:!selected {{
         color: {text_strong};
@@ -724,7 +663,6 @@ _NATIVE_TOOL_QSS = """
         color: {text_strong};
         background: transparent;
         border-bottom: 2px solid {accent};
-        font-weight: 600;
     }}
     QTabBar#MeshEditorDocumentTabs::tab {{
         padding: 3px 10px;
@@ -837,14 +775,6 @@ _NATIVE_TOOL_QSS = """
         border: none;
         border-bottom: 1px solid {border};
     }}
-    QFrame#MeshEditorEntryBar QPushButton,
-    QFrame#MeshEditorEntryBar QPushButton:checked,
-    QFrame#MeshEditorEntryBar QToolButton,
-    QPushButton#MeshEditorHairMenu,
-    QToolButton#MeshEditorCloseSessionButton {{
-        padding: 2px 8px;
-        min-height: 18px;
-    }}
     """
 
 
@@ -855,17 +785,12 @@ def native_tool_stylesheet(theme: Dict[str, str]) -> str:
         str(theme.get("window", "")).lower() == "#000000"
         and str(theme.get("border_strong", "")).lower() == "#ffffff"
     )
-    border_hex = theme.get("border", "#343b42")
     accent_hex = theme.get("accent", "#e06f3e")
     border_strong_hex = theme.get("border_strong", "#5a626a")
 
-    idle_opacity = 90 if (light_theme or high_contrast) else 72
-    line_1x1 = _splitter_line_png_url(border_hex, width=1, height=1, opacity_pct=idle_opacity)
     line_2x1 = _splitter_line_png_url(accent_hex, width=2, height=1, opacity_pct=95)
     line_1x2 = _splitter_line_png_url(accent_hex, width=1, height=2, opacity_pct=95)
 
-    params["splitter_h_idle"] = _bg_image_rule(line_1x1, "repeat-y")
-    params["splitter_v_idle"] = _bg_image_rule(line_1x1, "repeat-x")
     params["splitter_h_hover"] = _bg_image_rule(line_2x1, "repeat-y")
     params["splitter_v_hover"] = _bg_image_rule(line_1x2, "repeat-x")
     params["scrollbar_handle"] = _rgba_css(
@@ -878,6 +803,7 @@ def native_tool_stylesheet(theme: Dict[str, str]) -> str:
     )
     ink, dimmed = theme.get("text_muted", "#9ca3af"), theme.get("button_disabled_text", "#6b7280")
     params["combo_chevron"] = _image_rule(_chevron_png_url(ink))
+    params["primary_chevron"] = _image_rule(_chevron_png_url(theme.get("accent_text", ink)))
     params["combo_chevron_disabled"] = _image_rule(_chevron_png_url(dimmed))
     params["spin_up"] = _image_rule(_chevron_png_url(ink, up=True))
     params["spin_up_disabled"] = _image_rule(_chevron_png_url(dimmed, up=True))

@@ -232,7 +232,7 @@ def _dialog_step_0149(_state):
 
     _state.button_row = _state.QHBoxLayout()
     _state.button_row.setContentsMargins(0, 6, 0, 0)
-    _state.button_row.setSpacing(8)
+    _state.button_row.setSpacing(6)
     _state.export_button = _state.QPushButton("Export XML...")
     _state.reset_selected_button = _state.QPushButton("Reset Selected Value")
     _state.reset_all_button = _state.QPushButton("Reset All Changes")

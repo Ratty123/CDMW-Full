@@ -186,7 +186,7 @@ class RustMeshEditorHostFrame(QFrame):
         content.setMaximumWidth(760)
         scroll.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         result_layout = QVBoxLayout(content)
-        result_layout.setContentsMargins(8, 20, 8, 20)
+        result_layout.setContentsMargins(8, 8, 8, 8)
         result_layout.addStretch(1)
         title = QLabel("Mesh edits accepted", content)
         self._result_title = title

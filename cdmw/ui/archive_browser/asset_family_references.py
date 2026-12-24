@@ -575,8 +575,8 @@ class ArchiveAssetFamilyReferenceMixin:
         dialog.setWindowTitle("Export Asset Family")
         dialog.setModal(True)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         source_label = current_entry.basename if isinstance(current_entry, ArchiveEntry) else "selected asset"
         intro = QLabel(
             f"Export {source_label} with {len(default_entries):,} resolved family file(s)."

@@ -18,7 +18,9 @@ from cdmw.ui.theme_schemes import UI_THEME_SCHEMES
 
 
 def get_theme(key: str) -> Dict[str, str]:
-    return UI_THEME_SCHEMES.get(key, UI_THEME_SCHEMES[DEFAULT_UI_THEME])
+    from cdmw.ui.unified_style import with_tones
+
+    return with_tones(UI_THEME_SCHEMES.get(key, UI_THEME_SCHEMES[DEFAULT_UI_THEME]))
 
 
 def build_app_palette(theme_key: str) -> QPalette:
@@ -171,8 +173,6 @@ def _app_shell_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str
         background: {theme["button"]};
         color: {theme["text"]};
         border: 1px solid {theme["button_border"]};
-        border-radius: 4px;
-        padding: {metrics["button_pad_y"]}px {metrics["button_pad_x"]}px;
     }}
     QToolButton#ArchiveActionMenuButton:hover,
     QToolButton#MeshEditorRunValidationReportButton:hover,
@@ -207,22 +207,6 @@ def _app_shell_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str
         border-radius: 0px;
         border: none;
         border-bottom: 1px solid {theme["border"]};
-    }}
-    QFrame#MeshEditorEntryBar QPushButton,
-    QFrame#MeshEditorEntryBar QPushButton:checked,
-    QFrame#MeshEditorEntryBar QToolButton,
-    QToolButton#MeshEditorCloseSessionButton,
-    QPushButton#MeshEditorHairMenu {{
-        border-radius: 4px;
-        padding: 2px 8px;
-        min-height: 18px;
-    }}
-    QFrame#MeshEditorDraftChoiceCard QPushButton {{
-        border-radius: 4px;
-        padding: {metrics["button_pad_y"]}px {metrics["button_pad_x"]}px;
-    }}
-    QPushButton#MeshEditorHairMenu {{
-        font-weight: 600;
     }}
     """
 
@@ -263,10 +247,6 @@ def _app_section_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> s
     }}
     QGroupBox {{
         border: 1px solid {theme["border"]};
-        border-radius: 5px;
-        margin-top: {max(18, metrics["group_margin_top"] + 5)}px;
-        padding-top: {max(10, metrics["group_pad_top"] + 1)}px;
-        font-weight: 600;
         background: {theme["surface"]};
     }}
     QGroupBox::title {{
@@ -275,7 +255,6 @@ def _app_section_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> s
         left: 14px;
         top: 0px;
         margin: 0px;
-        padding: 0px {metrics["group_title_pad_x"] + 2}px 1px {metrics["group_title_pad_x"] + 2}px;
         color: {theme["text_strong"]};
         background: transparent;
     }}
@@ -525,7 +504,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
         background: {theme["button_disabled_text"]};
     }}
     QComboBox {{
-        padding-right: 24px;
         combobox-popup: 0;
     }}
     QComboBox::drop-down {{
@@ -542,8 +520,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
     QListWidget, QTreeWidget {{
         background: {theme["field"]};
         border: 1px solid {theme["border_strong"]};
-        border-radius: 4px;
-        padding: 2px;
     }}
     {_settings_navigation_stylesheet(theme)}
     QScrollArea {{
@@ -558,9 +534,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
     QWidget#ArchiveControlsWrapper {{
         background: {theme["surface"]};
     }}
-    QListWidget::item {{
-        padding: {metrics["list_pad_y"] + 1}px {metrics["list_pad_x"]}px;
-    }}
     QListWidget::item:selected,
     QTreeWidget::item:selected,
     QToolButton#MeshEditorRunValidationReportButton:pressed,
@@ -571,9 +544,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
     QToolButton#MeshEditorCloseSessionButton:pressed {{
         background: {theme["accent_soft"]};
         color: {theme["text_strong"]};
-    }}
-    QTreeWidget::item {{
-        padding: {metrics["list_pad_y"]}px {metrics["list_pad_x"]}px;
     }}
     QLineEdit:focus, QPlainTextEdit:focus, QTextBrowser:focus, QComboBox:focus, QSpinBox:focus,
     QAbstractSpinBox[cleanField="true"]:focus,
@@ -598,14 +568,10 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
         color: {theme["text_muted"]};
         border: none;
         border-right: 1px solid {theme["border"]};
-        padding: {metrics["header_pad_y"]}px {metrics["header_pad_x"]}px;
     }}
     QPushButton {{
         background: {theme["button"]};
         border: 1px solid {theme["button_border"]};
-        border-radius: 4px;
-        padding: {metrics["button_pad_y"]}px {metrics["button_pad_x"]}px;
-        min-height: {metrics["button_min_h"]}px;
     }}
     QPushButton:hover {{
         background: {theme["button_hover"]};
@@ -617,7 +583,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
         color: {theme["accent_text"]};
         background: {theme["accent"]};
         border-color: {theme["accent"]};
-        font-weight: 600;
     }}
     QPushButton:checked:hover {{
         color: {theme["text_strong"]};
@@ -628,7 +593,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
         color: {theme["accent_text"]};
         background: {theme["accent"]};
         border-color: {theme["accent"]};
-        font-weight: 400;
     }}
     QPushButton#EditorPrimaryButton:hover:enabled, QPushButton[primaryAction="true"]:hover:enabled {{
         color: {theme["text_strong"]};
@@ -771,19 +735,15 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
         color: {theme["text"]};
         background: {theme["field_alt"]};
         border: 1px solid {theme["border"]};
-        border-radius: 4px;
-        padding: 3px 8px;
     }}
     QPushButton#LiveLinkStatusChip[healthState="healthy"],
     QPushButton#LiveLinkStatusChip[healthState="building"] {{
         color: {theme["accent"]};
         border-color: {theme["accent"]};
-        font-weight: 600;
     }}
     QPushButton#LiveLinkStatusChip[healthState="unhealthy"] {{
         color: {theme["error"]};
         border-color: {theme["error"]};
-        font-weight: 700;
     }}
     QLabel#HintLabel[healthState="healthy"] {{
         color: {theme["accent"]};
@@ -810,18 +770,12 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
         spacing: 8px;
     }}
     QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator {{
-        width: 16px;
-        height: 16px;
-        border-radius: 4px;
-        border: 2px solid {theme["border_strong"]};
+        border: 1px solid {theme["border_strong"]};
         background: {theme["field"]};
-    }}
-    QRadioButton::indicator {{
-        border-radius: 10px;
     }}
     QCheckBox::indicator:checked, QGroupBox::indicator:checked, QRadioButton::indicator:checked {{
         background: {theme["accent"]};
-        border: 2px solid {theme["accent"]};
+        border: 1px solid {theme["accent"]};
     }}
     QCheckBox::indicator:checked, QGroupBox::indicator:checked {{
         {_image_rule("check", theme["accent_text"])}
@@ -831,7 +785,7 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
     }}
     QCheckBox::indicator:indeterminate {{
         background: {theme["accent"]};
-        border: 2px solid {theme["accent"]};
+        border: 1px solid {theme["accent"]};
         {_image_rule("dash", theme["accent_text"])}
     }}
     QCheckBox::indicator:hover, QGroupBox::indicator:hover, QRadioButton::indicator:hover,
@@ -1045,13 +999,10 @@ def _app_navigation_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -
     QTabBar::tab {{
         background: {theme["surface_alt"]};
         color: {theme["text_muted"]};
-        padding: {metrics["tab_pad_top"]}px {metrics["tab_pad_x"]}px {metrics["tab_pad_bottom"]}px {metrics["tab_pad_x"]}px;
-        min-height: {metrics["tab_min_h"]}px;
         border: 1px solid {theme["border"]};
         border-bottom: none;
         border-top-left-radius: 4px;
         border-top-right-radius: 4px;
-        margin-right: 1px;
     }}
     QTabBar::tab:selected {{
         background: {theme["surface"]};
@@ -1146,11 +1097,6 @@ def _problem_report_stylesheet(theme: Dict[str, str]) -> str:
     QDialog#ProblemReportDialog QComboBox {{
         background: {theme["field"]};
         border: 1px solid {theme["border_strong"]};
-        border-radius: 6px;
-        padding: 8px 10px;
-    }}
-    QDialog#ProblemReportDialog QComboBox {{
-        padding-right: 24px;
     }}
     QDialog#ProblemReportDialog QComboBox::down-arrow {{
         image: none;
@@ -1160,16 +1106,10 @@ def _problem_report_stylesheet(theme: Dict[str, str]) -> str:
     QDialog#ProblemReportDialog QComboBox:focus {{
         border-color: {theme["accent"]};
     }}
-    QDialog#ProblemReportDialog QPushButton {{
-        min-height: 18px;
-        padding: 7px 12px;
-        border-radius: 5px;
-    }}
     QDialog#ProblemReportDialog QPushButton#EditorPrimaryButton {{
         background: {theme["accent"]};
         color: {theme["accent_text"]};
         border: 1px solid {theme["accent"]};
-        font-weight: 600;
     }}
     QDialog#ProblemReportDialog QPushButton#EditorPrimaryButton:hover:enabled {{
         background: {theme["accent_soft"]};
@@ -1210,16 +1150,13 @@ def _problem_report_stylesheet(theme: Dict[str, str]) -> str:
     }}
     QDialog#ProblemReportDialog QPushButton#ProblemReportStep {{
         text-align: left;
-        padding: 8px 10px;
         background: transparent;
         border: none;
-        border-radius: 5px;
     }}
     QDialog#ProblemReportDialog QPushButton#ProblemReportStep:checked,
     QDialog#ProblemReportDialog QPushButton#ProblemReportStep:checked:hover {{
         background: {theme["accent_soft"]};
         color: {theme["text_strong"]};
-        font-weight: 600;
     }}
     QDialog#ProblemReportDialog QPushButton#ProblemReportStep:hover {{
         background: {theme["button_hover"]};
@@ -1330,8 +1267,6 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
         background: {theme["field"]};
         color: {theme["text"]};
         border: 1px solid {theme["border_strong"]};
-        border-radius: 5px;
-        padding: 8px;
     }}
     QFrame#ErrorReportFooter {{
         background: {theme["surface"]};
@@ -1343,16 +1278,10 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
         background: {theme["accent_soft"]};
         border-top: 1px solid {theme["border"]};
     }}
-    QDialog#ErrorReportDialog QPushButton {{
-        min-height: 20px;
-        padding: 6px 12px;
-        border-radius: 5px;
-    }}
     QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton {{
         background: {theme["accent"]};
         color: {theme["accent_text"]};
         border: 1px solid {theme["accent"]};
-        font-weight: 600;
     }}
     QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:hover:enabled {{
         background: {theme["accent_soft"]};
@@ -1387,104 +1316,6 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
     """
 
 
-def _motion_combat_inspector_stylesheet(theme: Dict[str, str], _metrics: Dict[str, int]) -> str:
-    return f"""
-    QFrame#PlacementHeaderBar QPushButton,
-    QFrame#PlacementHeaderBar QComboBox {{
-        padding: 2px 8px;
-        min-height: 18px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs > QTabBar::tab {{
-        padding: 3px 10px;
-        min-height: 20px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QPushButton {{
-        padding: 2px 8px;
-        min-height: 18px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QPushButton#EditorPrimaryButton {{
-        padding: 2px 10px;
-        min-height: 19px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle {{
-        background: {theme["surface_alt"]};
-        color: {theme["text_strong"]};
-        border: none;
-        border-bottom: 1px solid {theme["border"]};
-        border-radius: 3px;
-        padding: 2px 6px;
-        min-height: 20px;
-        text-align: left;
-        font-weight: 600;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle:hover {{
-        background: {theme["button_hover"]};
-    }}
-    QTabWidget#MotionCombatInspectorTabs QToolButton#SectionToggle:checked {{
-        background: {theme["surface_alt"]};
-    }}
-    QTabWidget#MotionCombatInspectorTabs QToolButton#EditorToolButton {{
-        padding: 2px 8px;
-        min-height: 18px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QComboBox,
-    QTabWidget#MotionCombatInspectorTabs QLineEdit,
-    QTabWidget#MotionCombatInspectorTabs QSpinBox,
-    QTabWidget#MotionCombatInspectorTabs QDoubleSpinBox {{
-        padding: 2px 6px;
-        min-height: 18px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QCheckBox,
-    QTabWidget#MotionCombatInspectorTabs QRadioButton {{
-        spacing: 5px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QCheckBox::indicator,
-    QTabWidget#MotionCombatInspectorTabs QRadioButton::indicator {{
-        width: 14px;
-        height: 14px;
-    }}
-    QTabWidget#MotionCombatInspectorTabs QGroupBox {{
-        margin-top: 12px;
-        padding-top: 6px;
-    }}
-    """
-
-
-def _game_table_dialog_stylesheet(_theme: Dict[str, str], metrics: Dict[str, int]) -> str:
-    checkbox_side = max(12, min(16, metrics["button_min_h"] + 1))
-    btn_pad_y = max(2, metrics["button_pad_y"] - 1)
-    btn_min_h = max(16, metrics["button_min_h"] + 4)
-    field_pad_y = max(2, metrics["field_pad_y"] - 1)
-    return f"""
-    QDialog#GameTableEditDialog QTableView::item,
-    QDialog#GameTableEditDialog QTableWidget::item {{
-        padding: {metrics["list_pad_y"]}px {metrics["list_pad_x"]}px;
-    }}
-    QDialog#GameTableEditDialog QTableView QHeaderView::section {{
-        padding: {metrics["header_pad_y"]}px {metrics["header_pad_x"]}px;
-    }}
-    QDialog#GameTableEditDialog QPushButton,
-    QDialog#GameTableEditDialog QPushButton[primaryAction="true"] {{
-        padding: {btn_pad_y}px {metrics["button_pad_x"]}px;
-        min-height: {btn_min_h}px;
-    }}
-    QDialog#GameTableEditDialog QLineEdit,
-    QDialog#GameTableEditDialog QComboBox {{
-        padding: {field_pad_y}px {metrics["field_pad_x"]}px;
-    }}
-    QDialog#GameTableEditDialog QComboBox {{
-        padding-right: 22px;
-    }}
-    QDialog#GameTableEditDialog QCheckBox {{
-        spacing: 5px;
-    }}
-    QDialog#GameTableEditDialog QCheckBox::indicator {{
-        width: {checkbox_side}px;
-        height: {checkbox_side}px;
-    }}
-    """
-
-
 def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FONT_SIZE,
     data_font_size: int = DEFAULT_UI_DATA_FONT_SIZE,
     density_key: str = DEFAULT_UI_DENSITY,
@@ -1494,6 +1325,7 @@ def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FON
     theme = get_theme(theme_key)
     # Paddings and heights from the one metrics module the helper's theme uses too (P11 step 4).
     from cdmw.ui.layout_metrics import layout_metrics, stylesheet_metrics
+    from cdmw.ui.unified_style import unified_stylesheet
 
     metrics = stylesheet_metrics(layout_metrics(density_key, base_font_size, layout_scale))
     light_theme = QColor(theme["window"]).lightnessF() >= 0.55
@@ -1514,6 +1346,6 @@ def build_app_stylesheet(theme_key: str, *, base_font_size: int = DEFAULT_UI_FON
         _problem_report_stylesheet(theme),
         _error_report_stylesheet(theme),
         native_tool_stylesheet(theme),
-        _motion_combat_inspector_stylesheet(theme, metrics),
-        _game_table_dialog_stylesheet(theme, metrics),
+        # The sizes, last: one height, padding and weight for each kind of control.
+        unified_stylesheet(theme, metrics),
     ))

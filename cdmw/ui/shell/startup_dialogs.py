@@ -414,8 +414,8 @@ class StartupSplashDialog(QDialog):
         root_layout.addWidget(self.progress_card)
 
         card_layout = QVBoxLayout(self.progress_card)
-        card_layout.setContentsMargins(30, 24, 30, 24)
-        card_layout.setSpacing(10)
+        card_layout.setContentsMargins(24, 24, 24, 24)
+        card_layout.setSpacing(6)
 
         self.signal_mark = StartupSignalMark(self.progress_card, theme_key=self._theme_key)
         card_layout.addWidget(self.signal_mark)
@@ -541,8 +541,8 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         self.setMinimumWidth(520)
 
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 14, 14, 14)
-        root_layout.setSpacing(8)
+        root_layout.setContentsMargins(12, 12, 12, 12)
+        root_layout.setSpacing(6)
 
         self.detail_label = QLabel(
             "Choose the Crimson Desert folder or package root that contains game_files or .pamt archives."
@@ -561,8 +561,8 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         path_panel = QFrame(self)
         path_panel.setObjectName("StartupArchivePathPanel")
         path_layout = QGridLayout(path_panel)
-        path_layout.setContentsMargins(10, 10, 10, 10)
-        path_layout.setHorizontalSpacing(8)
+        path_layout.setContentsMargins(12, 12, 12, 12)
+        path_layout.setHorizontalSpacing(6)
         path_layout.setVerticalSpacing(6)
 
         path_label = QLabel("Path")
@@ -591,7 +591,7 @@ class StartupArchivePathDialog(StartupPathTaskControllerMixin, QDialog):
         root_layout.addWidget(self.status_label)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         button_row.addStretch(1)
         self.skip_button = QPushButton("Skip")
         self.continue_button = QPushButton("Continue")

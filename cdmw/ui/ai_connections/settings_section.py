@@ -39,8 +39,8 @@ class AiConnectionsSettingsSection(QGroupBox):
         self._controller_lookup = controller_lookup
         self._loading = False
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 14, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         self.enabled_checkbox = QCheckBox("Allow AI connections")
         self.enabled_checkbox.setObjectName("AiConnectionsEnabled")

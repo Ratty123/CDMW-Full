@@ -189,7 +189,7 @@ class ArchiveAttachmentSafePlacementDialogMixin:
         context_task_controller = attachment_task_controller_for_guard(self, dialog)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         intro = QLabel(
             "This editor uses the shared out-of-process Preview. "
             "Pick a recovered attach point, review the socket chain, optionally drag/tune offset/rotation, then build the same loose package copy plan."
@@ -203,7 +203,7 @@ class ArchiveAttachmentSafePlacementDialogMixin:
         controls = QWidget()
         controls_layout = QVBoxLayout(controls)
         controls_layout.setContentsMargins(0, 0, 8, 0)
-        controls_layout.setSpacing(8)
+        controls_layout.setSpacing(6)
         candidate_combo = QComboBox()
         controls_layout.addWidget(QLabel("Placement"))
         controls_layout.addWidget(candidate_combo)
@@ -308,7 +308,7 @@ class ArchiveAttachmentSafePlacementDialogMixin:
         review_panel = QWidget()
         review_layout = QVBoxLayout(review_panel)
         review_layout.setContentsMargins(8, 0, 0, 0)
-        review_layout.setSpacing(8)
+        review_layout.setSpacing(6)
         evidence_tree = QTreeWidget()
         evidence_tree.setColumnCount(4)
         evidence_tree.setHeaderLabels(["Value", "Current target", "Selected placement", "Meaning"])

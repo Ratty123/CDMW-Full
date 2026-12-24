@@ -81,7 +81,7 @@ class _PreviewSliderControl(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
 
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, self._slider_steps)
@@ -167,7 +167,7 @@ class ModelPreviewSettingsDialog(QDialog):
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(12, 12, 12, 12)
-        root_layout.setSpacing(10)
+        root_layout.setSpacing(6)
 
         self.intro_label = QLabel(
             "Realtime model-preview controls for Browse Archives. Adjust these while the preview is visible to see the result immediately."
@@ -207,7 +207,7 @@ class ModelPreviewSettingsDialog(QDialog):
         general_form = QFormLayout()
         general_form.setContentsMargins(0, 0, 0, 0)
         general_form.setHorizontalSpacing(12)
-        general_form.setVerticalSpacing(10)
+        general_form.setVerticalSpacing(6)
         self.archive_renderer_backend_combo = QComboBox()
         self.archive_renderer_backend_combo.addItem("Preview", self.ARCHIVE_RENDERER_D3D11)
         self.archive_renderer_backend_combo.setToolTip(
@@ -322,7 +322,7 @@ class ModelPreviewSettingsDialog(QDialog):
         quality_form = QFormLayout()
         quality_form.setContentsMargins(0, 0, 0, 0)
         quality_form.setHorizontalSpacing(12)
-        quality_form.setVerticalSpacing(10)
+        quality_form.setVerticalSpacing(6)
         quality_form.addRow("Display", self.d3d11_view_mode_combo)
         self.preview_lighting_preset_combo = QComboBox()
         self.preview_lighting_preset_combo.addItem("Neutral studio", userData="neutral_studio")
@@ -493,7 +493,7 @@ class ModelPreviewSettingsDialog(QDialog):
         diagnostics_form = QFormLayout()
         diagnostics_form.setContentsMargins(0, 0, 0, 0)
         diagnostics_form.setHorizontalSpacing(12)
-        diagnostics_form.setVerticalSpacing(10)
+        diagnostics_form.setVerticalSpacing(6)
         self.alpha_handling_combo = QComboBox()
         for mode in MODEL_PREVIEW_ALPHA_HANDLING_MODES:
             self.alpha_handling_combo.addItem(MODEL_PREVIEW_ALPHA_HANDLING_LABELS.get(mode, mode), mode)
@@ -560,7 +560,7 @@ class ModelPreviewSettingsDialog(QDialog):
         controls_form = QFormLayout()
         controls_form.setContentsMargins(0, 0, 0, 0)
         controls_form.setHorizontalSpacing(12)
-        controls_form.setVerticalSpacing(10)
+        controls_form.setVerticalSpacing(6)
         self.controls_usage_hint_label = QLabel(
             "Preview controls: left-drag orbits around the model; middle-drag, right-drag, or Shift+left-drag pans; mouse wheel zooms; Fit resets the view framing. These controls only move the preview camera/view."
         )
@@ -603,13 +603,13 @@ class ModelPreviewSettingsDialog(QDialog):
         )
         invert_row_one = QHBoxLayout()
         invert_row_one.setContentsMargins(0, 0, 0, 0)
-        invert_row_one.setSpacing(10)
+        invert_row_one.setSpacing(6)
         invert_row_one.addWidget(self.invert_orbit_x_checkbox)
         invert_row_one.addWidget(self.invert_orbit_y_checkbox)
         invert_row_one.addStretch(1)
         invert_row_two = QHBoxLayout()
         invert_row_two.setContentsMargins(0, 0, 0, 0)
-        invert_row_two.setSpacing(10)
+        invert_row_two.setSpacing(6)
         invert_row_two.addWidget(self.invert_pan_x_checkbox)
         invert_row_two.addWidget(self.invert_pan_y_checkbox)
         invert_row_two.addStretch(1)
@@ -670,9 +670,9 @@ class ModelPreviewSettingsDialog(QDialog):
 
         related_index_group = QGroupBox("Related-File Indexing")
         related_index_layout = QFormLayout(related_index_group)
-        related_index_layout.setContentsMargins(12, 14, 12, 12)
+        related_index_layout.setContentsMargins(12, 12, 12, 12)
         related_index_layout.setHorizontalSpacing(12)
-        related_index_layout.setVerticalSpacing(10)
+        related_index_layout.setVerticalSpacing(6)
         self.sidecar_indexing_enabled_checkbox = QCheckBox("Index texture sidecars for DDS related-file discovery")
         self.sidecar_indexing_enabled_checkbox.setToolTip(
             "Builds a whole-archive .pami/.pac_xml lookup for DDS reverse references and richer related-file lists. Selected .pam/.pac previews still parse their direct sidecar lazily when this is off."
@@ -687,7 +687,7 @@ class ModelPreviewSettingsDialog(QDialog):
         worker_row = QWidget()
         worker_layout = QHBoxLayout(worker_row)
         worker_layout.setContentsMargins(0, 0, 0, 0)
-        worker_layout.setSpacing(8)
+        worker_layout.setSpacing(6)
         worker_layout.addWidget(self.sidecar_worker_mode_combo)
         worker_layout.addWidget(self.sidecar_worker_spin)
         worker_layout.addStretch(1)
@@ -708,9 +708,9 @@ class ModelPreviewSettingsDialog(QDialog):
 
         preview_cache_group = QGroupBox("Preview Cache")
         preview_cache_layout = QFormLayout(preview_cache_group)
-        preview_cache_layout.setContentsMargins(12, 14, 12, 12)
+        preview_cache_layout.setContentsMargins(12, 12, 12, 12)
         preview_cache_layout.setHorizontalSpacing(12)
-        preview_cache_layout.setVerticalSpacing(10)
+        preview_cache_layout.setVerticalSpacing(6)
         self.preview_cache_limit_spin = QSpinBox()
         self.preview_cache_limit_spin.setRange(12, 256)
         self.preview_cache_limit_spin.setSingleStep(4)
@@ -744,7 +744,7 @@ class ModelPreviewSettingsDialog(QDialog):
         performance_layout.addStretch(1)
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         self.reset_button = QPushButton("Reset to Defaults")
         self.close_button = QPushButton("Close")
         button_row.addWidget(self.reset_button)
@@ -833,7 +833,7 @@ class ModelPreviewSettingsDialog(QDialog):
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(10)
+        layout.setSpacing(6)
         scroll_area.setWidget(content)
         return scroll_area, layout
 

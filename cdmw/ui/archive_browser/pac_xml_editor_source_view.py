@@ -334,7 +334,7 @@ class PacXmlSourceChangesView(QWidget):
         self._patched_text = str(original_text)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(4)
         self.status_label = QLabel("No changes. Original bytes will be preserved.")
         self.status_label.setObjectName("HintLabel")
         self.status_label.setWordWrap(True)

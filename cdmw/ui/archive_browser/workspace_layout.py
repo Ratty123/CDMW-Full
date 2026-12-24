@@ -17,8 +17,8 @@ class ArchiveWorkspaceLayoutMixin:
     def _build_archive_browser_shell_tab(self, pump_startup_splash: Callable[[str], None]) -> None:
         self.shell.archive_browser_tab = self
         archive_tab_layout = QVBoxLayout(self)
-        archive_tab_layout.setContentsMargins(10, 10, 10, 10)
-        archive_tab_layout.setSpacing(8)
+        archive_tab_layout.setContentsMargins(8, 8, 8, 8)
+        archive_tab_layout.setSpacing(6)
         pump_startup_splash("Preparing archive browser...")
 
         self.archive_splitter = QSplitter(Qt.Horizontal)

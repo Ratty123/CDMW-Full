@@ -125,11 +125,11 @@ class TextureWorkflowSetupPanelMixin:
         ncnn_page.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
         ncnn_layout = QVBoxLayout(ncnn_page)
         ncnn_layout.setContentsMargins(0, 0, 0, 0)
-        ncnn_layout.setSpacing(8)
+        ncnn_layout.setSpacing(6)
 
         ncnn_paths_layout = QGridLayout()
-        ncnn_paths_layout.setHorizontalSpacing(10)
-        ncnn_paths_layout.setVerticalSpacing(10)
+        ncnn_paths_layout.setHorizontalSpacing(6)
+        ncnn_paths_layout.setVerticalSpacing(6)
         ncnn_paths_layout.setColumnStretch(0, 1)
         self.ncnn_exe_path_edit = QLineEdit()
         self.ncnn_model_dir_edit = QLineEdit()
@@ -154,7 +154,7 @@ class TextureWorkflowSetupPanelMixin:
         self.ncnn_program_section.body_layout.addLayout(ncnn_paths_layout)
 
         ncnn_options_layout = QVBoxLayout()
-        ncnn_options_layout.setSpacing(8)
+        ncnn_options_layout.setSpacing(6)
 
         self.ncnn_model_combo = QComboBox()
         self.ncnn_model_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
@@ -166,7 +166,7 @@ class TextureWorkflowSetupPanelMixin:
         )
         model_row = QHBoxLayout()
         model_row.setContentsMargins(0, 0, 0, 0)
-        model_row.setSpacing(8)
+        model_row.setSpacing(6)
         model_row.addWidget(self.ncnn_model_refresh_button)
         model_row.addWidget(self.ncnn_model_catalog_button)
 
@@ -190,7 +190,7 @@ class TextureWorkflowSetupPanelMixin:
             row_frame.setProperty("guidanceRole", role)
             row_layout = QVBoxLayout(row_frame)
             row_layout.setContentsMargins(6, 4, 6, 4)
-            row_layout.setSpacing(8)
+            row_layout.setSpacing(6)
 
             chip = QLabel()
             chip.setObjectName("GuidanceChip")
@@ -237,12 +237,12 @@ class TextureWorkflowSetupPanelMixin:
         row.setObjectName("DdsFlowRow")
         row.setProperty("flowRole", role)
         layout = QVBoxLayout(row)
-        layout.setContentsMargins(8, 7, 8, 7)
-        layout.setSpacing(5)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(4)
 
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(8)
+        title_row.setSpacing(6)
 
         chip = QLabel()
         chip.setObjectName("DdsFlowChip")
@@ -529,8 +529,8 @@ class TextureWorkflowSetupPanelMixin:
         dialog.resize(780, 540)
 
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
         intro = QLabel(
             "Browse NCNN model categories on the left, then expand a category to review its recommended models. "
@@ -560,7 +560,7 @@ class TextureWorkflowSetupPanelMixin:
         layout.addWidget(sources_label)
 
         content_row = QHBoxLayout()
-        content_row.setSpacing(10)
+        content_row.setSpacing(6)
         layout.addLayout(content_row, 1)
 
         catalog_tree = QTreeWidget()
@@ -644,7 +644,7 @@ class TextureWorkflowSetupPanelMixin:
                     first_model_item = item
 
         button_row = QHBoxLayout()
-        button_row.setSpacing(8)
+        button_row.setSpacing(6)
         open_source_button = QPushButton("Open Source")
         use_selected_button = QPushButton("Use Selected")
         open_download_urls_button = QPushButton("Open Model Pages")

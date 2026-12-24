@@ -43,7 +43,7 @@ class TransparencyPaintDialog(QDialog):
         self.document = TextureEditorDocument("Transparency mask", prepared.mask.width, prepared.mask.height,
             active_layer_id="mask", layers=(TextureEditorLayer("mask", "Mask", "", alpha_locked=True),))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
         if glass:
             note = QLabel("Paint lighter for more transparency and darker for less. White reduces absorption; black uses the selected absorption strength. Reflections can remain.")

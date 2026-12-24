@@ -89,8 +89,8 @@ class AboutDialog(QDialog):
 
     def _build_interface(self, title: str) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(10)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(6)
 
         header_text = QVBoxLayout()
         header_text.setSpacing(2)
@@ -110,7 +110,7 @@ class AboutDialog(QDialog):
         layout.addLayout(header_text)
 
         search_row = QHBoxLayout()
-        search_row.setSpacing(8)
+        search_row.setSpacing(6)
         search_label = QLabel("Search documentation")
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("DocumentationSearch")
@@ -137,7 +137,7 @@ class AboutDialog(QDialog):
         navigation_panel = QWidget()
         navigation_layout = QVBoxLayout(navigation_panel)
         navigation_layout.setContentsMargins(0, 0, 0, 0)
-        navigation_layout.setSpacing(8)
+        navigation_layout.setSpacing(6)
         navigation_title = QLabel("CONTENTS")
         navigation_title.setObjectName("DocumentationNavigationTitle")
         navigation_font = QFont(self.font())
@@ -158,7 +158,7 @@ class AboutDialog(QDialog):
         reader_panel = QWidget()
         reader_layout = QVBoxLayout(reader_panel)
         reader_layout.setContentsMargins(0, 0, 0, 0)
-        reader_layout.setSpacing(8)
+        reader_layout.setSpacing(6)
         reader_toolbar = QHBoxLayout()
         reader_toolbar.setSpacing(6)
         self.home_button = QPushButton("Home")

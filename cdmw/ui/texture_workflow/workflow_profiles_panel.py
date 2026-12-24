@@ -750,15 +750,15 @@ class TextureWorkflowProfilesPanelMixin:
         panel.setProperty("profileRole", role)
         panel_layout = QVBoxLayout(panel)
         panel_layout.setContentsMargins(8, 6, 8, 8)
-        panel_layout.setSpacing(5)
+        panel_layout.setSpacing(4)
 
         title_label = QLabel(title)
         title_label.setObjectName("WorkflowProfilePanelTitle")
         title_label.setProperty("profileRole", role)
 
         fields_layout = QGridLayout()
-        fields_layout.setHorizontalSpacing(8)
-        fields_layout.setVerticalSpacing(5)
+        fields_layout.setHorizontalSpacing(6)
+        fields_layout.setVerticalSpacing(4)
         fields_layout.setColumnMinimumWidth(0, 96)
         fields_layout.setColumnMinimumWidth(2, 108)
         fields_layout.setColumnStretch(1, 1)

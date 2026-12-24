@@ -104,7 +104,7 @@ class MeshEditorTabShellMixin(
         page.setObjectName("MeshEditorEmptyState")
         page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         outer = QVBoxLayout(page)
-        outer.setContentsMargins(10, 10, 10, 10)
+        outer.setContentsMargins(8, 8, 8, 8)
         outer.setSpacing(0)
         outer.setAlignment(Qt.AlignmentFlag.AlignTop)
 
@@ -112,16 +112,16 @@ class MeshEditorTabShellMixin(
         card.setObjectName("MeshEditorEmptyCard")
         card.setProperty("surfaceCard", True)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         header = QFrame(card)
         header.setObjectName("MeshEditorEmptyHeader")
         header_layout = QGridLayout(header)
         header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setHorizontalSpacing(8)
-        header_layout.setVerticalSpacing(3)
+        header_layout.setHorizontalSpacing(6)
+        header_layout.setVerticalSpacing(4)
 
         self.target_label = QLabel("Target: none")
         self.target_label.setObjectName("SectionTitle")
@@ -155,7 +155,7 @@ class MeshEditorTabShellMixin(
         layout.addWidget(self.empty_status_label)
 
         workflow_row = QHBoxLayout()
-        workflow_row.setSpacing(8)
+        workflow_row.setSpacing(6)
         self.open_selected_mesh_button = QPushButton("Open Selected Mesh")
         self.open_selected_mesh_button.setObjectName("MeshEditorOpenSelectedMeshButton")
         self.open_selected_mesh_button.setProperty("primaryAction", True)

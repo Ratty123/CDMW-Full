@@ -376,7 +376,7 @@ def _textures_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     if job is None:
         return _snapshot(key)
     mode = "PBR Studio" if job.mode == "pbr_studio" else job.mode.title()
-    return _snapshot(key, mode, f"{len(job.assets)} textures", f"{len(job.selected)} selected")
+    return _snapshot(key, mode, f"{len(job.assets)} texture{'' if len(job.assets) == 1 else 's'}", f"{len(job.selected)} selected")
 
 
 def _audio_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:

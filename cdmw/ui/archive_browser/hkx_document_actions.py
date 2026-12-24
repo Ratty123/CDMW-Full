@@ -188,8 +188,8 @@ class ArchiveHkxDocumentActionsMixin:
         dialog.setWindowTitle(f"Choose HKX Placement - {source_entry.basename}")
         dialog.resize(860, 420)
         layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
         intro = QLabel(
             f"{source_entry.basename} has multiple related HKX/HKT files. Choose which one to open on the Placement view."
         )

@@ -275,7 +275,7 @@ class PabBoneEditorDialog(QDialog):
     def _build(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
         steps = QHBoxLayout()
         self.step_labels = [QLabel(self.tr("1. Choose where the new bones attach"), self),
                             QLabel(self.tr("2. Add a child bone or a chain"), self),

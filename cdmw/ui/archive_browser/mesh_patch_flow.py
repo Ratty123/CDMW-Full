@@ -592,8 +592,8 @@ class ArchiveMeshPatchFlowMixin:
                         blocker_dialog.setWindowTitle("Final Preflight Blocked Export")
                         blocker_dialog.resize(900, 560)
                         blocker_layout = QVBoxLayout(blocker_dialog)
-                        blocker_layout.setContentsMargins(14, 14, 14, 14)
-                        blocker_layout.setSpacing(10)
+                        blocker_layout.setContentsMargins(8, 8, 8, 8)
+                        blocker_layout.setSpacing(6)
                         blocker_summary = QLabel(
                             "<b>Loose package was not written.</b><br><br>"
                             + "Complete source-owned swap requires the final package preview to match exact material bindings."

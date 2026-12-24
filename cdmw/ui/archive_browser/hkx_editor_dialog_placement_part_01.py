@@ -181,8 +181,8 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_panel = _state.QWidget()
     _state.hkx_preview_panel.setMinimumWidth(420)
     _state.hkx_preview_layout = _state.QVBoxLayout(_state.hkx_preview_panel)
-    _state.hkx_preview_layout.setContentsMargins(10, 2, 4, 4)
-    _state.hkx_preview_layout.setSpacing(7)
+    _state.hkx_preview_layout.setContentsMargins(12, 2, 4, 4)
+    _state.hkx_preview_layout.setSpacing(6)
     _state.hkx_preview_header_row = _state.QHBoxLayout()
     _state.hkx_preview_title = _state.QLabel("Embedded 3D Preview")
     _state.hkx_preview_title.setStyleSheet("font-weight: 600;")
@@ -193,7 +193,7 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_header_row.addWidget(_state.hkx_preview_hide_button)
     _state.hkx_preview_layout.addLayout(_state.hkx_preview_header_row)
     _state.hkx_preview_toolbar = _state.QHBoxLayout()
-    _state.hkx_preview_toolbar.setSpacing(8)
+    _state.hkx_preview_toolbar.setSpacing(6)
     _state.hkx_preview_refresh_button = _state.QPushButton("Use Existing Preview")
     _state.hkx_preview_refresh_button.setToolTip(
         "Use a model preview that was already loaded before this HKX editor opened. Hidden unless one is available."

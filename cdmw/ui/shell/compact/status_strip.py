@@ -75,8 +75,8 @@ class CompactBottomStatusStrip(QFrame):
         self._spinner_timer.timeout.connect(self._advance_spinner)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 0, 12, 0)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 0, 8, 0)
+        layout.setSpacing(6)
         self.ready_label = ready_label
         self.progress_bar = progress_bar
         self.cache_label = cache_label

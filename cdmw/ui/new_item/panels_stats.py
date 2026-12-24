@@ -94,7 +94,7 @@ class StatsPanel(QGroupBox):
         #: ladder's stats alone does not refill the whole list
         self._status_choice_keys: Optional[tuple] = None
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(6,9,6,9)
+        layout.setContentsMargins(6, 8, 6, 8)
         self.experimental = NoteLabel("Experimental", WARN)
         self.experimental.setToolTip(
             "Attack, defence and similar fields are raw game values, not the damage number shown to the player. "
@@ -114,7 +114,7 @@ class StatsPanel(QGroupBox):
         tables.setSizes([900, 350])
         stats_page = QWidget()
         stats_layout = QVBoxLayout(stats_page)
-        stats_layout.setContentsMargins(0,0,0,0)
+        stats_layout.setContentsMargins(0, 0, 0, 0)
         stats_layout.addWidget(tables, 1)
         # Shown while the draft changes other game tables; the page itself is under Advanced.
         self.game_tables_row = QWidget()

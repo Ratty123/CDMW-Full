@@ -236,7 +236,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.caution.setContentsMargins(8, 2, 8, 2)
         self.caution.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         status_row = QHBoxLayout()
-        status_row.setSpacing(8)
+        status_row.setSpacing(6)
         status_row.addWidget(self.caution)
         status_row.addWidget(self.compatibility_label, 1)
         layout.addLayout(status_row)

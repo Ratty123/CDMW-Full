@@ -77,9 +77,9 @@ class ArchivePreviewLayoutMixin:
         self.character_context_service = None
 
         archive_preview_header = QVBoxLayout()
-        archive_preview_header.setSpacing(3)
+        archive_preview_header.setSpacing(4)
         archive_preview_title_row = QHBoxLayout()
-        archive_preview_title_row.setSpacing(8)
+        archive_preview_title_row.setSpacing(6)
         self.archive_preview_title_label = QLabel("Select an archive file")
         self.archive_preview_title_label.setWordWrap(False)
         self.archive_preview_title_label.setMinimumWidth(0)

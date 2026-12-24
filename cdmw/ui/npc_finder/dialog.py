@@ -114,10 +114,10 @@ class NpcFinderDialog(QDialog):
     # UI ---------------------------------------------------------------
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(6)
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(6)
         self._search_edit = QLineEdit()
         self._search_edit.setObjectName("NpcFinderSearch")
         self._search_edit.setPlaceholderText("Search by name, ID, file or piece")
@@ -283,7 +283,7 @@ class NpcFinderDialog(QDialog):
         self._splitter.setSizes([380, 780])
         layout.addWidget(self._splitter, 1)
         status_row = QHBoxLayout()
-        status_row.setSpacing(8)
+        status_row.setSpacing(6)
         self._busy = QProgressBar()
         self._busy.setObjectName("NpcFinderBusy")
         self._busy.setRange(0, 0)

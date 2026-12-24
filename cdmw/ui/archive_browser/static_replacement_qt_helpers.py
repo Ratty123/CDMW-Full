@@ -68,8 +68,8 @@ def new_alignment_scroll_tab(
         QSizePolicy.Preferred,
     )
     page_layout = QVBoxLayout(page)
-    page_layout.setContentsMargins(3, 2, 3, 2)
-    page_layout.setSpacing(3)
+    page_layout.setContentsMargins(4, 2, 4, 2)
+    page_layout.setSpacing(4)
     page_layout.setAlignment(Qt.AlignTop)
     scroll.setWidget(page)
     return scroll, page, page_layout
@@ -166,7 +166,7 @@ def wrap_spin_with_slider(spin: QDoubleSpinBox, slider: QSlider) -> QWidget:
     wrapper = QWidget()
     wrapper_layout = QVBoxLayout(wrapper)
     wrapper_layout.setContentsMargins(0, 0, 0, 0)
-    wrapper_layout.setSpacing(1)
+    wrapper_layout.setSpacing(0)
     wrapper_layout.addWidget(spin)
     wrapper_layout.addWidget(slider)
     return wrapper

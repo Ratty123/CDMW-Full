@@ -193,7 +193,7 @@ def _morph_slider_add_row(_state, _callbacks, delta: _state.MeshMorphSliderDelta
     row = _state.QFrame(_state.morph_slider_rows_widget)
     row_layout = _state.QGridLayout(row)
     row_layout.setContentsMargins(0, 0, 0, 0)
-    row_layout.setHorizontalSpacing(3)
+    row_layout.setHorizontalSpacing(4)
     row_layout.setVerticalSpacing(2)
     label = _state.QLabel(row_state.label)
     label.setMinimumWidth(0)

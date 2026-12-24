@@ -476,10 +476,10 @@ class DmmMountedModsPage(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         top_row = QHBoxLayout()
-        top_row.setSpacing(8)
+        top_row.setSpacing(6)
         self.enabled_checkbox = QCheckBox(self.tr("Show DMM's mounted files in CDMW"))
         self.enabled_checkbox.setObjectName("DmmDialogShowMountedMods")
         self.enabled_checkbox.setToolTip(
@@ -563,7 +563,7 @@ class DmmMountedModsPage(QWidget):
         right_layout.setSpacing(6)
 
         filters_row = QHBoxLayout()
-        filters_row.setSpacing(8)
+        filters_row.setSpacing(6)
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("mod_management_dmm_search")
         self.search_edit.setPlaceholderText(self.tr("Filter by file name, path, or mod..."))
@@ -623,7 +623,7 @@ class DmmMountedModsPage(QWidget):
         layout.addWidget(self.splitter, 1)
 
         primary_buttons = QHBoxLayout()
-        primary_buttons.setSpacing(8)
+        primary_buttons.setSpacing(6)
         self.filter_browse_button = QPushButton(self.tr("Filter Browse Archives"))
         self.filter_browse_button.setObjectName("mod_management_dmm_filter_browse")
         self.filter_browse_button.setToolTip(
@@ -650,7 +650,7 @@ class DmmMountedModsPage(QWidget):
         layout.addLayout(primary_buttons)
 
         secondary_buttons = QHBoxLayout()
-        secondary_buttons.setSpacing(8)
+        secondary_buttons.setSpacing(6)
         self.copy_button = QPushButton(self.tr("Copy to Folder..."))
         self.copy_button.setObjectName("mod_management_dmm_copy_folder")
         self.show_source_button = QPushButton(self.tr("Show Source File"))
