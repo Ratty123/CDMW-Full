@@ -46,19 +46,49 @@ def tab(tmp_path: Path):
 
 
 def test_sources_lane_shows_only_the_active_views_source(tab) -> None:
-    assert tab.mirror_group.isVisibleTo(tab)
-    assert not tab.local_group.isVisibleTo(tab)
-    assert tab.download_button.isVisibleTo(tab)
+    # The page opens on the reader's own models; the catalogue's settings wait in their window.
+    assert tab._active_results_view == "local"
+    assert tab.local_group.isVisibleTo(tab)
+    assert tab.sources_toggle_button.isVisibleTo(tab)
+    assert not tab.online_catalogue_button.isVisibleTo(tab)
+
+    tab._set_active_results_view("mirror", persist=False)
+
+    assert not tab._model_library_controls_panel.isVisibleTo(tab)
+    assert not tab.sources_toggle_button.isVisibleTo(tab)
+    assert tab.online_catalogue_button.isVisibleTo(tab)
+    assert tab.download_button.isVisibleTo(tab.results_footer)
     assert not tab.results_filter_field_combo.isVisibleTo(tab)
 
     tab._set_active_results_view("local", persist=False)
 
     assert tab.local_group.isVisibleTo(tab)
-    assert not tab.mirror_group.isVisibleTo(tab)
-    assert not tab.download_button.isVisibleTo(tab)
+    assert not tab.download_button.isVisibleTo(tab.results_footer)
     assert tab.results_filter_field_combo.isVisibleTo(tab)
     assert tab._local_filter_fields.isVisibleTo(tab.filters_strip)
     assert not tab._mirror_filter_fields.isVisibleTo(tab.filters_strip)
+
+
+def test_online_catalogue_is_set_up_in_its_own_window(tab, monkeypatch) -> None:
+    built: list[bool] = []
+    monkeypatch.setattr(tab, "build_mirror_index", lambda: built.append(True))
+    tab._set_active_results_view("mirror", persist=False)
+    tab._populate_results([])
+    _app().processEvents()
+
+    # Nothing indexed yet: the empty list opens the set-up window.
+    tab.results_empty_state.button.click()
+    assert tab.online_catalogue_dialog.isVisible()
+    assert tab.mirror_group.window() is tab.online_catalogue_dialog
+
+    tab.build_index_button.click()
+    assert tab.online_catalogue_problem_label.isVisibleTo(tab.online_catalogue_dialog)
+    tab.mirror_url_edit.setText("https://example.invalid/models/")
+    assert not tab.online_catalogue_problem_label.isVisibleTo(tab.online_catalogue_dialog)
+    tab.build_index_button.click()
+    assert built == [True, True]
+    tab.close_online_catalogue_button.click()
+    assert not tab.online_catalogue_dialog.isVisible()
 
 
 def test_sources_lane_and_filters_toggle_and_survive_a_restart(tmp_path: Path) -> None:
@@ -96,6 +126,7 @@ def test_sources_lane_and_filters_toggle_and_survive_a_restart(tmp_path: Path) -
 def test_filters_button_counts_hidden_filters_and_clear_resets_them(tab, monkeypatch) -> None:
     searches: list[object] = []
     monkeypatch.setattr(tab, "search_mirror", lambda **kwargs: searches.append(kwargs))
+    tab._set_active_results_view("mirror", persist=False)
     assert tab.filters_toggle_button.text() == "Filters"
     assert not tab.clear_filters_button.isEnabled()
 
@@ -147,14 +178,16 @@ def test_column_filters_sit_over_their_columns_through_resize_and_scroll(tab) ->
 
 def test_empty_states_name_the_next_step(tab) -> None:
     # Nothing loaded: the next step replaces the filters and the list (P11 step 6).
+    tab.show_mirror_catalogue_view()
+    _app().processEvents()
     assert tab.results_switch.is_empty() and not tab.results_tree.isVisibleTo(tab)
-    assert "Build the search index under Sources" in tab.results_empty_state.sentence_label.text()
-    assert tab.results_empty_state.button.text() == "Build Search Index"
-    assert "Build the search index under Sources" in tab.empty_results_label.text()
+    assert "Set up the online catalogue" in tab.results_empty_state.sentence_label.text()
+    assert tab.results_empty_state.button.text() == "Set Up Online Catalogue…"
+    assert "Set up the online catalogue" in tab.empty_results_label.text()
 
     tab._set_active_results_view("local", persist=False)
     tab._update_empty_results_message(0, 0)
-    assert tab.empty_results_label.text() == "No local models are loaded. Add a model folder under Sources."
+    assert tab.empty_results_label.text() == "No local models are loaded. Add a model folder under Folders."
     assert tab.results_switch.is_empty() and tab.results_empty_state.button.text() == "Add Folder"
 
     # Rows that the filters hide keep the list and say so above it.

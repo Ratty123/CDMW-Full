@@ -78,14 +78,27 @@ class ModelLibrarySelectionMixin:
                 button.setEnabled(False)
             if not bool(getattr(self, "_inline_preview_task_running", False)):
                 self.preview_button.setEnabled(False)
+        # Actions show up with the model they act on, instead of standing there greyed.
+        for widget in (
+            self.use_in_new_item_studio_button,
+            self.preview_button,
+            self.generate_icon_button,
+            self.selection_group,
+            self.details_edit,
+        ):
+            widget.setVisible(has_selection)
+        self.more_actions_button.setVisible(
+            has_selection or bool(delete_payloads) or no_texture_download_count > 0
+        )
+        self.results_footer.setVisible(result_count > 0)
         self.select_all_button.setEnabled(result_count > 0)
         self.select_none_button.setEnabled(checked_count > 0)
         self.remove_local_root_button.setEnabled(self.roots_tree.currentItem() is not None)
         if result_count:
-            view_name = "Local Library" if self._active_results_view == "local" else "Mirror Catalogue"
+            view_name = "Local Library" if self._active_results_view == "local" else "Online Catalogue"
             self.results_status_label.setText(f"{view_name}: {result_count:,} result(s) | {checked_count:,} checked")
         else:
-            view_name = "Local Library" if self._active_results_view == "local" else "Mirror Catalogue"
+            view_name = "Local Library" if self._active_results_view == "local" else "Online Catalogue"
             hidden = int(getattr(self, "_last_hidden_downloaded_count", 0) or 0)
             if self._active_results_view == "mirror" and hidden and self.hide_downloaded_checkbox.isChecked():
                 self.results_status_label.setText(f"{view_name}: 0 visible result(s) | {hidden:,} downloaded hidden")
@@ -119,7 +132,7 @@ class ModelLibrarySelectionMixin:
                 lines.append("File URLs:")
                 lines.extend(f"- {candidate.label}: {candidate.url}" for candidate in candidates)
             lines.append("")
-            lines.append("Downloads are enabled after you enter the mirror URL. Downloaded files are stored under the catalogue downloads folder.")
+            lines.append("Downloads start once the online catalogue has a web address. They are kept in its downloads folder.")
             if payload.get("asset_dir"):
                 lines.append(f"Local: {payload.get('asset_dir')}")
             if payload.get("archive_path"):

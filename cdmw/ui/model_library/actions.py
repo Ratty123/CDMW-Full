@@ -197,7 +197,7 @@ class ModelLibraryActionsMixin:
         creator_excludes = self.creator_exclude_edit.text().strip() if index_current_search else ""
         format_filter = str(self.format_filter_combo.currentData() or "") if index_current_search else ""
         if index_current_search and not any((index_query, license_filter, creator_filter, creator_excludes, format_filter)):
-            self._set_status("Enter a search term or filter before building a scoped mirror index.", error=True)
+            self._set_status("Enter a search term or filter before building an index of the current search only.", error=True)
             self._stop_event = None
             return
 
@@ -236,14 +236,14 @@ class ModelLibraryActionsMixin:
                     f"{scope_label}"
                 )
             else:
-                self._set_status("Mirror catalogue index finished.")
+                self._set_status("The online catalogue's search index is ready.")
 
         def handle_error(message: str) -> None:
             # A cancelled build keeps the pages it committed; show what is there now.
             self._update_catalogue_status()
             self._set_status(message, error=True)
 
-        self._run_task("Building mirror metadata index...", task, complete, error_handler=handle_error)
+        self._run_task("Building the online catalogue's search index...", task, complete, error_handler=handle_error)
 
     def cancel_current_task(self) -> None:
         if self._stop_event is not None:
@@ -265,7 +265,7 @@ class ModelLibraryActionsMixin:
             self._catalogue_index_available = False
             self.mirror_results = []
             self._populate_results([])
-            self._set_status("Build the mirror search index before searching.", error=True)
+            self._set_status("Set up the online catalogue before searching it.", error=True)
             return
         limit = int(self.result_limit_spin.value())
         license_filter = self.license_filter_edit.text().strip()
@@ -283,7 +283,7 @@ class ModelLibraryActionsMixin:
         self._populating_results = True
 
         def task(progress: Callable[[str], None]) -> object:
-            progress("Searching mirror catalogue...")
+            progress("Searching the online catalogue...")
             rows = list(
                 search_catalogue_records(
                     db_path,
@@ -320,10 +320,10 @@ class ModelLibraryActionsMixin:
             hidden = int(getattr(self, "_last_hidden_downloaded_count", 0) or 0)
             suffix = f" {hidden:,} downloaded result(s) hidden." if hidden else ""
             self._set_status(
-                f"Showing Mirror Catalogue: {len(result.visible_indices):,}/{len(result.all_rows):,} result(s) for {label}.{suffix}"
+                f"Showing Online Catalogue: {len(result.visible_indices):,}/{len(result.all_rows):,} result(s) for {label}.{suffix}"
             )
 
-        self._run_task("Searching mirror catalogue...", task, complete)
+        self._run_task("Searching the online catalogue...", task, complete)
 
 
 __all__ = ["ModelLibraryActionsMixin"]

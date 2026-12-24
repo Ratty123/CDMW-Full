@@ -191,8 +191,9 @@ class ModelLibraryInlinePreviewMixin(ModelLibraryIconOutputMixin):
             self._inline_preview_loaded_import_path is not None
             and int(self._inline_preview_loaded_texture_count) > 0
         )
-        self.inline_preview_flip_v_checkbox.setEnabled(enabled)
-        self.inline_preview_reset_orientation_button.setEnabled(enabled)
+        for control in (self.inline_preview_flip_v_checkbox, self.inline_preview_reset_orientation_button):
+            control.setEnabled(enabled)
+            control.setVisible(enabled)
 
     def _reload_inline_preview_for_orientation(self) -> None:
         loaded_path = self._inline_preview_loaded_import_path

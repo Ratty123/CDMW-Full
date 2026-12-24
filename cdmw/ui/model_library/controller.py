@@ -97,23 +97,25 @@ class ModelLibraryResultsMixin:
     def _update_empty_results_message(self, visible_count: int, total_count: int) -> None:
         if not hasattr(self, "empty_results_label"):
             return
+        from cdmw.ui.model_library.panels import MODEL_LIBRARY_NO_INDEX_TEXT
+
         message = ""
         if visible_count <= 0:
             if self._active_results_view == "mirror":
                 hidden = int(getattr(self, "_last_hidden_downloaded_count", 0) or 0)
                 if hidden and getattr(self, "hide_downloaded_checkbox", None) and self.hide_downloaded_checkbox.isChecked():
                     message = (
-                        f"All {hidden:,} mirror result(s) are hidden because they are already downloaded. "
+                        f"All {hidden:,} online result(s) are hidden because they are already downloaded. "
                         "Turn off Hide downloaded, search a different term, or delete local copies to show them again."
                     )
                 elif total_count <= 0:
                     query = self.applied_results_query()
                     if not getattr(self, "_catalogue_index_available", False):
-                        message = "No mirror results loaded. Build the search index under Sources, then search the mirror catalogue."
+                        message = MODEL_LIBRARY_NO_INDEX_TEXT
                     elif query:
-                        message = f"No mirror results found for \"{query}\"."
+                        message = f"No online models found for \"{query}\"."
                     else:
-                        message = "No mirror results loaded. Search the mirror catalogue, or clear the search to show popular models."
+                        message = "Search the online catalogue, or clear the search to show popular models."
                 else:
                     message = "No results match the current filters."
             else:
@@ -123,7 +125,7 @@ class ModelLibraryResultsMixin:
                 elif total_count > 0:
                     message = "No results match the current filters."
                 else:
-                    message = "No local models are loaded. Add a model folder under Sources."
+                    message = "No local models are loaded. Add a model folder under Folders."
         self.empty_results_label.setText(message)
         self.empty_results_label.setVisible(bool(message))
         self._sync_results_empty_state(visible_count, total_count)
@@ -133,13 +135,15 @@ class ModelLibraryResultsMixin:
         switch = getattr(self, "results_switch", None)
         if switch is None:
             return
-        from cdmw.ui.model_library.panels import MODEL_LIBRARY_NO_INDEX_TEXT, MODEL_LIBRARY_NO_LOCAL_TEXT
+        from cdmw.ui.model_library.panels import (
+            MODEL_LIBRARY_NO_INDEX_TEXT, MODEL_LIBRARY_NO_LOCAL_TEXT, MODEL_LIBRARY_SET_UP_TEXT,
+        )
 
         wanted = None
         if visible_count <= 0 and total_count <= 0:
             if self._active_results_view == "mirror":
                 if not getattr(self, "_catalogue_index_available", False):
-                    wanted = (MODEL_LIBRARY_NO_INDEX_TEXT, "Build Search Index", self.build_mirror_index)
+                    wanted = (MODEL_LIBRARY_NO_INDEX_TEXT, MODEL_LIBRARY_SET_UP_TEXT, self.open_online_catalogue_setup)
             elif not getattr(self, "local_roots", None):
                 wanted = (MODEL_LIBRARY_NO_LOCAL_TEXT, "Add Folder", self.add_local_root)
         if wanted is None:
@@ -606,8 +610,8 @@ class ModelLibraryResultsMixin:
         if len(targets) > 8:
             listed = f"{listed}\n- ... {len(targets) - 8:,} more"
         box.setInformativeText(
-            "Downloaded mirror rows delete their whole downloaded model folder. "
-            "Regular local rows delete only the selected model file.\n\n"
+            "Downloaded models delete their whole downloaded model folder. "
+            "Models in your own folders delete only the selected model file.\n\n"
             f"{listed}"
         )
         delete_button = box.addButton("Delete", QMessageBox.DestructiveRole)

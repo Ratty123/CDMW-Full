@@ -208,7 +208,7 @@ class ModelLibraryTab(
         initial_results_loaded = self._load_initial_results_view()
         self._update_selection_state()
         if not initial_results_loaded:
-            self._set_status("Choose Mirror Catalogue or Local Library. Use Refresh to reload the active view.")
+            self._set_status("Add a folder with your models, or search online.")
 
     def _model_import_path_request(
         self,

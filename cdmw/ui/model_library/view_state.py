@@ -40,11 +40,11 @@ class ModelLibraryResultsViewMixin:
                 hidden = int(getattr(self, "_last_hidden_downloaded_count", 0) or 0)
                 if checked and hidden and self.results_tree.topLevelItemCount() == 0:
                     self._set_status(
-                        f"Hide downloaded is on. All {hidden:,} cached mirror result(s) are already downloaded, so the table is empty."
+                        f"Hide downloaded is on. All {hidden:,} cached online result(s) are already downloaded, so the table is empty."
                     )
                 else:
                     suffix = f" Hidden downloaded: {hidden:,}." if checked else ""
-                    self._set_status(f"Showing Mirror Catalogue with {self.results_tree.topLevelItemCount():,} visible result(s).{suffix}")
+                    self._set_status(f"Showing Online Catalogue with {self.results_tree.topLevelItemCount():,} visible result(s).{suffix}")
 
             self._results_status_after_population = report
 
@@ -242,9 +242,11 @@ class ModelLibraryResultsViewMixin:
             self.mirror_results_view_button.setChecked(not local_view)
             self.local_results_view_button.setChecked(local_view)
         if hasattr(self, "mirror_group"):
-            # The Sources lane and the filter strip show only what the active view uses.
-            self.mirror_group.setVisible(not local_view)
+            # The folders lane and the filter strip show only what the active view uses.
             self.local_group.setVisible(local_view)
+            self.sources_toggle_button.setVisible(local_view)
+            self.online_catalogue_button.setVisible(not local_view)
+            self._sync_sources_panel()
             self._mirror_filter_fields.setVisible(not local_view)
             self._local_filter_fields.setVisible(local_view)
             self.download_button.setVisible(not local_view)
@@ -257,7 +259,7 @@ class ModelLibraryResultsViewMixin:
                 if reload_query:
                     self._set_results_query_text(str(self.settings.value("model_library/local_search_query", "") or ""))
             else:
-                self.search_edit.setPlaceholderText("Search mirror by name, tag, creator, or UID")
+                self.search_edit.setPlaceholderText("Search by name, tag, creator, or UID")
                 self._set_results_filter_field("all")
                 if reload_query:
                     self._set_results_query_text(str(self.settings.value("model_library/search_query", self.search_edit.text()) or ""))
@@ -270,7 +272,18 @@ class ModelLibraryResultsViewMixin:
         panel = getattr(self, "_model_library_controls_panel", None)
         if panel is None:
             return
-        visible = bool(visible)
+        self._sources_panel_wanted = bool(visible)
+        self._sync_sources_panel()
+        if persist:
+            self.settings.setValue("model_library/sources_visible", bool(visible))
+
+    def _sync_sources_panel(self) -> None:
+        """The lane holds your own folders, so only the Local view shows it."""
+
+        panel = getattr(self, "_model_library_controls_panel", None)
+        if panel is None:
+            return
+        visible = self._active_results_view == "local" and bool(getattr(self, "_sources_panel_wanted", True))
         if panel.isHidden() == visible:
             panel.setVisible(visible)
             if visible:
@@ -278,8 +291,6 @@ class ModelLibraryResultsViewMixin:
                 total = sum(splitter.sizes())
                 lane = max(panel.minimumWidth(), min(panel.maximumWidth(), 280))
                 splitter.setSizes([lane, max(0, total - lane)])
-        if persist:
-            self.settings.setValue("model_library/sources_visible", visible)
 
     def _set_filters_visible(self, visible: bool, *, persist: bool = True) -> None:
         if not hasattr(self, "filters_strip"):
@@ -364,7 +375,7 @@ class ModelLibraryResultsViewMixin:
             return True
         if not self.catalogue_db_path().is_file():
             return False
-        self._set_status("Loading mirror catalogue results...")
+        self._set_status("Loading the online catalogue...")
         QTimer.singleShot(0, self.search_mirror)
         return True
 
@@ -378,10 +389,15 @@ class ModelLibraryResultsViewMixin:
                 hidden = int(getattr(self, "_last_hidden_downloaded_count", 0) or 0)
                 suffix = f" {hidden:,} downloaded result(s) hidden." if hidden else ""
                 self._set_status(
-                    f"Showing {self.results_tree.topLevelItemCount():,}/{len(self.mirror_results):,} cached mirror catalogue result(s).{suffix} Use Refresh to search again."
+                    f"Showing {self.results_tree.topLevelItemCount():,}/{len(self.mirror_results):,} cached online result(s).{suffix} Use Reload to search again."
                 )
 
             self._results_status_after_population = report
+            return
+        if self._task_thread is None and not self.catalogue_db_path().is_file():
+            # Looking at the view is not a failed search: the empty list says what to do.
+            self._populate_results([])
+            self._set_status("The online catalogue is not set up yet.")
             return
         self.search_mirror()
 
@@ -393,7 +409,7 @@ class ModelLibraryResultsViewMixin:
             def report() -> None:
                 visible_count = self.results_tree.topLevelItemCount()
                 suffix = "" if visible_count == len(self.local_models) else f" ({visible_count:,} matching current filter)"
-                self._set_status(f"Showing {len(self.local_models):,} cached local model file(s){suffix}. Use Refresh to scan again.")
+                self._set_status(f"Showing {len(self.local_models):,} cached local model file(s){suffix}. Use Reload to scan again.")
 
             self._results_status_after_population = report
             return

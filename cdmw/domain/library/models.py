@@ -119,12 +119,12 @@ class _CatalogueLinkParser(HTMLParser):
 def normalize_mirror_base_url(url: str) -> str:
     raw = str(url or "").strip()
     if not raw:
-        raise ValueError("Enter a model mirror URL first.")
+        raise ValueError("Enter the online catalogue's web address first.")
     parsed = urlparse(raw)
     if not parsed.scheme:
         parsed = urlparse(f"https://{raw}")
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("Mirror URL must be an HTTP or HTTPS URL.")
+        raise ValueError("The web address must start with http:// or https://.")
     path = re.sub(r"/+(?:\+catalogue|\+README)/?$", "/", parsed.path or "/")
     if not path.endswith("/"):
         path = f"{path}/"

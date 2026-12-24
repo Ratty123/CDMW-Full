@@ -221,6 +221,8 @@ def test_compact_model_library_uses_a_scroll_safe_control_lane_and_adjacent_deta
             app.processEvents()
             app.processEvents()
 
+            tab._set_active_results_view("local", persist=False)
+            app.processEvents()
             assert controls.horizontalScrollBar().maximum() == 0
             assert 256 <= tab._model_library_splitter.sizes()[0] <= 300
             assert tab.selection_group.parentWidget() is tab._model_library_preview_panel

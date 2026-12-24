@@ -212,7 +212,7 @@ def _model_library_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
         key,
         f"{rows:,} results" if rows is not None else "",
         f"{selected:,} selected" if selected else "",
-        "Local library" if active_view == "local" else "Mirror catalogue" if active_view else "",
+        "Local library" if active_view == "local" else "Online catalogue" if active_view else "",
     )
 
 
