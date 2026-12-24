@@ -247,6 +247,23 @@ def main() -> int:
                     },
                 )
             )
+        elif operation == "text_search":
+            _send(
+                _message(
+                    request,
+                    "result",
+                    {
+                        "session_id": request.get("session_id"),
+                        "files_scanned": 1,
+                        "files_matched": 0,
+                        "bytes_read": 8,
+                        "matches": [],
+                        "is_final": True,
+                        "limit_reached": False,
+                        "warnings": [],
+                    },
+                )
+            )
         elif operation == "export":
             os._exit(74)
         elif operation == "cancel":

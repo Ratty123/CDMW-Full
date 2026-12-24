@@ -672,8 +672,13 @@ class ArchiveBackendClient(QObject):
         self._stdout_timer.stop()
         self._stdout_buffer.clear()
         self._append_diagnostic(message)
+        had_sessions = bool(self._session_fingerprints)
         self._expected_stop = True
         self._set_state(ArchiveBackendClientState.FAILED)
+        if had_sessions:
+            # The next worker knows none of the open archives, so their owner has
+            # to reopen them exactly as it does after a crash.
+            self.worker_crashed.emit(self.diagnostics_tail)
         self._fail_all(code, message)
         process = self._process
         if process is not None and self._process_is_running():

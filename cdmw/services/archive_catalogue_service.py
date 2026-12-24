@@ -869,6 +869,9 @@ class ArchiveCatalogueService(QObject):
             request = self._requests[request_id]
             if request.session_id in self._invalid_sessions and self._is_recoverable(request):
                 self._handle_failure(request_id, ArchiveBackendError("worker_crashed", "The archive worker exited before this operation could start."))
+            elif request.session_id in self._invalid_sessions:
+                # Never sent, so waiting for the archive to be reopened replays nothing.
+                self._begin_retry(request_id)
             elif getattr(payload, "query_id", "") in self._invalid_queries and query is not None:
                 self._start_recovery_query(request_id, request, session)
             else:
@@ -1225,8 +1228,12 @@ class ArchiveCatalogueService(QObject):
             } and request.query is not None:
                 self._start_recovery_query(request_id, request, session)
                 return
-            else:
+            elif request.dispatches:
                 raise RuntimeError("Archive query operation cannot be safely reconstructed.")
+            elif getattr(request.payload, "query_id", "") in self._invalid_queries:
+                request.query = self._queries[request.payload.query_id][0]
+                self._start_recovery_query(request_id, request, session)
+                return
             request.session_id = session.session_id
             request.fingerprint = session.fingerprint
             self._dispatch(request_id)
@@ -1276,9 +1283,7 @@ class ArchiveCatalogueService(QObject):
         if old_query_id:
             self._queries[old_query_id] = (request.query, handle, session.fingerprint)
             self._invalid_queries.discard(old_query_id)
-        if isinstance(target.payload, FetchPageRequest):
-            target.payload = replace(target.payload, query_id=handle.query_id)
-        elif isinstance(target.payload, ArchiveChildrenRequest):
+        if isinstance(target.payload, (FetchPageRequest, ArchiveChildrenRequest, ArchiveExportRequest)):
             target.payload = replace(target.payload, query_id=handle.query_id)
         elif isinstance(target.payload, ArchiveLookupRequest):
             target.payload = replace(
