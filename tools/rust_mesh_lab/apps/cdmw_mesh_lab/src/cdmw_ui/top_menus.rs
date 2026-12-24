@@ -736,29 +736,41 @@ impl LabApplication {
                 ui.label(crate::localization::tr(text));
             });
         } else if !self.cdmw_free_edit() {
-            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
-                ui.label(crate::localization::tr(
-                    "Greyed commands change the vertex count, so they need Free Edit output.",
-                ));
-                let refusal = self.free_edit_refusal();
-                if ui
-                    .add_enabled(
-                        refusal.is_none() && !self.cdmw_show_busy_controls(),
-                        Button::new(crate::localization::tr("Switch to Free Edit")),
-                    )
-                    .on_hover_text(crate::localization::tr(
-                        "Allows adding and removing geometry. Choose a folder for a new OBJ package.",
-                    ))
-                    .on_disabled_hover_text(crate::localization::tr(
-                        refusal.unwrap_or("Wait for the edit to finish."),
-                    ))
-                    .clicked()
-                {
-                    actions.push(UiAction::ChooseCdmwFreeEdit);
-                }
-            });
+            self.draw_cdmw_free_edit_note(
+                ui,
+                actions,
+                "Greyed commands change the vertex count, so they need Free Edit output.",
+            );
         }
         actions.len() > before
+    }
+
+    /// Under a menu whose greyed commands need Free Edit output: why, and the switch.
+    fn draw_cdmw_free_edit_note(
+        &self,
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        reason: &'static str,
+    ) {
+        cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
+            ui.label(crate::localization::tr(reason));
+            let refusal = self.free_edit_refusal();
+            if ui
+                .add_enabled(
+                    refusal.is_none() && !self.cdmw_show_busy_controls(),
+                    Button::new(crate::localization::tr("Switch to Free Edit")),
+                )
+                .on_hover_text(crate::localization::tr(
+                    "Allows adding and removing geometry. Choose a folder for a new OBJ package.",
+                ))
+                .on_disabled_hover_text(crate::localization::tr(
+                    refusal.unwrap_or("Wait for the edit to finish."),
+                ))
+                .clicked()
+            {
+                actions.push(UiAction::ChooseCdmwFreeEdit);
+            }
+        });
     }
 
     /// One topology command. `ready` says whether the selection has what it needs.
@@ -1432,6 +1444,19 @@ impl LabApplication {
                 }
             },
         );
+        if refusal.is_none() && !selected {
+            cdmw_menu_note(ui, Some(CdmwIcon::Warning), |ui| {
+                ui.label(crate::localization::tr(
+                    "Greyed commands need a selection: pick mesh elements or Parts first.",
+                ));
+            });
+        } else if refusal.is_none() && !self.cdmw_free_edit() && !self.cdmw_has_item_set() {
+            self.draw_cdmw_free_edit_note(
+                ui,
+                actions,
+                "Auto Unwrap may split vertices and requires Free Edit output",
+            );
+        }
         if let Some(feedback) = &self.cdmw_uv_feedback {
             cdmw_menu_note(ui, Some(CdmwIcon::Info), |ui| {
                 ui.label(crate::localization::tr(format!("Result: {feedback}")));

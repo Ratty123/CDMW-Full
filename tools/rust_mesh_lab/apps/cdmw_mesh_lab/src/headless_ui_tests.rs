@@ -204,7 +204,7 @@ mod precision_controls {
                 .rev()
                 .find_map(|shape| {
                     if let egui::Shape::Text(text) = &shape.shape
-                        && text.galley.job.text == label
+                        && shows_label(&text.galley.job.text, label)
                     {
                         Some(text.visual_bounding_rect())
                     } else {
@@ -908,7 +908,7 @@ fn painted_label_contrast(ui: &HeadlessUi, label: &str) -> Result<f32, Box<dyn s
             let egui::Shape::Text(text) = &clipped.shape else {
                 return None;
             };
-            (text.galley.job.text == label).then_some(text)
+            (shows_label(&text.galley.job.text, label)).then_some(text)
         })
         .ok_or_else(|| format!("missing painted label {label}"))?;
     let fills = ui.rectangle_fills_at(text.visual_bounding_rect().center());
@@ -1216,6 +1216,21 @@ const PARTS_MENU_LABELS: [&str; 8] = [
     "Open Parts on hover",
 ];
 
+/// Whether painted text is this label. A part name that does not fit its column keeps both
+/// ends around an ellipsis, and still counts as the name.
+fn shows_label(shown: &str, label: &str) -> bool {
+    shown == label
+        || label.split_once(": ").is_some_and(|(index, _)| {
+            index.parse::<usize>().is_ok()
+                && shown.split_once('…').is_some_and(|(start, end)| {
+                    start.starts_with(&format!("{index}:"))
+                        && !end.is_empty()
+                        && label.starts_with(start)
+                        && label.ends_with(end)
+                })
+        })
+}
+
 impl HeadlessUi {
     fn new(application: LabApplication, size: egui::Vec2) -> Self {
         let mut ui = Self {
@@ -1395,7 +1410,7 @@ impl HeadlessUi {
                 return None;
             };
             let rectangle = text.visual_bounding_rect();
-            (text.galley.job.text == label
+            (shows_label(&text.galley.job.text, label)
                 && clipped.clip_rect.contains_rect(rectangle)
                 && screen.contains_rect(rectangle)
                 && accepts(rectangle))
@@ -7594,7 +7609,7 @@ fn integrated_selection_release_keeps_side_text_stable_and_blocks_pending_edits(
                 let egui::Shape::Text(text) = &clipped.shape else {
                     return None;
                 };
-                (text.galley.job.text == label).then_some((
+                (shows_label(&text.galley.job.text, label)).then_some((
                     text.fallback_color,
                     text.override_text_color,
                     text.opacity_factor,

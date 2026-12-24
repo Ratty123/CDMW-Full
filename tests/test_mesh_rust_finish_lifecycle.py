@@ -309,7 +309,7 @@ def test_dispose_cleanup_warning_does_not_overwrite_accepted_finish_result(tmp_p
         tab.standalone_rust_finish_accepted = True
         tab.standalone_rust_ready = False
         tab.standalone_native_host_frame.show_result(
-            "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+            "Your mesh changes passed validation. Build a mod from them, save the mesh, or keep editing."
         )
         tab._start_rust_dispose_worker(session, mismatched_root)
         deadline = time.monotonic() + 5.0

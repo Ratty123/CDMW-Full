@@ -4482,14 +4482,41 @@ impl LabApplication {
                         help.push('\n');
                         help.push_str(&evidence);
                     }
-                    cdmw_list_cell(ui, widths[0], |ui| {
+                    // Without a physics value the name takes that column too, and a name that is
+                    // still too long keeps its end, which is what tells the parts apart.
+                    let name_width = if badge.is_some() {
+                        widths[0]
+                    } else {
+                        widths[0] + widths[1] + ui.spacing().item_spacing.x
+                    };
+                    cdmw_list_cell(ui, name_width, |ui| {
+                        // egui adds the border of a row under the pointer to its size, which would
+                        // move every row below it. The fill alone marks the row here.
+                        let outline = ui.visuals().widgets.inactive.bg_stroke.width;
+                        ui.spacing_mut().button_padding -= egui::Vec2::splat(outline);
+                        let widgets = &mut ui.visuals_mut().widgets;
+                        for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active] {
+                            state.expansion = 0.0;
+                            state.bg_stroke = egui::Stroke::NONE;
+                        }
                         if group_index.is_some() {
                             cdmw_part_indent(ui);
                         }
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        let swatch = if self.cdmw_part_colours_active() {
+                            ui.spacing().interact_size.y
+                        } else {
+                            0.0
+                        };
+                        let space = ui.available_width() - ui.spacing().button_padding.x * 2.0 - swatch;
+                        let title = cdmw_elide_middle(
+                            &crate::localization::tr(format!("{index}: {name}")),
+                            |text| cdmw_font_width(ui, text, &font) <= space,
+                        );
                         let row = ui.add_enabled_ui(shown && in_visible_layer, |ui| {
                             ui.add_sized([ui.available_width(), ui.spacing().interact_size.y],
                                 Button::selectable(active, self.cdmw_part_name_atoms(*index,
-                                    (crate::localization::tr(format!("{index}: {name}")), egui::Atom::grow()))).truncate())
+                                    (title, egui::Atom::grow()))).truncate())
                         }).inner;
                         self.track_cdmw_part_hover(ui, *index, &row);
                         let row = row.on_hover_text(&help)
@@ -4514,12 +4541,12 @@ impl LabApplication {
                             cdmw_part_visibility_menu(ui, actions, &[*index], &all, !self.cdmw_hidden_parts.is_empty());
                         });
                     });
-                    cdmw_list_cell(ui, widths[1], |ui| {
-                        if let Some(badge) = &badge {
+                    if let Some(badge) = &badge {
+                        cdmw_list_cell(ui, widths[1], |ui| {
                             ui.add(egui::Label::new(RichText::new(badge).small().weak()).truncate())
                                 .on_hover_text(&evidence);
-                        }
-                    });
+                        });
+                    }
                     cdmw_list_cell(ui, widths[2], |ui| {
                         ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
                             if ui.add_enabled(in_visible_layer, egui::Checkbox::without_text(&mut shown)).labelled_by(headers[0])

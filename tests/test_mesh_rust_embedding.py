@@ -707,8 +707,11 @@ def test_result_page_groups_and_clickable_help_distinguish_editing_choices() -> 
     app.processEvents()
     try:
         assert [group.title() for group in host.findChildren(QGroupBox)] == [
-            "Keep editing", "Save and reuse", "Check or install",
+            "Save and reuse", "Keep editing", "Check",
         ]
+        primary = [button.text() for button in host.findChildren(QPushButton)
+                   if button.property("primaryAction") and not button.isHidden()]
+        assert primary == ["Build Mod..."]
         resume = host.findChild(QPushButton, "MeshEditorRustResultReopenEdit")
         next_pass = host.findChild(QPushButton, "MeshEditorRustResultContinueeditingmodifiedmesh")
         assert resume.text() == "Resume current edit"

@@ -4055,7 +4055,7 @@ as a loading, availability, or result page. Opening an archive or file session r
 that page with the process-owned child.
 
 An accepted Finish disposes the shadow and groups the next steps into **Keep
-editing**, **Save and reuse**, and **Check or install**. Each action has a clickable
+editing**, **Save and reuse**, and **Check**. Each action has a clickable
 **?** explaining its result. **Resume current edit** retains the current setup;
 **Start next edit pass** uses rebuilt game-format bytes as a new baseline.
 **Build Mod...**, **Add to Archive Browser**, **Check mesh** and **Close this mesh**

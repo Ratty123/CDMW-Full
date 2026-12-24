@@ -2387,7 +2387,7 @@ class MeshEditorRustProcessMixin:
         show_result = getattr(host, "show_result", None)
         if callable(show_result):
             show_result(
-                "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+                "Your mesh changes passed validation. Build a mod from them, save the mesh, or keep editing."
             )
         self._publish_rust_protocol_status("Mesh Editor finished and CDMW accepted the validated geometry.")
         if getattr(self, "_live_texture_updates", None) is not None:
@@ -2601,7 +2601,7 @@ class MeshEditorRustProcessMixin:
             show_result = getattr(host, "show_result", None)
             if callable(show_result):
                 show_result(
-                    "Your mesh changes passed validation. Choose how to keep editing, save the result or install it."
+                    "Your mesh changes passed validation. Build a mod from them, save the mesh, or keep editing."
                 )
             self._publish_rust_protocol_status("Mesh Editor finished and CDMW accepted the validated geometry.")
         elif self._rust_finish_protocol_active():

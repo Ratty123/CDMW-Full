@@ -592,9 +592,9 @@ def _title(page: str, sections: dict, translate) -> str:
     if page == "Independent-Item-Packages":
         return translate("Independent items")
     if page == "Translations-and-Text-Search":
-        return translate("Translations") + " / " + translate("Text Search")
+        return translate("Edit Translations") + " / " + translate("Search File Text")
     if page == "Formats-and-Research":
-        return translate("Format Explorer") + " / " + translate("Research")
+        return translate("Inspect File Formats") + " / " + translate("Asset Research")
     topics = PAGE_TOPICS[page]
     return translate(sections[topics[0]]["title"])
 
