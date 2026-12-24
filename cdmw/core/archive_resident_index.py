@@ -801,7 +801,9 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
         seen = set()
         needle = contains.encode("utf-8") if contains.isascii() else None
         ending = suffix.encode("utf-8") if suffix.isascii() else None
-        for row in self._scan_rows():
+        # A wanted file type leaves only that type's rows to read, in the same order.
+        named = kind != "extension" and suffix.startswith(".") and "/" not in suffix
+        for row in self._extension_rows("." + suffix.lower().rsplit(".", 1)[-1]) if named else self._scan_rows():
             raw = (self._extension(row).encode("utf-8") if kind == "extension"
                    else self._path_bytes(row).lower())
             if kind == "basename":

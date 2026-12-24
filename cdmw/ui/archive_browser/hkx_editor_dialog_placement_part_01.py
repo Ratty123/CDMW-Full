@@ -218,7 +218,7 @@ def _dialog_step_0014(_state):
     _state.hkx_preview_toolbar.addWidget(_state.hkx_preview_skeleton_checkbox)
     _state.hkx_preview_toolbar.addWidget(_state.hkx_preview_status_label, stretch=1)
     _state.hkx_preview_layout.addLayout(_state.hkx_preview_toolbar)
-    _state.hkx_link_preview_widget = _state.NativePreviewPanel(
+    _state.hkx_link_preview_widget = _state.HkxPreviewPanel(
         "No model is loaded in this embedded preview.\n\nClick Load Model to choose a related .pac/.pam/.pamlod from the open archive.",
         theme_key=_state.self.shell.current_theme_key,
     )

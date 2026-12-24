@@ -75,35 +75,11 @@ def _dialog_step_0055(_state):
     _state._sync_hkx_preview_context_skeleton_visibility = _sync_hkx_preview_context_skeleton_visibility
 
 def _dialog_step_0056(_state):
+    #: Every model of the loaded game files, listed once for this editor window.
+    _state.hkx_related_model_files = None
+
     def _hkx_related_model_entries() -> Tuple[ArchiveEntry, ...]:
-        entries_by_extension = getattr(_state.self, "archive_entries_by_extension", {}) or {}
-        candidates: List[_state.ArchiveEntry] = []
-        seen: set[str] = set()
-
-        def entry_key(candidate: ArchiveEntry) -> str:
-            normalized_path = candidate.path.replace("\\", "/").strip().lower()
-            return f"{candidate.pamt_path}::{normalized_path}" if normalized_path else ""
-
-        for extension in sorted(_state.ARCHIVE_MESH_EXTENSIONS):
-            for candidate in tuple(entries_by_extension.get(extension, ()) or ()):
-                if not isinstance(candidate, _state.ArchiveEntry):
-                    continue
-                key = entry_key(candidate)
-                if not key or key in seen:
-                    continue
-                candidates.append(candidate)
-                seen.add(key)
-        if candidates:
-            return tuple(candidates)
-        for candidate in tuple(getattr(_state.self, "archive_entries", ()) or ()):
-            if not isinstance(candidate, _state.ArchiveEntry) or candidate.extension not in _state.ARCHIVE_MESH_EXTENSIONS:
-                continue
-            key = entry_key(candidate)
-            if not key or key in seen:
-                continue
-            candidates.append(candidate)
-            seen.add(key)
-        return tuple(candidates)
+        return tuple(_state.hkx_related_model_files or ())
     _state._hkx_related_model_entries = _hkx_related_model_entries
 
 def _dialog_step_0057(_state):
@@ -246,31 +222,30 @@ def _dialog_step_0058(_state):
     _state._select_hkx_embedded_preview_model_entry = _select_hkx_embedded_preview_model_entry
 
 def _dialog_step_0059(_state):
-    def _load_hkx_embedded_preview_model(model_entry: Optional[ArchiveEntry]) -> None:
+    def _load_hkx_embedded_preview_model(model_entry: Optional[ArchiveEntry], *, after_listing: bool = False) -> None:
         if not isinstance(model_entry, _state.ArchiveEntry):
             return
-        if _state.self.shell._background_task_active():
+        # Right after the model list was read, that task may still be closing down.
+        if not after_listing and _state.self.shell._background_task_active():
             _state.hkx_preview_status_label.setText("Another background task is running. Wait for it to finish before loading a 3D preview.")
             return
+        archive_source = _state.archive_files_source(_state.self)
         _state._set_hkx_preview_panel_visible(True)
         _state.hkx_link_preview_state["loaded"] = False
         _state.hkx_link_preview_state["pending_entry_key"] = _state.self._archive_entry_identity_key(model_entry)
         _state.hkx_link_preview_widget.clear_model(f"Building embedded 3D preview for {model_entry.basename}...")
         _state.hkx_preview_status_label.setText(f"Building embedded preview for {model_entry.path}...")
-        companion_entry = _state.self._find_archive_preview_companion_entry(model_entry)
         preview_settings = _state.self._current_model_preview_render_settings()
         support_texture_slots = _state.self._archive_preview_support_texture_slots(preview_settings)
         entry_key = _state.self._archive_entry_identity_key(model_entry)
         preview_request = _state.HkxEmbeddedPreviewRequest(
             entry_key,
             model_entry,
-            companion_entry,
-            _state.self.archive_entries_by_normalized_path,
-            _state.self.archive_entries_by_basename,
-            _state.self.archive_sidecar_entries_by_texture_path,
-            _state.self.archive_sidecar_entries_by_texture_basename,
+            archive_source,
+            _state.self._native_preview_package_cache_root(),
             preview_settings.visible_texture_mode,
             support_texture_slots,
+            hkx_entry=_state.entry,
         )
 
         def _task(log: Callable[[str], None], stop_event: object) -> object:
@@ -280,14 +255,15 @@ def _dialog_step_0059(_state):
         def _handle_complete(result: object) -> None:
             if not _state.dialog.isVisible():
                 return
-            if not isinstance(result, tuple) or len(result) != 3:
+            if not isinstance(result, _state.HkxEmbeddedPreview):
                 _state.hkx_preview_status_label.setText("Embedded 3D preview finished with an unexpected result payload.")
                 return
-            result_entry_key, result_path, preview_result = result
-            if result_entry_key != _state.hkx_link_preview_state.get("pending_entry_key"):
-                return
-            if not isinstance(preview_result, _state.ArchivePreviewResult):
-                _state.hkx_preview_status_label.setText("Embedded 3D preview did not return an archive preview result.")
+            if result.package_path:
+                _state.track_archive_preview_package(
+                    _state.self, _state.SimpleNamespace(dotnet_preview_package_path=result.package_path)
+                )
+            result_path, preview_result = result.path, result.result
+            if result.entry_key != _state.hkx_link_preview_state.get("pending_entry_key"):
                 return
             preview_model = getattr(preview_result, "preview_model", None)
             if not isinstance(preview_model, _state.ModelPreviewData) or not getattr(preview_model, "meshes", None):
@@ -297,28 +273,28 @@ def _dialog_step_0059(_state):
                 _state.hkx_preview_status_label.setText(detail or f"No renderable 3D model was recovered from {result_path}.")
                 _state._apply_hkx_browser_filter()
                 return
-            try:
-                result_with_images = _state.self._attach_archive_preview_result_images(preview_result)
-                _state.hkx_link_preview_widget.set_prepared_model(
-                    result_with_images.preview_model,
-                    getattr(result_with_images, "prepared_preview_model", None),
-                )
-                if hasattr(_state.hkx_link_preview_widget, "set_physics_overlay_bones_visible"):
-                    _state.hkx_link_preview_widget.set_physics_overlay_bones_visible(_state.hkx_preview_skeleton_checkbox.isChecked())
-                _state._enable_hkx_preview_overlay(_state.hkx_link_preview_widget)
-            except Exception as exc:
-                # User-visible: embedded preview load/display failures are reported in-panel.
+            if not result.package_path:
                 _state.hkx_link_preview_state["loaded"] = False
-                _state.hkx_preview_status_label.setText(f"Could not display the embedded 3D preview: {exc}")
+                _state.hkx_link_preview_widget.clear_model("The 3D view could not be prepared for this model.")
+                _state.hkx_preview_status_label.setText(
+                    f"Could not prepare the 3D view for {result_path}: {result.package_error}"
+                )
+                return
+            _state._enable_hkx_preview_overlay(_state.hkx_link_preview_widget)
+            _state.hkx_link_preview_widget.set_physics_overlay_bones_visible(_state.hkx_preview_skeleton_checkbox.isChecked())
+            if not _state.hkx_link_preview_widget.show_package(preview_model, result.package_path, result.shape_parts):
+                _state.hkx_link_preview_state["loaded"] = False
+                _state.hkx_preview_status_label.setText(f"The 3D view could not open {result_path}.")
                 return
             _state.hkx_link_preview_state["loaded"] = True
-            _state.hkx_link_preview_state["source_entry_key"] = result_entry_key
+            _state.hkx_link_preview_state["source_entry_key"] = result.entry_key
             _state.hkx_link_preview_state["source_path"] = result_path
-            _state._set_hkx_preview_loaded_status(result_with_images.preview_model, source_path=result_path)
+            _state._set_hkx_preview_loaded_status(preview_model, source_path=result_path)
             _state._sync_hkx_edited_overlay_targets(_state._silent_xml_root_from_editor())
             _state._apply_hkx_browser_filter()
 
-        _state.self.shell._run_utility_task(
+        run = _state.self.shell._run_utility_task_when_idle if after_listing else _state.self.shell._run_utility_task
+        run(
             status_message=f"Building embedded HKX 3D preview for {model_entry.basename}...",
             task=_task,
             on_complete=_handle_complete,
@@ -328,10 +304,44 @@ def _dialog_step_0059(_state):
     _state._load_hkx_embedded_preview_model = _load_hkx_embedded_preview_model
 
 def _dialog_step_0060(_state):
-    def _choose_and_load_hkx_embedded_preview_model() -> None:
+    def _choose_model(*, after_listing: bool = False) -> None:
         model_entry = _state._select_hkx_embedded_preview_model_entry()
         if model_entry is not None:
-            _state._load_hkx_embedded_preview_model(model_entry)
+            _state._load_hkx_embedded_preview_model(model_entry, after_listing=after_listing)
+
+    def _choose_and_load_hkx_embedded_preview_model() -> None:
+        if _state.hkx_related_model_files is not None:
+            _choose_model()
+            return
+        archive_source = _state.archive_files_source(_state.self)
+        if archive_source is None:
+            _state.hkx_preview_status_label.setText(
+                _state.live_catalogue_unavailable_message(_state.self, "Load Model")
+            )
+            return
+        if _state.self.shell._background_task_active():
+            _state.hkx_preview_status_label.setText("Another background task is running. Wait for it to finish before loading a 3D preview.")
+            return
+        _state.hkx_preview_status_label.setText("Listing the models of the game...")
+
+        def _task(log: Callable[[str], None], stop_event: object) -> object:
+            log("Listing the models of the loaded game files...")
+            return _state.hkx_preview_model_files(archive_source, stop_event=stop_event)
+
+        def _handle_complete(result: object) -> None:
+            if not _state.dialog.isVisible() or not isinstance(result, tuple):
+                return
+            _state.hkx_related_model_files = result
+            _state.hkx_preview_status_label.setText("")
+            _choose_model(after_listing=True)
+
+        _state.self.shell._run_utility_task(
+            status_message="Listing the models of the loaded game files...",
+            task=_task,
+            on_complete=_handle_complete,
+            show_archive_progress=True,
+            task_accepts_cancel=True,
+        )
     _state._choose_and_load_hkx_embedded_preview_model = _choose_and_load_hkx_embedded_preview_model
 
 def _dialog_step_0061(_state):
@@ -361,8 +371,8 @@ def _dialog_step_0062(_state):
 
 def _dialog_step_0063(_state):
     def _refresh_hkx_link_preview_model() -> bool:
-        preview_model = _state._current_hkx_link_preview_model()
-        if not isinstance(preview_model, _state.ModelPreviewData) or not getattr(preview_model, "meshes", None):
+        model_entry = _state._current_hkx_link_model_entry()
+        if model_entry is None:
             _state.hkx_link_preview_state["loaded"] = False
             _state.hkx_preview_refresh_button.setVisible(False)
             _state.hkx_link_preview_widget.clear_model(
@@ -372,21 +382,8 @@ def _dialog_step_0063(_state):
                 "Click Load Model to choose a related .pac/.pam/.pamlod inside this editor."
             )
             return False
-        try:
-            _state.hkx_link_preview_widget.set_model(preview_model)
-            if hasattr(_state.hkx_link_preview_widget, "set_physics_overlay_bones_visible"):
-                _state.hkx_link_preview_widget.set_physics_overlay_bones_visible(_state.hkx_preview_skeleton_checkbox.isChecked())
-            _state._enable_hkx_preview_overlay(_state.hkx_link_preview_widget)
-        except Exception as exc:
-            # User-visible: preview model handoff failures are reported in-panel.
-            _state.hkx_link_preview_state["loaded"] = False
-            _state.hkx_preview_status_label.setText(f"Could not load the embedded HKX 3D preview: {exc}")
-            return False
-        _state.hkx_link_preview_state["loaded"] = True
         _state.hkx_preview_refresh_button.setVisible(False)
-        _state._set_hkx_preview_loaded_status(preview_model)
-        _state._sync_hkx_edited_overlay_targets(_state._silent_xml_root_from_editor())
-        _state._apply_hkx_browser_filter()
+        _state._load_hkx_embedded_preview_model(model_entry)
         return True
     _state._refresh_hkx_link_preview_model = _refresh_hkx_link_preview_model
 
