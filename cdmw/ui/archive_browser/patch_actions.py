@@ -8,11 +8,6 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMessageBox
 
-from cdmw.core.archive_resident_index import (
-    archive_file_indexes,
-    archive_files_with_extensions,
-    open_archive_files,
-)
 from cdmw.domain.archives.mesh_contracts import ArchiveLooseExportResult
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.services.archive_workflow_service import (
@@ -27,7 +22,6 @@ from cdmw.services.archive_workflow_service import (
 )
 from cdmw.models import ArchiveEntry
 from cdmw.services.archive_mutation_service import ArchivePatchRequest
-from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
 from cdmw.ui.archive_browser.sound_bank_editor import SoundBankEditorDialog
 
 
@@ -40,29 +34,6 @@ def _sound_bank_names(lookup):
         return wwise_name_index_for_archives(lookup)
     except Exception:  # noqa: BLE001 - names are an aid; editing works without them
         return None
-
-
-def _sound_files_reader(owner):
-    """Capture the loaded archives on the UI thread; the returned function lists, on a worker,
-    every sound bank and every loose sound, or only the loose copies of ``source_id``.
-
-    A sound is replaced everywhere the game reads it: in its loose copies, and in the banks
-    that embed it or state its size.
-    """
-
-    source, listed = archive_files_source(owner), tuple(getattr(owner, "archive_entries", ()) or ())
-
-    def read(stop_event=None, source_id: int | None = None) -> tuple[ArchiveEntry, ...]:
-        files = open_archive_files(source, listed, stop_event=stop_event)
-        if source_id is None:
-            return archive_files_with_extensions(files, (".bnk", ".wem"), stop_event=stop_event)
-        _by_path, by_basename = archive_file_indexes(files)
-        return (
-            *archive_files_with_extensions(files, (".bnk",), stop_event=stop_event),
-            *by_basename.get(f"{source_id}.wem", ()),
-        )
-
-    return read
 
 
 class ArchivePatchActionsMixin:
@@ -163,7 +134,7 @@ class ArchivePatchActionsMixin:
         *,
         source_id: int | None,
     ) -> None:
-        sound_files = _sound_files_reader(self)
+        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
 
         def _requests(log, stop_event, notes):
             log(f"Preparing replacement audio for {entry.path}...")
@@ -171,8 +142,7 @@ class ArchivePatchActionsMixin:
                 payload = build_archive_audio_patch_payload(entry, Path(source_path))
                 return [ArchivePatchRequest(entry=entry, payload_data=payload)]
             replacement = plan_wwise_media_replacement(
-                entry, Path(source_path), source_id, sound_files(stop_event, source_id),
-                stop_event=stop_event, on_log=log,
+                entry, Path(source_path), source_id, archive_entries, stop_event=stop_event, on_log=log
             )
             notes.extend(replacement.notes)
             return [ArchivePatchRequest(entry=item, payload_data=data) for item, data in replacement.payloads]
@@ -182,13 +152,12 @@ class ArchivePatchActionsMixin:
     def _start_archive_sound_bank_edit(self, entry: ArchiveEntry) -> None:
         from cdmw.core.archive_wwise_pasound import entry_lookup_from_mapping
 
-        source, listed = archive_files_source(self), tuple(getattr(self, "archive_entries", ()) or ())
+        lookup = entry_lookup_from_mapping(getattr(self, "archive_entries_by_normalized_path", None) or {})
 
         def _task(log: Callable[[str], None]) -> object:
             log(f"Reading {entry.path}...")
             model = read_sound_bank_editor_model(entry)
-            by_path, _by_basename = archive_file_indexes(open_archive_files(source, listed))
-            _sound_bank_names(entry_lookup_from_mapping(by_path))  # builds the shared name index here, off the UI thread
+            _sound_bank_names(lookup)  # builds the shared name index here, off the UI thread
             return model
 
         self.shell._run_utility_task(
@@ -218,12 +187,10 @@ class ArchivePatchActionsMixin:
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
         plan = dialog.plan()
-        sound_files = _sound_files_reader(self)
+        archive_entries = tuple(getattr(self, "archive_entries", ()) or ())
 
         def _requests(log, stop_event, notes):
-            data, changes = apply_sound_bank_edits(
-                entry, plan, sound_files(stop_event), stop_event=stop_event, on_log=log
-            )
+            data, changes = apply_sound_bank_edits(entry, plan, archive_entries, stop_event=stop_event, on_log=log)
             for change in changes:
                 log(change)
             notes.append(f"{len(changes):,} change(s) written to {entry.basename}.")
