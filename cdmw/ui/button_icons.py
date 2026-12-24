@@ -106,6 +106,17 @@ def button_icon(name: str, *, on_accent: bool = False) -> QIcon:
     return QIcon(_ButtonIconEngine(name, on_accent))
 
 
+def icon_button(name: str, tip: str) -> QPushButton:
+    """A small button without a name, for a step that every program draws the same way."""
+
+    button = QPushButton()
+    button.setIcon(button_icon(name))
+    button.setProperty("iconOnly", True)
+    button.setToolTip(tip)
+    button.setAccessibleName(tip)
+    return button
+
+
 def quiet_icon(name: str, extent: int) -> QIcon:
     """A larger picture in the quiet text colour, for an empty panel."""
 
@@ -142,4 +153,4 @@ def dress_button(button: QAbstractButton) -> None:
     button.setIconSize(QSize(ICON_EXTENT + ICON_GAP, ICON_EXTENT))
 
 
-__all__ = ["ICON_EXTENT", "button_icon", "dress_button", "icon_name_for", "quiet_icon"]
+__all__ = ["ICON_EXTENT", "button_icon", "dress_button", "icon_button", "icon_name_for", "quiet_icon"]

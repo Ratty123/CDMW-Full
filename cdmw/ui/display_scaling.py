@@ -16,7 +16,7 @@ from PySide6.QtGui import QRegion, QWindow
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget, QFrame,
     QLabel, QLayout, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSizePolicy,
-    QStackedWidget, QStyle, QStyleOptionButton, QStyleOptionToolButton,
+    QStackedWidget, QStyle, QStyleOptionButton, QStyleOptionComboBox, QStyleOptionToolButton, QStylePainter,
     QToolButton, QVBoxLayout, QWidget,
 )
 from shiboken6 import isValid
@@ -276,6 +276,30 @@ def fit_window_to_screen(window: QWidget, available: QRect | None = None) -> Non
             window.move(x, y)
 
 
+def _paint_shortened_combo(combo: QComboBox) -> bool:
+    """Draw a choice that is longer than its box with an ellipsis. Qt cuts it in the middle of a letter."""
+
+    text = combo.currentText()
+    if combo.isEditable() or not text or type(combo).paintEvent is not QComboBox.paintEvent:
+        return False
+    option = QStyleOptionComboBox()
+    combo.initStyleOption(option)
+    style = combo.style()
+    room = style.subControlRect(QStyle.CC_ComboBox, option, QStyle.SC_ComboBoxEditField, combo).width() - 2
+    if not option.currentIcon.isNull():
+        room -= option.iconSize.width() + 4
+    metrics = combo.fontMetrics()
+    if metrics.horizontalAdvance(text) <= room:
+        return False
+    is_path = "/" in text and " " not in text  # The file name at its end says more than the middle of its folder.
+    option.currentText = metrics.elidedText(text, Qt.ElideMiddle if is_path else Qt.ElideRight, room)
+    painter = QStylePainter(combo)
+    painter.drawComplexControl(QStyle.CC_ComboBox, option)
+    painter.drawControl(QStyle.CE_ComboBoxLabel, option)
+    painter.end()
+    return True
+
+
 class DisplayScalingPolicy(QObject):
     """One application filter also covers late-created tools and owned dialogs."""
 
@@ -381,6 +405,8 @@ class DisplayScalingPolicy(QObject):
             return False
         kind = event.type()
         if kind == QEvent.Paint:
+            if isinstance(watched, QComboBox) and isValid(watched):
+                return _paint_shortened_combo(watched)
             if not isinstance(watched, QAbstractButton) or not isValid(watched):
                 return False
             text = watched.text()

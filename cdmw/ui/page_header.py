@@ -129,9 +129,13 @@ def use_page_tabs(tabs: QTabWidget, tools: Iterable[QWidget] = ()) -> QWidget:
     row = QHBoxLayout(corner)
     row.setContentsMargins(GAP, 0, 0, GAP)
     row.setSpacing(GAP)
+    earlier = tabs.cornerWidget(Qt.Corner.TopRightCorner)
+    earlier_shown = earlier is not None and not earlier.isHidden()
     for tool in tools:
         row.addWidget(tool)
     tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+    if earlier is not None and earlier.parent() is corner:
+        earlier.setVisible(earlier_shown)  # Qt hides the corner it replaces, also one that is among the tools now.
     corner.show()
     return corner
 

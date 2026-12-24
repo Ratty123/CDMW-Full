@@ -109,8 +109,8 @@ class SaveModMixin:
         form.add("Name", self._mod_name_edit)
         form.add("Version", kit.row(self._mod_version_edit, kit.caption("Author"),
                                     self._mod_author_edit, stretch=False))
-        form.add("Save to", kit.row(self._save_to_dmm, self._save_to_folder, None,
-                                    self._save_mod_button, stretch=False))
+        form.add("Save to", kit.row(self._save_to_dmm, self._save_to_folder, spacing=12))
+        form.add_wide(kit.row(None, self._save_mod_button, stretch=False))
         form.add_wide(self._save_result)
         page.set_footer(form)
 

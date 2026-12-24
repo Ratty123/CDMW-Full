@@ -462,14 +462,12 @@ class AnimationEditorMixin:
         scope_row.setSpacing(6)
         scope_row.addWidget(kit.caption("Scope"))
         scope_row.addWidget(self._clip_edit_scope_combo, 1)
-        scope_row.addWidget(self._clip_edit_target_button)
         footer_layout.addLayout(scope_row)
         footer_layout.addWidget(self._clip_edit_target_label)
         footer_layout.addWidget(kit.row(
-            self._clip_edit_undo_button, self._clip_edit_reset_button,
-            self._clip_edit_export_button, None, self._clip_edit_add_button,
-            stretch=False,
-        ))
+            self._clip_edit_target_button, self._clip_edit_undo_button, self._clip_edit_reset_button))
+        footer_layout.addWidget(kit.row(
+            None, self._clip_edit_export_button, self._clip_edit_add_button, stretch=False))
         footer_layout.addWidget(self._clip_edit_status)
         self._clip_blend_note = kit.AutoHideHint("")
         self._clip_blend_note.setTextFormat(Qt.TextFormat.PlainText)

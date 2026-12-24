@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.textures.texture_set import SUPPORTED_BLEND_MODES
-from cdmw.ui.button_icons import button_icon
+from cdmw.ui.button_icons import button_icon, icon_button
 from cdmw.ui.texture_workflow.pbr_studio.canvas import PbrStudioCanvas
 from cdmw.ui.texture_workflow.pbr_studio.state import (
     PBR_STUDIO_CHANNELS,
@@ -48,17 +48,6 @@ from cdmw.ui.wrapping_layout import WrappingLayout
 #: How often the widget looks for a finished UV overlap count (ms).
 OVERLAP_POLL_MS = 60
 MAP_LABELS = {"albedo": "base color", "normal": "normal", "material": "material"}
-
-
-def _icon_button(name: str, tip: str) -> QPushButton:
-    """A small button beside named ones, for a step every program draws the same way."""
-
-    button = QPushButton()
-    button.setIcon(button_icon(name))
-    button.setProperty("iconOnly", True)
-    button.setToolTip(tip)
-    button.setAccessibleName(tip)
-    return button
 
 
 def companion_maps(path: Path) -> dict[str, Path]:
@@ -132,9 +121,9 @@ class PbrStudioWidget(QWidget):
         self.open_uv_mesh_button = QPushButton("Load UV Mesh...")
         self.open_uv_mesh_button.setToolTip("Show where a model's faces lie on the texture.")
         self.open_uv_mesh_button.clicked.connect(self._open_uv_mesh_dialog)
-        self.undo_button = _icon_button("undo", "Undo")
+        self.undo_button = icon_button("undo", "Undo")
         self.undo_button.clicked.connect(self._handle_undo)
-        self.redo_button = _icon_button("redo", "Redo")
+        self.redo_button = icon_button("redo", "Redo")
         self.redo_button.clicked.connect(self._handle_redo)
         self.open_3d_button = QPushButton("Open in Mesh Editor")
         self.open_3d_button.clicked.connect(self._open_in_mesh_editor)
@@ -270,11 +259,11 @@ class PbrStudioWidget(QWidget):
         self.add_fill_btn.setIcon(button_icon("plus"))
         self.add_fill_btn.setToolTip("Add a fill layer")
         self.add_fill_btn.clicked.connect(self._add_fill_layer)
-        self.delete_layer_btn = _icon_button("trash", "Delete the chosen layer")
+        self.delete_layer_btn = icon_button("trash", "Delete the chosen layer")
         self.delete_layer_btn.clicked.connect(self._delete_layer)
-        self.move_up_btn = _icon_button("up", "Move the layer up")
+        self.move_up_btn = icon_button("up", "Move the layer up")
         self.move_up_btn.clicked.connect(lambda: self._move_layer(1))
-        self.move_down_btn = _icon_button("down", "Move the layer down")
+        self.move_down_btn = icon_button("down", "Move the layer down")
         self.move_down_btn.clicked.connect(lambda: self._move_layer(-1))
         for b in (self.add_paint_btn, self.add_fill_btn):
             btn_row.addWidget(b)

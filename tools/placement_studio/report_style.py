@@ -17,12 +17,12 @@ from typing import Iterable, List
 
 #: Qt rich text inherits the QTextBrowser palette when no foreground is forced. Inline
 #: structure is retained because Qt ignores class selectors in a `<style>` block.
-_PATH = "font-weight:bold;"
+_PATH = "font-weight:600;"
 _OP = "margin-left:18px;"
-_TIER = "font-weight:bold; text-decoration:underline;"
-_WARN = "font-weight:bold;"
-_KEY = "font-style:italic;"
-_VAL = "font-weight:bold;"
+_TIER = "font-weight:600;"
+_WARN = "font-weight:600;"
+_KEY = ""
+_VAL = "font-weight:600;"
 _STYLE = ""
 
 
@@ -185,7 +185,7 @@ def inspector_html(text: str) -> str:
             continue
         # A line with no leading space and no colon reads as a heading.
         if not line.startswith(" ") and ":" not in stripped:
-            out.append(f"<h3 style='{_PATH}'>{escape(stripped)}</h3>")
+            out.append(f"<p style='{_PATH}'>{escape(stripped)}</p>")
             continue
         if ":" in stripped:
             key, _sep, value = stripped.partition(":")

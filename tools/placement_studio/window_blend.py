@@ -44,6 +44,8 @@ class BlendSpaceMixin:
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self._blend_box = QComboBox()
+        self._blend_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self._blend_box.setMinimumContentsLength(14)
         self._blend_box.activated.connect(self._blend_selection_changed)
         self._blend_box.setToolTip("The blend spaces the chart in the combat timeline names.")
         self._blend_read_button = QPushButton("Read")

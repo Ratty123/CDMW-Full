@@ -25,6 +25,7 @@ from typing import Optional
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -46,6 +47,7 @@ from cdmw.core.action_chart_binary import (
     decode_branch_graph,
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 GRAPH_NOTE = ("{edges} branch leads reach nodes of this chart and are drawn for the selected node. {outside} "
               "lead to a node of another chart or through a branch set shared from one; the game resolves "
@@ -707,6 +709,8 @@ class ComboGraph(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         palette = self.palette()
         base_color = palette.color(QPalette.Base)
+        if not base_color.alpha():  # The style sheet lets the panel show through; the wires need a colour.
+            base_color = QApplication.palette().color(QPalette.Base)
         painter.fillRect(self.rect(), base_color)
         self._draw_blueprint_grid(painter, base_color)
         painter.setPen(palette.color(QPalette.Text))
@@ -1070,7 +1074,7 @@ class ComboGraphPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
-        bar = QHBoxLayout()
+        bar = WrappingLayout()
         bar.setContentsMargins(6, 4, 6, 0)
         self.back_button = QPushButton("◀")
         self.back_button.setObjectName("comboGraphBack")
@@ -1112,8 +1116,8 @@ class ComboGraphPanel(QWidget):
         self.info_label.setObjectName("HintLabel")
         bar.addWidget(self.back_button)
         bar.addWidget(self.forward_button)
-        bar.addWidget(self.search_edit, 1)
-        bar.addWidget(QLabel("Layout:"))
+        self.search_edit.setMinimumWidth(140)
+        bar.addWidget(self.search_edit)
         bar.addWidget(self.mode_combo)
         bar.addWidget(self.show_all_button)
         bar.addWidget(self.zoom_out_button)

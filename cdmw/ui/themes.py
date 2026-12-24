@@ -798,9 +798,9 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
         font-weight: 600;
     }}
     QLabel#ActiveBadge {{
-        color: {theme["accent_text"]};
-        background: {theme["accent"]};
-        border: 1px solid {theme["accent"]};
+        color: {theme["text_strong"]};
+        background: {theme["field_alt"]};
+        border: 1px solid {theme["border"]};
         border-radius: 4px;
         padding: 4px 8px;
         font-weight: 600;

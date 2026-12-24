@@ -21,15 +21,17 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from cdmw.ui.button_icons import icon_button
 from cdmw.ui.display_scaling import ensure_app_display_scaling
 from cdmw.ui.layout_metrics import layout_metrics
 from cdmw.ui.next_step import mark_main_button
-from cdmw.ui.page_header import NoteLabel, cell_tint, set_tone
+from cdmw.ui.page_header import NoteLabel, cell_tint, set_tone, use_page_tabs
 from cdmw.ui.themes import UI_THEME_SCHEMES, build_app_stylesheet, get_theme
 from cdmw.ui.unified_style import PANEL_STEP, _contrast
 from cdmw.ui.window_look import WINDOW_MARGIN, even_window
@@ -254,3 +256,39 @@ def test_a_short_line_leaves_whole_facts_out_and_a_row_of_buttons_wraps(app) -> 
         assert len({button.y() for button in buttons}) > 1
     finally:
         bar.close()
+
+
+@pytest.mark.parametrize("text, end", [("Main weapon: Sword (right), left hip and right hand", "A"),
+                                       ("character/binary/motionblending/sword_move.mo", "B")])
+def test_a_choice_that_is_too_long_is_not_cut_in_the_middle_of_a_letter(app, text: str, end: str) -> None:
+    _dress(app, 9)
+    long, short = QComboBox(), QComboBox()
+    long.addItem(text)
+    long.resize(160, long.sizeHint().height())
+    metrics = long.fontMetrics()
+    mode = Qt.TextElideMode.ElideRight if end == "A" else Qt.TextElideMode.ElideMiddle
+    # The same picture as a box that holds the shortened text itself.
+    pictures = []
+    for room in range(100, 150):
+        short.clear()
+        short.addItem(metrics.elidedText(text, mode, room))
+        short.resize(long.size())
+        pictures.append(short.grab().toImage())
+    assert long.grab().toImage() in pictures
+    assert long.currentText() == text
+
+
+def test_a_button_in_the_corner_of_the_page_tabs_stays_in_sight(app) -> None:
+    tabs = QTabWidget()
+    shown, hidden = QToolButton(), QToolButton()
+    for corner in (shown, hidden):
+        tabs.setCornerWidget(corner, Qt.Corner.TopRightCorner)
+        corner.setVisible(corner is shown)
+        use_page_tabs(tabs, (corner,))
+        assert corner.isHidden() is (corner is hidden)
+
+
+def test_a_button_without_a_name_says_what_it_does(app) -> None:
+    button = icon_button("undo", "Undo the last change")
+    assert button.text() == "" and not button.icon().isNull()
+    assert button.toolTip() == button.accessibleName() == "Undo the last change"

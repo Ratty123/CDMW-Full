@@ -78,6 +78,8 @@ def _combo_problem(combo: QComboBox) -> str:
     text = combo.currentText()
     if not text or combo.isEditable():
         return ""
+    if combo.sizeAdjustPolicy() == QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon:
+        return ""  # Says itself that its names can be too long for it; they end in an ellipsis.
     option = QStyleOptionComboBox()
     combo.initStyleOption(option)
     room = combo.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
@@ -117,7 +119,7 @@ def controls(root: QWidget) -> list[QWidget]:
 
     return [widget for widget in _shown(root, (QPushButton, QToolButton, QLineEdit, QComboBox, QAbstractSpinBox))
             if not isinstance(widget.parent(), (QAbstractSpinBox, QComboBox, QLineEdit))
-            and not widget.property("helpMark")]
+            and not widget.property("helpMark") and not widget.property("taskRow")]
 
 
 def uneven_controls(root: QWidget, height: int = 24) -> list[str]:

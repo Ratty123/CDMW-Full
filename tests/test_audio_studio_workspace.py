@@ -90,6 +90,12 @@ def test_opening_reads_names_and_lists_banks(app, studio) -> None:
     assert "sounds in" in studio.status_label.text()
 
 
+def test_the_button_to_the_advanced_pages_is_in_sight(app, studio) -> None:
+    advanced = studio.tabs.advanced_button
+    assert advanced.isVisible() and not advanced.visibleRegion().isEmpty()
+    assert studio.rect().contains(advanced.mapTo(studio, advanced.rect().center()))
+
+
 def test_choosing_a_bank_fills_the_named_event_tree(app, studio) -> None:
     page = studio.hirc_page
     page.bank_list.setCurrentRow(1)

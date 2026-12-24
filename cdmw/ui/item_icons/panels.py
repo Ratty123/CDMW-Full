@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.library.item_icons import ITEM_ICON_DEFAULT_BACKGROUND_MODE, normalize_item_icon_background_mode
-from cdmw.ui.button_icons import button_icon
+from cdmw.ui.button_icons import icon_button
 from cdmw.ui.page_header import PANEL_GAP, header_bar, new_panel, page_title
 from cdmw.ui.panel_widgets import CollapsibleSection
 from cdmw.ui.widgets import PreviewLabel, PreviewScrollArea
@@ -275,11 +275,7 @@ def build_preview_panel(tab: object) -> QWidget:
     if saved_index >= 0:
         tab.background_mode_combo.setCurrentIndex(saved_index)
     background_row.addWidget(tab.background_mode_combo, stretch=1)
-    tab.preview_final_button = QPushButton()
-    tab.preview_final_button.setIcon(button_icon("refresh"))
-    tab.preview_final_button.setProperty("iconOnly", True)
-    tab.preview_final_button.setToolTip("Update Preview")
-    tab.preview_final_button.setAccessibleName("Update Preview")
+    tab.preview_final_button = icon_button("refresh", "Update Preview")
     background_row.addWidget(tab.preview_final_button)
     target_layout.addLayout(background_row)
     tab.final_preview_label = PreviewLabel("Choose a picture and a game icon.")

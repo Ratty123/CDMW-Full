@@ -83,9 +83,26 @@ def tool(text: str, tooltip: str = "", *, checkable: bool = False) -> QToolButto
     return button
 
 
-def row(*widgets, stretch: bool = True, spacing: int = 6) -> QWidget:
-    """Widgets side by side; `None` adds stretch at that point."""
+def _takes_spare_width(widget: QWidget) -> bool:
+    return bool(widget.sizePolicy().horizontalPolicy().value & QSizePolicy.ExpandFlag.value)
 
+
+def row(*widgets, stretch: bool = True, spacing: int = 6) -> QWidget:
+    """Widgets side by side; `None` adds stretch at that point.
+
+    A row of plain controls goes on to the next line when the panel is too narrow for it. One
+    with a stretch, a layout or a field that takes the spare width stays one line.
+    """
+
+    if stretch and all(isinstance(widget, QWidget) and not _takes_spare_width(widget) for widget in widgets):
+        from cdmw.ui.wrapping_layout import WrappingLayout
+
+        holder = QWidget()
+        lines = WrappingLayout(holder)
+        lines.setSpacing(spacing)
+        for widget in widgets:
+            lines.addWidget(widget)
+        return holder
     holder = QWidget()
     layout = QHBoxLayout(holder)
     layout.setContentsMargins(0, 0, 0, 0)

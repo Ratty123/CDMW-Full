@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFont
+from PySide6.QtGui import QAction, QFont, QPalette
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
-from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, panel
+from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, cell_tint, panel
 
 from .corpus import Baseline
 from .layout_util import fit_popup as _fit_popup, let_header_shrink
@@ -140,10 +140,6 @@ _REVERSE_ORBIT = "placement_studio/reverse_view_drag"
 _ROLE_SOCKET = Qt.UserRole + 1
 _ROLE_PART = Qt.UserRole + 2
 
-_USED = QColor(120, 190, 245, 72)
-_UNUSED = QColor(150, 150, 155, 72)
-_DANGLING = QColor(235, 140, 120, 72)
-_CHILD = QColor(190, 170, 235, 72)
 
 
 #: Which tab builds each attribute that is created only when that tab is built. Reading one
@@ -422,12 +418,8 @@ class PlacementStudioWindow(
         # Rich text, not plain: these two panels are read by scanning, and colour carrying
         # meaning is what makes a socket name or a warning findable in them.
         self._inspector = QTextBrowser()
-        self._inspector.setFont(mono)
-        self._inspector.setProperty("_cdmw_global_font_managed", False)
 
         self._diff_view = QTextBrowser()
-        self._diff_view.setFont(mono)
-        self._diff_view.setProperty("_cdmw_global_font_managed", False)
 
         self._build_edit_controls()
         header = self._build_header()
@@ -501,13 +493,9 @@ class PlacementStudioWindow(
         tasks_button.setToolTip("Back to the list of what you can do here.")
         tasks_button.clicked.connect(self.show_tasks)
         self._tasks_button = tasks_button
-        corner = QWidget()
-        corner_row = QHBoxLayout(corner)
-        corner_row.setContentsMargins(0, 0, 0, 0)
-        corner_row.setSpacing(4)
-        corner_row.addWidget(tasks_button)
-        corner_row.addWidget(help_button)
-        self._lower.setCornerWidget(corner, Qt.TopRightCorner)
+        # Beside Undo: the side panel's own row has room for its tabs only.
+        self._header_guide_layout.addWidget(tasks_button)
+        self._header_guide_layout.addWidget(help_button)
         self._task_start = TaskStartPage("What do you want to do?", (
             ("carry", "Carry a weapon differently",
              "Choose where a weapon hangs, try it with armour, and match its draws and timing.",
@@ -1029,7 +1017,7 @@ class PlacementStudioWindow(
                 route += f" / {socket_label(part.out_socket)}"
                 raw_route += f" / {part.out_socket}"
             self._part_box.addItem(
-                f"{part_label(binding.part_name)}   →   {route}", binding.part_name
+                f"{part_label(binding.part_name)} → {route}", binding.part_name
             )
             self._part_box.setItemData(
                 self._part_box.count() - 1,
@@ -1880,7 +1868,6 @@ class PlacementStudioWindow(
 
         for bone_name in sorted(by_bone):
             bone_item = QTreeWidgetItem([bone_name, f"{len(by_bone[bone_name])} socket(s)"])
-            bone_item.setBackground(0, _UNUSED)
             self._tree.addTopLevelItem(bone_item)
 
             for socket_name in sorted(by_bone[bone_name]):
@@ -1894,7 +1881,8 @@ class PlacementStudioWindow(
                 socket_item = QTreeWidgetItem([display_socket, usage.roles()])
                 socket_item.setData(0, _ROLE_SOCKET, socket_name)
                 socket_item.setToolTip(0, socket_name)
-                socket_item.setBackground(0, _USED if not usage.empty else _UNUSED)
+                if usage.empty:
+                    self._mark_unused(socket_item)
                 bone_item.addChild(socket_item)
 
                 for part_name in sorted(set(usage.stowed) | set(usage.held) | set(usage.child_offset)):
@@ -1925,13 +1913,13 @@ class PlacementStudioWindow(
             child_root = QTreeWidgetItem(
                 [f"{weapon.weapon_id}", f"{len(weapon.sockets)} child socket(s)"]
             )
-            child_root.setBackground(0, _CHILD)
             self._tree.addTopLevelItem(child_root)
             for socket in sorted(weapon.sockets.values(), key=lambda s: s.name):
                 usage = self._session.usage(socket.name)
                 item = QTreeWidgetItem([socket.name, usage.roles()])
                 item.setData(0, _ROLE_SOCKET, socket.name)
-                item.setBackground(0, _USED if not usage.empty else _CHILD)
+                if usage.empty:
+                    self._mark_unused(item)
                 child_root.addChild(item)
 
         # Rows routed to a socket nothing defines: vanilla really does contain these.
@@ -1940,15 +1928,20 @@ class PlacementStudioWindow(
             dangling = QTreeWidgetItem(
                 ["(undefined sockets)", f"{len(report.missing_body_sockets)} row(s)"]
             )
-            dangling.setBackground(0, _DANGLING)
+            dangling.setBackground(0, cell_tint("warning"))
             self._tree.addTopLevelItem(dangling)
             for part_name, gaps in sorted(report.missing_body_sockets.items()):
                 child = QTreeWidgetItem([part_name, ", ".join(gaps)])
                 child.setData(0, _ROLE_PART, part_name)
-                child.setBackground(0, _DANGLING)
+                child.setBackground(0, cell_tint("warning"))
                 dangling.addChild(child)
 
         self._tree.blockSignals(False)
+
+    def _mark_unused(self, item: QTreeWidgetItem) -> None:
+        """An attach point nothing uses is written in the theme's dimmed text colour."""
+
+        item.setForeground(0, self._tree.palette().brush(QPalette.Disabled, QPalette.Text))
 
     def _on_tree_selection(self, current: Optional[QTreeWidgetItem], _previous) -> None:
         if current is None or self._session is None:
