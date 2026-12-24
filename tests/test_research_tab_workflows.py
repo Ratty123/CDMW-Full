@@ -100,18 +100,30 @@ def _listed_review_paths(tab: ResearchTab) -> set[str]:
     return paths
 
 
-def test_pages_are_one_flat_row_and_side_panel_follows_the_page(research_tab: ResearchTab) -> None:
+def test_pages_stand_in_three_groups_and_the_side_panel_follows_the_page(research_tab: ResearchTab) -> None:
     tab = research_tab
     titles = [tab.tab_widget.tabText(index) for index in range(tab.tab_widget.count())]
     assert titles == [
         "Texture Sets",
-        "Classification Review",
-        "References",
-        "UI Constraints",
-        "Heatmap",
-        "Texture Analysis",
-        "Notes",
+        "Review Texture Types",
+        "Find References",
+        "Fixed UI Sizes",
+        "Most Used",
+        "Rebuilt Textures",
     ]
+    groups = tab.tab_widget.group_bar
+
+    def shown() -> list[str]:
+        return [title for index, title in enumerate(titles) if tab.tab_widget.isTabVisible(index)]
+
+    assert [groups.tabText(index) for index in range(groups.count())] == ["Textures", "References", "Reports"]
+    assert shown() == ["Texture Sets", "Review Texture Types"]
+    groups.setCurrentIndex(2)
+    assert shown() == ["Most Used", "Rebuilt Textures"] and tab.tab_widget.currentWidget() is tab.heatmap_tab
+    tab.notes_button.setChecked(True)
+    assert tab.right_panel_stack.currentWidget() is tab.notes_tab
+    tab.notes_button.setChecked(False)
+    assert tab.right_panel_stack.currentWidget() is tab.archive_picker_group
     tab.tab_widget.setCurrentWidget(tab.classification_review_tab)
     assert not tab.right_panel_stack.isVisible()
     tab.tab_widget.setCurrentWidget(tab.texture_tab)
@@ -119,6 +131,18 @@ def test_pages_are_one_flat_row_and_side_panel_follows_the_page(research_tab: Re
     assert "not set" in tab.analysis_roots_label.text()
     tab.tab_widget.setCurrentWidget(tab.reference_tab)
     assert tab.right_panel_stack.currentWidget() is tab.archive_picker_group
+
+
+def test_opening_the_page_reads_the_current_view_once(research_tab: ResearchTab) -> None:
+    tab = research_tab
+    tab.show()
+    assert _pump(lambda: bool(tab.research_payload) and _refresh_idle(tab))
+    calls: list[str] = []
+    tab.refresh_research = lambda: calls.append("refresh")
+    tab.hide()
+    tab.show()
+    _pump(lambda: False, 0.2)
+    assert calls == []
 
 
 def test_refresh_keeps_texture_analysis_detail_panel(research_tab: ResearchTab) -> None:
@@ -256,7 +280,7 @@ def test_find_references_opens_the_references_page_and_add_note_keeps_an_unsaved
     tab = research_tab
     tab.resolve_references = lambda: None  # The resolve itself is covered elsewhere.
     _select_archive_file(tab, "rock_01.dds")
-    tab.tab_widget.setCurrentWidget(tab.texture_sets_tab if hasattr(tab, "texture_sets_tab") else tab.notes_tab)
+    tab.tab_widget.setCurrentWidget(tab.groups_tab)
     tab.use_selected_archive_picker_for_reference()
     assert tab.tab_widget.currentWidget() is tab.reference_tab
     assert tab.reference_target_edit.text() == "object/texture/rock_01.dds"
@@ -264,6 +288,6 @@ def test_find_references_opens_the_references_page_and_add_note_keeps_an_unsaved
     tab.notes_target_edit.setText("object/texture/odd_thing.dds")
     tab.notes_edit.setPlainText("draft not saved yet")
     tab.use_selected_archive_picker_for_note()
-    assert tab.tab_widget.currentWidget() is tab.notes_tab
+    assert tab.right_panel_stack.currentWidget() is tab.notes_tab
     assert tab.notes_target_edit.text() == "object/texture/odd_thing.dds"
     assert tab.notes_edit.toPlainText() == "draft not saved yet"

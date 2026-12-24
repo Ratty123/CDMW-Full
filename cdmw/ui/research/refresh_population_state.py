@@ -137,7 +137,7 @@ def research_refresh_ready_status_text(
     view_entry_count: int,
 ) -> str:
     return (
-        f"Research snapshot ready for the full loaded archive ({archive_entry_count:,} file(s))."
+        f"Showing all loaded archives ({archive_entry_count:,} files)."
         if uses_full_archive_view
-        else f"Research snapshot ready for the current Browse Archives view ({view_entry_count:,} file(s))."
+        else f"Showing the current Browse Archives view ({view_entry_count:,} files)."
     )

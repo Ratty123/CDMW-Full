@@ -55,14 +55,14 @@ def texture_group_extract_state(
     if not isinstance(groups_value, list) or not groups_value:
         return TextureGroupExtractState(
             paths=[],
-            status_text="No grouped texture sets are available yet. Click 'Refresh Research' first.",
+            status_text="No grouped texture sets are available yet. Click Refresh first.",
             is_error=True,
         )
     paths = [member.path for member in selected_group.members] if selected_group is not None else []
     if not paths:
         return TextureGroupExtractState(
             paths=[],
-            status_text="Select a grouped texture set first. If the list is stale or empty, click 'Refresh Research'.",
+            status_text="Select a grouped texture set first. If the list is stale or empty, click Refresh.",
             is_error=True,
         )
     return TextureGroupExtractState(

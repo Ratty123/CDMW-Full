@@ -242,6 +242,16 @@ def _cleanup_refresh_refs(self) -> None:
         self._research_refresh_queued = False
         QTimer.singleShot(0, self.refresh_research)
 
+def _refresh_research_on_open(self) -> None:
+    """Read the current Browse Archives view once when the page is opened on it."""
+    if not self.isVisible() or self.research_switch.is_empty():
+        return
+    view = self._research_catalogue_context_key() or "loaded archives"
+    if view == self._opened_research_view or self.refresh_thread is not None or self.remote_research_request_id is not None:
+        return
+    self._opened_research_view = view
+    self.refresh_research()
+
 def refresh_research_from_button(self) -> None:
     self._clear_pending_classification_review_focus()
     self.refresh_research()
@@ -480,7 +490,7 @@ def _finalize_normal_population(self) -> None:
             self.normal_tree.setCurrentItem(first)
     if self.normal_tree.topLevelItemCount() == 0 and self.mip_tree.topLevelItemCount() == 0:
         self.analysis_detail_label.setText(
-            "Select a row in Texture Analysis to see where the result came from and what it means."
+            "Select a row in Rebuilt Textures to see where the result came from and what it means."
         )
         self.analysis_detail_edit.clear()
 
@@ -509,7 +519,8 @@ def _finish_refresh_population(self) -> None:
         view_entry_count=self._pending_research_view_entry_count,
     )
     catalogue_suffix = self._research_catalogue_status_suffix()
-    self.refresh_status_label.setText(f"{ready_text} {catalogue_suffix}".strip())
+    self.refresh_status_label.setText(ready_text)
+    self.refresh_status_label.setToolTip(catalogue_suffix)
     set_progress_ready(self.refresh_progress)
     self.status_message_requested.emit(self.refresh_status_label.text(), False)
     self._focus_pending_mip_row()

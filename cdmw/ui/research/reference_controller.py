@@ -140,7 +140,7 @@ def _handle_ui_constraint_selection_changed(
     current: Optional[QTreeWidgetItem],
     _previous: Optional[QTreeWidgetItem],
 ) -> None:
-    # UI Constraints only mirrors its row in Archive Files; the References page's
+    # Fixed UI Sizes only mirrors its row in Archive Files; the References page's
     # Review In Text Search button belongs to the reference results alone.
     row = item_payload(current, MaterialTextureReferenceRow) if current is not None else None
     if row is None:

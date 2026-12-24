@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QStackedWidget,
-    QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -208,6 +207,7 @@ from cdmw.ui.research.tab_builders import (
     build_texture_tab,
     build_ui_constraints_page,
 )
+from cdmw.ui.research.page_groups import GroupedTabs
 from cdmw.ui.research.tab_side_panel_builders import (
     build_analysis_detail_group,
     build_archive_picker_group,
@@ -365,6 +365,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _handle_analysis_export_idle = _research_analysis_controller._handle_analysis_export_idle
     refresh_research = _research_refresh_controller.refresh_research
     refresh_research_from_button = _research_refresh_controller.refresh_research_from_button
+    _refresh_research_on_open = _research_refresh_controller._refresh_research_on_open
     refresh_ui_constraints = _research_refresh_controller.refresh_ui_constraints
     focus_texture_analysis_for_compare_path = _research_refresh_controller.focus_texture_analysis_for_compare_path
     _handle_refresh_progress = _research_refresh_controller._handle_refresh_progress
@@ -457,6 +458,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         # The older archive path pushes nothing here; it is read when the page is shown.
         self._sync_research_empty_state()
         super().showEvent(event)  # type: ignore[arg-type]
+        QTimer.singleShot(0, self, self._refresh_research_on_open)
 
     def __init__(
         self,
@@ -542,6 +544,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self._pending_refresh_full_archive_key = ""
         self._populating_unknown_resolver_controls = False
         self._research_refresh_queued = False
+        self._opened_research_view: object = None
         self._refresh_population_timer = QTimer(self)
         self._refresh_population_timer.setSingleShot(True)
         self._refresh_population_timer.setInterval(self.POPULATION_TIMER_INTERVAL_MS)
@@ -584,11 +587,14 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
 
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
-        self.refresh_button = QPushButton("Refresh Research")
-        self.refresh_button.setProperty("primaryAction", True)
+        self.refresh_button = QPushButton("Refresh")
         self.refresh_button.setToolTip(
-            "Refresh Research from the current Browse Archives view. DDS semantics also use loaded .pac.xml / .pami sidecars when available."
+            "Read the current Browse Archives view again. Asset Research reads it by itself when you open it. "
+            "DDS semantics also use loaded .pac.xml / .pami sidecars when available."
         )
+        self.notes_button = QPushButton("Notes")
+        self.notes_button.setCheckable(True)
+        self.notes_button.setToolTip("Show your notes beside any page.")
         self.refresh_status_label = QLabel("Ready.")
         self.refresh_status_label.setWordWrap(True)
         self.refresh_status_label.setObjectName("HintLabel")
@@ -598,34 +604,42 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.refresh_progress.setFormat("Idle")
         self.refresh_progress.setMaximumWidth(180)
         self.refresh_progress.setMaximumHeight(18)
-        top_row.addWidget(self.refresh_button)
+        self.tab_widget = GroupedTabs()
+        top_row.addWidget(self.tab_widget.group_bar)
         top_row.addWidget(self.refresh_status_label, stretch=1)
         top_row.addWidget(self.refresh_progress)
+        top_row.addWidget(self.refresh_button)
+        top_row.addWidget(self.notes_button)
         root_layout.addLayout(top_row)
 
         self.main_splitter = QSplitter(Qt.Horizontal)
         self.main_splitter.setChildrenCollapsible(False)
         root_layout.addWidget(self.main_splitter, stretch=1)
 
-        self.tab_widget = QTabWidget()
         self.main_splitter.addWidget(self.tab_widget)
 
         self.tab_widget.setDocumentMode(True)
         self.tab_widget.setUsesScrollButtons(True)
-        self.tab_widget.addTab(build_texture_sets_page(self), "Texture Sets")
-        self.tab_widget.addTab(build_classification_review_page(self), "Classification Review")
-        self.tab_widget.addTab(build_references_page(self), "References")
-        self.tab_widget.addTab(build_ui_constraints_page(self), "UI Constraints")
-        self.tab_widget.addTab(build_heatmap_page(self), "Heatmap")
+        self.tab_widget.add_group("Textures", "How textures belong together, and what each one is.", (
+            (build_texture_sets_page(self), "Texture Sets"),
+            (build_classification_review_page(self), "Review Texture Types"),
+        ))
+        self.tab_widget.add_group("References", "What uses a file, and UI textures with a fixed size.", (
+            (build_references_page(self), "Find References"),
+            (build_ui_constraints_page(self), "Fixed UI Sizes"),
+        ))
         self.texture_tab = build_texture_tab(self)
+        self.tab_widget.add_group("Reports", "Where textures are used most, and how your rebuilt ones compare.", (
+            (build_heatmap_page(self), "Most Used"),
+            (self.texture_tab, "Rebuilt Textures"),
+        ))
         self.notes_tab = build_notes_tab(self)
-        self.tab_widget.addTab(self.texture_tab, "Texture Analysis")
-        self.tab_widget.addTab(self.notes_tab, "Notes")
         self.right_panel_stack = QStackedWidget()
         self.archive_picker_group = build_archive_picker_group(self)
         self.analysis_detail_group = build_analysis_detail_group(self)
         self.right_panel_stack.addWidget(self.archive_picker_group)
         self.right_panel_stack.addWidget(self.analysis_detail_group)
+        self.right_panel_stack.addWidget(self.notes_tab)
         self.main_splitter.addWidget(self.right_panel_stack)
         details_min, _details_pref, _details_max = responsive_sidebar_bounds(self, role="wide")
         self.tab_widget.setMinimumWidth(420)
@@ -672,6 +686,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.export_report_csv_button.clicked.connect(lambda: self._export_analysis_report(".csv"))
         self.export_report_json_button.clicked.connect(lambda: self._export_analysis_report(".json"))
         self.tab_widget.currentChanged.connect(self._handle_research_subtab_changed)
+        self.notes_button.toggled.connect(lambda _shown: self._update_research_side_panel())
         self.notes_use_archive_button.clicked.connect(
             self.use_selected_archive_picker_for_note
         )
@@ -765,7 +780,8 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         if hasattr(self, "analysis_splitter"):
             self.analysis_splitter.setSizes(research_analysis_splitter_responsive_sizes(total_width))
         if hasattr(self, "notes_splitter"):
-            self.notes_splitter.setSizes(research_notes_splitter_responsive_sizes(total_width))
+            # The notes stand in the side panel, one above the other.
+            self.notes_splitter.setSizes(research_notes_splitter_responsive_sizes(max(1, self.height() - 80)))
         if hasattr(self, "archive_picker_splitter"):
             picker = self.archive_picker_splitter
             orientation = Qt.Vertical if picker.width() < 640 else Qt.Horizontal
@@ -819,8 +835,8 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         self.analysis_splitter.setSizes(research_analysis_splitter_saved_sizes(available_width, sizes))
 
     def set_notes_splitter_sizes(self, sizes: Sequence[int], *, total_width: Optional[int] = None) -> None:
-        available_width = total_width or max(1, self.width() - 32)
-        self.notes_splitter.setSizes(research_notes_splitter_saved_sizes(available_width, sizes))
+        del total_width
+        self.notes_splitter.setSizes(research_notes_splitter_saved_sizes(max(1, self.height() - 80), sizes))
 
     def main_splitter_sizes(self) -> List[int]:
         return self.main_splitter.sizes()
@@ -854,8 +870,18 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         del index
         self._update_research_side_panel()
 
+    def show_research_notes(self) -> None:
+        """Open the notes in the side panel, beside the page in view."""
+        self.notes_button.setChecked(True)
+
     def _update_research_side_panel(self) -> None:
         widget = self.tab_widget.currentWidget()
+        if self.notes_button.isChecked():
+            if widget is self.texture_tab:
+                self._refresh_texture_analysis_roots()
+            self.right_panel_stack.setVisible(True)
+            self.right_panel_stack.setCurrentWidget(self.notes_tab)
+            return
         if widget is self.texture_tab:
             self._refresh_texture_analysis_roots()
             self.right_panel_stack.setVisible(True)

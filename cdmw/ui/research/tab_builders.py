@@ -85,11 +85,11 @@ def build_texture_sets_page(self) -> QWidget:
     group_group, group_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     _add_titled_help_header(
         group_layout,
-        "Texture Set Grouper",
+        "Texture Sets",
         "Bundles related texture members and sidecars such as base/_color, _n/_wn, _sp, _m/_ma/_mg, _d/_dmap/_disp, _op/_dr, XML, and material files."
     )
     self.texture_group_tree = EmptyStateTreeWidget(
-        "Refresh Research",
+        "No texture sets yet",
         "Texture sets will appear here after the archive view has been analyzed.",
     )
     self.texture_group_tree.setAlternatingRowColors(False)
@@ -104,12 +104,12 @@ def build_texture_sets_page(self) -> QWidget:
     classifier_group, classifier_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     _add_titled_help_header(
         classifier_layout,
-        "Texture-Type Classifier",
+        "Texture Types",
         "Classifies archive textures as color, normal, mask, roughness, emissive, UI, impostor, or unknown using naming/path heuristics plus exact sidecar bindings from files such as .pac.xml and .pami when available."
     )
     self.classifier_tree = EmptyStateTreeWidget(
         "No classifications yet",
-        "Run Refresh Research to classify visible DDS files and review confidence by package.",
+        "The type of each texture in the current Browse Archives view appears here.",
     )
     self.classifier_tree.setRootIsDecorated(False)
     self.classifier_tree.setAlternatingRowColors(False)
@@ -131,7 +131,7 @@ def build_classification_review_page(self) -> QWidget:
     unknown_tab, unknown_layout = _page()
 
     self.unknown_resolver_status_label = QLabel(
-        "Refresh Research to build the current classification review list."
+        "Textures whose type is not certain appear here once the current view is read."
     )
     self.unknown_resolver_status_label.setWordWrap(True)
     self.unknown_resolver_status_label.setObjectName("HintLabel")
@@ -358,11 +358,11 @@ def build_references_page(self) -> QWidget:
     target_input_row.setSpacing(8)
     self.reference_target_edit = QLineEdit()
     self.reference_target_edit.setPlaceholderText(
-        "Archive path to resolve, e.g. object/texture/example_diffuse.dds"
+        "Archive path, e.g. object/texture/example_diffuse.dds"
     )
     self.reference_target_edit.setClearButtonEnabled(True)
     self.reference_use_archive_button = QPushButton("Use Selected File")
-    self.reference_resolve_button = QPushButton("Resolve")
+    self.reference_resolve_button = QPushButton("Find References")
     self.reference_resolve_button.setDefault(True)
     self.reference_resolve_button.setProperty("primaryAction", True)
     target_input_row.addWidget(self.reference_target_edit, stretch=1)
@@ -404,7 +404,7 @@ def build_references_page(self) -> QWidget:
     reference_group_layout.addWidget(ref_title)
     self.reference_tree = EmptyStateTreeWidget(
         "No material references",
-        "Resolve references to list sidecar, skeleton, animation, and texture relationships.",
+        "Find references to list sidecar, skeleton, animation, and texture relationships.",
     )
     self.reference_tree.setRootIsDecorated(False)
     self.reference_tree.setAlternatingRowColors(False)
@@ -420,12 +420,12 @@ def build_references_page(self) -> QWidget:
     reference_splitter.addWidget(reference_group)
 
     sidecar_group, sidecar_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    sidecar_title = QLabel("Archive-Side Sidecar Discovery")
+    sidecar_title = QLabel("Related Files")
     sidecar_title.setObjectName("FlatSectionTitle")
     sidecar_layout.addWidget(sidecar_title)
     self.sidecar_tree = EmptyStateTreeWidget(
-        "No sidecars discovered",
-        "Sidecar discovery results will appear here after analysis.",
+        "No related files",
+        "Material files and other sidecars of the file will appear here.",
     )
     self.sidecar_tree.setRootIsDecorated(False)
     self.sidecar_tree.setAlternatingRowColors(False)
@@ -447,12 +447,12 @@ def build_ui_constraints_page(self) -> QWidget:
     ui_constraints_tab, ui_constraints_layout = _page()
     ui_constraints_actions = QHBoxLayout()
     ui_constraints_actions.setSpacing(8)
-    self.ui_constraint_refresh_button = QPushButton("Scan UI Rect References")
+    self.ui_constraint_refresh_button = QPushButton("Find Fixed Sizes")
     self.ui_constraint_refresh_button.setProperty("primaryAction", True)
     self.ui_constraint_refresh_button.setToolTip(
         "UI textures whose on-screen size is fixed by a GetRect box in the game's UI XML. "
         "Upscaling such a texture alone does not make it bigger in game while the XML keeps the same box. "
-        "The scan reads archive XML, so it runs only when you click Scan."
+        "The scan reads archive XML, so it runs only when you click Find Fixed Sizes."
     )
     self.ui_constraint_status_label = QLabel(ui_constraint_initial_status_text())
     self.ui_constraint_status_label.setWordWrap(True)
@@ -469,8 +469,8 @@ def build_ui_constraints_page(self) -> QWidget:
     ui_constraints_layout.addLayout(ui_constraints_actions)
     tree_card, tree_card_layout = _surface_card(margins=(0, 0, 0, 0), spacing=0)
     self.ui_constraint_tree = EmptyStateTreeWidget(
-        "No UI constraints",
-        "Click Scan UI Rect References to find UI textures whose displayed size is fixed by XML.",
+        "No fixed sizes yet",
+        "Click Find Fixed Sizes to find UI textures whose displayed size is fixed by XML.",
     )
     self.ui_constraint_tree.setRootIsDecorated(False)
     self.ui_constraint_tree.setAlternatingRowColors(False)
@@ -494,8 +494,8 @@ def build_heatmap_page(self) -> QWidget:
     heatmap_tab, heatmap_layout = _page()
     heatmap_card, heatmap_card_layout = _surface_card(margins=(0, 0, 0, 0), spacing=0)
     self.heatmap_tree = EmptyStateTreeWidget(
-        "No usage heatmap",
-        "Texture usage hotspots will appear here after Research refresh.",
+        "Nothing here yet",
+        "The folders and packages with the most textures in the current view appear here.",
     )
     self.heatmap_tree.setAlternatingRowColors(False)
     self.heatmap_tree.setHeaderLabels(
@@ -564,7 +564,7 @@ def build_texture_tab(self) -> QWidget:
     )
     self.mip_tree = EmptyStateTreeWidget(
         "No mip analysis",
-        "Refresh Research with original and output roots available to compare mip behavior.",
+        "Set both DDS folders in Textures, then click Refresh to compare mip behavior.",
     )
     self.mip_tree.setRootIsDecorated(False)
     self.mip_tree.setAlternatingRowColors(False)
@@ -583,7 +583,7 @@ def build_texture_tab(self) -> QWidget:
     )
     self.normal_tree = EmptyStateTreeWidget(
         "No normal-map validation",
-        "Normal validation results will appear here after Research refresh.",
+        "Results appear here once the DDS folders are set in Textures.",
     )
     self.normal_tree.setRootIsDecorated(False)
     self.normal_tree.setAlternatingRowColors(False)

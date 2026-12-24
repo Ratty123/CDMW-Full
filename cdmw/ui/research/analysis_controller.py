@@ -220,7 +220,7 @@ def _export_analysis_report(self, default_suffix: str) -> None:
     default_name = analysis_report_default_name(default_suffix)
     selected_path, _selected_filter = QFileDialog.getSaveFileName(
         self,
-        "Export Texture Analysis Report",
+        "Export Rebuilt Textures Report",
         str(self.base_dir / default_name),
         "JSON report (*.json);;CSV report (*.csv)",
     )

@@ -244,7 +244,7 @@ class TextureWorkflowWorkerMixin:
         self.shell._activate_tool_widget(self.shell.research_tab)
         if not path_list:
             self.shell.set_status_message(
-                "Build paused so you can review DDS files that still need a saved local classification in Research -> Classification Review."
+                "Build paused so you can review DDS files that still need a saved local classification in Asset Research > Review Texture Types."
             )
             return
         self.shell.research_tab.focus_classification_review_for_paths(
@@ -253,7 +253,7 @@ class TextureWorkflowWorkerMixin:
             refresh_if_needed=not bool(getattr(self.shell.research_tab, "research_payload", {})),
         )
         self.shell.set_status_message(
-            f"Build paused so you can review/save classification for {len(path_list):,} DDS file(s) in Research -> Classification Review."
+            f"Build paused so you can review/save classification for {len(path_list):,} DDS file(s) in Asset Research > Review Texture Types."
         )
 
     def _review_reference_in_text_search(self, source_path: str, highlight_query: str) -> None:
@@ -390,7 +390,7 @@ class TextureWorkflowWorkerMixin:
                     if str(path).strip()
                 ]
                 self.shell.append_log(
-                    f"Build paused so Research -> Classification Review can focus on {len(unknown_paths):,} unclassified DDS file(s)."
+                    f"Build paused so Asset Research > Review Texture Types can focus on {len(unknown_paths):,} unclassified DDS file(s)."
                 )
                 QTimer.singleShot(0, lambda paths=unknown_paths: self._open_classification_review_for_paths(paths))
                 return
@@ -554,7 +554,7 @@ class TextureWorkflowWorkerMixin:
                     "Note: "
                     f"{unknown_total:,} matched DDS file(s) were still unclassified in this run. "
                     f"Current-policy estimate before start: {processed_unknowns:,} would be processed and {preserved_unknowns:,} would likely be left unchanged. "
-                    "Open Research -> Classification Review if you want to review them."
+                    "Open Asset Research > Review Texture Types if you want to review them."
                 )
         if summary.log_csv_path:
             self.shell.append_log(f"CSV log saved to {summary.log_csv_path}")

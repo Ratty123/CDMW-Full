@@ -116,12 +116,12 @@ def research_analysis_splitter_saved_sizes(total_width: int, sizes: Sequence[int
 
 
 def research_notes_splitter_default_sizes() -> list[int]:
-    return build_responsive_splitter_sizes(1400, [52, 48], [360, 360])
+    return build_responsive_splitter_sizes(800, [56, 44], [220, 160])
 
 
 def research_notes_splitter_responsive_sizes(total_width: int) -> list[int]:
-    return build_responsive_splitter_sizes(_effective_width(total_width, 80), [52, 48], [320, 320])
+    return build_responsive_splitter_sizes(max(1, int(total_width)), [56, 44], [220, 160])
 
 
 def research_notes_splitter_saved_sizes(total_width: int, sizes: Sequence[int]) -> list[int]:
-    return clamp_splitter_sizes(_effective_width(total_width, 80), sizes, [320, 320], fallback_weights=[52, 48])
+    return clamp_splitter_sizes(max(1, int(total_width)), sizes, [220, 160], fallback_weights=[56, 44])

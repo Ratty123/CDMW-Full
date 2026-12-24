@@ -36,7 +36,7 @@ __all__ = [
 ]
 
 ANALYSIS_CONTEXT_HELP_TEXT = (
-    "Texture Analysis uses your current Original DDS root and Output root. Refresh Research after changing either folder.\n\n"
+    "This page uses your current Original DDS root and Output root. Click Refresh after changing either folder.\n\n"
     "Mip Analysis compares matching DDS files found in both Original DDS root and Output root, including header validity, file-size drift, color-space changes, native preview-based alpha and brightness checks, and texture-specific warnings for normals, packed masks, and grayscale technical maps. "
     "Bulk Normal Validator scans normal-like DDS files from whichever of those roots currently exist. "
     "Budget Analysis adds exact mod-vs-vanilla growth metrics plus clearly labeled heuristic risk summaries."
@@ -91,7 +91,7 @@ def research_analysis_report_rows(research_payload: Mapping[str, object]) -> Opt
 def missing_mip_focus_state(target_path: str) -> MissingMipFocusState:
     return MissingMipFocusState(
         status_text=(
-            f"No Mip Analysis row was found for {target_path}. Refresh Research again after verifying both DDS roots."
+            f"No Mip Analysis row was found for {target_path}. Check both DDS roots, then click Refresh."
         ),
         detail_label="Mip Analysis details",
         detail_text=(
@@ -129,7 +129,7 @@ def analysis_report_output_path(selected_path: str, default_suffix: str) -> Path
 
 
 def analysis_report_missing_status_text() -> str:
-    return "Refresh Research first to build an analysis report."
+    return "Click Refresh first to build a report."
 
 
 def analysis_report_exported_status_text(final_path: Path) -> str:
@@ -315,7 +315,7 @@ def texture_analysis_context_text(
         f"{label}: {count:,}" for label, count in sorted(planner_profile_counts.items())
     ) if planner_profile_counts else "unavailable"
     return (
-        "Texture Analysis context:\n"
+        "Rebuilt Textures context:\n"
         f"- Original DDS root: {original_root if original_root_text else '(not set)'}"
         + (" (available)" if original_exists else " (missing or not set)")
         + "\n"

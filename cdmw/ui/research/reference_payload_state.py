@@ -105,7 +105,7 @@ def ui_constraint_refresh_preserved_status_text() -> str:
 
 
 def ui_constraint_refresh_stale_status_text() -> str:
-    return "Not scanned for the current archive set yet. Run 'Scan UI Rect References' when you need UI/XML rect evidence."
+    return "Find Fixed Sizes reads the game's UI files, so it runs only when you ask."
 
 
 def ui_constraint_scan_start_state() -> UIConstraintScanStartState:
@@ -197,7 +197,7 @@ def resolved_extract_request_state(reference_payload: Mapping[str, object]) -> R
     if not extract_paths:
         return ResolvedExtractRequestState(
             extract_paths=[],
-            status_text="Resolve a reference target first.",
+            status_text="Find references for a file first.",
             is_error=True,
         )
     return ResolvedExtractRequestState(

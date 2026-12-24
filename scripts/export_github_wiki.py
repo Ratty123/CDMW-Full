@@ -150,7 +150,7 @@ _CONTROLS = (
     "Set Event Fields", "Replace Everywhere", "Apply and Re-read", "Export DMM Mod...", "Send to DMM",
     "Save Mod Folder...", "Action Charts", "Open Action Chart Mod...", "Use Clip Length", "Show in Archive Browser",
     "Other Charts Playing This Clip...", "Change in Ticked Charts",
-    "Refresh Research", "Extract Selected Set", "Find References", "Scan UI Rect References", "Save Note",
+    "Refresh", "Extract Selected Set", "Find References", "Find Fixed Sizes", "Save Note",
     "Import Replacement", "Apply Replacement", "Keep Imported Weights", "Reduce to Six Influences",
     "Move to Parent Bones", "Add Bones to Model (Experimental)",
     "Imported Materials & Textures",

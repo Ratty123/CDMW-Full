@@ -87,7 +87,9 @@ def _change(call):
     def change():
         tab = page(call, "research")
         if action == "refresh":
-            press(tab.refresh_button)
+            # Opening the page already reads the current view; that read is the refresh asked for.
+            if tab.refresh_thread is None and tab.remote_research_request_id is None:
+                press(tab.refresh_button)
         elif action == "scan_ui_constraints":
             press(tab.ui_constraint_refresh_button)
         elif action == "resolve":

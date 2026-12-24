@@ -235,10 +235,10 @@ def build_analysis_detail_group(self) -> QWidget:
 def build_notes_tab(self) -> QWidget:
     tab = QWidget()
     layout = QVBoxLayout(tab)
-    layout.setContentsMargins(0, 8, 10, 0)
+    layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(8)
 
-    self.notes_splitter = QSplitter(Qt.Horizontal)
+    self.notes_splitter = QSplitter(Qt.Vertical)
     splitter = self.notes_splitter
     splitter.setChildrenCollapsible(False)
     layout.addWidget(splitter, stretch=1)
@@ -247,7 +247,7 @@ def build_notes_tab(self) -> QWidget:
     use_row = WrappingLayout()
     use_row.setSpacing(6)
     self.notes_use_archive_button = QPushButton("Use Selected File")
-    self.notes_use_archive_button.setToolTip("Use the file selected in Archive Files on the right.")
+    self.notes_use_archive_button.setToolTip("Use the file selected in the file list (untick Notes to see it).")
     self.notes_use_search_button = QPushButton("Use Selected Search Result")
     self.notes_use_search_button.setToolTip("Use the result selected in the Search File Text tool.")
     self.notes_use_compare_button = QPushButton("Use Selected Compare File")
