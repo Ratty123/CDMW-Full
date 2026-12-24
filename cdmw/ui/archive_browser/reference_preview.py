@@ -103,7 +103,7 @@ class ArchiveReferencePreviewMixin:
         action_row.addWidget(export_button)
         edit_hkx_button: Optional[QPushButton] = None
         if str(entry.extension or "").lower() in {".hkx", ".hkt"}:
-            edit_hkx_button = QPushButton("Edit HKX...")
+            edit_hkx_button = QPushButton("Edit HKX as Text...")
             action_row.addWidget(edit_hkx_button)
         pending_hkx_editor_entry: Dict[str, ArchiveEntry] = {}
         dotnet_reference_package_path = str(getattr(result, "dotnet_preview_package_path", "") or "").strip()

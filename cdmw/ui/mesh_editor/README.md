@@ -4054,11 +4054,11 @@ renderer teardown path. The Rust host remains visible before a session and after
 as a loading, availability, or result page. Opening an archive or file session replaces
 that page with the process-owned child.
 
-An accepted Finish disposes the shadow and groups the next steps into **Keep
-editing**, **Save and reuse**, and **Check**. Each action has a clickable
-**?** explaining its result. **Resume current edit** retains the current setup;
+An accepted Finish disposes the shadow and groups the next steps into **Save and
+reuse**, **Keep editing** and **Check**, with **Build Mod...** highlighted. Each
+action has a clickable **?** explaining its result. **Resume current edit** retains the current setup;
 **Start next edit pass** uses rebuilt game-format bytes as a new baseline.
-**Build Mod...**, **Add to Archive Browser**, **Check mesh** and **Close this mesh**
+**Build Mod...**, **Add to Browse Archives**, **Check mesh** and **Close this mesh**
 act on the accepted revision. Overlay installation and restoration are unavailable.
 `native_preview_payloads.py` and the old helper-status
 path remain compatibility code for retained preview consumers; the direct editor does

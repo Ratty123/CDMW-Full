@@ -7,7 +7,7 @@ in `cdmw/services/model_library_preview.py` and is imported inside that task,
 not while the tab is constructed. Model Library creates the shared
 Rust host only when a prepared package is ready, then promotes it after the
 host reports `ready`; the unopened tab retains a lightweight placeholder.
-Archive Browser preview remains an explicit manual action.
+Browse Archives preview remains an explicit manual action.
 
 ## Catalogue caches
 
@@ -108,16 +108,19 @@ downloads, imports and other started tasks continue in their existing workers.
 
 ## Layout and task state
 
-`panels.py` builds one layout for both shells: a command strip (Sources toggle,
-Mirror/Local, search, Filters, Reload), a collapsible filter strip, then the
-Sources lane, the results table and the selection pane, with a task row
+`panels.py` builds one layout for both shells: a command strip (Local/Online,
+Folders, Set Up..., search, Filters, Reload), a collapsible filter strip, then the
+Folders lane, the results table and the selection pane, with a task row
 (progress, latest status, result counts, Cancel) at the bottom.
 
-- The Sources lane is bounded to 256-300 px, never scrolls horizontally, and
-  shows only the active view's source: mirror catalogue settings or local folders.
+- The library opens on Local, the user's own folders. The Folders lane is bounded to
+  256-300 px, never scrolls horizontally, and shows only in Local.
+- The online catalogue (called a mirror in the code) is set up in its own window,
+  `online_catalogue.py`; an empty Online view offers it too.
+- Actions, details and footers that need a selected model stay hidden until there is one.
 - Column filters are positioned over their header sections and follow resizing
   and horizontal scrolling. Filters shows the active filter count while hidden.
-- Sources and Filters visibility persist in `model_library/sources_visible` and
+- Folders and Filters visibility persist in `model_library/sources_visible` and
   `model_library/filters_visible`.
 - Button groups in the narrow panes use `WrappingLayout`, so large fonts and long
   translations wrap instead of clipping.

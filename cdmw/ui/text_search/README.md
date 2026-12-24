@@ -1,6 +1,12 @@
-# Text Search
+# Search File Text
 
-Owns Text Search UI, results presentation, archive-picker search, and preview
+The folder and code keep the older name Text Search. The search field and one Search/Stop
+control are on top; source, path, extension and match options fold away under **Options**,
+whose heading names what narrows the search. The export bar appears below the results, and
+the log is folded. Fold states persist in `text_search/options_open` and
+`text_search/log_open`.
+
+Owns Search File Text's UI, results presentation, archive-picker search, and preview
 coordination. Keep long-running searches cancellable and off the UI thread.
 Search, preview, and export each use shell-owned workers. Export requests use
 monotonic IDs, reject stale signals, bound queued progress, and atomically
