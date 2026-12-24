@@ -464,11 +464,17 @@ class NewItemService:
         create_zip: bool = False,
         replace_existing: bool = True,
         approved_zip_revision: str | None = None,
+        approved_revision: str | None = None,
         loose_files: bool = False,
         created_utc: Optional[str] = None,
         stop_event: Optional[threading.Event] = None,
     ) -> NewItemExportResult:
-        """Write the plan as a loose mod under `package_root`, in one manager's layout."""
+        """Write the plan as a loose mod under `package_root`, in one manager's layout.
+
+        `replace_existing` adds to a mod already in that folder. `approved_revision` is the
+        `output_revision` of a folder the user agreed to replace: the new mod takes its
+        place and keeps nothing of it.
+        """
 
         from cdmw.core.mod_package import finalize_mod_package_export
         import json
@@ -494,7 +500,8 @@ class NewItemService:
                 result = self._export_archive_group(
                     plan,
                     staging,
-                    existing_root=root,
+                    # A replaced folder hands nothing on: name one that is not there.
+                    existing_root=staging / "earlier" if approved_revision else root,
                     manager=manager,
                     package_info=package_info,
                     loose_files=bool(loose_files),
@@ -557,7 +564,7 @@ class NewItemService:
         return _publish_package_atomically(
             root, write, stop_event=stop_event,
             create_zip=create_zip, replace_existing=replace_existing,
-            approved_zip_revision=approved_zip_revision,
+            approved_zip_revision=approved_zip_revision, approved_revision=approved_revision,
             before_publish=(lambda: plan.source_revision.validate(stop_event)) if plan.source_revision is not None else None,
         )
 
@@ -741,6 +748,7 @@ def _publish_package_atomically(
     create_zip: bool = False,
     replace_existing: bool = True,
     approved_zip_revision: str | None = None,
+    approved_revision: str | None = None,
 ) -> NewItemExportResult:
     """Build beside the destination, then publish with a rollback rename."""
 
@@ -766,7 +774,11 @@ def _publish_package_atomically(
                 raise ValueError(f"The ZIP changed since you chose to replace it. Check {zip_path} and try again.")
 
     def check_destination() -> None:
-        if not replace_existing and (root.exists() or root.is_symlink()):
+        if approved_revision:
+            from cdmw.services.mod_output_revision import output_revision
+            if output_revision(root, exists=True) != approved_revision:
+                raise ValueError(f"The destination changed or is a link. Check {root} before exporting again.")
+        elif not replace_existing and (root.exists() or root.is_symlink()):
             raise FileExistsError(f"A mod folder or ZIP already exists for {root.name}. Choose another mod name or add to the existing mod.")
         check_zip()
 
@@ -779,7 +791,7 @@ def _publish_package_atomically(
     staging = Path(tempfile.mkdtemp(prefix=f".{root.name}.cdmw-stage-", dir=parent))
     staged_zip = staging.with_name(f"{staging.name}.zip") if create_zip else None
     try:
-        if root.is_dir():
+        if root.is_dir() and not approved_revision:
             shutil.copytree(root, staging, dirs_exist_ok=True)
         raise_if_cancelled(stop_event, "New item export cancelled.")
         result = writer(staging)
@@ -802,7 +814,7 @@ def _publish_package_atomically(
         raise_if_cancelled(stop_event, "New item export cancelled.")
         check_destination()
         if staged_zip is not None:
-            replace_only = [root] if replace_existing else []
+            replace_only = [root] if replace_existing or approved_revision else []
             if approved_zip_revision is not None:
                 replace_only.append(zip_path)
             def recheck() -> None:
@@ -815,7 +827,7 @@ def _publish_package_atomically(
             atomic_publish_paths(((staging, root), (staged_zip, zip_path)),
                                  replace_only=replace_only, check_cancelled=recheck)
         else:
-            atomic_publish_directory(staging, root, replace_existing=replace_existing)
+            atomic_publish_directory(staging, root, replace_existing=bool(replace_existing or approved_revision))
         return replace(result, package_root=root, zip_path=zip_path)
     finally:
         if staging.exists():

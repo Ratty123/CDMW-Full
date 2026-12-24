@@ -378,7 +378,7 @@ class NewItemTaskControllerMixin:
 
     def start_export(self, package_root: Path, manager: str, *, create_zip: bool = False,
                      replace_existing: bool = True, loose_files: bool = False,
-                     approved_zip_revision: str | None = None) -> bool:
+                     approved_zip_revision: str | None = None, approved_revision: str | None = None) -> bool:
         if manager not in MANAGERS:
             self.status_message.emit("New item mod folders are written for DMM.", True)
             return False
@@ -392,7 +392,8 @@ class NewItemTaskControllerMixin:
         )
         task = export_task(self.plan, Path(package_root), service=self.service, manager=manager,
                            package_info=package_info, create_zip=create_zip, replace_existing=replace_existing,
-                           loose_files=loose_files, approved_zip_revision=approved_zip_revision)
+                           loose_files=loose_files, approved_zip_revision=approved_zip_revision,
+                           approved_revision=approved_revision)
         return self._run("export", task, self._written_as(package_info.title),
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
