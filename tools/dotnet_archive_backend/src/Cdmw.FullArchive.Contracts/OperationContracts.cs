@@ -35,7 +35,9 @@ public sealed record PrepareEntryRequest(
 public sealed record PrepareEntriesRequest(
     string SessionId,
     IReadOnlyList<long> EntryIds,
-    long? ContentAnalysisEntryId = null);
+    long? ContentAnalysisEntryId = null,
+    // Reports files that cannot be read in Unreadable instead of failing the batch.
+    bool AllowUnreadable = false);
 
 public sealed record PrepareEntryResult(
     ArchiveEntryRef Entry,
@@ -52,7 +54,10 @@ public sealed record PrepareEntriesResult(
     IReadOnlyList<PrepareEntryResult> Items,
     int Requested,
     int Prepared,
-    long TotalBytes);
+    long TotalBytes,
+    IReadOnlyList<UnreadableEntry>? Unreadable = null);
+
+public sealed record UnreadableEntry(long EntryId, string Path, string Message);
 
 public sealed record ArchiveTextSearchRequest(
     string SessionId,

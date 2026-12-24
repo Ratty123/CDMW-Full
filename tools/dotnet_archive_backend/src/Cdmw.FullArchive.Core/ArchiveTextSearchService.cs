@@ -11,6 +11,16 @@ public sealed class ArchiveTextSearchService(
     private const long MaximumSearchEntryBytes = 256L * 1024L * 1024L;
     // Matches the Python reference reader's per-file limit.
     private const long MaximumByteSearchEntryBytes = 32L * 1024L * 1024L;
+    private const int SearchBlockSize = 256;
+    private const long ProgressIntervalMilliseconds = 100;
+
+    /// <summary>
+    /// Decoding dominates a search, so files are decoded on half the cores, at most six,
+    /// which leaves room for previews; preparation already decodes in parallel.
+    /// </summary>
+    private static int DecodeParallelism => Math.Clamp(Environment.ProcessorCount / 2, 1, 6);
+
+    private sealed record SearchedFile(IReadOnlyList<ArchiveTextMatch> Matches, long BytesRead = 0, string? Warning = null);
 
     public async Task<ArchiveTextSearchBatch> SearchAsync(
         ArchiveTextSearchRequest request,
@@ -50,78 +60,54 @@ public sealed class ArchiveTextSearchService(
         long bytesRead = 0;
         var matchCount = 0;
         var limitReached = false;
-        var total = session.Index.EntryCount;
+        var candidates = CandidateIds(session, request.PathFilter, extensions, cancellationToken);
+        long total = candidates.Length;
 
         if (progress is not null)
         {
             await progress(new ProgressUpdate(0, total, "text_search")).ConfigureAwait(false);
         }
-        for (long entryId = 0; entryId < total && !limitReached; entryId++)
+        var progressShown = Environment.TickCount64;
+        // The files of one block are searched in parallel and reported in archive order, so
+        // the matches, and where the search stops at its limit, do not depend on timing.
+        for (var start = 0; start < candidates.Length && !limitReached; start += SearchBlockSize)
         {
-            if ((entryId & 0xFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (progress is not null)
+            var files = new SearchedFile[Math.Min(SearchBlockSize, candidates.Length - start)];
+            var blockStart = start;
+            await Parallel.ForAsync(
+                0,
+                files.Length,
+                new ParallelOptions { MaxDegreeOfParallelism = DecodeParallelism, CancellationToken = cancellationToken },
+                (index, token) =>
                 {
-                    await progress(new ProgressUpdate(entryId, total, "text_search")).ConfigureAwait(false);
+                    files[index] = SearchFile(
+                        session.ReadEntry(candidates[blockStart + index]), request.Query, regex, comparison,
+                        contextCharacters, maximumMatches, token);
+                    return ValueTask.CompletedTask;
+                }).ConfigureAwait(false);
+            foreach (var file in files)
+            {
+                filesScanned++;
+                bytesRead += file.BytesRead;
+                if (file.Warning is not null && warnings.Count < 64)
+                {
+                    warnings.Add(file.Warning);
                 }
-            }
-            var entry = session.ReadEntry(entryId);
-            if (!ShouldSearch(entry, request.PathFilter, extensions))
-            {
-                continue;
-            }
-            filesScanned++;
-            if (entry.OriginalSize > MaximumSearchEntryBytes)
-            {
-                if (warnings.Count < 64)
+                if (file.Matches.Count == 0)
                 {
-                    warnings.Add($"Skipped oversized text candidate: {entry.Path}");
+                    continue;
                 }
-                continue;
-            }
-
-            DecodedArchiveEntry decoded;
-            try
-            {
-                decoded = await Task.Run(() => native.Decode(entry), cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is InvalidDataException or NativeArchiveException or IOException)
-            {
-                if (warnings.Count < 64)
+                filesMatched++;
+                foreach (var match in file.Matches)
                 {
-                    warnings.Add($"Could not decode {entry.Path}: {exception.Message}");
-                }
-                continue;
-            }
-            bytesRead += decoded.Bytes.LongLength;
-            if (!TextDecoding.LooksTextual(decoded.Bytes))
-            {
-                continue;
-            }
-            var text = NormalizeLineEndings(TextDecoding.Decode(decoded.Bytes));
-            var entryMatched = false;
-            try
-            {
-                foreach (var span in FindMatches(text, request.Query, regex, comparison))
-                {
-                    entryMatched = true;
-                    var (line, column) = LineAndColumn(text, span.Index);
-                    pending.Add(new ArchiveTextMatch(
-                        entry.EntryId,
-                        entry.Path,
-                        line,
-                        column,
-                        span.Length,
-                        Context(text, span.Index, span.Length, contextCharacters),
-                        entry.Package));
+                    pending.Add(match);
                     matchCount++;
                     if (pending.Count >= batchSize)
                     {
                         await PublishAsync(
                             session.Id,
                             filesScanned,
-                            filesMatched + 1,
+                            filesMatched,
                             bytesRead,
                             pending,
                             isFinal: false,
@@ -136,17 +122,15 @@ public sealed class ArchiveTextSearchService(
                         break;
                     }
                 }
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                if (warnings.Count < 64)
+                if (limitReached)
                 {
-                    warnings.Add($"Regular expression timed out for {entry.Path}.");
+                    break;
                 }
             }
-            if (entryMatched)
+            if (progress is not null && Environment.TickCount64 - progressShown >= ProgressIntervalMilliseconds)
             {
-                filesMatched++;
+                await progress(new ProgressUpdate(filesScanned, total, "text_search")).ConfigureAwait(false);
+                progressShown = Environment.TickCount64;
             }
         }
 
@@ -172,9 +156,7 @@ public sealed class ArchiveTextSearchService(
 
     /// <summary>
     /// Finds the files whose stored bytes contain the query: one match per file,
-    /// for callers that confirm each file themselves (Find references). Decoding
-    /// dominates, so files are decoded on half the cores, at most six, which
-    /// leaves room for previews; preparation already decodes in parallel.
+    /// for callers that confirm each file themselves (Find references).
     /// </summary>
     private async Task<ArchiveTextSearchBatch> SearchBytesAsync(
         ArchiveSession session,
@@ -191,18 +173,9 @@ public sealed class ArchiveTextSearchService(
         var warnings = new List<string>();
         var candidates = new List<ArchiveEntryDto>();
         long oversized = 0;
-        var total = session.Index.EntryCount;
-        for (long entryId = 0; entryId < total; entryId++)
+        foreach (var entryId in CandidateIds(session, request.PathFilter, extensions, cancellationToken))
         {
-            if ((entryId & 0xFFFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
             var entry = session.ReadEntry(entryId);
-            if (!ShouldSearch(entry, request.PathFilter, extensions))
-            {
-                continue;
-            }
             if (entry.OriginalSize > MaximumByteSearchEntryBytes)
             {
                 oversized++;
@@ -232,7 +205,7 @@ public sealed class ArchiveTextSearchService(
                 candidates,
                 new ParallelOptions
                 {
-                    MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 6),
+                    MaxDegreeOfParallelism = DecodeParallelism,
                     CancellationToken = stop.Token,
                 },
                 async (entry, token) =>
@@ -368,20 +341,107 @@ public sealed class ArchiveTextSearchService(
         return (-1, 0);
     }
 
-    private static bool ShouldSearch(
-        ArchiveEntryDto entry,
+    /// <summary>
+    /// The entries a search looks into, in archive order: the wanted extensions, or every
+    /// text file when none are named, whose path passes the filter.
+    /// </summary>
+    private static long[] CandidateIds(
+        ArchiveSession session,
         string? pathFilter,
-        HashSet<string>? extensions)
+        HashSet<string>? extensions,
+        CancellationToken cancellationToken)
     {
-        if (!PathMatchesFilter(entry.Path, pathFilter))
+        var ids = extensions is { Count: > 0 }
+            ? session.Index.GetEntryIdsByExtension(extensions.ToArray(), cancellationToken)
+            : null;
+        if (ids is not null && string.IsNullOrWhiteSpace(pathFilter))
         {
-            return false;
+            return ids;
         }
-        if (extensions is { Count: > 0 })
+        var total = ids?.LongLength ?? session.Index.EntryCount;
+        var chunks = new List<long>?[ArchiveParallel.ChunkCount(total)];
+        ArchiveParallel.ForEachChunk(total, cancellationToken, (chunk, start, end) =>
         {
-            return extensions.Contains(entry.Extension);
+            var kept = new List<long>();
+            for (var index = start; index < end; index++)
+            {
+                var entryId = ids is null ? index : ids[index];
+                if (PathMatchesFilter(session.Index.ReadEntryPath(entryId), pathFilter)
+                    && (ids is not null || session.ReadEntry(entryId).Role == ArchiveEntryRole.Text))
+                {
+                    kept.Add(entryId);
+                }
+            }
+            chunks[chunk] = kept;
+        });
+        return ArchiveParallel.Concat(chunks);
+    }
+
+    private SearchedFile SearchFile(
+        ArchiveEntryDto entry,
+        string query,
+        Regex? regex,
+        StringComparison comparison,
+        int contextCharacters,
+        int maximumMatches,
+        CancellationToken cancellationToken)
+    {
+        if (entry.OriginalSize > MaximumSearchEntryBytes)
+        {
+            return new SearchedFile([], Warning: $"Skipped oversized text candidate: {entry.Path}");
         }
-        return entry.Role == ArchiveEntryRole.Text;
+        byte[] bytes;
+        try
+        {
+            bytes = native.Decode(entry).Bytes;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NativeArchiveException or IOException)
+        {
+            return new SearchedFile([], Warning: $"Could not decode {entry.Path}: {exception.Message}");
+        }
+        if (!TextDecoding.LooksTextual(bytes))
+        {
+            return new SearchedFile([], bytes.LongLength);
+        }
+        var text = NormalizeLineEndings(TextDecoding.Decode(bytes));
+        var matches = new List<ArchiveTextMatch>();
+        string? warning = null;
+        var line = 1;
+        var lineStart = 0;
+        var counted = 0;
+        try
+        {
+            foreach (var span in FindMatches(text, query, regex, comparison))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Matches come in order, so each one only counts the lines since the last.
+                var passed = text.AsSpan(counted, span.Index - counted);
+                var lastBreak = passed.LastIndexOf('\n');
+                if (lastBreak >= 0)
+                {
+                    line += passed.Count('\n');
+                    lineStart = counted + lastBreak + 1;
+                }
+                counted = span.Index;
+                matches.Add(new ArchiveTextMatch(
+                    entry.EntryId,
+                    entry.Path,
+                    line,
+                    span.Index - lineStart + 1,
+                    span.Length,
+                    Context(text, span.Index, span.Length, contextCharacters),
+                    entry.Package));
+                if (matches.Count >= maximumMatches)
+                {
+                    break;
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            warning = $"Regular expression timed out for {entry.Path}.";
+        }
+        return new SearchedFile(matches, bytes.LongLength, warning);
     }
 
     /// <summary>
@@ -499,21 +559,6 @@ public sealed class ArchiveTextSearchService(
             yield return (index, query.Length);
             start = index + Math.Max(1, query.Length);
         }
-    }
-
-    private static (int Line, int Column) LineAndColumn(string text, int index)
-    {
-        var line = 1;
-        var lineStart = 0;
-        for (var cursor = 0; cursor < index; cursor++)
-        {
-            if (text[cursor] == '\n')
-            {
-                line++;
-                lineStart = cursor + 1;
-            }
-        }
-        return (line, index - lineStart + 1);
     }
 
     private static string Context(string text, int index, int length, int contextCharacters)
