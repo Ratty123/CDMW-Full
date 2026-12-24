@@ -153,41 +153,42 @@ pub(crate) fn mode<'a>(ui: &Ui, chosen: bool, text: impl Into<RichText>) -> egui
 
 /// One page inside a panel. The chosen one is underlined, so it never reads as a button.
 pub(crate) fn page_tab(ui: &mut Ui, chosen: bool, enabled: bool, text: &str) -> egui::Response {
-    ui.scope(|ui| {
-        let strong = ui.visuals().strong_text_color();
-        let weak = ui.visuals().weak_text_color();
-        let visuals = ui.visuals_mut();
-        for state in [
-            &mut visuals.widgets.inactive,
-            &mut visuals.widgets.hovered,
-            &mut visuals.widgets.active,
-        ] {
-            state.weak_bg_fill = Color32::TRANSPARENT;
-            state.bg_fill = Color32::TRANSPARENT;
-            state.bg_stroke = Stroke::NONE;
-        }
-        visuals.widgets.hovered.fg_stroke.color = strong;
-        let height = ui.spacing().interact_size.y;
-        let response = ui.add_enabled(
-            enabled,
-            egui::Button::new(RichText::new(text).color(if chosen { strong } else { weak }))
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(egui::vec2(0.0, height)),
+    // The style is put back by hand: a scope would keep the tab from moving to the next line of a
+    // wrapped row.
+    let style = ui.style().clone();
+    let strong = ui.visuals().strong_text_color();
+    let weak = ui.visuals().weak_text_color();
+    let visuals = ui.visuals_mut();
+    for state in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+    ] {
+        state.weak_bg_fill = Color32::TRANSPARENT;
+        state.bg_fill = Color32::TRANSPARENT;
+        state.bg_stroke = Stroke::NONE;
+    }
+    visuals.widgets.hovered.fg_stroke.color = strong;
+    let height = ui.spacing().interact_size.y;
+    let response = ui.add_enabled(
+        enabled,
+        egui::Button::new(RichText::new(text).color(if chosen { strong } else { weak }))
+            .wrap_mode(egui::TextWrapMode::Extend)
+            .min_size(egui::vec2(0.0, height)),
+    );
+    if chosen {
+        let accent = colours(ui).accent;
+        ui.painter().hline(
+            response
+                .rect
+                .x_range()
+                .shrink(ui.spacing().button_padding.x),
+            response.rect.bottom() - 1.0,
+            Stroke::new(2.0, accent),
         );
-        if chosen {
-            let accent = colours(ui).accent;
-            ui.painter().hline(
-                response
-                    .rect
-                    .x_range()
-                    .shrink(ui.spacing().button_padding.x),
-                response.rect.bottom() - 1.0,
-                Stroke::new(2.0, accent),
-            );
-        }
-        response
-    })
-    .inner
+    }
+    ui.set_style(style);
+    response
 }
 
 /// A field's look for controls that egui draws as buttons: number boxes and drop-downs.

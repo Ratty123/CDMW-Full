@@ -437,7 +437,8 @@ fn parts_panel_uses_available_height_and_keeps_scroll_and_selection_across_tabs(
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text)
-                    if text.galley.job.text.contains(": Component ")
+                    // A long name is cut in its middle: "0: Co…onent 00".
+                    if text.galley.job.text.contains("onent ")
                         && clipped.clip_rect.contains_rect(text.visual_bounding_rect())
                         && text.visual_bounding_rect().bottom() <= ui.size.y =>
                 {
