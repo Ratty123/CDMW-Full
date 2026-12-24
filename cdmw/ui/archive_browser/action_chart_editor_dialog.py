@@ -99,6 +99,14 @@ def _number(value: float) -> str:
     return f"{value:.6g}"
 
 
+def _fit_columns(table: QTableWidget, columns: Sequence[int]) -> None:
+    """Give short columns the room their numbers and headings need: "1.33" read "1…3" in a fixed width."""
+
+    header = table.horizontalHeader()
+    for column in columns:
+        table.setColumnWidth(column, max(header.sectionSizeHint(column), table.sizeHintForColumn(column)))
+
+
 def _file_name(path: str) -> str:
     return PurePosixPath(str(path or "").replace("\\", "/")).name
 
@@ -770,13 +778,14 @@ class ActionChartEditorDialog(QDialog):
                 index_item,
                 _path_item(chart.clip_name(animation)),
                 _path_item(chart.blend_name(animation)),
-                QTableWidgetItem(_number(animation.start_time)),
-                QTableWidgetItem(_number(animation.end_time)),
+                QTableWidgetItem(_number(round(animation.start_time, 3))),
+                QTableWidgetItem(_number(round(animation.end_time, 3))),
                 QTableWidgetItem(str(len(animation.events))),
                 mask_item,
             )
             for column, item in enumerate(cells):
                 self.animation_table.setItem(position, column, item)
+        _fit_columns(self.animation_table, (0, 3, 4, 5))
         with QSignalBlocker(self.animation_table):
             self._filter_animations(self.animation_filter_edit.text())
         self._animation_selected()
@@ -904,6 +913,7 @@ class ActionChartEditorDialog(QDialog):
                 self.value_table.setItem(position, 0, label)
                 self.value_table.setItem(position, 1, current)
                 self.value_table.setItem(position, 2, new)
+            _fit_columns(self.value_table, (1,))
         finally:
             self._filling = False
 
@@ -930,6 +940,7 @@ class ActionChartEditorDialog(QDialog):
                     item.setFont(bold)
             for column, item in enumerate(cells):
                 self.event_table.setItem(position, column, item)
+        _fit_columns(self.event_table, (0, 2, 3))
         if self._event_rows:
             self.event_table.selectRow(0)
         self._event_selected()
@@ -1023,6 +1034,7 @@ class ActionChartEditorDialog(QDialog):
                 self.string_table.setItem(position, column, item)
             if row.value == selected:
                 self.string_table.selectRow(position)
+        _fit_columns(self.string_table, (0, 2))
         catalog = self._catalogs.get(table)
         self._string_model.setStringList(list(catalog.suggestions) if catalog else [])
         self._filter_strings(self.string_filter_edit.text())
@@ -1398,27 +1410,25 @@ class ActionChartEditorDialog(QDialog):
         try:
             if not text:
                 self._pending_values.pop(key, None)
-                return
-            try:
-                value = float(text)
-                if not math.isfinite(value):
-                    raise ValueError
-            except ValueError:
-                pending = self._pending_values.get(key)
-                item.setText("" if pending is None else _number(pending))
-                self._set_status(f"{text} is not a number.", error=True)
-                return
-            row = self._rows.get(key)
-            if row is not None and value == row.value:
-                self._pending_values.pop(key, None)
-                item.setText("")
             else:
-                self._pending_values[key] = value
+                try:
+                    value = float(text)
+                    if not math.isfinite(value):
+                        raise ValueError
+                except ValueError:
+                    pending = self._pending_values.get(key)
+                    item.setText("" if pending is None else _number(pending))
+                    self._set_status(f"{text} is not a number.", error=True)
+                    return
+                row = self._rows.get(key)
+                if row is not None and value == row.value:
+                    self._pending_values.pop(key, None)
+                    item.setText("")
+                else:
+                    self._pending_values[key] = value
         finally:
             self._filling = False
-            self._fill_pending()
-            self._sync_buttons()
-            self._sync_review_panel()
+        self._pending_changed()  # says how many edits wait, and replaces a refusal of an earlier value
 
     def _sync_buttons(self) -> None:
         busy = self._thread is not None
