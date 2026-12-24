@@ -393,11 +393,13 @@ class NewItemStudioController(
                 name_key=None,
                 desc_key=None,
             )
+            kept_key, kept_stem, _perks = self.kept_identity()
             allocated = self.service.allocate(
                 unallocated,
                 self.snapshot,
-                reserved_keys=self.issued_keys,
-                reserved_stems=self.issued_stems,
+                reserved_keys=self.issued_keys - {kept_key},
+                reserved_stems=self.issued_stems - {kept_stem},
+                kept_identity=(kept_key, kept_stem),
             )
         except (NewItemPlanError, ValueError):
             return None, None
@@ -680,6 +682,9 @@ class NewItemStudioController(
             return tuple(ValidationIssue(code="authoring.invalid",field=field,message=message)
                          for field,message in self.draft.authoring_errors.items())
         issues = tuple(self.service.validate(spec, self.snapshot))
+        if self.item_key_reused():
+            issues += (ValidationIssue("item_key.reused", "item_key",
+                "CDMW gave this item key to an item it built before. Use it again only for the same item.", "warning"),)
         # A component left out of the export writes hidden geometry, so its import
         # needs no applied placement.
         excluded = set(self.draft.excluded_bindings)

@@ -80,7 +80,9 @@ def load_acquisition_index(snapshot, *, stop_event=None):
             raise_if_cancelled(stop_event, "Acquisition index cancelled.")
             try:
                 row = parser(raw, name=sk, key_layout=kl)
-                if row.key != key or encoder(row) != raw:
+                # An unedited compact row is written back as the bytes it was read from, and checking
+                # that by encoding it would decode it a second time (half of a first Build Plan).
+                if row.key != key or (getattr(row, "compact_raw", b"") or encoder(row)) != raw:
                     raise RecordError("Static table round trip failed")
                 rows[key] = row
             except (ValueError, UnicodeError) as exc:

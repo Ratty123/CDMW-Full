@@ -224,6 +224,23 @@ class NewItemTaskControllerMixin:
         except Exception:  # noqa: BLE001 - remembering is best effort; this session's set still holds
             pass
 
+    def _built_as(self, title: str) -> tuple:
+        return (self.draft.template_key, self.draft.internal_name.strip(), title, str(self.mod_base_folder or ""))
+
+    def kept_identity(self) -> tuple:
+        """(item key, stem, perk keys) this item had when it was last built for the same mod."""
+
+        given = self.draft.issued_identity
+        if self.independent_mode or len(given) != 4 or tuple(given[0]) != self._built_as(self.export_title):
+            return None, "", ()
+        return given[1:]
+
+    def item_key_reused(self) -> bool:
+        """Whether the number typed in was already given to something else built here."""
+
+        key = self.draft.item_key
+        return bool(key) and not self.independent_mode and key in self.issued_keys and key != self.kept_identity()[0]
+
     def set_mod_base(self, folder: Optional[Path]) -> str:
         """Plan the next item on the tables in `folder` rather than on the archives.
 
@@ -284,9 +301,14 @@ class NewItemTaskControllerMixin:
                     return False
         variant_models, variant_scenes, source_owners = self.variant_plan_inputs()
         variant_arguments = {} if self.draft.variants is None else {"variant_models":variant_models,"variant_scenes":variant_scenes}
+        kept_key, kept_stem, kept_perks = self.kept_identity()
+        built_as = self._built_as(self.export_title)
         task = plan_task(
             spec, self.snapshot, service=self.service, model=self.model_result, scene=self.model_scene,
-            icon_source_path=icon_source, reserved_keys=tuple(self.issued_keys), reserved_stems=tuple(self.issued_stems),
+            icon_source_path=icon_source,
+            reserved_keys=tuple(self.issued_keys - {kept_key, spec.item_key, *kept_perks}),
+            reserved_stems=tuple(self.issued_stems - {kept_stem}),
+            **({"kept_identity": (kept_key, kept_stem)} if kept_key else {}),
             **({"icon_data": icon_data} if icon_data is not None else {}),
             mod_base_folder=self.mod_base_folder,
             read_entry=self._read_entry, **variant_arguments,
@@ -314,9 +336,12 @@ class NewItemTaskControllerMixin:
                 self.plan = result
                 self._plan_revision = revision
                 if not self.independent_mode:
-                    self.remember_issued_identity(result.spec.item_key, str(result.spec.stem or ""))
-                    for perk in result.manifest.get("owned_price_perks", ()):
-                        self.remember_issued_identity(int(perk["item_key"]))
+                    perks = tuple(int(perk["item_key"]) for perk in result.manifest.get("owned_price_perks", ()))
+                    stem = str(result.spec.stem or "")
+                    self.draft.issued_identity = (built_as, int(result.spec.item_key), stem, perks)
+                    self.remember_issued_identity(result.spec.item_key, stem)
+                    for perk in perks:
+                        self.remember_issued_identity(perk)
                 self.plan_ready.emit(result)
             else:
                 self.plan_failed.emit("The plan finished with an unexpected result.", ())
@@ -332,6 +357,19 @@ class NewItemTaskControllerMixin:
                 self.plan_failed.emit(shown, ())
 
         return self._run("plan", run, done, failed, task_accepts_progress=True, source_owners=source_owners)
+
+    def _written_as(self, title: str) -> Callable[[object], None]:
+        """Report a finished write, and tie the item's key to the mod it was written to."""
+
+        given = self.draft.issued_identity
+        built_as = self._built_as(title)
+
+        def done(result: object) -> None:
+            if given and self.draft.issued_identity is given:
+                self.draft.issued_identity = (built_as, *given[1:])
+            self.export_finished.emit(result)
+
+        return done
 
     @property
     def export_title(self) -> str:
@@ -355,7 +393,7 @@ class NewItemTaskControllerMixin:
         task = export_task(self.plan, Path(package_root), service=self.service, manager=manager,
                            package_info=package_info, create_zip=create_zip, replace_existing=replace_existing,
                            loose_files=loose_files, approved_zip_revision=approved_zip_revision)
-        return self._run("export", task, self.export_finished.emit,
+        return self._run("export", task, self._written_as(package_info.title),
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
     def start_send_to_dmm(self, mods_folder, *, loose_files: bool = False, approved_revision: str | None = None) -> bool:
@@ -375,7 +413,7 @@ class NewItemTaskControllerMixin:
             from cdmw.services.dmm_send import send_plan
             return send_plan(plan, Path(mods_folder), title, service=service, package_info=package_info,
                              mod_base=mod_base, loose_files=loose_files, approved_revision=approved_revision, stop_event=stop)
-        return self._run("export", task, self.export_finished.emit,
+        return self._run("export", task, self._written_as(title),
                          lambda message: self.status_message.emit(message, True), publishes_result=True)
 
     def start_independent_export(self, path, *, update=False) -> bool:

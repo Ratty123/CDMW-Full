@@ -276,6 +276,10 @@ class NewItemDraft:
     #: source, placement and appearance stay in the variant state for re-including.
     excluded_bindings: tuple[tuple[str, str], ...] = ()
     independent_identity: str = ""
+    #: What the last build for a mod folder gave this item: (what it was built as, item key,
+    #: model stem, perk copy keys). A save refers to the item by its key, so building the same
+    #: item for the same mod again must not hand out another one.
+    issued_identity: tuple = ()
 
     def reset_for_template(self, template_key: Optional[int]) -> None:
         if self.template_key != template_key:
@@ -695,7 +699,7 @@ def with_template(draft: NewItemDraft, template_key: Optional[int]) -> NewItemDr
 
 
 #: Fields a template change clears without costing the user any authoring.
-_NOT_TEMPLATE_WORK = frozenset({"template_key", "independent_identity", "stem", "item_key", "authoring_errors"})
+_NOT_TEMPLATE_WORK = frozenset({"template_key", "independent_identity", "issued_identity", "stem", "item_key", "authoring_errors"})
 #: Fields a template change keeps, but opening another item replaces.
 ITEM_WORK_FIELDS = ("display_names", "descriptions", "shop_placements", "table_edits", "cdpatch_companions")
 

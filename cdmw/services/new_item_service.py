@@ -226,7 +226,13 @@ class NewItemService:
         issues = list(validate_spec(spec))
         if not has_errors(issues) and spec.template_key in snapshot.rows:
             issues.extend(validate_against_context(spec, build_context(snapshot, spec.template_key)))
-        return tuple(issues)
+        manifest = snapshot.base_manifest or {}
+        in_mod = {str(item.get("internal_name", "")).casefold() for item in (manifest, *manifest.get("previous_items", ()))}
+        return tuple(
+            replace(issue, message=f"{spec.internal_name} is already in the mod you are adding to. Turn off Add to existing mod "
+                                   "to write it again on its own, or give this item another internal name.")
+            if issue.code == "internal_name.taken" and str(spec.internal_name).casefold() in in_mod else issue
+            for issue in issues)
 
     def inspect_effect_targets(self, spec: NewItemSpec, snapshot: NewItemSnapshot, *, stop_event=None) -> EffectTargetCompatibility:
         """Read-only compatibility for the prefabs this spec would own."""
@@ -240,6 +246,7 @@ class NewItemService:
         *,
         reserved_keys: Iterable[int] = (),
         reserved_stems: Iterable[str] = (),
+        kept_identity: Tuple[Optional[int], str] = (None, ""),
     ) -> NewItemSpec:
         """The spec with item key, stem (when needed) and localisation keys filled in.
 
@@ -248,17 +255,22 @@ class NewItemService:
         item written as a loose mod rather than installed. Without them a second item
         would be allocated the first one's key and stem, and installing it would overwrite
         the first.
+
+        `kept_identity` is the (item key, stem) this same item was given by an earlier
+        build. It is given them again unless the snapshot has them in use by now.
         """
 
         try:
             used = set(snapshot.rows) | {int(value) for value in reserved_keys}
-            item_key = allocate_item_key(used, preferred=spec.item_key)
+            kept_key, kept_stem = kept_identity
+            preferred = spec.item_key if spec.item_key is not None or kept_key in used else kept_key
+            item_key = allocate_item_key(used, preferred=preferred)
             stem = spec.stem
             if (spec.needs_new_stem or needs_own_parts(spec, snapshot)) and stem is None:
                 family = snapshot.family(spec.template_key)
                 taken = set(snapshot.pappt.index()) | set(snapshot.stringinfo_texts.values()) | set(snapshot.model_stems)
                 taken |= {str(value) for value in reserved_stems if value}
-                stem = suggest_stem(family.model_stem, taken)
+                stem = kept_stem if kept_stem and kept_stem not in taken else suggest_stem(family.model_stem, taken)
         except AllocationError as exc:
             raise NewItemPlanError(str(exc)) from exc
         name_key, desc_key = localization_keys(item_key)
@@ -314,6 +326,7 @@ class NewItemService:
         icon_data: Optional[bytes] = None,
         reserved_keys: Iterable[int] = (),
         reserved_stems: Iterable[str] = (),
+        kept_identity: Tuple[Optional[int], str] = (None, ""),
         on_log: Optional[Callable[[str], None]] = None,
         on_progress: Optional[Callable[[int, int, str], None]] = None,
         stop_event: Optional[threading.Event] = None,
@@ -363,7 +376,8 @@ class NewItemService:
         if has_errors(issues):
             raise NewItemPlanError("; ".join(issue.message for issue in issues if issue.is_error), issues)
         reserved_keys = tuple(reserved_keys)
-        allocated = self.allocate(spec, snapshot, reserved_keys=reserved_keys, reserved_stems=reserved_stems)
+        allocated = self.allocate(spec, snapshot, reserved_keys=reserved_keys, reserved_stems=reserved_stems,
+                                  kept_identity=kept_identity)
         more = validate_against_context(allocated, build_context(snapshot, allocated.template_key))
         if has_errors(more):
             raise NewItemPlanError("; ".join(issue.message for issue in more if issue.is_error), more)
