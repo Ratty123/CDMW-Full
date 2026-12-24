@@ -365,8 +365,10 @@ def test_long_draft_paths_come_along(home, other_drive) -> None:
 
 def test_only_whole_folder_names_are_followed() -> None:
     old, new = Path("/a/workspace"), Path("/b/workspace")
-    assert moved_path("/a/workspace/x/y.png", old, new) == str(new / "x" / "y.png")
-    assert moved_path("/a/workspace", old, new) == str(new)
+    assert moved_path(str(old / "x" / "y.png"), old, new) == str(new / "x" / "y.png")
+    assert moved_path(str(old), old, new) == str(new)
+    # A path saved with forward slashes keeps them on Windows too.
+    assert moved_path("/a/workspace/x/y.png", old, new) == "/b/workspace/x/y.png"
     assert moved_path("/a/workspace-old/x", old, new) == "/a/workspace-old/x"
     assert moved_path("Helm of /a/workspace", old, new) == "Helm of /a/workspace"
 
