@@ -251,7 +251,7 @@ def _render_unknown_preview_for_member(self, member: Optional[UnknownResolverMem
     self.unknown_preview_request_id = request_id
     if entry is None:
         self.pending_unknown_preview_request = None
-        self._clear_unknown_preview("No archive preview is available for the selected item in the current archive view.")
+        self._clear_unknown_preview("This file is not in the current Browse Archives list, so it cannot be previewed.")
         return
 
     text_state = unknown_loading_preview_state(entry.basename)

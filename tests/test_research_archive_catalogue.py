@@ -361,3 +361,36 @@ def test_research_candidate_failure_restores_the_requesting_action(tmp_path: Pat
     assert harness._prepare_catalogue_research_refresh_if_needed("references") is True
     assert harness.reference_resolve_button.enabled is True
     assert harness.reference_status_label.text == "candidate lookup failed at generation 1"
+
+
+def test_research_reads_textures_first_when_the_workers_find_material_files_themselves(tmp_path: Path) -> None:
+    app = _app()
+    service = _CatalogueService()
+    harness = _Harness(service)
+    harness._research_archive_source = lambda: object()  # type: ignore[method-assign,return-value]
+    harness.set_archive_catalogue_context(_session(tmp_path), _query())
+    harness._prepare_catalogue_research_refresh_if_needed("refresh")
+    script = _dto(1, "actionchart/first.xml", ".xml")
+    texture = _dto(2, "character/texture/cloak.dds", ".dds")
+    service.result_ready.emit(
+        "fetch-1", "fetch_page", ArchivePage("session-research", "query-current", 9, 1, 0, (script,))
+    )
+
+    request, _generation = service.lookup_requests[0]
+    assert ".dds" in request.values and ".xml" not in request.values
+
+    result = ArchiveLookupResult("session-research", (texture,), 9000, True)
+    service.result_ready.emit("lookup-1", "resolve_entries", result)
+    app.processEvents()
+
+    assert harness.refresh_count == 1
+    assert [entry.path for entry in harness.get_filtered_archive_entries()] == [texture.path]
+    assert "first 1 of 9,000 textures" in harness._research_catalogue_status_suffix()
+
+    from cdmw.ui.research.archive_picker_controller import _archive_picker_entry_for_path
+
+    harness.archive_picker_entries = list(harness._research_archive_picker_entry_sources()[0])
+    harness.archive_picker_entry_by_path = {}
+    harness.archive_picker_entry_index_by_path = {}
+    harness.archive_picker_lazy_entry_index_by_path = {}
+    assert _archive_picker_entry_for_path(harness, texture.path).path == texture.path

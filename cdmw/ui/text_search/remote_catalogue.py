@@ -164,7 +164,7 @@ class TextSearchArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         session = self.archive_catalogue_session
         if service is None or session is None:
-            self._handle_export_error(request_generation, "The standalone archive session is unavailable.")
+            self._handle_export_error(request_generation, "Open Browse Archives and let the game files load first.")
             return True
         result_session_ids = {result.archive_session_id for result in results}
         result_session = (

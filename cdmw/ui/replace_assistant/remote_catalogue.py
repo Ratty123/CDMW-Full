@@ -127,8 +127,8 @@ class ReplaceAssistantArchiveCatalogueMixin:
             exact, basenames = replace_assistant_archive_lookup_values(self.items[index].source_path, self.archive_index)
             self._remote_match_exact_values[index] = exact
             self._remote_match_basename_values[index] = basenames
-        self.status_label.setText("Resolving archive originals through the standalone catalogue...")
-        self.append_log("Resolving bounded exact-path archive candidates through the standalone catalogue.")
+        self.status_label.setText("Looking for the original textures in the game files...")
+        self.append_log("Looking for the originals by their full game path.")
         self._begin_lookup_phase(ArchiveLookupKind.EXACT_PATHS, indices)
         return True
 
@@ -157,7 +157,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         session = self.archive_catalogue_session
         if service is None or session is None:
-            self._fail_remote_auto_match("The standalone archive session is unavailable.")
+            self._fail_remote_auto_match("Open Browse Archives and let the game files load first.")
             return
         while self._remote_match_pending:
             batch = self._remote_match_pending.pop(0)
@@ -266,7 +266,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
                     self._apply_remote_entry(
                         item,
                         selected,
-                        f"matched standalone archive relative path: {selected.path}",
+                        f"same game path: {selected.path}",
                     )
                 else:
                     if candidates or index in self._remote_match_truncated:
@@ -275,7 +275,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
                         item.warning = item.status_detail
                     unresolved.append(index)
             if unresolved:
-                self.append_log("Resolving bounded basename archive candidates through the standalone catalogue.")
+                self.append_log("Looking for the remaining originals by file name.")
                 self._begin_lookup_phase(ArchiveLookupKind.BASENAMES, tuple(unresolved))
                 return
         elif phase is ArchiveLookupKind.BASENAMES:
@@ -289,7 +289,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
                 }
                 if index not in self._remote_match_truncated and len(candidates) == 1:
                     selected = next(iter(candidates.values()))
-                    self._apply_remote_entry(item, selected, "unique standalone archive basename fallback")
+                    self._apply_remote_entry(item, selected, "only game file with this name")
                 elif candidates or index in self._remote_match_truncated:
                     count_text = f"{len(candidates)}+" if index in self._remote_match_truncated else str(len(candidates))
                     item.status = "unresolved"
@@ -341,7 +341,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
         match_replace_assistant_item_to_archive_entry(
             item,
             compatibility_entry,
-            match_reason="manual standalone archive original",
+            match_reason="original chosen by hand",
             archive_session_id=selected.session_id,
             archive_entry_id=selected.entry_id,
             archive_fingerprint=selected_session.fingerprint,
@@ -373,9 +373,9 @@ class ReplaceAssistantArchiveCatalogueMixin:
         self._remote_build_pending = list(entry_indices)
         self._remote_build_active_entry_id = None
         self.status_label.setText(
-            f"Preparing {len(entry_indices):,} matched archive original(s) through the standalone worker..."
+            f"Preparing {len(entry_indices):,} original texture(s)..."
         )
-        self.append_log("Preparing matched archive originals through the standalone worker before package build.")
+        self.append_log("Reading the original textures before the package is built.")
         self._dispatch_next_build_prepare()
         return True
 
@@ -383,7 +383,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
         service = self.archive_catalogue_service
         session = self.archive_catalogue_session
         if service is None or session is None:
-            self._fail_catalogue_build("The standalone archive session is unavailable.")
+            self._fail_catalogue_build("Open Browse Archives and let the game files load first.")
             return
         if not self._remote_build_pending:
             options = self._remote_build_options
@@ -406,7 +406,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
         entry_id = self._remote_build_active_entry_id
         self.remote_build_request_id = None
         if entry_id is None or not isinstance(payload, PrepareEntryResult) or payload.entry.entry_id != entry_id:
-            self._fail_catalogue_build("The standalone worker returned the wrong prepared archive entry.")
+            self._fail_catalogue_build("Another file was read instead of the original texture. Try again.")
             return
         prepared_path = Path(payload.prepared_path)
         for index in self._remote_build_entry_indices.get(entry_id, ()):
@@ -440,7 +440,7 @@ class ReplaceAssistantArchiveCatalogueMixin:
             batch = self._remote_match_current
             self.remote_match_request_id = None
             if batch is None or not isinstance(payload, ArchiveLookupResult):
-                self._fail_remote_auto_match("The standalone worker returned an invalid lookup result.")
+                self._fail_remote_auto_match("The game files could not be searched. Try again.")
                 return
             if payload.truncated and len(batch.item_indices) > 1:
                 for index in batch.item_indices:
