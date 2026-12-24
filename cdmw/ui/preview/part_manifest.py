@@ -3,8 +3,25 @@
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from pathlib import Path
 from typing import Mapping, Optional
+
+from cdmw.services.preview_part_list import preview_part_list
+
+
+_READ_LISTS: OrderedDict[str, dict] = OrderedDict()
+_READ_LISTS_LIMIT = 32
+
+
+def _remember(source: str, canonical: Mapping[str, object]) -> None:
+    parts = preview_part_list(canonical)
+    if parts is None:
+        return
+    _READ_LISTS[source] = parts
+    _READ_LISTS.move_to_end(source)
+    while len(_READ_LISTS) > _READ_LISTS_LIMIT:
+        _READ_LISTS.popitem(last=False)
 
 
 def _read_json(path: Path) -> Optional[dict]:
@@ -35,6 +52,13 @@ def read_part_manifest(package_dir: Path) -> Optional[dict]:
     if not source or not isinstance(resident, list):
         return manifest
     canonical = _read_json(Path(source) / "manifest.json")
+    if canonical is None:
+        # Its own cache let go of it: the entry holds the same list, and for an entry
+        # written before it did, the list read earlier in this run.
+        kept = entry.get("part_list")
+        canonical = kept if isinstance(kept, dict) else _READ_LISTS.get(source)
+    else:
+        _remember(source, canonical)
     batches = canonical.get("batches") if canonical is not None else None
     if not isinstance(batches, list) or len(batches) != len(resident):
         return manifest

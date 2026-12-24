@@ -53,6 +53,7 @@ from cdmw.services.mesh_rust_preview_package import (
     semantic_initial_view,
     validate_rust_preview_package,
 )
+from cdmw.services.preview_part_list import preview_part_list
 
 _PYTHON_MODEL_PREVIEW_SOURCE_MANIFEST = {
     # Schema 8 replaces cached vertical framing of horizontal placement grids.
@@ -670,6 +671,10 @@ class _PreviewCorePackageRequest:
                 "material_quality": quality,
             }
         )
+        # The source package has a cache of its own and can go before this one does.
+        parts = preview_part_list(self.source_manifest)
+        if parts is not None:
+            result["part_list"] = parts
         return result
 
     def _lookup_locked(self, cache_key: str) -> RustPreviewPackage | None:

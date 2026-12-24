@@ -554,6 +554,8 @@ class ArchivePreviewLayoutMixin:
         self.archive_preview_tabs.addTab(archive_preview_tab, "Preview")
         self.archive_preview_tabs.addTab(archive_details_tab, "Details")
         self.archive_preview_tabs.setCornerWidget(view_controls, Qt.Corner.TopRightCorner)
+        # The tab row is as high as the tools in it and the gap under them.
+        self.archive_preview_tabs.setProperty("cornerTools", True)
         self.archive_preview_stack.currentChanged.connect(self._update_archive_preview_text_tools_visibility)
         self._update_archive_preview_text_tools_visibility()
         archive_preview_main_layout.addWidget(self.archive_preview_tabs, stretch=1)

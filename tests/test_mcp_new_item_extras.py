@@ -45,7 +45,7 @@ def page(tmp_path, monkeypatch, request):
 
     presenter = QWidget()
     shell = SimpleNamespace(new_item_studio_tab=presenter,
-                            settings=create_settings(settings_file_path=tmp_path / "studio.cfg"))
+                            settings=create_settings(settings_file_path=tmp_path / "CDMW.cfg"))
     window = SimpleNamespace(shell=shell)
     controller = NewItemStudioController(read_entry=_read, parent=presenter)
     controller.saved_work_root = tmp_path / "saved-work"

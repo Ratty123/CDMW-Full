@@ -314,6 +314,9 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     QTabWidget[pageTabs="true"] > QTabBar::tab {{
         margin-bottom: 6px;
     }}
+    QTabWidget[cornerTools="true"] > QTabBar::tab {{
+        margin-bottom: 5px;
+    }}
     QTabBar[pageTabs="true"]::tab:hover:!selected,
     QPushButton[modeButton="true"]:hover:enabled {{
         background: {theme["button_hover"]};

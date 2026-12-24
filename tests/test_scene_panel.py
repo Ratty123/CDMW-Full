@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import QApplication
 
 from cdmw.ui.archive_browser.item_set_components import OPEN_TICKED_LABEL, ScenePanel
@@ -15,6 +15,19 @@ from tests.test_archive_item_set_components import _Preview
 _APP = QApplication.instance() or QApplication([])
 SWORD = "character/model/cd_phm_02_sword_0015.pac"
 SCABBARD = "character/model/cd_phm_02_sword_0015_in.pac"
+
+
+@pytest.fixture(autouse=True)
+def _close_what_the_test_opened():
+    """Widgets left open here are measured by later files that look at every window."""
+
+    before = set(map(id, QApplication.topLevelWidgets()))
+    yield
+    for widget in QApplication.topLevelWidgets():
+        if id(widget) not in before:
+            widget.close()
+            widget.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def _sword_batches():

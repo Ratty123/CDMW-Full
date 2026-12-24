@@ -1589,9 +1589,9 @@ def test_texture_export_and_reopen_project(texture_pair, tmp_path, settings):
     dds = tmp_path / "output.dds"
     dds_args = {**target, "format": "dds", "path": str(dds)}
     if find_directxtex_texture_binary():
-        mcp.ok("textures_derive", {**target, "action": "mips", "value": "single"})
-        failure = mcp.error("textures_export", dds_args)
-        assert failure["code"] == "failed" and "mips" in failure["message"] and not dds.exists()
+        # A colour texture is written with all its mips; a single one is not offered.
+        failure = mcp.error("textures_derive", {**target, "action": "mips", "value": "single"})
+        assert failure["code"] == "invalid_arguments" and failure["message"] == "Choose one of full."
         mcp.ok("textures_derive", {**target, "action": "mips", "value": "full"})
         mcp.ok("textures_export", dds_args)
         mcp.wait_until(lambda: dds.exists() and not rail._busy())
