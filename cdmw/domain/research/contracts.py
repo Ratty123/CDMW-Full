@@ -23,17 +23,21 @@ RESEARCH_TEXTURE_IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 RESEARCH_TEXTURE_SIDECAR_EXTENSIONS: frozenset[str] = frozenset(
-    {".json", ".material", ".pami", ".shader", ".xml"}
+    {".json", ".material", ".pac_xml", ".pami", ".shader", ".technique", ".xml"}
 )
 RESEARCH_REFERENCE_SOURCE_EXTENSIONS: frozenset[str] = frozenset(
     {
+        ".app_xml",
         ".cfg",
         ".ini",
         ".json",
         ".lua",
         ".material",
+        ".pac_xml",
         ".pami",
+        ".prefabdata_xml",
         ".shader",
+        ".technique",
         ".txt",
         ".xml",
         ".yaml",

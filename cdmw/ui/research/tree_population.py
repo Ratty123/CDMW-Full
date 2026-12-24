@@ -128,9 +128,11 @@ def populate_research_reference_tree(tree: QTreeWidget, rows: object) -> bool:
 
 def populate_research_ui_constraint_tree(tree: QTreeWidget, rows: object) -> None:
     tree.clear()
-    for row in rows if isinstance(rows, list) else []:
-        if isinstance(row, MaterialTextureReferenceRow):
-            tree.addTopLevelItem(build_ui_constraint_row_item(row))
+    tree.addTopLevelItems([
+        build_ui_constraint_row_item(row)
+        for row in (rows if isinstance(rows, list) else [])
+        if isinstance(row, MaterialTextureReferenceRow)
+    ])
 
 
 def populate_research_sidecar_tree(tree: QTreeWidget, rows: object) -> bool:

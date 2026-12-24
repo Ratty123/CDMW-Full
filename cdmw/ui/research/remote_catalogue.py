@@ -7,6 +7,7 @@ from typing import Callable, Sequence
 
 from PySide6.QtCore import QTimer
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.catalogue import (
     ArchiveEntryDto,
     ArchiveLookupKind,
@@ -31,6 +32,7 @@ from cdmw.domain.research.contracts import (
 )
 from cdmw.models import ArchiveEntry
 from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
+from cdmw.ui.research.reference_search import ResearchReferenceSearchMixin
 
 
 REMOTE_RESEARCH_VIEW_LIMIT = 4096
@@ -51,7 +53,7 @@ RESEARCH_ANALYSIS_EXTENSIONS = tuple(
 )
 
 
-class ResearchArchiveCatalogueMixin:
+class ResearchArchiveCatalogueMixin(ResearchReferenceSearchMixin):
     """Feed existing Research workers bounded v2 candidates and prepared files."""
 
     def _initialize_research_archive_catalogue(
@@ -134,6 +136,7 @@ class ResearchArchiveCatalogueMixin:
         if new_key == current_key:
             return
         self._cancel_research_catalogue_requests(clear=True)
+        self._cancel_reference_search()
         self._remote_research_ready_key = None
         self._remote_research_effective_session_id = session.session_id if session is not None else ""
         self._remote_research_effective_query_id = query_handle.query_id if query_handle is not None else ""
@@ -192,6 +195,14 @@ class ResearchArchiveCatalogueMixin:
     def _research_catalogue_ready(self) -> bool:
         key = self._research_catalogue_context_key()
         return key is not None and key == self._remote_research_ready_key
+
+    def _research_archive_source(self) -> ResidentArchiveSource | None:
+        """All loaded game files for a worker, or None when only the catalogue service can read them."""
+
+        session = self.archive_catalogue_session
+        if session is None:
+            return None
+        return ResidentArchiveSource.capture(self.archive_catalogue_service, session.package_root)
 
     def _research_archive_entries(self) -> Sequence[object]:
         if self.archive_catalogue_session is not None:
@@ -335,6 +346,10 @@ class ResearchArchiveCatalogueMixin:
             )
         self.remote_research_request_id = None
         self._remote_research_request_kind = ""
+        if self._research_archive_source() is not None:
+            # The workers read the material files they need themselves, from all loaded archives.
+            self._publish_research_catalogue_candidates()
+            return
         self._start_research_text_lookup()
 
     def _start_research_text_lookup(self) -> None:
@@ -434,6 +449,7 @@ class ResearchArchiveCatalogueMixin:
         if service is None or key is None:
             self._fail_research_catalogue_refresh("The standalone archive session changed during Research preparation.")
             return
+        reads_archives = self._research_archive_source() is not None
         entries_by_id: dict[int, ArchiveEntry] = {}
 
         def materialize(dto: ArchiveEntryDto) -> ArchiveEntry:
@@ -454,7 +470,8 @@ class ResearchArchiveCatalogueMixin:
             materialize(dto)
             for dto in self._remote_research_analysis_dtos.values()
             if (
-                dto.extension.casefold() not in RESEARCH_PREPARED_TEXT_EXTENSIONS
+                reads_archives
+                or dto.extension.casefold() not in RESEARCH_PREPARED_TEXT_EXTENSIONS
                 or dto.entry_id in self._remote_research_prepared
             )
         )

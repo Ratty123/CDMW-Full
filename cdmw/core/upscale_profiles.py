@@ -89,7 +89,7 @@ _GROUP_SUFFIX_PATTERNS: Tuple[re.Pattern[str], ...] = (
     re.compile(r"(?<=\d)[a-z]$", re.IGNORECASE),
 )
 
-_SIDECARE_EXTENSIONS = {".xml", ".material", ".shader", ".technique", ".json", ".pami"}
+_SIDECARE_EXTENSIONS = {".xml", ".pac_xml", ".material", ".shader", ".technique", ".json", ".pami"}
 _TEXTURE_REFERENCE_EXTENSIONS = {".dds", ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".tif", ".tiff"}
 
 _PRESET_DESCRIPTIONS: Dict[str, str] = {

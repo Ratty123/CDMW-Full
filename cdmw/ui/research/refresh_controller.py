@@ -84,7 +84,9 @@ def refresh_research(self) -> None:
     archive_snapshot_cache_key = f"{working_archive_key}|sidecars:{full_archive_key}"
     cached_archive_snapshot = self.archive_snapshot_cache.get(archive_snapshot_cache_key)
     ui_constraint_related_paths = ()
-    if self._ui_constraint_scan_archive_key and self._ui_constraint_scan_archive_key == full_archive_key:
+    archive_source = self._research_archive_source()
+    ui_constraint_key = full_archive_key if archive_source is None else archive_source.fingerprint
+    if self._ui_constraint_scan_archive_key and self._ui_constraint_scan_archive_key == ui_constraint_key:
         ui_constraint_related_paths = tuple(current_ui_constraint_related_paths(self.research_payload))
 
     worker = ResearchRefreshWorker(
@@ -96,6 +98,7 @@ def refresh_research(self) -> None:
         app_config=self.get_app_config(),
         archive_snapshot_payload=cached_archive_snapshot,
         ui_constraint_related_paths=ui_constraint_related_paths,
+        archive_source=archive_source,
     )
     thread = QThread(self)
     worker.moveToThread(thread)
@@ -112,7 +115,7 @@ def refresh_research(self) -> None:
     self.refresh_thread = thread
     self.pending_archive_snapshot_cache_key = archive_snapshot_cache_key
     self._pending_refresh_cache_generation = getattr(self.archive_snapshot_cache, "generation", 0)
-    self._pending_refresh_full_archive_key = full_archive_key
+    self._pending_refresh_full_archive_key = ui_constraint_key
     self._pending_research_view_entry_count = len(working_entries)
     self._pending_research_full_archive_entry_count = len(archive_entries)
     self._pending_research_uses_full_archive_view = use_full_archive_for_focus
@@ -132,12 +135,16 @@ def refresh_research(self) -> None:
 def refresh_ui_constraints(self) -> None:
     if self.ui_constraint_thread is not None:
         return
-    if self._prepare_catalogue_research_refresh_if_needed("ui_constraints"):
+    archive_source = self._research_archive_source()
+    if archive_source is None and self._prepare_catalogue_research_refresh_if_needed("ui_constraints"):
         return
     self._pending_ui_constraint_catalogue_context = self._research_catalogue_context_key()
     archive_entries = self.get_archive_entries()
-    archive_key = cached_archive_snapshot_cache_key(archive_entries, self._archive_snapshot_key_cache)
-    worker = UIConstraintRefreshWorker(archive_entries=archive_entries)
+    archive_key = (
+        cached_archive_snapshot_cache_key(archive_entries, self._archive_snapshot_key_cache)
+        if archive_source is None else archive_source.fingerprint
+    )
+    worker = UIConstraintRefreshWorker(archive_entries=archive_entries, archive_source=archive_source)
     thread = QThread(self)
     worker.moveToThread(thread)
     thread.started.connect(worker.run)
