@@ -465,6 +465,22 @@
     "browse.open_audio_studio": {
       "tool": "app.run_command",
       "class": "read"
+    },
+    "browse.export_model": {
+      "tool": "app.run_command",
+      "class": "output"
+    },
+    "browse.hex_inspector": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
+    "browse.open_in_textures": {
+      "tool": "app.run_command",
+      "class": "edit"
+    },
+    "browse.prefab_speeds": {
+      "tool": "app.run_command",
+      "class": "read"
     }
   },
   "command_patterns": [
@@ -617,7 +633,7 @@
     },
     {
       "id": "format.report",
-      "area": "Format Explorer",
+      "area": "Inspect File Formats",
       "what": "What CDMW can read and write for a file type",
       "class": "read",
       "tool": "files.format_report"
@@ -687,7 +703,7 @@
     },
     {
       "id": "strings.get",
-      "area": "Translation Studio",
+      "area": "Edit Translations",
       "what": "Game strings by key or words",
       "class": "read",
       "tool": "strings.get"
@@ -1602,7 +1618,7 @@
     {
       "id": "mesh.session",
       "area": "Mesh Editor",
-      "what": "After Finish: Resume current edit, Start next edit pass, Add to Archive Browser, Check mesh, Return to Create New Item; and Name Draft",
+      "what": "After Finish: Resume current edit, Start next edit pass, Add to Browse Archives, Check mesh, Return to Create New Item; and Name Draft",
       "class": "edit",
       "tool": "mesh.session"
     },
@@ -1984,14 +2000,14 @@
     },
     {
       "id": "translation.edit",
-      "area": "Translation Studio",
+      "area": "Edit Translations",
       "what": "Open and load tables, find, edit, replace, revert, reset and machine-translate selected text",
       "class": "edit",
       "tool": "translation.edit"
     },
     {
       "id": "translation.save",
-      "area": "Translation Studio",
+      "area": "Edit Translations",
       "what": "Save",
       "class": "output",
       "tool": "translation.save"
@@ -2323,7 +2339,7 @@
     },
     {
       "id": "translation.review",
-      "area": "Translation Studio",
+      "area": "Edit Translations",
       "what": "Review table rows, pending changes and worker progress",
       "class": "read",
       "tool": "translation.review"
@@ -2450,23 +2466,37 @@
     {
       "id": "audio.buses",
       "area": "Audio & Voiceover",
-      "what": "Bus Mixer: read the runtime init bank's buses, their stored volumes and what each can add",
+      "what": "Volume: read the runtime init bank's buses, their stored volumes and what each can add",
       "class": "read",
       "tool": "audio.buses"
     },
     {
       "id": "audio.voice_lines",
       "area": "Audio & Voiceover",
-      "what": "Voiceover & Script: search voice lines by speaker, language, base/DLC and subtitle text",
+      "what": "Voice Lines: search voice lines by speaker, language, base/DLC and subtitle text",
       "class": "read",
       "tool": "audio.voice_lines"
     },
     {
       "id": "audio.state",
       "area": "Audio & Voiceover",
-      "what": "Read what Audio & Voiceover shows: names loaded, open bank, mixer, voiceover filter, batch targets",
+      "what": "Read what Audio & Voiceover shows: names loaded, open bank, volumes, voice line filter, and what waits to be exported",
       "class": "read",
       "tool": "audio.state"
+    },
+    {
+      "id": "audio.sound_versions",
+      "area": "Audio & Voiceover",
+      "what": "Sounds: every version one named sound can play, stored on its own or only inside its bank",
+      "class": "read",
+      "tool": "audio.sound_versions"
+    },
+    {
+      "id": "audio.replace",
+      "area": "Audio & Voiceover",
+      "what": "Replace voice lines and sounds and write them, with the banks that play them, as one DMM loose mod (experimental)",
+      "class": "output",
+      "tool": "audio.replace"
     },
     {
       "id": "files.action_chart_state",
@@ -3013,11 +3043,23 @@
       "tool": "tables.editor_edit"
     },
     {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexInspectorDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
+      "key": "dialog:cdmw/ui/archive_browser/hex_inspector_dialog.py|HexPatchExportDialog",
+      "command": "browse.hex_inspector"
+    },
+    {
       "key": "dialog:cdmw/ui/archive_browser/hkx_physics_editor_dialog.py|HkxPhysicsEditorDialog",
       "tool": "files.hkx_edit"
     },
     {
       "key": "dialog:cdmw/ui/archive_browser/mesh_batch_export_dialog.py|BatchMeshExportDialog",
+      "tool": "files.browser_export"
+    },
+    {
+      "key": "dialog:cdmw/ui/archive_browser/model_export_dialog.py|ModelExportDialog",
       "tool": "files.browser_export"
     },
     {
@@ -3196,6 +3238,10 @@
       "tool": "textures.upscale"
     },
     {
+      "key": "dialog:cdmw/ui/saved_work/saved_work_picker.py|SavedWorkPicker",
+      "tool": "saved.change"
+    },
+    {
       "key": "dialog:cdmw/ui/shell/error_report_dialog.py|ErrorReportDialog",
       "command": "shell.error_report"
     },
@@ -3216,6 +3262,10 @@
     {
       "key": "dialog:cdmw/ui/shell/startup_dialogs.py|StartupSplashDialog",
       "tool": "app.state"
+    },
+    {
+      "key": "dialog:cdmw/ui/speed_prefabs/prefab_speeds_window.py|PrefabSpeedsWindow",
+      "tool": "speed.workspace_edit"
     },
     {
       "key": "dialog:cdmw/ui/startup_splash_host.py|StartupSplashHost",
@@ -4322,218 +4372,234 @@
       "typed_by": 14
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Add Bones...",
-      "command": "browse.add_bones",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Add to scene",
-      "command": "browse.add_to_scene"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Asset Family...",
-      "command": "browse.asset_family"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as FBX...",
-      "command": "browse.batch_export_fbx"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as GLB...",
-      "command": "browse.batch_export_glb"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Batch Export Selected Models as OBJ...",
-      "command": "browse.batch_export_obj"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Continue Earlier Work...",
-      "command": "browse.continue_earlier_work"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Copy Filename",
-      "command": "browse.copy_filename"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Action Chart (Experimental)...",
-      "command": "browse.edit_action_chart",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Game Table Values...",
-      "command": "browse.edit_game_table",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit HKX Physics...",
-      "command": "browse.hkx_physics_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Material Values...",
-      "command": "browse.edit_material_values"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Skinned Decal...",
-      "command": "browse.edit_skinned_decal",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Sound Bank as Loose Mod...",
-      "command": "browse.edit_sound_bank",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Edit Structured Data Safely...",
-      "command": "browse.edit_structured_data"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Character and Related Game Files...",
-      "command": "browse.character_dependencies"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Decode JSON...",
-      "command": "browse.sidecar_export_json"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Family...",
-      "command": "browse.export_family"
-    },
-    {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Export File Paths...",
       "command": "browse.export_file_paths"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export File...",
-      "command": "browse.export_file"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/actions.py|Export Folder...",
       "command": "browse.export_folder"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Prefab Edit JSON...",
-      "command": "browse.prefab_edit_export_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export Skeleton Edit JSON...",
-      "command": "browse.skeleton_edit_export_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as FBX...",
-      "command": "browse.export_fbx"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as GLB...",
-      "command": "browse.export_glb"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ (Neutral Appearance)...",
-      "command": "browse.export_obj_neutral"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export This Model as OBJ...",
-      "command": "browse.export_obj"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Export WAV...",
-      "command": "browse.export_wav",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract File...",
-      "command": "browse.extract_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Filtered",
-      "command": "browse.extract_filtered"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Extract Selected",
-      "command": "browse.extract_selected"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Filter to Family",
-      "command": "browse.filter_to_family"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Find Action Chart by Character...",
-      "command": "browse.find_action_chart",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Loose Mod Folder...",
-      "command": "browse.import_loose_mod_folder"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Prefab Edit JSON...",
-      "command": "browse.prefab_edit_import_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import Skeleton Edit JSON...",
-      "command": "browse.skeleton_edit_import_json",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Import WAV as Loose Mod...",
-      "command": "browse.import_wav_loose_mod",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Inspect Structured Data...",
-      "command": "browse.sidecar_inspect"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Prefab Inspector (Quick Dialog)...",
-      "command": "browse.prefab_inspector",
-      "typed_by": 13
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open Preview Window...",
-      "command": "browse.open_preview_window"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Audio Studio",
-      "command": "browse.open_audio_studio"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Mesh Editor",
-      "command": "browse.open_in_mesh_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open in Motion & Combat",
-      "tool": "combat.tracks"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Open set in Mesh Editor",
-      "command": "browse.open_set_in_mesh_editor"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview",
-      "command": "browse.preview"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Preview only this file",
-      "command": "browse.preview_only_this_file"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Replace Embedded Sound as Loose Mod...",
-      "command": "browse.replace_embedded_sound",
-      "typed_by": 14
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/actions.py|Show Only This File",
-      "command": "browse.show_only_file"
-    },
-    {
       "key": "menu:cdmw/ui/archive_browser/command_strip.py|<source.text()>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/command_strip.py|<text>",
       "tool": "app.ui_act"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/command_strip.py|Edited Results...",
       "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/command_strip.py|Prefab Speeds (Experimental)...",
+      "command": "browse.prefab_speeds"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|<COMMAND_LABEL>",
+      "command": "browse.speed_tuning"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|<text>",
+      "tool": "app.run_command"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Add Bones...",
+      "command": "browse.add_bones",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Add to scene",
+      "command": "browse.add_to_scene"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Asset Family...",
+      "command": "browse.asset_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Composite Preview...",
+      "command": "browse.appearance_composite"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Continue Earlier Work...",
+      "command": "browse.continue_earlier_work"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Copy Filename",
+      "command": "browse.copy_filename"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Action Chart (Experimental)...",
+      "command": "browse.edit_action_chart",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Game Table Values...",
+      "command": "browse.edit_game_table",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit HKX Physics...",
+      "command": "browse.hkx_physics_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit HKX Placement...",
+      "command": "browse.hkx_placement"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit HKX as Text...",
+      "command": "browse.hkx_edit"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Material Values...",
+      "command": "browse.edit_material_values"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Skinned Decal...",
+      "command": "browse.edit_skinned_decal",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Sound Bank as Loose Mod...",
+      "command": "browse.edit_sound_bank",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Edit Structured Data Safely...",
+      "command": "browse.edit_structured_data"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Character and Related Game Files...",
+      "command": "browse.character_dependencies"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Decode JSON...",
+      "command": "browse.sidecar_export_json"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Family...",
+      "command": "browse.export_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export File...",
+      "command": "browse.export_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Model...",
+      "command": "browse.export_model"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Prefab Edit JSON...",
+      "command": "browse.prefab_edit_export_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export Skeleton Edit JSON...",
+      "command": "browse.skeleton_edit_export_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Export WAV...",
+      "command": "browse.export_wav",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Extract File...",
+      "command": "browse.extract_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Extract Filtered",
+      "command": "browse.extract_filtered"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Extract Selected",
+      "command": "browse.extract_selected"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Filter to Family",
+      "command": "browse.filter_to_family"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Find Action Chart by Character...",
+      "command": "browse.find_action_chart",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Import Loose Mod Folder...",
+      "command": "browse.import_loose_mod_folder"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Import Prefab Edit JSON...",
+      "command": "browse.prefab_edit_import_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Import Skeleton Edit JSON...",
+      "command": "browse.skeleton_edit_import_json",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Import WAV as Loose Mod...",
+      "command": "browse.import_wav_loose_mod",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Inspect / Patch Hex (Advanced)...",
+      "command": "browse.hex_inspector"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Inspect Structured Data...",
+      "command": "browse.sidecar_inspect"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open Prefab Inspector (Quick Dialog)...",
+      "command": "browse.prefab_inspector",
+      "typed_by": 13
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open Preview Window...",
+      "command": "browse.open_preview_window"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open in Audio & Voiceover",
+      "command": "browse.open_audio_studio"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open in Mesh Editor",
+      "command": "browse.open_in_mesh_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open in Motion & Combat",
+      "tool": "combat.tracks"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open in Textures",
+      "command": "browse.open_in_textures"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Open set in Mesh Editor",
+      "command": "browse.open_set_in_mesh_editor"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Preview",
+      "command": "browse.preview"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Preview only this file",
+      "command": "browse.preview_only_this_file"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Replace Embedded Sound as Loose Mod...",
+      "command": "browse.replace_embedded_sound",
+      "typed_by": 14
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Select an archive file first.",
+      "tool": "view.open"
+    },
+    {
+      "key": "menu:cdmw/ui/archive_browser/file_menu.py|Show Only This File",
+      "command": "browse.show_only_file"
     },
     {
       "key": "menu:cdmw/ui/archive_browser/header.py|<label>",
@@ -4588,15 +4654,7 @@
       "tool": "files.prefab_save"
     },
     {
-      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<action_text>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/preview_layout.py|<icon>",
-      "tool": "app.ui_act"
-    },
-    {
-      "key": "menu:cdmw/ui/archive_browser/reference_preview.py|<menu_icons[kind]>",
+      "key": "menu:cdmw/ui/archive_browser/reference_preview.py|<label>",
       "tool": "app.ui_act"
     },
     {
@@ -4644,6 +4702,14 @@
       "tool": "app.ui_act"
     },
     {
+      "key": "menu:cdmw/ui/audio_studio/voiceover_page.py|Script as CSV...",
+      "tool": "audio.voice_lines"
+    },
+    {
+      "key": "menu:cdmw/ui/audio_studio/voiceover_page.py|Script as TSV...",
+      "tool": "audio.voice_lines"
+    },
+    {
       "key": "menu:cdmw/ui/commands/shortcuts_page.py|Change...",
       "tool": "shortcuts.change"
     },
@@ -4660,18 +4726,18 @@
       "tool": "shortcuts.change"
     },
     {
-      "key": "menu:cdmw/ui/item_icons/tab.py|Delete Source",
+      "key": "menu:cdmw/ui/item_icons/tab.py|Delete Picture...",
       "gap": "user_only",
       "reason": "Deletes the user's own files from disk; a tool never deletes files the user made outside CDMW's folders."
+    },
+    {
+      "key": "menu:cdmw/ui/item_icons/tab.py|Edit in Textures",
+      "tool": "item_icons.change"
     },
     {
       "key": "menu:cdmw/ui/item_icons/tab.py|Open Folder",
       "gap": "user_only",
       "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
-    },
-    {
-      "key": "menu:cdmw/ui/item_icons/tab.py|Open In Texture Editor",
-      "tool": "item_icons.change"
     },
     {
       "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
@@ -4682,16 +4748,20 @@
       "tool": "mesh.refit"
     },
     {
+      "key": "menu:cdmw/ui/mesh_editor/saved_work_page.py|<button.text()>",
+      "tool": "saved.change"
+    },
+    {
+      "key": "menu:cdmw/ui/mesh_editor/tattoo_flow.py|<model.label>",
+      "tool": "mesh.tattoo_open"
+    },
+    {
       "key": "menu:cdmw/ui/mesh_editor/textures_panel.py|<f'{texture_role_label(row.role)}: {row.file_name}'>",
       "tool": "textures.open"
     },
     {
       "key": "menu:cdmw/ui/mesh_editor/workspace_interaction.py|<label>",
       "tool": "mesh.select_parts"
-    },
-    {
-      "key": "menu:cdmw/ui/mesh_editor/tattoo_flow.py|<model.label>",
-      "tool": "mesh.tattoo_open"
     },
     {
       "key": "menu:cdmw/ui/model_library/commands.py|<'Uncheck Row' if is_checked else 'Check Row'>",
@@ -4754,11 +4824,11 @@
       "tool": "models.change"
     },
     {
-      "key": "menu:cdmw/ui/model_library/commands.py|Preview In Archive Browser",
+      "key": "menu:cdmw/ui/model_library/commands.py|Preview This",
       "tool": "models.change"
     },
     {
-      "key": "menu:cdmw/ui/model_library/commands.py|Preview This",
+      "key": "menu:cdmw/ui/model_library/commands.py|Preview in Browse Archives",
       "tool": "models.change"
     },
     {
@@ -4805,7 +4875,7 @@
       "tool": "new_item.draft"
     },
     {
-      "key": "menu:cdmw/ui/new_item/panels_template.py|Open In Archive Browser",
+      "key": "menu:cdmw/ui/new_item/panels_template.py|Show in Browse Archives",
       "tool": "view.open"
     },
     {
@@ -4904,6 +4974,22 @@
       "tool": "textures.export"
     },
     {
+      "key": "menu:cdmw/ui/texture_editor_tab.py|<self.action_shortcuts>",
+      "tool": "shortcuts.change"
+    },
+    {
+      "key": "menu:cdmw/ui/texture_workflow/workspace_ui.py|<self.export_actions['package']>",
+      "tool": "textures.export"
+    },
+    {
+      "key": "menu:cdmw/ui/texture_workflow/workspace_ui.py|<self.export_actions[key]>",
+      "tool": "textures.export"
+    },
+    {
+      "key": "menu:cdmw/ui/texture_workflow/workspace_ui.py|<self.export_actions[order[0]]>",
+      "tool": "textures.export"
+    },
+    {
       "key": "menu:cdmw/ui/tools/dmm_mounted_mods_page.py|Open Mod Folder",
       "tool": "app.ui_act"
     },
@@ -4934,30 +5020,16 @@
       "tool": "placement.view"
     },
     {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Apply from Blender",
-      "tool": "blender_bridge.apply"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Blank animation (Bind pose)",
+      "key": "menu:tools/placement_studio/window_animation_editor.py|<translate_active_ui_text(label)>",
       "tool": "placement.animation"
     },
     {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Copy playing animation",
-      "tool": "placement.animation"
+      "key": "menu:tools/placement_studio/window_animation_editor.py|For Blender (.glb)…",
+      "tool": "placement.export"
     },
     {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Export Blender .glb…",
-      "gap": "user_only",
-      "reason": "Opens a file chooser to export the current animation clip as GLB; placement.animation inspects and edits clips."
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Hold current pose",
-      "tool": "placement.animation"
-    },
-    {
-      "key": "menu:tools/placement_studio/window_animation_editor.py|Import from Blender…",
-      "gap": "user_only",
-      "reason": "Opens a file chooser to import an edited animation clip from Blender; placement.animation edits clips directly."
+      "key": "menu:tools/placement_studio/window_animation_editor.py|Motion Pack (.fapspack)…",
+      "tool": "placement.export"
     },
     {
       "key": "menu:tools/placement_studio/window_combat.py|<label>",

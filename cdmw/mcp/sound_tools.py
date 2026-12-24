@@ -13,7 +13,8 @@ archives Browse Archives scanned, on a worker: ``audio.names`` resolves Wwise id
 through the shared ``WwiseNameIndex`` (``.pasound``), ``audio.events`` and ``audio.banks``
 list what it names, ``audio.buses`` reads the runtime init bank's buses, ``audio.voice_lines``
 searches voice lines by speaker, language, base/DLC and subtitle text, and ``audio.state``
-reports what the Audio & Voiceover tool shows. None of them writes anything.
+reports what the Audio & Voiceover tool shows. None of them writes anything; reading one
+sound's versions and replacing sounds are in ``audio_sound_tools``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import threading
 from pathlib import Path
 
 from cdmw.mcp import mod_ready_prompt
+from cdmw.mcp.audio_sound_tools import audio_sound_tools
 from cdmw.mcp.errors import (
     CANCELLED,
     INVALID_ARGUMENTS,
@@ -528,6 +530,7 @@ def sound_tools():
              "ui:archive.import_wav_loose_mod", _import,
              {"source": PATH, **_PACKAGE}, ("source", "folder"), output_folders=("folder",), runs_on=ON_WORKER),
         *audio_tools(),
+        *audio_sound_tools(),
     ]
 
 

@@ -429,7 +429,7 @@ def _files_format_report(call) -> dict[str, object]:
     extension = extension if extension.startswith(".") else "." + extension
     rows = [to_data(row) for row in load_rows() if str(row.extension).casefold() in (extension, extension[1:])]
     if not rows:
-        raise ToolError(NOT_FOUND, f"The Format Explorer has no row for {extension}.")
+        raise ToolError(NOT_FOUND, f"Inspect File Formats has no row for {extension}.")
     return {"extension": extension, "formats": rows}
 
 
@@ -643,7 +643,7 @@ def read_tools() -> list[Tool]:
              "Which archive files refer to this one, as Find references does in Browse Archives.",
              {"path": _PATH}, ["path"], _files_used_by, "service:ArchiveReferenceSearchController", paged="used_by"),
         tool("files.format_report", "Format report",
-             "The Format Explorer's row for a file type: what CDMW can read and write, its evidence and what is "
+             "The row of Inspect File Formats for a file type: what CDMW can read and write, its evidence and what is "
              "left.",
              {"path": _TEXT, "extension": _TEXT}, [], _files_format_report,
              "service:tools.format_explorer.catalogue.load_rows"),
@@ -655,7 +655,7 @@ def read_tools() -> list[Tool]:
              "service:game_table_edits.archive_table_layers+static_table_records.decode_static_table"),
         tool("strings.get", "Localisation strings",
              "Game strings by key, several keys, or words in the key or text, in one language (eng by default), "
-             "as Translation Studio reads them.",
+             "as Edit Translations reads them.",
              {"key": _TEXT, "keys": {"type": "array", "items": {"type": "string", "maxLength": 128},
                                       "maxItems": 100},
               "search": _TEXT, "language": {"type": "string", "maxLength": 16, "default": "eng"}},

@@ -846,7 +846,7 @@ def _view(call):
 
 def _export(call):
     """Export files on their own, as the window's Export buttons do: a Blender GLB of the playing or edited
-    animation, the edited animation as a .paa, or every edited file into a folder."""
+    animation, the edited animation as a .paa or a motion pack, or every edited file into a folder."""
 
     import time
     from pathlib import Path
@@ -864,7 +864,7 @@ def _export(call):
         if not args.get("save_file"):
             _invalid("Give save_file for this export.")
         target = Path(str(args["save_file"]))
-        suffix = ".glb" if kind == "blender_glb" else ".paa"
+        suffix = {"blender_glb": ".glb", "motion_pack": ".fapspack"}.get(kind, ".paa")
         if target.suffix.lower() != suffix:
             _invalid(f"Save this export as a {suffix} file.")
         answers = {"save_file": str(target)}
@@ -874,10 +874,10 @@ def _export(call):
         w = _window(call.context)
         if kind == "blender_glb":
             w._export_for_blender()
-        elif kind == "animation":
+        elif kind in ("animation", "motion_pack"):
             if w._clip_edit is None:
                 raise ToolError(UNAVAILABLE, "Start an animation edit first (placement_animation start).")
-            w._export_clip_edit()
+            w._export_clip_edit() if kind == "animation" else w._export_motion_pack()
         else:
             if w._edits is None or not w._edits.modified_paths():
                 raise ToolError(UNAVAILABLE, "There are no edited files to export.")
@@ -1133,9 +1133,9 @@ def placement_tools() -> list[Tool]:
              {**{key: flag for key in _SHOW}, "reset": flag}, _view, "PlacementStudioWindow._show_actions",
              effect=READ),
         tool("export", "Export files on their own (no mod): blender_glb writes the playing or edited animation "
-             "as a .glb for Blender, animation writes the edited animation as a .paa, edited_files writes every "
-             "edited file into an existing folder. Use placement_save_mod for a mod.",
-             {"kind": _enum("blender_glb", "animation", "edited_files"), "save_file": text, "folder": text},
+             "as a .glb for Blender, animation writes the edited animation as a .paa, motion_pack writes it as "
+             "a .fapspack, edited_files writes every edited file into an existing folder. Use placement_save_mod for a mod.",
+             {"kind": _enum("blender_glb", "animation", "motion_pack", "edited_files"), "save_file": text, "folder": text},
              _export, "AnimationEditorMixin._export_for_blender|EditPanelMixin._export", required=("kind",),
              effect=OUTPUT, runs_on=ON_WORKER, output_paths=("save_file",), output_folders=("folder",)),
         tool("playback", "Load an indexed clip by path, play, pause, scrub to seconds, set looping or clear.",

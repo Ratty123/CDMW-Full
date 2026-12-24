@@ -77,11 +77,12 @@ def audio(tmp_path, monkeypatch):
     sound_tools._CATALOG.clear()
 
 
-def test_every_audio_tool_is_a_read_in_its_own_family() -> None:
+def test_every_audio_tool_but_replace_is_a_read_in_its_own_family() -> None:
     audio = [tool for tool in typed_tools() if tool.name.startswith("audio.")]
     assert {tool.name for tool in audio} == {"audio.names", "audio.events", "audio.banks", "audio.buses",
-                                              "audio.voice_lines", "audio.state"}
-    assert all(tool.effect == READ and tool.family == "audio" for tool in audio)
+                                              "audio.voice_lines", "audio.state", "audio.sound_versions", "audio.replace"}
+    assert all(tool.family == "audio" for tool in audio)
+    assert {tool.name for tool in audio if tool.effect != READ} == {"audio.replace"}
     # The existing sound bank and audio import tools stay where they were.
     assert {"files.sound_bank_read", "files.sound_bank_write", "files.audio_import"} <= {
         tool.name for tool in typed_tools()}

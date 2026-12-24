@@ -57,6 +57,34 @@ _HOW_IT_WORKS = (
 )
 
 
+def batch_files(plan, lookup, entries, work_root: Path, encoder, volumes=None):
+    """`build(log, stop_event, notes)` for the loose-mod writer: the files of a checked plan, with
+    the volume changes (a bank plan and what it changes) when there are any."""
+
+    from cdmw.services.voiceover_service import build_batch_replacements
+
+    def build(log, stop_event, notes):
+        output = build_batch_replacements(plan, lookup, entries, work_root=work_root, encoder=encoder,
+                                          stop_event=stop_event, on_log=log)
+        notes.extend(output.notes)
+        notes.extend(plan.advisories)
+        files = list(output.files)
+        if volumes is not None:
+            from cdmw.services.archive_workflow_service import apply_sound_bank_edits
+            from cdmw.services.audio_studio_service import active_entry
+
+            if any(path.casefold() == INIT_BANK_PATH for path, _data in files):
+                raise ValueError("A replaced sound and a volume change both rewrite the same bank. Reset the "
+                                 "volume changes and export them on their own.")
+            data, changes = apply_sound_bank_edits(active_entry(lookup, INIT_BANK_PATH), volumes[0], entries,
+                                                   stop_event=stop_event, on_log=log)
+            notes.append(f"{len(changes):,} volume change(s) written.")
+            files.append((INIT_BANK_PATH, data))
+        return files
+
+    return build
+
+
 class ReplacementTray(QFrame):
     """The strip under the tabs: a count, the list on request, and one export for everything."""
 
@@ -530,36 +558,15 @@ class ReplacementTray(QFrame):
             self._write_files(volumes)
 
     def _write_files(self, volumes) -> None:
-        from cdmw.services.audio_studio_service import active_entry, lookup_from_browser_mapping
-        from cdmw.services.voiceover_service import build_batch_replacements
+        from cdmw.services.audio_studio_service import lookup_from_browser_mapping
 
         plan, host = self.plan, self.studio.host
         if host.write_loose_files is None:
             self.status_label.setText("Writing needs Browse Archives; open this tool from the main window.")
             return
-        lookup = lookup_from_browser_mapping(self.studio._mapping())
-        entries = self.studio._archive_entries()
         work_root = Path(self.studio.cache_dir).parent / "audio_batch"
-        encoder = self._encoder(work_root) if plan.needs_wwise else None
-
-        def build(log, stop_event, notes):
-            output = build_batch_replacements(plan, lookup, entries, work_root=work_root, encoder=encoder,
-                                              stop_event=stop_event, on_log=log)
-            notes.extend(output.notes)
-            notes.extend(plan.advisories)
-            files = list(output.files)
-            if volumes is not None:
-                from cdmw.services.archive_workflow_service import apply_sound_bank_edits
-
-                if any(path.casefold() == INIT_BANK_PATH for path, _data in files):
-                    raise ValueError("A replaced sound and a volume change both rewrite the same bank. Reset the "
-                                     "volume changes and export them on their own.")
-                data, changes = apply_sound_bank_edits(active_entry(lookup, INIT_BANK_PATH), volumes[0], entries,
-                                                       stop_event=stop_event, on_log=log)
-                notes.append(f"{len(changes):,} volume change(s) written.")
-                files.append((INIT_BANK_PATH, data))
-            return files
-
+        build = batch_files(plan, lookup_from_browser_mapping(self.studio._mapping()), self.studio._archive_entries(),
+                            work_root, self._encoder(work_root) if plan.needs_wwise else None, volumes)
         first = plan.items[0].target_path
         bank_sound = split_bank_sound(first)
         host.write_loose_files(build, label_path=bank_sound[0] if bank_sound else first)
@@ -616,4 +623,4 @@ class ReplacementTray(QFrame):
         return " and ".join(names), prepare
 
 
-__all__ = ["ReplacementTray"]
+__all__ = ["ReplacementTray", "batch_files"]

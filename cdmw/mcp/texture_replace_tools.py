@@ -131,7 +131,7 @@ def _change(call):
 
         tab = page(call, PAGE)
         if tab.is_busy() and action != "cancel_import":
-            raise ToolError(UNAVAILABLE, "Texture Replacer is busy; read textures_replace_state until it is not.")
+            raise ToolError(UNAVAILABLE, "Textures > Replace is busy; read textures_replace_state until it is not.")
         if action == "add_files":
             tab.import_external_sources([str(p) for p in args["paths"]])
         elif action == "add_folder":
@@ -198,7 +198,7 @@ def _build(call):
     def start():
         tab = page(call, PAGE)
         if tab.is_busy():
-            raise ToolError(UNAVAILABLE, "Texture Replacer is busy; read textures_replace_state until it is not.")
+            raise ToolError(UNAVAILABLE, "Textures > Replace is busy; read textures_replace_state until it is not.")
         tab.package_output_root_edit.setText(str(folder))
         press(tab.build_package_button)
         return {"started": tab.is_busy(), **_state(tab)}

@@ -1,7 +1,7 @@
 """The Mesh Editor's Qt-side session buttons as a typed tool (MCP gap plan item 8).
 
 After Finish Edit Mesh the editor shows its result page: Resume current edit, Start
-next edit pass, Add to Archive Browser, Check mesh and, for a Create New Item model,
+next edit pass, Add to Browse Archives, Check mesh and, for a Create New Item model,
 Return to Create New Item. The top bar's Name Draft... names the open draft and its
 project. ``mesh.session`` presses those same buttons, so their own checks apply.
 """

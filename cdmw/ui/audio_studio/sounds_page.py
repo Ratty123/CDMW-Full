@@ -18,23 +18,12 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.audio.audio_batch_plan import bank_sound_target
-from cdmw.domain.audio.hirc_tree import NODE_MEDIA
+from cdmw.domain.audio.hirc_tree import versions_of
 from cdmw.ui.audio_studio.audition import AuditionPanel
 from cdmw.ui.audio_studio.cell_button import CellButtonDelegate
 
 _SOUND_ROLE = Qt.ItemDataRole.UserRole + 1
 _MEDIA_ROLE = Qt.ItemDataRole.UserRole + 2
-
-
-def versions_of(view, event_id: int) -> tuple:
-    """Every playable media an event reaches in its bank, once each, in stored order."""
-
-    node = next((item for item in view.tree.events if item.object_id == event_id), None)
-    if node is None:
-        return ()
-    found = {item.media.source_id: item.media for item in node.walk()
-             if item.role == NODE_MEDIA and item.media is not None and item.media.playable}
-    return tuple(found.values())
 
 
 class SoundsPage(QWidget):
@@ -210,7 +199,7 @@ class SoundsPage(QWidget):
         current = self.current_sound()
         if current is None or self.view is None or self.view.path != current[1]:
             return
-        found = versions_of(self.view, current[0])
+        found = versions_of(self.view.tree, current[0])
         self.versions.setRowCount(len(found))
         for row, media in enumerate(found):
             where = "in its bank" if media.embedded and media.stream == "in memory" else "in its own file"
@@ -269,4 +258,4 @@ class SoundsPage(QWidget):
             self.studio.open_path(current[1])
 
 
-__all__ = ["SoundsPage", "versions_of"]
+__all__ = ["SoundsPage"]

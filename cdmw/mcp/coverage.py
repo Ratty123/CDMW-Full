@@ -61,6 +61,9 @@ _DIALOG_BASES = {"QDialog", "QWizard"}
 _HOST_COMMAND_FILES = ("cdmw/services/mesh_rust_authoring.py", "cdmw/services/mesh_rust_replacement.py",
                        "cdmw/services/mesh_rust_rig_tools.py")
 _CONTROL_CONTRACT = "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/control_contract.rs"
+#: Calls that hold a menu entry the file menus of Browse Archives add later, and where its text is.
+_ENTRY_CALLS = {"FileMenuItem": 0, "_button_item": 2}
+_ENTRY_TABLE = "cdmw/ui/archive_browser/file_menu.py"
 _TRANSLATORS = {"tr", "_translate", "translate_active_ui_text", "as_label", "QCoreApplication.translate"}
 
 
@@ -100,17 +103,29 @@ def _menu_entry(call) -> str:
 
 
 def scan_menus() -> list[tuple[str, str]]:
-    """``(module, entry)`` for every ``addAction`` in the interface code, sorted and unique."""
+    """``(module, entry)`` for every ``addAction`` in the interface code, sorted and unique.
+
+    Browse Archives' file menus list their entries as data first; each of those is an entry too.
+    """
 
     import ast
 
     found = set()
     for path in _python_sources(_MENU_ROOTS):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        table = _relative(path) == _ENTRY_TABLE
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                     and node.func.attr == "addAction" and node.args):
+                if table and _literal_text(node.args[0]) is None:
+                    continue  # add_items adds the entries the table below holds
                 found.add((_relative(path), _menu_entry(node)))
+            elif table and isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                place = _ENTRY_CALLS.get(node.func.id)
+                if place is not None and len(node.args) > place:
+                    text = _literal_text(node.args[place])
+                    if text is not None or node.func.id != "FileMenuItem" or ast.unparse(node.args[place]) != "text":
+                        found.add((_relative(path), text if text is not None else f"<{ast.unparse(node.args[place])}>"))
     return sorted(found)
 
 

@@ -176,6 +176,17 @@ def build_bank_tree(graph: HircGraph, *, names=None, root: str = "", embedded_me
     return BankTree(tuple(events), tuple(unreached), builder.truncated)
 
 
+def versions_of(tree: BankTree, event_id: int) -> tuple[MediaReference, ...]:
+    """Every playable media an event reaches in its bank, once each, in stored order."""
+
+    node = next((item for item in tree.events if item.object_id == event_id), None)
+    if node is None:
+        return ()
+    found = {item.media.source_id: item.media for item in node.walk()
+             if item.role == NODE_MEDIA and item.media is not None and item.media.playable}
+    return tuple(found.values())
+
+
 def filter_tree(nodes: Iterable[AudioTreeNode], needle: str) -> tuple[AudioTreeNode, ...]:
     """Top-level nodes whose subtree mentions `needle` (name, id, kind or detail), unchanged otherwise."""
 
@@ -202,4 +213,5 @@ __all__ = [
     "MediaReference",
     "build_bank_tree",
     "filter_tree",
+    "versions_of",
 ]
