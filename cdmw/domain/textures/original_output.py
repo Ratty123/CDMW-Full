@@ -14,7 +14,7 @@ from typing import Tuple
 
 from cdmw.constants import SUPPORTED_DDS_FORMAT_CHOICES
 from cdmw.domain.textures.editor_presets import normalize_texture_editor_dds_format, texture_editor_dds_presets
-from cdmw.domain.textures.output import max_mips_for_size
+from cdmw.domain.textures.output import material_dds_size, max_mips_for_size
 from cdmw.models import DdsInfo
 
 #: Every format CDMW's DDS encoder (cd-texture-dx) is asked to write today: the Textures
@@ -95,6 +95,8 @@ def original_texture_output(info: DdsInfo, *, width: int | None = None, height: 
     out_height = int(height or info.height)
     if out_width <= 0 or out_height <= 0:
         raise ValueError("An edited texture needs a positive size.")
+    # The game cannot load a compressed texture whose sides are not whole blocks.
+    out_width, out_height = material_dds_size(out_width, out_height, dds_format)
     original_mips = max(1, int(info.mip_count))
     original_max = max_mips_for_size(int(info.width), int(info.height))
     output_max = max_mips_for_size(out_width, out_height)
@@ -108,6 +110,8 @@ def original_texture_output(info: DdsInfo, *, width: int | None = None, height: 
             notes.append(f"The original's {original_mips} mips do not fit {out_width}x{out_height}; {mip_count} are written.")
     if (out_width, out_height) != (int(info.width), int(info.height)):
         notes.append(f"The size changes from {info.width}x{info.height} to {out_width}x{out_height}.")
+        if out_width * int(info.height) != out_height * int(info.width):
+            notes.append("Its shape differs from the original's, so the picture looks stretched in the game.")
     return OriginalTextureOutput(
         dds_format=dds_format,
         srgb=texture_colour_space(dds_format) == "srgb",

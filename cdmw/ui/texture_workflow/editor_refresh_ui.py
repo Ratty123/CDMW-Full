@@ -379,7 +379,7 @@ class TextureEditorRefreshUiMixin:
                 registry.refresh(CONTEXT)
         self.native_dds_preset_combo.setEnabled(main_actions.open_enabled)
         self.native_dds_format_combo.setEnabled(main_actions.document_action_enabled)
-        self.native_dds_mip_combo.setEnabled(main_actions.document_action_enabled)
+        self._refresh_native_dds_mip_state()
         image_actions = texture_editor_image_action_state(
             self.document,
             busy=busy,

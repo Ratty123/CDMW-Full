@@ -571,6 +571,10 @@ class TextureJobUiMixin:
                 edit_layout.insertWidget(0, editor.native_export_controls)
                 editor.native_export_controls.show()
         self.editor_container.when_created(add_editor_export_controls)
+        build_mod = QPushButton("Build a Mod with These Textures")
+        build_mod.setToolTip("Replace matches each texture to its game file and writes the mod package.")
+        build_mod.clicked.connect(lambda: self.show_texture_review(operation="replacement"))
+        edit_layout.addWidget(build_mod)
         for label, method in (("Export PNG", "save_flattened_png_dialog"),
                               ("Save Project", "save_project_dialog")):
             button = QPushButton(label)

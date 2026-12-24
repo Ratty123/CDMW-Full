@@ -10,6 +10,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from cdmw.constants import APP_TITLE
 from cdmw.domain.textures.editor_presets import (
+    MATCH_ORIGINAL_DDS_FORMAT,
     texture_editor_dds_format_label,
     texture_editor_dds_preset,
 )
@@ -91,6 +92,9 @@ class TextureEditorFileIoUiMixin:
         preset = texture_editor_dds_preset(self._selected_native_dds_preset_key())
         self.native_dds_format_combo.blockSignals(True)
         self.native_dds_format_combo.clear()
+        original = self._original_dds_output()
+        if original is not None:
+            self.native_dds_format_combo.addItem(f"Same as original ({original.dds_format})", MATCH_ORIGINAL_DDS_FORMAT)
         for dds_format in preset.allowed_formats:
             self.native_dds_format_combo.addItem(texture_editor_dds_format_label(dds_format), dds_format)
         index = self.native_dds_format_combo.findData(current)
@@ -110,13 +114,36 @@ class TextureEditorFileIoUiMixin:
         self.native_dds_mip_combo.blockSignals(False)
         self.native_dds_status_label.setText(native_texture_editor_backend_status_text())
 
+    def _original_dds_path(self) -> Path | None:
+        """The DDS this document was opened from or matched to."""
+
+        binding = getattr(getattr(self, "document", None), "source_binding", None)
+        for text in (getattr(binding, "original_dds_path", ""), getattr(binding, "source_path", "")):
+            if str(text or "").lower().endswith(".dds") and Path(text).is_file():
+                return Path(text)
+        return None
+
+    def _original_dds_output(self):
+        """How that DDS is stored, or None when there is none or CDMW cannot write its format."""
+
+        from cdmw.domain.textures.original_output import TextureOutputRefused, check_texture_editable
+
+        path = self._original_dds_path()
+        try:
+            return check_texture_editable(path) if path is not None else None
+        except TextureOutputRefused:
+            return None
+
     def _sync_native_dds_preset_for_document(self) -> None:
         document = getattr(self, "document", None)
         if document is None:
             return
         binding = document.source_binding
         tex_type = str(getattr(binding, "texture_type", "") or "").strip().lower()
+        original = self._original_dds_output()
         orig_fmt = str(getattr(binding, "original_dds_format", "") or "").strip().upper()
+        if original is not None:
+            orig_fmt = original.dds_format
         if tex_type == "normal" or orig_fmt.startswith("BC5"):
             preset_key = "normal"
         elif tex_type == "emissive":
@@ -138,12 +165,26 @@ class TextureEditorFileIoUiMixin:
             self.native_dds_preset_combo.blockSignals(False)
         self._refresh_native_dds_format_options()
         if orig_fmt:
-            fmt_idx = self.native_dds_format_combo.findData(orig_fmt)
+            fmt_idx = self.native_dds_format_combo.findData(
+                MATCH_ORIGINAL_DDS_FORMAT if original is not None else orig_fmt)
             if fmt_idx >= 0:
                 self.native_dds_format_combo.setCurrentIndex(fmt_idx)
 
     def _handle_native_dds_preset_changed(self, *_args: object) -> None:
+        """A chosen preset brings its own format, in place of the original's."""
+
         self._refresh_native_dds_format_options()
+        if self.native_dds_format_combo.currentData() == MATCH_ORIGINAL_DDS_FORMAT:
+            preset = texture_editor_dds_preset(self._selected_native_dds_preset_key())
+            self.native_dds_format_combo.setCurrentIndex(self.native_dds_format_combo.findData(preset.default_format))
+
+    def _refresh_native_dds_mip_state(self, *_args: object) -> None:
+        # The original's own mips are repeated together with its format.
+        self.native_dds_mip_combo.setEnabled(
+            self.native_dds_format_combo.isEnabled()
+            and self.native_dds_format_combo.currentData() != MATCH_ORIGINAL_DDS_FORMAT
+        )
+
     def _native_dds_options(self, output_path: Path, *, overwrite: bool = True) -> TextureEditorNativeDdsOptions:
         return TextureEditorNativeDdsOptions(
             output_path=output_path,
@@ -153,7 +194,9 @@ class TextureEditorFileIoUiMixin:
             overwrite=overwrite,
             preview_max_dimension=1024,
             temp_root=Path(self.workspace_root) / "native_temp",
+            original_dds_path=self._original_dds_path(),
         )
+
     def _emit_native_dds_ready(self, path: Path, *, commit_mode: str) -> None:
         if self.document is not None:
             self.native_dds_ready.emit(str(path), texture_editor_handoff_source_binding(self.document, mesh_commit_mode=commit_mode))

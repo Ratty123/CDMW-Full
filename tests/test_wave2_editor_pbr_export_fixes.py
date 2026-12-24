@@ -179,6 +179,17 @@ def test_texture_editor_export_selection_grid_and_dds_preset_sync(tmp_path: Path
 
         # H1: Opening normal/BC5_UNORM syncs preset & format combos + mip combo populated
         assert tab.native_dds_preset_combo.currentData() == "normal"
+        assert tab.native_dds_format_combo.currentData() == "match_original"
+        assert "BC5_UNORM" in tab.native_dds_format_combo.currentText()
+        assert not tab.native_dds_mip_combo.isEnabled()
+        exported = tmp_path / "like_original.dds"
+        done = []
+        tab.export_dds_to(exported, report_result=lambda ok, msg: done.append((ok, msg)))
+        _wait_until(lambda: len(done) == 1)
+        assert done[0][0], done[0][1]
+        written, source = parse_dds(exported), parse_dds(src_dds)
+        assert (written.dds_format, written.mip_count) == (source.dds_format, source.mip_count)
+        tab._handle_native_dds_preset_changed()
         assert tab.native_dds_format_combo.currentData() == "BC5_UNORM"
         assert tab.native_dds_mip_combo.count() >= 2
 

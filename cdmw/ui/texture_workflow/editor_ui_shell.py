@@ -215,6 +215,7 @@ class TextureEditorUiShellMixin:
         self.send_item_icons_button.clicked.connect(self.send_to_item_icons)
         # The Actions menu entries are views of registry commands (P12), embedded or not.
         self.native_dds_preset_combo.currentIndexChanged.connect(self._handle_native_dds_preset_changed)
+        self.native_dds_format_combo.currentIndexChanged.connect(self._refresh_native_dds_mip_state)
         self.undo_button.clicked.connect(self.undo)
         self.redo_button.clicked.connect(self.redo)
         self.shortcuts_button.clicked.connect(self.open_shortcuts_dialog)
