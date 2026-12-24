@@ -7,7 +7,6 @@ tab's poll worker calls `poll()`. A lock serializes both.
 
 from __future__ import annotations
 
-import json
 import secrets
 import threading
 import time
@@ -514,28 +513,10 @@ class BlenderBridgeController:
             out = []
             for event in events:
                 if event["kind"] == "hello":
-                    import re as _re
-                    from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-
                     self.blender_version = str(event.get("blender", ""))
-                    note = str(event.get("note", "") or "")
-                    remote_ver = str(event.get("addon_version", "") or "").strip()
-                    self.remote_addon_version = remote_ver
-                    bundled_ver = str(protocol.ADDON_VERSION)
-                    r_parts = tuple(int(p) for p in _re.findall(r"\d+", remote_ver)) if remote_ver else ()
-                    b_parts = tuple(int(p) for p in _re.findall(r"\d+", bundled_ver))
-                    if not r_parts or r_parts < b_parts:
-                        ver_warning = (
-                            f"Connected Blender add-on is outdated (v{remote_ver or '3.0.0'} vs v{bundled_ver}). "
-                            "Click Install / Update Bridge in Blender and restart Blender."
-                        )
-                        note = f"{note} {ver_warning}".strip() if note else ver_warning
-                    elif r_parts > b_parts:
-                        ver_warning = (
-                            f"Connected Blender add-on (v{remote_ver}) is newer than this CDMW build (v{bundled_ver})."
-                        )
-                        note = f"{note} {ver_warning}".strip() if note else ver_warning
-                    self.version_note = note
+                    self.remote_addon_version = str(event.get("addon_version", "") or "").strip()
+                    notes = (str(event.get("note", "") or ""), launcher.addon_version_note(self.remote_addon_version))
+                    self.version_note = " ".join(note for note in notes if note)
                     self.message = f"Blender {self.blender_version} connected."
                 elif event["kind"] == "export_request":
                     out.append(self._handle_export_request_locked(link, event["seq"], event["body"]))

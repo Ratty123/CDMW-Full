@@ -7,12 +7,12 @@ new models back to CDMW. No Mesh Editor session needs to be open upfront.
 
 from __future__ import annotations
 
-import re
 import threading
 import time
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Mapping, Sequence
 
+from . import launcher
 from .link import CdmwLink, pid_alive, prune_stale_bridge_links
 from .package import write_package
 from .returns import ReturnRefused, StagedReturn, stage_return
@@ -323,20 +323,11 @@ class BlenderBridgeHub:
     def _addon_note(self, remote: str) -> list[dict[str, Any]]:
         """An older add-on in Blender: remember it for the panel and tell the user."""
 
-        from cdmw.blender_addon.cdmw_blender_bridge.core import protocol
-
-        bundled = str(protocol.ADDON_VERSION)
-        remote = remote.strip()
-        self.version_note = ""
-        parts = tuple(int(part) for part in re.findall(r"\d+", remote))
-        if parts and parts >= tuple(int(part) for part in re.findall(r"\d+", bundled)):
+        self.version_note = launcher.addon_version_note(remote)
+        if not self.version_note:
             return []
-        self.version_note = (
-            f"Connected Blender Hub add-on is outdated (v{remote or '3.0.0'} vs v{bundled}). "
-            "Click Install / Update Bridge in Blender and restart Blender."
-        )
-        return [{"kind": "addon_version_mismatch", "remote_version": remote, "bundled_version": bundled,
-                 "text": self.version_note}]
+        return [{"kind": "addon_version_mismatch", "remote_version": remote.strip(),
+                 "bundled_version": launcher.addon_version(), "text": self.version_note}]
 
     def _answer_failed(self, event: Mapping[str, Any], exc: Exception, *, sent_before: int) -> dict[str, Any]:
         """Blender waits for an answer to every request, so a request that broke gets a refusal."""

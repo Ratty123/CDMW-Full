@@ -476,3 +476,19 @@ def test_a_loose_animation_takes_the_skeleton_it_moves_or_says_there_is_none(tmp
     assert [event["kind"] for event in hub.poll()] == ["animation_sent"]
     peer.receive()
     assert Path(peer.package["skeleton_path"]).name == "b_monster.pab"
+
+
+# -- an add-on that does not match -----------------------------------------------------------
+
+def test_cdmw_says_which_side_to_update_when_the_add_on_does_not_match(hub):
+    from cdmw.services.blender_bridge import launcher
+
+    ours = launcher.addon_version()
+    assert launcher.addon_version_note(ours) == ""
+    assert "Install / Update Bridge in Blender" in launcher.addon_version_note("3.0.4")
+    assert "Install / Update Bridge in Blender" in launcher.addon_version_note("")
+    assert "newer than this CDMW" in launcher.addon_version_note("99.0.0")
+    peer = mailbox.Mailbox(hub.link.root, hub.link.link_id, outbox="to_cdmw", inbox="to_blender")
+    for version, kinds in (("3.2.0", {"addon_version_mismatch", "hello"}), (ours, {"hello"})):
+        peer.send("hello", {"blender": "5.3.1", "pid": 7, "addon_version": version})
+        assert {event["kind"] for event in hub.poll()} == kinds

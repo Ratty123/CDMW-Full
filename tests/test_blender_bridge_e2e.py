@@ -64,7 +64,6 @@ def test_the_extension_builds_validates_and_installs_into_a_throwaway_profile(tm
     assert _tree_fingerprint(real) == before, "the user's own Blender extensions changed"
 
 
-@pytest.mark.visual
 def _still_running(pid):
     """Like the bridge's own check, but on Linux a finished child of this test also counts as gone."""
 
@@ -78,6 +77,7 @@ def _still_running(pid):
     return pid_alive(pid)
 
 
+@pytest.mark.visual
 def test_a_windowed_blender_round_trips_an_edit_through_review_and_apply(tmp_path):
     blender = blender_executable()
     from cdmw.services.blender_bridge.controller import BlenderBridgeController

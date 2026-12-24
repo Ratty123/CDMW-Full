@@ -76,7 +76,7 @@ def test_hub_status_and_pulled_assets_live_and_persisted_fallback(monkeypatch, t
     hub_tool = _tool("blender_bridge.hub_status")
     res = hub_tool.handler(ToolCall(hub_tool, {}, _ctx(app_folder=tmp_path), None))
     assert res["available"] is False
-    assert res["addon_version"] == "3.2.0"
+    assert res["addon_version"] == "3.3.0"
 
     bridge_dir = tmp_path / "blender_bridge"
     bridge_dir.mkdir(parents=True)
@@ -189,7 +189,7 @@ def connected(monkeypatch, tmp_path):
     monkeypatch.setattr("cdmw.mcp.blender_bridge_tools.SCENE_WAIT_S", 0.2)
 
     def join(*capabilities):
-        fake.mailbox.send("hello", {"pid": 4242, "blender": "5.3.1", "addon_version": "3.2.0",
+        fake.mailbox.send("hello", {"pid": 4242, "blender": "5.3.1", "addon_version": "3.3.0",
                                     "capabilities": list(capabilities or (protocol.SCENE_CAPABILITY,))})
         hub.poll()
 
