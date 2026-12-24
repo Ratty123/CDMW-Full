@@ -6,7 +6,6 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -56,6 +55,7 @@ from cdmw.workers.source_mix_workers import (
     run_source_mix_scan,
     run_source_mix_target_resolution,
 )
+from cdmw.ui.page_header import cell_tint
 
 
 #: The scan matches against the live archive catalogue instead of a prebuilt
@@ -346,11 +346,11 @@ class ArchiveSourceMixOverlayMixin:
             item.setToolTip(1, candidate.display_path)
             item.setToolTip(6, candidate.confidence or "Source-mix evidence.")
             if candidate.default_action == "resolve":
-                item.setBackground(6, QBrush(QColor("#48fbbf24")))
+                item.setBackground(6, cell_tint("warning"))
             elif candidate.default_action == "replace":
-                item.setBackground(0, QBrush(QColor("#4886efac")))
+                item.setBackground(0, cell_tint("ready"))
             elif not isinstance(candidate.target_archive_entry, ArchiveEntry):
-                item.setBackground(0, QBrush(QColor("#489ca3af")))
+                item.setBackground(0, cell_tint("plain"))
             candidate_item_by_key.setdefault(_candidate_key(candidate), []).append(item)
             return item
 

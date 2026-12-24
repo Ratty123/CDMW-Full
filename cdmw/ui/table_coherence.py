@@ -140,6 +140,9 @@ def _apply_unified_list_surface(view: QAbstractItemView) -> None:
         set_show_grid(False)
     if isinstance(view, QTreeView):
         view.setAllColumnsShowFocus(True)
+    if isinstance(view, QListView):
+        # Rows measured before the style sheet reached the list keep their old, lower height.
+        view.scheduleDelayedItemsLayout()
     if isinstance(view, QTableView):
         # Over the start of the column, as in every tree. A style sheet cannot say this.
         view.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)

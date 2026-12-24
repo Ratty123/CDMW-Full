@@ -558,14 +558,17 @@ def _dialog_step_0158(_state):
             answer = _state.QMessageBox.question(_state.dialog, "Write HKX Loose Mod", "\n".join(preview_lines[:80]))
             if answer != _state.QMessageBox.StandardButton.Yes:
                 return
-        _state.dialog.accept()
-        _state.self._start_current_archive_hkx_document_import_content(
+        # The editor stays open until the mod's folder and details are chosen: Cancel there keeps the edits.
+        started = _state.self._start_current_archive_hkx_document_import_content(
             entry=_state.entry,
             document_text=edited_text,
             document_source_label="the in-app HKX XML editor",
             document_label="XML",
             apply_document=_state.apply_hkx_editable_geometry_xml,
+            window=_state.dialog,
         )
+        if started:
+            _state.dialog.accept()
     _state._write_loose_mod = _write_loose_mod
 
 def _dialog_step_0159(_state):

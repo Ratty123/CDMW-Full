@@ -685,10 +685,8 @@ class AnimationEditorMixin:
         self._join_chain_strip = QLabel("")
         self._join_chain_strip.setObjectName("ComboChainStrip")
         self._join_chain_strip.setWordWrap(True)
-        self._join_chain_strip.setStyleSheet(
-            "QLabel#ComboChainStrip { padding: 6px 8px; border: 1px solid #3c424c; "
-            "border-radius: 4px; background-color: rgba(28, 32, 38, 180); }"
-        )
+        self._join_chain_strip.setProperty("previewWell", True)
+        self._join_chain_strip.setContentsMargins(8, 6, 8, 6)
         layout.addWidget(self._join_chain_strip)
         clip_row = QHBoxLayout()
         self._join_clip_search = QLineEdit()

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-from html import escape
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence
 
@@ -31,7 +30,6 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QStackedWidget,
     QTextBrowser,
-    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -91,6 +89,7 @@ from cdmw.models import (
     TextureEditorSourceBinding,
 )
 from cdmw.services.workspace_layout import workspace_paths
+from cdmw.ui.shell.help_widgets import help_tooltip, make_help_button
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.widgets import (
     EmptyStatePanel,
@@ -130,23 +129,6 @@ def _shutdown_thread(thread: Optional[QThread], *, grace_ms: int = 1200) -> None
     except Exception:
         pass
     thread.quit()
-
-
-def _wrapped_help_tooltip(text: str, *, width: int = 360) -> str:
-    tooltip_html = escape(str(text)).replace("\n", "<br>")
-    return f"<qt><div style='width: {width}px; white-space: normal;'>{tooltip_html}</div></qt>"
-
-
-def _make_help_button(text: str) -> QToolButton:
-    button = QToolButton()
-    button.setText("?")
-    button.setToolTip(_wrapped_help_tooltip(text))
-    button.setCursor(Qt.WhatsThisCursor)
-    button.setAutoRaise(True)
-    button.setFixedSize(22, 22)
-    return button
-
-
 
 
 class ReplaceAssistantTab(
@@ -398,7 +380,7 @@ class ReplaceAssistantTab(
             "Existing output is replaced only after a successful build."
         )
         self.overwrite_package_checkbox.setToolTip(
-            _wrapped_help_tooltip(overwrite_help_text)
+            help_tooltip(overwrite_help_text)
         )
         default_package_options = mod_package_export_options_for_manager("dmm")
         self.create_no_encrypt_checkbox = QCheckBox(MOD_PACKAGE_METADATA_ARTIFACTS_BY_KEY["no_encrypt"].label)
@@ -420,7 +402,7 @@ class ReplaceAssistantTab(
         output_row.addWidget(self.package_output_browse_button)
         build_layout.addLayout(output_row, 2, 1, 1, 2)
         build_layout.addWidget(self.overwrite_package_checkbox, 3, 0, 1, 2)
-        build_layout.addWidget(_make_help_button(overwrite_help_text), 3, 2)
+        build_layout.addWidget(make_help_button(overwrite_help_text), 3, 2)
         build_layout.addWidget(self.mirror_workflow_button, 4, 0)
         build_layout.addWidget(self.build_package_button, 4, 1, 1, 2)
         build_layout.addWidget(self.open_output_folder_button, 5, 0, 1, 3)
@@ -493,8 +475,8 @@ class ReplaceAssistantTab(
         package_layout.addWidget(self.package_zip_checkbox, 5, 1, 1, 2)
         self.package_conflict_mode_label = QLabel("Conflict mode")
         self.package_target_language_label = QLabel("Target language")
-        self.package_conflict_mode_help = _make_help_button("CDUMM compatibility metadata. Normal leaves manager conflict behavior unchanged; Override asks compatible managers to prefer this mod when conflicts are detected.")
-        self.package_target_language_help = _make_help_button("Optional CDUMM compatibility metadata for language-specific packages. Leave empty for general packages.")
+        self.package_conflict_mode_help = make_help_button("CDUMM compatibility metadata. Normal leaves manager conflict behavior unchanged; Override asks compatible managers to prefer this mod when conflicts are detected.")
+        self.package_target_language_help = make_help_button("Optional CDUMM compatibility metadata for language-specific packages. Leave empty for general packages.")
         package_layout.addWidget(self.package_conflict_mode_label, 6, 0)
         package_layout.addWidget(self.package_conflict_mode_combo, 6, 1)
         package_layout.addWidget(self.package_conflict_mode_help, 6, 2)

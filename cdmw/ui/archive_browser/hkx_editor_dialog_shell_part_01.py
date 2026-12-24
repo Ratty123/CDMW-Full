@@ -28,7 +28,7 @@ def _dialog_step_0001(_state):
     _state.browser_layout.setContentsMargins(4, 2, 8, 4)
     _state.browser_layout.setSpacing(6)
     _state.browser_title = _state.QLabel("HKX Views")
-    _state.browser_title.setStyleSheet("font-weight: 600;")
+    _state.browser_title.setProperty("pageTitle", True)
     _state.browser_layout.addWidget(_state.browser_title)
     _state.browser_summary_label = _state.QLabel(
         "Focused views first. Advanced decoded rows are hidden below."
@@ -157,7 +157,7 @@ def _dialog_step_0002(_state):
     )
     _state.section_combo.setVisible(False)
     _state.section_current_label = _state.QLabel("Modding Workspace")
-    _state.section_current_label.setStyleSheet("font-weight: 600;")
+    _state.section_current_label.setProperty("pageTitle", True)
     _state.section_current_label.setSizePolicy(_state.QSizePolicy.Policy.Ignored, _state.QSizePolicy.Policy.Fixed)
     _state.preview_toggle_button = _state.QPushButton("Show 3D")
     _state.preview_toggle_button.setCheckable(True)

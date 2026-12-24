@@ -117,6 +117,7 @@ class ArchiveReferencePreviewMixin:
         action_row.addStretch(1)
         close_button = QPushButton("Close")
         close_button.setDefault(True)
+        dialog.setProperty("noMainButton", True)
         action_row.addWidget(close_button)
         layout.addLayout(action_row)
 

@@ -127,8 +127,8 @@ def build_online_catalogue_dialog(tab: object, path_hint_label: type[QLabel]) ->
     tab.close_online_catalogue_button = QPushButton("Close")
     tab.build_index_button = QPushButton("Build Search Index")
     tab.build_index_button.setProperty("primaryAction", True)
-    buttons.addWidget(tab.close_online_catalogue_button)
     buttons.addWidget(tab.build_index_button)
+    buttons.addWidget(tab.close_online_catalogue_button)
     outer.addLayout(buttons)
 
     tab.browse_catalogue_dir_button.clicked.connect(tab.browse_catalogue_dir)

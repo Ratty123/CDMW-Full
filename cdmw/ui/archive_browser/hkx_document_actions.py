@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from cdmw.models import ArchiveEntry, AssetFamilyGraph, AssetFamilyMember
@@ -232,8 +233,9 @@ class ArchiveHkxDocumentActionsMixin:
         button_row.addStretch(1)
         cancel_button = QPushButton("Cancel")
         open_button = QPushButton("Open Placement")
-        button_row.addWidget(cancel_button)
+        open_button.setProperty("primaryAction", True)
         button_row.addWidget(open_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         result: Dict[str, object] = {}
@@ -414,10 +416,16 @@ class ArchiveHkxDocumentActionsMixin:
         document_source_label: str,
         document_label: str,
         apply_document: Callable[[bytes, str], HkxGeometryPatchResult],
-        ) -> None:
+        window: Optional[QWidget] = None,
+        ) -> bool:
+        """Ask where the mod goes, then write it. False when the user chose Cancel or the game files are not ready.
+
+        ``window`` is the editor that asks; it is in front of the main window.
+        """
+
         dependencies = self._archive_hkx_workflow_dependencies(entry, operation_label="HKX import")
         if dependencies is None:
-            return
+            return False
         entry = dependencies.selected_entry
         loose_export_settings = self._collect_archive_mod_ready_export_target(
             browse_title="Select HKX Mod-Ready Export Parent Root",
@@ -426,10 +434,18 @@ class ArchiveHkxDocumentActionsMixin:
             show_include_related_files_option=False,
             dialog_title="HKX Loose Mod Metadata",
             allow_dmm_texture_structure=False,
+            parent=window,
         )
         if loose_export_settings is None:
-            return
+            return False
         parent_root, package_info, create_no_encrypt_file, _include_related_files, export_options = loose_export_settings
+        if self.shell._background_task_active():
+            QMessageBox.information(
+                window or self,
+                "HKX Loose Mod Metadata",
+                "Another background task is still running. Wait for it to finish before starting this action.",
+            )
+            return False
 
         def _task(log: Callable[[str], None], stop_event: threading.Event) -> Dict[str, object]:
             log(f"Reading current HKX payload for {entry.path}...")
@@ -508,6 +524,7 @@ class ArchiveHkxDocumentActionsMixin:
             show_archive_progress=True,
             task_accepts_cancel=True,
         )
+        return True
 
     def _start_current_archive_hkx_document_import(
         self,

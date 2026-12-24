@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.constants import APP_TITLE, APP_VERSION
+from cdmw.ui.layout_metrics import title_font_points
 
 
 def _resolve_symbol(name: str) -> object:
@@ -150,7 +151,7 @@ class AboutControllerMixin:
         header_layout.setSpacing(4)
         title_label = QLabel(f"{APP_TITLE} v{APP_VERSION}")
         title_font = QFont(title_label.font())
-        title_font.setPointSize(max(title_font.pointSize() + 4, title_font.pointSize()))
+        title_font.setPointSizeF(title_font_points(title_font.pointSizeF(), 2))
         title_font.setBold(True)
         title_label.setFont(title_font)
         subtitle_label = QLabel(
@@ -284,6 +285,7 @@ class AboutControllerMixin:
         documentation_button = QPushButton("Documentation")
         close_button = QPushButton("Close")
         close_button.setDefault(True)
+        dialog.setProperty("noMainButton", True)
         button_row.addWidget(documentation_button)
         button_row.addWidget(close_button)
         layout.addLayout(button_row)

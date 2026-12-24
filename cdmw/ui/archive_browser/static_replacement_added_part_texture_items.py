@@ -35,9 +35,9 @@ def added_part_texture_item(
     item.setData(0, Qt.UserRole, int(source_index))
     for column in range(8):
         item.setToolTip(column, item.text(column))
-    item.setForeground(7, QBrush(QColor(status_color)))
-    item.setBackground(7, QBrush(QColor(status_color)))
-    item.setForeground(7, QBrush(QColor("#0d1117" if status_label == "Ready" else "#ffffff")))
+    tint = QColor(status_color)
+    tint.setAlpha(70)
+    item.setBackground(7, QBrush(tint))
     return item
 
 

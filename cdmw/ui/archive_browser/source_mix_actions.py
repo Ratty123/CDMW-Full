@@ -7,7 +7,6 @@ from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -52,6 +51,7 @@ from cdmw.workers.source_mix_workers import (
     resolve_source_mix_candidate_targets,
     run_source_mix_scan,
 )
+from cdmw.ui.page_header import cell_tint
 
 
 class ArchiveSourceMixActionsMixin:
@@ -378,7 +378,7 @@ class ArchiveSourceMixActionsMixin:
             existing_keys.add(candidate_key)
             combo.addItem(_candidate_label(candidate), candidate)
             item.setText(4, f"{combo.count() - 1:,} candidate(s)")
-            item.setBackground(4, QBrush(QColor("#4886efac")))
+            item.setBackground(4, cell_tint("ready"))
             _refresh_source_mix_status()
 
         def _add_candidates(candidates: Sequence[SourceMixCandidate]) -> None:
@@ -487,8 +487,8 @@ class ArchiveSourceMixActionsMixin:
         cancel_button = QPushButton("Cancel")
         write_button = QPushButton("Write Loose Package")
         write_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(write_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         cancel_button.clicked.connect(dialog.reject)
 

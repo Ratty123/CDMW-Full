@@ -252,8 +252,8 @@ class ArchiveReferenceExportMixin:
         cancel_button = QPushButton("Cancel")
         confirm_button = QPushButton(confirm_button_text)
         confirm_button.setDefault(True)
-        controls_row.addWidget(cancel_button)
         controls_row.addWidget(confirm_button)
+        controls_row.addWidget(cancel_button)
         layout.addLayout(controls_row)
 
         result: List[ArchiveEntry] = []

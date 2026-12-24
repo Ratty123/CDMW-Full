@@ -5,6 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem
+from cdmw.ui.page_header import cell_tint
 
 
 def assignment_source_item(
@@ -116,19 +117,19 @@ def mapping_target_item(
     item.setBackground(4, QBrush(outliner_tint))
     item.setToolTip(4, confidence_label_text)
     if removed:
-        item.setBackground(5, QBrush(QColor("#48fb923c")))
+        item.setBackground(5, cell_tint("warning"))
         item.setToolTip(
             5,
             "Removed target: original DDS/material sidecar parameters can be pruned during patched sidecar output.",
         )
     if physics_status == "Review":
-        item.setBackground(6, QBrush(QColor("#48f2cc60")))
+        item.setBackground(6, cell_tint("warning"))
         item.setToolTip(
             6,
             "This target name suggests physics, collision, cloth, or shape data. Review related companion files before build.",
         )
     if not selected_ok:
-        item.setBackground(3, QBrush(QColor("#48fca5a5")))
+        item.setBackground(3, cell_tint("error"))
     return item
 
 
@@ -161,8 +162,8 @@ def parts_outliner_target_item(
     item.setData(0, Qt.UserRole + 1, int(target_index))
     item.setData(0, Qt.UserRole + 2, tuple(source_indices))
     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsDropEnabled)
-    item.setBackground(0, QBrush(QColor("#4879c0ff")))
-    item.setBackground(1, QBrush(QColor("#488b949e")))
+    item.setBackground(0, cell_tint("ready"))
+    item.setBackground(1, cell_tint("plain"))
     state_tint = QColor(state_color)
     state_tint.setAlpha(72)
     item.setBackground(4, QBrush(state_tint))
@@ -171,7 +172,7 @@ def parts_outliner_target_item(
     item.setToolTip(2, "Target role inferred from original name/material.")
     item.setToolTip(3, texture_tooltip)
     if physics_text == "Review":
-        item.setBackground(5, QBrush(QColor("#48f2cc60")))
+        item.setBackground(5, cell_tint("warning"))
         item.setToolTip(5, physics_tooltip)
     return item
 
@@ -197,8 +198,8 @@ def parts_outliner_source_item(
     item.setData(0, Qt.UserRole + 1, int(target_index))
     item.setData(0, Qt.UserRole + 2, (int(source_index),))
     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsDragEnabled | Qt.ItemFlag.ItemIsDropEnabled)
-    item.setBackground(0, QBrush(QColor("#48f2cc60" if unassigned else "#487ee787")))
-    item.setBackground(1, QBrush(QColor("#48d29922" if unassigned else "#48c9d1d9")))
+    item.setBackground(0, cell_tint("warning" if unassigned else "ready"))
+    item.setBackground(1, cell_tint("warning" if unassigned else "plain"))
     state_tint = QColor(state_color)
     state_tint.setAlpha(72)
     item.setBackground(4, QBrush(state_tint))
@@ -218,9 +219,9 @@ def parts_outliner_source_item(
     item.setToolTip(3, copied_texture_tooltip or "DDS = visible texture contract for this replacement source.")
     item.setToolTip(5, physics_tooltip)
     if physics_text == "Review":
-        item.setBackground(5, QBrush(QColor("#48f2cc60")))
+        item.setBackground(5, cell_tint("warning"))
     elif physics_text == "Preserved":
-        item.setBackground(5, QBrush(QColor("#487ee787")))
+        item.setBackground(5, cell_tint("ready"))
     return item
 
 
@@ -229,8 +230,8 @@ def parts_outliner_unassigned_group_item(count: int) -> QTreeWidgetItem:
     item.setData(0, Qt.UserRole, "unassigned_group")
     item.setData(0, Qt.UserRole + 1, -1)
     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsDropEnabled)
-    item.setBackground(0, QBrush(QColor("#48f2cc60")))
-    item.setBackground(4, QBrush(QColor("#48d29922")))
+    item.setBackground(0, cell_tint("warning"))
+    item.setBackground(4, cell_tint("warning"))
     item.setToolTip(0, "Preview-only/unassigned replacement sources. These do not export until assigned to a target.")
     return item
 

@@ -101,6 +101,7 @@ class ProviderSettingsDialog(QDialog):
         form.addRow("Model", self.model_box)
 
         key_row = QHBoxLayout()
+        key_row.setContentsMargins(0, 0, 0, 0)
         self.api_key = QLineEdit()
         self.api_key.setEchoMode(QLineEdit.Password)
         self.api_key.setPlaceholderText("Paste your API key")

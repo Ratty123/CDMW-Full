@@ -71,6 +71,7 @@ from cdmw.services.animation_speed_service import (
     speed_preset,
 )
 from cdmw.services.prefab_speed_service import MAX_SCALE, MIN_SCALE
+from cdmw.ui.page_header import set_tone
 from cdmw.ui.table_coherence import fit_resizable_columns
 from cdmw.ui.wrapping_layout import WrappingLayout
 
@@ -729,9 +730,7 @@ class SpeedPrefabsWorkspace(QWidget):
         self.set_title_label = QLabel("Choose a set.")
         self.set_title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.set_title_label.setObjectName("speedSetTitleLabel")
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.set_title_label, delta=2, bold=True)
+        self.set_title_label.setProperty("pageTitle", True)
         self.set_title_label.setWordWrap(True)
         self.set_title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.set_title_label)
@@ -742,7 +741,7 @@ class SpeedPrefabsWorkspace(QWidget):
 
         self.served_label = QLabel()
         self.served_label.setObjectName("speedServedByLabel")
-        self.served_label.setStyleSheet("color: #d9822b;")
+        set_tone(self.served_label, "warning")
         self.served_label.setWordWrap(True)
         self.served_label.setContentsMargins(2, 0, 2, 0)
         self.served_label.setVisible(False)
@@ -771,7 +770,7 @@ class SpeedPrefabsWorkspace(QWidget):
         whole_row.setSpacing(6)
         whole = QLabel("Whole set:")
         whole.setToolTip("ActionSpeedRate: scales every move in this set.")
-        whole.setStyleSheet("font-weight: 600;")
+        whole.setProperty("pageTitle", True)
         whole_row.addWidget(whole)
         self.set_factor_spin = _spin("speedSetFactorSpin")
         self.set_factor_spin.setToolTip("ActionSpeedRate: scales every move in this set.")

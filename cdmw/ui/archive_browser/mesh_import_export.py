@@ -6,7 +6,6 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -56,6 +55,7 @@ from cdmw.ui.archive_browser.workflow_dependencies import (
     ArchiveWorkflowDependenciesUnavailable,
     archive_workflow_dependency_context,
 )
+from cdmw.ui.page_header import cell_tint
 
 class ArchiveMeshImportExportMixin:
     """Archive mesh import setup and export UI flow."""
@@ -342,10 +342,10 @@ class ArchiveMeshImportExportMixin:
                 item = QTreeWidgetItem(["Info", line_text])
             lower_line = line_text.lower()
             if "large" in lower_line or "slow" in lower_line or "warning" in lower_line:
-                item.setBackground(0, QBrush(QColor("#48facc15")))
-                item.setBackground(1, QBrush(QColor("#48facc15")))
+                item.setBackground(0, cell_tint("warning"))
+                item.setBackground(1, cell_tint("warning"))
             elif "target" in lower_line or "source" in lower_line:
-                item.setBackground(1, QBrush(QColor("#48bfdbfe")))
+                item.setBackground(1, cell_tint("ready"))
             preflight_tree.addTopLevelItem(item)
         preflight_layout.addWidget(preflight_tree)
         details_layout.addWidget(preflight_group)
@@ -517,8 +517,8 @@ class ArchiveMeshImportExportMixin:
             _mesh_import_continue_button_text(placement_context_note=placement_context_note)
         )
         continue_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(continue_button)
+        button_row.addWidget(cancel_button)
         root_layout.addLayout(button_row)
 
         def _refresh_continue_state() -> None:

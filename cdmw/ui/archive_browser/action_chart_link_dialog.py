@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.core.action_chart_binary import MAX_STRING_BYTES
 from cdmw.services.action_chart_edit_service import ClipUse
+from cdmw.ui.page_header import set_tone
 
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 1
 
@@ -78,7 +79,7 @@ class ActionChartLinkDialog(QDialog):
             self.table.setItem(position, 2, QTableWidgetItem(users))
         layout.addWidget(self.table, 1)
         self.error_label = QLabel()
-        self.error_label.setStyleSheet("color: #d9534f;")
+        set_tone(self.error_label, "error")
         layout.addWidget(self.error_label)
         buttons = QHBoxLayout()
         check_all = QPushButton("Check All")

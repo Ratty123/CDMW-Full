@@ -4,7 +4,6 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -42,7 +41,6 @@ from cdmw.constants import (
     UPSCALE_TEXTURE_PRESET_COLOR_UI,
     UPSCALE_TEXTURE_PRESET_COLOR_UI_EMISSIVE,
 )
-from cdmw.ui.themes import build_app_stylesheet, get_theme
 
 DIRECT_BACKEND_VALUES = {
     UPSCALE_BACKEND_REALESRGAN_NCNN,
@@ -93,10 +91,6 @@ class SafeUpscaleWizard(QDialog):
 
         title = QLabel("Run Summary")
         title.setObjectName("WizardTitle")
-        title_font = title.font()
-        title_font.setPointSize(title_font.pointSize() + 4)
-        title_font.setWeight(QFont.DemiBold)
-        title.setFont(title_font)
         root_layout.addWidget(title)
 
         subtitle = QLabel(
@@ -309,35 +303,7 @@ class SafeUpscaleWizard(QDialog):
         root_layout.addWidget(buttons)
 
     def set_theme(self, theme_key: str) -> None:
-        resolved = theme_key or DEFAULT_UI_THEME
-        self._theme_key = resolved
-        theme = get_theme(resolved)
-        extra_styles = f"""
-        QDialog#RunSummaryDialog {{
-            background: {theme["window"]};
-        }}
-        QLabel#WizardTitle {{
-            color: {theme["text_strong"]};
-        }}
-        QGroupBox {{
-            border: 1px solid {theme["border"]};
-            border-radius: 6px;
-            margin-top: 10px;
-            padding-top: 6px;
-            background: {theme["surface"]};
-        }}
-        QGroupBox::title {{
-            subcontrol-origin: margin;
-            subcontrol-position: top left;
-            left: 10px;
-            padding: 0 6px;
-            color: {theme["text_strong"]};
-        }}
-        QLabel#HintLabel {{
-            color: {theme["text_muted"]};
-        }}
-        """
-        self.setStyleSheet(build_app_stylesheet(resolved) + extra_styles)
+        self._theme_key = theme_key or DEFAULT_UI_THEME
 
     def populate_from_config(self, config: Mapping[str, Any]) -> None:
         self.set_source_summary(config)

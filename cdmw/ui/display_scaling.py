@@ -14,7 +14,7 @@ from time import monotonic
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QRegion, QWindow
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDockWidget, QFrame,
+    QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget, QFrame,
     QLabel, QLayout, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSizePolicy,
     QStackedWidget, QStyle, QStyleOptionButton, QStyleOptionToolButton,
     QToolButton, QVBoxLayout, QWidget,
@@ -57,6 +57,8 @@ def protect_control_text(widget: QWidget) -> None:
     if isinstance(widget, QLineEdit) and isinstance(widget.parent(), (QAbstractSpinBox, QComboBox)):
         return  # The box around it keeps the height; a taller inner field would push the text down.
     is_button = isinstance(widget, QAbstractButton)
+    if is_button and widget.property("helpMark"):
+        return  # A small round "?" whose size never depends on the font.
     button_text = widget.text() if is_button else ""
     text_button = is_button and bool(button_text)
     if text_button and isinstance(widget, (QPushButton, QToolButton)):
@@ -404,6 +406,10 @@ class DisplayScalingPolicy(QObject):
             if isinstance(watched, (QAbstractButton, QComboBox, QLineEdit, QAbstractSpinBox, QLabel)):
                 self._controls.add(watched)
                 self._schedule()
+            if isinstance(watched, QDialog):
+                from cdmw.ui.window_look import even_window
+
+                even_window(watched)
             if watched.isWindow() and _normal_window(watched):
                 self.schedule_window_fit(watched)
         elif kind == QEvent.LayoutRequest:

@@ -72,6 +72,8 @@ from cdmw.services.action_chart_edit_service import (
     unknown_resources,
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
+from cdmw.ui.page_header import set_tone
 from cdmw.workers.utility_workers import UtilityTaskOutcome, UtilityWorker
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -268,12 +270,10 @@ class ActionChartEditorDialog(QDialog):
         self.title_label = QLabel(_file_name(self._path))
         self.title_label.setObjectName("actionChartTitleLabel")
         self.title_label.setToolTip(self._path)
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.title_label, delta=2, bold=True)
+        self.title_label.setProperty("pageTitle", True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         heading.addWidget(self.title_label)
-        self.header_label = QLabel()
+        self.header_label = ElidedLabel(mode=Qt.TextElideMode.ElideMiddle)
         self.header_label.setObjectName("HintLabel")
         self.header_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.header_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -1437,7 +1437,7 @@ class ActionChartEditorDialog(QDialog):
             self.export_button.setToolTip("Write the edited chart as a DMM mod.")
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
-        self.status_label.setStyleSheet("color: #d9534f;" if error else "")
+        set_tone(self.status_label, "error" if error else "")
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
 

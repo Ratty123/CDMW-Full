@@ -147,8 +147,8 @@ class ArchiveMeshModifyOriginalMixin:
         cancel_button = QPushButton("Cancel")
         create_button = QPushButton("Continue")
         create_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(create_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         def browse_parent() -> None:

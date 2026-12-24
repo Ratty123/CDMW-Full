@@ -193,8 +193,8 @@ class ArchiveModReadyExportMixin:
         cancel_button = QPushButton("Cancel")
         continue_button = QPushButton("Continue")
         continue_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(continue_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         result: List[object] = []

@@ -274,15 +274,9 @@ class ArchiveMeshSetupHelperMixin:
 
         metric_labels = {"Submeshes", "Faces", "Vertices", "UVs", "Skinning", "LOD", "Sidecar", "Texture slots"}
         metrics_frame = QFrame()
-        metrics_frame.setStyleSheet(
-            "QFrame {"
-            f"background: {theme['surface']};"
-            f"border: 1px solid {theme['border']};"
-            "border-radius: 6px;"
-            "}"
-        )
+        metrics_frame.setProperty("previewWell", True)
         metrics_grid = QGridLayout(metrics_frame)
-        metrics_grid.setContentsMargins(4, 4, 4, 4)
+        metrics_grid.setContentsMargins(8, 4, 8, 4)
         metrics_grid.setHorizontalSpacing(6)
         metrics_grid.setVerticalSpacing(0)
         metric_index = 0

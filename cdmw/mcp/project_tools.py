@@ -36,16 +36,20 @@ def _draft_root(call) -> Path:
 
 
 def _dmm_folder(call) -> str:
-    from cdmw.services.dmm_send import DMM_FOLDER_SETTING
+    """The DMM folder chosen in CDMW, or else the one found in DMM's usual places."""
+
+    from cdmw.services.dmm_send import DMM_FOLDER_SETTING, find_dmm
 
     def read():
         settings = getattr(window(call), "settings", None)
         return str(settings.value(DMM_FOLDER_SETTING, "") or "") if settings is not None else ""
 
     try:
-        return call.context.ui_call(read)
+        saved = call.context.ui_call(read)
     except ToolError:
-        return ""
+        saved = ""
+    found = find_dmm(saved)
+    return str(found) if found else saved
 
 
 def _game(call) -> str:

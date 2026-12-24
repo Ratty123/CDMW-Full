@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.shell.help_widgets import as_help_mark
+
 @dataclass(frozen=True, slots=True)
 class IntSliderSpinRow:
     slider: QSlider
@@ -33,9 +35,9 @@ class IntSliderSpinRow:
     row: QHBoxLayout
 
 def inline_help_button(text: str) -> QPushButton:
-    button = QPushButton("?")
+    button = QPushButton()
     button.setObjectName("InlineHelpButton")
-    button.setFixedSize(16, 16)
+    as_help_mark(button)
     button.setToolTip(str(text or "").strip())
     button.setFocusPolicy(Qt.NoFocus)
     return button

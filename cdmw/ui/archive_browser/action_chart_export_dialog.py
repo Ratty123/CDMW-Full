@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.page_header import set_tone
+
 SEND_TO_DMM = "dmm"
 SAVE_FOLDER = "folder"
 
@@ -64,7 +66,7 @@ class ActionChartExportDialog(QDialog):
         layout.addWidget(self.keep_checkbox)
         self.error_label = QLabel()
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet("color: #d9534f;")
+        set_tone(self.error_label, "error")
         layout.addWidget(self.error_label)
         buttons = QHBoxLayout()
         self.send_button = QPushButton("Send to DMM")

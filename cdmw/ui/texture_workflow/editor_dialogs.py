@@ -7,6 +7,8 @@ from typing import Dict, Optional
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QKeySequenceEdit, QVBoxLayout, QWidget
 
+from cdmw.ui.display_scaling import scrollable_content
+
 class ShortcutEditorDialog(QDialog):
     def __init__(
         self,
@@ -29,8 +31,9 @@ class ShortcutEditorDialog(QDialog):
         hint.setObjectName("HintLabel")
         layout.addWidget(hint)
 
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
+        rows = QWidget()
+        form = QFormLayout(rows)
+        form.setContentsMargins(12, 12, 12, 12)
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(6)
         for key, label in labels.items():
@@ -39,7 +42,10 @@ class ShortcutEditorDialog(QDialog):
             edit.setKeySequence(QKeySequence(shortcuts.get(key, defaults.get(key, ""))))
             self._edits[key] = edit
             form.addRow(label, edit)
-        layout.addLayout(form)
+        # There are more actions than a window has room for.
+        scroll = scrollable_content(rows, self)
+        scroll.setProperty("panel", True)
+        layout.addWidget(scroll, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         defaults_button = buttons.addButton("Defaults", QDialogButtonBox.ResetRole)
@@ -47,6 +53,7 @@ class ShortcutEditorDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+        self.resize(460, 560)
 
     def reset_to_defaults(self) -> None:
         for key, edit in self._edits.items():

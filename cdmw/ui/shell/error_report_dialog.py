@@ -154,7 +154,7 @@ class ErrorReportDialog(QDialog):
         self.title_label.setWordWrap(True)
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
         title_font = self.title_label.font()
-        title_font.setPointSizeF(title_font_points(title_font.pointSizeF(), 3))
+        title_font.setPointSizeF(title_font_points(title_font.pointSizeF(), 2))
         title_font.setBold(True)
         self.title_label.setFont(title_font)
         title_col.addWidget(self.title_label)
@@ -340,7 +340,7 @@ class ErrorReportDialog(QDialog):
         layout.setSpacing(6)
 
         self.copy_button = QPushButton("Copy Error", footer)
-        self.copy_button.setObjectName("ErrorReportPrimaryButton")
+        self.copy_button.setProperty("primaryAction", True)
         self.copy_button.setDefault(True)
         self.copy_button.clicked.connect(self.copy_error_report)
 

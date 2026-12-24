@@ -7,11 +7,8 @@ from types import SimpleNamespace
 from cdmw.ui.archive_browser.static_replacement_dialog_prompt_deps import (
     install_static_replacement_prompt_dependencies,
 )
-from cdmw.ui.archive_browser.static_replacement_dialog_ui_sections import (
-    _alignment_dialog_control_heights,
-    _alignment_dialog_font_sizes,
-)
 from cdmw.ui.themes import get_theme
+from cdmw.ui.unified_style import PANEL_RADIUS
 
 install_static_replacement_prompt_dependencies(globals())
 
@@ -213,125 +210,23 @@ def create_static_replacement_prompt_shell(context: dict[str, object]) -> Simple
     alignment_dialog_base_stylesheet = dialog.styleSheet()
 
     def _alignment_dialog_font_stylesheet() -> str:
-        font_sizes = _alignment_dialog_font_sizes(context)
+        """The colours of this window's own tool columns; every size comes from the app's style sheet."""
+
         theme = get_theme(str(getattr(self.shell, "current_theme_key", "") or ""))
-        ui_font_size, data_font_size = int(font_sizes["ui"]), int(font_sizes["data"])
-        hint_font_size = int(font_sizes["hint"])
-        heights = _alignment_dialog_control_heights(context, ui_font_size, data_font_size)
-        button_min_height, field_min_height = heights["button"], heights["field"]
-        help_button_size = heights["help_button"]
         return f"""
-        QDialog#MeshReplacementAlignmentDialog {{
-            font-size: {ui_font_size}pt;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QLabel {{
-            font-size: {ui_font_size}pt;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QLabel#HintLabel {{
-            color: {theme["text_muted"]};
-            font-size: {hint_font_size}pt;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QGroupBox {{
-            font-size: {ui_font_size}pt;
-            font-weight: 600;
-            margin-top: 5px;
-            padding-top: 5px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QGroupBox::title {{
-            subcontrol-origin: margin;
-            left: 5px;
-            padding: 0 2px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QTabBar::tab {{
-            font-size: {ui_font_size}pt;
-            padding: 2px 7px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QCheckBox {{
-            font-size: {ui_font_size}pt;
-            spacing: 3px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QPushButton {{
-            font-size: {ui_font_size}pt;
-            padding: 1px 5px;
-            min-height: {button_min_height}px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QComboBox,
-        QDialog#MeshReplacementAlignmentDialog QLineEdit,
-        QDialog#MeshReplacementAlignmentDialog QSpinBox,
-        QDialog#MeshReplacementAlignmentDialog QDoubleSpinBox {{
-            font-size: {data_font_size}pt;
-            min-height: {field_min_height}px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QTreeWidget {{
-            font-size: {data_font_size}pt;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QTreeWidget::item {{
-            padding: 0 2px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QHeaderView::section {{
-            font-size: {data_font_size}pt;
-            padding: 0 3px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QTextBrowser,
-        QDialog#MeshReplacementAlignmentDialog QTextEdit,
-        QDialog#MeshReplacementAlignmentDialog QPlainTextEdit {{
-            font-size: {data_font_size}pt;
-            line-height: 1.08;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QProgressBar {{
-            font-size: {ui_font_size}pt;
-            min-height: {button_min_height}px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QPushButton#InlineHelpButton {{
-            color: {theme["accent"]};
-            font-weight: 700;
-            min-width: {help_button_size}px;
-            max-width: {help_button_size}px;
-            min-height: {help_button_size}px;
-            max-height: {help_button_size}px;
-            padding: 0;
-            border-radius: {help_button_size // 2}px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QFrame#MeshEditVerticalToolPalette {{
-            background: {theme["surface_alt"]};
-            border: 1px solid {theme["border"]};
-            border-radius: 4px;
+        QDialog#MeshReplacementAlignmentDialog QFrame#MeshEditVerticalToolPalette,
+        QDialog#MeshReplacementAlignmentDialog QFrame#ClassicMeshEditPreviewToolbar {{
+            background: {theme["surface"]};
+            border: none;
+            border-radius: {PANEL_RADIUS}px;
             padding: 2px;
         }}
         QDialog#MeshReplacementAlignmentDialog QFrame#MeshEditVerticalToolPalette QToolButton {{
-            font-size: {ui_font_size}pt;
             text-align: left;
-            padding: 2px 6px;
-            color: {theme["text"]};
-            border: 1px solid {theme["button_border"]};
-            border-radius: 3px;
-            background: {theme["button"]};
-        }}
-        QDialog#MeshReplacementAlignmentDialog QFrame#MeshEditVerticalToolPalette QToolButton:checked {{
-            color: {theme["accent_text"]};
-            background: {theme["accent"]};
-            border-color: {theme["accent"]};
-            font-weight: 700;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QFrame#ClassicMeshEditPreviewToolbar {{
-            background: {theme["surface_alt"]};
-            border: 1px solid {theme["border"]};
-            border-radius: 4px;
         }}
         QDialog#MeshReplacementAlignmentDialog QFrame#ClassicMeshEditPreviewActionBar QToolButton {{
-            font-size: {hint_font_size}pt;
-            padding: 1px 3px;
+            padding: 2px 4px;
             min-width: 40px;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QFrame#ClassicMeshEditPreviewActionBar QToolButton:checked {{
-            color: {theme["accent_text"]};
-            background: {theme["accent"]};
-            border: 1px solid {theme["accent"]};
-            font-weight: 700;
-        }}
-        QDialog#MeshReplacementAlignmentDialog QWidget#ClassicMeshEditPreviewOptions QLabel,
-        QDialog#MeshReplacementAlignmentDialog QWidget#ClassicMeshEditPreviewOptions QCheckBox {{
-            font-size: {hint_font_size}pt;
         }}
         """
 

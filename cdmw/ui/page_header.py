@@ -11,7 +11,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFrame, QGroupBox, QHBoxLayout, QLabel, QSizePolicy, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtGui import QBrush, QColor
+from PySide6.QtWidgets import (
+    QApplication, QFrame, QGroupBox, QHBoxLayout, QLabel, QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
+)
 
 #: Between the window's edges and a page's content, and between a page's panels.
 PAGE_MARGIN = 8
@@ -83,6 +86,36 @@ def page_title(text: str, parent: QWidget | None = None) -> QLabel:
     label = QLabel(text, parent)
     label.setObjectName("PageTitle")
     return label
+
+
+def set_tone(label: QLabel, tone: str = "") -> None:
+    """Colour ``label`` as an ``error``, a ``warning`` or an ``accent``; without a tone it is plain text."""
+
+    if (label.property("tone") or "") == tone:
+        return
+    label.setProperty("tone", tone)
+    style = label.style()
+    style.unpolish(label)
+    style.polish(label)
+
+
+#: What a cell says about its row -> the theme colour behind it, and how much of that colour shows.
+_CELL_TINTS = {"ready": ("accent", 60), "warning": ("warning_text", 60), "error": ("error", 60)}
+
+
+def cell_tint(meaning: str) -> QBrush:
+    """The background of a list cell that says ``ready``, ``warning`` or ``error``; ``plain`` has none."""
+
+    from cdmw.ui.themes import get_theme
+
+    if meaning not in _CELL_TINTS:
+        return QBrush()
+    app = QApplication.instance()
+    theme = get_theme(str((app.property("_cdmw_theme_key") if app is not None else "") or ""))
+    key, alpha = _CELL_TINTS[meaning]
+    colour = QColor(theme[key])
+    colour.setAlpha(alpha)
+    return QBrush(colour)
 
 
 def use_page_tabs(tabs: QTabWidget, tools: Iterable[QWidget] = ()) -> QWidget:

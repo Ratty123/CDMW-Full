@@ -70,9 +70,7 @@ class LiveMocapMixin:
         ))
         self._live_mocap_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._live_mocap_preview.setFixedHeight(115)
-        self._live_mocap_preview.setStyleSheet(
-            "background-color: #111317; color: #c8d0dc; padding: 6px; border: 1px solid #2b303a; border-radius: 6px;"
-        )
+        self._live_mocap_preview.setProperty("previewWell", True)
         self._live_mocap_preview.setWordWrap(True)
         form.add_wide(self._live_mocap_preview)
 

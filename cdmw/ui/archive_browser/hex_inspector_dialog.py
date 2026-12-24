@@ -47,6 +47,7 @@ from cdmw.core.hex_inspector import (
     parse_offset_text,
     validate_patched_file,
 )
+from cdmw.ui.page_header import set_tone
 from cdmw.workers.thread_lifetime import release_worker_after_thread
 from cdmw.workers.utility_workers import UtilityTaskOutcome, UtilityWorker
 
@@ -252,7 +253,7 @@ class HexPatchExportDialog(QDialog):
         form.addRow(QLabel("Description:"), self.description_edit)
         layout.addLayout(form, 1)
         self.error_label = QLabel()
-        self.error_label.setStyleSheet("color: #d9534f;")
+        set_tone(self.error_label, "error")
         layout.addWidget(self.error_label)
         buttons = QHBoxLayout()
         self.send_button = QPushButton("Send to DMM")
@@ -828,7 +829,7 @@ class HexInspectorDialog(QDialog):
         self._valid_structure = ok
         self._validation_message = message
         self.validation_label.setText(message)
-        self.validation_label.setStyleSheet("" if ok else "color: #d9534f;")
+        set_tone(self.validation_label, "" if ok else "error")
 
     def has_changes(self) -> bool:
         return self.model.has_changes()
@@ -858,7 +859,7 @@ class HexInspectorDialog(QDialog):
         self.section_combo.setEnabled(not busy)
 
     def _set_status(self, text: str, *, error: bool = False) -> None:
-        self.status_label.setStyleSheet("color: #d9534f;" if error else "")
+        set_tone(self.status_label, "error" if error else "")
         self.status_label.setText(text)
 
     # --- export & close -----------------------------------------------------------------

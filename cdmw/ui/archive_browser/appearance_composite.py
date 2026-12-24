@@ -125,8 +125,8 @@ class ArchiveAppearanceCompositeMixin:
         cancel_button = QPushButton("Cancel")
         choose_button = QPushButton("Use Target Component" if package_mode else "Use Override")
         choose_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(choose_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         cancel_button.clicked.connect(dialog.reject)
         choose_button.clicked.connect(dialog.accept)
@@ -273,8 +273,8 @@ class ArchiveAppearanceCompositeMixin:
         cancel_button = QPushButton("Cancel")
         preview_button = QPushButton("Preview")
         preview_button.setDefault(True)
-        button_row.addWidget(cancel_button)
         button_row.addWidget(preview_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
 
         def set_defaults() -> None:

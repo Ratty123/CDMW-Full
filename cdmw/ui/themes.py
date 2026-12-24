@@ -1015,109 +1015,58 @@ def _app_navigation_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -
 
 def _problem_report_stylesheet(theme: Dict[str, str]) -> str:
     return f"""
-    QDialog#ProblemReportDialog, QWidget#ProblemReportPage {{
-        background: {theme["window"]};
+    QWidget#ProblemReportPage {{
+        background: {theme["surface"]};
     }}
-    QDialog#ProblemReportDialog QLineEdit,
-    QDialog#ProblemReportDialog QPlainTextEdit,
-    QDialog#ProblemReportDialog QComboBox {{
-        background: {theme["field"]};
-        border: 1px solid {theme["border_strong"]};
+    QDialog#ProblemReportDialog QStackedWidget {{
+        background: {theme["surface"]};
+        border-radius: 8px;
     }}
-    QDialog#ProblemReportDialog QComboBox::down-arrow {{
-        image: none;
-    }}
-    QDialog#ProblemReportDialog QLineEdit:focus,
-    QDialog#ProblemReportDialog QPlainTextEdit:focus,
-    QDialog#ProblemReportDialog QComboBox:focus {{
-        border-color: {theme["accent"]};
-    }}
-    QDialog#ProblemReportDialog QPushButton#EditorPrimaryButton {{
-        background: {theme["accent"]};
-        color: {theme["accent_text"]};
-        border: 1px solid {theme["accent"]};
-    }}
-    QDialog#ProblemReportDialog QPushButton#EditorPrimaryButton:hover:enabled {{
-        background: {theme["accent_soft"]};
-        color: {theme["text_strong"]};
-    }}
-    QDialog#ProblemReportDialog QPushButton#EditorPrimaryButton:disabled {{
-        background: {theme["button_disabled"]};
-        color: {theme["button_disabled_text"]};
-        border-color: {theme["border"]};
-    }}
-    QDialog#ProblemReportDialog QPushButton#ProblemReportQuietButton {{
+    QPushButton#ProblemReportQuietButton {{
         background: transparent;
         color: {theme["text_muted"]};
-        border: none;
+        border: 1px solid transparent;
     }}
-    QDialog#ProblemReportDialog QPushButton#ProblemReportQuietButton:hover {{
+    QPushButton#ProblemReportQuietButton:hover {{
         background: {theme["button_hover"]};
         color: {theme["text_strong"]};
     }}
-    QLabel#ProblemReportTitle, QLabel#ProblemReportFieldLabel {{
+    QLabel#ProblemReportFieldLabel {{
         color: {theme["text_strong"]};
     }}
-    QLabel#ProblemReportFieldLabel {{
-        font-weight: 600;
-    }}
     QTextBrowser#ProblemReportSummary {{
-        background: {theme["window"]};
+        background: transparent;
         border: none;
         padding: 0px;
     }}
-    QFrame#ProblemReportHeader {{
-        background: {theme["window"]};
-        border-bottom: 1px solid {theme["border"]};
-    }}
-    QFrame#ProblemReportRail {{
-        background: {theme["surface"]};
-        border-right: 1px solid {theme["border"]};
-    }}
-    QDialog#ProblemReportDialog QPushButton#ProblemReportStep {{
+    QPushButton#ProblemReportStep {{
         text-align: left;
         background: transparent;
-        border: none;
+        border: 1px solid transparent;
     }}
-    QDialog#ProblemReportDialog QPushButton#ProblemReportStep:checked,
-    QDialog#ProblemReportDialog QPushButton#ProblemReportStep:checked:hover {{
+    QPushButton#ProblemReportStep:checked,
+    QPushButton#ProblemReportStep:checked:hover {{
         background: {theme["accent_soft"]};
         color: {theme["text_strong"]};
+        border: 1px solid transparent;
     }}
-    QDialog#ProblemReportDialog QPushButton#ProblemReportStep:hover {{
+    QPushButton#ProblemReportStep:hover {{
         background: {theme["button_hover"]};
     }}
     QLabel#ProblemReportMuted {{
         color: {theme["text_muted"]};
         background: transparent;
     }}
-    QToolButton#ProblemReportHelp {{
-        color: {theme["text_muted"]};
-        background: transparent;
-        border: 1px solid {theme["border_strong"]};
-        border-radius: 9px;
-        min-width: 18px;
-        min-height: 18px;
-        padding: 0px;
-    }}
-    QToolButton#ProblemReportHelp:hover {{
-        color: {theme["text_strong"]};
-        background: {theme["accent_soft"]};
-    }}
-    QFrame#ProblemReportFooter {{
-        border-top: 1px solid {theme["border"]};
-        background: {theme["window"]};
-    }}
     QLabel#ProblemReportStatus {{
-        padding: 8px 24px;
+        padding: 8px 12px;
         color: {theme["text_strong"]};
         background: {theme["accent_soft"]};
     }}
     QLabel#ProblemReportReference {{
-        padding: 18px;
+        padding: 12px;
         color: {theme["text_strong"]};
-        background: {theme["surface"]};
-        border: 1px solid {theme["border_strong"]};
+        background: {theme["field"]};
+        border: 1px solid {theme["border"]};
         border-radius: 5px;
         font-weight: 600;
     }}
@@ -1130,19 +1079,19 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
         background: {theme["window"]};
     }}
     QFrame#ErrorReportHeader {{
-        background: {theme["surface"]};
-        border-bottom: 1px solid {theme["border"]};
+        background: {theme["window"]};
+        border: none;
     }}
     QFrame#ErrorReportCard,
     QFrame#ErrorReportContextCard {{
         background: {theme["surface"]};
-        border: 1px solid {theme["border_strong"]};
-        border-radius: 6px;
+        border: none;
+        border-radius: 8px;
     }}
     QFrame#ErrorReportGuidance {{
         background: {theme["warning_bg"]};
         border: 1px solid {theme["warning_border"]};
-        border-radius: 6px;
+        border-radius: 8px;
     }}
     QLabel#ErrorReportGuidanceText {{
         color: {theme["warning_text"]};
@@ -1150,11 +1099,10 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
     }}
     QLabel#ErrorReportTitle {{
         color: {theme["text_strong"]};
-        font-weight: 700;
+        font-weight: 600;
     }}
     QLabel#ErrorReportFieldLabel {{
         color: {theme["text_muted"]};
-        font-weight: 600;
     }}
     QLabel#ErrorReportFieldValue {{
         color: {theme["text_strong"]};
@@ -1168,9 +1116,9 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
     QLabel#ErrorReportSeverityBadge {{
         background: {theme["error"]};
         color: {theme["window"]};
-        border-radius: 4px;
+        border-radius: 5px;
         padding: 2px 8px;
-        font-weight: 700;
+        font-weight: 600;
     }}
     QLabel#ErrorReportSeverityBadge[severity="warning"] {{
         background: {theme["warning_bg"]};
@@ -1184,39 +1132,19 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
     QLabel#ErrorReportCodeBadge {{
         background: {theme["surface_alt"]};
         color: {theme["text_strong"]};
-        border: 1px solid {theme["border_strong"]};
-        border-radius: 4px;
+        border: 1px solid {theme["border"]};
+        border-radius: 5px;
         padding: 2px 8px;
         font-weight: 600;
     }}
-    QDialog#ErrorReportDialog QPlainTextEdit {{
-        background: {theme["field"]};
-        color: {theme["text"]};
-        border: 1px solid {theme["border_strong"]};
-    }}
     QFrame#ErrorReportFooter {{
-        background: {theme["surface"]};
-        border-top: 1px solid {theme["border"]};
+        background: {theme["window"]};
+        border: none;
     }}
     QLabel#ErrorReportStatus {{
-        padding: 6px 14px;
+        padding: 6px 12px;
         color: {theme["text_strong"]};
         background: {theme["accent_soft"]};
-        border-top: 1px solid {theme["border"]};
-    }}
-    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton {{
-        background: {theme["accent"]};
-        color: {theme["accent_text"]};
-        border: 1px solid {theme["accent"]};
-    }}
-    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:hover:enabled {{
-        background: {theme["accent_soft"]};
-        color: {theme["text_strong"]};
-    }}
-    QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:disabled {{
-        background: {theme["button_disabled"]};
-        color: {theme["button_disabled_text"]};
-        border-color: {theme["border"]};
     }}
     QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton {{
         background: transparent;
@@ -1231,7 +1159,7 @@ def _error_report_stylesheet(theme: Dict[str, str]) -> str:
         color: {theme["error"]};
         background: transparent;
         border: 1px solid transparent;
-        border-radius: 4px;
+        border-radius: 5px;
         padding: 2px 8px;
         font-weight: 600;
     }}

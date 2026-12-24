@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from html import escape
-
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
+from cdmw.ui.shell.help_widgets import help_tooltip, make_help_button
 from cdmw.ui.widgets import FlatSectionPanel
 
 __all__ = [
@@ -21,17 +20,12 @@ __all__ = [
 
 
 def wrapped_help_tooltip(text: str, *, width: int = 380) -> str:
-    tooltip_html = escape(str(text)).replace("\n", "<br>")
-    return f"<qt><div style='width: {width}px; white-space: normal;'>{tooltip_html}</div></qt>"
+    return help_tooltip(text, width=width)
 
 
 def make_research_help_button(text: str) -> QToolButton:
-    button = QToolButton()
-    button.setText("?")
+    button = make_help_button(text)
     button.setToolTip(wrapped_help_tooltip(text))
-    button.setCursor(Qt.WhatsThisCursor)
-    button.setAutoRaise(True)
-    button.setFixedSize(22, 22)
     return button
 
 

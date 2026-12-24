@@ -7,10 +7,10 @@ from pathlib import PurePosixPath
 from typing import Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from cdmw.models import ArchiveEntry
+from cdmw.ui.page_header import cell_tint
 
 
 AttachmentDonorKey = Tuple[str, str, int]
@@ -152,9 +152,9 @@ def make_attachment_donor_candidate_item(
     item.setToolTip(4, source)
     ext = str(candidate.extension or "").lower()
     if ext in {".pac", ".pam", ".pamlod"}:
-        item.setBackground(1, QBrush(QColor("#4886efac")))
+        item.setBackground(1, cell_tint("ready"))
     elif ext == ".prefab":
-        item.setBackground(1, QBrush(QColor("#4867e8f9")))
+        item.setBackground(1, cell_tint("ready"))
     return item
 
 

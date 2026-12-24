@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from cdmw.ui.page_header import cell_tint
 
 def _dialog_step_0053(_state):
     def _hkx_preview_placement_status_suffix() -> str:
@@ -199,11 +200,11 @@ def _dialog_step_0058(_state):
                 )
                 item.setData(0, _state.Qt.UserRole, candidate)
                 if strength == "strong":
-                    item.setBackground(0, _state.QBrush(_state.QColor("#4886efac")))
+                    item.setBackground(0, cell_tint("ready"))
                 elif strength == "inferred":
-                    item.setBackground(0, _state.QBrush(_state.QColor("#48fbbf24")))
+                    item.setBackground(0, cell_tint("warning"))
                 else:
-                    item.setBackground(0, _state.QBrush(_state.QColor("#48fca5a5")))
+                    item.setBackground(0, cell_tint("error"))
                 picker_tree.addTopLevelItem(item)
             if picker_tree.topLevelItemCount() > 0:
                 picker_tree.setCurrentItem(picker_tree.topLevelItem(0))

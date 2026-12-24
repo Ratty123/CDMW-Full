@@ -18,6 +18,7 @@ from cdmw.services.text_search_service import (
 from cdmw.models import ArchiveEntry
 from cdmw.services.active_ui_translation import translate_active_ui_text as tr
 from cdmw.services.workspace_layout import workspace_paths
+from cdmw.ui.page_header import set_tone
 from cdmw.ui.text_search.workers import TextSearchWorker, shutdown_thread as _shutdown_thread
 
 #: The empty results' states (P11 step 6): one sentence and the next step.
@@ -46,7 +47,16 @@ class TextSearchSettingsMixin:
 
     def _handle_source_changed(self) -> None:
         self._apply_source_state()
+        self._update_controls()
         self.schedule_settings_save()
+
+    def _refuse_search(self, message: str, *, log: bool = True) -> None:
+        """Say above the log, on the page itself, why Search did nothing."""
+        set_tone(self.search_progress_label, "warning")
+        self.search_progress_label.setText(message)
+        self.status_message_requested.emit(message, True)
+        if log:
+            self.append_log(f"ERROR: {message}")
 
     def _apply_source_state(self) -> None:
         loose_mode = self.source_combo.currentData() == "loose"
@@ -382,7 +392,7 @@ class TextSearchControllerMixin:
 
         query = self.query_edit.text().strip()
         if not query:
-            self.status_message_requested.emit("Type the text to find first.", True)
+            self._refuse_search("Type the text to find first.", log=False)
             self.query_edit.setFocus()
             return
         source_kind = str(self.source_combo.currentData())
@@ -394,23 +404,17 @@ class TextSearchControllerMixin:
         if source_kind == "archive":
             remote_ready = getattr(self, "_catalogue_archive_ready", lambda: False)()
             if not self.archive_entries and not remote_ready:
-                message = "Scan archives first, or switch the source to a loose folder."
-                self.status_message_requested.emit(message, True)
-                self.append_log(f"ERROR: {message}")
+                self._refuse_search("Scan archives first, or switch the source to a loose folder.")
                 return
         else:
             loose_root_text = self.loose_root_edit.text().strip()
             if not loose_root_text:
-                message = "Choose the folder to search under Options."
                 self.options_section.set_expanded(True)
-                self.status_message_requested.emit(message, True)
-                self.append_log(f"ERROR: {message}")
+                self._refuse_search("Choose the folder to search under Options.")
                 return
             loose_root = Path(loose_root_text).expanduser()
             if not loose_root.exists() or not loose_root.is_dir():
-                message = f"This folder does not exist: {loose_root}"
-                self.status_message_requested.emit(message, True)
-                self.append_log(f"ERROR: {message}")
+                self._refuse_search(f"This folder does not exist: {loose_root}")
                 return
 
         self.search_results = []
@@ -434,6 +438,7 @@ class TextSearchControllerMixin:
         self.preview_text_cache = ""
         self.preview_find_status_label.setText("Searching...")
         self.results_summary_label.setText("Search in progress...")
+        set_tone(self.search_progress_label)
         self.search_progress_label.setText("Preparing search...")
         self.search_progress_bar.setRange(0, 0)
         self.search_progress_bar.setFormat("Working...")

@@ -9,7 +9,6 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -51,6 +50,7 @@ from cdmw.ui.archive_browser.workflow_dependencies import (
 from cdmw.workers.attachment_io_workers import AttachmentPayloadReadRequest, AttachmentPayloadReadResult, run_attachment_payload_read
 from cdmw.ui.shell.theme_controller import build_monospace_font
 from cdmw.ui.widgets import PreviewSyntaxHighlighter
+from cdmw.ui.page_header import cell_tint
 
 
 def _attachment_socket_editor_dependencies(
@@ -512,11 +512,11 @@ class ArchiveAttachmentSocketEditorMixin:
                 item.setData(0, Qt.UserRole, other_socket)
                 item.setData(1, Qt.UserRole, current_index)
                 if status == "Same":
-                    item.setBackground(7, QBrush(QColor("#4886efac")))
+                    item.setBackground(7, cell_tint("ready"))
                 elif status.startswith("Different"):
-                    item.setBackground(7, QBrush(QColor("#48fde68a")))
+                    item.setBackground(7, cell_tint("warning"))
                 else:
-                    item.setBackground(7, QBrush(QColor("#4867e8f9")))
+                    item.setBackground(7, cell_tint("ready"))
                 for column in range(compare_tree.columnCount()):
                     item.setToolTip(column, item.text(column))
                 compare_tree.addTopLevelItem(item)

@@ -6,6 +6,8 @@ from PySide6.QtWidgets import QApplication
 
 from cdmw.constants import DEFAULT_UI_THEME
 from cdmw.ui.theme_schemes import UI_THEME_SCHEMES
+from cdmw.ui.themes import get_theme
+from cdmw.ui.unified_style import RADIUS
 
 
 _UI_THEME_CAPABILITY = "ui_theme_state_v1"
@@ -43,25 +45,24 @@ class DotNetPreviewHostThemeMixin:
         self._sync_dotnet_theme()
 
     def _apply_qt_host_theme(self) -> None:
-        theme = UI_THEME_SCHEMES[self._theme_key]
+        theme = get_theme(self._theme_key)
         self._camera_hint.setStyleSheet(
             f"color: {theme['text_muted']}; background: {theme['surface']};"
         )
         self._status_panel.setStyleSheet(
             "QFrame#DotNetPreviewStatusPanel {"
-            f" background: {theme['window']}; border: 1px solid {theme['border']};"
-            " }"
+            f" background: {theme['window']}; border: none; }}"
             f"QLabel {{ color: {theme['text']}; }}"
         )
         self._resident_banner.setStyleSheet(
             "QFrame#DotNetPreviewResidentBanner {"
-            f" background: {theme['surface_alt']}; border: 1px solid {theme['border_strong']};"
-            " border-radius: 2px; }"
+            f" background: {theme['surface_alt']}; border: 1px solid {theme['border']};"
+            f" border-radius: {RADIUS}px; }}"
             f"QLabel {{ color: {theme['text_strong']}; }}"
         )
 
     def _theme_protocol_payload(self) -> dict[str, object]:
-        theme = UI_THEME_SCHEMES[self._theme_key]
+        theme = get_theme(self._theme_key)
         return {
             "event": "ui_theme_state",
             "protocol_version": 2,

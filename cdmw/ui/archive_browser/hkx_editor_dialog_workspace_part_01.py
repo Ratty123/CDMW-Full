@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from cdmw.ui.page_header import cell_tint
 
 def _dialog_step_0066(_state):
     def _style_modding_workspace_item(item: QTreeWidgetItem) -> None:
@@ -8,26 +9,26 @@ def _dialog_step_0066(_state):
         risk = str(item.text(2) or "").casefold()
         linked_by = str(item.text(4) or "")
         if safety == "Import-safe":
-            item.setBackground(1, _state.QBrush(_state.QColor("#489fd0ff")))
-            item.setBackground(0, _state.QBrush(_state.QColor("#48dbeafe")))
+            item.setBackground(1, cell_tint("ready"))
+            item.setBackground(0, cell_tint("ready"))
         elif safety == "Read-only candidate":
-            item.setBackground(1, _state.QBrush(_state.QColor("#48fde68a")))
-            item.setBackground(0, _state.QBrush(_state.QColor("#48e5e7eb")))
+            item.setBackground(1, cell_tint("warning"))
+            item.setBackground(0, cell_tint("plain"))
         elif safety == "Structural blocked":
-            item.setBackground(1, _state.QBrush(_state.QColor("#48fca5a5")))
-            item.setBackground(0, _state.QBrush(_state.QColor("#48cbd5e1")))
+            item.setBackground(1, cell_tint("error"))
+            item.setBackground(0, cell_tint("plain"))
         if "low" in risk or "existing" in risk:
-            item.setBackground(2, _state.QBrush(_state.QColor("#4886efac")))
+            item.setBackground(2, cell_tint("ready"))
         elif "medium" in risk or "required" in risk:
-            item.setBackground(2, _state.QBrush(_state.QColor("#48fde68a")))
+            item.setBackground(2, cell_tint("warning"))
         elif risk:
-            item.setBackground(2, _state.QBrush(_state.QColor("#48fca5a5")))
+            item.setBackground(2, cell_tint("error"))
         if linked_by in {"Fixup-backed", "Owner-array"}:
-            item.setBackground(4, _state.QBrush(_state.QColor("#4867e8f9")))
+            item.setBackground(4, cell_tint("ready"))
         elif linked_by == "Inferred":
-            item.setBackground(4, _state.QBrush(_state.QColor("#48fde68a")))
+            item.setBackground(4, cell_tint("warning"))
         elif linked_by:
-            item.setBackground(4, _state.QBrush(_state.QColor("#48cbd5e1")))
+            item.setBackground(4, cell_tint("plain"))
     _state._style_modding_workspace_item = _style_modding_workspace_item
 
 def _dialog_step_0067(_state):
@@ -262,18 +263,18 @@ def _dialog_step_0072(_state):
             data["computed_risk"] = risk
             item.setData(0, _state.BROWSER_DATA_ROLE, data)
             if safe_rows > 0:
-                item.setBackground(2, _state.QBrush(_state.QColor("#4886efac")))
+                item.setBackground(2, cell_tint("ready"))
             elif context_rows > 0:
-                item.setBackground(3, _state.QBrush(_state.QColor("#48fde68a")))
+                item.setBackground(3, cell_tint("warning"))
             else:
-                item.setBackground(4, _state.QBrush(_state.QColor("#489aa7b4")))
+                item.setBackground(4, cell_tint("plain"))
             risk_key = risk.casefold()
             if risk_key in {"low", "safe"}:
-                item.setBackground(4, _state.QBrush(_state.QColor("#4886efac")))
+                item.setBackground(4, cell_tint("ready"))
             elif "medium" in risk_key or "context" in risk_key:
-                item.setBackground(4, _state.QBrush(_state.QColor("#48fde68a")))
+                item.setBackground(4, cell_tint("warning"))
             elif "high" in risk_key or "read-only" in risk_key:
-                item.setBackground(4, _state.QBrush(_state.QColor("#48fca5a5")))
+                item.setBackground(4, cell_tint("error"))
             item.setToolTip(
                 0,
                 "Double-click to filter values for this area. Safe rows are importable fixed-size CDMW patch targets; context rows are naming/link evidence.",

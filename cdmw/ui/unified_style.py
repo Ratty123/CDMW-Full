@@ -167,6 +167,23 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     QToolButton[hasMenu="true"] {{
         padding-right: {button_x + 14}px;
     }}
+    QToolButton[helpMark="true"],
+    QPushButton[helpMark="true"] {{
+        min-width: 16px;
+        max-width: 16px;
+        min-height: 16px;
+        max-height: 16px;
+        padding: 0px;
+        color: {theme["text_muted"]};
+        background: transparent;
+        border: 1px solid {theme["border"]};
+        border-radius: 9px;
+    }}
+    QToolButton[helpMark="true"]:hover:enabled,
+    QPushButton[helpMark="true"]:hover:enabled {{
+        color: {theme["text_strong"]};
+        border-color: {theme["border_strong"]};
+    }}
     QToolButton[iconOnly="true"],
     QPushButton[iconOnly="true"] {{
         padding: {pad_y}px 4px;
@@ -470,13 +487,28 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         color: {theme["text"]};
         font-weight: 400;
     }}
-    QLabel#PageTitle {{
-        padding: 0px 6px 0px 2px;
+    QLabel#PageTitle,
+    QLabel#WizardTitle,
+    QLabel[pageTitle="true"] {{
+        padding: 0px 6px 0px 0px;
+        qproperty-indent: 0;
         color: {theme["text_strong"]};
         font-weight: 600;
     }}
     QLabel[hint="true"] {{
         color: {theme["text_muted"]};
+    }}
+    QLabel[tone="error"],
+    QLabel#HintLabel[tone="error"] {{
+        color: {theme["error"]};
+    }}
+    QLabel[tone="warning"],
+    QLabel#HintLabel[tone="warning"] {{
+        color: {theme["warning_text"]};
+    }}
+    QLabel[tone="accent"],
+    QLabel#HintLabel[tone="accent"] {{
+        color: {theme["accent"]};
     }}
     QLabel#FlatSectionTitle {{
         padding: 0px;

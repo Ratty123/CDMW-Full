@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Mapping, Optional, Sequence
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -18,7 +17,6 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.constants import DEFAULT_UI_THEME
-from cdmw.ui.themes import build_app_stylesheet, get_theme
 from cdmw.ui.widgets import make_tree_columns_persistent
 
 
@@ -47,10 +45,6 @@ class TexturePolicyPreviewDialog(QDialog):
 
         title = QLabel("Per-Texture Processing Plan")
         title.setObjectName("WizardTitle")
-        title_font = title.font()
-        title_font.setPointSize(title_font.pointSize() + 4)
-        title_font.setWeight(QFont.DemiBold)
-        title.setFont(title_font)
         root_layout.addWidget(title)
 
         self.summary_label = QLabel(
@@ -122,35 +116,7 @@ class TexturePolicyPreviewDialog(QDialog):
         self.tree.currentItemChanged.connect(self._handle_selection_changed)
 
     def set_theme(self, theme_key: str) -> None:
-        resolved = theme_key or DEFAULT_UI_THEME
-        self._theme_key = resolved
-        theme = get_theme(resolved)
-        extra_styles = f"""
-        QDialog#TexturePolicyPreviewDialog {{
-            background: {theme["window"]};
-        }}
-        QLabel#WizardTitle {{
-            color: {theme["text_strong"]};
-        }}
-        QLabel#HintLabel {{
-            color: {theme["text_muted"]};
-        }}
-        QGroupBox {{
-            border: 1px solid {theme["border"]};
-            border-radius: 6px;
-            margin-top: 10px;
-            padding-top: 6px;
-            background: {theme["surface"]};
-        }}
-        QGroupBox::title {{
-            subcontrol-origin: margin;
-            subcontrol-position: top left;
-            left: 10px;
-            padding: 0 6px;
-            color: {theme["text_strong"]};
-        }}
-        """
-        self.setStyleSheet(build_app_stylesheet(resolved) + extra_styles)
+        self._theme_key = theme_key or DEFAULT_UI_THEME
 
     def set_payload(self, payload: Mapping[str, object]) -> None:
         summary = payload.get("summary", {})

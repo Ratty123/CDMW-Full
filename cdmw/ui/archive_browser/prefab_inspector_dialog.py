@@ -313,9 +313,7 @@ class PrefabInspectorDialog(PrefabRowsMixin, PrefabEditingMixin, PrefabStructure
         heading.setSpacing(2)
         self.title_label = QLabel(self._heading)
         self.title_label.setObjectName("prefabInspectorTitle")
-        from cdmw.ui.shell.theme_controller import apply_relative_font
-
-        apply_relative_font(self.title_label, delta=2, bold=True)
+        self.title_label.setProperty("pageTitle", True)
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.title_label.setToolTip(intro_text)
         heading.addWidget(self.title_label)

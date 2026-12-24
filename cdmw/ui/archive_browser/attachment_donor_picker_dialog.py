@@ -166,8 +166,9 @@ class ArchiveAttachmentDonorPickerDialogMixin:
         cancel_button = QPushButton("Cancel")
         compare_button = QPushButton("Compare Placement")
         compare_button.setEnabled(False)
-        button_row.addWidget(cancel_button)
+        compare_button.setProperty("primaryAction", True)
         button_row.addWidget(compare_button)
+        button_row.addWidget(cancel_button)
         layout.addLayout(button_row)
         allowed_extensions = {
             ".pac",
