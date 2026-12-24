@@ -1424,6 +1424,30 @@ pub(crate) fn cdmw_text_width(ui: &egui::Ui, text: String, style: egui::TextStyl
         .x
 }
 
+/// Whether a card starts open: decided when it is first shown, so that it does not fold
+/// under the pointer once its choice is made.
+fn cdmw_first_open(ui: &egui::Ui, card: &str, open: bool) -> bool {
+    let id = ui.id().with(("first-open", card));
+    ui.ctx().data_mut(|data| *data.get_temp_mut_or(id, open))
+}
+
+/// A few words in the theme's warning colour; the whole story is in the tooltip.
+fn cdmw_short_warning(ui: &mut egui::Ui, text: String, about: &str) {
+    ui.colored_label(cdmw_warning_colour(ui), text)
+        .on_hover_text(about);
+}
+
+/// What the Material card of a waiting import adds to Apply Replacement.
+#[derive(Default)]
+struct ImportMaterial {
+    mode: String,
+    plain_pbr: Option<bool>,
+    /// Roughness and Metallic in percent, once one of them was moved.
+    surface: Option<[f64; 2]>,
+    /// Why this choice cannot be applied yet.
+    refusal: String,
+}
+
 /// The width a collapsed section header needs: the chevron's indent, the
 /// translated title in the button font and the padding after it.
 fn cdmw_collapsed_header_width(ui: &egui::Ui, title: &str) -> f32 {
@@ -2690,49 +2714,59 @@ impl LabApplication {
         if !policy.is_empty() && !enabled(&policy) {
             policy.clear();
         }
-        ui.strong(crate::localization::tr("Weights"));
-        ui.horizontal_wrapped(|ui| {
-            for (value, title, help) in [
-                ("preserve", "Keep Imported Weights", "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are."),
-                ("reduce", "Reduce to Six Influences", "Keep each vertex's six strongest bones and rebalance them. A game vertex holds six."),
-                ("fold", "Move to Parent Bones", "Keep the model's weights, but move weight on a bone the original model does not use to its nearest parent bone that it does. Those vertices then follow that parent rigidly."),
-                ("extend", "Add Bones to Model (Experimental)", "Keep the model's weights exactly and add the game bones it uses to this model's bone list. Not yet tested in game."),
-                ("transfer", "Transfer from Original", "Replace the model's weights with the original model's weights at the nearest surface. Works with any rig, or none."),
-            ] {
-                let available = enabled(value);
-                let radio = ui.add_enabled(available, egui::RadioButton::new(policy == value, crate::localization::tr(title)));
-                if radio.clicked() {
-                    policy = value.to_owned();
+        let choices = [
+            ("preserve", "Keep Imported Weights", "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are."),
+            ("reduce", "Reduce to Six Influences", "Keep each vertex's six strongest bones and rebalance them. A game vertex holds six."),
+            ("fold", "Move to Parent Bones", "Keep the model's weights, but move weight on a bone the original model does not use to its nearest parent bone that it does. Those vertices then follow that parent rigidly."),
+            ("extend", "Add Bones to Model (Experimental)", "Keep the model's weights exactly and add the game bones it uses to this model's bone list. Not yet tested in game."),
+            ("transfer", "Transfer from Original", "Replace the model's weights with the original model's weights at the nearest surface. Works with any rig, or none."),
+        ];
+        // What this model can use comes first; the rest says why not when pointed at.
+        let (usable, unusable): (Vec<_>, Vec<_>) = choices.into_iter().partition(|(value, _, _)| enabled(value));
+        let current = choices.iter().find(|(value, _, _)| *value == policy)
+            .map(|(_, title, _)| crate::localization::tr(title));
+        let untested = policy == "extend";
+        let warning = if current.is_none() {
+            Some("Not chosen")
+        } else if untested {
+            Some("Not tested in game")
+        } else {
+            None
+        };
+        let mut card = CdmwPanelCard::new("Weights").tag(current).warning(warning.map(crate::localization::tr));
+        if let Some(summary) = weights["summary"].as_str().filter(|summary| !summary.is_empty()) {
+            card = card.hint(crate::localization::tr(summary));
+        }
+        if untested {
+            card = card.hint(crate::localization::tr("A model with added bones has not been tested in game yet. Test it in game before sharing the mod; if it fails, import again with Move to Parent Bones."));
+        }
+        if !cdmw_first_open(ui, "import-weights", policy.is_empty()) {
+            card = card.closed();
+        }
+        card.show(ui, |ui| {
+            cdmw_panel_tools(ui, "import-weights", |ui, tools| {
+                for (value, title, help) in usable {
+                    let mut about = crate::localization::tr(help);
+                    if value == "transfer" {
+                        about.push('\n');
+                        about.push_str(&crate::localization::tr("Transferred weights follow the nearest original surface, so rigid pieces such as horns may bend with what they touch. Check and fix them in Rig & Weights after applying."));
+                    }
+                    let row = CdmwMenuRow::new(title, true).selected(policy == value);
+                    if tools.row(ui, row).on_hover_text(about).clicked() {
+                        policy = value.to_owned();
+                    }
                 }
-                let reason = options.iter().find(|option| option["policy"] == value)
-                    .and_then(|option| option["reason"].as_str()).unwrap_or("");
-                if available {
-                    radio.on_hover_text(crate::localization::tr(help));
-                } else if !reason.is_empty() {
-                    radio.on_disabled_hover_text(crate::localization::tr(reason));
+                for (value, title, help) in unusable {
+                    let reason = options.iter().find(|option| option["policy"] == value)
+                        .and_then(|option| option["reason"].as_str())
+                        .filter(|reason| !reason.is_empty()).unwrap_or(help);
+                    tools.row(ui, CdmwMenuRow::new(title, false))
+                        .on_disabled_hover_text(crate::localization::tr(reason));
                 }
-            }
+            });
         });
         ui.ctx()
             .data_mut(|data| data.insert_temp(id, policy.clone()));
-        if let Some(summary) = weights["summary"]
-            .as_str()
-            .filter(|summary| !summary.is_empty())
-        {
-            ui.small(crate::localization::tr(summary));
-        }
-        if policy.is_empty() {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                crate::localization::tr(
-                    "Choose how to handle this model's weights before applying.",
-                ),
-            );
-        } else if policy == "transfer" {
-            ui.small(crate::localization::tr("Transferred weights follow the nearest original surface, so rigid pieces such as horns may bend with what they touch. Check and fix them in Rig & Weights after applying."));
-        } else if policy == "extend" {
-            ui.colored_label(ui.visuals().warn_fg_color, crate::localization::tr("A model with added bones has not been tested in game yet. Test it in game before sharing the mod; if it fails, import again with Move to Parent Bones."));
-        }
         Some(policy)
     }
 
@@ -3815,7 +3849,7 @@ impl LabApplication {
         }
     }
 
-    /// The import that is waiting: which part it replaces, its materials and its weights.
+    /// The import that is waiting: which part it replaces, its material and its weights.
     fn draw_cdmw_replacement_form(&mut self, ui: &mut egui::Ui, actions: &mut Vec<UiAction>) {
         let Some(replacement) = self.cdmw_state.get("replacement").cloned() else {
             return;
@@ -3823,364 +3857,532 @@ impl LabApplication {
         let rows = replacement["parts"].as_array().cloned().unwrap_or_default();
         ui.add_enabled_ui(!self.cdmw_busy(), |ui| {
             if replacement["experimental"].as_bool().unwrap_or(false) {
-                ui.colored_label(ui.visuals().warn_fg_color, crate::localization::tr("Experimental"))
+                ui.colored_label(cdmw_warning_colour(ui), crate::localization::tr("Experimental"))
                     .on_hover_text(crate::localization::tr("Experimental: positioning, scale or animation may be wrong in game. Compatible glTF/GLB weights are retained on the matching game rig; unskinned imports use weights from the original part. Export reverses the original part's neutral display transform."));
             }
             if let Some(pending) = replacement.get("pending") {
-                ui.group(|ui| {
-                    ui.label(pending["source"].as_str().map(str::to_owned)
-                        .unwrap_or_else(|| crate::localization::tr("Replacement")));
-                    let token = pending["token"].as_str().unwrap_or("");
-                    // A retry can reuse the controls, but commands always use the fresh token.
-                    let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
-                    let targets = pending["targets"].as_array().cloned().unwrap_or_default();
-                    let sources = pending["sources"].as_array().cloned().unwrap_or_default();
-                    let replaces_entire_mesh = !rows.is_empty()
-                        && targets.len() == rows.len()
-                        && targets.iter().all(|target| rows.iter().any(|row| row["id"] == target["id"]));
-                    ui.strong(crate::localization::tr(if replaces_entire_mesh {
-                        "Replacing entire mesh"
-                    } else {
-                        "Replacing selected parts"
-                    }));
-                    ui.small(crate::localization::tr(if replaces_entire_mesh {
-                        "Map each imported part below. Original parts without a replacement will be excluded."
-                    } else {
-                        "Map each imported part below. Unmapped selected parts are excluded; other original parts stay unchanged."
-                    }));
-                    let (choices, transfer_cloth) = replacement_mapping::draw(
-                        ui, mapping_id, &sources, &targets, pending["cloth_required"] == true,
-                    );
-                    let material_id = egui::Id::new(("replacement_materials", mapping_id));
-                    let mode_id = egui::Id::new(("replacement_material_mode", mapping_id));
-                    let default_mode = pending["materials"]["default_mode"]
-                        .as_str()
-                        .filter(|mode| matches!(*mode, "original" | "existing" | "imported"))
-                        .unwrap_or("original");
-                    let mut selected_mode = ui.ctx()
-                        .data_mut(|data| data.get_temp::<String>(mode_id))
-                        .unwrap_or_else(|| default_mode.to_owned());
-                    let material_error = pending["materials"]["error"].as_str().unwrap_or("").trim().to_owned();
-                    let imported_textures = pending["materials"]["textures"].as_u64().unwrap_or(0);
-                    let can_apply_existing = pending["materials"]["can_apply_existing"].as_bool().unwrap_or(false);
-                    if !material_error.is_empty() && selected_mode == "imported" {
-                        selected_mode = if can_apply_existing && default_mode == "existing" {
-                            "existing"
-                        } else {
-                            "original"
-                        }.to_owned();
-                    }
-                    if !can_apply_existing && selected_mode == "existing" {
-                        selected_mode = "original".to_owned();
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        ui.radio_value(&mut selected_mode, "original".to_owned(), crate::localization::tr("Keep Original Materials"));
-                        let existing_radio = ui.add_enabled(
-                            can_apply_existing,
-                            egui::RadioButton::new(selected_mode == "existing", crate::localization::tr("Existing Game Materials")),
-                        );
-                        if existing_radio.clicked() {
-                            selected_mode = "existing".to_owned();
-                        }
-                        if !can_apply_existing {
-                            existing_radio.on_disabled_hover_text(crate::localization::tr("Requires captured .pac_xml sidecar for Existing Game Materials."));
-                        }
-                        let imported_radio = ui.add_enabled(
-                            material_error.is_empty(),
-                            egui::RadioButton::new(selected_mode == "imported", crate::localization::tr("Imported Materials & Textures")),
-                        );
-                        if imported_radio.clicked() {
-                            selected_mode = "imported".to_owned();
-                        }
-                        if !material_error.is_empty() {
-                            imported_radio.on_disabled_hover_text(&material_error);
-                        }
-                        let select_existing_btn = ui.add_enabled(
-                            can_apply_existing,
-                            Button::new(crate::localization::tr("Select Existing Material...")),
-                        );
-                        if select_existing_btn.clicked() {
-                            actions.push(UiAction::CdmwCommand {
-                                command: "replacement_pick_existing_material",
-                                arguments: json!({"token": token}),
-                                label: "Select existing game material",
-                            });
-                        }
-                    });
-                    let imported = selected_mode == "imported";
-                    let using_existing = selected_mode == "existing";
-                    ui.ctx().data_mut(|data| {
-                        data.insert_temp(mode_id, selected_mode.clone());
-                        data.insert_temp(material_id, imported);
-                    });
-                    let existing_parts = pending["materials"]["existing_parts"].as_array().cloned().unwrap_or_default();
-                    let mut missing_existing_binding = false;
-                    let mut existing_slot_conflicts: Vec<String> = Vec::new();
-                    if using_existing {
-                        ui.small(crate::localization::tr("Existing Game Materials transplant native .pac_xml shaders and game texture references from CDMW-exported/pulled parts or a chosen game item."));
-                        // Different part IDs can write the same game material slot.
-                        let slots = &pending["materials"]["target_slots"];
-                        let slot_for = |id: &str| slots.get(id).and_then(Value::as_str)
-                            .filter(|s| !s.is_empty()).unwrap_or(id).to_owned();
-                        let mut donors_by_slot: std::collections::HashMap<String, std::collections::HashSet<(String, String)>> = std::collections::HashMap::new();
-                        for (idx, source) in sources.iter().enumerate() {
-                            let part_name = source["name"].as_str().unwrap_or("Part");
-                            let row = existing_parts.get(idx);
-                            let wrapper_name = row.and_then(|r| r["wrapper_name"].as_str()).unwrap_or("");
-                            let sidecar_path = row.and_then(|r| r["sidecar_path"].as_str()).unwrap_or("");
-                            let donor_label = row.and_then(|r| r["label"].as_str()).filter(|s| !s.is_empty()).unwrap_or("None selected");
-                            let dye_status = row.and_then(|r| r["dye_status"].as_str()).unwrap_or("none");
-                            let dye_msg = row.and_then(|r| r["dye_message"].as_str()).unwrap_or("");
-                            let custom_selected = row.and_then(|r| r["custom_selected"].as_bool()).unwrap_or(false);
-                            if wrapper_name.is_empty() {
-                                missing_existing_binding = true;
-                            } else if let Some(choice) = choices.get(idx).filter(|c| !c.is_empty()) {
-                                donors_by_slot
-                                    .entry(slot_for(choice))
-                                    .or_default()
-                                    .insert((sidecar_path.to_lowercase(), wrapper_name.to_lowercase()));
-                            }
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(format!("{part_name}: {donor_label}"));
-                                let badge = match dye_status {
-                                    "dyeable" => crate::localization::tr("Dyeable (Ver2)"),
-                                    "dye_limited" => crate::localization::tr("Dye limited"),
-                                    _ => crate::localization::tr("No donor"),
-                                };
-                                let badge_resp = ui.small(badge);
-                                if !dye_msg.is_empty() {
-                                    badge_resp.on_hover_text(dye_msg);
-                                }
-                                if ui.small_button(crate::localization::tr("Select Material...")).clicked() {
-                                    actions.push(UiAction::CdmwCommand {
-                                        command: "replacement_pick_existing_material",
-                                        arguments: json!({"token": token, "source_index": idx}),
-                                        label: "Select existing game material",
-                                    });
-                                }
-                                if ui.add_enabled(custom_selected, Button::new(crate::localization::tr("Reset"))).clicked() {
-                                    actions.push(UiAction::CdmwCommand {
-                                        command: "replacement_clear_existing_material",
-                                        arguments: json!({"token": token, "source_index": idx}),
-                                        label: "Reset existing game material",
-                                    });
-                                }
-                            });
-                        }
-                        for (slot, donors) in &donors_by_slot {
-                            if donors.len() > 1 {
-                                let t_name = targets.iter()
-                                    .find(|row| row["id"].as_str().is_some_and(|id| slot_for(id) == *slot))
-                                    .and_then(|row| row["name"].as_str())
-                                    .unwrap_or(slot)
-                                    .to_owned();
-                                if !existing_slot_conflicts.contains(&t_name) {
-                                    existing_slot_conflicts.push(t_name);
-                                }
-                            }
-                        }
-                        existing_slot_conflicts.sort();
-                        if !existing_slot_conflicts.is_empty() {
-                            let names = existing_slot_conflicts.join(", ");
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                crate::localization::tr(format!(
-                                    "{names} has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material."
-                                )),
-                            );
-                        }
-                        if missing_existing_binding {
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                crate::localization::tr("Choose a donor game material for each imported part before applying Existing Game Materials."),
-                            );
-                        }
-                    }
-                    // Imported materials drop the target's layers. Left alone, Apply
-                    // gives the import its own roughness/metallic maps or values, or
-                    // else the game part's mean surface; the sliders start there.
-                    // Only a moved slider is sent, as one uniform surface, so an
-                    // untouched import keeps its per-pixel maps.
-                    let surface = &pending["materials"]["surface"];
-                    let plain_pbr = if imported && choices.iter().enumerate().any(|(index, target)| {
-                        surface["plain_pbr_sources"][index].as_bool() == Some(true)
-                            && surface["plain_pbr_targets"].as_array().is_some_and(|ids| {
-                                ids.iter().any(|id| id.as_str() == Some(target.as_str()))
-                            })
-                    }) {
-                        let id = egui::Id::new(("replacement_plain_pbr", mapping_id));
-                        let mut enabled = ui.ctx().data_mut(|data| data.get_temp::<bool>(id)).unwrap_or(true);
-                        ui.checkbox(&mut enabled, crate::localization::tr("Plain PBR materials"))
-                            .on_hover_text(crate::localization::tr("Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders."));
-                        ui.ctx().data_mut(|data| data.insert_temp(id, enabled));
-                        Some(enabled)
-                    } else {
-                        None
-                    };
-                    // Parts whose shader keeps its own surface (a creature's eye)
-                    // only refuse the sliders when every mapped part is one.
-                    let unsupported = surface["unsupported"].as_array().cloned().unwrap_or_default();
-                    let mut skipped = Vec::new();
-                    for choice in choices.iter().filter(|choice| !choice.is_empty()) {
-                        if !unsupported.iter().any(|id| id.as_str() == Some(choice.as_str())) {
-                            continue;
-                        }
-                        let name = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
-                            .and_then(|row| row["name"].as_str()).unwrap_or(choice.as_str()).to_owned();
-                        if !skipped.contains(&name) {
-                            skipped.push(name);
-                        }
-                    }
-                    let all_skipped = choices.iter().any(|choice| !choice.is_empty())
-                        && choices.iter().filter(|choice| !choice.is_empty())
-                            .all(|choice| unsupported.iter().any(|id| id.as_str() == Some(choice.as_str())));
-                    let mut surface_reason = surface["reason"].as_str().unwrap_or("").trim().to_owned();
-                    if surface_reason.is_empty() && all_skipped {
-                        surface_reason = "Roughness and Metallic are not available for this item's material shader.".to_owned();
-                    }
-                    let surface_id = egui::Id::new(("replacement_surface", mapping_id));
-                    let surface_start = [
-                        (surface["roughness"].as_f64().unwrap_or(0.0) * 100.0).round(),
-                        (surface["metallic"].as_f64().unwrap_or(0.0) * 100.0).round(),
-                    ];
-                    let mut surface_values = ui.ctx().data_mut(|data| data.get_temp::<[f64; 2]>(surface_id))
-                        .unwrap_or(surface_start);
-                    let surface_moved = surface_values.iter().zip(surface_start).any(|(value, start)| (value - start).abs() >= 0.5);
-                    let surface_ready = imported && surface.is_object() && surface_reason.is_empty() && surface_moved;
-                    if imported && surface.is_object() {
-                        let response = ui.add_enabled_ui(surface_reason.is_empty(), |ui| {
-                            for (index, title) in [(0, "Roughness"), (1, "Metallic")] {
-                                ui.add(
-                                    crate::cdmw_ui::numeric::slider(&mut surface_values[index], 0.0..=100.0)
-                                        .suffix("%")
-                                        .fixed_decimals(0)
-                                        .text(crate::localization::tr(title)),
-                                );
-                            }
-                        }).response;
-                        if surface_reason.is_empty() {
-                            ui.small(crate::localization::tr("Roughness and Metallic start from the imported model's own maps or values, or from the game part's surface. Move one to set a single surface for the whole import."));
-                            // An OBJ cannot name a channel, so an export can give one
-                            // packed or mask texture as both map_Pr and map_Pm.
-                            let shared: Vec<&str> = surface["shared_maps"].as_array()
-                                .map(|names| names.iter().filter_map(|name| name.as_str()).collect())
-                                .unwrap_or_default();
-                            if !shared.is_empty() {
-                                let materials = shared.join(", ");
-                                ui.colored_label(
-                                    ui.visuals().warn_fg_color,
-                                    crate::localization::tr(format!("{materials} uses the same texture for roughness and metallic, so both start from its red channel. That is usually a packed or mask texture; set Roughness and Metallic yourself before applying.")),
-                                );
-                            }
-                            if !skipped.is_empty() {
-                                let parts = skipped.join(", ");
-                                ui.small(crate::localization::tr(format!("Roughness and Metallic do not apply to {parts}, whose material shader keeps its own surface.")));
-                            }
-                        } else {
-                            response.on_disabled_hover_text(crate::localization::tr(&surface_reason));
-                        }
-                        ui.ctx().data_mut(|data| data.insert_temp(surface_id, surface_values));
-                    }
-                    // Helper wrappers (a helmet's `_inside`) keep the game's
-                    // material, so a part mapped only there has nowhere to go.
-                    if imported {
-                        let helpers = pending["materials"]["helper_targets"].as_array().cloned().unwrap_or_default();
-                        let is_helper = |choice: &str| helpers.iter().any(|id| id.as_str() == Some(choice));
-                        // Same rule as Apply: a part is only refused when its
-                        // material is not also mapped to a main part.
-                        let material_of = |source: &serde_json::Value| {
-                            source["material"].as_str().filter(|text| !text.is_empty())
-                                .or_else(|| source["name"].as_str()).unwrap_or("").to_lowercase()
-                        };
-                        let routed: std::collections::HashSet<String> = sources.iter().zip(&choices)
-                            .filter(|(_, choice)| !is_helper(choice.as_str()))
-                            .map(|(source, _)| material_of(source))
-                            .collect();
-                        for (source, choice) in sources.iter().zip(&choices) {
-                            if !is_helper(choice.as_str()) || routed.contains(&material_of(source)) {
-                                continue;
-                            }
-                            let target = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
-                                .and_then(|row| row["name"].as_str()).unwrap_or(choice.as_str());
-                            let part = source["name"].as_str().unwrap_or("");
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                crate::localization::tr(format!("{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.")),
-                            );
-                        }
-                        // A few parts are drawn by a material with no texture at
-                        // all (a ghost accessory, a `mold`). Imported textures take
-                        // their format from the textures they replace, so Apply
-                        // refuses when no chosen part has one.
-                        let untextured = pending["materials"]["untextured_targets"].as_array().cloned().unwrap_or_default();
-                        let is_untextured = |choice: &str| untextured.iter().any(|id| id.as_str() == Some(choice));
-                        if choices
-                            .iter()
-                            .all(|choice| is_untextured(choice.as_str()) || is_helper(choice.as_str()))
-                            && let Some((source, choice)) = sources
-                                .iter()
-                                .zip(&choices)
-                                .find(|(_, choice)| is_untextured(choice.as_str()))
-                        {
-                            let target = targets.iter().find(|row| row["id"].as_str() == Some(choice.as_str()))
-                                .and_then(|row| row["name"].as_str()).unwrap_or(choice.as_str());
-                            let part = source["name"].as_str().unwrap_or("");
-                            ui.colored_label(
-                                ui.visuals().warn_fg_color,
-                                crate::localization::tr(format!("{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.")),
-                            );
-                        }
-                    }
-                    let baked_preview_warning = pending["materials"]["baked_preview_warning"].as_str().unwrap_or("").trim().to_owned();
-                    if imported && !baked_preview_warning.is_empty() {
-                        ui.colored_label(
-                            ui.visuals().warn_fg_color,
-                            crate::localization::tr(&baked_preview_warning),
-                        );
-                    }
-                    // Keep Original Materials draws the game's textures on the
-                    // imported UVs; say so before the result looks mixed up.
-                    if !material_error.is_empty() {
-                        ui.colored_label(
-                            ui.visuals().warn_fg_color,
-                            crate::localization::tr("This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again."),
-                        ).on_hover_text(&material_error);
-                    } else if !imported && !using_existing && imported_textures > 0 {
-                        ui.small(crate::localization::tr("This model has its own textures. Keep Original Materials draws the game's textures on its UVs instead, which only lines up if its UVs match the original layout. Choose Imported Materials & Textures to use its own."));
-                    } else if !imported && !using_existing && pending.get("materials").is_some() {
-                        ui.small(crate::localization::tr("Keep Original Materials draws the game's textures on this model's UVs. They only line up if its UVs match the original layout."));
-                    }
-                    let weights = Self::draw_cdmw_replacement_weights(ui, mapping_id, &pending["weights"]);
-                    ui.horizontal_wrapped(|ui| {
-                        let ready = choices.iter().all(|value| !value.is_empty())
-                            && (!using_existing || (!missing_existing_binding && existing_slot_conflicts.is_empty()))
-                            && weights.as_ref().is_none_or(|policy| !policy.is_empty());
-                        if ui.add_enabled(ready, Button::new(crate::localization::tr("Apply Replacement"))).clicked() {
-                            let mut arguments = json!({"token": token, "targets": choices, "materials": selected_mode});
-                            if transfer_cloth {
-                                arguments["preserve_cloth"] = json!(true);
-                            }
-                            if let Some(enabled) = plain_pbr {
-                                arguments["plain_pbr"] = json!(enabled);
-                            }
-                            if surface_ready {
-                                arguments["roughness"] = json!(surface_values[0].clamp(0.0, 100.0) / 100.0);
-                                arguments["metallic"] = json!(surface_values[1].clamp(0.0, 100.0) / 100.0);
-                            }
-                            if let Some(policy) = &weights {
-                                arguments["weights"] = json!(policy);
-                            }
-                            actions.push(UiAction::CdmwCommand {
-                                command: "replacement_apply", arguments, label: "Apply replacement",
-                            });
-                        }
-                        if ui.button(crate::localization::tr("Cancel Import")).clicked() {
-                            actions.push(UiAction::CdmwCommand {command: "replacement_cancel", arguments: json!({}), label: "Cancel replacement import"});
-                        }
-                    });
+                // Each import starts with its own cards open or folded.
+                let token = pending["token"].as_str().unwrap_or("");
+                let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
+                ui.push_id(("replacement-import", mapping_id), |ui| {
+                    Self::draw_cdmw_pending_import(ui, actions, pending, &rows);
                 });
             }
         });
+    }
+
+    /// The waiting import as cards, like the other tool panels: only what still needs a
+    /// choice is open. A retry can reuse the choices, but commands use the fresh token.
+    fn draw_cdmw_pending_import(
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        pending: &Value,
+        rows: &[Value],
+    ) {
+        let token = pending["token"].as_str().unwrap_or("");
+        let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
+        let targets = pending["targets"].as_array().cloned().unwrap_or_default();
+        let sources = pending["sources"].as_array().cloned().unwrap_or_default();
+        let file = pending["source"].as_str().map(str::to_owned)
+            .unwrap_or_else(|| crate::localization::tr("Replacement"));
+        let heading = format!("{} · {}", crate::localization::tr("Import"), crate::cdmw_rig::file_label(&file));
+        let short = replacement_mapping::fit_name(ui, &heading, ui.available_width());
+        ui.add(egui::Label::new(RichText::new(short).strong()).truncate()).on_hover_text(&file);
+        ui.add_space(4.0);
+
+        let mut mapping = replacement_mapping::Mapping::load(
+            ui, mapping_id, &sources, &targets, pending["cloth_required"] == true,
+        );
+        Self::draw_cdmw_import_parts(ui, &mut mapping, &sources, &targets, rows);
+        let choices = mapping.choices.clone();
+        let transfer_cloth = mapping.transfers_cloth(&targets);
+        let material = Self::draw_cdmw_import_material(
+            ui, actions, pending, &sources, &targets, &choices, &mapping.names,
+        );
+        let weights = Self::draw_cdmw_replacement_weights(ui, mapping_id, &pending["weights"]);
+
+        let refusal = if choices.iter().any(|value| value.is_empty()) {
+            crate::localization::tr("Choose a game part for each imported part.")
+        } else if !material.refusal.is_empty() {
+            material.refusal
+        } else if weights.as_ref().is_some_and(|policy| policy.is_empty()) {
+            crate::localization::tr("Choose how to handle this model's weights before applying.")
+        } else {
+            String::new()
+        };
+        let ready = refusal.is_empty();
+        let buttons = cdmw_tool_row(ui, vec![
+            CdmwMenuRow::new("Apply Replacement", ready).selected(ready),
+            CdmwMenuRow::new("Cancel Import", true),
+        ]);
+        let mut clicked = buttons.into_iter().map(|button| {
+            if refusal.is_empty() {
+                button.clicked()
+            } else {
+                button.on_disabled_hover_text(&refusal).clicked()
+            }
+        });
+        if clicked.next() == Some(true) {
+            let mut arguments = json!({"token": token, "targets": choices, "materials": material.mode});
+            if transfer_cloth {
+                arguments["preserve_cloth"] = json!(true);
+            }
+            if let Some(enabled) = material.plain_pbr {
+                arguments["plain_pbr"] = json!(enabled);
+            }
+            if let Some([roughness, metallic]) = material.surface {
+                arguments["roughness"] = json!(roughness.clamp(0.0, 100.0) / 100.0);
+                arguments["metallic"] = json!(metallic.clamp(0.0, 100.0) / 100.0);
+            }
+            if let Some(policy) = &weights {
+                arguments["weights"] = json!(policy);
+            }
+            actions.push(UiAction::CdmwCommand {
+                command: "replacement_apply", arguments, label: "Apply replacement",
+            });
+        }
+        if clicked.next() == Some(true) {
+            actions.push(UiAction::CdmwCommand {command: "replacement_cancel", arguments: json!({}), label: "Cancel replacement import"});
+        }
+    }
+
+    /// Which game part each imported part replaces. Folded when there is nothing to decide.
+    fn draw_cdmw_import_parts(
+        ui: &mut egui::Ui,
+        mapping: &mut replacement_mapping::Mapping,
+        sources: &[Value],
+        targets: &[Value],
+        rows: &[Value],
+    ) {
+        let entire = !rows.is_empty()
+            && targets.len() == rows.len()
+            && targets.iter().all(|target| rows.iter().any(|row| row["id"] == target["id"]));
+        let mut about = crate::localization::tr(if entire {
+            "Replacing entire mesh"
+        } else {
+            "Replacing selected parts"
+        });
+        about.push('\n');
+        about.push_str(&crate::localization::tr(if entire {
+            "Map each imported part below. Original parts without a replacement will be excluded."
+        } else {
+            "Map each imported part below. Unmapped selected parts are excluded; other original parts stay unchanged."
+        }));
+        // Fewer game parts than imported ones: easy to do by mistake, and it merges parts.
+        let too_few = (!entire && sources.len() > targets.len()).then(|| {
+            let (selected, total) = (targets.len(), rows.len());
+            (
+                crate::localization::tr(format!("Only {selected} of {total} game parts selected")),
+                crate::localization::tr(format!("You selected {selected} of {total} game parts, so some imported parts have to share one. To map them one to one, choose Cancel Import, then Import Replacement… and Entire Mesh.")),
+            )
+        });
+        let matched = mapping.choices.iter().filter(|choice| !choice.is_empty()).count();
+        let total = mapping.choices.len();
+        let count = crate::localization::tr(format!("{matched} of {total}"));
+        let left_out: Vec<&str> = targets.iter()
+            .filter(|target| !mapping.choices.iter().any(|choice| target["id"] == *choice))
+            .map(|target| target["name"].as_str().unwrap_or("Part"))
+            .collect();
+        let missing = left_out.len();
+        let left_out_text = (missing > 0).then(|| crate::localization::tr(format!("{missing} left out")));
+        let card = CdmwPanelCard::new("Parts").hint(about);
+        // A cloth part asks for a decision of its own.
+        let open = matched < total || too_few.is_some() || mapping.asks_about_cloth(targets);
+        let card = if cdmw_first_open(ui, "import-parts", open) { card } else { card.closed() };
+        let card = if matched < total || too_few.is_some() {
+            card.warning(Some(count))
+        } else {
+            card.tag(Some(count)).warning(left_out_text.clone())
+        };
+        card.show(ui, |ui| {
+            if let Some((text, about)) = &too_few {
+                cdmw_short_warning(ui, text.clone(), about);
+            }
+            if let Some(text) = left_out_text {
+                if matched < total || too_few.is_some() {
+                    cdmw_short_warning(ui, text, &left_out.join("\n"));
+                } else {
+                    ui.small(left_out.join(", "));
+                }
+            }
+            mapping.draw(ui, sources, targets);
+        });
+        mapping.store(ui);
+    }
+
+    /// Whose look the import gets: the item's own, another game item's, or the file's.
+    fn draw_cdmw_import_material(
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        pending: &Value,
+        sources: &[Value],
+        targets: &[Value],
+        choices: &[String],
+        names: &[String],
+    ) -> ImportMaterial {
+        let token = pending["token"].as_str().unwrap_or("");
+        let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
+        let materials = &pending["materials"];
+        let material_id = egui::Id::new(("replacement_materials", mapping_id));
+        let mode_id = egui::Id::new(("replacement_material_mode", mapping_id));
+        let default_mode = materials["default_mode"]
+            .as_str()
+            .filter(|mode| matches!(*mode, "original" | "existing" | "imported"))
+            .unwrap_or("original");
+        let mut mode = ui.ctx()
+            .data_mut(|data| data.get_temp::<String>(mode_id))
+            .unwrap_or_else(|| default_mode.to_owned());
+        let material_error = materials["error"].as_str().unwrap_or("").trim().to_owned();
+        let can_apply_existing = materials["can_apply_existing"].as_bool().unwrap_or(false);
+        if !material_error.is_empty() && mode == "imported" {
+            mode = if can_apply_existing && default_mode == "existing" { "existing" } else { "original" }.to_owned();
+        }
+        if !can_apply_existing && mode == "existing" {
+            mode = "original".to_owned();
+        }
+        let target_name = |choice: &str| {
+            targets.iter().find(|row| row["id"].as_str() == Some(choice))
+                .and_then(|row| row["name"].as_str()).unwrap_or(choice).to_owned()
+        };
+
+        // Game item: what each part has, and the game parts that would get two looks.
+        let parts = materials["existing_parts"].as_array().cloned().unwrap_or_default();
+        let wrapper_of = |index: usize| parts.get(index).and_then(|row| row["wrapper_name"].as_str()).unwrap_or("");
+        let not_chosen = (0..sources.len()).any(|index| wrapper_of(index).is_empty());
+        // Different part IDs can write the same game material slot.
+        let slots = &materials["target_slots"];
+        let slot_for = |id: &str| slots.get(id).and_then(Value::as_str)
+            .filter(|slot| !slot.is_empty()).unwrap_or(id).to_owned();
+        let mut looks: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
+        for (index, choice) in choices.iter().enumerate() {
+            let wrapper = wrapper_of(index);
+            if !wrapper.is_empty() && !choice.is_empty() {
+                let sidecar = parts[index]["sidecar_path"].as_str().unwrap_or("");
+                looks.entry(slot_for(choice)).or_default()
+                    .insert((sidecar.to_lowercase(), wrapper.to_lowercase()));
+            }
+        }
+        let conflicts: BTreeSet<String> = looks.iter()
+            .filter(|(_, looks)| looks.len() > 1)
+            .map(|(slot, _)| targets.iter()
+                .find(|row| row["id"].as_str().is_some_and(|id| slot_for(id) == *slot))
+                .and_then(|row| row["name"].as_str())
+                .unwrap_or(slot).to_owned())
+            .collect();
+        let conflict = (!conflicts.is_empty()).then(|| {
+            let names = conflicts.into_iter().collect::<Vec<_>>().join(", ");
+            crate::localization::tr(format!(
+                "{names} has multiple imported parts with different Existing Game Materials. Each game part holds one shader; map them to separate parts or select one shared material."
+            ))
+        });
+
+        let mut result = ImportMaterial::default();
+        let current = match mode.as_str() {
+            "existing" => "Game item",
+            "imported" => "From file",
+            _ => "Original",
+        };
+        let warning = if mode != "existing" {
+            None
+        } else if not_chosen {
+            result.refusal = crate::localization::tr("Choose a game material for each imported part.");
+            Some(crate::localization::tr("Not chosen"))
+        } else if let Some(text) = &conflict {
+            result.refusal = text.clone();
+            Some(crate::localization::tr("Conflict"))
+        } else {
+            None
+        };
+        // Set outside the card, so a folded card still sends what was chosen in it.
+        let surface = &materials["surface"];
+        let plain_id = egui::Id::new(("replacement_plain_pbr", mapping_id));
+        let offers_plain = |mode: &str| mode == "imported" && choices.iter().enumerate().any(|(index, target)| {
+            surface["plain_pbr_sources"][index].as_bool() == Some(true)
+                && surface["plain_pbr_targets"].as_array().is_some_and(|ids| {
+                    ids.iter().any(|id| id.as_str() == Some(target.as_str()))
+                })
+        });
+        let mut plain = ui.ctx().data_mut(|data| data.get_temp::<bool>(plain_id)).unwrap_or(true);
+        // Parts whose shader keeps its own surface (a creature's eye)
+        // only refuse the sliders when every mapped part is one.
+        let unsupported = surface["unsupported"].as_array().cloned().unwrap_or_default();
+        let is_unsupported = |choice: &str| unsupported.iter().any(|id| id.as_str() == Some(choice));
+        let mapped: Vec<&String> = choices.iter().filter(|choice| !choice.is_empty()).collect();
+        let mut surface_reason = surface["reason"].as_str().unwrap_or("").trim().to_owned();
+        if surface_reason.is_empty() && !mapped.is_empty() && mapped.iter().all(|choice| is_unsupported(choice)) {
+            surface_reason = "Roughness and Metallic are not available for this item's material shader.".to_owned();
+        }
+        let surface_id = egui::Id::new(("replacement_surface", mapping_id));
+        let surface_start = ["roughness", "metallic"]
+            .map(|name| (surface[name].as_f64().unwrap_or(0.0) * 100.0).round());
+        let mut surface_values = ui.ctx().data_mut(|data| data.get_temp::<[f64; 2]>(surface_id))
+            .unwrap_or(surface_start);
+
+        CdmwPanelCard::new("Material")
+            .tag(Some(crate::localization::tr(current)))
+            .warning(warning)
+            .show(ui, |ui| {
+                let imported_textures = materials["textures"].as_u64().unwrap_or(0);
+                let uv_note = if imported_textures > 0 {
+                    "This model has its own textures. Keep Original Materials draws the game's textures on its UVs instead, which only lines up if its UVs match the original layout. Choose Imported Materials & Textures to use its own."
+                } else {
+                    "Keep Original Materials draws the game's textures on this model's UVs. They only line up if its UVs match the original layout."
+                };
+                let segments = [
+                    ("original", "Original", "Keep Original Materials",
+                        "Use this item's own look, with all its colour versions.", uv_note, String::new()),
+                    ("existing", "Game item", "Existing Game Materials", "Use the look of another game item.", "",
+                        if can_apply_existing { String::new() } else {
+                            crate::localization::tr("Requires captured .pac_xml sidecar for Existing Game Materials.")
+                        }),
+                    ("imported", "From file", "Imported Materials & Textures",
+                        "Use the textures that came with your model.", "", material_error.clone()),
+                ];
+                let buttons = segments.iter()
+                    .map(|(value, label, _, _, _, refusal)| {
+                        CdmwMenuRow::new(label, refusal.is_empty()).selected(mode == *value)
+                    })
+                    .collect();
+                for (button, (value, _, title, about, note, refusal)) in
+                    cdmw_tool_row(ui, buttons).into_iter().zip(&segments)
+                {
+                    if button.clicked() {
+                        mode = (*value).to_owned();
+                    }
+                    let mut text = format!("{}\n{}", crate::localization::tr(title), crate::localization::tr(about));
+                    if !note.is_empty() {
+                        text.push('\n');
+                        text.push_str(&crate::localization::tr(note));
+                    }
+                    button.on_hover_text(text).on_disabled_hover_text(refusal);
+                }
+                if !material_error.is_empty() {
+                    let full = crate::localization::tr("This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.");
+                    cdmw_short_warning(ui, crate::localization::tr("Textures missing from the file"), &format!("{full}\n{material_error}"));
+                }
+                if mode == "existing" {
+                    if let Some(text) = &conflict {
+                        cdmw_short_warning(ui, crate::localization::tr("One material per game part"), text);
+                    }
+                    Self::draw_cdmw_import_game_materials(ui, actions, pending, &parts, names, conflict.is_some());
+                }
+                if mode != "imported" {
+                    return;
+                }
+                Self::draw_cdmw_import_texture_warnings(ui, materials, sources, choices, &target_name);
+                if !surface.is_object() {
+                    return;
+                }
+                let shared: Vec<&str> = surface["shared_maps"].as_array()
+                    .map(|names| names.iter().filter_map(|name| name.as_str()).collect())
+                    .unwrap_or_default();
+                // An OBJ cannot name a channel, so an export can give one
+                // packed or mask texture as both map_Pr and map_Pm.
+                if surface_reason.is_empty() && !shared.is_empty() {
+                    let materials = shared.join(", ");
+                    cdmw_short_warning(ui, crate::localization::tr("Check Roughness and Metallic"),
+                        &crate::localization::tr(format!("{materials} uses the same texture for roughness and metallic, so both start from its red channel. That is usually a packed or mask texture; set Roughness and Metallic yourself before applying.")));
+                }
+                let mut about = crate::localization::tr("Roughness and Metallic start from the imported model's own maps or values, or from the game part's surface. Move one to set a single surface for the whole import.");
+                let skipped: BTreeSet<String> = mapped.iter()
+                    .filter(|choice| is_unsupported(choice))
+                    .map(|choice| target_name(choice))
+                    .collect();
+                if !skipped.is_empty() {
+                    let parts = skipped.into_iter().collect::<Vec<_>>().join(", ");
+                    about.push('\n');
+                    about.push_str(&crate::localization::tr(format!("Roughness and Metallic do not apply to {parts}, whose material shader keeps its own surface.")));
+                }
+                cdmw_panel_tools(ui, "import-surface", |ui, tools| {
+                    if offers_plain(&mode) {
+                        tools.checkbox(ui, &mut plain, "Plain PBR materials")
+                            .on_hover_text(crate::localization::tr("Plain PBR materials preserve roughness and metallic detail on compatible Standard and Ver2 parts. Uncheck this option to keep the original shaders."));
+                    }
+                    for (index, title) in ["Roughness", "Metallic"].into_iter().enumerate() {
+                        tools.labelled_right(ui, title, |ui| {
+                            let slider = crate::cdmw_ui::numeric::slider(&mut surface_values[index], 0.0..=100.0)
+                                .suffix("%")
+                                .fixed_decimals(0)
+                                .quiet()
+                                .compact_width(cdmw_menu_number_width(ui))
+                                .on_line(90.0);
+                            ui.add_enabled(surface_reason.is_empty(), slider)
+                                .on_hover_text(&about)
+                                .on_disabled_hover_text(crate::localization::tr(&surface_reason));
+                        });
+                    }
+                });
+            });
+        ui.ctx().data_mut(|data| {
+            data.insert_temp(mode_id, mode.clone());
+            data.insert_temp(material_id, mode == "imported");
+            data.insert_temp(plain_id, plain);
+            if mode == "imported" && surface.is_object() {
+                data.insert_temp(surface_id, surface_values);
+            }
+        });
+        let moved = surface_values.iter().zip(surface_start).any(|(value, start)| (value - start).abs() >= 0.5);
+        // Imported materials drop the target's layers. Left alone, Apply
+        // gives the import its own roughness/metallic maps or values, or
+        // else the game part's mean surface; the sliders start there.
+        // Only a moved slider is sent, as one uniform surface, so an
+        // untouched import keeps its per-pixel maps.
+        if mode == "imported" && surface.is_object() && surface_reason.is_empty() && moved {
+            result.surface = Some(surface_values);
+        }
+        result.plain_pbr = offers_plain(&mode).then_some(plain);
+        result.mode = mode;
+        result
+    }
+
+    /// Choosing another game item's material, for the whole import or part by part.
+    fn draw_cdmw_import_game_materials(
+        ui: &mut egui::Ui,
+        actions: &mut Vec<UiAction>,
+        pending: &Value,
+        parts: &[Value],
+        names: &[String],
+        conflict: bool,
+    ) {
+        let token = pending["token"].as_str().unwrap_or("");
+        let mapping_id = pending["mapping_id"].as_str().unwrap_or(token);
+        let sources = pending["sources"].as_array().cloned().unwrap_or_default();
+        let text_of = |index: usize, key: &str| {
+            parts.get(index).and_then(|row| row[key].as_str()).unwrap_or("").to_owned()
+        };
+        let label_of = |index: usize| {
+            Some(text_of(index, "label")).filter(|label| !label.is_empty())
+                .unwrap_or_else(|| text_of(index, "wrapper_name"))
+        };
+        let mut listed = true;
+        if sources.len() > 1 {
+            let list_id = egui::Id::new(("replacement_per_part", mapping_id));
+            listed = ui.ctx().data_mut(|data| data.get_temp::<bool>(list_id)).unwrap_or(conflict);
+            let first = label_of(0);
+            let same = !first.is_empty() && (1..sources.len()).all(|index| label_of(index) == first);
+            cdmw_panel_tools(ui, "import-game-material", |ui, tools| {
+                let mut all = CdmwMenuRow::new("Choose for All Parts…", true);
+                if same {
+                    let room = ui.available_width() - all.natural_width(ui) - 24.0;
+                    let wrapper = text_of(0, "wrapper_name");
+                    all = all.hint((room > 40.0).then(|| replacement_mapping::fit_name(ui, &wrapper, room)));
+                }
+                let mut all = tools.row(ui, all);
+                if same {
+                    all = all.on_hover_text(&first);
+                }
+                if all.clicked() {
+                    actions.push(UiAction::CdmwCommand {
+                        command: "replacement_pick_existing_material",
+                        arguments: json!({"token": token}),
+                        label: "Select existing game material",
+                    });
+                }
+                if tools.row(ui, CdmwMenuRow::new("Choose per Part…", true).selected(listed)).clicked() {
+                    listed = !listed;
+                }
+            });
+            ui.ctx().data_mut(|data| data.insert_temp(list_id, listed));
+        }
+        if !listed {
+            return;
+        }
+        for (index, source) in sources.iter().enumerate() {
+            let full_name = source["name"].as_str().unwrap_or("Part");
+            let chosen = !text_of(index, "wrapper_name").is_empty();
+            let custom = parts.get(index).and_then(|row| row["custom_selected"].as_bool()).unwrap_or(false);
+            replacement_mapping::columns(ui, |ui| {
+                let short = replacement_mapping::fit_name(ui, &names[index], ui.available_width());
+                ui.add(egui::Label::new(short).truncate()).on_hover_text(full_name);
+            }, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // Only a material picked here can be put back.
+                    if custom && ui.button(crate::localization::tr("Reset")).clicked() {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "replacement_clear_existing_material",
+                            arguments: json!({"token": token, "source_index": index}),
+                            label: "Reset existing game material",
+                        });
+                    }
+                    let text = if chosen { label_of(index) } else { crate::localization::tr("Choose…") };
+                    let size = [ui.available_width(), ui.spacing().interact_size.y];
+                    let short = replacement_mapping::fit_name(ui, &text, size[0] - ui.spacing().button_padding.x * 2.0);
+                    let mut choose = ui.add_sized(size, Button::new(short).truncate());
+                    if chosen {
+                        let dye = text_of(index, "dye_message");
+                        let limited = text_of(index, "dye_status") == "dye_limited";
+                        let mut about = text;
+                        for line in [if limited { "Dye limited" } else { "" }, dye.as_str()] {
+                            if !line.is_empty() {
+                                about.push('\n');
+                                about.push_str(&crate::localization::tr(line));
+                            }
+                        }
+                        choose = choose.on_hover_text(about);
+                    }
+                    if choose.clicked() {
+                        actions.push(UiAction::CdmwCommand {
+                            command: "replacement_pick_existing_material",
+                            arguments: json!({"token": token, "source_index": index}),
+                            label: "Select existing game material",
+                        });
+                    }
+                });
+            });
+        }
+    }
+
+    /// Game parts that cannot take the file's textures, and textures that lose detail.
+    fn draw_cdmw_import_texture_warnings(
+        ui: &mut egui::Ui,
+        materials: &Value,
+        sources: &[Value],
+        choices: &[String],
+        target_name: &dyn Fn(&str) -> String,
+    ) {
+        let has = |key: &str, choice: &str| {
+            materials[key].as_array().is_some_and(|ids| ids.iter().any(|id| id.as_str() == Some(choice)))
+        };
+        // Helper wrappers (a helmet's `_inside`) keep the game's
+        // material, so a part mapped only there has nowhere to go.
+        let is_helper = |choice: &str| has("helper_targets", choice);
+        // Same rule as Apply: a part is only refused when its
+        // material is not also mapped to a main part.
+        let material_of = |source: &Value| {
+            source["material"].as_str().filter(|text| !text.is_empty())
+                .or_else(|| source["name"].as_str()).unwrap_or("").to_lowercase()
+        };
+        let routed: BTreeSet<String> = sources.iter().zip(choices)
+            .filter(|(_, choice)| !is_helper(choice))
+            .map(|(source, _)| material_of(source))
+            .collect();
+        for (source, choice) in sources.iter().zip(choices) {
+            if !is_helper(choice) || routed.contains(&material_of(source)) {
+                continue;
+            }
+            let target = target_name(choice);
+            let part = source["name"].as_str().unwrap_or("");
+            cdmw_short_warning(ui, crate::localization::tr(format!("{target} takes no textures")),
+                &crate::localization::tr(format!("{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.")));
+        }
+        // A few parts are drawn by a material with no texture at
+        // all (a ghost accessory, a `mold`). Imported textures take
+        // their format from the textures they replace, so Apply
+        // refuses when no chosen part has one.
+        let is_untextured = |choice: &str| has("untextured_targets", choice);
+        if choices.iter().all(|choice| is_untextured(choice) || is_helper(choice))
+            && let Some((source, choice)) = sources.iter().zip(choices)
+                .find(|(_, choice)| is_untextured(choice))
+        {
+            let target = target_name(choice);
+            let part = source["name"].as_str().unwrap_or("");
+            cdmw_short_warning(ui, crate::localization::tr(format!("{target} takes no textures")),
+                &crate::localization::tr(format!("{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.")));
+        }
+        let baked = materials["baked_preview_warning"].as_str().unwrap_or("").trim();
+        if !baked.is_empty() {
+            cdmw_short_warning(ui, crate::localization::tr("Preview textures only"), &crate::localization::tr(baked));
+        }
     }
 
     /// The Parts list itself: one row per part, grouped by file for an item set.
