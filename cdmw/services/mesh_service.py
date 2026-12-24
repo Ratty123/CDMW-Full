@@ -138,7 +138,7 @@ from cdmw.services.mesh_service_rigging import (
     _coerce_time_seconds,
     _coerce_weight_delta,
     _effective_pose_rotations,
-    _ensure_skinning_rows,
+    _own_skinning_rows,
     _normalize_weight_row,
     _nudge_bone_weight,
     _pack_weight_pairs,
@@ -2956,7 +2956,7 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         self._dispatch_geometry_command(execution, command_for_apply, require_native)
         result = self._finish_geometry_command(execution)
         if result.ok and result.topology_changed:
-            self._record_topology_edit_operations(session, action, command, result)
+            self._record_topology_edit_operations(session, action, command, result, topology_before or ())
             if is_item_set(session.archive_refit_context):
                 from cdmw.services.mesh_asset_context import PART_ATTRIBUTE, item_set_bindings
                 mesh = self.working_mesh(session.session_id)
@@ -3003,13 +3003,15 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         action: str,
         command: MeshEditCommand,
         result: MeshEditResult,
+        counts_before: Sequence[tuple[int, int]],
     ) -> None:
         """Record one stable operation per submesh that came back rebuildable.
 
         Recorded from the contract the native session actually produced, not from
         the action name: an admitted action whose submesh came back
         non-rebuildable records nothing, so the operation list never claims a
-        lineage the geometry does not carry.
+        lineage the geometry does not carry. ``counts_before`` are the vertex and
+        face counts of each submesh as this edit received them.
         """
         operation_name = topology_operation_for_native_action(action)
         if not operation_name:
@@ -3027,6 +3029,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 continue
             previous = session.topology_operation_revision
             session.topology_operation_revision = previous + 1
+            received = counts_before[submesh_index] if submesh_index < len(counts_before) else (
+                summary.get("original_vertex_count", 0), summary.get("original_face_count", 0))
             recorded.append(
                 MeshEditOperation(
                     operation=operation_name,
@@ -3035,8 +3039,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                     vertex_count=int(summary.get("vertex_count", 0)),
                     source="resident_native",
                     metadata=topology_operation_metadata(
-                        input_vertex_count=int(summary.get("original_vertex_count", 0)),
-                        input_face_count=int(summary.get("original_face_count", 0)),
+                        input_vertex_count=int(received[0]),
+                        input_face_count=int(received[1]),
                         output_vertex_count=int(summary.get("vertex_count", 0)),
                         output_face_count=int(summary.get("face_count", 0)),
                         source_revision=previous,

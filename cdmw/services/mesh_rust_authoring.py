@@ -7255,18 +7255,18 @@ def _safe_pac_skin_weight_submesh(
 ) -> bool:
     if not pac_skin_part_layout_matches(original, current, original_data):
         return False
-    vertex_count = len(tuple(getattr(current, "vertices", ()) or ()))
-    row_key = source_key, palette_size, vertex_count
+    original_count = len(tuple(getattr(original, "vertices", ()) or ()))
+    row_key = source_key, palette_size, original_count
     cached_rows = source_rows_cache.get(id(original)) if source_rows_cache is not None else None
     if cached_rows is not None and cached_rows[0] == row_key:
         original_rows_safe = cached_rows[1]
     else:
-        original_rows_safe = _safe_pac_skin_rows(original, vertex_count, palette_size, original_data)
+        original_rows_safe = _safe_pac_skin_rows(original, original_count, palette_size, original_data)
         if source_rows_cache is not None:
             source_rows_cache[id(original)] = row_key, original_rows_safe
     return original_rows_safe and _safe_pac_skin_rows(
         current,
-        vertex_count,
+        len(tuple(getattr(current, "vertices", ()) or ())),
         palette_size,
         original_data,
     )

@@ -786,10 +786,14 @@ class MeshRebuildServiceMixin:
         developer_override_reason: str = "",
         transfer_pac_shape: bool = False,
         repair_lods: bool = True,
+        trim_lods: bool = True,
         stop_event=None,
     ):
-        """``repair_lods`` rebuilds the lower LODs that a CDMW version before 0.12.0-alpha.6 broke."""
-        from cdmw.services.mesh_lod_output import with_repaired_pac_lods
+        """``repair_lods`` rebuilds the lower LODs that a CDMW version before 0.12.0-alpha.6 broke.
+
+        ``trim_lods`` takes the faces deleted from the full model out of the lower LODs as well.
+        """
+        from cdmw.services.mesh_lod_output import with_repaired_pac_lods, with_trimmed_pac_lods
 
         if transfer_pac_shape:
             from cdmw.services.mesh_lod_output import with_pac_lod_shape
@@ -869,6 +873,8 @@ class MeshRebuildServiceMixin:
             result, report = with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
         if repair_lods:
             result, report = with_repaired_pac_lods(snapshot.original_data, result, report)
+        if trim_lods:
+            result, report = with_trimmed_pac_lods(snapshot, result, report, stop_event=stop_event)
         return result, report
 
     def _rebuild_result(self, session_id: str, **kwargs: object):

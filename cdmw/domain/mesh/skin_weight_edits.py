@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping
 from .operations import TOPOLOGY_MESH_EDIT_OPERATIONS, mesh_edit_operations_from_dicts
 from .topology import (
     SubmeshTopologyProvenance,
+    TOPOLOGY_OPERATION_DELETE_FACES,
     TOPOLOGY_OPERATION_REMOVE_DOUBLES,
     validate_topology_operation_history,
     validate_topology_provenance,
@@ -17,6 +18,8 @@ from .topology import (
 
 
 SKIN_ROW_FINGERPRINTS = "skin_row_fingerprints"
+#: Operations that only remove or join records: every survivor is one original record.
+DIRECT_RECORD_CLEANUP_OPERATIONS = frozenset({TOPOLOGY_OPERATION_REMOVE_DOUBLES, TOPOLOGY_OPERATION_DELETE_FACES})
 
 
 def _skin_row_fingerprint(indices, weights) -> str:
@@ -45,11 +48,11 @@ def skin_weight_cleanup_sources(
     submesh_index: int,
     original_data: bytes | None,
 ) -> tuple[int, ...] | None:
-    """Admit recorded skin edits followed only by proven Remove Doubles.
+    """Admit recorded skin edits before and after proven Remove Doubles and face deletion.
 
-    This does not authorize blending, new vertices, bone remapping or edits made
-    after cleanup. Every survivor retains either its original row or the exact
-    row the weight editor accepted for that original donor record.
+    This does not authorize blending, new vertices or bone remapping. Every
+    survivor retains either its original row or the exact row the weight editor
+    last accepted for that original donor record.
     """
     provenance = getattr(submesh, "topology_provenance", None)
     if original is None or not original_data or not isinstance(provenance, SubmeshTopologyProvenance):
@@ -83,11 +86,12 @@ def skin_weight_cleanup_sources(
             continue
         metadata = operation.metadata
         if operation.operation in TOPOLOGY_MESH_EDIT_OPERATIONS:
-            if (operation.operation != TOPOLOGY_OPERATION_REMOVE_DOUBLES
+            if (operation.operation not in DIRECT_RECORD_CLEANUP_OPERATIONS
                     or type(metadata.get("input_vertex_count")) is not int
                     or type(metadata.get("input_face_count")) is not int
-                    or metadata.get("input_vertex_count") != vertex_count
-                    or metadata.get("input_face_count") != face_count
+                    # Drafts up to 0.12.0-alpha.16 name the opened mesh's counts here for every cleanup.
+                    or (metadata["input_vertex_count"], metadata["input_face_count"]) not in (
+                        (vertex_count, face_count), (original_count, original_faces))
                     or metadata.get("output_vertex_count") != operation.vertex_count):
                 return None
             next_vertices, next_faces = metadata.get("output_vertex_count"), metadata.get("output_face_count")
@@ -98,7 +102,7 @@ def skin_weight_cleanup_sources(
             cleaned = True
         elif operation.operation == "replace_skin_weights_same_count":
             rows = metadata.get(SKIN_ROW_FINGERPRINTS)
-            if cleaned or operation.vertex_count != original_count or not isinstance(rows, Mapping) or not rows:
+            if operation.vertex_count != vertex_count or not isinstance(rows, Mapping) or not rows:
                 return None
             for key, digest in rows.items():
                 if (not isinstance(key, str) or len(key) > len(str(original_count))

@@ -95,7 +95,6 @@ def test_a_pasted_copy_folds_into_its_part_as_copies_of_the_original_records() -
 @pytest.mark.parametrize(
     ("change", "reason"),
     (
-        ("outside", "extends outside the bounds"),
         ("weights", "Weights on"),
         ("material", "no longer uses the material"),
         ("record", "not copies of game vertices"),
@@ -105,7 +104,7 @@ def test_a_pasted_copy_folds_into_its_part_as_copies_of_the_original_records() -
 def test_a_copy_that_is_not_an_exact_record_copy_is_refused_with_its_reason(change: str, reason: str) -> None:
     data = _pac_fixture(skinned=True)
     original = parse_pac(data, "target.pac")
-    pasted = _pasted_copy(original, dz=2.0 if change == "outside" else 0.5)
+    pasted = _pasted_copy(original)
     if change == "weights":
         pasted.bone_weights[0] = (1.0,)
         pasted.bone_indices[0] = (3,)
@@ -124,6 +123,21 @@ def test_a_copy_that_is_not_an_exact_record_copy_is_refused_with_its_reason(chan
     assert mesh is edited
     assert operations == ()
     assert reason in refusal
+
+
+def test_a_copy_moved_outside_its_part_is_written_with_wider_bounds() -> None:
+    data = _pac_fixture(skinned=True)
+    original = parse_pac(data, "target.pac")
+    edited = _with_copy(original, _pasted_copy(original, dz=2.0))
+
+    folded, _operations, refusal = exact_output_with_folded_copies(original, edited, ())
+
+    assert refusal == ""
+    part = parse_pac(build_pac_topology_rebuild(original, folded, data), "target.pac").submeshes[0]
+    expected = [*original.submeshes[0].vertices, *edited.submeshes[1].vertices]
+    assert len(part.vertices) == len(expected)
+    for actual, wanted in zip(part.vertices, expected):
+        assert actual == pytest.approx(wanted, abs=1e-4)
 
 
 def test_operations_on_the_copy_give_way_to_the_fold_and_keep_the_revision_chain() -> None:
@@ -262,20 +276,25 @@ class ExactLayerFoldSessionTests(unittest.TestCase):
                 session.cancel()
                 authoritative.close_edit_session(session.authoritative_session_id, force_without_saving=True)
 
-    def test_moving_a_copy_outside_its_parts_bounds_is_refused_with_the_reason(self) -> None:
+    def test_a_copy_moved_outside_its_parts_bounds_finishes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             authoritative, session = self._create(Path(temporary) / "session")
             try:
                 request_id = self._paste_copy(session)
-                revision = session.shadow_service.session_view(session.shadow_session_id).revision
                 transaction = _request(session, "transaction_request", request_id)
                 transaction["candidate"] = _moved_part_candidate(
                     session, request_id=request_id, submesh_index=1, dz=2.0,
                 )
 
-                with self.assertRaisesRegex(RustMeshValidationError, "extends outside the bounds"):
-                    session.apply_candidate(transaction)
-                self.assertEqual(revision, session.shadow_service.session_view(session.shadow_session_id).revision)
+                session.apply_candidate(transaction)
+                result = session.finish(_request(session, "finish_request", request_id + 1))
+
+                self.assertEqual("accepted", result["status"])
+                built, _report = authoritative.rebuild_result_from_snapshot(
+                    authoritative.capture_export_snapshot(session.authoritative_session_id)
+                )
+                part = parse_pac(built.data, "owned-rust-authoring.pac").submeshes[0]
+                self.assertAlmostEqual(2.0, part.vertices[4][2], places=3)
             finally:
                 session.cancel()
                 authoritative.close_edit_session(session.authoritative_session_id, force_without_saving=True)
@@ -300,10 +319,8 @@ class ExactLayerFoldSessionTests(unittest.TestCase):
                 )
                 service.configure_output_policy(shadow_id, "free_edit_rebuild", output_destination=root / "again")
                 shadow = service._session(shadow_id)
-                shadow.working_mesh.submeshes[1].vertices = [
-                    (x, y, z + 2.0) for x, y, z in shadow.working_mesh.submeshes[1].vertices
-                ]
-                with self.assertRaisesRegex(ValueError, "extends outside the bounds"):
+                shadow.working_mesh.submeshes[1].material = "another"
+                with self.assertRaisesRegex(ValueError, "no longer uses the material"):
                     service.configure_output_policy(shadow_id, "exact_game_asset")
             finally:
                 session.cancel()
@@ -339,11 +356,13 @@ def test_validation_names_the_fold_refusal_first() -> None:
 
     data = _pac_fixture(skinned=True)
     original = parse_pac(data, "target.pac")
-    edited = _with_copy(original, _pasted_copy(original, dz=2.0))
+    pasted = _pasted_copy(original)
+    pasted.material = "another"
+    edited = _with_copy(original, pasted)
     mesh, operations, refusal = exact_output_with_folded_copies(original, edited, ())
     report = with_paste_fold_refusal(
         validate_mesh_export(mesh, original_mesh=original, original_data=data, edit_operations=operations),
         refusal,
     )
     assert report.blockers[0].code == PASTE_FOLD_BLOCKER
-    assert "extends outside the bounds" in report.blockers[0].message
+    assert "no longer uses the material" in report.blockers[0].message

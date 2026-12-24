@@ -511,7 +511,7 @@ def _build_prepared_mesh_bytes(
     if _has_topology_contract(mesh) and (fmt != "pac" or _only_identity_contracts(mesh, original_mesh)):
         # An identity contract (left by a same-count native edit such as a
         # numeric transform) is served by the same-count builder, as a viewport
-        # move is. The topology writer never widens the source bounds.
+        # move is.
         mesh = _same_count_mesh_from_identity_contracts(fmt, mesh, original_mesh)
     if _has_topology_contract(mesh):
         if original_mesh is None:

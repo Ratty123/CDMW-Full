@@ -379,7 +379,7 @@ class MeshRiggingServiceMixin:
                     label="Adjust Bone Weight",
                 )
                 pushed = True
-            _ensure_skinning_rows(submesh)
+            _own_skinning_rows(submesh)
             for vertex_index, next_indices, next_weights in operations:
                 submesh.bone_indices[vertex_index] = next_indices
                 submesh.bone_weights[vertex_index] = next_weights
@@ -441,7 +441,7 @@ class MeshRiggingServiceMixin:
         self._push_history(session, action=str(action or "edit_vertex_weights"), label=str(label or "Edit Bone Weights"))
         for submesh_index, operations in planned.items():
             submesh = session.working_mesh.submeshes[submesh_index]
-            _ensure_skinning_rows(submesh)
+            _own_skinning_rows(submesh)
             for vertex_index, indices, weights in operations:
                 submesh.bone_indices[vertex_index] = indices
                 submesh.bone_weights[vertex_index] = weights
@@ -584,7 +584,7 @@ class MeshRiggingServiceMixin:
                     label="Normalize Bone Weights",
                 )
                 pushed = True
-            _ensure_skinning_rows(submesh)
+            _own_skinning_rows(submesh)
             for vertex_index, next_indices, next_weights in operations:
                 submesh.bone_indices[vertex_index] = next_indices
                 submesh.bone_weights[vertex_index] = next_weights
@@ -690,7 +690,7 @@ class MeshRiggingServiceMixin:
         )
         for submesh_index, operations in operations_by_submesh.items():
             target = session.working_mesh.submeshes[submesh_index]
-            _ensure_skinning_rows(target)
+            _own_skinning_rows(target)
             for vertex_index, next_indices, next_weights in operations:
                 target.bone_indices[vertex_index] = next_indices
                 target.bone_weights[vertex_index] = next_weights
@@ -796,12 +796,19 @@ def _coerce_weight_delta(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _ensure_skinning_rows(submesh: SubMesh) -> None:
+def _own_skinning_rows(submesh: SubMesh) -> None:
+    """Give the part its own complete row lists, ready to be written to.
+
+    The native editor session and the native snapshots tell a changed channel by its
+    list object. A row written into a list they already hold goes unseen, and the
+    next native edit (a numeric Move, a UV change, a face delete) then puts the old
+    weights back.
+    """
     vertex_count = len(submesh.vertices or ())
-    while len(submesh.bone_indices) < vertex_count:
-        submesh.bone_indices.append(())
-    while len(submesh.bone_weights) < vertex_count:
-        submesh.bone_weights.append(())
+    for attribute in ("bone_indices", "bone_weights"):
+        rows = list(getattr(submesh, attribute) or ())
+        rows.extend(() for _ in range(vertex_count - len(rows)))
+        setattr(submesh, attribute, rows)
 
 
 def _valid_vertex_indices(submesh: SubMesh, vertex_indices: Iterable[int]) -> tuple[int, ...]:

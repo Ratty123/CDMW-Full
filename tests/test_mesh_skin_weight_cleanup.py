@@ -2,15 +2,19 @@
 
 import copy
 import struct
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from cdmw.modding.mesh_pac_skin_contract import pac_skin_part_layout_matches
 from cdmw.modding.mesh_parser import parse_pac
+from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
 from cdmw.domain.mesh.skin_weight_edits import SKIN_ROW_FINGERPRINTS, skin_row_fingerprints
 from cdmw.services.mesh_vertex_parameters import inspection_token
-from tests.test_mesh_pac_topology_serializer import _pac_fixture
+from tests.broken_lod_fixtures import intact_pac
+from tests.test_mesh_pac_topology_serializer import _deleted_quad, _pac_fixture, _subdivided_quad
 from cdmw.modding.mesh_pac_topology_builder import _section_payloads
 from tests.test_mesh_rust_authoring_exact_output import _open_exact_session, _request
 from tests.test_mesh_exact_cleanup import _command
@@ -240,3 +244,126 @@ def test_merge_retains_a_deliberately_added_palette_influence(tmp_path, output_p
         if not session.closed:
             session.cancel()
         service.close_edit_session(sid, force_without_saving=True)
+
+
+def _selection(kind, indices):
+    empty = {"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": []}
+    return {**empty, f"{kind}_by_submesh": {"0": list(indices)}}
+
+
+@pytest.mark.parametrize("earlier_edit", (False, True))
+@pytest.mark.parametrize(("command", "arguments"), (
+    ("mesh_action", {"action": "transform", "params": {"translate": [0.0, 0.0, 0.25]},
+                     "selection": _selection("vertices", (2,))}),
+    ("mesh_action", {"action": "uv_transform", "params": {"offset": [0.1, 0.0]},
+                     "selection": _selection("vertices", (2,))}),
+    ("topology", {"action": "delete", "params": {}, "selection": _selection("faces", (1,))}),
+))
+def test_set_weights_survive_the_next_edit_undo_and_finish(tmp_path, command, arguments, earlier_edit):
+    """The native session compares lists by identity, so rows written in place were put back."""
+    _source, service, session = _open_exact_session(tmp_path / "session", resolved_rig=True)
+    sid = session.authoritative_session_id
+    ids = iter(range(1, 20))
+
+    def weights():
+        part = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0]
+        return {source: (part.bone_indices[row], part.bone_weights[row])
+                for row, source in enumerate(part.source_vertex_map)}
+
+    try:
+        if earlier_edit:
+            _command(session, next(ids), "mesh_action", action="transform",
+                     params={"translate": [0.0, 0.0, 0.1]}, selection=_selection("vertices", (1,)))
+        before = weights()
+        _command(session, next(ids), "rig_select_bone", bone_index=7)
+        _command(session, next(ids), "rig_set_weight", selection=_selection("vertices", (0,)), weight=0.5)
+        authored = weights()
+        assert authored[0] != before[0]
+
+        _command(session, next(ids), command, **arguments)
+        after = weights()
+        assert after == {source: authored[source] for source in after}
+        _command(session, next(ids), "undo")
+        assert weights() == authored
+        _command(session, next(ids), "redo")
+        assert weights() == after
+
+        result = session.finish(_request(session, "finish_request", next(ids)))
+        assert result["exact_output_validation"]["status"] == "passed"
+        rebuilt, _report = service.rebuild_result_from_snapshot(service.capture_export_snapshot(sid))
+        written = parse_pac(rebuilt.data).submeshes[0]
+        assert dict(zip(written.bone_indices[0], written.bone_weights[0])) == pytest.approx(
+            dict(zip(*authored[0])), abs=1 / 255)
+    finally:
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(sid, force_without_saving=True)
+
+
+@pytest.mark.parametrize("weights_first", (False, True))
+def test_weights_can_be_edited_after_faces_are_deleted(tmp_path, weights_first):
+    source, service, session = _open_exact_session(tmp_path / "session", resolved_rig=True)
+    sid = session.authoritative_session_id
+    ids = iter(range(1, 20))
+    try:
+        _command(session, next(ids), "rig_select_bone", bone_index=7)
+        if weights_first:
+            _command(session, next(ids), "rig_set_weight", selection=_selection("vertices", (0, 2)), weight=0.25)
+        _command(session, next(ids), "topology", action="delete", params={}, selection=_selection("faces", (0,)))
+        part = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0]
+        assert part.source_vertex_map == [1, 2, 3]
+        _command(session, next(ids), "rig_set_weight", selection=_selection("vertices", (0,)), weight=0.5)
+        _command(session, next(ids), "mesh_action", action="uv_transform", params={"offset": [0.1, 0.0]},
+                 selection=_selection("vertices", (2,)))
+        authored = session.shadow_service.working_mesh(session.shadow_session_id, clone=True).submeshes[0]
+        assert dict(zip(authored.bone_indices[0], authored.bone_weights[0]))[7] == pytest.approx(0.5)
+
+        result = session.finish(_request(session, "finish_request", next(ids)))
+        assert result["exact_output_validation"]["status"] == "passed"
+        rebuilt, _report = service.rebuild_result_from_snapshot(service.capture_export_snapshot(sid))
+        written, original = (parse_pac(data).submeshes[0] for data in (rebuilt.data, source))
+        for row, vertex in enumerate(authored.source_vertex_map):
+            assert dict(zip(written.bone_indices[row], written.bone_weights[row])) == pytest.approx(
+                dict(zip(authored.bone_indices[row], authored.bone_weights[row])), abs=1 / 255)
+        assert written.bone_weights[2] == original.bone_weights[3]
+    finally:
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(sid, force_without_saving=True)
+
+
+def test_only_vertices_that_are_original_records_take_weights():
+    data = _pac_fixture(skinned=True)
+    original = parse_pac(data)
+    part, trimmed, subdivided = (mesh.submeshes[0] for mesh in (original, _deleted_quad(original), _subdivided_quad(original)))
+    assert pac_skin_part_layout_matches(part, part, data)
+    assert pac_skin_part_layout_matches(part, trimmed, data)
+    assert not pac_skin_part_layout_matches(part, subdivided, data)
+    trimmed.source_vertex_offsets[0] += 40
+    assert not pac_skin_part_layout_matches(part, trimmed, data)
+
+
+@pytest.mark.parametrize("old_draft", (False, True))
+def test_a_uv_edit_between_two_face_deletes_can_finish(tmp_path, old_draft, monkeypatch):
+    monkeypatch.setattr("tests.test_mesh_rust_authoring_exact_output._pac_fixture", lambda **_kwargs: intact_pac())
+    _source, service, session = _open_exact_session(tmp_path / "session")
+    try:
+        # The first quad of an 8 by 8 sheet; only its own corner loses its last face.
+        _command(session, 1, "topology", action="delete", params={}, selection=_selection("faces", (0, 1)))
+        _command(session, 2, "mesh_action", action="uv_transform", params={"offset": [0.1, 0.0]},
+                 selection=_selection("vertices", (0,)))
+        _command(session, 3, "topology", action="delete", params={}, selection=_selection("faces", (0, 1)))
+        shadow = session.shadow_service._session(session.shadow_session_id)
+        rows = mesh_edit_operations_from_dicts(shadow.edit_operations)
+        assert [row.metadata["input_vertex_count"] for row in rows if "input_vertex_count" in row.metadata] == [81, 80]
+        if old_draft:
+            # Up to 0.12.0-alpha.16 every cleanup named the opened mesh's counts.
+            shadow.edit_operations = tuple(
+                replace(row, metadata={**row.metadata, "input_vertex_count": 81, "input_face_count": 128})
+                if "input_vertex_count" in row.metadata else row for row in rows)
+        result = session.finish(_request(session, "finish_request", 4))
+        assert result["exact_output_validation"]["status"] == "passed"
+    finally:
+        if not session.closed:
+            session.cancel()
+        service.close_edit_session(session.authoritative_session_id, force_without_saving=True)

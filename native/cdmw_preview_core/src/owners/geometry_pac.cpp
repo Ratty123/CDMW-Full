@@ -624,6 +624,12 @@ static std::vector<NativeSubmesh> parse_pac_submeshes(const std::vector<char>& d
         const bool a_safe = a.unsafe_meshes == 0;
         const bool b_safe = b.unsafe_meshes == 0;
         if (a_safe != b_safe) return a_safe;
+        // Section 4 holds the declared LOD0. It is the model whenever it can be read, also when
+        // a lower LOD holds more faces: an edit can delete most of LOD0, and shipped files such
+        // as owlent store a denser LOD below it.
+        const bool a_model = a.geom_section_idx == 4 && a.quality_score >= 60.0f;
+        const bool b_model = b.geom_section_idx == 4 && b.quality_score >= 60.0f;
+        if (a_model != b_model) return a_model;
         if (std::abs(a.quality_score - b.quality_score) > 1.0f) return a.quality_score > b.quality_score;
         if (a.faces != b.faces) return a.faces > b.faces;
         if (a.vertices != b.vertices) return a.vertices > b.vertices;
