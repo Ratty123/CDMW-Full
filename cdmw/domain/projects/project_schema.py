@@ -17,12 +17,16 @@ Nothing here touches the disk; `cdmw/services/cdmwproj_service.py` does.
 
 from __future__ import annotations
 
+import json
+import math
 import re
 import time
 import uuid
 from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping, Optional, Sequence
+
+from cdmw.core.windows_paths import is_reserved_name
 
 PROJECT_FILE = "cdmwproj.json"
 PROJECT_FORMAT = "cdmw_project_v1"
@@ -159,6 +163,18 @@ def find_machine_paths(value: object, *, limit: int = 20) -> tuple[str, ...]:
     return tuple(found)
 
 
+def machine_paths_in_text(name: str, text: str) -> tuple[str, ...]:
+    """The same for a text file. JSON (`.json`, `.cdpatch`) is judged by its values, not its
+    spelling: a line break is written `\\n`, so `Plan B:` before one would read as a drive."""
+
+    if PurePosixPath(name).suffix.lower() in (".json", ".cdpatch"):
+        try:
+            return find_machine_paths(json.loads(text.removeprefix("\ufeff"), object_pairs_hook=list))
+        except (ValueError, RecursionError):
+            pass
+    return find_machine_paths(text.splitlines())
+
+
 def component_folder(component_id: str) -> str:
     """Where an adopted component keeps its files."""
 
@@ -174,12 +190,15 @@ def clean_name(value: object, *, default: str = "") -> str:
 
 
 def new_component_id(title: str, taken: Iterable[str]) -> str:
-    """A stable, readable component id: the title's letters and digits plus a number."""
+    """A stable, readable component id: the title's letters and digits plus a number. It names
+    a folder, so a Windows device name (`aux`, `con`, `com1`) gets a longer id."""
 
     used = set(taken)
     stem = _SLUG.sub("-", str(title or "").casefold()).strip("-")[:40] or "component"
     if not stem[0].isalnum():
         stem = "c" + stem
+    if is_reserved_name(stem):
+        stem = f"component-{stem}"
     candidate, number = stem, 2
     while candidate in used:
         candidate, number = f"{stem}-{number}", number + 1
@@ -313,6 +332,16 @@ def new_project(name: str, *, now: Optional[float] = None) -> CdmwProject:
                        presets=(BuildPreset("Full Mod"),))
 
 
+def _stamp(value: object) -> float:
+    try:
+        stamp = float(value or 0.0)
+    except (TypeError, ValueError, OverflowError):
+        stamp = math.nan
+    if not math.isfinite(stamp):
+        raise ProjectError(f"{str(value)[:80]} is not a time a project records.")
+    return stamp
+
+
 def _source(value: object) -> ComponentSource:
     if not isinstance(value, Mapping):
         raise ProjectError("A component has no source.")
@@ -401,9 +430,9 @@ def project_from_document(value: object) -> CdmwProject:
         project_id, clean_name(value.get("name"), default="Project"), components, tuple(presets),
         active if any(preset.name == active for preset in presets) else "", priority,
         ProjectWitness({str(key): _plain(child) for key, child in target.items()}, clean_files,
-                       float(witness.get("built_at") or 0.0)),
-        str(value.get("notes") or "")[:MAX_NOTE_LENGTH], float(value.get("created_at") or 0.0),
-        float(value.get("updated_at") or 0.0), clean_name(value.get("mod_title")))
+                       _stamp(witness.get("built_at"))),
+        str(value.get("notes") or "")[:MAX_NOTE_LENGTH], _stamp(value.get("created_at")),
+        _stamp(value.get("updated_at")), clean_name(value.get("mod_title")))
 
 
 # --------------------------------------------------------------------------- editing
@@ -497,6 +526,7 @@ __all__ = [
     "STAGE_DECLARATIVE", "STAGE_FILES", "STAGE_ORDER", "STAGE_STRUCTURED", "BuildPreset", "CdmwProject",
     "ComponentKind", "ComponentSource", "ProjectComponent", "ProjectError", "ProjectWitness", "add_component",
     "clean_name", "component_folder", "component_from_document", "find_machine_paths", "game_path", "kind_info",
-    "move_component", "new_component_id", "new_project", "project_from_document", "project_relative_path",
-    "remove_component", "selected_components", "set_enabled", "set_preset", "set_priority_winner",
+    "machine_paths_in_text", "move_component", "new_component_id", "new_project", "project_from_document",
+    "project_relative_path", "remove_component", "selected_components", "set_enabled", "set_preset",
+    "set_priority_winner",
 ]

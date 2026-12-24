@@ -288,3 +288,25 @@ def test_a_missing_table_makes_the_recipe_incompatible():
                                           {"op": "set", "value": 3})), inventory())
 
     assert compiled.health == "incompatible" and "not available" in compiled.errors()[0]
+
+
+def test_a_rule_that_leaves_the_value_alone_is_kept_as_applied_but_is_no_change():
+    compiled = compile_recipe(recipe(
+        rule("same", "inventory", {"kind": "row", "key": 1}, "_maxSlotCount", {"op": "set", "value": 240}),
+        rule("more", "inventory", {"kind": "row", "key": 1}, "_maxSlotCount", {"op": "add", "amount": 10}),
+    ), inventory())
+
+    assert [(c.rule_id, c.before, c.after) for c in compiled.applied] == [("same", 240, 240), ("more", 240, 250)]
+    assert [c.rule_id for c in compiled.changes] == ["more"]
+    assert [(r.changed, r.unchanged) for r in compiled.reports] == [(0, 1), (1, 0)]
+
+
+def test_a_float_limit_accepts_its_own_stored_value():
+    # float32 keeps 0.01 as 0.0099999998, which is below the float64 limit 0.01.
+    limits = FieldRule("float32", 4, 0.01, 100.0, "")
+    stored = apply_operation(Operation("set", value=0.01), 1.0, limits).after
+    assert stored < 0.01
+
+    assert limits.allows(stored) and not limits.allows(0.009) and not limits.allows(100.1)
+    result = apply_operation(Operation("multiply", factor=2), stored, limits)
+    assert not result.skipped and result.after == pytest.approx(0.02)

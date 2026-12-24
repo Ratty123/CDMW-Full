@@ -215,24 +215,27 @@ class CdpatchBuild:
 
 def build_cdpatch(recipes: Sequence[Recipe], layers_by_table: Mapping[str, Sequence[TableLayer]], *,
                   stack_relative: bool = False, priority: Sequence[str] = (),
+                  winners: Optional[Mapping[str, str]] = None,
                   stop_event: Optional[threading.Event] = None) -> CdpatchBuild:
     """Compile every recipe against the same tables and merge them (`#6` build entry point).
 
-    `priority` is the load order (lowest first) that resolves value conflicts;
-    `stack_relative` opts into applying relative rules of several recipes in that order.
+    `priority` is the load order (lowest first) that resolves value conflicts; `winners`
+    ({table: recipe id}) settles only the conflicts of that table the recipe takes part in;
+    `stack_relative` opts into applying relative rules of several recipes in load order.
     """
 
     if not recipes:
         raise CdpatchServiceError("There are no recipes to build.")
     experimental = any(recipe.experimental_scalars for recipe in recipes)
-    tables = set().union(*(recipe.tables() for recipe in recipes))
-    views = {}
-    for table in sorted(tables):
-        if table in layers_by_table:
-            views[table] = table_view(table, layers_by_table[table], experimental=experimental, stop_event=stop_event)
-    compiled = tuple(compile_recipe(recipe, views) for recipe in recipes)
+    # A recipe sees the values its own setting lets it read, whatever it is combined with.
+    views: dict[bool, dict[str, TableView]] = {}
+    for mode in sorted({recipe.experimental_scalars for recipe in recipes}):
+        tables = set().union(*(recipe.tables() for recipe in recipes if recipe.experimental_scalars == mode))
+        views[mode] = {table: table_view(table, layers_by_table[table], experimental=mode, stop_event=stop_event)
+                       for table in sorted(tables) if table in layers_by_table}
+    compiled = tuple(compile_recipe(recipe, views[recipe.experimental_scalars]) for recipe in recipes)
     try:
-        merged = merge_recipes(compiled, stack_relative=stack_relative, priority=priority)
+        merged = merge_recipes(compiled, stack_relative=stack_relative, priority=priority, winners=winners)
     except ValueError as exc:
         raise CdpatchServiceError(str(exc)) from exc
     edits = tuple(TableFieldEdit(table, key, target, value) for table, key, target, value in merged.edits())

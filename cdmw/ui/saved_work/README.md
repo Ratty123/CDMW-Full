@@ -47,6 +47,8 @@ rules, the build and every file operation live below it. Archived plan:
   components blocks until one is unticked or the path has a priority winner in
   `priority_winners`, configured via the **Priority winners** table (**Choose Priority
   Winner...** / **Clear Winner**) in the project panel or `project_schema.set_priority_winner`.
+  Table recipes that disagree get one such row per table, under the table's body file; its
+  winner settles only the values of that table it takes part in.
 - **Check is not Build.** Check Build, the dry-run, Patch Health and the MCP reads never
   compose item packages (that records item identities); Build Unified Mod... does.
 - **Writes.** The publish is atomic and is the commit point: a cancel after it still records

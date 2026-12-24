@@ -19,6 +19,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass
+from functools import lru_cache
 from types import MappingProxyType
 from typing import Mapping
 
@@ -56,6 +57,26 @@ class FieldRule:
     note: str
     sentinels: tuple = ()
     experimental: bool = False
+
+    def allows(self, value) -> bool:
+        """Whether `value` lies between the bounds as the field stores them: float32 keeps
+        0.01 as 0.0099999998, and that stored value is still the bound itself."""
+
+        lowest, highest = self.minimum, self.maximum
+        if self.kind == "float32":
+            lowest, highest = _float32_bounds(lowest, highest)
+        return lowest <= value <= highest
+
+
+@lru_cache(maxsize=1024)
+def _float32_bounds(minimum: float, maximum: float) -> tuple[float, float]:
+    def nearest(value):
+        try:
+            return struct.unpack("<f", struct.pack("<f", value))[0]
+        except OverflowError:  # past float32 itself
+            return value
+
+    return min(minimum, nearest(minimum)), max(maximum, nearest(maximum))
 
 
 def _uint(width, minimum, maximum, note, sentinels=()):
@@ -629,7 +650,7 @@ def decode_static_table(kind: str, header: bytes, body: bytes, *,
 def _encode(rule: FieldRule, value) -> tuple[bytes, object]:
     if rule.kind == "float32":
         number = float(value)
-        if not math.isfinite(number) or not rule.minimum <= number <= rule.maximum:
+        if not math.isfinite(number) or not rule.allows(number):
             raise StaticTableError(f"{number} is outside {rule.minimum}-{rule.maximum}.")
         return struct.pack("<f", number), struct.unpack("<f", struct.pack("<f", number))[0]
     if isinstance(value, bool):

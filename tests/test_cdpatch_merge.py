@@ -93,3 +93,38 @@ def test_a_net_no_change_drops_out_and_priorities_must_be_complete():
         merge_recipes([up, down], priority=["up"])
     with pytest.raises(ValueError, match="share an id"):
         merge_recipes([up, up])
+
+
+def test_a_set_to_the_games_own_value_still_counts_against_another_recipe():
+    keep = compiled("keep", (3, "_maxSlotCount", {"op": "set", "value": 300}))
+    less = compiled("less", (3, "_maxSlotCount", {"op": "set", "value": 200}))
+
+    waiting = merge_recipes([keep, less])
+    assert waiting.blocked and waiting.conflicts[0].afters == (300, 200)
+    assert edits(merge_recipes([less, keep], priority=["less", "keep"])) == {}
+    assert edits(merge_recipes([less, keep], priority=["keep", "less"])) == {("inventory", 3, "_maxSlotCount"): 200}
+
+
+def test_a_clamp_counts_only_where_it_would_change_the_other_result():
+    limit = compiled("limit", (3, "_maxSlotCount", {"op": "clamp", "max": 400}))
+    double = compiled("double", (3, "_maxSlotCount", {"op": "multiply", "factor": 2}))
+    small = compiled("small", (3, "_maxSlotCount", {"op": "add", "amount": 50}))
+
+    assert merge_recipes([double, limit]).blocked
+    assert edits(merge_recipes([double, limit], stack_relative=True)) == {("inventory", 3, "_maxSlotCount"): 400}
+    within = merge_recipes([small, limit])
+    assert not within.blocked and edits(within) == {("inventory", 3, "_maxSlotCount"): 350}
+    assert within.values[0].contributors == (("small", "r0"),)
+
+
+def test_a_table_winner_settles_only_the_values_it_takes_part_in():
+    a = compiled("a", (1, "_maxSlotCount", {"op": "set", "value": 300}), (3, "_maxSlotCount", {"op": "set", "value": 310}))
+    b = compiled("b", (1, "_maxSlotCount", {"op": "set", "value": 500}))
+    c = compiled("c", (3, "_maxSlotCount", {"op": "set", "value": 350}))
+
+    result = merge_recipes([a, b, c], winners={"inventory": "b"})
+    assert [conflict.key for conflict in result.conflicts] == [3]
+    assert merge_recipes([a, b, c], winners={"iteminfo": "a"}).conflicts == merge_recipes([a, b, c]).conflicts
+    settled = merge_recipes([a, b, c], winners={"inventory": "a"})
+    assert edits(settled) == {("inventory", 1, "_maxSlotCount"): 300, ("inventory", 3, "_maxSlotCount"): 310}
+    assert settled.overridden == (("inventory", 1, "_maxSlotCount", "b"), ("inventory", 3, "_maxSlotCount", "c"))

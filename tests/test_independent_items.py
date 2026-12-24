@@ -243,6 +243,22 @@ def test_portable_package_is_data_only_and_update_requires_explicit_selection(tm
     write_package(package, output, expected_digest=package.digest)
 
 
+@pytest.mark.parametrize('damage', ['bad data', 'unknown packing'])
+def test_a_package_that_cannot_be_unpacked_is_refused_in_words(damage):
+    target = io.BytesIO()
+    with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('item.json', '{"a": 1}' * 400)
+    data = bytearray(target.getvalue())
+    if damage == 'bad data':
+        start = 30 + len('item.json')
+        data[start:start + 6] = b'\xff' * 6
+    else:
+        central = data.find(b'PK\x01\x02')
+        data[8:10] = data[central + 10:central + 12] = b'\x63\x00'
+    with pytest.raises(IndependentItemError, match='Invalid independent item package'):
+        read_package(bytes(data))
+
+
 @pytest.mark.parametrize('malformation', ['traversal', 'duplicate', 'unknown_version', 'missing_dependency'])
 def test_corrupt_and_incomplete_packages_are_refused(tmp_path, malformation):
     _, package = authored(tmp_path / 'source')

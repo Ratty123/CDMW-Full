@@ -205,7 +205,7 @@ def scale_speed_rows(index, *, choice: str, factor: float, query: str = "") -> B
             results = []
             for value in values:
                 current = float(value.value)
-                if not value.rule.minimum <= current <= value.rule.maximum:
+                if not value.rule.allows(current):
                     outside_range += 1
                     continue
                 result = round(current * factor, 6)

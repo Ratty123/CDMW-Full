@@ -303,6 +303,52 @@ def test_a_recipe_mod_takes_the_cdpatch_contracts_verdict(world, tmp_path):
     assert verdict.tier == expected.tier and verdict.details["route"] == "cdpatch"
 
 
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_project_with_a_recipe_is_healthy_right_after_a_build(tmp_path, changed):
+    from cdmw.services import cdpatch_service
+    from cdmw.services.game_table_edits import composed_files
+    from tests.test_cdpatch_integration import game as tables, quest
+
+    game = Loadout(tmp_path).game
+    layers = tables()
+    (base, *_dlc) = layers["inventory"]
+    shipped = {path.lower(): bytes(data) for path, (_entry, data) in composed_files(base).items()}
+    folder = tmp_path / "projects" / "bags"
+    project = svc.create_project(folder, "Bags", draft_root=tmp_path / "drafts")
+    cdpatch_service.write_recipe(tmp_path / "quest.cdpatch", quest())  # a rule without a recorded game value
+    project, _recipe = svc.add_recipe_file(folder, project, tmp_path / "quest.cdpatch")
+    ctx = build.BuildContext(game, lambda path: shipped.get(path.lower()), lambda _names: layers)
+    plan = build.plan_build(folder, project, ctx)
+    assert not plan.blocked, plan.problems()
+    build.execute_build(plan, parent=tmp_path / "built")
+    if changed:
+        write(game, {"meta/0.paver": b"\x01\x00\x06\x00\x00\x00\x00\x00\x00\x00"})
+
+    verdict = health.audit_project(folder, health.HealthContext(
+        game, ctx.read_game, game_identity(game), ctx.table_layers, ctx, (), 0.0))
+    assert verdict.tier == (rules.AUTO_REBASABLE if changed else rules.VERIFIED_HEALTHY), verdict.reasons
+
+
+def test_one_subject_that_cannot_be_checked_does_not_stop_the_audit(world, monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise ValueError("this one is broken")
+
+    monkeypatch.setattr(health, "audit_project", refuse)
+    _ctx, audit = world.audit()
+    tiers = world.tiers(audit)
+    assert tiers["outfit"] == rules.STALE_REVIEW_NEEDED and tiers["CDMW Strings"] == rules.VERIFIED_HEALTHY
+    assert any("this one is broken" in line for line in audit.verdict("project:outfit").reasons)
+
+    monkeypatch.undo()
+    original = health.audit_dmm_mod
+    monkeypatch.setattr(health, "audit_dmm_mod", lambda mod, *args, **kwargs: (
+        refuse() if mod.name == "CDMW Strings" else original(mod, *args, **kwargs)))
+    _ctx, audit = world.audit()
+    tiers = world.tiers(audit)
+    assert tiers == {"Outfit": rules.VERIFIED_HEALTHY, "CDMW Strings": rules.STALE_REVIEW_NEEDED,
+                     "Their Strings": rules.UNVERIFIED_THIRD_PARTY}
+
+
 def test_the_health_report_is_sanitized(world):
     import getpass
 

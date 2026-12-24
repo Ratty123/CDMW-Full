@@ -165,6 +165,28 @@ def test_json_holes_are_closed(text, message):
         S.loads_recipe(text)
 
 
+@pytest.mark.parametrize("change", [
+    lambda d: d.update(title="\ud800"),
+    lambda d: d["dmm_appends"][0]["intent"].update(new={"\ud800": 1}),
+])
+def test_half_a_character_is_refused_because_no_file_can_hold_it(change):
+    document = {"format": "cdmw_cdpatch_v1", "id": "x", "rules": [], "dmm_appends": [
+        {"id": "a1", "file": "storeinfo.pabgb",
+         "intent": {"op": "array_append", "key": 1, "field": "stock_data_list", "new": {"a": 1}}}]}
+    S.parse_recipe(document)
+    change(document)
+    with pytest.raises(S.CdpatchError):
+        S.loads_recipe(json.dumps(document))
+
+
+@pytest.mark.parametrize("name", [[], {}, 5, None])
+def test_an_append_file_that_is_not_text_is_refused_in_words(name):
+    with pytest.raises(S.CdpatchError, match="DMM appends go to"):
+        S.parse_recipe({"format": "cdmw_cdpatch_v1", "id": "x", "rules": [], "dmm_appends": [
+            {"id": "a1", "file": name,
+             "intent": {"op": "array_append", "key": 1, "field": "item_info_list", "new": 5}}]})
+
+
 def test_size_and_encoding_are_bounded():
     with pytest.raises(S.CdpatchError, match="limited to 4 MiB"):
         S.loads_recipe(b" " * (S.MAX_BYTES + 1))

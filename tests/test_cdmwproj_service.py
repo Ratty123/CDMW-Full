@@ -20,6 +20,7 @@ import pytest
 from cdmw.domain.projects.project_schema import LOCAL_DIRNAME, LOCAL_GITIGNORE, PROJECT_FILE, set_priority_winner
 from cdmw.services import cdmwproj_build as build
 from cdmw.services import cdmwproj_service as svc
+from tests.test_mesh_draft_max_path import max_path  # noqa: F401 - a fixture
 
 PAC = "character/model/armour_a.pac"
 NEW_PAC = "character/model/armour_new.pac"
@@ -341,6 +342,20 @@ def test_an_export_refuses_a_text_file_that_names_a_pc_path(tmp_path):
         svc.export_archive(folder, tmp_path / "out.cdmwproj.zip")
 
 
+def test_a_recipe_with_a_colon_before_a_line_break_can_be_shared(tmp_path):
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import recipe
+
+    folder, project = new(tmp_path)
+    cdpatch_service.write_recipe(tmp_path / "plan.cdpatch", recipe("plan", [
+        {"id": "r1", "table": "inventory", "selector": {"kind": "row", "key": 3}, "target": "_maxSlotCount",
+         "operation": {"op": "set", "value": 310}}], description="Plan B:\nmore bags"))
+    svc.add_recipe_file(folder, project, tmp_path / "plan.cdpatch")
+    archive = svc.export_archive(folder, tmp_path / "plan.cdmwproj.zip").archive
+    imported = svc.import_archive(archive, tmp_path / "elsewhere")
+    assert [item.kind for item in imported.project.components] == ["patch_recipe"]
+
+
 def test_an_import_rebinds_the_game_witnesses_against_this_pcs_game(tmp_path, game):
     folder, project = new(tmp_path)
     loose = mod_folder(tmp_path / "loose", {PAC: VANILLA, NEW_PAC: b"AUTHORED"})
@@ -382,6 +397,63 @@ def test_an_import_refuses_a_symlink_entry(tmp_path):
                                            "components/x/link": b"/etc/passwd"}, link="components/x/link")
     with pytest.raises(svc.ProjectServiceError, match="link"):
         svc.import_archive(archive, tmp_path / "target")
+
+
+@pytest.mark.parametrize("damage", ["not a zip", "bad data", "unknown packing", "encrypted"])
+def test_an_import_refuses_a_file_it_cannot_unpack_in_words(tmp_path, damage):
+    folder, _project = new(tmp_path)
+    archive = tmp_path / "shared.cdmwproj.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as target:
+        target.writestr(PROJECT_FILE, (folder / PROJECT_FILE).read_bytes())
+    raw = bytearray(archive.read_bytes())
+    central = raw.find(b"PK\x01\x02")
+    if damage == "not a zip":
+        raw = bytearray(b"hello")
+    elif damage == "bad data":
+        start = 30 + len(PROJECT_FILE)
+        raw[start:start + 20] = bytes(value ^ 0xFF for value in raw[start:start + 20])
+    elif damage == "unknown packing":
+        raw[8:10] = raw[central + 10:central + 12] = b"\x63\x00"
+    else:
+        raw[6] |= 1
+        raw[central + 8] |= 1
+    archive.write_bytes(raw)
+
+    with pytest.raises(svc.ProjectServiceError):
+        svc.import_archive(archive, tmp_path / "target")
+    assert not (tmp_path / "target").exists()
+
+
+@pytest.mark.parametrize("text", ['{"components": [1]}', '{"components": 5}', "[]", "{"])
+def test_damaged_local_links_read_as_no_links(tmp_path, text):
+    folder, _project = new(tmp_path)
+    (folder / LOCAL_DIRNAME / "bindings.json").write_text(text, encoding="utf-8")
+    assert svc.read_bindings(folder) == {}
+
+
+def test_a_project_with_very_long_file_paths_is_copied_shared_and_built_whole(tmp_path, max_path):  # noqa: F811
+    from cdmw.core import filesystem
+
+    inner = "/".join(["character", *("d" * 60 for _ in range(4)), "armour.pac"])
+    source = tmp_path / "loose"
+    target = filesystem.filesystem_path(source.joinpath(*inner.split("/")))
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"AUTHORED")
+    assert not source.joinpath(*inner.split("/")).is_file(), "the limit is really enforced"
+
+    folder, project = new(tmp_path)
+    project, _component = svc.adopt_folder(folder, project, "loose_files", "Armour", source)
+    archive = svc.export_archive(folder, tmp_path / "long.cdmwproj.zip").archive
+    with zipfile.ZipFile(archive) as opened:
+        assert any(name.endswith(inner) for name in opened.namelist())
+    imported = svc.import_archive(archive, tmp_path / "elsewhere")
+
+    for number, (place, content) in enumerate(((folder, project), (imported.folder, imported.project))):
+        plan = build.plan_build(place, content, build.BuildContext())
+        assert not plan.blocked and dict(plan.composition.files) == {inner: b"AUTHORED"}
+        built = build.execute_build(plan, parent=tmp_path / f"out{number}")
+        written = filesystem.filesystem_path(built.folder.joinpath(*inner.split("/")))
+        assert written.read_bytes() == b"AUTHORED"
 
 
 # --------------------------------------------------------------------------- the unified build
@@ -507,6 +579,55 @@ def test_conflicting_recipes_block_and_name_both_components(tmp_path):
     assert plan.blocked
     text = "\n".join(plan.problems())
     assert "bags.cdpatch makes it 480" in text and "money.cdpatch makes it 250" in text
+
+
+def test_a_priority_winner_settles_recipes_only_for_the_table_it_was_chosen_for(tmp_path):
+    from cdmw.domain.projects.project_composition import decision_target_path
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import game as tables, quest
+
+    folder, project = new(tmp_path)
+    ids = []
+    for name, value in (("first", 350), ("second", 320)):
+        cdpatch_service.write_recipe(tmp_path / f"{name}.cdpatch", quest(value, recipe_id=name))
+        project, component = svc.add_recipe_file(folder, project, tmp_path / f"{name}.cdpatch", title=name)
+        ids.append(component.id)
+    context = build.BuildContext(table_layers=lambda _names: tables())
+
+    plan = build.plan_build(folder, project, context)
+    (decision,) = plan.composition.decisions
+    assert plan.blocked and decision.owners == tuple(ids) and "first, second" in decision.detail
+    table_file = decision_target_path(decision.path)
+    assert table_file.endswith("inventory.staticinfobody")
+
+    elsewhere = build.plan_build(folder, set_priority_winner(project, "character/x.dds", ids[1]), context)
+    assert elsewhere.blocked, "a winner for another file must not pick a value here"
+    contents = []
+    for component_id in ids:
+        settled = build.plan_build(folder, set_priority_winner(project, table_file, component_id), context)
+        assert not settled.blocked, settled.problems()
+        contents.append(settled.composition.files[table_file])
+    assert contents[0] != contents[1]
+
+
+def test_a_stage_that_fails_is_a_named_problem_not_a_crash(tmp_path, monkeypatch):
+    from cdmw.services import cdpatch_service
+    from tests.test_cdpatch_integration import game as tables, quest
+
+    folder, project = new(tmp_path)
+    cdpatch_service.write_recipe(tmp_path / "quest.cdpatch", quest())
+    project, component = svc.add_recipe_file(folder, project, tmp_path / "quest.cdpatch")
+    project, mod = svc.adopt_folder(folder, project, "loose_files", "Armour",
+                                    mod_folder(tmp_path / "loose", {NEW_PAC: b"AUTHORED"}))
+
+    def refuse(*_args, **_kwargs):
+        raise ValueError("the table cannot be written")
+
+    monkeypatch.setattr(cdpatch_service, "compose_build", refuse)
+    monkeypatch.setattr(build, "_files", refuse)
+    plan = build.plan_build(folder, project, build.BuildContext(table_layers=lambda _names: tables()))
+    assert plan.blocked and {item.component for item in plan.issues} == {component.id, mod.id}
+    assert all("the table cannot be written" in item.message for item in plan.issues)
 
 
 def test_audio_edit_components_build_through_the_audio_contract(tmp_path):

@@ -411,3 +411,32 @@ def test_write_dmm_mod_stamps_the_game_build_it_was_built_for(tmp_path, written)
     stamped = recipe("stamped", [json.loads(service.dumps_recipe(bags()))["rules"][0]], authored_game_build="1.0.0.3663")
     again = service.export_dmm_mod([stamped], game(), parent=tmp_path, title="Kept", game_root=root).result.folder
     assert hooks.read_installed_mod(again).recipes[0].authored_game_build == "1.0.0.3663"
+
+
+def test_a_recipe_two_mods_share_ranks_with_the_later_one():
+    shared, other = quest(350), quest(200, recipe_id="other")
+    owned = [hooks.OwnedRecipe("first", shared), hooks.OwnedRecipe("middle", other), hooks.OwnedRecipe("last", shared)]
+
+    built = hooks.build_combined(owned, game(), priority_owners=["first", "middle", "last"])
+
+    assert not built.blocked and [(e.key, e.value) for e in built.build.edits] == [(3, 350)]
+
+
+def experimental_only_target() -> str:
+    def editable(experimental):
+        view = service.table_view("inventory", game()["inventory"], experimental=experimental)
+        return {value.target for value in view.rows[0].values if value.rule is not None}
+
+    return sorted(editable(True) - editable(False), key=str)[0]
+
+
+def test_an_experimental_recipe_does_not_change_what_a_normal_one_may_do():
+    # A Set on a value only the experimental rules open: refused alone, so refused together.
+    rule = {"id": "r1", "table": "inventory", "selector": {"kind": "row", "key": 1}, "target": "_defaultSlotCount",
+            "operation": {"op": "set", "value": 30}}
+    normal = recipe("normal", [{**rule, "target": experimental_only_target()}])
+    alone = service.build_cdpatch([normal], game())
+    together = service.build_cdpatch([normal, recipe("trial", [rule], experimental_scalars=True)], game())
+
+    assert not alone.compiled[0].ok
+    assert together.compiled[0].errors() == alone.compiled[0].errors() and together.compiled[1].ok

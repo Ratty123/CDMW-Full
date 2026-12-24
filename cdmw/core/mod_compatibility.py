@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Mapping
 
 from cdmw.constants import APP_VERSION, PACKAGE_EXTENSIONS
+from cdmw.core.filesystem import filesystem_path
 from cdmw.domain.cancellation import raise_if_cancelled
 
 COMPATIBILITY_FILE = "cdmw-compatibility.json"
@@ -42,12 +43,13 @@ def digest(data: bytes) -> str:
 
 def hash_file(path: Path, stop_event=None) -> str:
     hasher = hashlib.sha256()
-    before = path.stat()
-    with path.open("rb") as stream:
+    source = filesystem_path(path)
+    before = source.stat()
+    with source.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
             raise_if_cancelled(stop_event, "Game build check cancelled.")
             hasher.update(chunk)
-    after = path.stat()
+    after = source.stat()
     if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
         raise ValueError(f"Source changed during the game build check: {path}")
     return hasher.hexdigest()

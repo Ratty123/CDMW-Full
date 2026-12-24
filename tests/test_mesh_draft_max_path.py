@@ -44,17 +44,25 @@ def max_path(monkeypatch):
         if module is not None and getattr(module, "filesystem_path", None) is original:
             monkeypatch.setattr(module, "filesystem_path", extended)
 
+    def refused(path) -> bool:
+        text = os.fspath(path) if isinstance(path, (str, os.PathLike)) else ""
+        return isinstance(text, str) and len(text) >= MAX_PATH and not text.startswith(prefix)
+
     def guarded(function):
         def call(path, *args, **kwargs):
-            if isinstance(path, (str, os.PathLike)):
-                text = os.fspath(path)
-                if isinstance(text, str) and len(text) >= MAX_PATH and not text.startswith(prefix):
-                    raise FileNotFoundError(2, "No such file or directory", text)
+            if refused(path):
+                raise FileNotFoundError(2, "No such file or directory", os.fspath(path))
             return function(path, *args, **kwargs)
         return call
 
+    def guarded_check(function):
+        return lambda path: not refused(path) and function(path)
+
     for owner, name in ((io, "open"), (os, "open"), (os, "stat"), (os, "mkdir"), (os, "scandir"), (os, "unlink")):
         monkeypatch.setattr(owner, name, guarded(getattr(owner, name)))
+    # On Windows these ask the system themselves instead of going through os.stat.
+    for name in ("isfile", "isdir", "exists"):
+        monkeypatch.setattr(os.path, name, guarded_check(getattr(os.path, name)))
 
 
 def _project_root(tmp_path: Path, length: int) -> Path:
