@@ -222,7 +222,7 @@ impl LabApplication {
             let mut force_mode = any_forceable && ui.ctx().data_mut(|data| data.get_temp::<bool>(force_key))
                 .unwrap_or(value["force"].as_bool() == Some(true));
             if any_forceable {
-                if ui.add_enabled(enabled, egui::Checkbox::new(&mut force_mode,
+                if ui.add_enabled(enabled, crate::look::tick(&mut force_mode,
                         crate::localization::tr("Replace the material outright (force)")))
                     .on_hover_text(crate::localization::tr(
                         "Lets the net veil and layered glass replace any equipment material, including ones the source checks refuse \
@@ -257,7 +257,7 @@ impl LabApplication {
                 let chosen = shader.clone();
                 let label = families.iter().find(|f| f["shader"] == shader)
                     .and_then(|f| f["label"].as_str()).unwrap_or("Keep source shader");
-                egui::ComboBox::from_id_salt("shader_experiment_family").selected_text(crate::localization::tr(label)).show_ui(ui, |ui| {
+                crate::look::DropDown::new("shader_experiment_family").selected_text(crate::localization::tr(label)).show_ui(ui, |ui| {
                     if ui.add(egui::Button::selectable(shader.is_empty(), crate::localization::tr("Keep source shader")))
                         .on_hover_text(crate::localization::tr("Use the material exactly as the source declares it.")).clicked() {
                         shader.clear();
@@ -288,7 +288,7 @@ impl LabApplication {
                         let forced = value["force"].as_bool() == Some(true);
                         let mut rebuild = value["rebuild"].as_bool().unwrap_or(false) || forced;
                         // Force replace always writes the shader's own rows.
-                        if ui.add_enabled(!forced, egui::Checkbox::new(&mut rebuild,
+                        if ui.add_enabled(!forced, crate::look::tick(&mut rebuild,
                                 crate::localization::tr("Rewrite with this shader's own parameter set")))
                             .on_hover_text(crate::localization::tr(
                                 "Off: changed values are added to the source material's rows. On: the material is written with this shader's usual rows, order and IDs; other rows are dropped. Compare both in game."))
@@ -310,7 +310,7 @@ impl LabApplication {
                                     let mut dropped: Vec<String> = value["dropped_textures"].as_array().into_iter().flatten()
                                         .filter_map(|n| n.as_str().map(str::to_owned)).collect();
                                     let mut keep = !dropped.iter().any(|n| n == name);
-                                    if ui.checkbox(&mut keep, crate::localization::tr(label)).changed() {
+                                    if crate::look::checkbox(ui, &mut keep, crate::localization::tr(label)).changed() {
                                         dropped.retain(|n| n != name);
                                         if !keep { dropped.push(name.to_owned()); }
                                         if dropped.is_empty() {
@@ -331,7 +331,7 @@ impl LabApplication {
                         if is_user(preset) { label.to_owned() } else { crate::localization::tr(label) }
                     };
                     if !presets.is_empty() {
-                        egui::ComboBox::from_id_salt("shader_experiment_preset")
+                        crate::look::DropDown::new("shader_experiment_preset")
                             .selected_text(crate::localization::tr("Choose a preset")).show_ui(ui, |ui| {
                             for preset in &presets {
                                 if ui.add(egui::Button::selectable(false, preset_label(preset))).clicked() {
@@ -345,7 +345,7 @@ impl LabApplication {
                     let name_key = egui::Id::new("shader_experiment_preset_name");
                     let mut name = ui.ctx().data_mut(|data| data.get_temp::<String>(name_key)).unwrap_or_default();
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut name).desired_width(150.0).char_limit(48)
+                        ui.add(crate::look::text_field(&mut name).desired_width(150.0).char_limit(48)
                             .hint_text(crate::localization::tr("Preset name")));
                         if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(crate::localization::tr("Save preset")))
                             .on_hover_text(crate::localization::tr(
@@ -369,7 +369,7 @@ impl LabApplication {
                             name.clear();
                         }
                         if presets.iter().any(is_user) {
-                            egui::ComboBox::from_id_salt("shader_experiment_preset_delete")
+                            crate::look::DropDown::new("shader_experiment_preset_delete")
                                 .selected_text(crate::localization::tr("Delete a saved preset")).show_ui(ui, |ui| {
                                 for preset in presets.iter().filter(|preset| is_user(preset)) {
                                     if ui.add(egui::Button::selectable(false, preset_label(preset))).clicked() {
@@ -383,7 +383,7 @@ impl LabApplication {
                     });
                     ui.ctx().data_mut(|data| data.insert_temp(name_key, name));
                     if variants.len() > 1 {
-                        egui::ComboBox::from_id_salt("shader_experiment_variant")
+                        crate::look::DropDown::new("shader_experiment_variant")
                             .selected_text(variant_label(variant)).show_ui(ui, |ui| {
                             for index in 0..variants.len() {
                                 if ui.add(egui::Button::selectable(variant == index, variant_label(index))).clicked() {
@@ -551,7 +551,7 @@ impl LabApplication {
             if ui.small_button(crate::localization::tr(label)).clicked() {
                 actions.push(UiAction::SetSelectionHighlightHidden(hidden));
             }
-            if ui.checkbox(&mut hide_selection, crate::localization::tr("Hide the selection highlight while this panel is open"))
+            if crate::look::checkbox(ui, &mut hide_selection, crate::localization::tr("Hide the selection highlight while this panel is open"))
                 .on_hover_text(crate::localization::tr(
                     "The highlight tints the selected part and hides what a material change does. The part stays selected. \
                      Shift+H (rebindable in Keyboard Shortcuts) hides or shows the highlight at any time."))

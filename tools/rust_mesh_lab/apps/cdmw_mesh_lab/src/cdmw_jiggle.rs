@@ -546,8 +546,7 @@ impl LabApplication {
         jiggle: &Value,
         parts: &[Value],
     ) {
-        ui.checkbox(
-            &mut self.cdmw_jiggle.selected_only,
+        crate::look::checkbox(ui, &mut self.cdmw_jiggle.selected_only,
             crate::localization::tr("Selected parts"),
         );
         if parts.is_empty() {
@@ -564,7 +563,7 @@ impl LabApplication {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        egui::ComboBox::from_id_salt("jiggle-contribution-region")
+        crate::look::DropDown::new("jiggle-contribution-region")
             .width(ui.available_width())
             .truncate()
             .selected_text(self.cdmw_jiggle.region_bone.and_then(|bone| regions.iter().find(|r| r["bone"].as_u64() == Some(u64::from(bone))))
@@ -676,8 +675,7 @@ impl LabApplication {
             ));
         }
         if slots.is_none() {
-            ui.checkbox(
-                &mut self.cdmw_jiggle.use_height,
+            crate::look::checkbox(ui, &mut self.cdmw_jiggle.use_height,
                 crate::localization::tr("Only below height"),
             )
             .on_hover_text(crate::localization::tr(
@@ -765,7 +763,7 @@ impl LabApplication {
     /// Show jiggle regions, its tint and legend: shared by the PAC Jiggle view and
     /// Morph & Refit's transfer preview.
     fn draw_jiggle_regions_toggle(&mut self, ui: &mut egui::Ui) {
-        if ui.checkbox(&mut self.cdmw_jiggle.show_regions, crate::localization::tr("Show jiggle regions"))
+        if crate::look::checkbox(ui, &mut self.cdmw_jiggle.show_regions, crate::localization::tr("Show jiggle regions"))
             .on_hover_text(crate::localization::tr("Experimental jiggle for body and clothing PAC meshes. Cloth bindings are not required."))
             .on_hover_text(crate::localization::tr("Current vertex contribution on visible parts. Colours do not prove live physics activation.")).changed() {
             if self.cdmw_jiggle.preview.scene.is_some() || self.cdmw_jiggle.preview.pending.is_some() {
@@ -1380,8 +1378,7 @@ impl LabApplication {
                 }
             }
         });
-        ui.checkbox(
-            &mut preview.keep_centred,
+        crate::look::checkbox(ui, &mut preview.keep_centred,
             crate::localization::tr("Keep model centred"),
         )
         .on_hover_text(crate::localization::tr(
@@ -1391,7 +1388,7 @@ impl LabApplication {
             choice.show_shapes_changed = ui
                 .add_enabled(
                     inputs.shapes_available(),
-                    egui::Checkbox::new(
+                    crate::look::tick(
                         &mut preview.show_colliders,
                         crate::localization::tr("Show collision shapes"),
                     ),
@@ -1589,13 +1586,12 @@ impl LabApplication {
                 crate::cdmw_ui::numeric::slider(&mut settings.iterations, 1..=8)
                     .text(crate::localization::tr("Solver iterations")),
             );
-            ui.checkbox(
-                &mut settings.use_vertex_alpha,
+            crate::look::checkbox(ui, &mut settings.use_vertex_alpha,
                 crate::localization::tr("Use authored vertex alpha"),
             );
             ui.add_enabled(
                 inputs.rotation_available,
-                egui::Checkbox::new(
+                crate::look::tick(
                     &mut settings.rotate_guides,
                     crate::localization::tr("Guide rotation correction"),
                 ),
@@ -1606,7 +1602,7 @@ impl LabApplication {
             if !settings.spline {
                 ui.add_enabled(
                     inputs.rotation_available && settings.rotate_guides,
-                    egui::Checkbox::new(
+                    crate::look::tick(
                         &mut settings.single_edge_rotation,
                         crate::localization::tr("Single-edge rotation"),
                     ),
@@ -1614,7 +1610,7 @@ impl LabApplication {
             }
             ui.add_enabled(
                 inputs.body_available,
-                egui::Checkbox::new(
+                crate::look::tick(
                     &mut settings.body_collisions,
                     crate::localization::tr("Body collisions"),
                 ),

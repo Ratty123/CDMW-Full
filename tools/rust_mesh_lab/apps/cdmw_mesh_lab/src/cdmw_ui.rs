@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 use super::*;
-use egui::{Button, ComboBox, ScrollArea, Spinner};
+use egui::{Button, ScrollArea, Spinner};
 
 mod blender_bridge;
 mod delete_guidance;
@@ -16,7 +16,8 @@ pub(crate) use menu_layout::{
     CdmwMenuRow, cdmw_menu_note, cdmw_menu_number_width, cdmw_panel_tools, cdmw_tool_button_row,
     cdmw_tool_row,
 };
-use menu_layout::{CdmwToolBlock, cdmw_icon_side, cdmw_soft_line, cdmw_tool_height, cdmw_tool_ui};
+use crate::look;
+use menu_layout::{CdmwToolBlock, cdmw_icon_side, cdmw_tool_height, cdmw_tool_ui};
 pub(crate) use tool_icons::CdmwIcon;
 mod morph_authoring;
 mod morph_body_controls;
@@ -40,7 +41,7 @@ pub(crate) mod viewport_shading;
 pub(crate) mod numeric {
     //! Shared precision controls. Increments are per-widget session UI state,
     //! never part of a mesh, material, physics profile or undo command.
-    use egui::{Response, SliderClamping, Ui, Widget, emath::Numeric};
+    use egui::{Color32, Response, SliderClamping, Stroke, Ui, Widget, emath::Numeric};
     use std::ops::RangeInclusive;
 
     pub(crate) struct Number<'a> {
@@ -49,6 +50,7 @@ pub(crate) mod numeric {
         step: f64,
         integer: bool,
         slider: bool,
+        switch: Option<&'a mut bool>,
         text: egui::WidgetText,
         suffix: String,
         min_decimals: usize,
@@ -69,6 +71,7 @@ pub(crate) mod numeric {
             step: if N::INTEGRAL { 1.0 } else { 0.01 },
             integer: N::INTEGRAL,
             slider: false,
+            switch: None,
             text: Default::default(),
             suffix: String::new(),
             min_decimals: 0,
@@ -90,7 +93,13 @@ pub(crate) mod numeric {
         number
     }
 
-    impl Number<'_> {
+    impl<'a> Number<'a> {
+        /// Puts a tick box at the name of a slider, which sets whether the slider can move.
+        pub(crate) fn switch(mut self, on: &'a mut bool) -> Self {
+            self.switch = Some(on);
+            self
+        }
+
         /// Bounded display width with full precision in the scrollable text editor.
         pub(crate) fn compact_width(mut self, width: f32) -> Self {
             self.compact_width = Some(width);
@@ -221,7 +230,16 @@ pub(crate) mod numeric {
     }
 
     fn increment(ui: &mut Ui, id: egui::Id, step: &mut f64, integer: bool) {
-        menu(ui, "⋮", |ui| increment_choices(ui, step, integer))
+        let choose = ui.scope(|ui| {
+            // A small sign beside the number, not a second button.
+            let resting = &mut ui.visuals_mut().widgets.inactive;
+            resting.weak_bg_fill = Color32::TRANSPARENT;
+            resting.bg_stroke = Stroke::NONE;
+            ui.spacing_mut().button_padding.x = 3.0;
+            menu(ui, "⋮", |ui| increment_choices(ui, step, integer))
+        });
+        choose
+            .inner
             .on_hover_text(crate::localization::tr(format!("Increment: {step}")));
         ui.data_mut(|data| data.insert_temp(id, *step));
     }
@@ -286,7 +304,7 @@ pub(crate) mod numeric {
         let mut ticks = arrows(ui, id);
         let response = ui.horizontal(|ui| {
             let response = ui.add(
-                egui::TextEdit::singleline(field)
+                crate::look::text_field(field)
                     .id(id)
                     .hint_text(crate::localization::tr(hint))
                     .desired_width((width - 24.0).max(24.0)),
@@ -339,7 +357,7 @@ pub(crate) mod numeric {
                 egui::Layout::top_down(egui::Align::Min)
             };
             let response = ui.with_layout(layout, |ui| {
-                let draw_number = |ui: &mut Ui| {
+                let mut draw_number = |ui: &mut Ui| {
                     let value_id = ui.next_auto_id();
                     let cancel = ui.input(|input| input.key_pressed(egui::Key::Escape));
                     let ticks = arrows(ui, ui.next_auto_id());
@@ -363,7 +381,7 @@ pub(crate) mod numeric {
                         state.weak_bg_fill = field;
                         state.bg_fill = field;
                     }
-                    let mut response = if let Some(width) = self.compact_width {
+                    let response = if let Some(width) = self.compact_width {
                         ui.spacing_mut().interact_size.x = width;
                         let response = if ui.memory(|memory| memory.has_focus(value_id)) {
                             drop(drag);
@@ -443,11 +461,33 @@ pub(crate) mod numeric {
                     } else {
                         increment(ui, id, &mut step, self.integer);
                     }
-                    if !self.text.is_empty() { response |= ui.label(self.text); }
                     response
                 };
-                let mut response = if self.slider && self.line.is_none() { ui.horizontal_wrapped(draw_number) }
-                    else { ui.horizontal(draw_number) }.inner;
+                let on = self.switch.as_deref().copied().unwrap_or(true);
+                let mut response = if self.slider && self.line.is_none() {
+                    // The name over the left end of the slider, the number over the right.
+                    let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+                    let from_right = egui::Layout::right_to_left(egui::Align::Center);
+                    ui.allocate_ui_with_layout(row, from_right, |ui| {
+                        let mut response = ui.add_enabled_ui(on, draw_number).inner;
+                        if !self.text.is_empty() {
+                            let from_left = egui::Layout::left_to_right(egui::Align::Center);
+                            response |= ui.with_layout(from_left, |ui| {
+                                match self.switch {
+                                    Some(on) => crate::look::checkbox(ui, on, self.text),
+                                    None => ui.add(egui::Label::new(self.text).truncate()),
+                                }
+                            }).inner;
+                        }
+                        response
+                    }).inner
+                } else {
+                    ui.horizontal(|ui| {
+                        let mut response = draw_number(ui);
+                        if !self.text.is_empty() { response |= ui.label(self.text); }
+                        response
+                    }).inner
+                };
                 if self.slider {
                     // The slider edits a copy so merely opening a panel or
                     // selecting a coarser step never quantizes authored values.
@@ -455,16 +495,20 @@ pub(crate) mod numeric {
                     // Keep every rail aligned to the panel, independently of
                     // label length, precision, suffixes and increment menus.
                     ui.spacing_mut().slider_width = self.line.unwrap_or(ui.available_width());
+                    // The handle's size: smaller than a button, and still easy to take.
+                    let row = ui.spacing().interact_size.y;
+                    ui.spacing_mut().interact_size.y = (row * 0.7).round();
                     // egui paints the rail in the button fill, which nearly vanishes on
                     // dark panels. Use the theme's control outline (at least 3:1 against
                     // the panel) for the rail, and the accent for the part up to the value.
                     let saved = ui.visuals().clone();
                     ui.visuals_mut().widgets.inactive.bg_fill = super::cdmw_slider_rail(&saved);
                     ui.visuals_mut().selection.bg_fill = saved.hyperlink_color;
-                    let slider = ui.add(egui::Slider::new(&mut position, self.range.clone())
+                    let slider = ui.add_enabled(on, egui::Slider::new(&mut position, self.range.clone())
                         .show_value(false).clamping(SliderClamping::Edits)
                         .step_by(step).smart_aim(false).trailing_fill(true));
                     *ui.visuals_mut() = saved;
+                    ui.spacing_mut().interact_size.y = row;
                     if slider.changed() { next = position; }
                     response |= slider;
                 }
@@ -495,8 +539,10 @@ pub(super) mod layout {
     const PANELS: [&str; 2] = ["cdmw_tool_rail", "cdmw_right_panels"];
     const AUTO_OPEN_PARTS: &str = "auto_open_parts_on_hover";
     const TOOL_NAMES: &str = "tool_names";
-    /// The choices that are on or off, and off until they are made.
+    /// The choices that are on or off.
     const SWITCHES: [&str; 2] = [AUTO_OPEN_PARTS, TOOL_NAMES];
+    /// Names stand beside the tools' icons until they are hidden.
+    const ON_AT_FIRST: [&str; 1] = [TOOL_NAMES];
 
     #[derive(Clone, Default)]
     struct Layout {
@@ -547,7 +593,9 @@ pub(super) mod layout {
     fn switch(context: &Context, key: &str) -> bool {
         context.data_mut(|data| {
             let layout = data.get_temp::<Layout>(state_id()).unwrap_or_default();
-            layout.values[key].as_bool().unwrap_or(false)
+            layout.values[key]
+                .as_bool()
+                .unwrap_or(ON_AT_FIRST.contains(&key))
         })
     }
 
@@ -690,12 +738,13 @@ pub(super) mod layout {
         }
 
         #[test]
-        fn switches_round_trip_and_default_to_off() {
+        fn switches_round_trip_and_keep_their_default_until_they_are_made() {
             for key in SWITCHES {
                 let context = Context::default();
-                assert!(!switch(&context, key));
+                let first = ON_AT_FIRST.contains(&key);
+                assert_eq!(switch(&context, key), first);
                 restore(&context, &json!({key: "false"}));
-                assert!(!switch(&context, key));
+                assert_eq!(switch(&context, key), first);
                 restore(&context, &json!({PANELS[0]: 310.0, "parts_share": 0.25}));
                 for on in [false, true] {
                     set_switch(&context, key, on);
@@ -833,8 +882,13 @@ fn cdmw_sidebar_button_with_tooltip(
         painter.rect(
             rect,
             visuals.corner_radius,
-            visuals.bg_fill,
-            visuals.bg_stroke,
+            // No box at rest: a small sign in a row of them is enough.
+            if selected || response.hovered() || response.has_focus() {
+                visuals.weak_bg_fill
+            } else {
+                Color32::TRANSPARENT
+            },
+            Stroke::NONE,
             egui::StrokeKind::Inside,
         );
         let stroke = egui::Stroke::new((side / 22.0).clamp(1.4, 2.0), visuals.fg_stroke.color);
@@ -1318,7 +1372,7 @@ pub(super) fn cdmw_primary_button<'a>(ui: &egui::Ui, text: String, primary: bool
                 Color32::WHITE
             },
         );
-    Button::new(RichText::new(text).strong().color(text_colour)).fill(accent)
+    Button::new(RichText::new(text).color(text_colour)).fill(accent)
 }
 
 /// A destructive action (delete, clear), its label in the theme's error colour.
@@ -1353,7 +1407,7 @@ pub(crate) fn cdmw_error_colour(ui: &egui::Ui) -> Color32 {
 
 /// The slider rail: the theme's control outline, lifted to at least 3:1 against the panel.
 pub(crate) fn cdmw_slider_rail(visuals: &egui::Visuals) -> Color32 {
-    let outline = visuals.widgets.inactive.bg_stroke.color;
+    let outline = visuals.widgets.hovered.bg_stroke.color;
     (0..=20)
         .map(|step| cdmw_mix(visuals.strong_text_color(), outline, step as f32 / 20.0))
         .find(|colour| cdmw_contrast(*colour, visuals.panel_fill) >= 3.0)
@@ -1366,7 +1420,7 @@ fn cdmw_step_heading(ui: &mut egui::Ui, title: &str, done: bool, current: bool) 
         if done {
             ui.colored_label(cdmw_readable(ui, ui.visuals().hyperlink_color), "✔");
         }
-        let text = RichText::new(crate::localization::tr(title)).strong();
+        let text = look::title(ui, crate::localization::tr(title));
         ui.label(if current {
             text.color(ui.visuals().hyperlink_color)
         } else {
@@ -1481,12 +1535,9 @@ pub(crate) fn cdmw_keep_scroll_bars(ui: &mut egui::Ui) {
 fn cdmw_side_panel_fit(ui: &egui::Ui, rows: impl IntoIterator<Item = f32>) -> f32 {
     let scroll = &ui.spacing().scroll;
     let content = rows.into_iter().fold(0.0, f32::max);
+    // The gaps beside the panel, and the edges of the card the row is in.
     (content
-        + egui::Frame::side_top_panel(ui.style())
-            .total_margin()
-            .sum()
-            .x
-        + ui.visuals().widgets.noninteractive.bg_stroke.width.round()
+        + look::GAP * 4.0
         + scroll.bar_inner_margin
         + scroll.bar_width
         + scroll.bar_outer_margin)
@@ -1501,7 +1552,7 @@ pub(super) fn cdmw_list_columns(ui: &egui::Ui, detail: &str) -> [f32; 4] {
 
 /// The list's columns when the detail column holds `values` (drawn small): it is as
 /// wide as its header or its widest value, whichever is wider, but it leaves the name
-/// at least 30 % of the list. A value that still does not fit truncates in its cell,
+/// at least 36 % of the list. A value that still does not fit truncates in its cell,
 /// and its tooltip has the whole text.
 pub(super) fn cdmw_list_columns_fitting(
     ui: &egui::Ui,
@@ -1513,7 +1564,7 @@ pub(super) fn cdmw_list_columns_fitting(
             .layout_no_wrap(text, style.resolve(ui.style()), ui.visuals().text_color())
             .size()
             .x
-            + ui.spacing().button_padding.x * 2.0
+            + 6.0
     };
     let header = |text: &str| measure(crate::localization::tr(text), egui::TextStyle::Body);
     let view = header("View").max(ui.spacing().interact_size.y);
@@ -1524,7 +1575,7 @@ pub(super) fn cdmw_list_columns_fitting(
         .iter()
         .map(|value| measure(value.clone(), egui::TextStyle::Small))
         .fold(header(detail).max(58.0), f32::max);
-    let room = available - view - include - spacing - available * 0.3;
+    let room = available - view - include - spacing - available * 0.36;
     let detail = wanted.min(room).max(header(detail).max(58.0));
     let name = (available - view - include - detail - spacing).max(24.0);
     [name, detail, view, include]
@@ -1869,7 +1920,7 @@ fn cdmw_font_range(theme: &Value) -> (f64, f64) {
 
 pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &Value) {
     crate::localization::configure(egui_context, theme);
-    crate::new_item_ui::fonts::configure_editor(egui_context, theme);
+    crate::new_item_ui::fonts::configure(egui_context, theme);
     let density = theme
         .get("density")
         .and_then(Value::as_str)
@@ -1900,15 +1951,14 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
         egui::Theme::Light
     };
     let mut style = (*egui_context.style_of(active_theme)).clone();
-    let (item_spacing, button_padding, interaction_height): (egui::Vec2, egui::Vec2, f32) =
+    let (item_spacing, button_padding): (egui::Vec2, egui::Vec2) =
         if density.eq_ignore_ascii_case("comfortable") {
-            (egui::vec2(10.0, 8.0), egui::vec2(12.0, 7.0), 34.0)
+            (egui::vec2(9.0, 6.0), egui::vec2(12.0, 3.0))
         } else if density.eq_ignore_ascii_case("normal") {
-            (egui::vec2(8.0, 6.0), egui::vec2(10.0, 5.0), 29.0)
+            (egui::vec2(8.0, 5.0), egui::vec2(10.0, 2.5))
         } else {
-            (egui::vec2(6.0, 4.0), egui::vec2(8.0, 4.0), 25.0)
+            (egui::vec2(6.0, 4.0), egui::vec2(8.0, 2.0))
         };
-    let _ = interaction_height;
     let metrics = theme.get("layout_metrics");
     let metric_pair = |name: &str, fallback: egui::Vec2| {
         metrics
@@ -1927,27 +1977,29 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
             .and_then(|value| value.get(name))
             .and_then(Value::as_f64)
     };
-    // The spacing the Qt stylesheet uses (P11 step 4).
-    // ...but never looser than CDMW Native's editor (6,4 spacing, 5,3 padding,
-    // 5,4 window margin): the side panels stay tight at every density.
+    // The spacing the Qt stylesheet uses (P11 step 4), at most as loose as Compact's
+    // between two controls: the side panels stay tight at every density.
     style.spacing.item_spacing =
         metric_pair("item_spacing", item_spacing).min(egui::vec2(6.0, 4.0));
     style.spacing.button_padding =
-        metric_pair("frame_pad", button_padding).min(egui::vec2(5.0, 3.0));
-    let window_pad = metric_pair("window_pad", egui::vec2(7.0, 6.0)).min(egui::vec2(5.0, 4.0));
+        metric_pair("frame_pad", button_padding).min(egui::vec2(8.0, 3.0));
+    let window_pad = metric_pair("window_pad", egui::vec2(8.0, 8.0));
     style.spacing.window_margin = egui::Margin::symmetric(window_pad.x as i8, window_pad.y as i8);
     if let Some(indent) = metric("indent") {
         style.spacing.indent = indent as f32;
     }
-    if let Some(scrollbar) = metric("scrollbar") {
-        style.spacing.scroll.bar_width = scrollbar as f32;
-    }
+    style.spacing.scroll.bar_width = look::SCROLL_BAR;
     // A scroll bar is drawn in the text colour. Faded, it is about as strong as the
     // theme's outlines, like the application's own.
     style.spacing.scroll.active_handle_opacity = CDMW_SCROLL_BAR_OPACITY;
     style.spacing.scroll.interact_handle_opacity = 0.5;
-    // Controls follow the text and its padding, not a fixed height.
-    style.spacing.interact_size.y = font_size + 2.0 * style.spacing.button_padding.y;
+    // Every button, field and drop-down has the height it has in CDMW's other tabs.
+    style.spacing.interact_size.y = metric("control_height").map_or_else(
+        || (font_size + 12.0).round(),
+        |height| (height as f32).max(font_size + 6.0),
+    );
+    style.spacing.icon_width = (font_size * 1.2).round();
+    style.spacing.icon_spacing = 6.0;
     for (text_style, size, family) in [
         (
             egui::TextStyle::Small,
@@ -1966,13 +2018,13 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
         ),
         (
             egui::TextStyle::Heading,
-            font_size + 3.0,
-            egui::FontFamily::Proportional,
+            font_size,
+            egui::FontFamily::Name(crate::look::TITLE_FAMILY.into()),
         ),
         (
             egui::TextStyle::Monospace,
             data_font_size,
-            egui::FontFamily::Monospace,
+            egui::FontFamily::Proportional,
         ),
     ] {
         style
@@ -1992,7 +2044,6 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
     let button = cdmw_theme_colour(theme, "button", surface_alt);
     let button_hover = cdmw_theme_colour(theme, "button_hover", button);
     let button_pressed = cdmw_theme_colour(theme, "button_pressed", surface);
-    let button_border = cdmw_theme_colour(theme, "button_border", border_strong);
     let accent = cdmw_theme_colour(theme, "accent", Color32::from_rgb(53, 150, 215));
     let accent_soft = cdmw_theme_colour(theme, "accent_soft", accent.gamma_multiply(0.55));
     let mut visuals = if dark {
@@ -2020,7 +2071,7 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
     visuals.widgets.inactive.bg_fill = button;
     visuals.widgets.inactive.weak_bg_fill = button;
-    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, button_border);
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, border);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, text_strong);
     visuals.widgets.hovered.bg_fill = button_hover;
     visuals.widgets.hovered.weak_bg_fill = button_hover;
@@ -2028,9 +2079,25 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, text_strong);
     visuals.widgets.active.bg_fill = button_pressed;
     visuals.widgets.active.weak_bg_fill = button_pressed;
-    visuals.widgets.active.bg_stroke = Stroke::new(1.0, accent);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, border_strong);
     visuals.widgets.active.fg_stroke = Stroke::new(1.0, text_strong);
     visuals.widgets.open = visuals.widgets.hovered;
+    for state in [
+        &mut visuals.widgets.noninteractive,
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        state.corner_radius = egui::CornerRadius::same(crate::look::RADIUS);
+        state.expansion = 0.0;
+    }
+    visuals.menu_corner_radius = egui::CornerRadius::same(crate::look::PANEL_RADIUS);
+    visuals.window_corner_radius = egui::CornerRadius::same(crate::look::PANEL_RADIUS);
+    visuals.collapsing_header_frame = false;
+    visuals.handle_shape = egui::style::HandleShape::Circle;
+    visuals.slider_trailing_fill = true;
+    style.spacing.slider_rail_height = 4.0;
     // egui draws a disabled control with its enabled fill and border and only
     // fades it, so the fade alone must set it apart. Fade each theme as far as
     // its own disabled button text (as the host app draws it) and never below
@@ -2057,6 +2124,18 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
             data.insert_temp(egui::Id::new(CDMW_ACCENT_TEXT), accent_text);
         }
     });
+    crate::look::remember(
+        egui_context,
+        crate::look::Colours {
+            accent,
+            accent_text: if accent_text == Color32::PLACEHOLDER {
+                text_strong
+            } else {
+                accent_text
+            },
+            panel: surface,
+        },
+    );
     style.visuals = visuals;
     egui_context.set_style_of(active_theme, style);
     // An explicit preference is required: egui-winit also reports the OS
@@ -2243,11 +2322,12 @@ impl LabApplication {
                 self.pending_host_commands.remove(index);
                 actions.push(UiAction::FinishCdmw);
             }
-            self.draw_cdmw_viewport(root_ui);
+            self.draw_cdmw_viewport(root_ui, None);
             actions.append(&mut self.pending_ui_actions);
             return actions;
         }
         let mut actions = Vec::new();
+        let behind = root_ui.painter().add(egui::Shape::Noop);
         self.draw_cdmw_delete_guidance(root_ui.ctx(), &mut actions);
         self.dispatch_cdmw_shortcuts(&root_ui.ctx().clone(), &mut actions);
         self.draw_cdmw_shortcut_editor(&root_ui.ctx().clone());
@@ -2263,7 +2343,8 @@ impl LabApplication {
         } else {
             egui::Panel::right("cdmw_inspector_edge")
                 .exact_size(root_ui.spacing().interact_size.y.max(24.0) + 8.0)
-                .frame(egui::Frame::side_top_panel(root_ui.style()).inner_margin(4.0))
+                .show_separator_line(false)
+                .frame(look::bare_panel(root_ui, egui::Margin::same(4)))
                 .show(root_ui, |ui| {
                     if cdmw_sidebar_button(
                         ui,
@@ -2284,7 +2365,7 @@ impl LabApplication {
             self.draw_cdmw_tool_rail(root_ui);
             self.draw_cdmw_tool_panel(root_ui, &mut actions);
         }
-        self.draw_cdmw_viewport(root_ui);
+        self.draw_cdmw_viewport(root_ui, Some(behind));
         actions.append(&mut self.pending_ui_actions);
         self.draw_pbr_2d_uv_window(root_ui.ctx());
         self.escape_to_orbit(&root_ui.ctx().clone(), escape_free, &mut actions);
@@ -2358,10 +2439,8 @@ impl LabApplication {
             + 16.0;
         let wide = needed <= root_ui.available_width();
         egui::Panel::top("cdmw_session_bar")
-            .frame(
-                egui::Frame::side_top_panel(root_ui.style())
-                    .inner_margin(egui::Margin::symmetric(8, 3)),
-            )
+            .frame(look::bare_panel(root_ui, egui::Margin::same(8)))
+            .show_separator_line(false)
             .resizable(false)
             .show(root_ui, |ui| {
                 let draw_routes = |ui: &mut egui::Ui, actions: &mut Vec<UiAction>| {
@@ -2570,28 +2649,21 @@ impl LabApplication {
 
     fn draw_cdmw_status_contents(&self, ui: &mut egui::Ui) {
         let selected = self.selected_counts();
-        let status_label = if self.selection_gesture.is_some() {
-            "Live"
+        let marked = if self.selection_gesture.is_some() {
+            Some(("Live", cdmw_warning_colour(ui)))
         } else if selected.total() > 0 {
-            "Selected"
+            Some(("Selected", ui.visuals().strong_text_color()))
         } else {
-            "Ready"
+            None
         };
-        let colour = match status_label {
-            "Selected" => ui.visuals().strong_text_color(),
-            "Live" => cdmw_warning_colour(ui),
-            _ => ui.visuals().weak_text_color(),
-        };
-        ui.colored_label(
-            colour,
-            RichText::new(crate::localization::tr(status_label)).strong(),
-        );
-        ui.separator();
+        if let Some((label, colour)) = marked {
+            ui.colored_label(colour, crate::localization::tr(label));
+        }
         ui.label(crate::localization::tr(format!(
             "{} vertices · {} edges · {} faces",
             selected.vertices, selected.edges, selected.faces
         )));
-        ui.separator();
+        ui.add_space(look::GAP);
         let failed = self.status.to_ascii_lowercase().contains("failed")
             || self.status.to_ascii_lowercase().contains("rejected")
             || self.status.to_ascii_lowercase().contains("error");
@@ -2600,7 +2672,14 @@ impl LabApplication {
         } else {
             RichText::new(crate::localization::tr(&self.status))
         };
-        let details = ui.small_button(crate::localization::tr("Details"));
+        let details = ui
+            .scope(|ui| {
+                let resting = &mut ui.visuals_mut().widgets.inactive;
+                resting.weak_bg_fill = Color32::TRANSPARENT;
+                resting.bg_stroke = egui::Stroke::NONE;
+                ui.small_button(crate::localization::tr("Details"))
+            })
+            .inner;
         egui::Popup::from_toggle_button_response(&details)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
@@ -2631,10 +2710,8 @@ impl LabApplication {
 
     fn draw_cdmw_status_bar(&self, root_ui: &mut egui::Ui) {
         egui::Panel::bottom("cdmw_bottom_bar")
-            .frame(
-                egui::Frame::side_top_panel(root_ui.style())
-                    .inner_margin(egui::Margin::symmetric(8, 3)),
-            )
+            .frame(look::bare_panel(root_ui, egui::Margin::symmetric(8, 3)))
+            .show_separator_line(false)
             .exact_size(cdmw_chrome_row_height(&self.egui_context))
             .show(root_ui, |ui| {
                 ui.horizontal(|ui| self.draw_cdmw_status_contents(ui));
@@ -3025,9 +3102,7 @@ impl LabApplication {
                 garments.as_slice(),
             ),
         ] {
-            if role == "armor" {
-                ui.separator();
-            }
+            look::card(ui, |ui| {
             cdmw_step_heading(ui, title, step > number, step == number);
             if step == 1 && number == 1 {
                 ui.weak(crate::localization::tr("Load the body that garments should follow, or choose a loaded mesh under Use loaded parts."));
@@ -3162,6 +3237,7 @@ impl LabApplication {
                     },
                 );
             }
+            });
         }
         if !blocked.is_empty() {
             ui.weak(crate::localization::tr(blocked));
@@ -3201,13 +3277,11 @@ impl LabApplication {
                         visible
                             .as_ref()
                             .is_none_or(|visible| visible.contains(&index)),
-                        egui::Checkbox::new(
+                        crate::look::tick(
                             &mut checked,
-                            self.cdmw_part_name_atoms(
-                                index,
-                                crate::localization::tr(format!("{} · {name}", index + 1)),
-                            ),
-                        ),
+                            crate::localization::tr(format!("{} · {name}", index + 1)),
+                        )
+                        .swatch(self.cdmw_part_swatch(index)),
                     );
                     self.track_cdmw_part_hover(ui, index, &row);
                     if row
@@ -3230,7 +3304,7 @@ impl LabApplication {
     }
 
     fn draw_cdmw_refit_roles(&self, ui: &mut egui::Ui, body: &[u32], garments: &[u32]) {
-        ui.horizontal_wrapped(|ui| {
+        look::beside_cards(ui, |ui| {
             ui.colored_label(
                 cdmw_readable(ui, REFIT_BODY_COLOUR),
                 cdmw_count(body.len(), "Body · 1 Part", "Body · {} Parts"),
@@ -3262,6 +3336,7 @@ impl LabApplication {
         );
         let morph_unbaked = state_bool(state, "unbaked");
         let step = cdmw_refit_setup_step(&driver_parts, &bound_garments, &selected_parts);
+        look::card(ui, |ui| {
         cdmw_step_heading(ui, "3 · Bind to body", step > 3, step == 3);
         ui.colored_label(
             cdmw_readable(
@@ -3325,7 +3400,6 @@ impl LabApplication {
                 cdmw_primary_button(ui, crate::localization::tr("Continue to Fit"), step == 4),
             )
             .clicked();
-        ui.separator();
         if ui
             .add_enabled(
                 !profile_id.is_empty(),
@@ -3343,6 +3417,7 @@ impl LabApplication {
             });
         }
         continue_to_fit
+        })
     }
 
     fn draw_cdmw_refit_section(
@@ -3360,8 +3435,10 @@ impl LabApplication {
             if profile_id.is_empty() || bound_garments.is_empty() {
                 self.cdmw_refit_settings_dirty = RefitSettingsEdits::default();
                 self.cdmw_refit_hydration_key.clear();
-                ui.weak(crate::localization::tr("Bind garments in Setup."));
-                go_to_setup = ui.button(crate::localization::tr("Go to Setup")).clicked();
+                go_to_setup = look::card(ui, |ui| {
+                    ui.weak(crate::localization::tr("Bind garments in Setup."));
+                    ui.button(crate::localization::tr("Go to Setup")).clicked()
+                });
                 return;
             }
             let selected_bound_garments = selected_parts.iter().copied()
@@ -3373,7 +3450,9 @@ impl LabApplication {
                     if *scope != 2 && selected != &selected_bound_garments && !selected_bound_garments.is_empty() { 1 } else { *scope }
                 });
             let islands = self.selected_refit_islands(&bound_garments);
-            ui.strong(crate::localization::tr("Fit the outfit"));
+            let mut review_parts = false;
+            look::card(ui, |ui| {
+            ui.label(look::title(ui, crate::localization::tr("Fit the outfit")));
             let enabled_count = bound_garments.iter().filter(|part| {
                 refit.get("garment_settings").and_then(Value::as_array).into_iter().flatten()
                     .find(|row| row["submesh_index"].as_u64() == Some(u64::from(**part)))
@@ -3381,7 +3460,6 @@ impl LabApplication {
                         || row["island_settings"].as_array().into_iter().flatten()
                             .any(|island| island["enabled"].as_bool() == Some(true)))
             }).count();
-            let mut review_parts = false;
             ui.horizontal_wrapped(|ui| {
                 ui.weak(crate::localization::tr(if bound_garments.len() == 1 { format!("{} enabled / 1 garment", enabled_count) }
                     else { format!("{} enabled / {} garments", enabled_count, bound_garments.len()) }));
@@ -3399,9 +3477,9 @@ impl LabApplication {
                 if !self.cdmw_refit_use_body_weights { arguments["body_weights"] = json!(false); }
                 actions.push(UiAction::CdmwCommand { command: "refit_fit_to_body", arguments, label: "Fit to body" });
             }
-            ui.checkbox(&mut self.cdmw_refit_use_reference_body, crate::localization::tr("Use the authored body"))
+            crate::look::checkbox(ui, &mut self.cdmw_refit_use_reference_body, crate::localization::tr("Use the authored body"))
                 .on_hover_text(crate::localization::tr("Fit from the body the outfit was made for, found from its skeleton, so authored drapes, layers and rigid pieces carry over. Turn off to fit to the current body only."));
-            ui.add_enabled(self.cdmw_refit_use_reference_body, egui::Checkbox::new(
+            ui.add_enabled(self.cdmw_refit_use_reference_body, crate::look::tick(
                 &mut self.cdmw_refit_use_body_weights, crate::localization::tr("Take weights from the body")))
                 .on_hover_text(crate::localization::tr("Cloth near the skin takes this body's skin weights, so it moves with the body instead of the one it was made for. Turn off to keep the outfit's own weights."));
             if let Some(label) = refit["reference_body"]["label"].as_str() {
@@ -3422,10 +3500,11 @@ impl LabApplication {
                         ui.label(crate::localization::tr("Initial binding: some garment vertices were far from the body. Check alignment and scale."));
                     });
             }
-            ui.separator();
-            ui.strong(crate::localization::tr("Adjust garments"));
+            });
+            look::card(ui, |ui| {
+            ui.label(look::title(ui, crate::localization::tr("Adjust garments")));
             let scope_label = ui.label(crate::localization::tr("Editing"));
-            ComboBox::from_id_salt("refit-editing-scope")
+            crate::look::DropDown::new("refit-editing-scope")
                 .width(ui.available_width())
                 .truncate()
                 .selected_text(crate::localization::tr(match scope {
@@ -3541,8 +3620,8 @@ impl LabApplication {
                     // An indeterminate checkbox starts by enabling the group.
                     self.cdmw_refit_enabled = false;
                 }
-                if ui.add(egui::Checkbox::new(&mut self.cdmw_refit_enabled, crate::localization::tr("Refit enabled"))
-                    .indeterminate(enabled_mixed))
+                if ui.add(crate::look::tick(&mut self.cdmw_refit_enabled, crate::localization::tr("Refit enabled"))
+                    .mixed(enabled_mixed))
                     .on_hover_text(crate::localization::tr("Let these garments follow body Shape sliders. Apply to update the current preview."))
                     .changed()
                 {
@@ -3552,7 +3631,7 @@ impl LabApplication {
                     && !self.cdmw_refit_settings_dirty.fields.contains("mode");
                 let mut chose_mode = false;
                 let mode_label = ui.label(crate::localization::tr("Fit as"));
-                ComboBox::from_id_salt("refit-fitting-mode")
+                crate::look::DropDown::new("refit-fitting-mode")
                     .width(ui.available_width())
                     .truncate()
                     .selected_text(crate::localization::tr(if !self.cdmw_refit_enabled && !enabled_mixed { "Skip" }
@@ -3684,14 +3763,14 @@ impl LabApplication {
                         .on_hover_text(crate::localization::tr("Only changed fields are applied. Mixed numeric fields initially show the first Part's value."));
                 }
             });
-            ui.separator();
+            });
+            let part_targets = if scope == 0 { &bound_garments } else { &selected_bound_garments };
             if scope != 2 { self.draw_cdmw_refit_body_region(ui, actions, state, part_targets); }
             self.draw_cdmw_refit_follow_controls(ui, actions, state);
             cdmw_section(ui, "refit-current-diagnostics", "Check current fit", None, |ui| {
                 self.draw_cdmw_refit_diagnostics(ui, actions, state, part_targets);
             });
             // Recovery for an earlier damaged fit, kept apart from the everyday controls.
-            ui.separator();
             if ui.add_enabled(!state_bool(state, "unbaked") && !self.cdmw_refit_settings_dirty.is_dirty()
                 && if scope == 2 { !islands.is_empty() } else { !selected_bound_garments.is_empty() },
                 Button::new(crate::localization::tr("Restore fitting shape…")))
@@ -4446,7 +4525,7 @@ impl LabApplication {
             parts.sort_by_key(|(index, _, _)| (group_for(*index), *index));
         }
         ui.add_enabled_ui(!busy && editing, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.spacing_mut().item_spacing.y = 0.0;
             let mut previous_group = None;
             let mut file_open = true;
             let all: Vec<u32> = parts.iter().map(|(part, _, _)| *part).collect();
@@ -4467,7 +4546,9 @@ impl LabApplication {
                 if !file_open {
                     continue;
                 }
-                ui.push_id(index, |ui| ui.horizontal(|ui| {
+                // A chosen part is marked across the whole row, not only at its name.
+                let mark = ui.painter().add(egui::Shape::Noop);
+                let row = ui.push_id(index, |ui| ui.horizontal(|ui| {
                     let in_visible_layer = layer_visible.as_ref().is_none_or(|visible| visible.contains(index));
                     let mut shown = !self.cdmw_hidden_parts.contains(index);
                     let active = selected.contains(index);
@@ -4499,6 +4580,7 @@ impl LabApplication {
                             state.expansion = 0.0;
                             state.bg_stroke = egui::Stroke::NONE;
                         }
+                        ui.visuals_mut().selection.bg_fill = Color32::TRANSPARENT;
                         if group_index.is_some() {
                             cdmw_part_indent(ui);
                         }
@@ -4508,7 +4590,8 @@ impl LabApplication {
                         } else {
                             0.0
                         };
-                        let space = ui.available_width() - ui.spacing().button_padding.x * 2.0 - swatch;
+                        let space = ui.available_width() - ui.spacing().button_padding.x * 2.0
+                            - ui.spacing().icon_spacing - swatch;
                         let title = cdmw_elide_middle(
                             &crate::localization::tr(format!("{index}: {name}")),
                             |text| cdmw_font_width(ui, text, &font) <= space,
@@ -4549,7 +4632,7 @@ impl LabApplication {
                     }
                     cdmw_list_cell(ui, widths[2], |ui| {
                         ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                            if ui.add_enabled(in_visible_layer, egui::Checkbox::without_text(&mut shown)).labelled_by(headers[0])
+                            if ui.add_enabled(in_visible_layer, crate::look::tick_only(&mut shown)).labelled_by(headers[0])
                                 .on_hover_text(crate::localization::tr("Show part in viewport"))
                                 .on_disabled_hover_text(crate::localization::tr("Show this part's Geometry Layer first")).changed() {
                                 actions.push(UiAction::SetPartVisibility { indices: vec![*index], visible: shown });
@@ -4564,7 +4647,7 @@ impl LabApplication {
                             let enabled = (replacement["available"].as_bool().unwrap_or(false) || replacement["item_set"] == true)
                                 && replacement["comparison"].as_str().unwrap_or("edit") == "edit";
                             ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
-                                if ui.add_enabled(enabled, egui::Checkbox::without_text(&mut included)).labelled_by(headers[1])
+                                if ui.add_enabled(enabled, crate::look::tick_only(&mut included)).labelled_by(headers[1])
                                     .on_disabled_hover_text(crate::localization::tr(replacement["reason"].as_str().unwrap_or_default()))
                                     .on_hover_text(crate::localization::tr("Include in mod · independent of viewport visibility")).changed() {
                                     actions.push(UiAction::CdmwCommand {
@@ -4577,6 +4660,12 @@ impl LabApplication {
                         }
                     });
                 }));
+                if selected.contains(index) {
+                    let place = row.response.rect;
+                    let place = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), place.y_range());
+                    let fill = ui.visuals().selection.bg_fill;
+                    ui.painter().set(mark, egui::Shape::rect_filled(place, look::RADIUS, fill));
+                }
             }
         });
         self.draw_cdmw_physics_detection(ui, &selected);
@@ -4700,7 +4789,7 @@ impl LabApplication {
             cdmw_list_cell(ui, widths[2], |ui| {
                 ui.with_layout(centred, |ui| {
                     if ui
-                        .add(egui::Checkbox::without_text(&mut shown))
+                        .add(crate::look::tick_only(&mut shown))
                         .labelled_by(headers[0])
                         .changed()
                     {
@@ -4715,7 +4804,7 @@ impl LabApplication {
             cdmw_list_cell(ui, widths[3], |ui| {
                 ui.with_layout(centred, |ui| {
                     if ui
-                        .add(egui::Checkbox::without_text(&mut included))
+                        .add(crate::look::tick_only(&mut included))
                         .labelled_by(headers[1])
                         .changed()
                     {
@@ -4736,7 +4825,7 @@ impl LabApplication {
                 row.response.rect.expand2(egui::vec2(2.0, 1.0)),
                 4.0,
                 visuals.faint_bg_color,
-                cdmw_soft_line(visuals, visuals.faint_bg_color),
+                egui::Stroke::NONE,
                 egui::StrokeKind::Inside,
             )),
         );
@@ -5272,13 +5361,25 @@ impl LabApplication {
         });
         ui.horizontal(|ui| {
             ui.label(crate::localization::tr("Layer name"));
-            ui.text_edit_singleline(&mut self.cdmw_layer_name);
+            crate::look::text_box(ui, &mut self.cdmw_layer_name);
         });
     }
 
-    fn draw_cdmw_viewport(&mut self, root_ui: &mut egui::Ui) {
+    /// `behind` is a place kept under the panels, for the window around the view.
+    fn draw_cdmw_viewport(
+        &mut self,
+        root_ui: &mut egui::Ui,
+        behind: Option<egui::layers::ShapeIdx>,
+    ) {
+        let window = root_ui.ctx().content_rect();
         egui::CentralPanel::no_frame().show(root_ui, |ui| {
             let rectangle = ui.max_rect();
+            if let Some(behind) = behind {
+                let around = look::around_view(ui, window, rectangle);
+                let mut painter = ui.painter().clone();
+                painter.set_clip_rect(window);
+                painter.set(behind, around);
+            }
             if cdmw_screen_grid_visible(ui.ctx()) {
                 let grid_step = 32.0;
                 let grid_stroke = egui::Stroke::new(1.0, self.viewport_grid_colour);
@@ -5565,27 +5666,28 @@ impl LabApplication {
                     let presets = [("Clear glass", [0.1, 0.0]), ("Light absorption", [0.1, 0.3]),
                         ("Medium absorption", [0.5, 0.6]), ("Dense absorption", [1.0, 1.0])];
                     let label = presets.iter().find(|(_, pair)| *pair == values).map_or("Custom", |(label, _)| *label);
-                    egui::ComboBox::from_id_salt("translucency_preset").selected_text(crate::localization::tr(label)).show_ui(ui, |ui| {
+                    crate::look::DropDown::new("translucency_preset").selected_text(crate::localization::tr(label)).show_ui(ui, |ui| {
                         for (label, pair) in presets {
                             if ui.selectable_label(values == pair, crate::localization::tr(label)).clicked() { values = pair; }
                         }
                     });
                     let mut strength = (values[0] * values[1]).sqrt();
-                    ui.horizontal(|ui| {
-                        ui.label(crate::localization::tr("Clear glass"));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(crate::localization::tr("Dense"));
-                        });
-                    });
-                    if ui.add(crate::cdmw_ui::numeric::slider(&mut strength, 0.0..=1.0))
+                    if ui.add(crate::cdmw_ui::numeric::slider(&mut strength, 0.0..=1.0)
+                            .text(crate::localization::tr("Absorption strength")))
                         .on_hover_text(crate::localization::tr("Adjusts thickness and extinction together. This is absorption strength, not an opacity percentage."))
                         .changed() { values = [strength, strength]; }
+                    ui.horizontal(|ui| {
+                        ui.weak(crate::localization::tr("Clear glass"));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(crate::localization::tr("Dense"));
+                        });
+                    });
                     let surface_label = match surface {
                         [None, None] => "Source surface",
                         [Some(0.9), Some(0.0)] => "Low-shine translucent",
                         _ => "Custom surface",
                     };
-                    egui::ComboBox::from_id_salt("translucency_surface_preset").selected_text(crate::localization::tr(surface_label)).show_ui(ui, |ui| {
+                    crate::look::DropDown::new("translucency_surface_preset").selected_text(crate::localization::tr(surface_label)).show_ui(ui, |ui| {
                         if ui.selectable_label(surface == [None, None], crate::localization::tr("Source surface")).clicked() {
                             surface = [None, None];
                         }
@@ -5594,15 +5696,12 @@ impl LabApplication {
                         }
                     });
                     for (index, label) in ["Roughness", "Metallic"].into_iter().enumerate() {
-                        ui.vertical(|ui| {
-                            let mut enabled = surface[index].is_some();
-                            ui.checkbox(&mut enabled, crate::localization::tr(label))
-                                .on_hover_text(crate::localization::tr("Override this channel on selected parts. Uncheck to keep the source texture."));
-                            let mut value = surface[index].unwrap_or(if index == 0 { 0.9 } else { 0.0 });
-                            ui.add_enabled(enabled, crate::cdmw_ui::numeric::slider(&mut value, 0.0..=1.0))
-                                .on_hover_text(crate::localization::tr("Higher roughness softens highlights; lower metallic reduces metallic reflections. Some game reflections may remain."));
-                            surface[index] = enabled.then_some(value);
-                        });
+                        let mut enabled = surface[index].is_some();
+                        let mut value = surface[index].unwrap_or(if index == 0 { 0.9 } else { 0.0 });
+                        ui.add(crate::cdmw_ui::numeric::slider(&mut value, 0.0..=1.0)
+                                .text(crate::localization::tr(label)).switch(&mut enabled))
+                            .on_hover_text(crate::localization::tr("Override this channel on selected parts. Uncheck to keep the source texture. Higher roughness softens highlights; lower metallic reduces metallic reflections. Some game reflections may remain."));
+                        surface[index] = enabled.then_some(value);
                     }
                     crate::localization::collapsing("Advanced").id_salt("translucency_advanced").show(ui, |ui| {
                         for (name, value) in ["Thickness", "Extinction"].into_iter().zip(values.iter_mut()) {
@@ -5773,12 +5872,8 @@ mod tests {
             .text_styles
             .get(&egui::TextStyle::Body)
             .expect("body font");
-        // Controls follow the text and its padding (P11), not a fixed height.
-        assert!(
-            (style.spacing.interact_size.y - (body.size + 2.0 * style.spacing.button_padding.y))
-                .abs()
-                < 1.0e-3
-        );
+        // A control is as tall as in CDMW's other tabs (P11): the text and 12 pixels.
+        assert_eq!(style.spacing.interact_size.y, (body.size + 12.0).round());
         let monospace = style
             .text_styles
             .get(&egui::TextStyle::Monospace)

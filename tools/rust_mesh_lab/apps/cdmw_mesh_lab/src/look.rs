@@ -4,13 +4,16 @@
 //! the darkest layer, a page's parts are panels one tone above it with no lines around them,
 //! the accent colour fills only the main button, and what is chosen has the soft accent.
 
-use egui::{Color32, CornerRadius, FontFamily, FontId, Frame, RichText, Stroke, TextStyle, Ui};
+use egui::{
+    Color32, CornerRadius, FontFamily, FontId, Frame, RichText, Stroke, TextStyle, Ui, pos2, vec2,
+};
 
 /// Every corner of a control, and every corner of a panel.
 pub(crate) const RADIUS: u8 = 5;
 pub(crate) const PANEL_RADIUS: u8 = 8;
 /// Between two panels, and from a panel's edge to what is in it.
 pub(crate) const GAP: f32 = 8.0;
+pub(crate) const SCROLL_BAR: f32 = 7.0;
 /// The family that section titles are written in, once the fonts are loaded.
 pub(crate) const TITLE_FAMILY: &str = "cdmw-title";
 
@@ -71,6 +74,62 @@ pub(crate) fn panel(ui: &Ui) -> Frame {
         })
 }
 
+/// The window around the 3D view, with the view's corners rounded like a panel's. The view
+/// itself is drawn under everything else, so this goes behind the panels.
+pub(crate) fn around_view(ui: &Ui, window: egui::Rect, view: egui::Rect) -> egui::Shape {
+    let fill = ui.visuals().panel_fill;
+    let (left, right) = (view.left(), view.right());
+    let mut shapes: Vec<egui::Shape> = [
+        egui::Rect::from_min_max(window.min, pos2(window.right(), view.top())),
+        egui::Rect::from_min_max(pos2(window.left(), view.bottom()), window.max),
+        egui::Rect::from_min_max(pos2(window.left(), view.top()), pos2(left, view.bottom())),
+        egui::Rect::from_min_max(pos2(right, view.top()), pos2(window.right(), view.bottom())),
+    ]
+    .into_iter()
+    .filter(egui::Rect::is_positive)
+    .map(|strip| egui::Shape::rect_filled(strip, 0.0, fill))
+    .collect();
+    let radius = f32::from(PANEL_RADIUS);
+    for (corner, inwards) in [
+        (view.left_top(), vec2(1.0, 1.0)),
+        (view.right_top(), vec2(-1.0, 1.0)),
+        (view.left_bottom(), vec2(1.0, -1.0)),
+        (view.right_bottom(), vec2(-1.0, -1.0)),
+    ] {
+        let centre = corner + inwards * radius;
+        let arc: Vec<egui::Pos2> = (0..=8)
+            .map(|step| {
+                let (across, down) = (step as f32 / 8.0 * std::f32::consts::FRAC_PI_2).sin_cos();
+                centre - vec2(across * inwards.x, down * inwards.y) * radius
+            })
+            .collect();
+        let mut filler = egui::Mesh::default();
+        filler.colored_vertex(corner, fill);
+        for point in &arc {
+            filler.colored_vertex(*point, fill);
+        }
+        for step in 1..arc.len() as u32 {
+            filler.add_triangle(0, step, step + 1);
+        }
+        shapes.push(filler.into());
+        // The line smooths the edge of the filler.
+        shapes.push(egui::Shape::line(arc, Stroke::new(1.0, fill)));
+    }
+    egui::Shape::Vec(shapes)
+}
+
+/// Paints a panel over `place`, for contents that are laid out by themselves.
+pub(crate) fn paint_panel(ui: &Ui, place: egui::Rect) {
+    let frame = panel(ui);
+    ui.painter().rect(
+        place,
+        frame.corner_radius,
+        frame.fill,
+        frame.stroke,
+        egui::StrokeKind::Inside,
+    );
+}
+
 /// A section's title: the text size of everything else, in the heavier cut.
 pub(crate) fn title(ui: &Ui, text: impl Into<String>) -> RichText {
     let size = TextStyle::Body.resolve(ui.style()).size;
@@ -112,6 +171,7 @@ pub(crate) fn page_tab(ui: &mut Ui, chosen: bool, enabled: bool, text: &str) -> 
         let response = ui.add_enabled(
             enabled,
             egui::Button::new(RichText::new(text).color(if chosen { strong } else { weak }))
+                .wrap_mode(egui::TextWrapMode::Extend)
                 .min_size(egui::vec2(0.0, height)),
         );
         if chosen {
@@ -164,30 +224,42 @@ pub(crate) fn chevron(
     ));
 }
 
+/// How much of a tick box or a round choice is chosen.
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    Off,
+    On,
+    /// Some of what the box stands for is chosen.
+    Mixed,
+}
+
 /// The mark of a tick box or a round choice, and its words beside it.
 fn mark(
     ui: &mut Ui,
-    chosen: bool,
+    mark: Mark,
     round: bool,
+    swatch: Option<Color32>,
     text: egui::WidgetText,
 ) -> (egui::Response, String) {
     let side = ui.spacing().icon_width;
     let gap = ui.spacing().icon_spacing;
-    let room = (ui.available_width() - side - gap).max(8.0);
+    let swatch_room = swatch.map_or(0.0, |_| side * 0.7 + gap);
+    let room = (ui.available_width() - side - gap - swatch_room).max(8.0);
     let galley = text.into_galley(ui, None, room, TextStyle::Button);
     let words = galley.text().to_owned();
     let mut size = egui::vec2(side, ui.spacing().interact_size.y.max(galley.size().y));
     if !words.is_empty() {
-        size.x += gap + galley.size().x;
+        size.x += gap + swatch_room + galley.size().x;
     }
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         let visuals = *ui.style().interact(&response);
         let colours = colours(ui);
-        let mark = egui::Rect::from_center_size(
+        let place = egui::Rect::from_center_size(
             egui::pos2(rect.left() + side / 2.0, rect.center().y),
             egui::Vec2::splat(side),
         );
+        let chosen = mark != Mark::Off;
         let edge = if chosen || response.has_focus() {
             colours.accent
         } else {
@@ -200,23 +272,41 @@ fn mark(
         };
         let painter = ui.painter();
         painter.rect(
-            mark,
+            place,
             if round { side / 2.0 } else { 3.0 },
             fill,
             Stroke::new(1.0, edge),
             egui::StrokeKind::Inside,
         );
-        if chosen && round {
-            painter.circle_filled(mark.center(), side * 0.2, colours.accent_text);
-        } else if chosen {
-            let at = |x: f32, y: f32| mark.min + egui::vec2(x, y) * side;
-            painter.add(egui::Shape::line(
-                vec![at(0.24, 0.52), at(0.43, 0.71), at(0.77, 0.31)],
-                Stroke::new(1.6, colours.accent_text),
-            ));
+        let at = |x: f32, y: f32| place.min + egui::vec2(x, y) * side;
+        let line = Stroke::new(1.6, colours.accent_text);
+        match mark {
+            Mark::Off => {}
+            Mark::On if round => {
+                painter.circle_filled(place.center(), side * 0.2, colours.accent_text);
+            }
+            Mark::On => {
+                painter.add(egui::Shape::line(
+                    vec![at(0.24, 0.52), at(0.43, 0.71), at(0.77, 0.31)],
+                    line,
+                ));
+            }
+            Mark::Mixed => {
+                painter.line_segment([at(0.26, 0.5), at(0.74, 0.5)], line);
+            }
+        }
+        if let Some(colour) = swatch {
+            let place = egui::Rect::from_center_size(
+                egui::pos2(place.right() + gap + side * 0.35, rect.center().y),
+                egui::Vec2::splat(side * 0.7),
+            );
+            painter.rect_filled(place, 2.0, colour);
         }
         painter.galley(
-            egui::pos2(mark.right() + gap, rect.center().y - galley.size().y / 2.0),
+            egui::pos2(
+                place.right() + gap + swatch_room,
+                rect.center().y - galley.size().y / 2.0,
+            ),
             galley,
             visuals.text_color(),
         );
@@ -225,25 +315,77 @@ fn mark(
 }
 
 /// A tick box, drawn as in CDMW's own pages: filled with the accent when ticked.
+#[must_use = "it is drawn by adding it"]
+pub(crate) struct Tick<'a> {
+    checked: &'a mut bool,
+    text: egui::WidgetText,
+    swatch: Option<Color32>,
+    mixed: bool,
+}
+
+impl Tick<'_> {
+    /// A colour in front of the words.
+    pub(crate) fn swatch(mut self, colour: Option<Color32>) -> Self {
+        self.swatch = colour;
+        self
+    }
+
+    /// Some of what the box stands for is ticked. A click ticks all of it.
+    pub(crate) fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
+    }
+}
+
+impl egui::Widget for Tick<'_> {
+    fn ui(self, ui: &mut Ui) -> egui::Response {
+        let state = match (*self.checked, self.mixed) {
+            (_, true) => Mark::Mixed,
+            (true, false) => Mark::On,
+            (false, false) => Mark::Off,
+        };
+        let (mut response, words) = mark(ui, state, false, self.swatch, self.text);
+        if response.clicked() {
+            *self.checked = !*self.checked;
+            response.mark_changed();
+        }
+        let checked = *self.checked;
+        response.widget_info(|| {
+            if self.mixed {
+                egui::WidgetInfo::labeled(egui::WidgetType::Checkbox, ui.is_enabled(), &words)
+            } else {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::Checkbox,
+                    ui.is_enabled(),
+                    checked,
+                    &words,
+                )
+            }
+        });
+        response
+    }
+}
+
+pub(crate) fn tick(checked: &mut bool, text: impl Into<egui::WidgetText>) -> Tick<'_> {
+    Tick {
+        checked,
+        text: text.into(),
+        swatch: None,
+        mixed: false,
+    }
+}
+
+/// A tick box in a column whose heading says what it is for.
+pub(crate) fn tick_only(checked: &mut bool) -> Tick<'_> {
+    tick(checked, "")
+}
+
 pub(crate) fn checkbox(
     ui: &mut Ui,
     checked: &mut bool,
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
-    let (mut response, words) = mark(ui, *checked, false, text.into());
-    if response.clicked() {
-        *checked = !*checked;
-        response.mark_changed();
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::WidgetType::Checkbox,
-            ui.is_enabled(),
-            *checked,
-            &words,
-        )
-    });
-    response
+    ui.add(tick(checked, text))
 }
 
 /// One of several choices that exclude each other.
@@ -252,7 +394,13 @@ pub(crate) fn radio(
     chosen: bool,
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
-    let (response, words) = mark(ui, chosen, true, text.into());
+    let (response, words) = mark(
+        ui,
+        if chosen { Mark::On } else { Mark::Off },
+        true,
+        None,
+        text.into(),
+    );
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::RadioButton,
@@ -262,6 +410,25 @@ pub(crate) fn radio(
         )
     });
     response
+}
+
+/// A field to write in, as tall as the buttons beside it.
+pub(crate) fn text_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text)
+        .margin(egui::Margin::symmetric(6, 3))
+        .vertical_align(egui::Align::Center)
+}
+
+/// Such a field with nothing more to set.
+pub(crate) fn text_box(ui: &mut Ui, text: &mut dyn egui::TextBuffer) -> egui::Response {
+    ui.add(text_field(text))
+}
+
+/// One of a few choices that stand beside each other.
+pub(crate) fn choice<T: PartialEq>(ui: &mut Ui, current: &mut T, value: T, text: String) {
+    if page_tab(ui, *current == value, true, &text).clicked() {
+        *current = value;
+    }
 }
 
 /// The sign for "copy this": two sheets, one behind the other.
@@ -283,4 +450,136 @@ pub(crate) fn copy_sign(ui: &Ui, centre: egui::Pos2, hovered: bool) {
         stroke,
         egui::StrokeKind::Middle,
     );
+}
+
+/// A list to choose from, which looks like the field it is.
+#[must_use = "it is drawn by show_ui"]
+pub(crate) struct DropDown(egui::ComboBox);
+
+impl DropDown {
+    pub(crate) fn new(salt: impl egui::AsIdSalt) -> Self {
+        Self(egui::ComboBox::from_id_salt(salt).icon(chevron))
+    }
+
+    /// With its name beside it.
+    pub(crate) fn named(salt: impl egui::AsIdSalt, name: impl Into<egui::WidgetText>) -> Self {
+        Self(egui::ComboBox::new(salt, name).icon(chevron))
+    }
+
+    pub(crate) fn height(self, height: f32) -> Self {
+        Self(self.0.height(height))
+    }
+
+    pub(crate) fn close_behavior(self, behavior: egui::PopupCloseBehavior) -> Self {
+        Self(self.0.close_behavior(behavior))
+    }
+
+    pub(crate) fn width(self, width: f32) -> Self {
+        Self(self.0.width(width))
+    }
+
+    pub(crate) fn selected_text(self, text: impl Into<egui::WidgetText>) -> Self {
+        Self(self.0.selected_text(text))
+    }
+
+    pub(crate) fn truncate(self) -> Self {
+        Self(self.0.truncate())
+    }
+
+    pub(crate) fn show_ui<R>(
+        self,
+        ui: &mut Ui,
+        choices: impl FnOnce(&mut Ui) -> R,
+    ) -> egui::InnerResponse<Option<R>> {
+        let style = ui.style().clone();
+        as_field(ui);
+        let shown = self.0.show_ui(ui, |ui| {
+            ui.set_style(style.clone());
+            choices(ui)
+        });
+        ui.set_style(style);
+        shown
+    }
+}
+
+/// The name a card gives its place, so that a section inside it knows that it has one.
+const CARD: &str = "cdmw-card";
+
+/// Whether `ui` is inside a card already.
+fn in_card(ui: &Ui) -> bool {
+    ui.stack().iter().any(|place| place.tags().contains(CARD))
+}
+
+/// A card across the panel. Inside another card it is only its contents.
+pub(crate) fn card<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    framed(ui, GAP, body)
+}
+
+/// Text that stands between cards, in line with the text in them.
+pub(crate) fn beside_cards<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    if in_card(ui) {
+        return ui.horizontal_wrapped(body).inner;
+    }
+    Frame::new()
+        .inner_margin(egui::Margin::symmetric(GAP as i8, 0))
+        .show(ui, |ui| ui.horizontal_wrapped(body).inner)
+        .inner
+}
+
+/// The name of the cards that follow it in a tool panel.
+pub(crate) fn caption(ui: &mut Ui, text: String) {
+    beside_cards(ui, |ui| ui.weak(text));
+}
+
+/// The card of a section that folds: its heading brings its own height.
+pub(crate) fn section_card<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
+    framed(ui, SECTION_EDGE, body)
+}
+
+/// Over and under a section's heading, and what the contents under it add to that.
+const SECTION_EDGE: f32 = 3.0;
+pub(crate) const SECTION_END: f32 = GAP - SECTION_EDGE;
+
+fn framed<R>(ui: &mut Ui, edge: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
+    if in_card(ui) {
+        return body(ui);
+    }
+    let shown = panel(ui)
+        .inner_margin(egui::Margin::symmetric(GAP as i8, edge as i8))
+        .show(ui, |ui| {
+            let tags = egui::UiStackInfo::new(egui::UiKind::Frame).with_tag(CARD);
+            ui.scope_builder(egui::UiBuilder::new().ui_stack_info(tags), |ui| {
+                ui.set_width(ui.available_width());
+                body(ui)
+            })
+            .inner
+        })
+        .inner;
+    ui.add_space((GAP - ui.spacing().item_spacing.y).max(0.0));
+    shown
+}
+
+/// A message across the top of the page, on a panel of its own.
+pub(crate) fn banner(ui: &Ui, id: &'static str) -> egui::Panel {
+    let gap = GAP as i8;
+    egui::Panel::top(id)
+        .resizable(false)
+        .show_separator_line(false)
+        .frame(
+            panel(ui)
+                .inner_margin(egui::Margin::symmetric(gap, 4))
+                .outer_margin(egui::Margin {
+                    left: gap,
+                    right: gap,
+                    top: 0,
+                    bottom: gap,
+                }),
+        )
+}
+
+/// A tool panel's frame: as dark as the window, so that the cards in it stand out.
+pub(crate) fn bare_panel(ui: &Ui, margin: egui::Margin) -> Frame {
+    Frame::new()
+        .fill(ui.visuals().panel_fill)
+        .inner_margin(margin)
 }

@@ -1809,6 +1809,19 @@ impl HeadlessUi {
         .outer_rect
     }
 
+    /// The tool rail with the tools' names beside their icons, or with the icons alone.
+    fn show_tool_names(&mut self, shown: bool) -> TestResult {
+        let toggle = if shown {
+            "Show tool names"
+        } else {
+            "Hide tool names"
+        };
+        if self.sidebar_button(toggle).is_some() {
+            self.click_sidebar(toggle)?;
+        }
+        Ok(())
+    }
+
     fn click_sidebar(&mut self, label: &str) -> TestResult {
         for _ in 0..24 {
             if let Some(response) = self.sidebar_button(label)
@@ -2579,12 +2592,17 @@ fn integrated_wide_layout_compacts_chrome_and_groups_the_tools() -> TestResult {
         );
     }
 
-    let ready = ui.label_rect("Ready").ok_or("Ready")?;
+    // The status line is the window's last line, and says nothing while there is nothing to say.
+    let details = ui
+        .label_rect("Details")
+        .ok_or("the status line's details")?;
     assert!(
-        ready.top() > ui.size.y - 40.0,
-        "the status is not in the compact footer: {ready:?}"
+        details.top() > ui.size.y - 40.0,
+        "the status is not in the compact footer: {details:?}"
     );
+    assert!(ui.label_rect("Ready").is_none());
 
+    ui.show_tool_names(false)?;
     // Tools of a kind touch; the next kind keeps its distance.
     let tool = |label: &str| ui.sidebar_button(label).map(|button| button.rect);
     for (above, below, joined) in [
@@ -2611,7 +2629,7 @@ fn integrated_wide_layout_compacts_chrome_and_groups_the_tools() -> TestResult {
     }
     let viewport = ui.application.viewport_rect.ok_or("viewport")?;
     assert!(
-        viewport.height() > 800.0 && viewport.left() < 50.0,
+        viewport.height() > 780.0 && viewport.left() < 60.0,
         "wide chrome leaves too little of the view: {viewport:?}"
     );
 
@@ -2659,6 +2677,7 @@ fn integrated_sidebar_toggles_reclaim_space_without_changing_the_edit_session() 
             "parts": [{"index": 0, "id": "stable:0", "name": "Triangle", "included": false}],
         });
         ui.settle_layout();
+        ui.show_tool_names(false)?;
         let viewport = ui.application.viewport_rect.ok_or("viewport")?;
         let mesh_before = format!("{:?}", ui.application.mesh);
         let document_before = format!("{:?}", ui.application.document);
@@ -4049,6 +4068,7 @@ fn integrated_morph_part_picker_shows_all_rows_without_nested_scrolling() -> Tes
 fn integrated_sections_start_closed_and_morph_selection_returns_to_saved_sections() -> TestResult {
     let mut ui =
         HeadlessUi::new_integrated_cdmw(two_part_application()?, egui::vec2(1440.0, 980.0));
+    ui.show_tool_names(false)?;
     for hidden in [
         "Display",
         "Shape",

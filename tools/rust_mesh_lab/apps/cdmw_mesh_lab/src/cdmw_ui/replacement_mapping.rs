@@ -1,7 +1,7 @@
 //! Edit all rows together so choosing an occupied slot can swap both ends.
 
 use crate::localization::tr;
-use egui::{ComboBox, Id, Ui};
+use egui::{Id, Ui};
 use serde_json::Value;
 
 fn target_label(target: &Value, name: &str) -> String {
@@ -234,7 +234,7 @@ impl Mapping {
                             - ui.spacing().item_spacing.x
                             - ui.spacing().button_padding.x * 2.0,
                     );
-                    let response = ComboBox::from_id_salt(self.id.with(index))
+                    let response = crate::look::DropDown::new(self.id.with(index))
                         .selected_text(short)
                         .width(ui.available_width())
                         .truncate()
@@ -263,7 +263,7 @@ impl Mapping {
             }
         }
         if sources.len() > 1 && targets.len() > 1 {
-            ui.checkbox(&mut self.swap, tr("Swap assigned targets"))
+            crate::look::checkbox(ui, &mut self.swap, tr("Swap assigned targets"))
                 .on_hover_text(tr(
                     "Turn off to map multiple imported parts to the same game part.",
                 ));
@@ -272,7 +272,7 @@ impl Mapping {
             let mut transfer = self.cloth || self.cloth_required;
             ui.add_enabled(
                 !self.cloth_required,
-                egui::Checkbox::new(&mut transfer, tr("Transfer original cloth bindings")),
+                crate::look::tick(&mut transfer, tr("Transfer original cloth bindings")),
             )
             .on_hover_text(tr(
                 "Uses the original cloth surface at each LOD. Incompatible geometry will stop Apply.",

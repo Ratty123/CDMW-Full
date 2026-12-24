@@ -425,8 +425,7 @@ impl LabApplication {
                 }
             }
         });
-        ui.checkbox(
-            &mut self.cdmw_cloth_paint.show,
+        crate::look::checkbox(ui, &mut self.cdmw_cloth_paint.show,
             crate::localization::tr("Show cloth paint"),
         );
         if !self.cdmw_cloth_paint.reason.is_empty() {
@@ -493,8 +492,7 @@ impl LabApplication {
             }
         });
         if !self.cdmw_cloth_paint.supported {
-            ui.checkbox(
-                &mut self.cdmw_cloth_paint.show,
+            crate::look::checkbox(ui, &mut self.cdmw_cloth_paint.show,
                 crate::localization::tr("Show cloth pins"),
             );
         }

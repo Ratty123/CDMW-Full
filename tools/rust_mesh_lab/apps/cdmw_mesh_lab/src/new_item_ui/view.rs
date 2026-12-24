@@ -3240,7 +3240,7 @@ pub fn apply_theme(context: &egui::Context, theme: &Value) {
     style.spacing.icon_width_inner = 8.0;
     style.spacing.icon_spacing = 6.0;
     style.spacing.scroll = egui::style::ScrollStyle::solid();
-    style.spacing.scroll.bar_width = 8.0;
+    style.spacing.scroll.bar_width = look::SCROLL_BAR;
     context.set_style_of(theme_kind, style);
     context.set_theme(theme_kind);
 }

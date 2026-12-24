@@ -1,7 +1,7 @@
 //! Host-authoritative, selection-bound vertex inspection and staged editing.
 
 use super::*;
-use egui::{Button, ComboBox};
+use egui::{Button};
 use std::time::Duration;
 
 pub(super) const CAPABILITY: &str = "vertex_parameters_v1";
@@ -439,11 +439,11 @@ impl LabApplication {
                     }));
                 } else {
                     let draft = &mut self.vertex_inspector.draft;
-                    ui.checkbox(&mut draft.weight_enabled, crate::localization::tr("Stage weight change"))
+                    crate::look::checkbox(ui, &mut draft.weight_enabled, crate::localization::tr("Stage weight change"))
                         .on_hover_text(crate::localization::tr("Other influences redistribute proportionally. Cloth guide weights are preserved."));
                     ui.add_enabled_ui(draft.weight_enabled, |ui| {
                         ui.label(crate::localization::tr("Operation"));
-                        ComboBox::from_id_salt("vertex-weight-mode")
+                        crate::look::DropDown::new("vertex-weight-mode")
                             .selected_text(crate::localization::tr(["Set", "Offset", "Remove", "Normalize"][draft.weight_mode]))
                             .show_ui(ui, |ui| {
                                 for (index, name) in
@@ -460,7 +460,7 @@ impl LabApplication {
                                 .map(str::to_owned)
                                 .unwrap_or_else(|| crate::localization::tr("Choose bone"));
                             ui.label(crate::localization::tr("Bone"));
-                            ComboBox::from_id_salt("vertex-weight-bone")
+                            crate::look::DropDown::new("vertex-weight-bone")
                                 .width(ui.available_width().max(20.0))
                                 .truncate()
                                 .selected_text(name)
@@ -522,7 +522,7 @@ impl LabApplication {
                 if !rows.is_empty() {
                     self.vertex_inspector.row = self.vertex_inspector.row.min(rows.len() - 1);
                     let selected = &rows[self.vertex_inspector.row];
-                    ComboBox::from_id_salt("vertex-row")
+                    crate::look::DropDown::new("vertex-row")
                         .width(ui.available_width().max(20.0))
                         .truncate()
                         .selected_text(crate::localization::tr(row_label(selected)))

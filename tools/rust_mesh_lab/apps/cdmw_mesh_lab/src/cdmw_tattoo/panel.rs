@@ -59,9 +59,9 @@ impl LabApplication {
             "The body is shown the same way round as in the game.",
         ));
         self.draw_tattoo_message(ui);
-        section("Designs").show_unindented(ui, |ui| self.draw_tattoo_designs(ui));
-        section("On the body").show_unindented(ui, |ui| self.draw_placed_tattoos(ui));
-        section("Tattoo sheet").show_unindented(ui, |ui| {
+        section("Designs").show(ui, |ui| self.draw_tattoo_designs(ui));
+        section("On the body").show(ui, |ui| self.draw_placed_tattoos(ui));
+        section("Tattoo sheet").show(ui, |ui| {
             self.draw_tattoo_output(ui);
             self.draw_tattoo_sheet_picture(ui, page_top);
         });
@@ -165,8 +165,7 @@ impl LabApplication {
             .picked
             .and_then(|id| self.cdmw_tattoo.design(id))
             .map(|design| (design.id, design.paper))
-            && ui
-                .checkbox(&mut paper, crate::localization::tr("White is see-through"))
+            && crate::look::checkbox(ui, &mut paper, crate::localization::tr("White is see-through"))
                 .on_hover_text(crate::localization::tr(
                     "For a drawing or scan on white paper: only the dark lines become ink.",
                 ))
@@ -212,8 +211,7 @@ impl LabApplication {
             .show(ui, |ui| {
                 for (id, name, mut visible) in rows {
                     ui.horizontal(|ui| {
-                        if ui
-                            .checkbox(&mut visible, "")
+                        if crate::look::checkbox(ui, &mut visible, "")
                             .on_hover_text(crate::localization::tr("Show this tattoo"))
                             .changed()
                         {
@@ -334,18 +332,17 @@ impl LabApplication {
         let mut mirror = tattoo.mirror;
         let mut wrap = placement.wrap.is_some();
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(
-                &mut mirror,
+            crate::look::checkbox(ui, &mut mirror,
                 crate::localization::tr("Mirror to the other side"),
             )
             .on_hover_text(crate::localization::tr(
                 "The same tattoo, reflected, on the other arm or leg.",
             ));
-            ui.checkbox(&mut wrap, crate::localization::tr("Wrap around the limb"))
+            crate::look::checkbox(ui, &mut wrap, crate::localization::tr("Wrap around the limb"))
                 .on_hover_text(crate::localization::tr(
                     "Lay the design around an arm or leg like a sleeve, so its sides do not smear.",
                 ));
-            ui.checkbox(&mut placement.flip, crate::localization::tr("Flip"));
+            crate::look::checkbox(ui, &mut placement.flip, crate::localization::tr("Flip"));
         });
         if wrap != placement.wrap.is_some() {
             let skin = self.cdmw_tattoo.skin.clone();
@@ -452,9 +449,7 @@ impl LabApplication {
         {
             self.choose_tattoo_base();
         }
-        if ui
-            .checkbox(
-                &mut self.cdmw_tattoo.keep_colours,
+        if crate::look::checkbox(ui, &mut self.cdmw_tattoo.keep_colours,
                 crate::localization::tr("Keep picture colours (untested in game)"),
             )
             .on_hover_text(crate::localization::tr(

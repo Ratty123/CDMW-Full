@@ -261,7 +261,7 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
         root.addWidget(self.character_context_toolbar)
 
         self.empty_state = self._build_empty_state()
-        root.addWidget(self.empty_state)
+        root.addWidget(self.empty_state, 1)
 
         self.workspace_stack = QStackedWidget(self)
         self.workspace_stack.setObjectName("MeshEditorWorkspaceStack")
@@ -412,13 +412,26 @@ class MeshEditorTab(MeshEditorCharacterContextMixin, MeshEditorTabShellMixin, Me
             if drop_surface is not None:
                 drop_surface.setAcceptDrops(True)
                 drop_surface.installEventFilter(self)
+        self.character_context_toggle_button.toggled.connect(lambda _checked: self._fit_empty_page())
+        if textures_dock is not None:
+            textures_dock.visibilityChanged.connect(lambda _visible: self._fit_empty_page())
+        self._fit_empty_page()
         install_mesh_editor_destroyed_worker_guard(self)
+
+    def _fit_empty_page(self) -> None:
+        """While no mesh is open, the page is the empty one: the workspace shows only with a panel in it."""
+
+        dock = self._textures_panel()
+        panel_open = not self.character_context_panel.isHidden() or (dock is not None and not dock.isHidden())
+        self.character_context_splitter.setVisible(self.empty_state.isHidden() or panel_open)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt API
         from PySide6.QtCore import QEvent
 
         event_type = event.type()
-        if event_type in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+        if watched is self.empty_state and event_type in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent):
+            self._fit_empty_page()
+        elif event_type in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
             from cdmw.ui.mesh_editor.local_mesh_drop import can_accept_drop_urls
 
             mime = event.mimeData() if hasattr(event, "mimeData") else None

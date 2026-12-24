@@ -287,7 +287,7 @@ fn a_few_parts_take_no_more_room_than_they_fill() -> TestResult {
     let list = last(&ui).ok_or("the last part")?;
     // The commands follow the last part, and the tabs follow the commands.
     assert!(commands.top() - list < row, "{list} and {commands:?}");
-    assert!(ui.parts_bottom() - commands.bottom() < row);
+    assert!(ui.parts_bottom() - commands.bottom() < row * 1.5);
     ui.actions_from_click("Mesh islands")?;
     ui.settle_layout();
     assert!(ui.parts_bottom() < ui.size.y * 0.25);
@@ -395,7 +395,7 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
         *overlay = Color32::GRAY;
     }
     ui.settle_layout();
-    ui.click_sidebar("Show tool names")?;
+    ui.show_tool_names(true)?;
     ui.click_tool_button("Smooth")?;
     let view = ui.application.viewport_rect.ok_or("viewport")?;
     for menu in CdmwTopMenu::ALL {

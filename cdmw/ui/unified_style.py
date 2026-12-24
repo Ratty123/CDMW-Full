@@ -29,6 +29,9 @@ GAP = 8
 #: How far a panel stands out from the window behind it, as a contrast ratio.
 PANEL_STEP = 1.15
 
+#: Qt gives a number box this much more height than its text asks for.
+_SPIN_EXTRA = 3
+
 _BUTTONS = "QPushButton", 'QToolButton[autoRaise="false"]'
 _FIELDS = "QLineEdit", "QComboBox", "QSpinBox", "QDoubleSpinBox"
 _LISTS = "QListWidget", "QListView", "QTreeWidget", "QTreeView", "QTableView", "QTableWidget"
@@ -179,7 +182,8 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
     }}
     QSpinBox,
     QDoubleSpinBox {{
-        padding-right: 4px;
+        min-height: {control - _SPIN_EXTRA + 2}px;
+        padding: {pad_y - 1}px 4px {pad_y - 1}px {pad_x}px;
     }}
     QTextEdit,
     QPlainTextEdit,

@@ -159,7 +159,7 @@ def _app_shell_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str
     QToolButton#MeshEditorCloseSessionButton {{
         background: {theme["button"]};
         color: {theme["text"]};
-        border: 1px solid {theme["button_border"]};
+        border: 1px solid {theme["border"]};
     }}
     QToolButton#ArchiveActionMenuButton:hover,
     QToolButton#MeshEditorRunValidationReportButton:hover,
@@ -193,7 +193,6 @@ def _app_shell_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str
     QFrame#MeshEditorEntryBar {{
         border-radius: 0px;
         border: none;
-        border-bottom: 1px solid {theme["border"]};
     }}
     """
 

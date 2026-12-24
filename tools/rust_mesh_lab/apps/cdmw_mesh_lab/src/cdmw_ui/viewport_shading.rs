@@ -5,7 +5,7 @@ use cdmw_render_wgpu::{
     builtin_environment_sphere_rgba8,
 };
 use egui::{
-    Align2, Button, Color32, ColorImage, ComboBox, CornerRadius, Frame, Margin, Pos2, Rect,
+    Align2, Button, Color32, ColorImage, CornerRadius, Frame, Margin, Pos2, Rect,
     RichText, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2, vec2,
 };
 
@@ -163,14 +163,8 @@ impl ViewportShadingHud {
             .pivot(Align2::RIGHT_TOP)
             .fixed_pos(bar_anchor)
             .show(ctx, |ui| {
-                let frame_fill = ui.visuals().window_fill().linear_multiply(0.92);
-                let frame_stroke =
-                    Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
-                Frame::new()
-                    .fill(frame_fill)
-                    .stroke(frame_stroke)
-                    .corner_radius(CornerRadius::same(6))
-                    .inner_margin(Margin::symmetric(5, 3))
+                crate::look::panel(ui)
+                    .inner_margin(Margin::symmetric(4, 4))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing = vec2(3.0, 0.0);
@@ -250,7 +244,7 @@ impl ViewportShadingHud {
                             };
                             ui.painter().rect_filled(
                                 toggle_rect,
-                                CornerRadius::same(4),
+                                CornerRadius::same(crate::look::RADIUS),
                                 toggle_fill,
                             );
                             let sphere_center =
@@ -310,13 +304,7 @@ impl ViewportShadingHud {
                 .constrain_to(viewport_rect)
                 .fixed_pos(Pos2::new(pop_x, pop_y))
                 .show(ctx, |ui| {
-                    let frame_fill = ui.visuals().window_fill();
-                    let frame_stroke =
-                        Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color);
-                    Frame::window(ui.style())
-                        .fill(frame_fill)
-                        .stroke(frame_stroke)
-                        .corner_radius(CornerRadius::same(8))
+                    Frame::popup(ui.style())
                         .inner_margin(Margin::same(10))
                         .show(ui, |ui| {
                             ui.set_width(pop_width - 20.0);
@@ -368,7 +356,7 @@ impl ViewportShadingHud {
                 .strong(),
         );
         let prev_preset = *state.lighting_preset;
-        ComboBox::from_id_salt("cdmw_hud_lighting_preset")
+        crate::look::DropDown::new("cdmw_hud_lighting_preset")
             .width(ui.available_width())
             .truncate()
             .selected_text(crate::localization::tr(state.lighting_preset.label()))
@@ -408,12 +396,8 @@ impl ViewportShadingHud {
 
         // Active HDRI preview banner with Load/Clear custom .hdr buttons.
         Frame::new()
-            .fill(ui.visuals().selection.bg_fill.linear_multiply(0.32))
-            .stroke(Stroke::new(
-                1.0,
-                ui.visuals().selection.bg_fill.linear_multiply(0.65),
-            ))
-            .corner_radius(CornerRadius::same(6))
+            .fill(ui.visuals().faint_bg_color)
+            .corner_radius(CornerRadius::same(crate::look::RADIUS))
             .inner_margin(Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -572,26 +556,21 @@ impl ViewportShadingHud {
 
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .checkbox(
-                    &mut state.lighting_depth.shadows,
+            if crate::look::checkbox(ui, &mut state.lighting_depth.shadows,
                     crate::localization::tr("Shadows"),
                 )
                 .changed()
             {
                 result.changed = true;
             }
-            if ui
-                .checkbox(
-                    &mut state.lighting_depth.ambient_occlusion,
+            if crate::look::checkbox(ui, &mut state.lighting_depth.ambient_occlusion,
                     crate::localization::tr("Ambient occlusion"),
                 )
                 .changed()
             {
                 result.changed = true;
             }
-            if ui
-                .checkbox(state.ground_visible, crate::localization::tr("Ground"))
+            if crate::look::checkbox(ui, state.ground_visible, crate::localization::tr("Ground"))
                 .on_hover_text(crate::localization::tr(
                     "Shows a floor under the model that receives its shadow.",
                 ))
@@ -602,7 +581,7 @@ impl ViewportShadingHud {
             if ui
                 .add_enabled(
                     *state.ground_visible,
-                    egui::Checkbox::new(state.ground_grid, crate::localization::tr("Ground grid")),
+                    crate::look::tick(state.ground_grid, crate::localization::tr("Ground grid")),
                 )
                 .on_hover_text(crate::localization::tr(
                     "Draws grid lines on the floor, with the X axis in red and the Z axis in blue.",
@@ -652,7 +631,7 @@ fn draw_sphere_tile(
     };
     ui.painter().rect(
         rect,
-        CornerRadius::same(5),
+        CornerRadius::same(crate::look::RADIUS),
         bg,
         border,
         egui::StrokeKind::Inside,
@@ -709,7 +688,7 @@ fn draw_shading_mode_button(
     } else {
         Color32::TRANSPARENT
     };
-    ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
+    ui.painter().rect_filled(rect, CornerRadius::same(crate::look::RADIUS), fill);
 
     let center = rect.center();
     let radius = 7.0_f32;

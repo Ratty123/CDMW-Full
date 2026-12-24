@@ -10,7 +10,7 @@ const GROUP_GAP: f32 = 8.0;
 const OPTION_GAP: f32 = 14.0;
 /// The room between a caption, its number and its slider.
 const PART_GAP: f32 = 6.0;
-const RAIL_MARGIN: f32 = 6.0;
+const RAIL_MARGIN: f32 = 4.0;
 const NUMBER_WIDTH: f32 = 48.0;
 const SLIDER_WIDTH: f32 = 84.0;
 
@@ -314,7 +314,7 @@ impl LabApplication {
             - RAIL_MARGIN * 2.0;
         let side = (room / count)
             .floor()
-            .clamp(interact.max(24.0), (interact + 10.0).max(32.0));
+            .clamp(interact, interact + if names { 2.0 } else { 8.0 });
         let texts: Vec<String> = CDMW_RAIL_TOOLS
             .iter()
             .map(|(page, label, _)| {
@@ -337,9 +337,18 @@ impl LabApplication {
             side.max(header)
         };
         egui::Panel::left("cdmw_tool_icons")
-            .exact_size(width + RAIL_MARGIN * 2.0)
+            .exact_size(width + (RAIL_MARGIN + look::GAP) * 2.0)
             .resizable(false)
-            .frame(egui::Frame::side_top_panel(root_ui.style()).inner_margin(RAIL_MARGIN))
+            .show_separator_line(false)
+            .frame(
+                look::panel(root_ui)
+                    .inner_margin(RAIL_MARGIN)
+                    .outer_margin(egui::Margin {
+                        left: look::GAP as i8,
+                        right: look::GAP as i8,
+                        ..egui::Margin::ZERO
+                    }),
+            )
             .show(root_ui, |ui| {
                 let toggle = if names {
                     "Hide tool names"
@@ -368,7 +377,7 @@ impl LabApplication {
                         let mut index = 0;
                         for group in groups {
                             ui.add_space(GROUP_GAP * 0.5);
-                            let mut block = CdmwToolBlock::default();
+                            let mut block = CdmwToolBlock::quiet();
                             for &(page, _, tool) in group {
                                 let size = egui::vec2(width, side);
                                 let place = ui.allocate_space(size).1;
@@ -438,6 +447,14 @@ impl LabApplication {
             .min_size(230.0_f32.clamp(least, most))
             .max_size(most)
             .resizable(true)
+            .show_separator_line(false)
+            .frame(look::bare_panel(
+                root_ui,
+                egui::Margin {
+                    right: look::GAP as i8,
+                    ..egui::Margin::ZERO
+                },
+            ))
             .show(root_ui, |ui| {
                 let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y.max(24.0));
                 let layout = egui::Layout::right_to_left(egui::Align::Center);
@@ -448,11 +465,12 @@ impl LabApplication {
                         self.close_cdmw_tool();
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let title = RichText::new(crate::localization::tr(label)).strong();
+                        // Over the text of the cards, not over their edge.
+                        ui.add_space(look::GAP);
+                        let title = look::title(ui, crate::localization::tr(label));
                         ui.add(egui::Label::new(title).truncate().selectable(false));
                     });
                 });
-                ui.separator();
                 let morph = page == CdmwRailPage::MorphRefit;
                 let footer = if morph {
                     self.cdmw_morph_footer_height(ui)
@@ -506,9 +524,16 @@ impl LabApplication {
         let mut picks = Vec::new();
         egui::Panel::top("cdmw_tool_strip")
             .resizable(false)
+            .show_separator_line(false)
             .frame(
-                egui::Frame::side_top_panel(root_ui.style())
-                    .inner_margin(egui::Margin::symmetric(8, 4)),
+                look::panel(root_ui)
+                    .inner_margin(egui::Margin::symmetric(look::GAP as i8, 4))
+                    .outer_margin(egui::Margin {
+                        left: look::GAP as i8,
+                        right: 0,
+                        top: 0,
+                        bottom: look::GAP as i8,
+                    }),
             )
             .show(root_ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -518,7 +543,7 @@ impl LabApplication {
                 ui.horizontal_wrapped(|ui| {
                     let side = cdmw_icon_side(ui) * 1.15;
                     let name = crate::localization::tr(title);
-                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let font = egui::TextStyle::Heading.resolve(ui.style());
                     let colour = ui.visuals().strong_text_color();
                     let galley = ui.painter().layout_no_wrap(name, font, colour);
                     // Wide enough for the short names, so the options stay in place.
@@ -994,7 +1019,7 @@ fn draw_strip_choice(ui: &mut egui::Ui, choice: &StripChoice, picks: &mut Vec<St
         .iter()
         .find(|option| option.selected)
         .map_or_else(String::new, |option| crate::localization::tr(&option.label));
-    let list = ComboBox::from_id_salt(("cdmw-strip", choice.name))
+    let list = crate::look::DropDown::new(("cdmw-strip", choice.name))
         .width(choice.list_width(ui))
         .selected_text(current)
         .show_ui(ui, |ui| {

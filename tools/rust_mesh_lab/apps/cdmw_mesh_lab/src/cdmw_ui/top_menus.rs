@@ -9,7 +9,7 @@ use super::menu_layout::*;
 use super::tool_icons::CdmwIcon;
 use super::*;
 use crate::shortcuts::ShortcutAction as Shortcut;
-use egui::{Button, ComboBox, ScrollArea};
+use egui::{Button, ScrollArea};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CdmwTopMenu {
@@ -883,7 +883,7 @@ impl LabApplication {
                         .compact_width(width),
                 )
                 .on_hover_text(crate::localization::tr("Extrude distance"));
-                ComboBox::from_id_salt("cdmw_extrude_axis")
+                crate::look::DropDown::new("cdmw_extrude_axis")
                     .width(44.0)
                     .selected_text(crate::localization::tr(axis.to_ascii_uppercase()))
                     .show_ui(ui, |ui| {

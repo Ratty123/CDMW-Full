@@ -6193,7 +6193,7 @@ impl LabApplication {
                             ui.selectable_value(&mut self.view_mode, mode, crate::localization::tr(mode.label()));
                         }
                     });
-                egui::ComboBox::from_id_salt("lighting_preset")
+                crate::look::DropDown::new("lighting_preset")
                     .width(ui.available_width())
                     .selected_text(crate::localization::tr(self.lighting_preset.label()))
                     .show_ui(ui, |ui| {
@@ -6202,17 +6202,17 @@ impl LabApplication {
                         }
                     });
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.show_normals, crate::localization::tr("Normals"));
-                    ui.checkbox(&mut self.show_bounds, crate::localization::tr("Bounds"));
-                    ui.checkbox(&mut self.lighting_depth.shadows, crate::localization::tr("Shadows"));
-                    ui.checkbox(&mut self.lighting_depth.ambient_occlusion, crate::localization::tr("Ambient occlusion"));
+                    crate::look::checkbox(ui, &mut self.show_normals, crate::localization::tr("Normals"));
+                    crate::look::checkbox(ui, &mut self.show_bounds, crate::localization::tr("Bounds"));
+                    crate::look::checkbox(ui, &mut self.lighting_depth.shadows, crate::localization::tr("Shadows"));
+                    crate::look::checkbox(ui, &mut self.lighting_depth.ambient_occlusion, crate::localization::tr("Ambient occlusion"));
                     let bones_available = self
                         .skeleton_entry
                         .as_ref()
                         .is_some_and(|skeleton| skeleton.segment_count > 0);
                     ui.add_enabled(
                         bones_available,
-                        egui::Checkbox::new(&mut self.show_bones, crate::localization::tr("Bones")),
+                        crate::look::tick(&mut self.show_bones, crate::localization::tr("Bones")),
                     )
                     .on_disabled_hover_text(crate::localization::tr(if self.skeleton_entry.is_some() {
                         "The decoded skeleton has no parent-child segments to draw"

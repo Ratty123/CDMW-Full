@@ -418,6 +418,13 @@ pub(crate) fn file_label(path: &str) -> &str {
 impl LabApplication {
     /// The open mesh and its rig, in one line each.
     fn draw_rig_identity(&self, ui: &mut egui::Ui, skeleton: &Value) {
+        crate::look::beside_cards(ui, |ui| {
+            ui.vertical(|ui| self.draw_rig_names(ui, skeleton));
+        });
+        ui.add_space(4.0);
+    }
+
+    fn draw_rig_names(&self, ui: &mut egui::Ui, skeleton: &Value) {
         let source = crate::localization::tr(file_label(&self.source_label));
         ui.add(egui::Label::new(RichText::new(source).strong()).truncate())
             .on_hover_text(crate::localization::tr(&self.source_label));
@@ -440,7 +447,6 @@ impl LabApplication {
                 crate::localization::tr("No named rig attached"),
             );
         }
-        ui.add_space(4.0);
     }
 
     /// What the active bone moves; its place in the rig is in the tooltip.
@@ -509,7 +515,7 @@ impl LabApplication {
         bones: &[Value],
         selected_bone: i64,
     ) {
-        egui::ComboBox::from_id_salt("Active bone")
+        crate::look::DropDown::new("Active bone")
             .width(ui.available_width())
             .truncate()
             .height(250.0)
@@ -1237,7 +1243,7 @@ impl LabApplication {
                     .unwrap_or_else(|| format!("Part {index}"))
             };
             tools.group(ui, "Reference Part");
-            egui::ComboBox::from_id_salt("Reference Part")
+            crate::look::DropDown::new("Reference Part")
                 .width(ui.available_width())
                 .truncate()
                 .selected_text(crate::localization::tr(
@@ -1400,11 +1406,11 @@ impl LabApplication {
             crate::cdmw_ui::numeric::slider(&mut self.cdmw_rig.brush_strength, 0.01..=1.0)
                 .text(crate::localization::tr("Brush strength")),
         );
-        ui.checkbox(&mut self.cdmw_rig.auto_normalize, crate::localization::tr("Auto-Normalize"))
+        crate::look::checkbox(ui, &mut self.cdmw_rig.auto_normalize, crate::localization::tr("Auto-Normalize"))
             .on_hover_text(crate::localization::tr(
                 "Keep the active bone's value and share the rest among the other bones. Off: rescale every bone together. Weights always add up to 100%.",
             ));
-        ui.checkbox(&mut self.cdmw_rig.symmetry, crate::localization::tr("L ↔ R symmetry"))
+        crate::look::checkbox(ui, &mut self.cdmw_rig.symmetry, crate::localization::tr("L ↔ R symmetry"))
             .on_hover_text(crate::localization::tr(
                 "Paint the mirrored vertices with the mirrored bone too. Refused when the mirrored bone is not in this PAC's palette.",
             ));
@@ -1458,7 +1464,7 @@ impl LabApplication {
             });
         }
         ui.add(
-            egui::TextEdit::singleline(&mut self.cdmw_rig.search)
+            crate::look::text_field(&mut self.cdmw_rig.search)
                 .hint_text(crate::localization::tr("Search bones"))
                 .desired_width(f32::INFINITY),
         );
@@ -1704,7 +1710,7 @@ impl LabApplication {
         let idle = !self.cdmw_busy();
         let mut enabled = state_bool(pose, "enabled");
         if ui
-            .add_enabled(idle, egui::Checkbox::new(&mut enabled, crate::localization::tr("Pose preview")))
+            .add_enabled(idle, crate::look::tick(&mut enabled, crate::localization::tr("Pose preview")))
             .on_hover_text(crate::localization::tr(
                 "Shows the mesh bent by the pose, to test the weights. The pose is never saved: Finish and every export keep the bind pose.",
             ))

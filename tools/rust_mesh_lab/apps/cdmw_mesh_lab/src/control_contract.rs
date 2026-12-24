@@ -114,7 +114,7 @@ impl RuntimeRoute {
             }
             RuntimeRouteKind::PointerGesture => {
                 all_anchors_present(MAIN_SOURCE, self.target)
-                    && CDMW_UI_SOURCE.contains("draw_cdmw_viewport(root_ui)")
+                    && CDMW_UI_SOURCE.contains("draw_cdmw_viewport(root_ui, Some(behind))")
             }
             RuntimeRouteKind::ReadOnlyState => all_anchors_present(CDMW_UI_SOURCE, self.target),
             RuntimeRouteKind::Unavailable => disabled_button_present(CDMW_UI_SOURCE, self.target),

@@ -108,6 +108,7 @@ fn every_tool_is_in_view_without_scrolling_down_to_a_small_window() -> TestResul
         let theme = json!({"font_point_size": font, "density": density});
         let mut ui = tool_ui(size, theme)?;
         for names in [false, true] {
+            ui.show_tool_names(names)?;
             let view = ui.application.viewport_rect.ok_or("viewport")?;
             for (label, _) in TOOLS {
                 let button = ui.sidebar_button(label).ok_or(label)?;
@@ -125,9 +126,6 @@ fn every_tool_is_in_view_without_scrolling_down_to_a_small_window() -> TestResul
                     "{label} at {size:?} is too small"
                 );
             }
-            if !names {
-                ui.click_sidebar("Show tool names")?;
-            }
         }
     }
     Ok(())
@@ -136,6 +134,9 @@ fn every_tool_is_in_view_without_scrolling_down_to_a_small_window() -> TestResul
 #[test]
 fn the_rail_shows_the_names_whole_in_every_language_and_remembers_the_choice() -> TestResult {
     let mut ui = tool_ui(egui::vec2(1440.0, 1000.0), json!({"font_point_size": 10.0}))?;
+    // A first start shows them.
+    assert!(cdmw_layout::tool_names(&ui.application.egui_context));
+    ui.show_tool_names(false)?;
     cdmw_layout::changed(&ui.application.egui_context);
     let slim = ui.application.viewport_rect.ok_or("viewport")?;
     ui.click_sidebar("Show tool names")?;
@@ -538,15 +539,14 @@ fn a_read_only_mesh_and_a_running_command_say_why_the_tools_wait() -> TestResult
     ui.settle_layout();
     assert!(!ui.sidebar_button("Select").ok_or("Select")?.enabled());
     // What only arranges the window keeps working.
-    ui.click_sidebar("Show tool names")?;
-    assert!(ui.sidebar_button("Hide tool names").is_some());
+    ui.click_sidebar("Hide tool names")?;
+    assert!(ui.sidebar_button("Show tool names").is_some());
     Ok(())
 }
 
 #[test]
 fn hair_tools_take_the_place_of_the_rail_and_the_strip() -> TestResult {
     let mut ui = tool_ui(egui::vec2(1280.0, 900.0), json!({}))?;
-    ui.click_sidebar("Show tool names")?;
     ui.click_sidebar("Move")?;
     let (state, _) = cdmw_hair::tests::fixture();
     ui.application.hair.state = Some(state);

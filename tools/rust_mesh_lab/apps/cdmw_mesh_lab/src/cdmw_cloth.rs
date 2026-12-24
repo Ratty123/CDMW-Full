@@ -35,7 +35,7 @@ mod authoring {
                 .hint(crate::localization::tr("Builds a simulation mesh from a stored LOD, using the existing bones."))
                 .refused(refusal)
                 .show(ui, |ui| {
-                ui.checkbox(&mut self.cdmw_cloth.guides.selected_only, crate::localization::tr("Create guides for selected parts only"));
+                crate::look::checkbox(ui, &mut self.cdmw_cloth.guides.selected_only, crate::localization::tr("Create guides for selected parts only"));
                 let selected = self.selected_part_indices();
                 let parts = state["parts"].as_array().into_iter().flatten()
                     .filter(|part| (state_bool(part, "included") || !part["rule"].is_null())
@@ -63,7 +63,7 @@ mod authoring {
                     view.reduce_skinning = rule["reduce_skinning"].as_bool().unwrap_or(false);
                 }
                 let vertices: u64 = parts.iter().filter_map(|part| part["lod_vertices"][view.source_lod as usize].as_u64()).sum();
-                egui::ComboBox::from_id_salt("cloth-guide-source-lod")
+                crate::look::DropDown::new("cloth-guide-source-lod")
                     .width(ui.available_width())
                     .selected_text(crate::localization::tr(format!("Source LOD {}", view.source_lod))).show_ui(ui, |ui| {
                         for lod in 0..state_u64(&state, "lod_count") as u32 {
@@ -98,7 +98,7 @@ mod authoring {
                     live => live,
                 }).sum();
                 let holds = parts.iter().all(|part| state_u64(part, "pinned_count") + state_u64(part, "rule_pinned_count") > 0);
-                ui.add_enabled(holds, egui::Checkbox::new(&mut view.use_pins,
+                ui.add_enabled(holds, crate::look::tick(&mut view.use_pins,
                         crate::localization::tr(format!("Use painted pins ({pinned} vertices)"))))
                     .on_hover_text(crate::localization::tr("Guides at pinned vertices follow the bones. Paint pins with Cloth pins above."))
                     .on_disabled_hover_text(crate::localization::tr("Paint pins with Cloth pins above to use them here."));
@@ -108,7 +108,7 @@ mod authoring {
                 if parts.iter().any(|part| state_bool(part, "pins_changed")) {
                     ui.small(crate::localization::tr("The pins changed after these guides were made. Create / update guides to use the new pins."));
                 }
-                ui.checkbox(&mut view.reduce_skinning, crate::localization::tr("Reduce skinning to four bones"))
+                crate::look::checkbox(ui, &mut view.reduce_skinning, crate::localization::tr("Reduce skinning to four bones"))
                     .on_hover_text(crate::localization::tr("Optional: keeps the four strongest bone weights and normalizes them at every LOD. This changes skeletal deformation."));
                 let anchored = (view.use_height && view.height.is_finite()) || view.use_pins;
                 let valid = enabled && anchored && parts.iter().all(|part| state_bool(part, "included"));
@@ -348,7 +348,7 @@ pub(super) mod profiles {
                     tools
                         .checkbox_with(ui, &mut overridden, label, |ui, overridden| {
                             if overridden {
-                                ui.checkbox(&mut value, crate::localization::tr("Enabled"));
+                                crate::look::checkbox(ui, &mut value, crate::localization::tr("Enabled"));
                                 view.edit_values
                                     .insert(key.to_owned(), if value { 1.0 } else { 0.0 });
                             } else {
@@ -433,7 +433,7 @@ pub(super) mod profiles {
             let previous = view.edit_source.clone();
             let selected = sources.iter().find(|source| Some(source_key(source)) == view.edit_source)
                 .and_then(|source| source["name"].as_str()).unwrap_or("Choose source profile");
-            egui::ComboBox::from_id_salt("physics-profile-source").width(ui.available_width()).truncate().selected_text(crate::localization::tr(selected)).show_ui(ui, |ui| {
+            crate::look::DropDown::new("physics-profile-source").width(ui.available_width()).truncate().selected_text(crate::localization::tr(selected)).show_ui(ui, |ui| {
                 for source in sources {
                     ui.selectable_value(&mut view.edit_source, Some(source_key(source)),
                         crate::localization::tr(source["name"].as_str().unwrap_or("Profile")));
@@ -983,7 +983,7 @@ impl LabApplication {
                 can_author,
             );
         }
-        ui.small(crate::localization::tr("Experimental features"));
+        crate::look::caption(ui, crate::localization::tr("Experimental features"));
         self.draw_cdmw_cloth_paint(ui, actions);
         self.draw_cdmw_guide_authoring(ui, actions);
         self.draw_weapon_collision_authoring(ui, actions);
@@ -998,8 +998,7 @@ impl LabApplication {
         actions: &mut Vec<UiAction>,
         parts: &[Value],
     ) {
-        ui.checkbox(
-            &mut self.cdmw_cloth.selected_only,
+        crate::look::checkbox(ui, &mut self.cdmw_cloth.selected_only,
             crate::localization::tr("Selected parts only"),
         );
         let Some(first) = parts.first() else {
@@ -1047,8 +1046,7 @@ impl LabApplication {
         .on_hover_text(crate::localization::tr(
             "Fixed vertices follow the skeleton. Cloth amount edits retained bindings.",
         ));
-        ui.checkbox(
-            &mut self.cdmw_cloth.use_height,
+        crate::look::checkbox(ui, &mut self.cdmw_cloth.use_height,
             crate::localization::tr("Fix vertices above height"),
         )
         .on_hover_text(crate::localization::tr(
@@ -1129,7 +1127,7 @@ impl LabApplication {
                 if ui
                     .add_enabled(
                         idle && has_weapon,
-                        egui::Checkbox::new(
+                        crate::look::tick(
                             &mut self.cdmw_jiggle.preview.cloth_settings.weapon_collisions,
                             crate::localization::tr("Weapon collisions"),
                         ),

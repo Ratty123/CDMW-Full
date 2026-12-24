@@ -405,6 +405,10 @@ fn a_finished_weight_brush_stroke_is_one_host_request_not_a_local_edit() -> Test
     ui.click("Set weight")?;
     let rectangle = ui.application.viewport_rect.ok_or("viewport")?;
     ui.application.brush_radius = 24.0;
+    // The open panel leaves the view narrower than it was when the model was framed.
+    ui.application
+        .camera
+        .frame_all_in_viewport(ui.application.mesh.as_ref().ok_or("mesh")?, rectangle);
     assert!(ui.application.ensure_projection(rectangle));
     let centre = ui
         .application

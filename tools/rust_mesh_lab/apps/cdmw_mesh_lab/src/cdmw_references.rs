@@ -214,8 +214,7 @@ impl LabApplication {
         let pieces = crate::localization::collapsing("Reference pieces").show(ui, |ui| {
             for piece in &mut self.cdmw_reference_pieces {
                 ui.horizontal(|ui| {
-                    changed |= ui
-                        .checkbox(&mut piece.visible, crate::localization::tr("View"))
+                    changed |= crate::look::checkbox(ui, &mut piece.visible, crate::localization::tr("View"))
                         .changed();
                     ui.label(&piece.name)
                         .on_hover_text(crate::localization::tr("Reference (read-only)"));

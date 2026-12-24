@@ -748,7 +748,6 @@ _NATIVE_TOOL_QSS = """
     QFrame#MeshEditorEntryBar {{
         border-radius: 0px;
         border: none;
-        border-bottom: 1px solid {border};
     }}
     """
 

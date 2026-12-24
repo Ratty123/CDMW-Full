@@ -148,8 +148,8 @@ pub(super) fn tr(source: impl AsRef<str>) -> String {
     })
 }
 
-pub(super) fn combo(source: impl AsRef<str>) -> egui::ComboBox {
-    egui::ComboBox::new(source.as_ref(), tr(source.as_ref()))
+pub(super) fn combo(source: impl AsRef<str>) -> crate::look::DropDown {
+    crate::look::DropDown::named(source.as_ref(), tr(source.as_ref()))
 }
 
 pub(super) fn collapsing(source: impl AsRef<str>) -> crate::cdmw_ui::CdmwSection {

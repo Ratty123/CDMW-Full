@@ -1035,8 +1035,7 @@ impl LabApplication {
             }
             ui.horizontal(|ui| {
                 let mut shown = !self.cdmw_hidden_parts.contains(&group.part);
-                if ui
-                    .checkbox(&mut shown, crate::localization::tr(""))
+                if crate::look::checkbox(ui, &mut shown, crate::localization::tr(""))
                     .on_hover_text(crate::localization::tr("Show section in viewport"))
                     .changed()
                 {
@@ -1113,7 +1112,7 @@ impl LabApplication {
             let texture_label = ui.label(crate::localization::tr("Texture to edit"));
             ui.weak(crate::localization::tr("All material DDS files are used together."))
                 .on_hover_text(crate::localization::tr("This choice selects one file for editing. It does not disable the other textures or change the material slots used by exported hair."));
-            egui::ComboBox::from_id_salt("Hair texture")
+            crate::look::DropDown::new("Hair texture")
                 .width(ui.available_width())
                 .truncate()
                 .selected_text(
@@ -1321,7 +1320,7 @@ impl LabApplication {
             });
             ui.separator();
             if self.hair.tool == Some(HairTool::Erase) {
-                ui.checkbox(&mut self.hair.erase_whole_locks, crate::localization::tr("Whole locks"))
+                crate::look::checkbox(ui, &mut self.hair.erase_whole_locks, crate::localization::tr("Whole locks"))
                     .on_hover_text(crate::localization::tr("A connected scalp section can cover most of the head. Turn off to erase only the brushed faces of imported hair."));
             }
             if self.hair.tool == Some(HairTool::Physics) {
@@ -1331,7 +1330,7 @@ impl LabApplication {
                 });
                 ui.weak(crate::localization::tr("Drawn locks are static in game. Physics paint affects their preview only."))
                     .on_hover_text(crate::localization::tr("CDMW does not author cloth guides for new hair, so new locks never inherit the donor's cloth physics."));
-                ui.checkbox(&mut self.hair.physics_selected_only, crate::localization::tr("Selected locks only"))
+                crate::look::checkbox(ui, &mut self.hair.physics_selected_only, crate::localization::tr("Selected locks only"))
                     .on_hover_text(crate::localization::tr("Restrict painting to selected locks. Turn off to brush any visible hair."));
                 if self.hair.physics_selected_only && self.hair.selected.is_empty() {
                     ui.weak(crate::localization::tr("Select locks, or turn off Selected locks only to paint visible hair."));
@@ -1346,7 +1345,7 @@ impl LabApplication {
                         .find(|(id, ..)| *id == self.hair.group)
                         .map_or("Section", |(_, _, name, ..)| name.as_str());
                     let section_label = ui.label(crate::localization::tr("Target section"));
-                    egui::ComboBox::from_id_salt("hair_draw_target_section")
+                    crate::look::DropDown::new("hair_draw_target_section")
                         .width(ui.available_width())
                         .truncate()
                         .selected_text(current_name)
@@ -1367,7 +1366,7 @@ impl LabApplication {
                     let selected_label = matching_uv_preset_label(&draw_uv_presets, self.hair.atlas)
                         .unwrap_or("Donor strip");
                     let uv_label = ui.label(crate::localization::tr("Strand card"));
-                    egui::ComboBox::from_id_salt("hair_draw_strand_card")
+                    crate::look::DropDown::new("hair_draw_strand_card")
                         .width(ui.available_width())
                         .truncate()
                         .selected_text(crate::localization::tr(selected_label))
@@ -1399,7 +1398,7 @@ impl LabApplication {
                         }
                     }
                 });
-                ui.checkbox(&mut self.hair.draw_follow_scalp, crate::localization::tr("Follow scalp"))
+                crate::look::checkbox(ui, &mut self.hair.draw_follow_scalp, crate::localization::tr("Follow scalp"))
                     .on_hover_text(crate::localization::tr("Scalp collision stays active. Hold Ctrl to temporarily draw in the view plane."));
                 match self.hair.draw_shape {
                     DrawShape::Freehand => { ui.add(crate::cdmw_ui::numeric::slider(&mut self.hair.draw_smoothing, 0.0..=1.0).text(crate::localization::tr("Stroke smoothing"))); }
@@ -1416,8 +1415,8 @@ impl LabApplication {
                 ui.add(crate::cdmw_ui::numeric::slider(&mut self.hair.radius,5.0..=160.0).text(crate::localization::tr("Brush size")));
                 if !matches!(self.hair.tool, Some(HairTool::Physics | HairTool::Cut | HairTool::Erase)) { ui.add(crate::cdmw_ui::numeric::slider(&mut self.hair.strength,0.01..=1.0).text(crate::localization::tr("Strength"))); }
             }
-            ui.checkbox(&mut self.hair.symmetry,crate::localization::tr("Symmetry"));
-            if self.hair.tool==Some(HairTool::Select) {ui.checkbox(&mut self.hair.select_through,crate::localization::tr("Select through"));}
+            crate::look::checkbox(ui, &mut self.hair.symmetry,crate::localization::tr("Symmetry"));
+            if self.hair.tool==Some(HairTool::Select) {crate::look::checkbox(ui, &mut self.hair.select_through,crate::localization::tr("Select through"));}
             if ui.add_enabled(!self.hair.selected.is_empty(),crate::cdmw_ui::cdmw_danger_button(ui, crate::localization::tr("Delete selected hair"))).clicked() {actions.push(UiAction::Hair(HairAction::DeleteGuides));}
             if unresolved>0 {
                 ui.weak(crate::localization::tr(format!("{unresolved} original sections have no grooming guides")))
@@ -1425,7 +1424,7 @@ impl LabApplication {
             }
             if has_existing {
                 crate::localization::collapsing("Prepare sections for grooming").show(ui, |ui| {
-                egui::ComboBox::from_id_salt("hair_unprepared_sections").selected_text(crate::localization::tr("Select sections to prepare")).show_ui(ui,|ui|{
+                crate::look::DropDown::new("hair_unprepared_sections").selected_text(crate::localization::tr("Select sections to prepare")).show_ui(ui,|ui|{
                     for (name,ids) in &unprepared_groups {
                         let label=if name.to_lowercase().contains("front"){"Front"}else if name.to_lowercase().contains("tail"){"Lengths"}else if name.to_lowercase().contains("top"){"Crown"}else{name};
                         if ui.button(crate::localization::tr(format!("{label} · {} sections",ids.len()))).clicked(){self.hair.selected=ids.iter().copied().collect();self.hair.tool=Some(HairTool::Select);}
@@ -1437,7 +1436,7 @@ impl LabApplication {
                 });
             }
             crate::localization::collapsing("Setup").show(ui,|ui| {
-                ui.label(crate::localization::tr("Hairstyle name"));ui.text_edit_singleline(&mut self.hair.style_name);
+                ui.label(crate::localization::tr("Hairstyle name"));crate::look::text_box(ui, &mut self.hair.style_name);
                 if ui.button(crate::localization::tr("Apply name")).clicked(){actions.push(UiAction::Hair(HairAction::Registration));}
                 if has_generated && ui.button(crate::localization::tr("Start empty")).clicked() {
                     actions.push(UiAction::Hair(HairAction::Empty));
@@ -1491,7 +1490,7 @@ impl LabApplication {
                             "Mixed"
                         };
                         let lock_uv_label = ui.label(crate::localization::tr("Selected strand card"));
-                        egui::ComboBox::from_id_salt("hair_lock_uv_strip")
+                        crate::look::DropDown::new("hair_lock_uv_strip")
                             .width(ui.available_width())
                             .truncate()
                             .selected_text(crate::localization::tr(active_label))
@@ -1548,7 +1547,7 @@ impl LabApplication {
             "Wind",
         ];
         let movement_label = ui.label(crate::localization::tr("Movement test"));
-        egui::ComboBox::from_id_salt("Movement test")
+        crate::look::DropDown::new("Movement test")
             .width(ui.available_width())
             .truncate()
             .selected_text(crate::localization::tr(
@@ -1566,19 +1565,16 @@ impl LabApplication {
             .response
             .labelled_by(movement_label.id);
         crate::localization::collapsing("Advanced").show(ui, |ui| {
-            ui.checkbox(
-                &mut self.hair.show_reference,
+            crate::look::checkbox(ui, &mut self.hair.show_reference,
                 crate::localization::tr("Show character bust"),
             )
             .on_hover_text(crate::localization::tr(
                 "Alt-drag orbit · Shift-drag pan · wheel zoom · Escape cancel",
             ));
-            ui.checkbox(
-                &mut self.hair.show_guides,
+            crate::look::checkbox(ui, &mut self.hair.show_guides,
                 crate::localization::tr("Show guides and roots"),
             );
-            ui.checkbox(
-                &mut self.hair.show_collisions,
+            crate::look::checkbox(ui, &mut self.hair.show_collisions,
                 crate::localization::tr("Show collision shapes"),
             );
             ui.add(
