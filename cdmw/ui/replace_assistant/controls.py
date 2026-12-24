@@ -131,6 +131,10 @@ class ReplaceAssistantControlMixin:
         self.add_folder_button.setEnabled(not busy)
         self.reload_folder_button.setEnabled(not busy and self.last_import_folder is not None)
         self.cancel_import_button.setEnabled(self._active_import_request is not None)
+        if self.workspace is not None:
+            # There while there is a folder to read again, or an import to stop.
+            self.reload_folder_button.setVisible(self.last_import_folder is not None)
+            self.cancel_import_button.setVisible(self._active_import_request is not None)
         self.queue_tree.setEnabled(not busy)
         local_originals = self._combo_value(self.match_source_combo) == "local"
         archive_ready = self._archive_original_source_ready()

@@ -278,7 +278,7 @@ def _placement_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     mode = ""
     if callable(current_text) and current_index is not None and current_index >= 0:
         try:
-            mode = str(current_text(current_index) or "").strip()
+            mode = str(current_text(current_index) or "").replace("&&", "&").strip()
         except (RuntimeError, TypeError):
             mode = ""
     tree = _attribute(studio, "_tree")
@@ -370,7 +370,8 @@ def _textures_snapshot(owner: object, key: str) -> CompactStatusSnapshot:
     job = getattr(workspace, "job", None)
     if job is None:
         return _snapshot(key)
-    return _snapshot(key, job.mode.title(), f"{len(job.assets)} assets", f"{len(job.selected)} selected")
+    mode = "PBR Studio" if job.mode == "pbr_studio" else job.mode.title()
+    return _snapshot(key, mode, f"{len(job.assets)} textures", f"{len(job.selected)} selected")
 
 
 def _audio_studio_snapshot(owner: object, key: str) -> CompactStatusSnapshot:

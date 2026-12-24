@@ -668,6 +668,21 @@ class PbrStudioState:
         self._wireframe_cache = None
         self._new_uv_layout()
 
+    def open_texture_set(self, loaded_maps: Mapping[str, Tuple[Path, np.ndarray]]) -> None:
+        """Start over on one texture's maps: no demo layers, and no demo UVs without a mesh."""
+        if not loaded_maps:
+            raise ValueError("Select at least one albedo, material, or normal texture map.")
+        self.document = TextureSetDocument(width=1, height=1)
+        self.source_paths.clear()
+        if self.mesh_path is None:
+            self.uvs, self.faces = [], []
+        self.apply_loaded_maps(loaded_maps)
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+
+    def has_edits(self) -> bool:
+        return bool(self.undo_stack)
+
     def load_packed_maps(
         self,
         *,

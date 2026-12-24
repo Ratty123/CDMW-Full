@@ -169,6 +169,11 @@ class TextureEditorUiShellMixin:
     def _apply_empty_state_layout(self, has_doc: bool) -> None:
         self.canvas_toolbar.setVisible(has_doc)
         self.canvas_status_strip.setVisible(has_doc)
+        if self.workspace_embedded:
+            editing = self.job.mode == "edit"
+            self.edit_bar.setVisible(editing)
+            self.tool_option_strip.setVisible(editing and has_doc)
+            self.status_label.setVisible(editing)
         right_sidebar_was_visible = self.right_scroll.isVisible()
         right_handle = self.main_splitter.handle(1 if self.workspace_embedded else 2)
         show_inspector = has_doc and (not self.workspace_embedded or self.job.mode == "edit")

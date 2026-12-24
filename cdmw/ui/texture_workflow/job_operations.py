@@ -62,7 +62,7 @@ class TextureJobOperationsMixin:
             if not original and archive_entry is None and relative:
                 archive_entry = self._find_archive_entry_for_workflow_relative_path(relative)
             if not original and archive_entry is None and asset.package_path is None:
-                raise ValueError(f"Match {asset.label} to its original DDS in Review & Export first.")
+                raise ValueError(f"Match {asset.label} to its original DDS in Replace first.")
             source_checkpoint = None
             if session is not None and 0 <= session.history_index < len(session.history_snapshots):
                 source_checkpoint = session.history_snapshots[session.history_index].get("source_dds")

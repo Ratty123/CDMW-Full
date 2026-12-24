@@ -416,6 +416,7 @@ class TextureEditorRefreshUiMixin:
         self.view_mode_combo.setEnabled(main_actions.document_action_enabled)
         self.compare_split_slider.setEnabled(view_controls.compare_split_enabled)
         self.grid_checkbox.setEnabled(main_actions.document_action_enabled)
+        self._sync_grid_options()
         self.grid_size_spin.setEnabled(view_controls.grid_size_enabled)
         self.grid_color_button.setEnabled(view_controls.grid_color_enabled)
         self.grid_opacity_spin.setEnabled(view_controls.grid_opacity_enabled)

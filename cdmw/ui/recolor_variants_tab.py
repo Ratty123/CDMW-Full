@@ -393,10 +393,10 @@ class RecolorVariantsTab(SharedRecolorModeMixin, QWidget):
         self.strength_row = self._build_slider_row(self.strength_slider, self.strength_value_label, suffix="%")
         self.preserve_luma_checkbox = QCheckBox("Preserve shading / luminance")
         self.preserve_luma_checkbox.setChecked(True)
-        self.import_template_button = QPushButton("Import")
-        self.export_template_button = QPushButton("Export")
-        self.save_template_button = QPushButton("Save")
-        self.preview_template_button = QPushButton("Review")
+        self.import_template_button = QPushButton("Import Template...")
+        self.export_template_button = QPushButton("Export Template...")
+        self.save_template_button = QPushButton("Save Template")
+        self.preview_template_button = QPushButton("Review Targets")
 
         basic_rows = (
             ("Template", self.template_combo),

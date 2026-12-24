@@ -231,13 +231,14 @@ def test_close_during_real_queued_review_cancels_without_blocking_or_late_delive
 def test_texture_toolbar_opens_discoverable_package_editor_on_shared_controller(workspace):
     window, textures, _matcher = workspace
     assert textures.job.mode == 'replace'
-    assert not textures.independent_package_button.isHidden()
-    textures.independent_package_button.click()
+    package = textures.export_actions['package']
+    assert package in textures.export_menu.actions() and not textures.export_menu_button.isHidden()
+    package.trigger()
     dialog = textures._texture_package_dialog
     assert dialog.isVisible()
     assert dialog.controller is window._shared_new_item_controller()
     assert dialog.controller is textures.shell._shared_new_item_controller()
     assert dialog.target.count() == 0 and not dialog.write_button.isEnabled()
-    textures.independent_package_button.click()
+    package.trigger()
     assert textures._texture_package_dialog is dialog
     dialog.close()

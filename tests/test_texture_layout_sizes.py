@@ -21,8 +21,8 @@ from cdmw.constants import UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN
 
 WINDOW_SIZES = [(1280, 900), (1920, 1080)]
 TEXT_SIZES = range(UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX + 1)
-#: Known limit (REPORT-4 section 7): at 1280 px and 15 or 16 pt a few labels ("Workflow
-#: Profiles, Rules & Matches", "Allow unique basename fallback") are wider than the whole
+#: Known limit (REPORT-4 section 7): at 1280 px and 15 or 16 pt a few labels ("Which
+#: Textures & Mod Package", "Allow unique basename fallback") are wider than the whole
 #: stacked page, and display_scaling.protect_control_text keeps every control at its full
 #: one-line text width. Letting them elide or wrap loops that layout today. These sizes must
 #: still be stacked (the most room there is); they may scroll sideways, by no more than this.
@@ -83,7 +83,7 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
     textures = window.textures
     textures.set_texture_mode("upscale")
     _settle(app)
-    for name in ("settings", "asset_authoring", "dds_output", "filters", "chainner"):
+    for name in ("upscale_advanced", "settings", "asset_authoring", "dds_output", "filters", "chainner"):
         section = getattr(textures, f"{name}_section")
         if not section.toggle_button.isChecked():
             section.toggle_button.click()

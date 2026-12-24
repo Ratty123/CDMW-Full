@@ -23,7 +23,7 @@ local originals root; each Auto-Match retry rescans that folder. Local mode does
 not fall back to archives, and archive mode does not use the local index. Source
 controls stay disabled during work. **Choose Local DDS...** and **Choose Archive
 DDS...** are single-file overrides in the **Selected file** row, alongside
-**Open in Editor**. The queue takes available height; embedded selection details
+**Open in Edit**. The queue takes available height; embedded selection details
 stay compact and do not reserve an image-preview area.
 
 ## Ownership and matching rules

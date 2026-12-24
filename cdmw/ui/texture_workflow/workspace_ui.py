@@ -1,4 +1,4 @@
-"""The shared asset list, mode controls and review surface for a texture job."""
+"""The shared texture list, mode controls and export for a texture job."""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ from collections import deque
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame,
-    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSplitter, QStackedWidget, QStyle,
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStackedWidget, QStyle,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -22,6 +23,9 @@ from cdmw.ui.texture_workflow.job import (
 
 #: Qt's QWIDGETSIZE_MAX: no maximum (PySide6 does not export the name).
 QWIDGETSIZE_MAX = 16777215
+#: The room of the Recolor and Upscale controls beside the preview.
+CONTROLS_MIN_WIDTH = 250
+CONTROLS_MAX_WIDTH = 460
 
 
 class _UpscaleFitWatcher(QObject):
@@ -97,7 +101,9 @@ class TextureJobUiMixin:
         cmd_bar = QFrame(self)
         cmd_bar.setObjectName("TexturesCommandBar")
         cmd_bar.setProperty("commandBar", True)
-        toolbar = WrappingLayout(cmd_bar)
+        bar_row = QHBoxLayout(cmd_bar)
+        bar_row.setContentsMargins(0, 0, 10, 0)
+        toolbar = WrappingLayout()
         toolbar.setContentsMargins(10, 6, 10, 6)
         toolbar.setSpacing(6)
         self.mode_buttons = {}
@@ -117,33 +123,58 @@ class TextureJobUiMixin:
             self.mode_button_group.addButton(button)
             self.mode_buttons[key] = button
             toolbar.addWidget(button)
-        mode_sep = QFrame(cmd_bar)
-        mode_sep.setFrameShape(QFrame.VLine)
-        mode_sep.setFrameShadow(QFrame.Plain)
-        mode_sep.setFixedWidth(1)
-        toolbar.addWidget(mode_sep)
-        self.add_texture_button = QPushButton("Add Textures")
-        self.add_texture_button.clicked.connect(self._choose_texture_sources)
-        self.add_mod_button = QPushButton("Add Mod")
-        self.add_mod_button.clicked.connect(self._choose_texture_mod)
-        toolbar.addWidget(self.add_texture_button)
-        toolbar.addWidget(self.add_mod_button)
-        self.review_export_button = QPushButton("Review && Export")
-        self.review_export_button.clicked.connect(self.show_texture_review)
-        toolbar.addWidget(self.review_export_button)
-        self.independent_package_button = QPushButton("Texture .cdmw...")
-        self.independent_package_button.setToolTip("Create or update a portable replacement for one existing game texture.")
-        self.independent_package_button.clicked.connect(self._open_independent_texture_package)
-        toolbar.addWidget(self.independent_package_button)
+        bar_row.addLayout(toolbar, stretch=1)
+        # Export has one place, in every mode; the menu lists the shown mode's own output first.
+        self.export_menu_button = QPushButton("Export")
+        self.export_menu_button.setObjectName("TexturesExportButton")
+        self.export_menu_button.setProperty("primaryAction", True)
+        self.export_menu = QMenu(self.export_menu_button)
+        self.export_actions = {}
+        for key, label, tip, run in (
+            ("edit", "Edited Texture...", "Save the texture as PNG or DDS.",
+             lambda: self.show_texture_review(operation="edit")),
+            ("replace", "Replacement Mod...", "Match your textures to the game's own and build a mod package.",
+             self._export_replacement_mod),
+            ("recolor", "Recolored Mod...", "Write the recolored mod.",
+             lambda: self.show_texture_review(operation="recolor")),
+            ("upscale", "Upscaled Textures...", "Run the upscale and follow its progress.",
+             lambda: self.show_texture_review(operation="upscale")),
+            ("pbr_studio", "PBR Texture Set...", "Save the painted set as packed base color, normal and material maps.",
+             self._export_pbr_set),
+            ("package", "Texture Package (.cdmw)...",
+             "Create or update a portable replacement for one existing game texture.",
+             self._open_independent_texture_package),
+        ):
+            action = QAction(label, self)  # not the menu's own: rearranging it would delete them
+            action.setToolTip(tip)
+            action.triggered.connect(lambda _checked=False, start=run: start())
+            self.export_actions[key] = action
+        self.export_menu.setToolTipsVisible(True)
+        self.export_menu.aboutToShow.connect(self._arrange_export_menu)
+        self.export_menu_button.setMenu(self.export_menu)
+        self._arrange_export_menu()
+        bar_row.addWidget(self.export_menu_button, alignment=Qt.AlignVCenter)
         layout.addWidget(cmd_bar)
 
-        self.job_splitter = QSplitter(Qt.Horizontal)
-        self.job_splitter.setChildrenCollapsible(False)
-        sidebar = QWidget()
-        sidebar.setMinimumWidth(250)
-        sidebar.setMaximumWidth(460)
-        side_layout = QVBoxLayout(sidebar)
+        # The textures of this job: one list, left of every mode. Replace shows the same
+        # textures with their matches, in its own list at the same place.
+        self.textures_splitter = QSplitter(Qt.Horizontal)
+        self.textures_splitter.setChildrenCollapsible(False)
+        self.assets_panel = QWidget()
+        self.assets_panel.setMinimumWidth(200)
+        self.assets_panel.setMaximumWidth(420)
+        side_layout = QVBoxLayout(self.assets_panel)
         side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.setSpacing(6)
+        add_row = QHBoxLayout()
+        self.add_texture_button = QPushButton("Add Textures...")
+        self.add_texture_button.clicked.connect(self._choose_texture_sources)
+        self.add_mod_button = QPushButton("Add Mod...")
+        self.add_mod_button.setToolTip("Open a finished mod to recolor its textures.")
+        self.add_mod_button.clicked.connect(self._choose_texture_mod)
+        add_row.addWidget(self.add_texture_button)
+        add_row.addWidget(self.add_mod_button)
+        side_layout.addLayout(add_row)
         # P11 step 6: with no textures in the job, the filter, the list and Remove give
         # their place to an empty state that adds them.
         from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
@@ -151,6 +182,7 @@ class TextureJobUiMixin:
         assets_area = QWidget()
         assets_layout = QVBoxLayout(assets_area)
         assets_layout.setContentsMargins(0, 0, 0, 0)
+        assets_layout.setSpacing(6)
         self.assets_empty_state = ActionEmptyState(TEXTURES_EMPTY_TEXT, "Add Textures", run=self._choose_texture_sources)
         self.assets_switch = EmptyStateSwitch(assets_area, self.assets_empty_state)
         side_layout.addWidget(self.assets_switch, stretch=1)
@@ -164,7 +196,14 @@ class TextureJobUiMixin:
         self.asset_list.setRootIsDecorated(False)
         self.asset_list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.asset_list.setMinimumHeight(110)
-        self.asset_list.setMaximumHeight(260)
+        # The name gets the room; the target keeps its file name when it is cut.
+        self.asset_list.setProperty("_cdmwKeepFixedColumns", True)
+        self.asset_list.setTextElideMode(Qt.ElideMiddle)
+        header = self.asset_list.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.Interactive)
+        header.resizeSection(1, 90)
         self.asset_list.currentItemChanged.connect(self._select_texture_asset)
         self.asset_list.itemChanged.connect(self._change_texture_selection)
         assets_layout.addWidget(self.asset_list, stretch=1)
@@ -172,19 +211,20 @@ class TextureJobUiMixin:
         self.remove_texture_button.setToolTip("Remove the active asset from this texture job.")
         self.remove_texture_button.clicked.connect(self._remove_texture_asset)
         assets_layout.addWidget(self.remove_texture_button)
-        # Keep the list's own cap: the space below it stays the mode controls'.
-        self.assets_switch.setMaximumHeight(
-            self.asset_list.maximumHeight() + self.asset_search.sizeHint().height()
-            + self.remove_texture_button.sizeHint().height() + 2 * max(0, assets_layout.spacing()))
-        self.assets_switch.set_empty(not self.job.assets)
+        self._show_assets_empty_state()
+        self.textures_splitter.addWidget(self.assets_panel)
+
+        self.job_splitter = QSplitter(Qt.Horizontal)
+        self.job_splitter.setChildrenCollapsible(False)
         self.mode_controls = QStackedWidget()
         self.mode_controls.addWidget(QLabel("Opening texture controls..."))
         self.mode_controls.addWidget(self.upscale_controls)
         # Keep lazy content in its page: publication shows the child even if
         # another mode became active while it was loading.
         self.mode_controls.addWidget(recolor)
-        side_layout.addWidget(self.mode_controls, stretch=3)
-        self.job_splitter.addWidget(sidebar)
+        self.mode_controls.setMinimumWidth(CONTROLS_MIN_WIDTH)
+        self.mode_controls.setMaximumWidth(CONTROLS_MAX_WIDTH)
+        self.job_splitter.addWidget(self.mode_controls)
         self.preview_stack = QStackedWidget()
         self.preview_stack.addWidget(editor)
         self.material_target_label = QLabel()
@@ -208,7 +248,11 @@ class TextureJobUiMixin:
         self.texture_pages.addWidget(self.job_splitter)
         self.texture_pages.addWidget(matcher)
         self.texture_pages.addWidget(self.pbr_studio_container)
-        layout.addWidget(self.texture_pages, stretch=1)
+        self.textures_splitter.addWidget(self.texture_pages)
+        self.textures_splitter.setStretchFactor(0, 0)
+        self.textures_splitter.setStretchFactor(1, 1)
+        self.textures_splitter.setSizes([240, 1180])
+        layout.addWidget(self.textures_splitter, stretch=1)
         editor.when_created(self._install_texture_editor)
         recolor.when_created(self._install_recolor_controls)
         # The upscale controls' minimum width grows when a section opens or the text
@@ -269,8 +313,9 @@ class TextureJobUiMixin:
         self.shell.settings.setValue(TEXTURE_MODE_SETTING, mode)
         for key, button in self.mode_buttons.items():
             button.setChecked(key == mode)
-        for button in (self.add_texture_button, self.add_mod_button, self.review_export_button):
-            button.setVisible(mode not in ("replace", "pbr_studio"))
+        self._arrange_export_menu()
+        # Replace lists the same textures with their matches, so one list is enough there.
+        self.assets_panel.setVisible(mode != "replace")
         page = (
             self.matcher_container
             if mode == "replace"
@@ -285,11 +330,14 @@ class TextureJobUiMixin:
         if mode == "pbr_studio":
             if activate:
                 self.ensure_pbr_studio_widget()
+                self._show_asset_in_pbr_studio()
             return
         if mode != "upscale":
             self._fit_upscale_sidebar()  # back beside the preview if Upscale had stacked it
-            self.job_splitter.widget(0).setMaximumWidth(460)
+        self._size_mode_controls(mode)
         if mode == "upscale":
+            if activate:
+                self._open_upscale_controls()
             self.mode_controls.setCurrentWidget(self.upscale_controls)
             QTimer.singleShot(0, self, self._fit_upscale_sidebar)
         elif mode == "recolor":
@@ -308,6 +356,74 @@ class TextureJobUiMixin:
                     self._pending_texture_sources.append((asset.source_path, asset.source_binding))
             self.editor_container.request_widget()
             self._queue_next_texture_source()
+
+    def _size_mode_controls(self, mode: str) -> None:
+        """Edit's tools are a slim column of icons; Recolor and Upscale need room for controls."""
+
+        slim = mode == "edit" and self._editor_controls is not None
+        if slim:
+            tools = self._editor_controls
+            width = (tools.widget().sizeHint().width() + 2 * tools.frameWidth()
+                     + tools.style().pixelMetric(QStyle.PM_ScrollBarExtent))
+            self.mode_controls.setMinimumWidth(width)
+            self.mode_controls.setMaximumWidth(width)
+            total = sum(self.job_splitter.sizes())
+            self.job_splitter.setSizes([width, max(1, total - width)])
+        else:
+            was_slim = self.mode_controls.maximumWidth() < CONTROLS_MIN_WIDTH
+            self.mode_controls.setMinimumWidth(CONTROLS_MIN_WIDTH)
+            if mode != "upscale":
+                self.mode_controls.setMaximumWidth(CONTROLS_MAX_WIDTH)
+            if was_slim and mode != "upscale":
+                total = sum(self.job_splitter.sizes())
+                self.job_splitter.setSizes([320, max(1, total - 320)])
+
+    def _arrange_export_menu(self) -> None:
+        """The shown mode's own output first, then every other one."""
+
+        order = [key for key in self.export_actions if key != "package"]
+        if self.job.mode in order:
+            order.remove(self.job.mode)
+            order.insert(0, self.job.mode)
+        self.export_menu.clear()
+        self.export_menu.addAction(self.export_actions[order[0]])
+        self.export_menu.addSeparator()
+        for key in order[1:]:
+            self.export_menu.addAction(self.export_actions[key])
+        self.export_menu.addSeparator()
+        self.export_menu.addAction(self.export_actions["package"])
+        matcher = created_tool_widget(self.matcher_container) if hasattr(self, "matcher_container") else None
+        building = self.job.mode == "replace"
+        self.export_actions["replace"].setText("Build Replacement Mod" if building else "Replacement Mod...")
+        self.export_actions["replace"].setEnabled(
+            not building or (matcher is not None and matcher.build_package_button.isEnabled()))
+
+    def _export_replacement_mod(self) -> None:
+        """In Replace this builds the package; from another mode it opens the matches first."""
+
+        matcher = created_tool_widget(self.matcher_container)
+        if self.job.mode == "replace" and matcher is not None:
+            matcher.build_package_button.click()
+        else:
+            self.show_texture_review(operation="replacement")
+
+    def _export_pbr_set(self) -> None:
+        self.set_texture_mode("pbr_studio")
+        self.ensure_pbr_studio_widget()._export_dialog()
+
+    def _show_asset_in_pbr_studio(self, *, chosen: bool = False) -> None:
+        """PBR Studio opens on the texture picked in the list; a set already painted on stays."""
+
+        asset = self.job.assets.get(self.job.active_asset_key)
+        if asset is not None and asset.source_path is not None:
+            self.ensure_pbr_studio_widget().show_texture(asset.source_path, chosen=chosen)
+
+    def _open_upscale_controls(self) -> None:
+        """The short path is what Upscale opens on, so its section is open the first time."""
+
+        if not getattr(self, "_upscale_controls_opened", False):
+            self._upscale_controls_opened = True
+            self.chainner_section.set_expanded(True)
 
     def upscale_sidebar_stacked(self) -> bool:
         """True when the Upscale controls sit above the preview instead of beside it."""
@@ -342,7 +458,7 @@ class TextureJobUiMixin:
         sizes = splitter.sizes()
         available = sum(sizes)
         if side_by_side:
-            sidebar.setMaximumWidth(max(460, required_width))
+            sidebar.setMaximumWidth(max(CONTROLS_MAX_WIDTH, required_width))
             width = min(sidebar.maximumWidth(), max(sidebar.minimumWidth(), available - preview_minimum.width()))
             if sizes[0] != width:
                 splitter.setSizes([width, available - width])
@@ -424,8 +540,13 @@ class TextureJobUiMixin:
         finally:
             self.asset_list.blockSignals(False)
             self._syncing_texture_assets = False
-        self.assets_switch.set_empty(not self.job.assets)
+        self._show_assets_empty_state()
         self._filter_texture_assets()
+
+    def _show_assets_empty_state(self) -> None:
+        empty = not self.job.assets
+        self.assets_switch.set_empty(empty)
+        self.add_texture_button.setVisible(not empty)  # the empty state has the same button
 
     def _filter_texture_assets(self, *_args) -> None:
         needle = self.asset_search.text().strip().casefold()
@@ -455,6 +576,10 @@ class TextureJobUiMixin:
             return
         if self.job.mode == "replace":
             self.job.active_asset_key = asset.key
+            return
+        if self.job.mode == "pbr_studio":
+            self.job.active_asset_key = asset.key
+            self._show_asset_in_pbr_studio(chosen=True)
             return
         editor = created_tool_widget(self.editor_container)
         if editor is not None and hasattr(editor, "set_workspace_mode"):
@@ -555,7 +680,7 @@ class TextureJobUiMixin:
     def _build_texture_review(self) -> None:
         dialog = QDialog(self)
         dialog.setObjectName("layout_cdmw_ui_texture_workflow_workspace_ui__build_texture_review_dialog")
-        dialog.setWindowTitle("Review & Export")
+        dialog.setWindowTitle("Export Textures")
         dialog.resize(1050, 730)
         layout = QVBoxLayout(dialog)
         self.export_operation = QComboBox()

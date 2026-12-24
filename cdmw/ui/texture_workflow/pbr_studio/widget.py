@@ -42,9 +42,22 @@ from cdmw.ui.texture_workflow.pbr_studio.state import (
     load_mesh_uvs,
     overlap_warning_text,
 )
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 #: How often the widget looks for a finished UV overlap count (ms).
 OVERLAP_POLL_MS = 60
+MAP_LABELS = {"albedo": "base color", "normal": "normal", "material": "material"}
+
+
+def companion_maps(path: Path) -> dict[str, Path]:
+    """The normal and material map files next to a base color, by the game's names."""
+
+    found = {}
+    for role, suffix in (("normal", "_n"), ("material", "_m")):
+        candidate = path.with_name(f"{path.stem}{suffix}{path.suffix}")
+        if candidate.is_file():
+            found[role] = candidate
+    return found
 
 
 class PbrStudioWidget(QWidget):
@@ -56,6 +69,7 @@ class PbrStudioWidget(QWidget):
         self.state = PbrStudioState()
         self._syncing_ui = False
         self._last_uv: Optional[tuple[float, float]] = None
+        self._shown_texture: Optional[Path] = None
         # The UV overlap count is pure NumPy and slow on dense meshes: one worker thread
         # computes it, and a timer picks up the result for the layout it was asked for.
         self._overlap_executor: Optional[ThreadPoolExecutor] = None
@@ -92,41 +106,39 @@ class PbrStudioWidget(QWidget):
         self._sync_all_views()
         self._request_uv_overlap()
 
-    def _build_toolbar(self) -> QHBoxLayout:
-        bar = QHBoxLayout()
+    def _build_toolbar(self) -> WrappingLayout:
+        bar = WrappingLayout()
         bar.setSpacing(4)
-        self.demo_button = QPushButton("Load Demo")
-        self.demo_button.clicked.connect(self._handle_load_demo)
-        self.open_albedo_button = QPushButton("Open Base Color")
+        self.open_albedo_button = QPushButton("Open Base Color...")
         self.open_albedo_button.clicked.connect(lambda: self._open_map_dialog("albedo"))
-        self.open_material_button = QPushButton("Open Material (_m)")
-        self.open_material_button.clicked.connect(lambda: self._open_map_dialog("material"))
-        self.open_normal_button = QPushButton("Open Normal (_n)")
+        self.open_normal_button = QPushButton("Open Normal...")
+        self.open_normal_button.setToolTip("The normal map of this texture, usually ending in _n.")
         self.open_normal_button.clicked.connect(lambda: self._open_map_dialog("normal"))
-        self.open_uv_mesh_button = QPushButton("Load UV Mesh")
+        self.open_material_button = QPushButton("Open Material...")
+        self.open_material_button.setToolTip("The material map of this texture (roughness and metalness), usually ending in _m.")
+        self.open_material_button.clicked.connect(lambda: self._open_map_dialog("material"))
+        self.open_uv_mesh_button = QPushButton("Load UV Mesh...")
+        self.open_uv_mesh_button.setToolTip("Show where a model's faces lie on the texture.")
         self.open_uv_mesh_button.clicked.connect(self._open_uv_mesh_dialog)
-        self.export_button = QPushButton("Export Packed Set...")
-        self.export_button.clicked.connect(self._export_dialog)
-        self.open_3d_button = QPushButton("Open in 3D Mesh Editor")
-        self.open_3d_button.clicked.connect(self._open_in_mesh_editor)
         self.undo_button = QPushButton("Undo")
         self.undo_button.clicked.connect(self._handle_undo)
         self.redo_button = QPushButton("Redo")
         self.redo_button.clicked.connect(self._handle_redo)
-
+        self.open_3d_button = QPushButton("Open in Mesh Editor")
+        self.open_3d_button.clicked.connect(self._open_in_mesh_editor)
+        self.demo_button = QPushButton("Load Demo")
+        self.demo_button.clicked.connect(self._handle_load_demo)
         for btn in (
-            self.demo_button,
             self.open_albedo_button,
-            self.open_material_button,
             self.open_normal_button,
+            self.open_material_button,
             self.open_uv_mesh_button,
-            self.export_button,
-            self.open_3d_button,
             self.undo_button,
             self.redo_button,
+            self.open_3d_button,
+            self.demo_button,
         ):
             bar.addWidget(btn)
-        bar.addStretch(1)
         return bar
 
     def _build_main_splitter(self) -> QSplitter:
@@ -153,7 +165,7 @@ class PbrStudioWidget(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        view_box = QGroupBox("Viewport & Export")
+        view_box = QGroupBox("View")
         view_form = QFormLayout(view_box)
         self.channel_combo = QComboBox()
         for key, label in PBR_STUDIO_CHANNELS:
@@ -191,7 +203,7 @@ class PbrStudioWidget(QWidget):
         view_form.addRow(reset_view_btn)
         layout.addWidget(view_box)
 
-        brush_box = QGroupBox("Multi-Channel Brush")
+        brush_box = QGroupBox("Brush")
         brush_form = QFormLayout(brush_box)
         self.color_button = QPushButton("Pick Albedo Color")
         self.color_button.clicked.connect(self._pick_brush_color)
@@ -232,7 +244,7 @@ class PbrStudioWidget(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        layers_box = QGroupBox("Layer Stack")
+        layers_box = QGroupBox("Layers")
         layers_layout = QVBoxLayout(layers_box)
         btn_row = QHBoxLayout()
         self.add_paint_btn = QPushButton("+ Paint")
@@ -362,9 +374,12 @@ class PbrStudioWidget(QWidget):
     def _refresh_status(self, message: str) -> None:
         doc = self.state.document
         ra_note = "material R/A preserved" if "material" in doc.source_maps else "synthetic material"
-        mesh_note = self.state.mesh_path.name if self.state.mesh_path is not None else "Demo UV grid"
+        if self.state.mesh_path is None and not self.state.faces:
+            mesh_note = "no UV mesh"
+        else:
+            mesh_note = f"{self.state.mesh_path.name if self.state.mesh_path is not None else 'demo UV grid'} ({len(self.state.faces)} tris)"
         self.status_label.setText(
-            f"{message} · {doc.width}x{doc.height} · {len(doc.layers)} layer(s) · {mesh_note} ({len(self.state.faces)} tris) · {ra_note}"
+            f"{message} · {doc.width}x{doc.height} · {len(doc.layers)} layer(s) · {mesh_note} · {ra_note}"
         )
 
     def _on_stroke_started(self, u: float, v: float) -> None:
@@ -600,6 +615,7 @@ class PbrStudioWidget(QWidget):
             self._refresh_status("Redid change")
 
     def _handle_load_demo(self) -> None:
+        self._shown_texture = None
         self.state.load_demo()
         self._sync_all_views()
         self._request_uv_overlap()
@@ -613,7 +629,6 @@ class PbrStudioWidget(QWidget):
             self.open_material_button,
             self.open_normal_button,
             self.open_uv_mesh_button,
-            self.export_button,
             self.open_3d_button,
             self.undo_button,
             self.redo_button,
@@ -661,8 +676,15 @@ class PbrStudioWidget(QWidget):
             elif kind == "export":
                 QMessageBox.warning(self, "PBR Studio", f"Export failed: {exc}")
             self._refresh_status(f"Failed: {exc}")
+            if kind == "texture":
+                self._shown_texture = None
             return
-        if kind == "map":
+        if kind == "texture":
+            self.state.open_texture_set(result)
+            self._sync_all_views()
+            self._request_uv_overlap()
+            self._refresh_status(f"Opened {meta[1]} ({', '.join(MAP_LABELS[role] for role in result)})")
+        elif kind == "map":
             role, map_path, rgba = result
             self.state.apply_loaded_maps({role: (map_path, rgba)})
             self._sync_all_views()
@@ -679,6 +701,30 @@ class PbrStudioWidget(QWidget):
             if "material_dds" in result or "material_png" in result:
                 status += " · Note: Standard shaders read _materialTexture; Ver2 shaders use _detailMaterialMask parameters."
             self._refresh_status(status)
+
+    def show_texture(self, path: Path | str, *, chosen: bool = False) -> None:
+        """Open one texture with the normal and material maps beside it.
+
+        A set with edits stays when the page only opens; picking another texture asks first.
+        """
+        path = Path(path)
+        if self._shown_texture == path or (self._io_future is not None and not self._io_future.done()):
+            return
+        if self.state.has_edits():
+            if not chosen:
+                return
+            if QMessageBox.question(
+                self, "PBR Studio", f"Open {path.name}? The edits on the current texture set are discarded.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            ) != QMessageBox.Yes:
+                return
+        self._shown_texture = path
+        maps = {"albedo": path, **companion_maps(path)}
+        self._submit_io(
+            lambda: {role: (map_path, load_image_rgba8(map_path)) for role, map_path in maps.items()},
+            ("texture", path.name),
+            f"Loading {path.name}...",
+        )
 
     def _open_map_dialog(self, role: str) -> None:
         # The role is a load_packed_maps keyword, never shown: the user sees its label.

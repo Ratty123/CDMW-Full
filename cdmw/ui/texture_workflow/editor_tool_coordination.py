@@ -198,6 +198,9 @@ class TextureEditorToolCoordinationMixin:
             if label_widget is not None:
                 label_widget.setVisible(visible)
             field_widget.setVisible(visible)
+        strip = getattr(self, "tool_option_strip", None)
+        if strip is not None:
+            strip.refresh()
         self.selection_section.setVisible(visibility.selection_section_visible)
 
 

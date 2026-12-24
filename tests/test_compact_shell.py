@@ -422,7 +422,7 @@ def test_compact_status_snapshots_render_representative_existing_facts() -> None
         "2 selected",
         "4/10 files",
     )
-    assert compact_status_snapshot_for(owner, "textures").facts == ("Edit", "0 assets", "0 selected")
+    assert compact_status_snapshot_for(owner, "textures").facts == ("Edit", "0 textures", "0 selected")
     assert compact_status_snapshot_for(owner, "new_item_studio").facts == (
         "Step 4/7",
         "Working",

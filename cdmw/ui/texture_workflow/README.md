@@ -42,7 +42,7 @@ add a layer at the supplied origin. Each write accepts either a PNG path or
 base64 data and commits once. `view_texture_image` returns a scaled PNG preview.
 
 In the rail editor, `textures_open` accepts a file, project or indexed archive
-path. `textures_workflow` handles Add Textures, Add Mod and Review & Export.
+path. `textures_workflow` handles Add Textures, Add Mod and the Export windows.
 `textures_export` writes a fresh PNG, DDS, project, selection PNG or grid folder
 outside the game. A project also requires a fresh sibling assets folder.
 `textures_output_plan` reads the docked Build Mod plan or the rail job's selected
@@ -78,7 +78,7 @@ output remain available across reloads.
 Queue checkboxes control export inclusion; highlighted rows control **Remove Selected**.
 **Clear All** clears the shared job. Bulk removal/reset asks once before closing
 existing editor documents, never deletes sources or built packages, and does not load
-each intervening document. **Open in Editor** deliberately opens one asset; returning to
+each intervening document. **Open in Edit** deliberately opens one asset; returning to
 Replace preserves its edits, history, and matched original. Auto-Match remains explicit,
 and unresolved originals must be chosen before building. Choose **Game archives** or
 **Local DDS folder** beside **Auto-Match originals**. **Choose Folder...** selects a
@@ -86,8 +86,8 @@ whole local originals folder, including subfolders;
 
 Auto-Match retries see newly added originals. The **Selected file** row's **Choose Local
 DDS...** and **Choose Archive DDS...** assign one original to one replacement. Replace
-has its own import, matching, and build controls; Edit's Add Textures, Add Mod, and
-Review & Export actions are hidden in this mode. File-only builds read the current
+has its own import and matching controls, and **Export > Replacement Mod...** builds
+the package. The other modes' texture list is hidden in this mode. File-only builds read the current
 source files through the existing package builder; DDS encoding policy is unchanged.
 Edited sessions export their current flattened image.
 

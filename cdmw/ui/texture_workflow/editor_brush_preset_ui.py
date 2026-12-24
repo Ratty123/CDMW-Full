@@ -22,7 +22,10 @@ from cdmw.ui.texture_workflow.editor_brush_presets import (
 class TextureEditorBrushPresetUiMixin:
     def _add_tool_setting_row(self, key: str, label_text: str, field_widget: QWidget) -> None:
         label_widget: Optional[QLabel]
-        if label_text:
+        strip = getattr(self, "tool_option_strip", None)
+        if strip is not None:
+            label_widget = strip.add_option(key, label_text, field_widget)
+        elif label_text:
             label_widget = QLabel(label_text)
             self.tool_settings_layout.addRow(label_widget, field_widget)
         else:

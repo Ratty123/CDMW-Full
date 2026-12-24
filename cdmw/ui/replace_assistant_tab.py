@@ -303,7 +303,7 @@ class ReplaceAssistantTab(
         if self.workspace is not None:
             self.add_folder_button.setText("Open Folder")
             self.add_folder_button.setToolTip("Replace this texture job with PNG and DDS files from a folder.")
-            self.open_in_editor_button.setText("Open in Editor")
+            self.open_in_editor_button.setText("Open in Edit")
         else:
             self.reload_folder_button.hide()
 
@@ -315,7 +315,7 @@ class ReplaceAssistantTab(
         queue_layout = QVBoxLayout(self.queue_panel)
         queue_layout.setContentsMargins(0, 0, 6, 0)
         queue_layout.setSpacing(6)
-        queue_group = FlatSectionPanel("Replace Queue")
+        queue_group = FlatSectionPanel("Textures" if self.workspace is not None else "Replace Queue")
         queue_group_layout = queue_group.body_layout
         self.queue_tree = QTreeWidget()
         self.queue_tree.setRootIsDecorated(False)
@@ -424,6 +424,9 @@ class ReplaceAssistantTab(
         build_layout.addWidget(self.mirror_workflow_button, 4, 0)
         build_layout.addWidget(self.build_package_button, 4, 1, 1, 2)
         build_layout.addWidget(self.open_output_folder_button, 5, 0, 1, 3)
+        if self.workspace is not None:
+            # Textures builds from its Export button, which is there in every mode.
+            self.build_package_button.hide()
         build_group.body_layout.addLayout(build_layout)
         settings_layout.addWidget(build_group)
 

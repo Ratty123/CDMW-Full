@@ -76,38 +76,52 @@ class TextureWorkspaceLayoutMixin:
         self._build_texture_workflow_paths_section()
         self._build_texture_workflow_setup_overview_section()
         self._initialize_workflow_profile_state()
+        # Filled with the Upscale section's own body: what the method leaves alone, and
+        # the options of the direct method.
+        self.upscale_policy_section = CollapsibleSection("Which Textures && Mod Package", expanded=False)
+        # The short path: how to upscale, how large, Run. Everything else is under Advanced.
         left_layout.addWidget(self._deferred_workflow_section(
-            "settings_section",
-            "Settings",
-            "_build_texture_workflow_settings_body",
-            expanded=expanded["settings"],
+            "chainner_section",
+            "Upscale",
+            "_build_upscale_backend_body",
+            expanded=expanded["chainner"],
             body_arguments=(pump_startup_splash,),
         ))
-        left_layout.addWidget(self._deferred_workflow_section(
-            "asset_authoring_section",
-            "Asset Authoring",
-            "_build_texture_workflow_asset_authoring_body",
-            expanded=expanded["asset_authoring"],
-        ))
-        left_layout.addWidget(self._deferred_workflow_section(
+        self.upscale_advanced_section = CollapsibleSection(
+            "Advanced",
+            expanded=any(expanded[name] for name in ("settings", "asset_authoring", "dds_output", "filters")),
+        )
+        self.upscale_advanced_section.toggled.connect(
+            lambda _expanded: QTimer.singleShot(0, self, self._fit_upscale_sidebar)
+        )
+        advanced_layout = self.upscale_advanced_section.body_layout
+        advanced_layout.addWidget(self.upscale_policy_section)
+        advanced_layout.addWidget(self._deferred_workflow_section(
             "dds_output_section",
             "DDS Output",
             "_build_dds_output_body",
             expanded=expanded["dds_output"],
         ))
-        left_layout.addWidget(self._deferred_workflow_section(
+        advanced_layout.addWidget(self._deferred_workflow_section(
             "filters_section",
-            "Workflow Profiles, Rules && Matches",
+            "Profiles, Rules && Matches",
             "_build_workflow_profiles_body",
             expanded=expanded["filters"],
         ))
-        left_layout.addWidget(self._deferred_workflow_section(
-            "chainner_section",
-            "Upscaling",
-            "_build_upscale_backend_body",
-            expanded=expanded["chainner"],
+        advanced_layout.addWidget(self._deferred_workflow_section(
+            "settings_section",
+            "Run Options",
+            "_build_texture_workflow_settings_body",
+            expanded=expanded["settings"],
             body_arguments=(pump_startup_splash,),
         ))
+        advanced_layout.addWidget(self._deferred_workflow_section(
+            "asset_authoring_section",
+            "Asset Authoring",
+            "_build_texture_workflow_asset_authoring_body",
+            expanded=expanded["asset_authoring"],
+        ))
+        left_layout.addWidget(self.upscale_advanced_section)
         left_layout.addStretch(1)
 
         export_layout.addWidget(self._build_texture_workflow_progress_panel())
