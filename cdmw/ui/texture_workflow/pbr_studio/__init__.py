@@ -1,4 +1,4 @@
-"""PySide6 PBR Studio mode inside Authoring > Textures (test branch)."""
+"""PySide6 PBR Studio mode inside Make > Textures (test branch)."""
 
 from __future__ import annotations
 

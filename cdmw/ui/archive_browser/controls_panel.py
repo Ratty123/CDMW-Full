@@ -367,8 +367,8 @@ class ArchiveControlsPanelMixin:
         self.archive_splitter.addWidget(self.archive_controls_scroll)
 
     def _build_archive_location_controls(self) -> None:
-        self.archive_locations_section = CollapsibleSection("Archive Locations", expanded=False)
-        archive_locations_group = QGroupBox("Game And Extraction Paths")
+        self.archive_locations_section = CollapsibleSection("Game folder", expanded=True)
+        archive_locations_group = QGroupBox("Game folder")
         archive_paths_layout = QGridLayout(archive_locations_group)
         archive_paths_layout.setContentsMargins(8, 8, 8, 8)
         archive_paths_layout.setHorizontalSpacing(8)
@@ -379,7 +379,7 @@ class ArchiveControlsPanelMixin:
         self.archive_extract_root_edit = QLineEdit()
         self.archive_package_root_edit.setPlaceholderText("Crimson Desert folder or package root containing game files")
         self.archive_extract_root_edit.setPlaceholderText("Folder where extracted archive files should be written")
-        package_root_label = QLabel("Game / Package")
+        package_root_label = QLabel("Game folder")
         package_root_label.setObjectName("HintLabel")
         self.archive_package_root_browse_button = QPushButton("Browse")
         self.archive_package_root_browse_button.setMinimumWidth(80)
@@ -389,24 +389,21 @@ class ArchiveControlsPanelMixin:
         archive_paths_layout.addWidget(package_root_label, 0, 0)
         archive_paths_layout.addWidget(self.archive_package_root_edit, 0, 1)
         archive_paths_layout.addWidget(self.archive_package_root_browse_button, 0, 2)
-        archive_paths_layout.addWidget(self.archive_package_root_detect_button, 1, 2)
+        archive_paths_layout.addWidget(self.archive_package_root_detect_button, 0, 3)
 
-        extract_root_label = QLabel("Extract")
+        extract_root_label = QLabel("Extract to")
         extract_root_label.setObjectName("HintLabel")
         self.archive_extract_root_browse_button = QPushButton("Browse")
         self.archive_extract_root_browse_button.setMinimumWidth(80)
         self.archive_extract_root_browse_button.clicked.connect(self.shell._browse_archive_extract_root)
-        archive_paths_layout.addWidget(extract_root_label, 2, 0)
-        archive_paths_layout.addWidget(self.archive_extract_root_edit, 2, 1)
-        archive_paths_layout.addWidget(self.archive_extract_root_browse_button, 2, 2)
+        archive_paths_layout.addWidget(extract_root_label, 1, 0)
+        archive_paths_layout.addWidget(self.archive_extract_root_edit, 1, 1)
+        archive_paths_layout.addWidget(self.archive_extract_root_browse_button, 1, 2)
         archive_paths_layout.setColumnStretch(1, 1)
-        archive_locations_hint = QLabel(
-            "Set the game/package path before scanning. Sidecar cache building can take a long time on first use; "
-            "let it finish when you enable it, and configure it under Browse Archives Performance."
+        self.archive_package_root_edit.setToolTip(
+            "The Crimson Desert folder, or a package root with the game's files. CDMW only reads it."
         )
-        archive_locations_hint.setObjectName("HintLabel")
-        archive_locations_hint.setWordWrap(True)
-        self.archive_locations_section.body_layout.addWidget(archive_locations_hint)
+        self.archive_extract_root_edit.setToolTip("Where files you extract in Browse Archives are written.")
         self.archive_locations_section.body_layout.addWidget(archive_locations_group)
 
 

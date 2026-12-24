@@ -182,20 +182,20 @@ def test_compact_registry_has_one_textures_workspace() -> None:
     assert len(COMPACT_TOOL_SPECS) == 14
     assert len({spec.key for spec in COMPACT_TOOL_SPECS}) == len(COMPACT_TOOL_SPECS)
     assert [(spec.category, spec.label) for spec in COMPACT_TOOL_SPECS] == [
-        ("Assets", "Browse Archives"),
-        ("Assets", "Create New Item"),
-        ("Assets", "Model Library"),
-        ("Assets", "Item Icons"),
-        ("Authoring", "Mesh Editor"),
-        ("Authoring", "Drafts & Mods"),
-        ("Authoring", "Motion & Combat"),
-        ("Authoring", "Audio & Voiceover"),
-        ("Authoring", "Textures"),
-        ("Utilities", "Mod Management"),
-        ("Utilities", "Inspect File Formats"),
-        ("Utilities", "Edit Translations"),
-        ("Utilities", "Asset Research"),
-        ("Utilities", "Search File Text"),
+        ("Find", "Browse Archives"),
+        ("Find", "Model Library"),
+        ("Make", "Create New Item"),
+        ("Make", "Mesh Editor"),
+        ("Make", "Textures"),
+        ("Make", "Item Icons"),
+        ("Make", "Motion & Combat"),
+        ("Make", "Audio & Voiceover"),
+        ("Make", "Edit Translations"),
+        ("My mods", "Drafts & Mods"),
+        ("My mods", "Mod Management"),
+        ("Look things up", "Asset Research"),
+        ("Look things up", "Search File Text"),
+        ("Look things up", "Inspect File Formats"),
     ]
 
 
@@ -516,18 +516,18 @@ def test_compact_workspace_executes_rail_footer_status_and_drawer_contracts(tmp_
         QTest.mouseClick(workspace.rail.tool_buttons[spec.key], Qt.LeftButton)
     assert owner.requested_keys[2:] == [spec.key for spec in COMPACT_TOOL_SPECS[1:]]
 
-    assets_header = workspace.rail.category_headers["Assets"]
-    assets_header.setFocus()
-    QTest.keyClick(assets_header, Qt.Key_Space)
+    find_header = workspace.rail.category_headers["Find"]
+    find_header.setFocus()
+    QTest.keyClick(find_header, Qt.Key_Space)
     app.processEvents()
-    assert not assets_header.isChecked()
-    assert str(settings.value("ui/compact_rail/categories/assets/expanded")).lower() in {
+    assert not find_header.isChecked()
+    assert str(settings.value("ui/compact_rail/categories/find/expanded")).lower() in {
         "false",
         "0",
     }
     reloaded_settings = create_settings(settings_file_path=tmp_path / "rail-settings.cfg")
     assert str(
-        reloaded_settings.value("ui/compact_rail/categories/assets/expanded")
+        reloaded_settings.value("ui/compact_rail/categories/find/expanded")
     ).lower() in {"false", "0"}
     assert all(
         state in workspace.rail.styleSheet()

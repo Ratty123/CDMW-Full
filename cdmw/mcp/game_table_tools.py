@@ -417,7 +417,7 @@ def _remember_dmm_folder(given, settings=None):
     request_settings_sync(settings)
 
 
-# ----- Game Tables (Authoring): relations, Used By, recipe dry runs and the page (read-only) ----------
+# ----- Game Tables: relations, Used By, recipe dry runs and the page (read-only) ----------
 #
 # These read the game's tables themselves, on the tool's worker thread, through the same relation
 # service the Game Tables page uses: one service per game folder and language, kept while the

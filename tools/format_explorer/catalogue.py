@@ -43,7 +43,7 @@ def detail_text_segments(text: str) -> tuple[str, ...]:
 #: this, because it is a property of the app rather than of the format.
 #: Update these paths when renaming a tool or an action in the interface.
 TOOLS: Mapping[str, str] = {
-    ".paloc": "Utilities > Edit Translations",
+    ".paloc": "Make > Edit Translations",
     ".dds": "Textures",
     ".png": "Textures",
     ".pac": "Mesh Editor",

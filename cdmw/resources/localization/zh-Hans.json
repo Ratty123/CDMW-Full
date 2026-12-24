@@ -2162,7 +2162,7 @@
     "Blend time": "混合时间",
     "Blend time (s):": "过渡时间（秒）：",
     "Blender": "Blender",
-    "Blender & Blender Bridge (Experimental)": "Blender 与 Blender Bridge（实验性）",
+    "Blender and Blender Bridge (Experimental)": "Blender 与 Blender Bridge（实验性）",
     "Blender 5.1.1 and 5.3.1 are the versions proven. The checks ran on CDMW's own test files, one in a visible window, and the add-on says \"untested version\" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.": "目前经过验证的是 Blender 5.1.1 和 5.3.1。检查在 CDMW 自带的测试文件上运行，其中一项在可见窗口中进行；对于其他版本的 Blender，插件会提示“未测试的版本”。布料保留、测试姿势和纹理往返是在离线环境和 Blender 中检查的，并未在游戏中验证。身体穿出衣物的位置按身体的顶点测量，因此顶点之间的小空隙可能不会显示。摇晃未经测试。请在游戏中测试每个模组。",
     "Blender Bridge": "Blender Bridge",
     "Blender Bridge (Experimental)...": "Blender Bridge（实验性）...",

@@ -1,4 +1,4 @@
-"""PySide6 PBR Studio widget embedded as a mode in Authoring > Textures."""
+"""PySide6 PBR Studio widget embedded as a mode in Make > Textures."""
 
 from __future__ import annotations
 

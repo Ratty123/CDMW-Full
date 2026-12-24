@@ -2162,7 +2162,7 @@
     "Blend time": "블렌드 시간",
     "Blend time (s):": "블렌드 시간(초):",
     "Blender": "Blender",
-    "Blender & Blender Bridge (Experimental)": "Blender 및 Blender Bridge (실험적)",
+    "Blender and Blender Bridge (Experimental)": "Blender 및 Blender Bridge (실험적)",
     "Blender 5.1.1 and 5.3.1 are the versions proven. The checks ran on CDMW's own test files, one in a visible window, and the add-on says \"untested version\" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.": "검증된 버전은 Blender 5.1.1과 5.3.1입니다. 확인은 CDMW 자체 테스트 파일에서 이루어졌고 그중 하나는 눈에 보이는 창에서 실행했으며, 다른 Blender 버전에서는 애드온이 \"untested version\"이라고 표시합니다. 천 유지, 테스트 포즈, 텍스처 왕복은 오프라인과 Blender에서 확인했을 뿐 게임에서는 확인하지 않았습니다. 몸이 옷을 뚫고 나오는 곳은 몸의 버텍스에서 측정하므로 그 사이의 작은 틈은 드러나지 않을 수 있습니다. 흔들림은 테스트하지 않았습니다. 모든 모드는 게임에서 테스트하세요.",
     "Blender Bridge": "Blender Bridge",
     "Blender Bridge (Experimental)...": "Blender Bridge (실험적)...",

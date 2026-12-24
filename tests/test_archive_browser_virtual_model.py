@@ -286,6 +286,8 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
         tab = self._settings_tab()
         tab.resize(1600, 900)
         tab.show_settings_section("performance")
+        self.assertTrue(tab.performance_advanced_section.body_frame.isHidden())
+        tab.performance_advanced_section.set_expanded(True)
         tab.show()
         _APP.processEvents()
         self.addCleanup(tab.hide)
@@ -313,28 +315,26 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
                 Qt.FindDirectChildrenOnly,
             )
         }
-        self.assertEqual({"Overall Workload", "Archive List Loading", "Related-File Indexing", "Preview Caches"}, set(cards))
-        self.assertEqual(cards["Overall Workload"].y(), cards["Archive List Loading"].y())
-        self.assertEqual(cards["Related-File Indexing"].y(), cards["Preview Caches"].y())
-        self.assertGreater(cards["Archive List Loading"].x(), cards["Overall Workload"].x())
-        self.assertGreater(cards["Related-File Indexing"].y(), cards["Overall Workload"].y())
+        self.assertEqual({"Archive List Loading", "Related-File Indexing", "Preview Caches"}, set(cards))
+        self.assertEqual(cards["Archive List Loading"].y(), cards["Related-File Indexing"].y())
+        self.assertGreater(cards["Related-File Indexing"].x(), cards["Archive List Loading"].x())
+        self.assertGreater(cards["Preview Caches"].y(), cards["Archive List Loading"].y())
+        self.assertFalse(grid_widget.isAncestorOf(tab.archive_resource_profile_combo))
+        self.assertTrue(content.isAncestorOf(tab.archive_resource_profile_combo))
         self.assertLess(cards["Preview Caches"].geometry().bottom(), grid_widget.height())
 
-        rows = grid_widget.findChildren(QFrame, "SettingsPerformanceRow")
-        self.assertEqual(10, len(rows))
+        rows = content.findChildren(QFrame, "SettingsPerformanceRow")
+        self.assertEqual(11, len(rows))
         self.assertEqual(4, sum(bool(row.property("firstRow")) for row in rows))
         for row in rows:
             row_layout = row.layout()
             self.assertIsInstance(row_layout, QGridLayout)
             assert isinstance(row_layout, QGridLayout)
             field = row.findChild(QLabel, "SettingsPerformanceField", Qt.FindDirectChildrenOnly)
-            note = row.findChild(QLabel, "SettingsPerformanceNote", Qt.FindDirectChildrenOnly)
             self.assertIsNotNone(field)
-            self.assertIsNotNone(note)
             assert field is not None
-            assert note is not None
+            self.assertTrue(row.toolTip(), field.text())
             self.assertEqual((0, 0, 1, 1), row_layout.getItemPosition(row_layout.indexOf(field)))
-            self.assertEqual((2, 0, 1, 1), row_layout.getItemPosition(row_layout.indexOf(note)))
 
     def test_export_safety_checkbox_round_trips_and_defaults_on(self) -> None:
         tab = self._settings_tab()
@@ -534,9 +534,7 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         self.assertIn('related_index_group, related_index_layout = _performance_group("Related-File Indexing")', source)
         self.assertIn('preview_cache_group, preview_cache_layout = _performance_group("Preview Caches")', source)
         self.assertIn("def _add_performance_row(", source)
-        self.assertIn("SettingsPerformanceOverview", source)
         self.assertIn("SettingsPerformanceField", source)
-        self.assertIn("SettingsPerformanceNote", source)
         self.assertIn('group.setObjectName("SettingsPerformanceCard")', source)
         self.assertIn('row_widget.setObjectName("SettingsPerformanceRow")', source)
         self.assertIn('performance_host.setObjectName("SettingsPerformanceHost")', source)

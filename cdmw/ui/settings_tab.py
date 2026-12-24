@@ -78,6 +78,7 @@ from cdmw.services.dmm_runtime_mount import SHOW_MOUNTED_MODS_SETTING
 from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, read_mesh_export_texture_limit
 from cdmw.ui.dmm_mounted_mods_group import DmmMountedModsGroup
 from cdmw.ui.workspace_folder_group import WorkspaceFolderGroup
+from cdmw.ui.widgets import CollapsibleSection
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.domain.camera_bindings import (
     normalize_camera_drag,
@@ -198,12 +199,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         language_controls_layout.addWidget(self.export_language_button)
         language_controls_layout.addWidget(self.import_language_button)
         appearance_layout.addRow("Language", language_controls)
-        self.language_warning_label = QLabel(
+        self.language_combo.setToolTip(
             "Language files map English UI text to translated text. Longer translations can make buttons, tabs, and dialogs look crowded or clipped."
         )
-        self.language_warning_label.setWordWrap(True)
-        self.language_warning_label.setObjectName("HintLabel")
-        appearance_layout.addRow("", self.language_warning_label)
         self.ui_font_family_combo = QComboBox()
         for family in UI_FONT_FAMILY_OPTIONS:
             self.ui_font_family_combo.addItem(family, family)
@@ -288,21 +286,10 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         startup_layout.addWidget(self.auto_load_archive_checkbox)
         startup_layout.addWidget(self.prefer_cache_checkbox)
         startup_layout.addWidget(self.restore_last_tab_checkbox)
-        startup_hint = QLabel(
+        self.auto_load_archive_checkbox.setToolTip(
             "Browse Archives starts with neutral filters. Search by path/item name or choose an extension after the archive is ready."
         )
-        startup_hint.setWordWrap(True)
-        startup_hint.setObjectName("HintLabel")
-        startup_layout.addWidget(startup_hint)
         self.startup_page_layout.addWidget(startup_group)
-
-        def _performance_note(text: str) -> QLabel:
-            note = QLabel(text)
-            note.setWordWrap(True)
-            note.setObjectName("SettingsPerformanceNote")
-            note.setMinimumWidth(0)
-            note.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
-            return note
 
         def _performance_group(title: str) -> tuple[QGroupBox, QGridLayout]:
             group = QGroupBox(title)
@@ -336,6 +323,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             label_widget = QLabel(label)
             label_widget.setObjectName("SettingsPerformanceField")
             label_widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
+            # What a choice costs is one hover away: on the name, and on a control that says nothing itself.
+            row_widget.setToolTip(note)
             row_layout.addWidget(label_widget, 0, 0, alignment=Qt.AlignLeft | Qt.AlignVCenter)
             if max_control_width > 0:
                 control.setMaximumWidth(max_control_width)
@@ -344,18 +333,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
                 control.setMinimumContentsLength(18)
                 control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             row_layout.addWidget(control, 1, 0, alignment=Qt.AlignLeft | Qt.AlignTop)
-            note_widget = _performance_note(note)
-            row_layout.addWidget(note_widget, 2, 0)
             grid.addWidget(row_widget, row, 0, 1, 2)
             return row + 1
-
-        performance_overview = QLabel(
-            "Recommended start: Balanced preset, native helper on, sidecar index off. "
-            "Use Low impact on weak CPUs, laptops, or HDDs."
-        )
-        performance_overview.setWordWrap(True)
-        performance_overview.setObjectName("SettingsPerformanceOverview")
-        performance_overview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
         performance_content = QWidget()
         performance_content.setObjectName("SettingsPerformanceContent")
@@ -364,7 +343,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_content_layout = QVBoxLayout(performance_content)
         performance_content_layout.setContentsMargins(0, 0, 0, 0)
         performance_content_layout.setSpacing(10)
-        performance_content_layout.addWidget(performance_overview)
 
         performance_grid_widget = QWidget()
         performance_grid_widget.setObjectName("SettingsPerformanceGrid")
@@ -382,7 +360,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.archive_resource_profile_combo.setMinimumWidth(300)
         self.archive_resource_profile_combo.setMaximumWidth(420)
         self.archive_resource_profile_combo.setToolTip(
-            "Sets automatic defaults for archive list batches and background worker counts. Manual overrides below take precedence."
+            "Sets automatic defaults for archive list batches and background worker counts. Your own choices under Advanced take precedence. "
+            "Recommended start: Balanced preset, native helper on, sidecar index off. Use Low impact on weak CPUs, laptops, or HDDs."
         )
         _add_performance_row(
             workload_layout,
@@ -591,11 +570,17 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             "Impact: less blank preview time. Final preview quality and exports unchanged.",
             max_control_width=260,
         )
-        performance_grid.addWidget(workload_group)
         performance_grid.addWidget(archive_list_group)
         performance_grid.addWidget(related_index_group)
         performance_grid.addWidget(preview_cache_group)
-        performance_content_layout.addWidget(performance_grid_widget)
+        performance_content_layout.addWidget(workload_group)
+        self.performance_advanced_section = CollapsibleSection("Advanced", expanded=False)
+        self.performance_advanced_section.toggle_button.setToolTip(
+            "Archive list loading, related-file indexing and preview caches. The preset above already sets good values."
+        )
+        self.performance_advanced_section.body_layout.setContentsMargins(0, 0, 0, 0)
+        self.performance_advanced_section.body_layout.addWidget(performance_grid_widget)
+        performance_content_layout.addWidget(self.performance_advanced_section)
         performance_host = QWidget()
         performance_host.setObjectName("SettingsPerformanceHost")
         performance_host.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -643,12 +628,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         viewport_buttons_widget = QWidget()
         viewport_buttons_widget.setLayout(viewport_buttons_row)
         viewport_defaults_layout.addRow("", viewport_buttons_widget)
-        viewport_defaults_hint = QLabel(
+        self.viewport_defaults_group.setToolTip(
             "Global defaults applied when any 3D viewport opens. Changes in the Mesh Editor Viewport panel stay local to that session and do not overwrite these defaults."
         )
-        viewport_defaults_hint.setWordWrap(True)
-        viewport_defaults_hint.setObjectName("HintLabel")
-        viewport_defaults_layout.addRow("", viewport_defaults_hint)
         self.appearance_page_layout.addWidget(self.viewport_defaults_group)
 
         preview_group = QGroupBox("3D Preview / Graphics")
@@ -1015,23 +997,27 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         safety_layout.addWidget(self.verbose_archive_logs_checkbox)
         steps, mib = mesh_history_limits()
         self.history_limits_label = QLabel(
-            f"Mesh Editor drafts keep their undo history after CDMW closes: up to {steps} steps and {mib} MiB a draft. "
+            f"Mesh Editor drafts keep up to {steps} undo steps and {mib} MiB each after CDMW closes."
+        )
+        self.history_limits_label.setToolTip(
             "Edits that were not finished are kept until you finish or discard them; they use at most half of that "
             "space, and the three newest steps always stay. A mesh opened from disk keeps its history only while it is open."
         )
-        self.history_limits_label.setWordWrap(True)
-        self.history_limits_label.setObjectName("HintLabel")
-        safety_layout.addWidget(self.history_limits_label)
-        self.document_budget_label = QLabel(
-            "The Mesh Editor keeps the 3D view of up to 4 open documents. When you open more, the one shown "
-            "longest ago is parked: its view closes, and it opens again with its edits and history when you show it."
+        self.document_budget_label = QLabel("The Mesh Editor keeps the 3D view of up to 4 open documents.")
+        self.document_budget_label.setToolTip(
+            "When you open more, the one shown longest ago is parked: its view closes, and it opens again with its "
+            "edits and history when you show it."
         )
-        self.document_budget_label.setWordWrap(True)
-        self.document_budget_label.setObjectName("HintLabel")
-        safety_layout.addWidget(self.document_budget_label)
+        for limits_label in (self.history_limits_label, self.document_budget_label):
+            limits_label.setWordWrap(True)
+            limits_label.setObjectName("HintLabel")
+            safety_layout.addWidget(limits_label)
         self.safety_page_layout.addWidget(safety_group)
 
         profile_group = QGroupBox("Profile")
+        profile_group.setToolTip(
+            "These preferences are stored in the local config beside the EXE and apply across sessions."
+        )
         profile_layout = QHBoxLayout(profile_group)
         profile_layout.setContentsMargins(12, 14, 12, 12)
         profile_layout.setSpacing(8)
@@ -1046,11 +1032,9 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         asset_authoring_layout = QVBoxLayout(asset_authoring_group)
         asset_authoring_layout.setContentsMargins(12, 14, 12, 12)
         asset_authoring_layout.setSpacing(8)
-        asset_authoring_hint = QLabel(
+        asset_authoring_group.setToolTip(
             "Bundled authoring components are detected here. Missing components do not block startup or package output."
         )
-        asset_authoring_hint.setWordWrap(True)
-        asset_authoring_hint.setObjectName("HintLabel")
         self.asset_authoring_helper_status_label = QLabel("Helper status loads when Setup is shown.")
         self.asset_authoring_helper_status_label.setWordWrap(True)
         self.asset_authoring_helper_status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -1064,20 +1048,17 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         asset_authoring_button_row.addStretch(1)
         asset_authoring_button_widget = QWidget()
         asset_authoring_button_widget.setLayout(asset_authoring_button_row)
-        asset_authoring_layout.addWidget(asset_authoring_hint)
         asset_authoring_layout.addWidget(self.asset_authoring_helper_status_label)
         asset_authoring_layout.addWidget(asset_authoring_button_widget)
         self.setup_page_layout.addWidget(asset_authoring_group)
 
-        blender_bridge_group = QGroupBox("Blender & Blender Bridge (Experimental)")
+        blender_bridge_group = QGroupBox("Blender and Blender Bridge (Experimental)")
         blender_bridge_layout = QVBoxLayout(blender_bridge_group)
         blender_bridge_layout.setContentsMargins(12, 14, 12, 12)
         blender_bridge_layout.setSpacing(8)
-        blender_bridge_hint = QLabel(
+        blender_bridge_group.setToolTip(
             "Choose your Blender executable and install the bundled CDMW Bridge extension so Edit in Blender works from Mesh Editor and Clip Editor."
         )
-        blender_bridge_hint.setWordWrap(True)
-        blender_bridge_hint.setObjectName("HintLabel")
         self.blender_executable_path_label = QLabel("")
         self.blender_executable_path_label.setWordWrap(True)
         self.blender_executable_path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -1094,20 +1075,12 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         blender_button_row.addStretch(1)
         blender_button_widget = QWidget()
         blender_button_widget.setLayout(blender_button_row)
-        blender_bridge_layout.addWidget(blender_bridge_hint)
         blender_bridge_layout.addWidget(self.blender_executable_path_label)
         blender_bridge_layout.addWidget(self.blender_bridge_status_label)
         blender_bridge_layout.addWidget(blender_button_widget)
         self.setup_page_layout.addWidget(blender_bridge_group)
         self.section_nav_list.currentRowChanged.connect(self._handle_settings_section_changed)
 
-        notes = QLabel(
-            "These preferences are stored in the local config beside the EXE and apply across sessions."
-        )
-        notes.setWordWrap(True)
-        notes.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-        notes.setObjectName("HintLabel")
-        self.safety_page_layout.addWidget(notes)
         for key, page_layout in self._settings_section_layouts.items():
             if key not in self._full_height_settings_pages:
                 page_layout.addStretch(1)
@@ -1224,20 +1197,23 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             page_title = QLabel(title)
             page_title.setObjectName("SectionHeader")
             page_title.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+            page_title.setToolTip(summary_text)
+            item.setToolTip(summary_text)
             layout.addWidget(page_title)
-            summary = QLabel(summary_text)
-            summary.setWordWrap(True)
-            summary.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
-            summary.setObjectName("HintLabel")
-            layout.addWidget(summary)
             self.section_stack.addWidget(scroll_area)
             self._settings_section_layouts[key] = layout
             return layout
 
+        # The game folder comes first: nothing else in CDMW works without it.
+        self.paths_page_layout = _add_settings_page(
+            "paths",
+            "Paths",
+            "The game folder, the workspace folder, texture folders, ignored folders and mods mounted in DMM.",
+        )
         self.setup_page_layout = _add_settings_page(
             "setup",
             "Setup",
-            "Workspace setup controls.",
+            "Workspace folders, external tools, Blender and the bundled authoring components.",
         )
         self.general_page_layout = _add_settings_page(
             "general",
@@ -1247,11 +1223,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         # Compatibility aliases for callers that still address the former pages.
         self.startup_page_layout = self.general_page_layout
         self.safety_page_layout = self.general_page_layout
-        self.paths_page_layout = _add_settings_page(
-            "paths",
-            "Paths",
-            "Workflow, archive, game package, and extraction paths in one place.",
-        )
         self.archive_performance_page_layout = _add_settings_page(
             "performance",
             "Performance",
@@ -1321,17 +1292,26 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
     def add_setup_paths_sections(self, setup_section: QWidget, paths_section: QWidget) -> None:
         """Place app setup and path controls at the top of Settings without duplicating state."""
-        if hasattr(setup_section, "set_expanded"):
-            setup_section.set_expanded(True)
-        toggle_button = getattr(setup_section, "toggle_button", None)
-        if toggle_button is not None:
-            toggle_button.setVisible(False)
-        self.setup_page_layout.insertWidget(2, setup_section)
+        self._show_section_as_page_content(setup_section)
+        self.setup_page_layout.insertWidget(1, setup_section)
         self.paths_page_layout.insertWidget(2, paths_section)
 
     def add_archive_locations_section(self, archive_locations_section: QWidget) -> None:
-        """Place archive package/extraction paths with other persistent Settings controls."""
-        self.paths_page_layout.insertWidget(3, archive_locations_section)
+        """Open the Paths page on the game folder, always in view."""
+        self._show_section_as_page_content(archive_locations_section)
+        self.paths_page_layout.insertWidget(1, archive_locations_section)
+
+    @staticmethod
+    def _show_section_as_page_content(section: QWidget) -> None:
+        """Show a shared fold as part of its page: always open, no fold of its own."""
+        if hasattr(section, "set_expanded"):
+            section.set_expanded(True)
+        toggle_button = getattr(section, "toggle_button", None)
+        if toggle_button is not None:
+            toggle_button.setVisible(False)
+        body_layout = getattr(section, "body_layout", None)
+        if body_layout is not None:
+            body_layout.setContentsMargins(0, 0, 0, 0)
 
     def show_settings_section(self, key: str) -> None:
         target = str(key or "").strip()

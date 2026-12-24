@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QGridLayout, QGroupBox, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGroupBox, QPushButton, QVBoxLayout, QWidget
 
 from cdmw.ui.widgets import CollapsibleSection
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 
 class TextureWorkflowSetupOverviewPanelMixin:
@@ -17,29 +18,25 @@ class TextureWorkflowSetupOverviewPanelMixin:
         setup_layout.setContentsMargins(0, 0, 0, 0)
         setup_layout.setSpacing(8)
 
-        setup_overview_layout = QGridLayout()
-        setup_overview_layout.setContentsMargins(0, 0, 0, 0)
-        setup_overview_layout.setHorizontalSpacing(10)
-        setup_overview_layout.setVerticalSpacing(8)
-
         setup_workspace_group = QGroupBox("Workspace")
-        setup_workspace_layout = QGridLayout(setup_workspace_group)
+        setup_workspace_layout = WrappingLayout(setup_workspace_group)
         setup_workspace_layout.setContentsMargins(10, 10, 10, 10)
-        setup_workspace_layout.setHorizontalSpacing(8)
-        setup_workspace_layout.setVerticalSpacing(8)
+        setup_workspace_layout.setSpacing(8)
         self.init_workspace_button = QPushButton("Init Workspace")
+        self.init_workspace_button.setToolTip(
+            "Recommended first run: put the portable EXE in its own folder, set the game folder under Settings > Paths, "
+            "then click Init Workspace. The bundled DirectXTex/native DDS tools need no setup."
+        )
         self.create_folders_button = QPushButton("Create Folders")
+        self.create_folders_button.setToolTip("Make the texture folders set under Settings > Paths that do not exist yet.")
         self.open_texture_editor_button = QPushButton("Open in Textures")
-        setup_workspace_layout.addWidget(self.init_workspace_button, 0, 0)
-        setup_workspace_layout.addWidget(self.create_folders_button, 1, 0)
-        setup_workspace_layout.addWidget(self.open_texture_editor_button, 2, 0)
-        setup_workspace_layout.setColumnStretch(0, 1)
+        for button in (self.init_workspace_button, self.create_folders_button, self.open_texture_editor_button):
+            setup_workspace_layout.addWidget(button)
 
         setup_tools_group = QGroupBox("External Tools")
-        setup_tools_layout = QGridLayout(setup_tools_group)
+        setup_tools_layout = WrappingLayout(setup_tools_group)
         setup_tools_layout.setContentsMargins(10, 10, 10, 10)
-        setup_tools_layout.setHorizontalSpacing(8)
-        setup_tools_layout.setVerticalSpacing(8)
+        setup_tools_layout.setSpacing(8)
         self.download_chainner_button = QPushButton("Open chaiNNer Download Page")
         self.download_chainner_button.setToolTip("Open the official chaiNNer download page in your default browser.")
         self.download_ncnn_button = QPushButton("Open Real-ESRGAN NCNN Download Page")
@@ -48,39 +45,11 @@ class TextureWorkflowSetupOverviewPanelMixin:
         self.import_ncnn_models_button.setToolTip(
             "Import NCNN models from a folder, zip, or files that contain matching .param + .bin pairs."
         )
-        setup_tools_layout.addWidget(self.download_chainner_button, 0, 0)
-        setup_tools_layout.addWidget(self.download_ncnn_button, 1, 0)
-        setup_tools_layout.addWidget(self.import_ncnn_models_button, 2, 0)
-        setup_tools_layout.setColumnStretch(0, 1)
-        for button in (
-            self.init_workspace_button,
-            self.create_folders_button,
-            self.open_texture_editor_button,
-            self.download_chainner_button,
-            self.download_ncnn_button,
-            self.import_ncnn_models_button,
-        ):
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        for button in (self.download_chainner_button, self.download_ncnn_button, self.import_ncnn_models_button):
+            setup_tools_layout.addWidget(button)
 
-        setup_note_group = QGroupBox("Notes")
-        setup_note_layout = QVBoxLayout(setup_note_group)
-        setup_note_layout.setContentsMargins(10, 10, 10, 10)
-        setup_note_layout.setSpacing(8)
-        setup_hint = QLabel(
-            "Recommended first run: put the portable EXE in its own folder, set the game/package path under "
-            "Archive Locations, click Init Workspace, then use the bundled DirectXTex/native DDS tools. "
-            "External-tool download buttons open official pages in your browser instead of downloading files inside the app."
-        )
-        setup_hint.setObjectName("HintLabel")
-        setup_hint.setWordWrap(True)
-        setup_note_layout.addWidget(setup_hint)
-        setup_note_layout.addStretch(1)
-
-        setup_overview_layout.addWidget(setup_workspace_group, 0, 0)
-        setup_overview_layout.addWidget(setup_tools_group, 1, 0)
-        setup_overview_layout.addWidget(setup_note_group, 2, 0)
-        setup_overview_layout.setColumnStretch(0, 1)
-        setup_layout.addLayout(setup_overview_layout)
+        setup_layout.addWidget(setup_workspace_group)
+        setup_layout.addWidget(setup_tools_group)
 
         self.setup_section.body_layout.addWidget(setup_group)
 

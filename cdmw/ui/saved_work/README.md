@@ -1,7 +1,7 @@
 # Saved Work: project workspace (experimental)
 
 Holds the `.cdmwproj` project panel that sits under the saved-work list in **Drafts & Mods**
-(Authoring tab `saved_work`) and the studios' **Add to Active Project (.cdmwproj)** button.
+(the `saved_work` tab under **My mods**) and the studios' **Add to Active Project (.cdmwproj)** button.
 A project is a folder with `cdmwproj.json` (`cdmw_project_v1`) whose components, from
 several studios, build together into one loose DMM mod. The panel only presents; the
 rules, the build and every file operation live below it. Archived plan:
@@ -24,14 +24,15 @@ rules, the build and every file operation live below it. Archived plan:
 
 ## Controls
 
-- **Project workspace (.cdmwproj):** the project box and **New...**, **Open...**,
-  **Import .cdmwproj.zip...** and **Upgrade Tag...** (turns the selected Drafts & Mods tag
-  into a workspace, linking its rows or adopting copies).
+- **Combine into one mod:** the project box and **New...**, **Open...**, **Import...**
+  (`.cdmwproj.zip`) and **New from Folder...** (turns a Drafts & Mods folder into a project,
+  linking its rows or copying them).
 - **Components:** the table (**Included**, **Component**, **Component kind**, **Build
-  stage**, **Held as**), **Add Recipe...**, **Add Mod Folder...**, **Link Selected Work**,
-  **Adopt Selected Work**, **Remove**, **Earlier**, **Later**.
+  stage**, **Held as**), **Link to Project...**, **Copy into Project...**, **Add Table Recipe...**,
+  **Copy Mod Folder into Project...**, **Remove**, **Earlier**, **Later**. Link and Copy open a
+  list of saved work to pick from (`saved_work_picker.py`).
 - **Build:** Preset box and **Save Preset...**, **Send to DMM**, **Check Build**, **Build
-  Unified Mod...**, **Dry-Run in Conflict Inspector**, **Export .cdmwproj.zip...**, **Cancel**.
+  Mod...**, **Check Against My Mods...**, **Export...** (`.cdmwproj.zip`), **Cancel**.
 - **Add to Active Project (.cdmwproj):** at the bottom of Audio & Voiceover,
   UI & HUD Studio (Export) and Atmosphere & Weather. The Active Project is the project
   last opened in Drafts & Mods. Adding again under the same name replaces that component.
@@ -45,10 +46,10 @@ rules, the build and every file operation live below it. Archived plan:
   XML and the bone offset table merge record by record on the shipped file; two components
   changing one record block the build and name it. Any other file written differently by two
   components blocks until one is unticked or the path has a priority winner in
-  `priority_winners`, configured via the **Priority winners** table (**Choose Priority
-  Winner...** / **Clear Winner**) in the project panel or `project_schema.set_priority_winner`.
+  `priority_winners`, configured under **When two mods change the same file** (**Choose Which One
+  Wins...** / **Clear Choice**) in the project panel or `project_schema.set_priority_winner`.
 - **Check is not Build.** Check Build, the dry-run, Patch Health and the MCP reads never
-  compose item packages (that records item identities); Build Unified Mod... does.
+  compose item packages (that records item identities); Build Mod... does.
 - **Writes.** The publish is atomic and is the commit point: a cancel after it still records
   the compatibility file, the project witness and `.cdmw-local/last_build.json`. Output goes
   to a folder you choose or, with Send to DMM, to DMM's mods folder through

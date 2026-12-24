@@ -38,10 +38,7 @@ class DmmMountedModsGroup(QGroupBox):
         self.refresh_button.setToolTip("Read DMM's list again, for example after Mount or Unmount in DMM.")
         row.addWidget(self.refresh_button)
         layout.addLayout(row)
-        hint = QLabel("Files you already opened keep what they showed. Open them again after you mount in DMM.")
-        hint.setObjectName("HintLabel")
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
+        self.setToolTip("Files you already opened keep what they showed. Open them again after you mount in DMM.")
         self.show_checkbox.toggled.connect(self._toggled)
         self.refresh_button.clicked.connect(self.check_again)
         # Typing a game folder reads DMM's list once the typing pauses, not once per key.

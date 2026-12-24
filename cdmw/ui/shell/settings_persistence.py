@@ -326,7 +326,8 @@ class SettingsPersistenceMixin:
         self._restore_saved_navigation()
         self.textures.setup_section.set_expanded(True)
         self.textures.paths_section.set_expanded(self._read_bool("sections/paths_expanded", False))
-        self.archive.archive_locations_section.set_expanded(self._read_bool("sections/archive_locations_expanded", False))
+        # Settings shows the game folder at the top of Paths, always open.
+        self.archive.archive_locations_section.set_expanded(True)
         self.textures.settings_section.set_expanded(self._read_bool("sections/settings_expanded", False))
         self.textures.asset_authoring_section.set_expanded(self._read_bool("sections/asset_authoring_expanded", False))
         self.textures.dds_output_section.set_expanded(self._read_bool("sections/dds_output_expanded", False))

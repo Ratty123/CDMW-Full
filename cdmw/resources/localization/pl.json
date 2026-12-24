@@ -2162,7 +2162,7 @@
     "Blend time": "Czas przejścia",
     "Blend time (s):": "Czas przejścia (s):",
     "Blender": "Blender",
-    "Blender & Blender Bridge (Experimental)": "Blender i Blender Bridge (Eksperymentalne)",
+    "Blender and Blender Bridge (Experimental)": "Blender i Blender Bridge (Eksperymentalne)",
     "Blender 5.1.1 and 5.3.1 are the versions proven. The checks ran on CDMW's own test files, one in a visible window, and the add-on says \"untested version\" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.": "Sprawdzone wersje to Blender 5.1.1 i 5.3.1. Kontrole przeprowadzono na własnych plikach testowych CDMW, jedną w widocznym oknie, a dodatek zgłasza „untested version” dla każdej innej wersji Blendera. Przetrwanie tkaniny, pozy testowe i obiegi tekstur sprawdzono offline i w Blenderze, a nie w grze. Przebijanie ciała przez ubranie jest mierzone w punktach ciała, więc mała szczelina między nimi może pozostać niewidoczna. Nie testowano drgań. Każdy mod przetestuj w grze.",
     "Blender Bridge": "Blender Bridge",
     "Blender Bridge (Experimental)...": "Blender Bridge (Eksperymentalne)...",

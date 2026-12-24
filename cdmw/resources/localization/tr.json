@@ -2162,7 +2162,7 @@
     "Blend time": "Karışım süresi",
     "Blend time (s):": "Geçiş süresi (sn):",
     "Blender": "Blender",
-    "Blender & Blender Bridge (Experimental)": "Blender ve Blender Bridge (Deneysel)",
+    "Blender and Blender Bridge (Experimental)": "Blender ve Blender Bridge (Deneysel)",
     "Blender 5.1.1 and 5.3.1 are the versions proven. The checks ran on CDMW's own test files, one in a visible window, and the add-on says \"untested version\" for any other Blender. Cloth survival, test poses and texture round trips were checked offline and in Blender, not in game. Body clipping is measured at the body's points, so a small gap between them can stay hidden. Jiggle was not tested. Test every mod in game.": "Kanıtlanmış sürümler Blender 5.1.1 ve 5.3.1'dir. Denetimler CDMW'nin kendi test dosyalarında, biri görünür pencerede olmak üzere yapıldı; eklenti diğer tüm Blender sürümleri için \"untested version\" der. Kumaşın korunması, test pozları ve doku gidiş dönüşleri oyunda değil, çevrimdışı ve Blender'da denetlendi. Bedenin giysiden çıktığı yerler bedenin noktalarında ölçülür; aralarındaki küçük bir boşluk gözden kaçabilir. Çalkalama test edilmedi. Her modu oyunda test edin.",
     "Blender Bridge": "Blender Bridge",
     "Blender Bridge (Experimental)...": "Blender Bridge (Deneysel)...",

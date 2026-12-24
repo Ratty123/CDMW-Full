@@ -612,7 +612,7 @@ def speed_tools() -> list[Tool]:
 
     return [
         tool("speed.workspace", READ, EXPERIMENTAL + "The speed workspace hosted across Motion & Combat (animation), "
-             "Prefabs & World (prefabs) and Game Tables (tables) via the legacy speed_prefabs route (Authoring): "
+             "Prefabs & World (prefabs) and Game Tables (tables) via the legacy speed_prefabs route: "
              "show it, optionally on a "
              "page, a set (chart path), a prefab (opened in its Prefab Inspector beside the search results) or a "
              "speed table (loaded in place), and return what it shows: the set and its factors, the review, the "

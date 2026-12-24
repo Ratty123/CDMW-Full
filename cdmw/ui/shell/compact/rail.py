@@ -119,7 +119,7 @@ class CompactWorkspaceRail(QFrame):
         header.setChecked(expanded)
         layout.addWidget(header)
         body = QWidget()
-        body.setObjectName(f"CompactCategory{category}")
+        body.setObjectName(f"CompactCategory{category.title().replace(' ', '')}")
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(6, 2, 6, 4)
         body_layout.setSpacing(1)

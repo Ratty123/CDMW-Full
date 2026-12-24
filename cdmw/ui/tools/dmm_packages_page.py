@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QHeaderView, QL
 
 from cdmw import constants
 from cdmw.services.settings_service import resolve_settings_file_path
+from cdmw.ui.next_step import highlight_next_step
 from cdmw.ui.widgets import EmptyStateTreeWidget, request_settings_sync
 
 PACKAGES_SETTING = "mod_management/dmm_packages"
@@ -47,8 +48,6 @@ class DmmPackagesPage(QWidget):
         toolbar.addWidget(self.add_items)
         self.send_dmm_button = QPushButton(self.tr("Send to DMM…"))
         self.send_dmm_button.setObjectName("mod_management_send_dmm")
-        self.send_dmm_button.setProperty("newItemPrimary", True)
-        self.send_dmm_button.setProperty("primaryAction", True)
         self.send_dmm_button.setToolTip(self.tr("Write the selected item packages, or all of them when none is selected, "
                                                 "as one DMM mod named CDMW items. Sending again replaces it."))
         self.send_dmm_button.clicked.connect(self._send_to_dmm)
@@ -181,6 +180,11 @@ class DmmPackagesPage(QWidget):
         self.details_button.setEnabled(ready and len(selected) == 1)
         self.remove_selected.setEnabled(bool(selected) and not self._working)
         total = self.selection.topLevelItemCount()
+        # Nothing to send yet: adding a package is the next step.
+        highlight_next_step((self.add_items, self.send_dmm_button), self.send_dmm_button if total else self.add_items)
+        self.send_dmm_button.setVisible(bool(total))
+        self.details_button.setVisible(bool(total))
+        self.remove_selected.setVisible(bool(total))
         self.count.setText(self.tr("{value_0} selected · {value_1} packages").format(value_0=len(selected), value_1=total)
                            if selected else self.tr("{value_0} packages").format(value_0=total))
 

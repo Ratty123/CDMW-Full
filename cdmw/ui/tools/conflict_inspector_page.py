@@ -1,4 +1,4 @@
-"""Mod Management's Conflict Inspector page (plan `#6` M2).
+"""Mod Management's Conflicts page (Conflict Inspector, plan `#6` M2).
 
 Layer 1 (scan): every game path two or more of DMM's mods write, the winner DMM's
 manifest serves (or the one its order predicts), shadowed losers, files DMM merges,
@@ -35,9 +35,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.next_step import highlight_next_step
 from cdmw.workers.project_jobs import ProjectJobRunner
 
-_OUTCOME = {"shadowed": "Shadowed", "identical": "Identical copies", "dmm_merged": "Merged by DMM",
+_OUTCOME = {"shadowed": "One mod wins", "identical": "Same file in each", "dmm_merged": "Merged by DMM",
             "disabled_only": "Only disabled mods lose"}
 
 
@@ -78,23 +79,24 @@ class ConflictInspectorPage(QWidget):
         self.banner.hide()
         layout.addWidget(self.banner)
         self.experimental_label = QLabel(self.tr(
-            "Experimental: DMM conflict and merge detection is verified offline only; in-game load order is unverified."
+            "Experimental: worked out from DMM's files only. The load order in game is not verified."
         ), self)
         self.experimental_label.setObjectName("HintLabel")
         self.experimental_label.setWordWrap(True)
         layout.addWidget(self.experimental_label)
         row = QHBoxLayout()
-        self.scan_button = QPushButton(self.tr("Scan Loadout"), self)
+        self.scan_button = QPushButton(self.tr("Find Conflicts"), self)
+        self.scan_button.setToolTip(self.tr("List every game file that two or more of DMM's mods change."))
         self.scan_button.setObjectName("ConflictInspectorScan")
         self.include_disabled = QCheckBox(self.tr("Include disabled mods"), self)
         self.include_disabled.setObjectName("ConflictInspectorIncludeDisabled")
-        self.deep_scan = QCheckBox(self.tr("Deep Scan All"), self)
+        self.deep_scan = QCheckBox(self.tr("Check every file"), self)
         self.deep_scan.setObjectName("ConflictInspectorDeepScan")
-        self.deep_scan.setToolTip(self.tr("Check every file for DLC shadowing and companions, not only the colliding "
-                                          "ones. Slower."))
+        self.deep_scan.setToolTip(self.tr("Also look for DLC copies and companion files outside the conflicts. "
+                                          "Slower."))
         self.dry_run_label = QLabel("", self)
         self.dry_run_label.setObjectName("ConflictInspectorDryRun")
-        self.clear_dry_run_button = QPushButton(self.tr("Clear Dry-Run"), self)
+        self.clear_dry_run_button = QPushButton(self.tr("Leave It Out"), self)
         self.clear_dry_run_button.setObjectName("ConflictInspectorClearDryRun")
         self.cancel_button = QPushButton(self.tr("Cancel"), self)
         self.cancel_button.setObjectName("ConflictInspectorCancel")
@@ -112,9 +114,10 @@ class ConflictInspectorPage(QWidget):
         split = QSplitter(Qt.Orientation.Horizontal, self)
         self.tree = QTreeWidget(split)
         self.tree.setObjectName("ConflictInspectorTree")
-        self.tree.setHeaderLabels([self.tr("Game file"), self.tr("Conflict outcome"), self.tr("Serving mod"),
+        self.tree.setHeaderLabels([self.tr("Game file"), self.tr("What happens"), self.tr("Mod that wins"),
                                    self.tr("Decided by")])
         self.tree.setUniformRowHeights(True)
+        self.tree.setAccessibleDescription(self.tr("No two mods change the same file."))
         self.tree.currentItemChanged.connect(lambda _current, _previous: self._show_details())
         details = QWidget(split)
         details_layout = QVBoxLayout(details)
@@ -151,6 +154,7 @@ class ConflictInspectorPage(QWidget):
         self.export_button.clicked.connect(self._export)
         self.handoff_button.clicked.connect(self._handoff)
         self.copy_steps_button.clicked.connect(self._copy_steps)
+        highlight_next_step((self.scan_button,), self.scan_button)
         self._sync_buttons()
 
     # ------------------------------------------------------------ state
@@ -165,10 +169,19 @@ class ConflictInspectorPage(QWidget):
         self.scan_button.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
         self.export_button.setEnabled(self.scan is not None and not busy)
-        self.copy_steps_button.setEnabled(self.scan is not None and bool(self.scan.guidance()))
-        self.handoff_button.setEnabled(self.handoff_combo.count() > 0 and not busy)
+        has_steps = self.scan is not None and bool(self.scan.guidance())
+        has_handoffs = self.handoff_combo.count() > 0
+        self.copy_steps_button.setEnabled(has_steps)
+        self.handoff_button.setEnabled(has_handoffs and not busy)
+        # Buttons appear when they have something to work on.
+        self.cancel_button.setVisible(busy)
+        self.export_button.setVisible(self.scan is not None)
+        self.copy_steps_button.setVisible(has_steps)
+        self.handoff_combo.setVisible(has_handoffs)
+        self.handoff_button.setVisible(has_handoffs)
+        self.dry_run_label.setVisible(self.dry_run_dir is not None)
         self.clear_dry_run_button.setVisible(self.dry_run_dir is not None)
-        self.dry_run_label.setText(self.tr("Dry-run: {name}").format(name=self.dry_run_dir.name)
+        self.dry_run_label.setText(self.tr("Shown as if sent: {name}").format(name=self.dry_run_dir.name)
                                    if self.dry_run_dir is not None else "")
 
     def set_game_root(self, _root: str) -> None:
@@ -224,7 +237,7 @@ class ConflictInspectorPage(QWidget):
                 dry = project_dry_run(project, default_build_context(game or None, stop_event=stop), stop_event=stop)
             return "scan", scan_conflicts(inventory, dry_run=dry, include_disabled=include, stop_event=stop)
 
-        self._set_status(self.tr("Scanning..."))
+        self._set_status(self.tr("Looking for conflicts..."))
         self.jobs.start("scan", job)
 
     def _start_semantics(self) -> None:
@@ -246,7 +259,7 @@ class ConflictInspectorPage(QWidget):
             return "semantics", (scan, analyze_semantics(scan, read_game=reader, dlc_paths=dlc, cache=cache,
                                                          deep=deep, stop_event=stop))
 
-        self._set_status(self.tr("Checking the colliding files..."))
+        self._set_status(self.tr("Checking the files in conflict..."))
         self.jobs.start("semantics", job)
 
     def _job_finished(self, _generation: int, _name: str, result: object) -> None:
@@ -257,7 +270,7 @@ class ConflictInspectorPage(QWidget):
             if payload.conflicts or payload.dry_run is not None:
                 self._start_semantics()
             else:
-                self._set_status(self.tr("No conflicts: no two enabled mods write the same file."))
+                self._set_status(self.tr("No conflicts: no two enabled mods change the same file."))
         elif kind == "merge":
             outcome, lines = payload
             self.details.setPlainText("\n".join(lines))
@@ -279,12 +292,11 @@ class ConflictInspectorPage(QWidget):
         self.tree.clear()
         banners = list(scan.banners)
         if scan.dry_run is not None and scan.dry_run.blocked:
-            banners.append(self.tr("The project's build is blocked; the dry-run shows what would be sent once it "
-                                   "builds."))
+            banners.append(self.tr("The project cannot be built yet. This shows what would be sent once it can."))
         self.banner.setText("\n".join(banners))
         self.banner.setVisible(bool(banners))
         for warning in scan.siblings:
-            item = QTreeWidgetItem([warning.package, self.tr("Sibling mistake"), ", ".join(warning.members), ""])
+            item = QTreeWidgetItem([warning.package, self.tr("Variants enabled together"), ", ".join(warning.members), ""])
             item.setData(0, Qt.ItemDataRole.UserRole, ("sibling", warning.package))
             self.tree.addTopLevelItem(item)
         for conflict in scan.conflicts:
@@ -324,9 +336,9 @@ class ConflictInspectorPage(QWidget):
             conflict = next((item for item in scan.conflicts if item.path == key), None)
             if conflict is not None:
                 if conflict.winner is not None:
-                    lines.append(self.tr("Served: {name}").format(name=conflict.winner.name))
+                    lines.append(self.tr("Wins: {name}").format(name=conflict.winner.name))
                 for loser in conflict.losers:
-                    lines.append(self.tr("Shadowed: {name}").format(name=loser.name))
+                    lines.append(self.tr("Loses: {name}").format(name=loser.name))
             if self.semantics is None:
                 lines.append(self.tr("Checking this file..."))
             else:

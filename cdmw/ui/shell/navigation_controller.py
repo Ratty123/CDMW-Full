@@ -20,7 +20,6 @@ class NavigationControllerMixin:
         if hasattr(self.settings_tab, "show_settings_section"):
             self.settings_tab.show_settings_section("paths")
         self.archive.archive_locations_section.set_expanded(True)
-        self.textures.setup_section.set_expanded(False)
         self.textures.paths_section.set_expanded(False)
         self.archive.archive_package_root_edit.setFocus()
 

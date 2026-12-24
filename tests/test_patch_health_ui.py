@@ -46,11 +46,14 @@ def test_audit_preview_and_apply_keep_third_party_mods_unticked_and_untouched(ap
         page.start_audit()
         assert pump(app, lambda: page.audit is not None and not page.jobs.busy)
         rows = {page.tree.topLevelItem(i).text(0): page.tree.topLevelItem(i) for i in range(page.tree.topLevelItemCount())}
-        assert rows["Their Strings"].text(1) == "Unverified Third-Party"
+        assert rows["Their Strings"].text(1) == "Unknown"
+        assert rows["Their Strings"].toolTip(1) == "Unverified Third-Party"
+        assert page.audit_button.property("primaryAction") and page.apply_button.isHidden()
         assert not rows["Their Strings"].flags() & Qt.ItemFlag.ItemIsUserCheckable, "a third-party mod cannot be ticked"
         assert not page.preview_button.isEnabled()
         rows["Outfit"].setCheckState(0, Qt.CheckState.Checked)
         assert page.preview_button.isEnabled() and not page.apply_button.isEnabled()
+        assert page.preview_button.property("primaryAction") and not page.audit_button.property("primaryAction")
         page.preview_button.click()
         assert pump(app, lambda: page.rebase_plan is not None and not page.jobs.busy)
         assert "Outfit:" in page.details.toPlainText() and page.apply_button.isEnabled()
@@ -60,7 +63,7 @@ def test_audit_preview_and_apply_keep_third_party_mods_unticked_and_untouched(ap
         page.preview_button.click()
         assert pump(app, lambda: page.rebase_plan is not None and not page.jobs.busy)
         page.apply_button.click()
-        assert pump(app, lambda: "Rebase finished" in page.status.text())
+        assert pump(app, lambda: "Update finished" in page.status.text())
         assert fingerprint(world.third) == third_before
         assert "navy" in (world.output / "Outfit").joinpath("ui", "xml", "hud.css").read_text()
     finally:

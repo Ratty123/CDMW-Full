@@ -1,6 +1,6 @@
 # Textures
 
-Owns the unified **Authoring > Textures** workspace, with one asset list and job.
+Owns the unified **Make > Textures** workspace, with one asset list and job.
 `TexturesWorkspace` reuses the existing editor for Edit sessions, layers, and history;
 Recolor keeps package/ZIP analysis and material-color rules; Upscale reuses the existing
 batch pipeline. Replace exposes bulk matching and mod-package output directly. Review &
@@ -93,7 +93,7 @@ Edited sessions export their current flattened image.
 
 ## Standalone texture .cdmw packages
 
-**Authoring > Textures > Texture .cdmw...** opens the package editor in every
+**Make > Textures > Texture .cdmw...** opens the package editor in every
 texture mode. Choose the game archive folder, filter and **Find existing textures**,
 then select an existing registered target. Choose a prepared replacement DDS,
 review the affected path, package UUID and source/replacement hashes, and write

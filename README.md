@@ -18,29 +18,32 @@ DMM mod packages.
 
 ## Features
 
-**Assets**
-- **[Archive Browser](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-archive-browser)** — Find, preview, and extract game assets, including Body & Face Finder.
-- **[Create New Item](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-create-new-item)** — Create equipment from templates or imported models as DMM mods or `.cdmw` packages.
+**Find**
+- **[Browse Archives](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-archive-browser)** — Find, preview, and extract game assets, including Body & Face Finder.
 - **[Model Library](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-model-library)** — Preview local or catalogue models and send them to Create New Item.
-- **[Icon Creator](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-item-icons)** — Prepare item icons and build compatible replacement packages.
 
-**Authoring**
+**Make**
+- **[Create New Item](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-create-new-item)** — Create equipment from templates or imported models as DMM mods or `.cdmw` packages.
 - **[Mesh Editor](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mesh-editor)** — Edit meshes, materials, textures, UVs, cloth/physics, hair, and body refits. [Replace an existing model with its imported PBR textures](cdmw/ui/mesh_editor/README.md#materials-and-diagnostics) or [apply a PAC reshape at every viewing distance](cdmw/ui/mesh_editor/README.md#apply-shape-edits-to-all-lods) (experimental). Export OBJ, FBX or GLB and import OBJ, FBX, DAE, glTF or GLB.
-- **[Placement & Animations](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-placement-and-animations)** — Move weapon carry sockets, swap or edit animations, and adjust hand-off timing.
-- **[Speed & Prefabs](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-speed-and-prefabs)** *(experimental)* — Tune character action-chart speeds, prefab values, and movement tables as DMM mods.
 - **[Textures](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-textures)** — Edit layered textures, replace files in bulk, recolour, upscale, and export DDS.
+- **[Item Icons](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-item-icons)** — Prepare item icons and build compatible replacement packages.
+- **[Motion & Combat](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-placement-and-animations)** — Move weapon carry sockets, change move speeds (experimental), swap, edit or record animations, and adjust a move's events.
+- **[Audio & Voiceover](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-audio-and-voiceover)** *(experimental)* — Hear and replace voice lines and sounds, and change volumes.
+- **[Edit Translations](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Edit game language tables or loose `.paloc` files, with optional AI assistance.
 
-**Utilities**
-- **[Mod Management](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mod-management)** — List `.cdmw` item packages and send them to DMM.
-- **[Format Explorer](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** — Check which file formats and edit operations are supported.
-- **[Translations](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Edit game language tables or loose `.paloc` files, with optional AI assistance.
-- **[Research](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** & **[Text Search](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Review texture families and references, or search archive and loose text files.
+**My mods**
+- **[Drafts & Mods](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-projects-and-conflicts)** — Reopen saved work and combine drafts and mods into one mod.
+- **[Mod Management](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-mod-management)** — List `.cdmw` item packages, send them to DMM, and check mods after a game update or against each other.
+
+**Look things up**
+- **[Asset Research](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** & **[Search File Text](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-translations-and-text-search)** — Review texture families and references, or search archive and loose text files.
+- **[Inspect File Formats](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-formats-and-research)** — Check which file formats and edit operations are supported.
 
 ## Install
 
 1. Download and run `CDMW.exe`. Check **Help > About** or Windows file properties for the version.
-2. Set the game folder in **Settings > Paths > Archive Locations**.
-3. Open **Assets > Browse Archives** to inspect files, or choose a tool from the workspace sidebar.
+2. Set the game folder in **Settings > Paths > Game folder**.
+3. Open **Find > Browse Archives** to inspect files, or choose a tool from the workspace sidebar.
 
 The portable app includes its required runtimes and DDS tools. Blender (for FBX import in Create New Item and Mesh Editor) and Real-ESRGAN NCNN / chaiNNer (for upscaling) are optional.
 
@@ -54,10 +57,10 @@ can also resize textures on selected meshes and restore the imported images.
 ## Safety and limitations
 
 - **Choose one mod to extend.** In Create New Item, select the mod folder itself after enabling **Add to existing mod**. If the optional ZIP already exists, confirm its replacement separately. In Translations, use a fresh name for an unrelated package. Confirming an update keeps the previous translation folder as a backup.
-- **Review changes before publishing.** Patch Health includes removals in the preview. If a project, package or mod changes during review, reopen or preview the current version before trying again.
+- **Review changes before publishing.** **Mod Management > After a game update** includes removals in the preview. If a project, package or mod changes during review, reopen or preview the current version before trying again.
 - **Never writes into the game folder.** Browsing, previewing, and extracting are read-only; outputs are written as DMM mod folders or `.cdmw` packages sent via **Mod Management**. **Browse Archives > Restore Backup...** and **Remove What an Older CDMW Installed...** ask first before undoing older CDMW installs.
 - **DMM-only mod output.** DMM (Definitive Mod Manager) is the supported mod manager after the October 2026 DLC; CDMW game overlays and direct archive patching are disabled.
-- **Experimental authoring needs in-game testing.** Hair Tools, Tattoos, generated cloth guides and weapon colliders, material/shader experiments, mesh texture editing, **Speed & Prefabs**, and item stats, perks, recipes, and rewards are experimental; previews approximate the game and do not guarantee in-game behavior.
+- **Experimental authoring needs in-game testing.** Hair Tools, Tattoos, generated cloth guides and weapon colliders, material/shader experiments, mesh texture editing, **move speeds**, and item stats, perks, recipes, and rewards are experimental; previews approximate the game and do not guarantee in-game behavior.
 - **AI connections are experimental.** `Settings > AI connections` lets local AI apps operate CDMW's controls; review every change, test in game, and keep approval prompts on. No AI tool writes into the game folder, and calls log to `workspace\logs\ai-calls.log`. [AI Connections (MCP)](https://github.com/Ratty123/CDMW-Full/wiki/Home#guide-ai-connections) explains what works, how to connect an AI app and what it may do without asking.
 - **Format support is operation-specific.** Reading a file does not mean every part of it can be edited; check **Inspect File Formats** or the [capability manifest](schemas/archive_content_capabilities.v1.json).
 

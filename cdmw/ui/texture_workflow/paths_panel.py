@@ -11,7 +11,7 @@ class TextureWorkflowPathsPanelMixin:
     """Build texture workflow path inputs shared with Settings."""
 
     def _build_texture_workflow_paths_section(self) -> None:
-        self.paths_section = CollapsibleSection("Paths", expanded=False)
+        self.paths_section = CollapsibleSection("Texture folders", expanded=False)
         paths_group = QWidget()
         paths_layout = QGridLayout(paths_group)
         paths_layout.setContentsMargins(0, 0, 0, 0)

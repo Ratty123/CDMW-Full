@@ -13,25 +13,25 @@ class CompactToolSpec:
     icon: str
 
 
-COMPACT_CATEGORY_ORDER = ("Assets", "Authoring", "Utilities")
+COMPACT_CATEGORY_ORDER = ("Find", "Make", "My mods", "Look things up")
 
 COMPACT_TOOL_SPECS = (
-    CompactToolSpec("archive_browser", "Browse Archives", "Assets", "folder"),
-    CompactToolSpec("new_item_studio", "Create New Item", "Assets", "add"),
-    CompactToolSpec("model_library", "Model Library", "Assets", "model"),
-    CompactToolSpec("item_icons", "Item Icons", "Assets", "image"),
-    CompactToolSpec("mesh_editor", "Mesh Editor", "Authoring", "mesh"),
-    CompactToolSpec("saved_work", "Drafts & Mods", "Authoring", "layers"),
+    CompactToolSpec("archive_browser", "Browse Archives", "Find", "folder"),
+    CompactToolSpec("model_library", "Model Library", "Find", "model"),
+    CompactToolSpec("new_item_studio", "Create New Item", "Make", "add"),
+    CompactToolSpec("mesh_editor", "Mesh Editor", "Make", "mesh"),
+    CompactToolSpec("textures", "Textures", "Make", "brush"),
+    CompactToolSpec("item_icons", "Item Icons", "Make", "image"),
     # Speed & Prefabs was dissolved into Motion & Combat (Moves & Speed);
     # `speed_prefabs` still resolves for the AI tools (`speed_prefabs/hosting.py`).
-    CompactToolSpec("placement_studio", "Motion & Combat", "Authoring", "person"),
-    CompactToolSpec("audio_studio", "Audio & Voiceover", "Authoring", "audio"),
-    CompactToolSpec("textures", "Textures", "Authoring", "brush"),
-    CompactToolSpec("mod_management", "Mod Management", "Utilities", "package"),
-    CompactToolSpec("format_explorer", "Inspect File Formats", "Utilities", "document"),
-    CompactToolSpec("translation_studio", "Edit Translations", "Utilities", "globe"),
-    CompactToolSpec("research", "Asset Research", "Utilities", "book"),
-    CompactToolSpec("text_search", "Search File Text", "Utilities", "search"),
+    CompactToolSpec("placement_studio", "Motion & Combat", "Make", "person"),
+    CompactToolSpec("audio_studio", "Audio & Voiceover", "Make", "audio"),
+    CompactToolSpec("translation_studio", "Edit Translations", "Make", "globe"),
+    CompactToolSpec("saved_work", "Drafts & Mods", "My mods", "layers"),
+    CompactToolSpec("mod_management", "Mod Management", "My mods", "package"),
+    CompactToolSpec("research", "Asset Research", "Look things up", "book"),
+    CompactToolSpec("text_search", "Search File Text", "Look things up", "search"),
+    CompactToolSpec("format_explorer", "Inspect File Formats", "Look things up", "document"),
 )
 
 _COMPACT_TOOL_SPECS_BY_KEY = {spec.key: spec for spec in COMPACT_TOOL_SPECS}

@@ -160,9 +160,10 @@ class AboutDocumentationEnglishMixin:
                 <p>Use the <a href="topic:documentation_index">Documentation Index</a> for the complete reference.</p>
                 <table>
                   <tr><th>Area</th><th>Tools</th></tr>
-                  <tr><td>Assets</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:archive_browser">Archive Browser</a>, <a href="topic:model_library">Model Library</a>, and <a href="topic:icon_creator">Icon Creator</a></td></tr>
-                  <tr><td>Authoring</td><td><a href="topic:mesh_editor">Mesh Editor</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, <a href="topic:morph_refit">Morph &amp; Refit</a>, <a href="topic:blender_bridge">Blender Bridge</a>, and <a href="topic:workflow_overview">Textures</a></td></tr>
-                  <tr><td>Utilities</td><td><a href="topic:mod_management">Mod Management</a>, <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>, <a href="topic:format_explorer">Format Explorer</a>, <a href="topic:translation_studio">Translations</a>, <a href="topic:research">Research</a>, and <a href="topic:text_search">Text Search</a></td></tr>
+                  <tr><td>Find</td><td><a href="topic:archive_browser">Browse Archives</a> and <a href="topic:model_library">Model Library</a></td></tr>
+                  <tr><td>Make</td><td><a href="topic:new_item_studio">Create New Item</a>, <a href="topic:mesh_editor">Mesh Editor</a> (with <a href="topic:morph_refit">Morph &amp; Refit</a> and the <a href="topic:blender_bridge">Blender Bridge</a>), <a href="topic:workflow_overview">Textures</a>, <a href="topic:icon_creator">Item Icons</a>, <a href="topic:placement_studio">Motion &amp; Combat</a>, <a href="topic:audio_studio">Audio &amp; Voiceover</a>, and <a href="topic:translation_studio">Edit Translations</a></td></tr>
+                  <tr><td>My mods</td><td><a href="topic:projects_conflicts">Drafts &amp; Mods</a> and <a href="topic:mod_management">Mod Management</a></td></tr>
+                  <tr><td>Look things up</td><td><a href="topic:research">Asset Research</a>, <a href="topic:text_search">Search File Text</a>, and <a href="topic:format_explorer">Inspect File Formats</a></td></tr>
                 </table>
                 <p>On a first run, follow the <a href="topic:first_run_checklist">First Run Checklist</a>. The app opens in Compact Workspace.</p>
                 <p><b>Help &gt; Documentation</b> opens the GitHub Wiki manual in your interface language. If CDMW cannot open a browser, it opens the built-in manual.</p>
@@ -186,7 +187,7 @@ class AboutDocumentationEnglishMixin:
                 <ol>
                   <li>In <b>Settings &gt; Appearance</b>, choose the language and shared theme you want.</li>
                   <li>In <b>Settings &gt; Setup</b>, run <b>Init Workspace</b> if you want the app to create its usual working folders, then review the status of bundled and optional helpers.</li>
-                  <li>In <b>Settings &gt; Paths &gt; Archive Locations</b>, set <b>Game / Package</b> to the Crimson Desert folder or package root before the first Archive Browser scan.</li>
+                  <li>In <b>Settings &gt; Paths</b>, set <b>Game folder</b> to the Crimson Desert folder or package root before the first Archive Browser scan.</li>
                   <li>Start in <b>Archive Browser</b> for read-only discovery: scan, filter, preview, inspect Asset Family links, and extract a small sample before opening an authoring tool.</li>
                   <li>Use the <a href="topic:documentation_index">Documentation Index</a> or search to choose a tool.</li>
                   <li>For <b>Textures &gt; Upscale</b>, set <b>Original DDS root</b>, <b>PNG root</b>, and <b>Output root</b>. Test with <b>Disabled</b> first, then a configured <b>Real-ESRGAN NCNN</b> or <b>chaiNNer</b> backend.</li>
@@ -439,7 +440,7 @@ class AboutDocumentationEnglishMixin:
                 "keywords": "archive browser pamt paz scan preview filter extract patch mod ready mesh audio video text dds workflow research texture editor item finder dmm active mod shadowed placement hkx bnk wem wwise sound bank",
                 "html": """
                 <p><b>Archive Browser</b> scans and browses Crimson Desert archives in flat or tree view. Use it to preview and extract files or write supported edits as loose DMM mods.</p>
-                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Archive Locations &gt; Game / Package</b> first. Optional global sidecar indexing can take a long time because it reads many material sidecars to build reverse texture connections. If you enable it, let it complete; worker count and cache behavior are configured in <b>Settings &gt; Performance</b>.</div>
+                <div class="doc-callout doc-warning"><b>First scan note:</b> set <b>Settings &gt; Paths &gt; Game folder</b> first. Optional global sidecar indexing can take a long time because it reads many material sidecars to build reverse texture connections. If you enable it, let it complete; worker count and cache behavior are configured in <b>Settings &gt; Performance</b>.</div>
                 <p>Game-folder scans ignore bin64 (including BSX, CDAL, dmm, CrimsonFastLoad, and .CrimsonModsCache) as well as top-level BSX, CDAL, CrimsonFastLoad, dmm, and .CrimsonModsCache by default. Saved custom exclusion lists stay unchanged. To exclude a mod loader or dump folder manually, add bin64 or that folder in Settings &gt; Paths &gt; Ignored folders, then reload or refresh the archives. No files are deleted.</p>
                 <p>If a scan fails, the error window shows the failing archive path when the worker provides it. For a recognised mod or backup folder, Exclude folder and refresh saves that folder in Ignored folders and starts a new scan. This does not delete files. Original game archives and unknown folders do not receive this shortcut; review Details and verify the installation when appropriate.</p>
                 <table>
@@ -517,7 +518,7 @@ class AboutDocumentationEnglishMixin:
                 "html": """
                 <h4>Scan packages</h4>
                 <ol>
-                  <li>Set the package root in <b>Settings &gt; Paths &gt; Archive Locations</b>. This should be the Crimson Desert folder or package root that contains the game archive files.</li>
+                  <li>Set the package root in <b>Settings &gt; Paths &gt; Game folder</b>. This should be the Crimson Desert folder or package root that contains the game archive files.</li>
                   <li>Click <b>Scan</b>. Use the cached result on repeat scans when the package files have not changed.</li>
                   <li>Use <b>Refresh</b> after a game update. The button changes to <b>Cancel</b> from the first version check, and Scan and the game-folder field wait until the refresh ends.</li>
                   <li>Use flat view when searching broadly and tree view when following folders.</li>
@@ -559,7 +560,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Only the fields listed above can change here. Branches, conditions and other frame-event contents stay as shipped, and the shared commonactioninfo tables cannot be edited; Motion &amp; Combat edits combat windows and branch window values and adds or removes frame events and windows. CDMW warns when a clip, blend space or sequencer is not in the game's archives, or when a socket, part or effect name is not in the chart; a socket or part the character does not have does nothing. If a new clip is longer or shorter, adjust the animation's start and end times. Clip changes (once every chart that plays the clip was changed), the chart speed rate and speed windows worked in game; setting Body mask to FullBody on fist_upper's idle rows was also externally reported working in game. Other timing values, event edits, other masks and paired lower-clip edits have not been tested in game yet.</p>
                 <p>Asset Family lists a clip's event metadata, distance LOD and other voice-language copies as Path layout. A lip-sync clip and the voice line with the same name and language are paired as Line name; neither file names the other. Wwise sound details show the codec, length, loop points and markers.</p>
                 <p>The search is read-only and cancellable. Files above 32 MiB are skipped; searches continue in bounded batches without a fixed total byte limit, up to 2,000 results. Review skipped, unreadable and unsupported counts; no matches does not mean unused.</p>
-                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Authoring. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Animation &gt; Set Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
+                <p>To change how fast moves play, use <a href="topic:placement_studio">Motion &amp; Combat</a> under Make. Click Action Charts and choose Animation Speed in Motion &amp; Combat (Experimental)..., or right-click an action chart (.paac), to open Moves &amp; Animation &gt; Set Speed on that chart's set. Open in Motion &amp; Combat shows the chart's combat events and combos.</p>
                 <p>Edit Game Table Values also offers AI movement speeds and the pushed object speed rate (experimental, not tested in game).</p>
                 <h4>Inspect and patch raw bytes (Advanced)</h4>
                 <ol>
@@ -576,7 +577,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Select a value, type the new value and click Set value, or use Bulk edit (Set, Multiply or Add with optional Min and Max) and click Add to mod to queue matching rows at once.</li>
                   <li>Name the mod and click Write DMM Mod…, then enable it in DMM and click Mount. Use Open Existing Mod… to reload a table mod you wrote earlier, or Export Loose Files… to save the edited table files to a folder.</li>
                 </ol>
-                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Conflict Inspector and Patch Health can merge and rebase compatible mods. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
+                <p>Write DMM Mod… embeds .cdpatch recipes in the mod manifest so Mod Management can merge compatible mods and update them after a game update. Drop chances are in millionths: 1,000,000 is every time. Only fixed-width values can change (no text edits or added rows); rows that exist only in the DLC cannot change for DMM compatibility, and none of these changes have been tested in game. To ship table changes with a new item, use Game table changes… on Create New Item's Stats step.</p>
                 <h4>Replace sounds and edit sound banks</h4>
                 <ol>
                   <li>To replace a sound, right-click a <code>.wem</code> and choose <b>Import WAV as Loose Mod</b>, or right-click a <code>.bnk</code> and choose <b>Replace Embedded Sound as Loose Mod</b> to pick one of the sounds it carries.</li>
@@ -641,7 +642,7 @@ class AboutDocumentationEnglishMixin:
                   <li>Select any file types with Ctrl or Shift, then right-click a selected row and choose Extract Selected. Mixed formats are supported.</li>
                   <li>Choose Extract Filtered from Actions or a file's right-click menu to extract every result of the applied search, including unloaded pages. Apply changed filters with Search first.</li>
                   <li>Right-click a folder and choose Export Folder... to extract its matching contents and subfolders.</li>
-                  <li>Set the Extract folder in Archive Locations, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
+                  <li>Set <b>Extract to</b> in <b>Settings &gt; Paths</b>, then review the destination and existing-file options. Files keep their original formats and folder paths; OBJ/FBX conversion is separate.</li>
                   <li>Individual file selections are limited to 4,096 rows. Use Extract Filtered or Export Folder... for larger sets.</li>
                   <li>Exports wait until every file is on disk before reporting success. Turn off <b>Settings &gt; Performance &gt; Export safety</b> for much faster exports of many files; a power loss or system crash right after such an export can leave some exported files empty or incomplete.</li>
                   <li>Extract supported DDS/images when needed, then open the dedicated texture tool directly. Archive Browser keeps texture processing out of its normal action surface.</li>
@@ -1080,30 +1081,30 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Build several tools' edits into one DMM mod from a project, see which DMM mod wins each file, and check mods against the game build (experimental).",
                 "keywords": "projects cdmwproj workspace unified mod build send to dmm preset component recipe studio add to active project export import zip conflict inspector dry-run scan loadout shadowed winner load order siblings patch health audit rebase verified healthy auto-rebasable stale incompatible third-party report experimental",
                 "html": """
-                <p><b>Drafts &amp; Mods</b> (Authoring) holds project workspaces, and <b>Mod Management</b> (Utilities) has the Conflict Inspector and Patch Health tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
+                <p><b>Drafts &amp; Mods</b> can combine several edits into one mod, and <b>Mod Management</b> has the Conflicts and After a game update tabs. A project (.cdmwproj) gathers edits from several tools and builds them as one DMM mod. The game's files and DMM's settings are only read.</p>
                 <p><b>Build a project</b></p>
                 <ol>
-                  <li>In Project workspace (.cdmwproj, experimental) click New... and choose an empty folder. To return to a project later, choose it in the project box.</li>
-                  <li>Click Add Recipe... or Add Mod Folder... to bring files in. Select drafts, built mods or item packages in the list and click Link Selected Work (they stay where they are) or Adopt Selected Work (their files are copied into the project).</li>
+                  <li>Open Combine into one mod (experimental) in Drafts &amp; Mods, click New... and choose an empty folder. To return to a project later, choose it in the project box or click Open...</li>
+                  <li>Link to Project... adds saved drafts, built mods or item packages where they are; Copy into Project... adds copies. Add Table Recipe... and Copy Mod Folder into Project... bring other files in.</li>
                   <li>Add to Active Project (.cdmwproj, experimental), at the bottom of Audio &amp; Voiceover, adds its replacements and volume changes as one component. The Active Project is the one you opened last here; adding again under the same name replaces it.</li>
-                  <li>Untick a component in the Included column to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
-                  <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build until you untick one of them or select the conflict in the Priority winners table and click Choose Priority Winner... (Clear Winner removes an override).</li>
-                  <li>Click Build Unified Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export .cdmwproj.zip... shares the project without game files or your PC's paths. Import .cdmwproj.zip... reads one. Keep the output separate from the project and its inputs.</li>
+                  <li>Untick a component to leave it out, move it with Earlier or Later, and keep a set with Save Preset...</li>
+                  <li>Click Check Build. It writes nothing. Tables and string files that two components change are merged record by record; any other file they write differently blocks the build until you untick one of them or select the file under When two mods change the same file and click Choose Which One Wins... (Clear Choice forgets it).</li>
+                  <li>Click Build Mod... and choose a folder, or tick Send to DMM first. Enable the mod in DMM and mount it. Export... shares the project as a .cdmwproj.zip without game files or your PC's paths. Import... reads one. Keep the output separate from the project and its inputs.</li>
                 </ol>
                 <p><b>See who wins each file</b></p>
                 <ol>
-                  <li>Open Mod Management &gt; Conflict Inspector and click Scan Loadout.</li>
-                  <li>Each row is a file two or more mods write: Game file, Conflict outcome (Shadowed, Identical copies, Merged by DMM, Sibling mistake), Serving mod and Decided by. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
-                  <li>Tick Include disabled mods or Deep Scan All for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor or a merge of table recipes into a new mod.</li>
-                  <li>Click Dry-Run in Conflict Inspector in Drafts &amp; Mods to add a project's planned mod as the last mod before it is sent. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
+                  <li>Open Mod Management &gt; Conflicts and click Find Conflicts.</li>
+                  <li>Each row is a file two or more mods change: what happens (one mod wins, same file in each, merged by DMM, variants enabled together), the mod that wins and what decided it. DMM's manifest means the mount names the winner; Predicted from DMM's order means the later mod wins.</li>
+                  <li>Tick Include disabled mods or Check every file for more. Select a row for details; Open carries a finding to Combine, the Mesh Editor or a merge of table recipes into a new mod.</li>
+                  <li>Click Check Against My Mods... in Drafts &amp; Mods to see a project's planned mod as the last mod before it is sent; Leave It Out removes it again. Copy DMM Steps lists what to change in DMM; Export Report... saves a report with your paths replaced.</li>
                 </ol>
-                <p><b>Check mods against the game build</b></p>
+                <p><b>Check mods after a game update</b></p>
                 <ol>
-                  <li>Open Mod Management &gt; Patch Health and click Audit Loadout. Every project and DMM mod gets a tier: Verified Healthy, Auto-Rebasable, Stale / Review Needed, Incompatible or Unverified Third-Party.</li>
-                  <li>A mod CDMW did not write is always Unverified Third-Party. It shows notes labelled as heuristics, cannot be ticked and is never changed.</li>
-                  <li>Tick CDMW-written, Auto-Rebasable entries and click Preview Rebase. Review changes and removals before clicking Apply Rebase. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts &amp; Mods.</li>
+                  <li>Open Mod Management &gt; After a game update and click Check My Mods. Every project and DMM mod gets a state: Up to date (Verified Healthy), CDMW can update it (Auto-Rebasable), Needs your check (Stale / Review Needed), Does not fit this game version (Incompatible) or Unknown (Unverified Third-Party).</li>
+                  <li>A mod CDMW did not write is always Unknown. It shows signs CDMW saw, cannot be ticked and is never changed.</li>
+                  <li>Tick mods CDMW can update and click Preview Update. Review changes and removals before clicking Update Mods. Preview again if the game, project or mod changed. Build projects with deferred item packages in Drafts &amp; Mods.</li>
                 </ol>
-                <div class="doc-callout doc-warning"><b>Experimental:</b> projects, the Conflict Inspector and Patch Health have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. AI apps can read all three through experimental tools that change nothing.</div>
+                <div class="doc-callout doc-warning"><b>Experimental:</b> projects, Conflicts and After a game update have only been checked offline, on test files and made-up DMM folders. Not tested: whether DMM mounts a unified mod, whether the game reads the loose tables and other files it holds, which mod wins in the running game (the winner is read from DMM's files or predicted from its order), and what a real game update does to a mod. AI apps can read all three through experimental tools that change nothing.</div>
                 """,
             },
             {
@@ -1231,7 +1232,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Asset Research studies the textures in the current Archive Browser view: how they group into sets, what type each texture is, what refers to them, and how your rebuilt textures compare with the originals. It only reads the archives and does not change game files.</p>
                 <ol>
                   <li>Load the archives in Archive Browser and filter it to the files you want to study.</li>
-                  <li>Open Asset Research under Utilities and click Refresh Research. Texture Sets, Classification Review, Heatmap and Texture Analysis show this snapshot until you refresh again; References looks things up in the current archive, and UI Constraints has its own scan.</li>
+                  <li>Open Asset Research and click Refresh Research. Texture Sets, Classification Review, Heatmap and Texture Analysis show this snapshot until you refresh again; References looks things up in the current archive, and UI Constraints has its own scan.</li>
                   <li>Choose a page in the row of tabs. On most pages the Archive Files panel on the right lists the same files; select one to preview it. Classification Review and Texture Analysis show their own details there instead.</li>
                 </ol>
                 <table>
@@ -1294,7 +1295,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "Send .cdmw item packages to DMM and inspect mounted DMM mods and file overlaps.",
                 "keywords": "utilities mods cdmw cditem item package send dmm identities mounted overlaps conflicts",
                 "html": """
-                <p>Mod Management has four tabs: <b>Item Packages</b> sends CDMW item packages to DMM, <b>Mounted in DMM</b> inspects what DMM currently mounts for the game, and <b>Conflict Inspector</b> and <b>Patch Health</b> check the whole loadout (see <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>).</p>
+                <p>Mod Management has four tabs: <b>Item Packages</b> sends CDMW item packages to DMM, <b>Mounted in DMM</b> inspects what DMM currently mounts for the game, and <b>Conflicts</b> and <b>After a game update</b> check all your mods (see <a href="topic:projects_conflicts">Projects &amp; Conflicts</a>).</p>
                 <h3>Item Packages</h3>
                 <p>DMM (Definitive Mod Manager) loads CDMW's items into the game. Item Packages keeps a list of .cdmw item packages and sends them to DMM as one mod.</p>
                 <ol>

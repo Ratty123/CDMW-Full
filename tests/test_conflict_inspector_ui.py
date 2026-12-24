@@ -46,7 +46,7 @@ def test_mod_management_shows_the_conflict_inspector_whatever_the_folder_tools_f
                                health=health)
     try:
         titles = [pages.tabText(index) for index in range(pages.count())]
-        assert "Conflict Inspector" in titles and "Patch Health" in titles
+        assert "Conflicts" in titles and "After a game update" in titles
         assert not pages.tabBar().isHidden()
         pages.open_page(conflicts)
         assert pages.current_page() is conflicts
@@ -74,7 +74,7 @@ def test_a_scan_fills_the_tree_and_runs_layer_two_on_its_own(app, tmp_path):
         item = page.tree.topLevelItem(0)
         assert item.text(0) == PAC and item.text(2) == "Knight" and item.childCount() == 1
         page.tree.setCurrentItem(item)
-        assert "Shadowed: Rogue" in page.details.toPlainText()
+        assert "Loses: Rogue" in page.details.toPlainText()
         assert page.export_button.isEnabled()
     finally:
         page.request_shutdown()
