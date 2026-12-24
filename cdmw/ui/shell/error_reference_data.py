@@ -10567,7 +10567,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive preview failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 459,
+      "cdmw/ui/archive_browser/preview_result.py": 465,
       "cdmw/ui/archive_browser/workers.py": 989
     }
   },
@@ -11725,7 +11725,7 @@ MESSAGE_REFERENCE = [
     "message": "Converted thumbnail could not be decoded.",
     "recovery": "format",
     "sources": {
-      "cdmw/workers/archive_item_finder_workers.py": 109
+      "cdmw/workers/archive_item_finder_workers.py": 107
     }
   },
   {
@@ -11733,7 +11733,7 @@ MESSAGE_REFERENCE = [
     "message": "Converted thumbnail was not published.",
     "recovery": "write",
     "sources": {
-      "cdmw/workers/archive_item_finder_workers.py": 106
+      "cdmw/workers/archive_item_finder_workers.py": 104
     }
   },
   {
@@ -13227,7 +13227,7 @@ MESSAGE_REFERENCE = [
     "message": "Loose File Preview",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 54
+      "cdmw/ui/archive_browser/preview_result.py": 55
     }
   },
   {
@@ -15412,7 +15412,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview package validation failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 197
+      "cdmw/ui/archive_browser/preview_result.py": 203
     }
   },
   {
@@ -15420,7 +15420,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview package validation failed: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 201
+      "cdmw/ui/archive_browser/preview_result.py": 207
     }
   },
   {
@@ -15436,7 +15436,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview rejected the prepared package.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 201
+      "cdmw/ui/archive_browser/preview_result.py": 207
     }
   },
   {
@@ -17775,7 +17775,7 @@ MESSAGE_REFERENCE = [
     "message": "The model decoder completed, but no canonical Preview package was published. The legacy renderer is not used as a fallback.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 201
+      "cdmw/ui/archive_browser/preview_result.py": 207
     }
   },
   {
@@ -18613,7 +18613,7 @@ MESSAGE_REFERENCE = [
     "message": "Using external loose-file preview from {result.loose_file_path}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/preview_result.py": 55
+      "cdmw/ui/archive_browser/preview_result.py": 56
     }
   },
   {
@@ -30090,7 +30090,7 @@ MESSAGE_REFERENCE = [
     "message": "0 or 1",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 174
+      "cdmw/ui/new_item/game_tables_editor.py": 175
     }
   },
   {
@@ -30829,7 +30829,7 @@ MESSAGE_REFERENCE = [
     "message": "Check the reward quantity range and raw weight.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/reward_editor.py": 163
+      "cdmw/ui/new_item/reward_editor.py": 164
     }
   },
   {
@@ -31078,7 +31078,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the layers: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/new_item/panels_model.py": 1875
+      "cdmw/ui/new_item/panels_model.py": 1856
     }
   },
   {
@@ -31343,7 +31343,7 @@ MESSAGE_REFERENCE = [
     "message": "Editable text exceeds the protocol limit.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/new_item/rust_ui_document.py": 474
+      "cdmw/ui/new_item/rust_ui_document.py": 501
     }
   },
   {
@@ -31375,7 +31375,7 @@ MESSAGE_REFERENCE = [
     "message": "Effect metadata could not be indexed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/effect_workspace.py": 695
+      "cdmw/ui/new_item/effect_workspace.py": 696
     }
   },
   {
@@ -31391,7 +31391,7 @@ MESSAGE_REFERENCE = [
     "message": "Effects could not be loaded: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/effect_workspace.py": 478
+      "cdmw/ui/new_item/effect_workspace.py": 479
     }
   },
   {
@@ -32162,7 +32162,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid recipe ingredient",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 282
+      "cdmw/ui/new_item/recipe_editor.py": 284
     }
   },
   {
@@ -32170,7 +32170,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid recipe output",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 292
+      "cdmw/ui/new_item/recipe_editor.py": 294
     }
   },
   {
@@ -33236,7 +33236,7 @@ MESSAGE_REFERENCE = [
     "message": "Not attached: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_stats.py": 674
+      "cdmw/ui/new_item/panels_stats.py": 686
     }
   },
   {
@@ -33647,7 +33647,7 @@ MESSAGE_REFERENCE = [
     "message": "Select an output that produces the new item",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 295
+      "cdmw/ui/new_item/recipe_editor.py": 297
     }
   },
   {
@@ -34994,7 +34994,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 778
+      "cdmw/ui/new_item/panels_output.py": 783
     }
   },
   {
@@ -35107,7 +35107,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 700
+      "cdmw/ui/new_item/panels_output.py": 705
     }
   },
   {
@@ -35123,7 +35123,7 @@ MESSAGE_REFERENCE = [
     "message": "The presentation exceeds its control-tree limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/ui/new_item/rust_ui_document.py": 389
+      "cdmw/ui/new_item/rust_ui_document.py": 416
     }
   },
   {
@@ -36054,7 +36054,7 @@ MESSAGE_REFERENCE = [
     "message": "This reward entry already has a selected operation.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/reward_editor.py": 168
+      "cdmw/ui/new_item/reward_editor.py": 169
     }
   },
   {
@@ -36070,7 +36070,7 @@ MESSAGE_REFERENCE = [
     "message": "This row exists only in the DLC copy; a DMM mod cannot change it.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 907
+      "cdmw/ui/new_item/game_tables_editor.py": 921
     }
   },
   {
@@ -36391,7 +36391,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown knowledge requirement",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/recipe_editor.py": 298
+      "cdmw/ui/new_item/recipe_editor.py": 300
     }
   },
   {
@@ -36495,7 +36495,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/ui/new_item/panels_template.py": 330
+      "cdmw/ui/new_item/panels_template.py": 332
     }
   },
   {
@@ -36583,7 +36583,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported control {unknown}: {}",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 542
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 550
     }
   },
   {
@@ -36591,7 +36591,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported control: {unknown}",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 545
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 553
     }
   },
   {
@@ -37758,7 +37758,7 @@ MESSAGE_REFERENCE = [
     "message": "{int(rule.minimum)} to {int(rule.maximum)}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 176
+      "cdmw/ui/new_item/game_tables_editor.py": 177
     }
   },
   {
@@ -38272,7 +38272,7 @@ MESSAGE_REFERENCE = [
     "message": "{reason} Apply these numeric placement values without a visual review?",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/effect_workspace.py": 424
+      "cdmw/ui/new_item/effect_workspace.py": 425
     }
   },
   {
@@ -38352,7 +38352,7 @@ MESSAGE_REFERENCE = [
     "message": "{rule.minimum} to {rule.maximum}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/game_tables_editor.py": 166
+      "cdmw/ui/new_item/game_tables_editor.py": 167
     }
   },
   {
@@ -43217,7 +43217,7 @@ MESSAGE_REFERENCE = [
     "message": "A direct preview package cannot request another fast tier.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 844
+      "cdmw/services/mesh_rust_preview_cache.py": 849
     }
   },
   {
@@ -44367,7 +44367,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1422,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5352
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5354
     }
   },
   {
@@ -44384,7 +44384,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1404,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5339
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5341
     }
   },
   {
@@ -44770,7 +44770,7 @@ MESSAGE_REFERENCE = [
     "message": "Body and garment Parts must be different",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3385
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3387
     }
   },
   {
@@ -47487,7 +47487,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save editor layout: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2377
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2379
     }
   },
   {
@@ -47975,7 +47975,7 @@ MESSAGE_REFERENCE = [
     "message": "Deleting whole parts requires Free Edit. To remove a part from the exported PAC, untick Include instead.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4858
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4860
     }
   },
   {
@@ -50469,7 +50469,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layer visibility cannot change in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5226
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5228
     }
   },
   {
@@ -50477,7 +50477,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layers cannot be activated in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5208
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5210
     }
   },
   {
@@ -56270,7 +56270,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod folder not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 134
+      "cdmw/ui/mesh_editor/saved_work_page.py": 116
     }
   },
   {
@@ -56446,7 +56446,7 @@ MESSAGE_REFERENCE = [
     "message": "Model resolution failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/tab.py": 329
+      "cdmw/ui/model_library/tab.py": 334
     }
   },
   {
@@ -57959,7 +57959,7 @@ MESSAGE_REFERENCE = [
     "message": "Not chosen",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2807
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2809
     }
   },
   {
@@ -60046,7 +60046,7 @@ MESSAGE_REFERENCE = [
     "message": "Package file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 144
+      "cdmw/ui/mesh_editor/saved_work_page.py": 126
     }
   },
   {
@@ -60777,7 +60777,7 @@ MESSAGE_REFERENCE = [
     "message": "Preserve each vertex's local offset from the body. This mode can bend a connected piece. Inward tightening requires Surface or Rigid component.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3653
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3655
     }
   },
   {
@@ -61749,7 +61749,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core cloth constraint count is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 195
+      "cdmw/services/mesh_rust_preview_cache.py": 196
     }
   },
   {
@@ -61757,7 +61757,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core cloth constraint resources are incomplete or corrupt.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 217
+      "cdmw/services/mesh_rust_preview_cache.py": 218
     }
   },
   {
@@ -61765,7 +61765,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core cloth particle count is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 193
+      "cdmw/services/mesh_rust_preview_cache.py": 194
     }
   },
   {
@@ -61773,7 +61773,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core cloth particle resources are incomplete or corrupt.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 215
+      "cdmw/services/mesh_rust_preview_cache.py": 216
     }
   },
   {
@@ -61781,7 +61781,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core overlay manifest is missing or invalid.",
     "recovery": "missing",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 166
+      "cdmw/services/mesh_rust_preview_cache.py": 167
     }
   },
   {
@@ -61789,7 +61789,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core overlay manifest is not a JSON object.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 168
+      "cdmw/services/mesh_rust_preview_cache.py": 169
     }
   },
   {
@@ -61797,7 +61797,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview-core overlay normalization is invalid.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 172
+      "cdmw/services/mesh_rust_preview_cache.py": 173
     }
   },
   {
@@ -61854,7 +61854,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/services/mesh_dotnet_reference_composite.py": 265,
-      "cdmw/services/mesh_rust_preview_cache.py": 841
+      "cdmw/services/mesh_rust_preview_cache.py": 846
     }
   },
   {
@@ -61974,7 +61974,7 @@ MESSAGE_REFERENCE = [
     "message": "Python preview decoder produced no canonical mesh geometry.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 320
+      "cdmw/services/mesh_rust_preview_cache.py": 321
     }
   },
   {
@@ -62615,7 +62615,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement is unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3857
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3859
     }
   },
   {
@@ -62711,7 +62711,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires captured .pac_xml sidecar for Existing Game Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4215
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4217
     }
   },
   {
@@ -63639,7 +63639,7 @@ MESSAGE_REFERENCE = [
     "message": "Rig inspection cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2738
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2740
     }
   },
   {
@@ -63679,7 +63679,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4192
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4194
     }
   },
   {
@@ -63863,7 +63863,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved work could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 632
+      "cdmw/ui/mesh_editor/saved_work_page.py": 623
     }
   },
   {
@@ -64818,7 +64818,7 @@ MESSAGE_REFERENCE = [
     "message": "Source file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 132
+      "cdmw/ui/mesh_editor/saved_work_page.py": 114
     }
   },
   {
@@ -65631,7 +65631,7 @@ MESSAGE_REFERENCE = [
     "message": "Textures missing from the file",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4240
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4242
     }
   },
   {
@@ -65647,7 +65647,7 @@ MESSAGE_REFERENCE = [
     "message": "That did not work: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 621
+      "cdmw/ui/mesh_editor/saved_work_page.py": 612
     }
   },
   {
@@ -68593,7 +68593,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4239
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4241
     }
   },
   {
@@ -68753,7 +68753,7 @@ MESSAGE_REFERENCE = [
     "message": "Tightness requires Surface or Rigid component mode on every selected garment.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3688
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3690
     }
   },
   {
@@ -68777,7 +68777,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool change cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2744
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2746
     }
   },
   {
@@ -68961,7 +68961,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5642
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5644
     }
   },
   {
@@ -69909,7 +69909,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported preview interaction profile: {profile}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 1066,
+      "cdmw/services/mesh_rust_preview_cache.py": 1071,
       "cdmw/services/mesh_rust_preview_package.py": 3058
     }
   },
@@ -70054,7 +70054,7 @@ MESSAGE_REFERENCE = [
     "message": "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2795
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2797
     }
   },
   {
@@ -70558,7 +70558,7 @@ MESSAGE_REFERENCE = [
     "message": "ZIP model selection cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/model_library/tab.py": 351
+      "cdmw/ui/model_library/tab.py": 356
     }
   },
   {
@@ -78823,7 +78823,7 @@ MESSAGE_REFERENCE = [
     "message": "preview cache publication failed.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 703
+      "cdmw/services/mesh_rust_preview_cache.py": 708
     }
   },
   {
@@ -78976,7 +78976,7 @@ MESSAGE_REFERENCE = [
     "message": "preview package cache publication failed.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 549
+      "cdmw/services/mesh_rust_preview_cache.py": 550
     }
   },
   {
@@ -78992,7 +78992,7 @@ MESSAGE_REFERENCE = [
     "message": "preview package preparation cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 95,
+      "cdmw/services/mesh_rust_preview_cache.py": 96,
       "cdmw/services/mesh_rust_preview_files.py": 129,
       "cdmw/services/mesh_rust_preview_package.py": 496
     }
@@ -80140,7 +80140,7 @@ MESSAGE_REFERENCE = [
     "message": "rust_model_preview_direct_tier_failed identity=%s; continuing with full quality",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 1006
+      "cdmw/services/mesh_rust_preview_cache.py": 1011
     }
   },
   {
@@ -80148,7 +80148,7 @@ MESSAGE_REFERENCE = [
     "message": "rust_preview_direct_tier_failed source=%s; continuing with full quality",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/mesh_rust_preview_cache.py": 747
+      "cdmw/services/mesh_rust_preview_cache.py": 752
     }
   },
   {
@@ -82859,7 +82859,7 @@ MESSAGE_REFERENCE = [
     "message": "{missing} left out",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4066
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4068
     }
   },
   {
@@ -83414,7 +83414,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4459
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4461
     }
   },
   {
@@ -83422,7 +83422,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4445
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4447
     }
   },
   {
@@ -86039,7 +86039,7 @@ MESSAGE_REFERENCE = [
     "message": "Cancelled; nothing was saved.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 459
+      "cdmw/ui/audio_studio/voiceover_page.py": 460
     }
   },
   {
@@ -86416,7 +86416,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a picture and the game icon it replaces.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 230
+      "cdmw/ui/item_icons/tab.py": 235
     }
   },
   {
@@ -86488,7 +86488,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 203
+      "cdmw/ui/item_icons/tab.py": 208
     }
   },
   {
@@ -88731,7 +88731,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/replace_assistant/build.py": 211,
       "cdmw/ui/replace_assistant/queue.py": 226,
       "cdmw/ui/shell/utility_controller.py": 225,
-      "cdmw/ui/text_search/controller.py": 658,
+      "cdmw/ui/text_search/controller.py": 654,
       "cdmw/ui/text_search/export_actions.py": 141
     }
   },
@@ -88772,7 +88772,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Translations is not available here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 425
+      "cdmw/ui/audio_studio/voiceover_page.py": 426
     }
   },
   {
@@ -88837,7 +88837,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/core/item_icon.py": 682,
-      "cdmw/ui/item_icons/tab.py": 349
+      "cdmw/ui/item_icons/tab.py": 354
     }
   },
   {
@@ -89518,7 +89518,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated Mesh Editor icon was not found: {source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 389
+      "cdmw/ui/item_icons/tab.py": 394
     }
   },
   {
@@ -91154,7 +91154,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 240
+      "cdmw/ui/item_icons/tab.py": 245
     }
   },
   {
@@ -93197,7 +93197,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching file was found for the current query.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/text_search/controller.py": 571
+      "cdmw/ui/text_search/controller.py": 570
     }
   },
   {
@@ -93702,7 +93702,7 @@ MESSAGE_REFERENCE = [
     "message": "Only you can use this control in CDMW: AI connections, their approvals, Full access, the game folder and what writes into the game are never driven by a tool.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 392
+      "cdmw/mcp/ui_menus.py": 409
     }
   },
   {
@@ -95289,7 +95289,7 @@ MESSAGE_REFERENCE = [
     "message": "Row {row} showed no menu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 410
+      "cdmw/mcp/ui_menus.py": 427
     }
   },
   {
@@ -98398,7 +98398,7 @@ MESSAGE_REFERENCE = [
     "message": "The menu did not answer in time; it was closed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 303
+      "cdmw/mcp/ui_menus.py": 306
     }
   },
   {
@@ -100150,7 +100150,7 @@ MESSAGE_REFERENCE = [
     "message": "This control has no menu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 363
+      "cdmw/mcp/ui_menus.py": 380
     }
   },
   {
@@ -100158,7 +100158,7 @@ MESSAGE_REFERENCE = [
     "message": "This control showed no menu here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 410
+      "cdmw/mcp/ui_menus.py": 427
     }
   },
   {
@@ -100327,6 +100327,14 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/core/item_use_reward.py": 47
+    }
+  },
+  {
+    "area": "other",
+    "message": "This list has no column headings.",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/mcp/ui_menus.py": 353
     }
   },
   {
@@ -101433,7 +101441,7 @@ MESSAGE_REFERENCE = [
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/item_icon.py": 684,
-      "cdmw/ui/item_icons/tab.py": 351,
+      "cdmw/ui/item_icons/tab.py": 356,
       "cdmw/workers/item_icon_workers.py": 314
     }
   },
@@ -104735,7 +104743,7 @@ MESSAGE_REFERENCE = [
     "message": "menu names an entry by its text, or a path such as 'Export > Export File'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 63
+      "cdmw/mcp/ui_menus.py": 66
     }
   },
   {
@@ -105578,7 +105586,7 @@ MESSAGE_REFERENCE = [
     "message": "row applies to a list, table or tree.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 357
+      "cdmw/mcp/ui_menus.py": 374
     }
   },
   {
@@ -106989,10 +106997,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
-    "message": "{_each(_BUTTONS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {button_x}px; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"false\"] { background: {theme['button']}; color: {theme['text']}; border: 1px solid {theme['border']}; } QToolButton[autoRaise=\"false\"]:hover:enabled { background: {theme['button_hover']}; border-color: {theme['border_strong']}; } QToolButton[autoRaise=\"false\"]:pressed:enabled { background: {theme['button_pressed']}; } QToolButton[autoRaise=\"false\"]:disabled { color: {theme['button_disabled_text']}; background: {theme['button_disabled']}; } QToolButton[autoRaise=\"true\"] { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 2}px; border: 1px solid transparent; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"true\"]:hover:enabled { background: {theme['button_hover']}; } QPushButton:checked, QToolButton:checked { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent']}; } QPushButton:checked:hover:enabled, QToolButton:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border-color: {theme['text_strong']}; } QToolButton#NavigationVisibilityToggle:checked { background: transparent; border-color: transparent; } QPushButton::menu-indicator, QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right; right: 6px; } QPushButton[hasMenu=\"true\"], QToolButton[hasMenu=\"true\"] { padding-right: {button_x + 14}px; } QToolButton[helpMark=\"true\"], QPushButton[helpMark=\"true\"] { min-width: 16px; max-width: 16px; min-height: 16px; max-height: 16px; padding: 0px; color: {theme['text_muted']}; background: transparent; border: 1px solid {theme['border']}; border-radius: 9px; } QToolButton[helpMark=\"true\"]:hover:enabled, QPushButton[helpMark=\"true\"]:hover:enabled { color: {theme['text_strong']}; border-color: {theme['border_strong']}; } QToolButton[iconOnly=\"true\"], QPushButton[iconOnly=\"true\"] { padding: {pad_y}px 4px; min-width: {control}px; } {_each(_FIELDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } QComboBox { padding-right: 24px; } QSpinBox, QDoubleSpinBox, QAbstractSpinBox[cleanField=\"true\"] { min-height: {control + 2}px; max-height: {control + 2}px; padding: {pad_y - 1}px 4px {pad_y - 1}px {pad_x}px; } QTextEdit, QPlainTextEdit, QTextBrowser { padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } {_each(_PANELS)} { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_each(_LISTS)} { padding: 4px; } {_inside(_LISTS)} { background: transparent; border: none; border-radius: 0px; padding: 0px; } QComboBox QAbstractItemView { padding: 2px; } {_each(_LISTS, ':focus')} { border: {edge}; } {_each(_LISTS, '::item')} { height: {row}px; padding: 0px {pad_x - 2}px; } QHeaderView::section { height: {row}px; padding: 0px {pad_x}px; font-weight: 400; text-align: left; } QCheckBox, QRadioButton { min-height: {control}px; spacing: 6px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator, {_each(_LISTS, '::indicator')} { width: {mark - 2}px; height: {mark - 2}px; border-radius: 3px; } QRadioButton::indicator { border-radius: {mark // 2}px; } QSlider::groove:horizontal { height: 4px; border: none; border-radius: 2px; background: {theme['button_hover']}; } QSlider::sub-page:horizontal { border-radius: 2px; background: {theme['accent']}; } QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0px; border: none; border-radius: 6px; background: {theme['text']}; } QSlider::handle:horizontal:hover { background: {theme['text_strong']}; } QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled { background: {theme['button_disabled_text']}; } QTabWidget::pane { border-radius: 0px; } QTabBar::tab { min-height: {control}px; padding: {pad_y}px {button_x}px; margin-right: 2px; border-radius: 0px; font-weight: 400; } QTabWidget[pageTabs=\"true\"]::pane { border: none; margin-top: 0px; } QTabBar[pageTabs=\"true\"]::tab, QPushButton[modeButton=\"true\"] { background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 0px 4px 0px 0px; } QTabWidget[pageTabs=\"true\"] > QTabBar::tab { margin-bottom: 6px; } QTabBar[pageTabs=\"true\"]::tab:hover:!selected, QPushButton[modeButton=\"true\"]:hover:enabled { background: {theme['button_hover']}; border: 1px solid transparent; border-radius: {RADIUS}px; } QTabBar[pageTabs=\"true\"]::tab:selected, QPushButton[modeButton=\"true\"]:checked, QPushButton[modeButton=\"true\"]:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent_soft']}; } QToolButton#EditorToolButton[pageTab=\"true\"] { background: transparent; color: {theme['text_muted']}; border: none; border-bottom: 2px solid transparent; border-radius: 0px; padding: {pad_y}px {button_x}px; } QToolButton#EditorToolButton[pageTab=\"true\"]:hover:enabled { background: transparent; color: {theme['text_strong']}; } QToolButton#EditorToolButton[pageTab=\"true\"]:checked, QToolButton#EditorToolButton[pageTab=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_strong']}; border-bottom: 2px solid {theme['accent']}; } QToolButton#EditorToolButton[hasMenu=\"true\"] { padding-right: 22px; } QPushButton[taskRow=\"true\"] { min-height: {control + 8}px; max-height: {control + 8}px; padding: {pad_y}px 12px; text-align: left; } QFrame[rule=\"true\"] { background: {theme['border']}; border: none; } QSplitter::handle:horizontal { width: {GAP}px; } QSplitter::handle:vertical { height: {GAP}px; } QFrame#CompactNavigationColumn, QFrame#CompactBottomStatusStrip { background: transparent; border: none; } {_each(_NAV)} { min-height: {control}px; max-height: {control}px; background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 1px 0px; padding: 3px 8px; text-align: left; } {_each(_NAV, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } {_each(_NAV, ':pressed')} { background: {theme['button_pressed']}; } {_each(_NAV, ':focus')} { border: 1px solid {theme['accent']}; } {_each(_NAV, ':checked')}, {_each(_NAV, ':checked:hover:enabled')} { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_NAV, ':disabled')} { color: {theme['button_disabled_text']}; } QToolButton[compactCategoryHeader=\"true\"] { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; border-radius: {RADIUS}px; padding: 8px 8px 2px 8px; text-align: left; font-weight: 600; } QToolButton[compactCategoryHeader=\"true\"]:checked, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; } QToolButton[compactCategoryHeader=\"true\"]:hover, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { color: {theme['text_strong']}; } QToolButton[compactCategoryHeader=\"true\"]:focus { border: 1px solid {theme['accent']}; } QFrame#CompactWorkspaceRail, QScrollArea#CompactToolScrollArea, QWidget#CompactToolRailContent, QWidget#CompactRailFooter { background: transparent; border: none; } QWidget#CompactRailFooter { border-top: 1px solid {theme['border']}; } QFrame[commandBar=\"true\"], QFrame#CompactArchiveCommandStrip { background: transparent; border: none; } {_each(_FOLDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 5}px; background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; border-radius: {RADIUS}px; text-align: left; font-weight: 600; } {_each(_FOLDS, ':checked')} { background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_FOLDS, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } QGroupBox { margin-top: 0px; padding: {metrics['title_room']}px 0px 0px 0px; font-weight: 400; } QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: {pad_x}px; top: 5px; padding: 0px; color: {theme['text_strong']}; font-weight: 600; } QGroupBox[section=\"true\"] { background: transparent; border: none; padding: {metrics['title_room'] - 4}px 0px 0px 0px; } QGroupBox[section=\"true\"]::title { left: 0px; top: 2px; } QScrollArea > QWidget > QWidget { background: transparent; } QWidget#EmptyStatePanel { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_inside(('QWidget#EmptyStatePanel',))} { background: transparent; border: none; } QLabel#PreviewLabel, QFrame[previewWell=\"true\"], PreviewScrollArea { background: {theme['field']}; border: {edge}; border-radius: {RADIUS}px; color: {theme['text_muted']}; } PreviewScrollArea QLabel#PreviewLabel { background: transparent; border: none; } QLabel#EmptyStateTitle { color: {theme['text']}; font-weight: 400; } QLabel#PageTitle, QLabel#WizardTitle, QLabel[pageTitle=\"true\"] { padding: 0px 6px 0px 0px; qproperty-indent: 0; color: {theme['text_strong']}; font-weight: 600; } QLabel[hint=\"true\"] { color: {theme['text_muted']}; } QLabel[tone=\"error\"], QLabel#HintLabel[tone=\"error\"] { color: {theme['error']}; } QLabel[tone=\"warning\"], QLabel#HintLabel[tone=\"warning\"] { color: {theme['warning_text']}; } QLabel[tone=\"accent\"], QLabel#HintLabel[tone=\"accent\"] { color: {theme['accent']}; } QLabel#FlatSectionTitle { padding: 0px; font-weight: 600; }",
+    "message": "{_each(_BUTTONS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {button_x}px; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"false\"] { background: {theme['button']}; color: {theme['text']}; border: 1px solid {theme['border']}; } QToolButton[autoRaise=\"false\"]:hover:enabled { background: {theme['button_hover']}; border-color: {theme['border_strong']}; } QToolButton[autoRaise=\"false\"]:pressed:enabled { background: {theme['button_pressed']}; } QToolButton[autoRaise=\"false\"]:disabled { color: {theme['button_disabled_text']}; background: {theme['button_disabled']}; } QToolButton[autoRaise=\"true\"] { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 2}px; border: 1px solid transparent; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"true\"]:hover:enabled { background: {theme['button_hover']}; } QPushButton:checked, QToolButton:checked { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent']}; } QPushButton:checked:hover:enabled, QToolButton:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border-color: {theme['text_strong']}; } QToolButton#NavigationVisibilityToggle:checked { background: transparent; border-color: transparent; } QPushButton::menu-indicator, QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right; right: 6px; } QPushButton[hasMenu=\"true\"], QToolButton[hasMenu=\"true\"] { padding-right: {button_x + 14}px; } QToolButton[helpMark=\"true\"], QPushButton[helpMark=\"true\"] { min-width: 16px; max-width: 16px; min-height: 16px; max-height: 16px; padding: 0px; color: {theme['text_muted']}; background: transparent; border: 1px solid {theme['border']}; border-radius: 9px; } QToolButton[helpMark=\"true\"]:hover:enabled, QPushButton[helpMark=\"true\"]:hover:enabled { color: {theme['text_strong']}; border-color: {theme['border_strong']}; } QToolButton[iconOnly=\"true\"], QPushButton[iconOnly=\"true\"] { padding: {pad_y}px 4px; min-width: {control}px; } {_each(_FIELDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } QComboBox { padding-right: 24px; } QSpinBox, QDoubleSpinBox, QAbstractSpinBox[cleanField=\"true\"] { min-height: {control + 2}px; max-height: {control + 2}px; padding: {pad_y - 1}px 4px {pad_y - 1}px {pad_x}px; } QTextEdit, QPlainTextEdit, QTextBrowser { padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } {_each(_PANELS)} { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_each(_LISTS)} { padding: 4px; } {_inside(_LISTS)} { background: transparent; border: none; border-radius: 0px; padding: 0px; } QComboBox QAbstractItemView { padding: 2px; } {_each(_LISTS, ':focus')} { border: {edge}; } {_each(_LISTS, '::item')} { height: {row}px; padding: 0px {pad_x - 2}px; } QHeaderView::section { height: {row}px; padding: 0px {pad_x}px; font-weight: 400; text-align: left; } QCheckBox, QRadioButton { min-height: {control}px; spacing: 6px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator, {_each(_LISTS, '::indicator')} { width: {mark - 2}px; height: {mark - 2}px; border-radius: 3px; } QRadioButton::indicator { border-radius: {mark // 2}px; } QSlider::groove:horizontal { height: 4px; border: none; border-radius: 2px; background: {theme['button_hover']}; } QSlider::sub-page:horizontal { border-radius: 2px; background: {theme['accent']}; } QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0px; border: none; border-radius: 6px; background: {theme['text']}; } QSlider::handle:horizontal:hover { background: {theme['text_strong']}; } QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled { background: {theme['button_disabled_text']}; } QTabWidget::pane { border-radius: 0px; } QTabBar::tab { min-height: {control}px; padding: {pad_y}px {button_x}px; margin-right: 2px; border-radius: 0px; font-weight: 400; } QTabWidget[pageTabs=\"true\"]::pane { border: none; margin-top: 0px; } QTabBar[pageTabs=\"true\"]::tab, QPushButton[modeButton=\"true\"] { background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 0px 4px 0px 0px; } QTabWidget[pageTabs=\"true\"] > QTabBar::tab { margin-bottom: 6px; } QTabWidget[cornerTools=\"true\"] > QTabBar::tab { margin-bottom: 5px; } QTabBar[pageTabs=\"true\"]::tab:hover:!selected, QPushButton[modeButton=\"true\"]:hover:enabled { background: {theme['button_hover']}; border: 1px solid transparent; border-radius: {RADIUS}px; } QTabBar[pageTabs=\"true\"]::tab:selected, QPushButton[modeButton=\"true\"]:checked, QPushButton[modeButton=\"true\"]:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent_soft']}; } QToolButton#EditorToolButton[pageTab=\"true\"] { background: transparent; color: {theme['text_muted']}; border: none; border-bottom: 2px solid transparent; border-radius: 0px; padding: {pad_y}px {button_x}px; } QToolButton#EditorToolButton[pageTab=\"true\"]:hover:enabled { background: transparent; color: {theme['text_strong']}; } QToolButton#EditorToolButton[pageTab=\"true\"]:checked, QToolButton#EditorToolButton[pageTab=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_strong']}; border-bottom: 2px solid {theme['accent']}; } QToolButton#EditorToolButton[hasMenu=\"true\"] { padding-right: 22px; } QPushButton[taskRow=\"true\"] { min-height: {control + 8}px; max-height: {control + 8}px; padding: {pad_y}px 12px; text-align: left; } QPushButton[backRow=\"true\"] { background: transparent; color: {theme['text']}; border: 1px solid transparent; padding: {pad_y}px 8px; text-align: left; } QPushButton[backRow=\"true\"]:hover:enabled { background: {theme['button_hover']}; color: {theme['text_strong']}; } QFrame[rule=\"true\"] { background: {theme['border']}; border: none; } QSplitter::handle:horizontal { width: {GAP}px; } QSplitter::handle:vertical { height: {GAP}px; } QFrame#CompactNavigationColumn, QFrame#CompactBottomStatusStrip { background: transparent; border: none; } {_each(_NAV)} { min-height: {control}px; max-height: {control}px; background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 1px 0px; padding: 3px 8px; text-align: left; } {_each(_NAV, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } {_each(_NAV, ':pressed')} { background: {theme['button_pressed']}; } {_each(_NAV, ':focus')} { border: 1px solid {theme['accent']}; } {_each(_NAV, ':checked')}, {_each(_NAV, ':checked:hover:enabled')} { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_NAV, ':disabled')} { color: {theme['button_disabled_text']}; } QToolButton[compactCategoryHeader=\"true\"] { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; border-radius: {RADIUS}px; padding: 8px 8px 2px 8px; text-align: left; font-weight: 600; } QToolButton[compactCategoryHeader=\"true\"]:checked, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; } QToolButton[compactCategoryHeader=\"true\"]:hover, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { color: {theme['text_strong']}; } QToolButton[compactCategoryHeader=\"true\"]:focus { border: 1px solid {theme['accent']}; } QFrame#CompactWorkspaceRail, QScrollArea#CompactToolScrollArea, QWidget#CompactToolRailContent, QWidget#CompactRailFooter { background: transparent; border: none; } QWidget#CompactRailFooter { border-top: 1px solid {theme['border']}; } QFrame[commandBar=\"true\"], QFrame#CompactArchiveCommandStrip { background: transparent; border: none; } {_each(_FOLDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 5}px; background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; border-radius: {RADIUS}px; text-align: left; font-weight: 600; } {_each(_FOLDS, ':checked')} { background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_FOLDS, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } QGroupBox { margin-top: 0px; padding: {metrics['title_room']}px 0px 0px 0px; font-weight: 400; } QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: {pad_x}px; top: 5px; padding: 0px; color: {theme['text_strong']}; font-weight: 600; } QGroupBox[section=\"true\"] { background: transparent; border: none; padding: {metrics['title_room'] - 4}px 0px 0px 0px; } QGroupBox[section=\"true\"]::title { left: 0px; top: 2px; } QScrollArea > QWidget > QWidget { background: transparent; } QWidget#EmptyStatePanel { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_inside(('QWidget#EmptyStatePanel',))} { background: transparent; border: none; } QLabel#PreviewLabel, QFrame[previewWell=\"true\"], PreviewScrollArea { background: {theme['field']}; border: {edge}; border-radius: {RADIUS}px; color: {theme['text_muted']}; } PreviewScrollArea QLabel#PreviewLabel { background: transparent; border: none; } QLabel#EmptyStateTitle { color: {theme['text']}; font-weight: 400; } QLabel#PageTitle, QLabel#WizardTitle, QLabel[pageTitle=\"true\"] { padding: 0px 6px 0px 0px; qproperty-indent: 0; color: {theme['text_strong']}; font-weight: 600; } QLabel[hint=\"true\"] { color: {theme['text_muted']}; } QLabel[tone=\"error\"], QLabel#HintLabel[tone=\"error\"] { color: {theme['error']}; } QLabel[tone=\"warning\"], QLabel#HintLabel[tone=\"warning\"] { color: {theme['warning_text']}; } QLabel[tone=\"accent\"], QLabel#HintLabel[tone=\"accent\"] { color: {theme['accent']}; } QLabel#FlatSectionTitle { padding: 0px; font-weight: 600; }",
     "recovery": "gpu",
     "sources": {
-      "cdmw/ui/unified_style.py": 109
+      "cdmw/ui/unified_style.py": 116
     }
   },
   {
@@ -107120,7 +107128,7 @@ MESSAGE_REFERENCE = [
     "message": "{clean_label(action.text())} has no submenu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 252
+      "cdmw/mcp/ui_menus.py": 255
     }
   },
   {
@@ -107128,7 +107136,7 @@ MESSAGE_REFERENCE = [
     "message": "{clean_label(found.text())} has no submenu.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 121
+      "cdmw/mcp/ui_menus.py": 124
     }
   },
   {
@@ -109867,7 +109875,7 @@ MESSAGE_REFERENCE = [
     "message": "{prop} of {bus.label} is not a number: {text}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/mixer_page.py": 779
+      "cdmw/ui/audio_studio/mixer_page.py": 778
     }
   },
   {
@@ -111311,7 +111319,7 @@ MESSAGE_REFERENCE = [
     "message": "{where} has no entry {part}. It has: {known}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/ui_menus.py": 116
+      "cdmw/mcp/ui_menus.py": 119
     }
   },
   {
@@ -112511,7 +112519,7 @@ MESSAGE_REFERENCE = [
     "message": "A sound stored inside a bank cannot be added to a project yet. Use Export Mod for it.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 591
+      "cdmw/ui/audio_studio/replacements.py": 592
     }
   },
   {
@@ -113165,7 +113173,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "tools/placement_studio/window_constraints.py": 484,
-      "tools/placement_studio/window_rig_behaviour.py": 428
+      "tools/placement_studio/window_rig_behaviour.py": 430
     }
   },
   {
@@ -113245,7 +113253,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not scale: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window_rig_behaviour.py": 442
+      "tools/placement_studio/window_rig_behaviour.py": 444
     }
   },
   {
@@ -113533,7 +113541,7 @@ MESSAGE_REFERENCE = [
     "message": "Every replacement needs a file first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 589
+      "cdmw/ui/audio_studio/replacements.py": 590
     }
   },
   {
@@ -113605,7 +113613,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected true or false for {row.member}, got {text}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_blend.py": 282
+      "tools/placement_studio/window_blend.py": 284
     }
   },
   {
@@ -115872,7 +115880,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing has been changed yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 587
+      "cdmw/ui/audio_studio/replacements.py": 588
     }
   },
   {
@@ -116562,7 +116570,7 @@ MESSAGE_REFERENCE = [
     "message": "Remove or fix the refused rows first. {plan.refused[0].refusal}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 605
+      "cdmw/ui/audio_studio/replacements.py": 606
     }
   },
   {
@@ -116989,7 +116997,7 @@ MESSAGE_REFERENCE = [
     "message": "Shared by {len(shared)} slots ({names}{more}). Changing it moves all of them, so a mod cannot be saved from that change. To move just this item, use Move it, which gives it a point of its own.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_tasks.py": 498
+      "tools/placement_studio/window_tasks.py": 499
     }
   },
   {
@@ -117399,7 +117407,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives hold no {INIT_BANK_PATH}; scan the game's archives first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 616
+      "cdmw/ui/audio_studio/replacements.py": 617
     }
   },
   {
@@ -117439,7 +117447,7 @@ MESSAGE_REFERENCE = [
     "message": "The charts could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window_combat.py": 1166
+      "tools/placement_studio/window_combat.py": 1199
     }
   },
   {
@@ -119304,7 +119312,7 @@ MESSAGE_REFERENCE = [
     "message": "{entry.skeleton} could not be read: {exc}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window_combat.py": 1462
+      "tools/placement_studio/window_combat.py": 1495
     }
   },
   {
@@ -119496,7 +119504,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 508
+      "cdmw/ui/audio_studio/replacements.py": 509
     }
   },
   {
@@ -119504,7 +119512,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused. Remove or fix the refused rows to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 508
+      "cdmw/ui/audio_studio/replacements.py": 509
     }
   },
   {
@@ -119536,7 +119544,7 @@ MESSAGE_REFERENCE = [
     "message": "{missing} of {count} still need a file.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 274
+      "cdmw/ui/audio_studio/replacements.py": 275
     }
   },
   {
@@ -119984,7 +119992,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window.py": 842
+      "tools/placement_studio/window.py": 841
     }
   },
   {
@@ -126897,7 +126905,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {error}",
     "recovery": "write",
     "sources": {
-      "tools/translation_studio/tab.py": 1116
+      "tools/translation_studio/tab.py": 1114
     }
   },
   {
@@ -126905,7 +126913,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid game language code. Use a code such as eng, rus, or zho-cn.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 722
+      "tools/translation_studio/tab.py": 719
     }
   },
   {
@@ -126913,7 +126921,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid table path. Choose a .paloc path under gamedata/stringtable/binary__.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 715
+      "tools/translation_studio/tab.py": 712
     }
   },
   {
@@ -126937,7 +126945,7 @@ MESSAGE_REFERENCE = [
     "message": "Load failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/tab.py": 761
+      "tools/translation_studio/tab.py": 758
     }
   },
   {
@@ -126945,7 +126953,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export: no lines have been changed.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1106
+      "tools/translation_studio/tab.py": 1104
     }
   },
   {
@@ -126953,7 +126961,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to translate: no lines are in view.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1069
+      "tools/translation_studio/tab.py": 1067
     }
   },
   {
@@ -130263,7 +130271,7 @@ SOURCE_COVERAGE = {
     "code": 8,
     "diagnostic_field": 2,
     "failure": 1,
-    "raise": 12
+    "raise": 13
   },
   "cdmw/mcp/ui_tree.py": {
     "code": 25,
@@ -131823,6 +131831,7 @@ SOURCE_COVERAGE = {
     "diagnostic_field": 7,
     "validation": 1
   },
+  "cdmw/services/preview_part_list.py": {},
   "cdmw/services/preview_rendering_service.py": {
     "raise": 1
   },
@@ -132144,6 +132153,7 @@ SOURCE_COVERAGE = {
     "display": 1,
     "failure": 3
   },
+  "cdmw/ui/archive_browser/file_facts.py": {},
   "cdmw/ui/archive_browser/file_menu.py": {},
   "cdmw/ui/archive_browser/files_panel.py": {},
   "cdmw/ui/archive_browser/filter_controls.py": {},
@@ -132231,6 +132241,7 @@ SOURCE_COVERAGE = {
     "failure": 3,
     "signal": 3
   },
+  "cdmw/ui/archive_browser/list_sizing.py": {},
   "cdmw/ui/archive_browser/loose_donor_scan.py": {
     "diagnostic_field": 1,
     "signal": 1
@@ -133020,6 +133031,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/empty_states.py": {
     "log": 1
   },
+  "cdmw/ui/facts_label.py": {},
   "cdmw/ui/item_icons/__init__.py": {},
   "cdmw/ui/item_icons/controller.py": {
     "dialog": 1
@@ -133047,6 +133059,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/layout_metrics.py": {},
   "cdmw/ui/layout_persistence.py": {},
   "cdmw/ui/layout_utils.py": {},
+  "cdmw/ui/list_columns.py": {},
   "cdmw/ui/localization.py": {
     "failure": 1,
     "finding": 2,
