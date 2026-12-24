@@ -209,6 +209,15 @@ def test_uniform_scale_input_keeps_proportions_and_publishes_once(placement_ui, 
         assert node["props"]["value"] == pytest.approx(expected_value)
 
 
+def test_an_item_that_was_never_placed_has_its_own_size_and_keeps_it_when_moved(placement_ui):
+    controller, panel, bridge = placement_ui
+    assert controller.model_placement.scale == (1.0, 1.0, 1.0)
+    assert [spin.value() for spin in panel.scale_spins] == [1.0, 1.0, 1.0]
+    _send(bridge, panel.offset_spins[0], "number", 0.25)
+    assert controller.model_placement.offset == (0.25, 0.0, 0.0)
+    assert controller.model_placement.scale == (1.0, 1.0, 1.0)
+
+
 def test_uniform_toggle_and_external_placement_keep_independent_edits_intact(placement_ui):
     from cdmw.ui.new_item.model_import import ModelPlacement
 

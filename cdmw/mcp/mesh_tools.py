@@ -868,7 +868,11 @@ def _discard(call) -> dict[str, object]:
         tab = shown_document(context)
         if tab is None or getattr(tab, "standalone_rust_authoring_session", None) is None:
             raise ToolError(UNAVAILABLE, NO_EDITOR)
-        return {"discarded": bool(tab.close_standalone_session())}
+        closed = bool(tab.close_standalone_session())
+        show_empty = getattr(tab, "show_empty_state", None)
+        if closed and callable(show_empty):
+            show_empty()  # the page offers to open a mesh again, instead of the closed one's empty view
+        return {"discarded": closed}
 
     return _act(call, close)
 

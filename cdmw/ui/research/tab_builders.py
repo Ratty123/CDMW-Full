@@ -32,7 +32,6 @@ from cdmw.ui.research.help_widgets import (
     make_research_help_button as _make_help_button,
 )
 from cdmw.ui.research.layout_state import (
-    research_analysis_splitter_default_sizes,
     research_groups_splitter_default_sizes,
     research_reference_splitter_default_sizes,
     research_unknown_splitter_default_sizes,
@@ -188,12 +187,10 @@ def build_classification_review_page(self) -> QWidget:
     selection_row.setSpacing(6)
     self.unknown_select_all_button = QPushButton("Select All Shown")
     self.unknown_clear_family_selection_button = QPushButton("Clear Selection")
-    selection_hint = QLabel("Ctrl+click or Shift+click to select several families.")
-    selection_hint.setObjectName("HintLabel")
-    selection_hint.setWordWrap(True)
+    self.unknown_group_tree.setToolTip("Ctrl+click or Shift+click to select several families.")
     selection_row.addWidget(self.unknown_select_all_button)
     selection_row.addWidget(self.unknown_clear_family_selection_button)
-    selection_row.addWidget(selection_hint, stretch=1)
+    selection_row.addStretch(1)
     unknown_left_layout.addLayout(selection_row)
 
     unknown_members_group, unknown_members_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
@@ -251,11 +248,11 @@ def build_classification_review_page(self) -> QWidget:
     self.unknown_preview_button.setVisible(False)
     self.unknown_apply_current_file_button = QPushButton("This File")
     self.unknown_apply_current_file_button.setToolTip("Save the label for the selected DDS file only.")
-    self.unknown_apply_selected_button = QPushButton("Unknown Files In This Family")
+    self.unknown_apply_selected_button = QPushButton("This Family")
     self.unknown_apply_selected_button.setToolTip(
         "Save the label for every still-unknown DDS file in the selected family."
     )
-    self.unknown_apply_group_button = QPushButton("Unknown Files In Selected Families")
+    self.unknown_apply_group_button = QPushButton("Selected Families")
     self.unknown_apply_group_button.setToolTip(
         "Save the label for every still-unknown DDS file in all selected families."
     )
@@ -331,8 +328,10 @@ def build_classification_review_page(self) -> QWidget:
     self.unknown_preview_stack.addWidget(self.unknown_preview_scroll)
     self.unknown_preview_stack.addWidget(self.unknown_preview_info_edit)
     unknown_preview_layout.addWidget(self.unknown_preview_stack, stretch=1)
-    unknown_preview_group.setMinimumWidth(320)
-    unknown_splitter.addWidget(unknown_preview_group)
+    # The picture and what is known about the file stand above each other, beside the list.
+    self.unknown_file_splitter = QSplitter(Qt.Vertical)
+    self.unknown_file_splitter.setChildrenCollapsible(False)
+    self.unknown_file_splitter.addWidget(unknown_preview_group)
 
     unknown_details_group, unknown_details_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
     details_title = QLabel("Details")
@@ -344,8 +343,9 @@ def build_classification_review_page(self) -> QWidget:
         "Select a DDS review item to inspect suggestions, sidecars, DDS facts, and approval guidance."
     )
     unknown_details_layout.addWidget(self.unknown_detail_edit, stretch=1)
-    unknown_details_group.setMinimumWidth(240)
-    unknown_splitter.addWidget(unknown_details_group)
+    self.unknown_file_splitter.addWidget(unknown_details_group)
+    self.unknown_file_splitter.setSizes([440, 300])
+    unknown_splitter.addWidget(self.unknown_file_splitter)
     unknown_splitter.setSizes(research_unknown_splitter_default_sizes())
     self.classification_review_tab = unknown_tab
     return unknown_tab
@@ -514,6 +514,29 @@ def build_preview_zoom_controls() -> tuple[QPushButton, QPushButton, QPushButton
     return zoom_out_button, zoom_fit_button, zoom_100_button, zoom_in_button, zoom_value
 
 
+def _analysis_list(
+    self,
+    storage_name: str,
+    title: str,
+    headers: list[str],
+    first_column: int | None,
+    help_text: str,
+    empty_texts: tuple[str, str],
+) -> EmptyStateTreeWidget:
+    """One list of the Rebuilt Textures page, in a tab of its own so that it has the page's width."""
+
+    tree = EmptyStateTreeWidget(*empty_texts)
+    tree.setRootIsDecorated(False)
+    tree.setAlternatingRowColors(False)
+    tree.setUniformRowHeights(True)
+    tree.setHeaderLabels(headers)
+    if first_column is not None:
+        tree.header().resizeSection(0, first_column)
+    make_research_tree_columns_persistent(tree, self.settings, storage_name)
+    self.analysis_tabs.setTabToolTip(self.analysis_tabs.addTab(tree, title), help_text)
+    return tree
+
+
 def build_texture_tab(self) -> QWidget:
     tab, layout = _page()
     self.analysis_roots_label = QLabel("")
@@ -541,94 +564,44 @@ def build_texture_tab(self) -> QWidget:
     self.analysis_context_label.setObjectName("HintLabel")
     self.analysis_context_label.setVisible(False)
 
-    self.analysis_splitter = QSplitter(Qt.Horizontal)
-    splitter = self.analysis_splitter
-    splitter.setChildrenCollapsible(False)
-    layout.addWidget(splitter, stretch=1)
-
-    mip_group, mip_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        mip_layout,
-        "Mip Analysis",
-        "Compares matching DDS files in Original DDS root and Output root. Results appear only when both roots exist and contain the same relative file path."
+    card, card_layout = _surface_card(margins=(8, 4, 8, 8), spacing=0)
+    self.analysis_tabs = QTabWidget()
+    self.analysis_tabs.setDocumentMode(True)
+    self.mip_tree = _analysis_list(
+        self, "mip", "Mip Analysis", ["Path", "Original", "Rebuilt", "Mips", "Warnings"], 320,
+        "Compares matching DDS files in Original DDS root and Output root. Results appear only when both roots exist and contain the same relative file path.",
+        ("No mip analysis", "Set both DDS folders in Textures, then click Refresh to compare mip behavior."),
     )
-    self.mip_tree = EmptyStateTreeWidget(
-        "No mip analysis",
-        "Set both DDS folders in Textures, then click Refresh to compare mip behavior.",
-    )
-    self.mip_tree.setRootIsDecorated(False)
-    self.mip_tree.setAlternatingRowColors(False)
-    self.mip_tree.setHeaderLabels(["Path", "Original", "Rebuilt", "Mips", "Warnings"])
-    self.mip_tree.header().resizeSection(0, 320)
-    make_research_tree_columns_persistent(self.mip_tree, self.settings, "mip")
-    mip_layout.addWidget(self.mip_tree, stretch=1)
-    splitter.addWidget(mip_group)
-
-    normal_group, normal_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        normal_layout,
-        "Bulk Normal Validator",
+    self.normal_tree = _analysis_list(
+        self, "normal", "Normal Maps", ["Path", "Root", "Format", "Size", "Issues"], 340,
         "Scans normal-like DDS files from the current Original DDS root and Output root independently. "
-        "This can show results even if no rebuilt outputs exist yet."
+        "This can show results even if no rebuilt outputs exist yet.",
+        ("No normal-map validation", "Results appear here once the DDS folders are set in Textures."),
     )
-    self.normal_tree = EmptyStateTreeWidget(
-        "No normal-map validation",
-        "Results appear here once the DDS folders are set in Textures.",
+    self.budget_file_tree = _analysis_list(
+        self, "budget_file", "Size per File", ["Path", "Delta", "Ratio", "Size", "Type", "Risk"], 340,
+        "Exact growth of each DDS file that is in both Original DDS root and Output root.",
+        ("No texture budget data", "Per-file budget rows will appear here after visible textures are analyzed."),
     )
-    self.normal_tree.setRootIsDecorated(False)
-    self.normal_tree.setAlternatingRowColors(False)
-    self.normal_tree.setHeaderLabels(["Path", "Root", "Format", "Size", "Issues"])
-    self.normal_tree.header().resizeSection(0, 340)
-    make_research_tree_columns_persistent(self.normal_tree, self.settings, "normal")
-    normal_layout.addWidget(self.normal_tree, stretch=1)
-    splitter.addWidget(normal_group)
+    self.budget_class_tree = _analysis_list(
+        self, "budget_class", "Size per Type", ["Texture Type", "Affected", "Byte Delta", "Avg Risk", "Band"], None,
+        "Growth and risk per texture type. The risk is an estimate.",
+        ("No class summary", "Class-level budget totals will appear here."),
+    )
+    self.budget_group_tree = _analysis_list(
+        self, "budget_group", "Size per Group", ["Group", "Textures", "Byte Delta", "Avg Ratio", "Risk", "Band"], 300,
+        "Growth and risk per group of terrain-like textures. The grouping and the risk are estimates.",
+        ("No group summary", "Grouped texture budget totals will appear here."),
+    )
+    self.budget_profile_tree = _analysis_list(
+        self, "budget_profile", "Size per Profile", ["Profile", "Total Delta", "Total Ratio", "Changed", "Upscaled"], None,
+        "Growth per texture profile. The profiles are estimates.",
+        ("No profile summary", "Profile budget totals will appear here."),
+    )
+    card_layout.addWidget(self.analysis_tabs)
+    layout.addWidget(card, stretch=1)
 
-    budget_group, budget_layout = _surface_card(margins=(8, 8, 8, 8), spacing=6)
-    _add_titled_help_header(
-        budget_layout,
-        "Budget Analysis",
-        "Exact budget rows compare matching DDS files in Original DDS root and Output root. "
-        "Class, terrain-group, and profile sections are heuristic summaries and are labeled as such."
-    )
-    self.budget_tabs = QTabWidget()
-    self.budget_tabs.setDocumentMode(True)
-    self.budget_file_tree = EmptyStateTreeWidget(
-        "No texture budget data",
-        "Per-file budget rows will appear here after visible textures are analyzed.",
-    )
-    self.budget_file_tree.setRootIsDecorated(False)
-    self.budget_file_tree.setAlternatingRowColors(False)
-    self.budget_file_tree.setUniformRowHeights(True)
-    self.budget_file_tree.setHeaderLabels(["Path", "Delta", "Ratio", "Size", "Type", "Risk"])
-    self.budget_file_tree.header().resizeSection(0, 340)
-    make_research_tree_columns_persistent(self.budget_file_tree, self.settings, "budget_file")
-    self.budget_tabs.addTab(self.budget_file_tree, "Files")
-    self.budget_class_tree = EmptyStateTreeWidget("No class summary", "Class-level budget totals will appear here.")
-    self.budget_class_tree.setRootIsDecorated(False)
-    self.budget_class_tree.setAlternatingRowColors(False)
-    self.budget_class_tree.setUniformRowHeights(True)
-    self.budget_class_tree.setHeaderLabels(["Texture Type", "Affected", "Byte Delta", "Avg Risk", "Band"])
-    make_research_tree_columns_persistent(self.budget_class_tree, self.settings, "budget_class")
-    self.budget_tabs.addTab(self.budget_class_tree, "Class Risk")
-    self.budget_group_tree = EmptyStateTreeWidget("No group summary", "Grouped texture budget totals will appear here.")
-    self.budget_group_tree.setRootIsDecorated(False)
-    self.budget_group_tree.setAlternatingRowColors(False)
-    self.budget_group_tree.setUniformRowHeights(True)
-    self.budget_group_tree.setHeaderLabels(["Group", "Textures", "Byte Delta", "Avg Ratio", "Risk", "Band"])
-    self.budget_group_tree.header().resizeSection(0, 300)
-    make_research_tree_columns_persistent(self.budget_group_tree, self.settings, "budget_group")
-    self.budget_tabs.addTab(self.budget_group_tree, "Terrain-Like Groups")
-    self.budget_profile_tree = EmptyStateTreeWidget("No profile summary", "Profile budget totals will appear here.")
-    self.budget_profile_tree.setRootIsDecorated(False)
-    self.budget_profile_tree.setAlternatingRowColors(False)
-    self.budget_profile_tree.setUniformRowHeights(True)
-    self.budget_profile_tree.setHeaderLabels(["Profile", "Total Delta", "Total Ratio", "Changed", "Upscaled"])
-    make_research_tree_columns_persistent(self.budget_profile_tree, self.settings, "budget_profile")
-    self.budget_tabs.addTab(self.budget_profile_tree, "Profile")
-    budget_layout.addWidget(self.budget_tabs, stretch=1)
-    splitter.addWidget(budget_group)
-
-    splitter.setSizes(research_analysis_splitter_default_sizes())
+    self.analysis_tabs.currentChanged.connect(lambda _index: self._show_shown_analysis_row())
     self.mip_tree.currentItemChanged.connect(self._handle_mip_selection_changed)
     self.normal_tree.currentItemChanged.connect(self._handle_normal_selection_changed)
     self.budget_file_tree.currentItemChanged.connect(self._handle_budget_selection_changed)

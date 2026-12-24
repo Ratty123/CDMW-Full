@@ -25,6 +25,9 @@ def test_every_page_of_every_tab_fits(tmp_path: Path, size: tuple[int, int]) -> 
         "QT_QPA_PLATFORM": "offscreen:configfile=screen.json",
         "PYTHONPATH": os.pathsep.join([str(ROOT), str(ROOT / "tests")]),
     }
+    if sys.platform == "win32":
+        # Qt's offscreen screen has no fonts of its own on Windows: every text would be measured as boxes.
+        environment.setdefault("QT_QPA_FONTDIR", str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "Fonts"))
     run = subprocess.run(
         [sys.executable, str(ROOT / "tests" / "ui_fit.py"), str(tmp_path), *map(str, size)],
         cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=240, check=False,

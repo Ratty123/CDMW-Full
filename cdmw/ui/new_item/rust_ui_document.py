@@ -608,9 +608,6 @@ class PresentationDocument:
         node["label"] = qt_caption(widget.text())
         if isinstance(widget, QToolButton) and widget.isCheckable() and widget.arrowType() != Qt.ArrowType.NoArrow:
             node["label"] = ("▾ " if widget.isChecked() else "▸ ") + qt_caption(widget.text())
-        if widget.property("effectToolbarButton") and not widget.icon().isNull():
-            node["tooltip"] = node["tooltip"] or qt_caption(widget.text())
-            node["label"] = ""
         parent = widget.parentWidget()
         if isinstance(parent, QDialogButtonBox) and parent.standardButton(widget) == QDialogButtonBox.NoButton:
             # Qt's shared localizer handles standard button-box labels; custom

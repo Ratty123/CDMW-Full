@@ -853,7 +853,20 @@ impl PresentationView {
             ui.push_id(start, |ui| self.row(ui, &children[start..]));
             return;
         }
-        let extra = (ui.available_width() - minimum).max(0.0);
+        let mut extra = (ui.available_width() - minimum).max(0.0);
+        // Free room goes to a long line of words first, so that it need not break.
+        let unbroken: Vec<f32> = children
+            .iter()
+            .map(|child| match child.kind.as_str() {
+                "label" => (label_width(ui, child) - minimum_width(ui, child)).max(0.0),
+                _ => 0.0,
+            })
+            .collect();
+        let missing = unbroken.iter().sum::<f32>();
+        let widened = missing > 0.0 && missing <= extra;
+        if widened {
+            extra -= missing;
+        }
         let grow = children
             .iter()
             .filter(|child| row_child_grows(child))
@@ -864,6 +877,7 @@ impl PresentationView {
         ui.horizontal_top(|ui| {
             for (index, child) in children.iter().enumerate() {
                 let width = minimum_width(ui, child)
+                    + if widened { unbroken[index] } else { 0.0 }
                     + if row_child_grows(child) {
                         extra / grow
                     } else {
@@ -1041,10 +1055,8 @@ impl PresentationView {
     }
 
     fn split(&mut self, ui: &mut Ui, node: &Node) {
-        // The hidden Qt inspector has different font metrics and minimum-size
-        // hints. Its disclosures must not change this workspace's orientation.
-        let model_workspace = node.name == "new_item_model_workspace_splitter";
-        let horizontal = model_workspace || node.flag("horizontal");
+        let model_workspace = node.name == MODEL_WORKSPACE;
+        let horizontal = panes_beside(node);
         if node.children.len() < 2 {
             self.column(ui, &node.children);
             return;
@@ -1138,7 +1150,7 @@ impl PresentationView {
                     .children
                     .iter()
                     .map(|child| {
-                        let margins = if holds_panels(child) {
+                        let margins = if holds_split(child) {
                             0.0
                         } else {
                             2.0 * look::GAP
@@ -1170,8 +1182,8 @@ impl PresentationView {
             };
             let mut child_ui = ui.new_child(egui::UiBuilder::new().id_salt(index).max_rect(pane));
             child_ui.set_clip_rect(pane.intersect(ui.clip_rect()));
-            // A pane without a panel of its own is one, over its whole height.
-            let bare = !holds_panels(child);
+            // A pane is one panel over its whole height; the groups in it are its sections.
+            let bare = !holds_split(child);
             self.on_panel(&mut child_ui, bare, |view, ui| {
                 if bare {
                     ui.set_min_height(bounded_height(ui));
@@ -1492,7 +1504,11 @@ impl PresentationView {
         .char_limit(node.number("maximum", 65536.0) as usize);
         let response = if multiline && readonly {
             // Text to read stands on the panel itself: only a field to fill in has a box.
-            let edit = edit.frame(egui::Frame::NONE);
+            // The room for the copy sign belongs to this frame, or the text runs under it.
+            let edit = edit.frame(egui::Frame::NONE.inner_margin(egui::Margin {
+                right: COPY_WIDTH as i8,
+                ..egui::Margin::ZERO
+            }));
             let footer = if node.number("total", 0.0) > 65536.0 {
                 control_height(ui) + ui.spacing().item_spacing.y
             } else {
@@ -1998,12 +2014,7 @@ impl PresentationView {
         let budget = (ui.available_width()
             - row_header_width
             - gaps
-            - ui.spacing().scroll.allocated_width()
-            - if node.array("rows").iter().any(|row| row["children"] == true) {
-                control_height(ui) // the sign that opens a row
-            } else {
-                0.0
-            })
+            - ui.spacing().scroll.allocated_width())
         .max(0.0);
         // Qt's hidden backing view can be much wider than this pane. Preserve
         // content columns and give the remaining space to its stretch columns;
@@ -2106,6 +2117,7 @@ impl PresentationView {
                             .size()
                             .x
                             + 2.0 * (ui.spacing().button_padding.x + ui.spacing().item_spacing.x)
+                            + if cell == 0 { tree_step(node, 0) } else { 0.0 }
                     })
                     .fold(minimums[index], f32::max)
                     .min(320.0)
@@ -2352,11 +2364,19 @@ impl PresentationView {
                                     // Empty/check-only cells still occupy their column.
                                     // Otherwise the next editor slides left on those rows.
                                     ui.set_min_width(*width);
-                                    if col == 0 && node.flag("tree") {
-                                        ui.add_space(depth as f32 * 14.0);
-                                        if row["children"] == true && ui.small_button(if row["expanded"] == true { "−" } else { "+" }).clicked() {
+                                    // A tree's first column gives up the room for its steps and
+                                    // arrows, so the columns stay under their headings.
+                                    let step = if col == 0 { tree_step(node, depth) } else { 0.0 };
+                                    let width = &(*width - step);
+                                    if step > 0.0 {
+                                        let gap = std::mem::take(&mut ui.spacing_mut().item_spacing.x);
+                                        ui.add_space(step - TREE_STEP);
+                                        if row["children"] != true {
+                                            ui.add_space(TREE_STEP);
+                                        } else if look::fold_arrow(ui, row["expanded"] == true, TREE_STEP).clicked() {
                                             self.input(node, "expand", json!({"path": row["path"], "expanded": row["expanded"] != true}));
                                         }
+                                        ui.spacing_mut().item_spacing.x = gap;
                                     }
                                     if let Ok(control) = serde_json::from_value::<Node>(cell["control"].clone()) {
                                         self.node(ui, &control);
@@ -2441,6 +2461,19 @@ impl PresentationView {
     }
 }
 
+/// One step to the right in a tree; the arrow that opens a row stands in it.
+const TREE_STEP: f32 = 18.0;
+
+/// How far a row's name stands from the left edge of a tree's first column.
+fn tree_step(node: &Node, depth: usize) -> f32 {
+    let opens = node.array("rows").iter().any(|row| row["children"] == true);
+    if node.flag("tree") && opens {
+        (depth + 1) as f32 * TREE_STEP
+    } else {
+        0.0
+    }
+}
+
 /// The size of an icon in a button.
 const ICON_SIZE: f32 = 16.0;
 /// The widest a number box gets: a number needs no more.
@@ -2470,6 +2503,8 @@ fn row_gap(node: &Node) -> f32 {
     });
     if fields { 4.0 } else { 0.0 }
 }
+
+const MODEL_WORKSPACE: &str = "new_item_model_workspace_splitter";
 
 /// A form narrower than this stands each field under its caption instead of beside it.
 const FORM_WIDTH: f32 = 220.0;
@@ -2575,6 +2610,18 @@ fn holds_panels(node: &Node) -> bool {
         "viewport" | "split" | "image_crop" | "picture" => true,
         _ => node.children.iter().any(holds_panels),
     }
+}
+
+/// The hidden Qt inspector has different font metrics and minimum-size hints. Its disclosures
+/// must not change the orientation of the model workspace.
+fn panes_beside(node: &Node) -> bool {
+    node.name == MODEL_WORKSPACE || node.flag("horizontal")
+}
+
+/// Whether panes beside each other fill this part, so that they are the panels.
+fn holds_split(node: &Node) -> bool {
+    (node.kind == "split" && panes_beside(node) && node.children.len() > 1)
+        || node.children.iter().any(holds_split)
 }
 
 fn step_text(index: usize, step: &Value) -> String {
@@ -2777,20 +2824,23 @@ fn row_child_grows(child: &Node) -> bool {
         && (child.stretch > 0 || child.flag("grow_x"))
 }
 
+/// The width of a label whose lines do not break.
+fn label_width(ui: &Ui, node: &Node) -> f32 {
+    ui.painter()
+        .layout_no_wrap(
+            node.text("text").to_owned(),
+            TextStyle::Body.resolve(ui.style()),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x
+        + label_margins(node).sum().x
+        + 4.0
+}
+
 fn minimum_width(ui: &Ui, node: &Node) -> f32 {
     match node.kind.as_str() {
-        "label" => (ui
-            .painter()
-            .layout_no_wrap(
-                node.text("text").to_owned(),
-                TextStyle::Body.resolve(ui.style()),
-                ui.visuals().text_color(),
-            )
-            .size()
-            .x
-            + label_margins(node).sum().x
-            + 4.0)
-            .clamp(12.0, 200.0),
+        "label" => label_width(ui, node).clamp(12.0, 200.0),
         "number" => {
             let text = format!(
                 "{}{:.*}{}",

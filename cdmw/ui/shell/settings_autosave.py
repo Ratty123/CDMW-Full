@@ -47,7 +47,6 @@ class SettingsAutosaveMixin:
                 "groups_splitter",
                 "unknown_splitter",
                 "reference_splitter",
-                "analysis_splitter",
                 "notes_splitter",
             ),
         )

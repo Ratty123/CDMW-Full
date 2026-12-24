@@ -11040,7 +11040,7 @@ MESSAGE_REFERENCE = [
     "message": "Browse's viewport cannot edit in place",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/edit_in_place.py": 322
+      "cdmw/ui/archive_browser/edit_in_place.py": 319
     }
   },
   {
@@ -17414,7 +17414,7 @@ MESSAGE_REFERENCE = [
     "message": "The edit could not move to the Mesh Editor tab now.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/edit_in_place.py": 368
+      "cdmw/ui/archive_browser/edit_in_place.py": 365
     }
   },
   {
@@ -31078,7 +31078,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the layers: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/new_item/panels_model.py": 1873
+      "cdmw/ui/new_item/panels_model.py": 1875
     }
   },
   {
@@ -48922,7 +48922,7 @@ MESSAGE_REFERENCE = [
     "message": "Export a .glb, .fbx or .obj file, as the editor's Export menu offers.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1017
+      "cdmw/mcp/mesh_tools.py": 1021
     }
   },
   {
@@ -54119,7 +54119,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor could not restart after its 3D view stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2747
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2751
     }
   },
   {
@@ -54135,7 +54135,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not complete the cdmw_rust_mesh_editor_protocol_v1 handshake.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2515
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2519
     }
   },
   {
@@ -54143,7 +54143,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor did not finish preparing its renderer and textures.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2489
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2493
     }
   },
   {
@@ -54290,7 +54290,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor process failed.{suffix}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2543
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2547
     }
   },
   {
@@ -54355,7 +54355,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor request failed",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2261
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2265
     }
   },
   {
@@ -56270,7 +56270,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod folder not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 107
+      "cdmw/ui/mesh_editor/saved_work_page.py": 134
     }
   },
   {
@@ -57510,7 +57510,7 @@ MESSAGE_REFERENCE = [
     "message": "No archive file matched {label} '{raw_path}'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1223
+      "cdmw/mcp/mesh_tools.py": 1227
     }
   },
   {
@@ -57751,7 +57751,7 @@ MESSAGE_REFERENCE = [
     "message": "No replacement model waits in the mapping step; import one first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1356
+      "cdmw/mcp/mesh_tools.py": 1360
     }
   },
   {
@@ -60046,7 +60046,7 @@ MESSAGE_REFERENCE = [
     "message": "Package file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 117
+      "cdmw/ui/mesh_editor/saved_work_page.py": 144
     }
   },
   {
@@ -60510,7 +60510,7 @@ MESSAGE_REFERENCE = [
     "message": "Pass 'target_path' or open a game archive mesh in the Mesh Editor first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1241
+      "cdmw/mcp/mesh_tools.py": 1245
     }
   },
   {
@@ -62519,7 +62519,7 @@ MESSAGE_REFERENCE = [
     "message": "Replace from Archive plan cannot be built.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1303
+      "cdmw/mcp/mesh_tools.py": 1307
     }
   },
   {
@@ -62527,7 +62527,7 @@ MESSAGE_REFERENCE = [
     "message": "Replace from Archive reported warnings; pass accept_warnings=true to export anyway.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1309
+      "cdmw/mcp/mesh_tools.py": 1313
     }
   },
   {
@@ -63863,7 +63863,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved work could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 592
+      "cdmw/ui/mesh_editor/saved_work_page.py": 632
     }
   },
   {
@@ -64818,7 +64818,7 @@ MESSAGE_REFERENCE = [
     "message": "Source file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 105
+      "cdmw/ui/mesh_editor/saved_work_page.py": 132
     }
   },
   {
@@ -65647,7 +65647,7 @@ MESSAGE_REFERENCE = [
     "message": "That did not work: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 581
+      "cdmw/ui/mesh_editor/saved_work_page.py": 621
     }
   },
   {
@@ -65743,7 +65743,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view of {name} stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2787
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2791
     }
   },
   {
@@ -65751,7 +65751,7 @@ MESSAGE_REFERENCE = [
     "message": "The 3D view stopped twice within a minute.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_rust_process.py": 2787
+      "cdmw/ui/mesh_editor/tab_rust_process.py": 2791
     }
   },
   {
@@ -65928,7 +65928,7 @@ MESSAGE_REFERENCE = [
     "message": "The Mesh Editor did not take the export.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1026
+      "cdmw/mcp/mesh_tools.py": 1030
     }
   },
   {
@@ -66010,7 +66010,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/mcp/mesh_document_tools.py": 154,
       "cdmw/mcp/mesh_edit_tools.py": 160,
-      "cdmw/mcp/mesh_tools.py": 1024,
+      "cdmw/mcp/mesh_tools.py": 1028,
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_islands_host.rs": 111
     }
   },
@@ -66779,7 +66779,7 @@ MESSAGE_REFERENCE = [
     "message": "The export did not write {path}.",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1050
+      "cdmw/mcp/mesh_tools.py": 1054
     }
   },
   {
@@ -66787,7 +66787,7 @@ MESSAGE_REFERENCE = [
     "message": "The export did not write {path}. {status}",
     "recovery": "write",
     "sources": {
-      "cdmw/mcp/mesh_tools.py": 1050
+      "cdmw/mcp/mesh_tools.py": 1054
     }
   },
   {
@@ -67275,7 +67275,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/mcp/mesh_tattoo_tools.py": 242,
-      "cdmw/mcp/mesh_tools.py": 1300,
+      "cdmw/mcp/mesh_tools.py": 1304,
       "cdmw/mcp/skeleton_tools.py": 77
     }
   },
@@ -113605,7 +113605,7 @@ MESSAGE_REFERENCE = [
     "message": "Expected true or false for {row.member}, got {text}",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_blend.py": 280
+      "tools/placement_studio/window_blend.py": 282
     }
   },
   {
@@ -115463,7 +115463,7 @@ MESSAGE_REFERENCE = [
     "message": "No defined socket matches the {len(chart_socket)} characters of {chart_socket}, so the draw animation cannot be retargeted yet. A socket of exactly that length unblocks it.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_editing.py": 513
+      "tools/placement_studio/window_editing.py": 514
     }
   },
   {
@@ -116989,7 +116989,7 @@ MESSAGE_REFERENCE = [
     "message": "Shared by {len(shared)} slots ({names}{more}). Changing it moves all of them, so a mod cannot be saved from that change. To move just this item, use Move it, which gives it a point of its own.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_tasks.py": 497
+      "tools/placement_studio/window_tasks.py": 498
     }
   },
   {
@@ -119984,7 +119984,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window.py": 854
+      "tools/placement_studio/window.py": 842
     }
   },
   {
@@ -120757,7 +120757,7 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
-    "message": "QLabel#ArchiveCacheStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 6px; } QPushButton#LiveLinkStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; } QPushButton#LiveLinkStatusChip[healthState=\"healthy\"], QPushButton#LiveLinkStatusChip[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; } QPushButton#LiveLinkStatusChip[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; } QLabel#HintLabel[healthState=\"healthy\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 700; } QLabel#HintLabel[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 600; } QLabel#HintLabel[healthState=\"missing\"], QLabel#HintLabel[healthState=\"stale\"] { color: {theme['warning_text']}; border-color: {theme['warning_border']}; font-weight: 600; } QLabel#HintLabel[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; font-weight: 700; } QCheckBox, QRadioButton { spacing: 8px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked, QRadioButton::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked { {_image_rule('check', theme['accent_text'])} } QRadioButton::indicator:checked { {_image_rule('dot', theme['accent_text'])} } QCheckBox::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QCheckBox::indicator:hover, QGroupBox::indicator:hover, QRadioButton::indicator:hover, QCheckBox::indicator:focus, QGroupBox::indicator:focus, QRadioButton::indicator:focus { border-color: {theme['text_strong']}; } QCheckBox::indicator:disabled, QGroupBox::indicator:disabled, QRadioButton::indicator:disabled { background: {theme['button_disabled']}; border-color: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled { background: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled { {_image_rule('check', theme['button_disabled'])} } QRadioButton::indicator:checked:disabled { {_image_rule('dot', theme['button_disabled'])} } QTreeView::indicator, QListView::indicator, QTableView::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QTreeView::indicator:checked, QListView::indicator:checked, QTableView::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('check', theme['accent_text'])} } QTreeView::indicator:indeterminate, QListView::indicator:indeterminate, QTableView::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QTreeView::indicator:hover, QListView::indicator:hover, QTableView::indicator:hover { border-color: {theme['text_strong']}; } QProgressBar { border: 1px solid {theme['border_strong']}; border-radius: 4px; background: {theme['field']}; font-weight: 600; text-align: center; min-height: {metrics['progress_min_h']}px; } QProgressBar::chunk { border-radius: 3px; background: {theme['accent']}; } QLabel#HintLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel[working=\"true\"] { color: {theme['text_strong']}; background: {theme['accent_soft']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#ArchivePreviewHealthLabel[attention=\"true\"] { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#WarningBadge { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#ActiveBadge { color: {theme['accent_text']}; background: {theme['accent']}; border: 1px solid {theme['accent']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#WarningText { color: {theme['warning_text']}; background: transparent; } QLabel#WarningLabel { color: {theme['warning_text']}; background: transparent; } QLabel#CompactPathValue { color: {theme['text_strong']}; background: transparent; }",
+    "message": "QLabel#ArchiveCacheStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 6px; } QPushButton#LiveLinkStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; } QPushButton#LiveLinkStatusChip[healthState=\"healthy\"], QPushButton#LiveLinkStatusChip[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; } QPushButton#LiveLinkStatusChip[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; } QLabel#HintLabel[healthState=\"healthy\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 700; } QLabel#HintLabel[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 600; } QLabel#HintLabel[healthState=\"missing\"], QLabel#HintLabel[healthState=\"stale\"] { color: {theme['warning_text']}; border-color: {theme['warning_border']}; font-weight: 600; } QLabel#HintLabel[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; font-weight: 700; } QCheckBox, QRadioButton { spacing: 8px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked, QRadioButton::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked { {_image_rule('check', theme['accent_text'])} } QRadioButton::indicator:checked { {_image_rule('dot', theme['accent_text'])} } QCheckBox::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QCheckBox::indicator:hover, QGroupBox::indicator:hover, QRadioButton::indicator:hover, QCheckBox::indicator:focus, QGroupBox::indicator:focus, QRadioButton::indicator:focus { border-color: {theme['text_strong']}; } QCheckBox::indicator:disabled, QGroupBox::indicator:disabled, QRadioButton::indicator:disabled { background: {theme['button_disabled']}; border-color: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled { background: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled { {_image_rule('check', theme['button_disabled'])} } QRadioButton::indicator:checked:disabled { {_image_rule('dot', theme['button_disabled'])} } QTreeView::indicator, QListView::indicator, QTableView::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QTreeView::indicator:checked, QListView::indicator:checked, QTableView::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('check', theme['accent_text'])} } QTreeView::indicator:indeterminate, QListView::indicator:indeterminate, QTableView::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QTreeView::indicator:hover, QListView::indicator:hover, QTableView::indicator:hover { border-color: {theme['text_strong']}; } QProgressBar { border: 1px solid {theme['border_strong']}; border-radius: 4px; background: {theme['field']}; font-weight: 600; text-align: center; min-height: {metrics['progress_min_h']}px; } QProgressBar::chunk { border-radius: 3px; background: {theme['accent']}; } QLabel#HintLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel[working=\"true\"] { color: {theme['text_strong']}; background: {theme['accent_soft']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#ArchivePreviewHealthLabel[attention=\"true\"] { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#WarningBadge { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#ActiveBadge { color: {theme['text_strong']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#WarningText { color: {theme['warning_text']}; background: transparent; } QLabel#WarningLabel { color: {theme['warning_text']}; background: transparent; } QLabel#CompactPathValue { color: {theme['text_strong']}; background: transparent; }",
     "recovery": "stale",
     "sources": {
       "cdmw/ui/themes.py": 656
@@ -121000,7 +121000,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown Textures > Upscale panel: {panel}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/settings_autosave.py": 100
+      "cdmw/ui/shell/settings_autosave.py": 99
     }
   },
   {
@@ -121729,7 +121729,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not count UV overlap: {exc}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 483
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 472
     }
   },
   {
@@ -121785,7 +121785,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load UV mesh: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 716
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 705
     }
   },
   {
@@ -121793,7 +121793,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load the {meta[1]} texture: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 714
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 703
     }
   },
   {
@@ -122377,7 +122377,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 718
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 707
     }
   },
   {
@@ -122417,7 +122417,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 719
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 708
     }
   },
   {
@@ -122825,7 +122825,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor shell bridge unavailable",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 830
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 819
     }
   },
   {
@@ -135428,6 +135428,7 @@ SOURCE_COVERAGE = {
     "raise": 2
   },
   "tools/placement_studio/task_start.py": {},
+  "tools/placement_studio/timeline_ruler.py": {},
   "tools/placement_studio/ui_kit.py": {},
   "tools/placement_studio/viewport.py": {},
   "tools/placement_studio/what_is_this.py": {},

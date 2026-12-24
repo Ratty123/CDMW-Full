@@ -38,8 +38,8 @@ __all__ = [
 ANALYSIS_CONTEXT_HELP_TEXT = (
     "This page uses your current Original DDS root and Output root. Click Refresh after changing either folder.\n\n"
     "Mip Analysis compares matching DDS files found in both Original DDS root and Output root, including header validity, file-size drift, color-space changes, native preview-based alpha and brightness checks, and texture-specific warnings for normals, packed masks, and grayscale technical maps. "
-    "Bulk Normal Validator scans normal-like DDS files from whichever of those roots currently exist. "
-    "Budget Analysis adds exact mod-vs-vanilla growth metrics plus clearly labeled heuristic risk summaries."
+    "Normal Maps scans normal-like DDS files from whichever of those roots currently exist. "
+    "The Size lists add exact mod-vs-vanilla growth metrics plus clearly labeled heuristic risk summaries."
 )
 
 
@@ -325,7 +325,7 @@ def texture_analysis_context_text(
         f"- Mip Analysis rows: {mip_count:,} matching DDS file pair(s). Requires the same relative DDS path to exist in both roots. Uses DirectXTex/native previews when available for alpha, brightness, range, and channel-drift checks.\n"
         f"- Planner path summary: {planner_path_summary}.\n"
         f"- Planner profile summary: {planner_profile_summary}.\n"
-        f"- Bulk Normal Validator rows: {normal_count:,} normal-like DDS file(s). Current roots represented: {normal_root_summary}.\n"
+        f"- Normal Maps rows: {normal_count:,} normal-like DDS file(s). Current roots represented: {normal_root_summary}.\n"
         f"- Budget rows: {budget_count:,} matching DDS pair(s)."
         + (
             f" Current heuristic budget profile: {budget_profile.profile_label}."

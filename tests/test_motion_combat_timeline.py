@@ -1257,3 +1257,18 @@ def test_playback_graph_mode_shorter_clip_and_moves_browser_sync(studio, monkeyp
     window._playable_move_list.itemClicked.emit(window._playable_move_list.item(0))
     assert played == [window._playable_move_list.item(0)]
 
+
+
+def test_the_marks_of_a_timeline_stand_clear_of_each_other():
+    from tools.placement_studio.timeline_ruler import FRAME_STEPS, SECOND_STEPS, ruler_step
+
+    def step(steps, span, width, unit):
+        return ruler_step(steps, span, span, width, lambda text: 7 * len(text), lambda at: f"{round(at, 2):g}{unit}")
+
+    for width in (60, 200, 700, 1800):
+        for span in (0.4, 1.2, 3.9, 12.0, 95.0, 600.0):
+            marks = step(SECOND_STEPS, span, width, "s")
+            assert width / span * marks >= 7 * len(f"{round(marks, 2):g}s") + 10, (width, span)
+            frames = step(FRAME_STEPS, span * 30, width, "f")
+            assert width / (span * 30) * frames >= 7 * len(f"{frames}f") + 10, (width, span)
+    assert step(SECOND_STEPS, 3.9, 1800, "s") < step(SECOND_STEPS, 3.9, 200, "s")

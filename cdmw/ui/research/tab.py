@@ -110,9 +110,6 @@ from cdmw.ui.research.display_preferences_state import (
     normalize_research_theme_key,
 )
 from cdmw.ui.research.layout_state import (
-    research_analysis_splitter_default_sizes,
-    research_analysis_splitter_responsive_sizes,
-    research_analysis_splitter_saved_sizes,
     research_archive_picker_splitter_default_sizes,
     research_groups_splitter_default_sizes,
     research_groups_splitter_responsive_sizes,
@@ -353,6 +350,7 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
     _refresh_texture_analysis_roots = _research_analysis_controller._refresh_texture_analysis_roots
     _handle_mip_selection_changed = _research_analysis_controller._handle_mip_selection_changed
     _handle_normal_selection_changed = _research_analysis_controller._handle_normal_selection_changed
+    _show_shown_analysis_row = _research_analysis_controller._show_shown_analysis_row
     _show_mip_row_details = _research_analysis_controller._show_mip_row_details
     _show_normal_row_details = _research_analysis_controller._show_normal_row_details
     _apply_analysis_detail_result = _research_analysis_controller._apply_analysis_detail_result
@@ -771,8 +769,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
             self.unknown_splitter.setSizes(research_unknown_splitter_responsive_sizes(total_width))
         if hasattr(self, "reference_splitter"):
             self.reference_splitter.setSizes(research_reference_splitter_responsive_sizes(total_width))
-        if hasattr(self, "analysis_splitter"):
-            self.analysis_splitter.setSizes(research_analysis_splitter_responsive_sizes(total_width))
         if hasattr(self, "notes_splitter"):
             # The notes stand in the side panel, one above the other.
             self.notes_splitter.setSizes(research_notes_splitter_responsive_sizes(max(1, self.height() - 80)))
@@ -824,10 +820,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
         available_width = total_width or max(1, self.width() - 32)
         self.reference_splitter.setSizes(research_reference_splitter_saved_sizes(available_width, sizes))
 
-    def set_analysis_splitter_sizes(self, sizes: Sequence[int], *, total_width: Optional[int] = None) -> None:
-        available_width = total_width or max(1, self.width() - 32)
-        self.analysis_splitter.setSizes(research_analysis_splitter_saved_sizes(available_width, sizes))
-
     def set_notes_splitter_sizes(self, sizes: Sequence[int], *, total_width: Optional[int] = None) -> None:
         del total_width
         self.notes_splitter.setSizes(research_notes_splitter_saved_sizes(max(1, self.height() - 80), sizes))
@@ -843,9 +835,6 @@ class ResearchTab(ResearchArchiveCatalogueMixin, QWidget):
 
     def reference_splitter_sizes(self) -> List[int]:
         return self.reference_splitter.sizes()
-
-    def analysis_splitter_sizes(self) -> List[int]:
-        return self.analysis_splitter.sizes()
 
     def notes_splitter_sizes(self) -> List[int]:
         return self.notes_splitter.sizes()

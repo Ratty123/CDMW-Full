@@ -583,7 +583,8 @@ def test_settings_are_read_without_secrets(mcp, settings) -> None:
     rows = {row["key"]: row["value"] for row in mcp.ok("app_settings_get", {"limit": 500})["settings"]}
     assert rows["appearance/theme"] == "graphite" and rows["model_library/api_token"] == "[removed]"
     only = mcp.ok("app_settings_get", {"prefix": "appearance/"})["settings"]
-    assert [row["key"] for row in only] == ["appearance/theme"]
+    # CDMW's own mark, that earlier default text sizes were looked at, is there too.
+    assert {row["key"] for row in only} == {"appearance/theme", "appearance/text_size_migration_v1"}
 
 
 def test_a_popup_panel_without_a_title_is_listed_and_its_controls_are_reached(mcp, window, app) -> None:

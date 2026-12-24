@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer, QUrl, Signal
@@ -94,6 +94,33 @@ MORE_FILES_TEMPLATE = "{first} + {count} more"
 # Columns that share the table's width by these weights and shorten to fit;
 # the date keeps its own width.
 _FLEX_COLUMNS = {1: 4, 2: 3, 3: 2, 4: 1, 5: 3, 6: 2}
+#: The file name and the game file.
+_NAME_COLUMNS = (1, 2)
+#: Enough rows to know how wide a column's texts are; a long list is not measured whole.
+_MEASURED_ROWS = 200
+
+
+def _shared_widths(room: int, weights: Mapping[int, int], wanted: Mapping[int, int]) -> dict[int, int]:
+    """Give each column what it wants while that is less than its share; the others share the rest."""
+
+    widths: dict[int, int] = {}
+    open_columns = dict(weights)
+    left = room
+    while open_columns:
+        total = sum(open_columns.values())
+        content = [column for column, weight in open_columns.items() if wanted[column] <= left * weight // total]
+        if not content:
+            widths.update({column: left * weight // total for column, weight in open_columns.items()})
+            return widths
+        for column in content:
+            widths[column] = wanted[column]
+            left -= wanted[column]
+            del open_columns[column]
+    # Room to spare goes to the names and the game files.
+    total = sum(weights[column] for column in _NAME_COLUMNS)
+    for column in _NAME_COLUMNS:
+        widths[column] += left * weights[column] // total
+    return widths
 
 
 def saved_work_status_text(code: str) -> str:
@@ -519,16 +546,29 @@ class SavedWorkPage(QWidget):
         return super().eventFilter(watched, event)
 
     def _fit_columns(self) -> None:
-        """Share the table's width so every column shows, at any font size."""
+        """Share the table's width so every column shows, at any font size.
+
+        A column takes no more than its longest text needs while another one is cut.
+        """
 
         header = self.table.horizontalHeader()
         fixed = sum(header.sectionSize(column) for column in range(self.table.columnCount())
                     if column not in _FLEX_COLUMNS)
         room = max(0, self.table.viewport().width() - fixed)
-        total = sum(_FLEX_COLUMNS.values())
-        minimum = header.minimumSectionSize()
-        for column, weight in _FLEX_COLUMNS.items():
-            header.resizeSection(column, max(minimum, room * weight // total))
+        widths = _shared_widths(room, _FLEX_COLUMNS, {column: self._wanted_width(column) for column in _FLEX_COLUMNS})
+        for column, width in widths.items():
+            header.resizeSection(column, max(header.minimumSectionSize(), width))
+
+    def _wanted_width(self, column: int) -> int:
+        """The width at which nothing in this column is cut."""
+
+        metrics = self.table.fontMetrics()
+        rows = min(self.table.rowCount(), _MEASURED_ROWS)
+        texts = (item.text() for item in (self.table.item(row, column) for row in range(rows)) if item is not None)
+        longest = max((metrics.horizontalAdvance(text) for text in texts), default=0)
+        # The delegate that fits a game path keeps one more character free.
+        cell = longest + 2 * metrics.averageCharWidth() + 8
+        return max(cell, self.table.horizontalHeader().sectionSizeHint(column))
 
     def _sync_font_metrics(self) -> None:
         # About five lines of notes, at any font size.

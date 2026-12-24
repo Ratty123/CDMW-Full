@@ -374,3 +374,21 @@ def test_a_row_with_several_files_reads_first_plus_more_in_the_column(combine):
     char = page.table.fontMetrics().averageCharWidth()
     text = _delegate_text(page, "Set build", char * 48)
     assert text.endswith("cd_phw_00_ub_00_0151.pac + 1 more") and text.startswith(ELLIPSIS)
+
+
+def test_a_column_of_the_list_is_not_cut_while_another_has_room_to_spare(combine):
+    page, table = combine.page, combine.page.table
+    page.resize(1900, 700)
+    combine.app.processEvents()
+    page._fit_columns()
+    header = table.horizontalHeader()
+    for column in range(table.columnCount()):
+        assert header.sectionSize(column) >= header.sectionSizeHint(column), column
+        for row in range(table.rowCount()):
+            text = table.item(row, column).text()
+            assert header.sectionSize(column) >= table.fontMetrics().horizontalAdvance(text), (column, text)
+    assert sum(header.sectionSize(column) for column in range(table.columnCount())) <= table.viewport().width()
+    page.resize(1148, 700)
+    combine.app.processEvents()
+    page._fit_columns()
+    assert sum(header.sectionSize(column) for column in range(table.columnCount())) <= table.viewport().width()

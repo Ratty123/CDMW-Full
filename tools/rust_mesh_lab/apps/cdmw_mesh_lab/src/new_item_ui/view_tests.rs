@@ -1175,6 +1175,89 @@ fn table_headers_and_rows_align_left_and_stretch_columns_leave_room_for_editors(
 }
 
 #[test]
+fn the_cells_of_a_tree_stand_under_their_headings_and_its_arrow_opens_a_row() {
+    let row = |path: Value, name: &str, winner: &str| json!({"path":path,"cells":[{"text":name},{"text":winner}]});
+    let mut parent = row(json!([0]), "armor.pac", "Knight Armor");
+    parent["children"] = json!(true);
+    parent["expanded"] = json!(true);
+    parent["nested"] = json!({"total":1,"rows":[row(json!([0, 0]), "submesh", "Grey Wolf")]});
+    let state = state(control(
+        "files",
+        "table",
+        "",
+        json!({
+            "headers":true,"tree":true,"total":1,"grow_y":true,
+            "columns":[{"index":0,"text":"Game file","width":300,"stretch":true},
+                       {"index":1,"text":"Mod that wins","width":160}],
+            "rows":[parent]
+        }),
+    ));
+    let context = egui::Context::default();
+    let mut view = PresentationView::default();
+    apply_theme(&context, &state.theme);
+    let size = egui::vec2(700.0, 400.0);
+    for _ in 0..3 {
+        frame(&context, &mut view, &state, size, vec![]);
+    }
+    let output = context.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        },
+        |ui| view.draw(ui, &state),
+    );
+    let place = |wanted: &str| {
+        output
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(text) if text.galley.job.text == wanted => Some(text.pos),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{wanted} is not shown"))
+    };
+    let heading = place("Mod that wins").x;
+    assert!((place("Knight Armor").x - heading).abs() <= 1.0);
+    assert!((place("Grey Wolf").x - heading).abs() <= 1.0);
+    assert!(place("submesh").x > place("armor.pac").x + 8.0);
+
+    let arrow = egui::pos2(place("Game file").x + 4.0, place("armor.pac").y + 6.0);
+    view.inputs.clear();
+    frame(
+        &context,
+        &mut view,
+        &state,
+        size,
+        vec![egui::Event::PointerMoved(arrow)],
+    );
+    for pressed in [true, false] {
+        frame(
+            &context,
+            &mut view,
+            &state,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: arrow,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+    }
+    assert!(
+        view.inputs
+            .iter()
+            .any(|input| input.action == "expand"
+                && input.value == json!({"path":[0],"expanded":false})),
+        "{:?}",
+        view.inputs
+            .iter()
+            .map(|input| &input.action)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn content_columns_keep_effect_headings_and_values_readable() {
     for (width, font) in [(560.0, 14.0), (820.0, 22.0)] {
         let context = egui::Context::default();

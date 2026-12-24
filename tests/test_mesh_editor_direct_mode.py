@@ -1668,6 +1668,22 @@ def test_file_only_session_keeps_archive_outputs_disabled_after_current_validati
     app.processEvents()
 
 
+def test_the_page_offers_to_open_a_mesh_again_after_the_editor_closed_its_own() -> None:
+    app = QApplication.instance() or QApplication([])
+    tab = MeshEditorTab(settings=owned_settings("PageAfterDiscard"))
+    tab.open_mesh_session(_mesh(two_parts=False), session_id="page-after-discard", mode="edit")
+    assert tab.empty_state.isHidden() and not tab.character_context_splitter.isHidden()
+
+    tab.standalone_rust_terminal_close_pending = True  # Discard was chosen inside the editor.
+    tab._complete_deferred_rust_session_close(tab.standalone_controller)
+    app.processEvents()
+
+    assert tab.standalone_controller is None
+    assert not tab.empty_state.isHidden() and tab.character_context_splitter.isHidden()
+    tab.deleteLater()
+    app.processEvents()
+
+
 def test_hidden_standalone_panels_do_not_recompute_expensive_derived_reports() -> None:
     app = QApplication.instance() or QApplication([])
     tab = MeshEditorTab(settings=owned_settings("HiddenDirectDerivedReports"))

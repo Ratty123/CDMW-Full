@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 from cdmw.services.active_ui_translation import translate_active_ui_text
 
 from .combat_tracks import TRACK_GROUPS, TRACKS, Bar, CombatTracks, retime_edit, slide_edits, with_edit
+from .timeline_ruler import FRAME_STEPS, SECOND_STEPS, ruler_step
 
 FPS = 30.0
 LANE_HEIGHT = 20
@@ -45,6 +46,10 @@ _COLOURS = {
     "misc": QColor(150, 155, 165),
 }
 _TRACK_LABELS = dict(TRACKS)
+
+
+def _seconds_text(seconds: float) -> str:
+    return f"{round(seconds, 2):g}s"
 
 
 class CombatTimeline(QWidget):
@@ -376,8 +381,10 @@ class CombatTimeline(QWidget):
         start_s = self._scroll_seconds
         end_s = start_s + span
         fm = painter.fontMetrics()
+        named_to = 0.0
         if self._time_unit == "frames":
-            step_f = 5 if span * FPS <= 30 else (10 if span * FPS <= 90 else (15 if span * FPS <= 180 else 30))
+            step_f = ruler_step(FRAME_STEPS, span * FPS, end_s * FPS, area.width(), fm.horizontalAdvance,
+                                lambda frame: f"{int(frame)}f")
             f = int(start_s * FPS // step_f) * step_f
             while f / FPS <= end_s + 1e-6:
                 t = f / FPS
@@ -390,10 +397,14 @@ class CombatTimeline(QWidget):
                     tick_text = f"{f}f"
                     tw = fm.horizontalAdvance(tick_text)
                     draw_x = max(area.left(), min(tx + 2, area.right() - tw))
-                    painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4), Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                    # The name at the right edge is moved in; it is left out where it would lie over the one before it.
+                    if draw_x >= named_to:
+                        painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4),
+                                         Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                        named_to = draw_x + tw + 4
                 f += step_f
         else:
-            step = 0.1 if span <= 0.6 else (0.25 if span <= 1.5 else (0.5 if span <= 4.0 else 1.0))
+            step = ruler_step(SECOND_STEPS, span, end_s, area.width(), fm.horizontalAdvance, _seconds_text)
             t = int(start_s / step) * step
             while t <= end_s + 1e-6:
                 if t >= start_s - 1e-6:
@@ -402,10 +413,14 @@ class CombatTimeline(QWidget):
                     painter.drawLine(QPointF(tx, area.top()), QPointF(tx, area.bottom()))
                     painter.setPen(ruler_color)
                     painter.drawLine(QPointF(tx, area.top() - 4), QPointF(tx, area.top()))
-                    tick_text = f"{t:.2g}s"
+                    tick_text = _seconds_text(t)
                     tw = fm.horizontalAdvance(tick_text)
                     draw_x = max(area.left(), min(tx + 2, area.right() - tw))
-                    painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4), Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                    # The name at the right edge is moved in; it is left out where it would lie over the one before it.
+                    if draw_x >= named_to:
+                        painter.drawText(QRectF(draw_x, 1, tw + 2, area.top() - 4),
+                                         Qt.AlignLeft | Qt.AlignVCenter, tick_text)
+                        named_to = draw_x + tw + 4
                 t += step
 
         for kind, key, label, rect in self._row_rects():

@@ -308,6 +308,7 @@ class ArchivePreviewLayoutMixin:
         archive_preview_title_row.addWidget(self.archive_edit_game_table_button)
         archive_preview_title_row.addWidget(self.archive_preview_loose_toggle_button)
         archive_preview_title_row.addWidget(self.archive_asset_family_button)
+        archive_preview_title_row.addWidget(self.archive_isolated_renderer_button)
         archive_preview_title_row.addWidget(self.archive_model_preview_settings_button)
 
         archive_preview_toolbar = QWidget()
@@ -316,10 +317,14 @@ class ArchivePreviewLayoutMixin:
         archive_preview_toolbar_layout = QVBoxLayout(archive_preview_toolbar)
         archive_preview_toolbar_layout.setContentsMargins(0, 0, 0, 0)
         archive_preview_toolbar_layout.setSpacing(4)
-        archive_view_controls_layout = QHBoxLayout()
-        self.archive_view_controls_layout = archive_view_controls_layout  # hidden while editing (P4 V3)
-        archive_view_controls_layout.setContentsMargins(0, 0, 0, 0)
-        archive_view_controls_layout.setSpacing(6)
+        # Zoom and Refresh stand on the row of the Preview and Details tabs, so the view starts higher.
+        view_controls = QWidget()
+        view_controls_layout = QHBoxLayout(view_controls)
+        view_controls_layout.setContentsMargins(0, 0, 0, 4)
+        view_controls_layout.setSpacing(4)
+        # The temporary choices of the older model preview; this row takes no room without them.
+        archive_model_overrides_layout = QHBoxLayout()
+        archive_model_overrides_layout.setSpacing(6)
         for button in (
             self.archive_preview_zoom_out_button,
             self.archive_preview_zoom_fit_button,
@@ -330,27 +335,41 @@ class ArchivePreviewLayoutMixin:
         ):
             button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_preview_zoom_value.setAlignment(Qt.AlignCenter)
-        self.archive_preview_zoom_value.setMinimumWidth(52)
-        self.archive_preview_zoom_value.setMaximumWidth(62)
-        self.archive_preview_zoom_value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.archive_preview_zoom_value.setMinimumWidth(
+            self.archive_preview_zoom_value.fontMetrics().horizontalAdvance("1600%") + 4
+        )
+        self.archive_preview_zoom_value.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         self.archive_preview_zoom_value.setToolTip("Current preview zoom.")
         self.archive_model_preview_flip_v_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_model_preview_disable_support_checkbox.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_model_preview_reset_overrides_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.archive_character_context_button.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_out_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_fit_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_100_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_in_button)
-        archive_view_controls_layout.addWidget(self.archive_preview_zoom_value)
-        archive_view_controls_layout.addSpacing(8)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_refresh_button)
-        archive_view_controls_layout.addWidget(self.archive_isolated_renderer_button)
-        archive_view_controls_layout.addWidget(self.archive_character_context_button)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_reset_overrides_button)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_flip_v_checkbox)
-        archive_view_controls_layout.addWidget(self.archive_model_preview_disable_support_checkbox)
-        archive_view_controls_layout.addStretch(1)
+        for widget in (
+            self.archive_preview_zoom_value,
+            self.archive_preview_zoom_out_button,
+            self.archive_preview_zoom_fit_button,
+            self.archive_preview_zoom_100_button,
+            self.archive_preview_zoom_in_button,
+            self.archive_model_preview_refresh_button,
+        ):
+            view_controls_layout.addWidget(widget)
+        for widget in (
+            self.archive_character_context_button,
+            self.archive_model_preview_reset_overrides_button,
+            self.archive_model_preview_flip_v_checkbox,
+            self.archive_model_preview_disable_support_checkbox,
+        ):
+            archive_model_overrides_layout.addWidget(widget)
+        archive_model_overrides_layout.addStretch(1)
+        # Hidden while editing (P4 V3).
+        self.archive_view_controls = (
+            view_controls,
+            self.archive_isolated_renderer_button,
+            self.archive_character_context_button,
+            self.archive_model_preview_reset_overrides_button,
+            self.archive_model_preview_flip_v_checkbox,
+            self.archive_model_preview_disable_support_checkbox,
+        )
         for button in (
             self.archive_model_export_glb_button,
             self.archive_model_export_obj_button,
@@ -400,8 +419,8 @@ class ArchivePreviewLayoutMixin:
         )
         for button in archive_model_action_menus:
             archive_model_actions_layout.addWidget(button)
-        archive_preview_toolbar_layout.addLayout(archive_view_controls_layout)
         archive_preview_toolbar_layout.addLayout(archive_model_actions_layout)
+        archive_preview_toolbar_layout.addLayout(archive_model_overrides_layout)
         archive_preview_header.addLayout(archive_preview_title_row)
         archive_preview_header.addWidget(archive_preview_toolbar)
         archive_preview_main_layout.addLayout(archive_preview_header)
@@ -534,6 +553,7 @@ class ArchivePreviewLayoutMixin:
         archive_details_tab_layout.addWidget(self.archive_preview_details_edit, stretch=1)
         self.archive_preview_tabs.addTab(archive_preview_tab, "Preview")
         self.archive_preview_tabs.addTab(archive_details_tab, "Details")
+        self.archive_preview_tabs.setCornerWidget(view_controls, Qt.Corner.TopRightCorner)
         self.archive_preview_stack.currentChanged.connect(self._update_archive_preview_text_tools_visibility)
         self._update_archive_preview_text_tools_visibility()
         archive_preview_main_layout.addWidget(self.archive_preview_tabs, stretch=1)

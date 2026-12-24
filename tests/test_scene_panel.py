@@ -264,6 +264,39 @@ def test_the_panel_width_is_dragged_and_remembered(tmp_path) -> None:
     splitter.deleteLater()
 
 
+def test_the_panel_stands_under_the_view_where_there_is_no_room_beside_it(tmp_path) -> None:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFrame, QSplitter
+
+    from cdmw.ui.archive_browser.item_set_components import WIDTH_KEY, remember_scene_panel_width
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    settings.setValue(WIDTH_KEY, 300)
+    splitter = QSplitter(Qt.Horizontal)
+    view = QFrame()
+    splitter.addWidget(view)
+    panel = ScenePanel()
+    splitter.addWidget(panel)
+    panel.show()
+    splitter.resize(436, 700)
+    remember_scene_panel_width(splitter, panel, settings)
+    splitter.show()
+
+    def settle() -> None:
+        for _ in range(5):
+            _APP.processEvents()
+
+    settle()
+    assert splitter.orientation() == Qt.Vertical and view.width() == 436 and view.height() > panel.height()
+    splitter.moveSplitter(300, 1)
+    settle()
+    assert int(settings.value(WIDTH_KEY)) == 300  # A height is not kept as the panel's width.
+    splitter.resize(760, 700)
+    settle()
+    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == 300
+    splitter.deleteLater()
+
+
 def test_parts_are_named_as_the_mesh_editor_names_them() -> None:
     """Fredric's set (2026-11-15): the panel showed material names (Cloak, Foot,
     texturelayer) where the Parts list shows the PAC's part names."""

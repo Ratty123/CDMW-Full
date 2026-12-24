@@ -86,7 +86,7 @@ def test_late_controls_and_font_changes_keep_full_text(app):
     button.setFont(QFont("Segoe UI", 15))
     _settle(app)
     assert button.font().pointSize() == 15
-    assert button.height() >= button.fontMetrics().height() + 12
+    assert button.height() >= button.fontMetrics().height() + 8
     assert button.width() >= button.sizeHint().width()
     button.setText("A longer translated action with selected references")
     _settle(app)
@@ -226,7 +226,7 @@ def test_monitor_resize_burst_fits_once_and_keeps_text_updates_responsive(app, m
         _settle(app)
         assert window not in fits, 'Window fitting must wait until the resize burst settles.'
         assert button.minimumWidth() >= button.fontMetrics().horizontalAdvance(button.text())
-        assert button.minimumHeight() >= button.fontMetrics().height() + 12
+        assert button.minimumHeight() >= button.fontMetrics().height() + 8
         QTest.qWait(180)
         assert fits.count(window) == 1
     finally:

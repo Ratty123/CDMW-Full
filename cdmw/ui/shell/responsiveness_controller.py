@@ -451,9 +451,6 @@ class ResponsivenessControllerMixin:
         research_reference_sizes = self._load_saved_splitter_sizes("ui/research_reference_splitter_sizes")
         if research_reference_sizes and research_tab is not None:
             research_tab.set_reference_splitter_sizes(research_reference_sizes, total_width=total_width)
-        research_analysis_sizes = self._load_saved_splitter_sizes("ui/research_analysis_splitter_sizes")
-        if research_analysis_sizes and research_tab is not None:
-            research_tab.set_analysis_splitter_sizes(research_analysis_sizes, total_width=total_width)
         research_notes_sizes = self._load_saved_splitter_sizes("ui/research_notes_splitter_sizes")
         if research_notes_sizes and research_tab is not None:
             research_tab.set_notes_splitter_sizes(research_notes_sizes, total_width=total_width)

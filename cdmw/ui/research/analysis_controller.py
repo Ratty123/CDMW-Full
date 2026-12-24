@@ -50,7 +50,7 @@ def _populate_normal_rows(self, rows: object) -> None:
     )
     if self.normal_tree.topLevelItemCount() == 0 and self.mip_tree.topLevelItemCount() == 0:
         self.analysis_detail_label.setText(
-            "Select a row in Mip Analysis or Bulk Normal Validator to see where the result came from and what it means."
+            "Select a row in Mip Analysis or Normal Maps to see where the result came from and what it means."
         )
         self.analysis_detail_edit.clear()
 
@@ -60,6 +60,7 @@ def _focus_pending_mip_row(self) -> bool:
         return False
     target_key = target_path.casefold()
     self.tab_widget.setCurrentWidget(self.texture_tab)
+    self.analysis_tabs.setCurrentWidget(self.mip_tree)
     self.right_panel_stack.setCurrentWidget(self.analysis_detail_group)
     for row_index in range(self.mip_tree.topLevelItemCount()):
         item = self.mip_tree.topLevelItem(row_index)
@@ -146,6 +147,22 @@ def _handle_normal_selection_changed(
         return
     self._show_normal_row_details(row)
 
+def _show_shown_analysis_row(self) -> None:
+    """The details beside the lists are those of the row selected in the list in view."""
+
+    item = self.analysis_tabs.currentWidget().currentItem()
+    if item is None:
+        return
+    row = item_payload(item, MipAnalysisRow)
+    if row is not None:
+        self._show_mip_row_details(row)
+        return
+    row = item_payload(item, NormalValidationRow)
+    if row is not None:
+        self._show_normal_row_details(row)
+        return
+    self._handle_budget_selection_changed(item, None)
+
 def _show_mip_row_details(self, row: MipAnalysisRow) -> None:
     original_root_text = self.get_original_root().strip()
     output_root_text = self.get_output_root().strip()
@@ -170,11 +187,11 @@ def _show_mip_row_details(self, row: MipAnalysisRow) -> None:
     )
 
 def _show_normal_row_details(self, row: NormalValidationRow) -> None:
-    self.analysis_detail_label.setText("Bulk Normal Validator details")
+    self.analysis_detail_label.setText("Normal Maps details")
     QTimer.singleShot(
         0,
         self.analysis_detail_edit,
-        lambda: self.analysis_detail_edit.setPlainText("Loading Bulk Normal Validator details..."),
+        lambda: self.analysis_detail_edit.setPlainText("Loading Normal Maps details..."),
     )
     root_path = Path(row.root_path).expanduser() if row.root_path else Path(".")
     self.analysis_task_controller.queue_detail(
@@ -185,7 +202,7 @@ def _show_normal_row_details(self, row: NormalValidationRow) -> None:
 
 def _apply_analysis_detail_result(self, result: AnalysisDetailResult) -> None:
     self.analysis_detail_label.setText(
-        "Mip Analysis details" if result.kind == "mip" else "Bulk Normal Validator details"
+        "Mip Analysis details" if result.kind == "mip" else "Normal Maps details"
     )
     self.analysis_detail_edit.setPlainText(result.detail_text)
 

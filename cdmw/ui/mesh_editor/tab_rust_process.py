@@ -2238,7 +2238,11 @@ class MeshEditorRustProcessMixin:
             return
         self.standalone_rust_terminal_close_pending = False
         self.standalone_rust_close_session_pending = False
-        self.close_standalone_session()
+        show_empty = getattr(self, "show_empty_state", None)
+        if callable(show_empty) and getattr(self, "archive_session_open_pending", None) is None:
+            show_empty()  # closes it, and offers to open a mesh where the closed one was
+        else:
+            self.close_standalone_session()
 
     def _send_rust_error_response(
         self,

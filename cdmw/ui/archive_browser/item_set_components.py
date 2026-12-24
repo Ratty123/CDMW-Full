@@ -40,6 +40,10 @@ _PREFAB_ROLE = Qt.UserRole + 1
 WIDTH_KEY = "scene_panel/width"
 DEFAULT_WIDTH = 320
 MINIMUM_WIDTH = 200
+#: Below this width the panel stands under the 3D view, which would be a narrow strip beside it.
+SIDE_BY_SIDE_WIDTH = 640
+#: The part of the height the panel then gets.
+SHARE_BELOW = 0.38
 ISOLATE_HINT = "Select a part or a file to isolate it."
 ISOLATE_TIP = "Show only the selected part or file."
 REMOVE_FROM_SCENE_LABEL = "Remove from scene"
@@ -512,7 +516,7 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
     """Let ``splitter`` resize the panel and keep its width in the app's settings.
 
     One width for every preview's panel: dragging it in one place widens it everywhere
-    it is shown next.
+    it is shown next. Where there is no room beside the view, the panel stands under it.
     """
 
     if settings is None:
@@ -537,8 +541,13 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
     def apply() -> None:
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
             return
+        beside = splitter.width() >= scaled_px(SIDE_BY_SIDE_WIDTH, panel)
+        orientation = Qt.Orientation.Horizontal if beside else Qt.Orientation.Vertical
+        if splitter.orientation() != orientation:
+            splitter.setOrientation(orientation)
         sizes = splitter.sizes()
         total = sum(sizes)
+        width = int(panel.property("_scene_panel_width")) if beside else int(total * SHARE_BELOW)
         if total <= width or index >= len(sizes):
             return
         rest = [size for i, size in enumerate(sizes) if i != index]
@@ -549,12 +558,15 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
             return
         sizes = splitter.sizes()
+        if splitter.orientation() != Qt.Orientation.Horizontal:
+            return
         if index < len(sizes) and sizes[index] > 0 and panel.isVisible():
             panel.setProperty("_scene_panel_width", sizes[index])
             settings.setValue(WIDTH_KEY, int(sizes[index]))
 
     splitter.splitterMoved.connect(moved)
     panel.installEventFilter(_ShowFilter(panel, apply))
+    splitter.installEventFilter(_RoomFilter(splitter, panel, apply))
     apply()
 
 
@@ -568,6 +580,21 @@ class _ShowFilter(QObject):
     def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt API
         if event.type() == QEvent.Type.Show:
             QTimer.singleShot(0, self, self._apply)
+        return False
+
+
+class _RoomFilter(QObject):
+    """Moves the panel beside or under the view when the room for them changes that much."""
+
+    def __init__(self, splitter: QSplitter, panel: QWidget, apply) -> None:
+        super().__init__(splitter)
+        self._splitter, self._panel, self._apply = splitter, panel, apply
+
+    def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.Resize and shiboken6.isValid(self._panel):
+            beside = event.size().width() >= scaled_px(SIDE_BY_SIDE_WIDTH, self._panel)
+            if beside != (self._splitter.orientation() == Qt.Orientation.Horizontal):
+                QTimer.singleShot(0, self, self._apply)
         return False
 
 

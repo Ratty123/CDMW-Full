@@ -225,6 +225,35 @@ pub(crate) fn chevron(
     ));
 }
 
+/// The arrow in front of a row of a tree: it points down when the rows below it show.
+pub(crate) fn fold_arrow(ui: &mut Ui, open: bool, width: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, width), egui::Sense::click());
+    let half = 4.0;
+    let along = if open {
+        [
+            egui::vec2(-half, -half * 0.5),
+            egui::vec2(0.0, half * 0.5),
+            egui::vec2(half, -half * 0.5),
+        ]
+    } else {
+        [
+            egui::vec2(-half * 0.5, -half),
+            egui::vec2(half * 0.5, 0.0),
+            egui::vec2(-half * 0.5, half),
+        ]
+    };
+    let colour = if response.hovered() {
+        ui.visuals().text_color()
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    ui.painter().add(egui::Shape::line(
+        along.map(|step| rect.center() + step).to_vec(),
+        Stroke::new(1.4, colour),
+    ));
+    response
+}
+
 /// How much of a tick box or a round choice is chosen.
 #[derive(Clone, Copy, PartialEq)]
 enum Mark {

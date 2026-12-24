@@ -214,7 +214,6 @@ class SettingsPersistenceMixin:
                     ("ui/research_groups_splitter_sizes", "groups_splitter_sizes"),
                     ("ui/research_unknown_splitter_sizes", "unknown_splitter_sizes"),
                     ("ui/research_reference_splitter_sizes", "reference_splitter_sizes"),
-                    ("ui/research_analysis_splitter_sizes", "analysis_splitter_sizes"),
                     ("ui/research_notes_splitter_sizes", "notes_splitter_sizes"),
                 ):
                     values = getattr(research_tab, getter_name)()

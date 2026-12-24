@@ -881,6 +881,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.offset_spins = tuple(_spin(-50.0, 50.0, 0.01, 3, " m") for _ in range(3))
         self.rotation_spins = tuple(_spin(-360.0, 360.0, 1.0, 1, "°") for _ in range(3))
         self.scale_spins = tuple(_spin(0.0001, 1000.0, 0.01, 4) for _ in range(3))
+        for spin in self.scale_spins:
+            spin.setValue(1.0)  # The size of the item itself; an item without a placement never sets it.
         groups = (
             ("Position (m)", self.offset_spins),
             ("Rotation (°)", self.rotation_spins),

@@ -215,13 +215,10 @@ class BrowseEditLayout:
             if isinstance(widget, QWidget) and widget.isVisible():
                 widget.setVisible(False)
                 self._hidden.append(widget)
-        controls = getattr(self.browser, "archive_view_controls_layout", None)
-        if controls is not None:
-            for index in range(controls.count()):
-                widget = controls.itemAt(index).widget()
-                if widget is not None and widget.isVisible():
-                    widget.setVisible(False)
-                    self._hidden.append(widget)
+        for widget in getattr(self.browser, "archive_view_controls", ()):
+            if widget.isVisible():
+                widget.setVisible(False)
+                self._hidden.append(widget)
 
     def leave(self) -> None:
         if not self.active:
