@@ -970,8 +970,13 @@ class BridgeSession:
         elif kind == "return_result":
             from . import textures
 
-            self.last_result = {**body, "piece": self.waiting_for.pop(int(body.get("return_seq", 0)), "")}
-            sent = self._sent_edits.pop(int(body.get("return_seq", 0)), None)
+            seq = int(body.get("return_seq", 0))
+            # Sending a piece again makes CDMW drop the earlier send. That is not news about the piece.
+            replaced = body.get("outcome") == "superseded" and seq not in self.waiting_for
+            piece = self.waiting_for.pop(seq, "")
+            if not replaced:
+                self.last_result = {**body, "piece": piece}
+            sent = self._sent_edits.pop(seq, None)
             if body.get("outcome") == "applied":
                 self.synced_revision = int(body.get("synced_revision", self.synced_revision) or 0)
                 if sent is not None:
@@ -985,11 +990,11 @@ class BridgeSession:
                     self.unchecked.update(pieces)
                     self._last_dirty = None
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
-            elif body.get("outcome") == "superseded":
+            elif body.get("outcome") == "superseded" and not replaced:
                 self.sync = "cdmw_changed"
             elif self.sync == "return_waiting":
                 self.sync = "edited_in_blender" if self.touched else "in_sync"
-            if self._sent_edits:
+            if self._sent_edits or self.waiting_for:
                 self.sync = "return_waiting"
         elif kind == "cdmw_changed":
             self.sync = "both_changed" if self._dirty() else "cdmw_changed"
@@ -1855,7 +1860,6 @@ class BridgeSession:
                 "kind": "animation",
                 "route": "animation",
                 "label": str(anim_meta.get("clip_name") or anim_meta.get("source") or "Animation"),
-                "mode_label": "Animation Clip (.paa)",
                 "asset_id": str(anim_meta.get("asset_id") or "animation"),
                 "source_path": str(anim_meta.get("source_path") or ""),
                 "skeleton_path": str(anim_meta.get("skeleton_path") or ""),
@@ -1900,7 +1904,6 @@ class BridgeSession:
                     "kind": "mesh_replacement" if is_kitbash else "mesh_edit",
                     "route": "replacement" if is_kitbash else "edit",
                     "label": label,
-                    "mode_label": "Full Replacement (topology changed)" if is_kitbash else "Mesh Edit / Replacement",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": True,
@@ -1921,11 +1924,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": (
-                        "Full Replacement (topology changed)"
-                        if not rep_summary["blocked"]
-                        else "Needs Quick Fix before Export"
-                    ),
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1945,7 +1943,6 @@ class BridgeSession:
                     "kind": "mesh_edit",
                     "route": "edit",
                     "label": label,
-                    "mode_label": "Exact Edit (keeps cloth & weights)",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": True,
@@ -1962,7 +1959,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": "Full Replacement (topology changed)",
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -1983,11 +1979,6 @@ class BridgeSession:
                     "kind": "mesh_replacement",
                     "route": "replacement",
                     "label": label,
-                    "mode_label": (
-                        "Full Replacement (topology changed)"
-                        if not rep_summary["blocked"]
-                        else "Needs Quick Fix before Export"
-                    ),
                     "asset_id": asset_id,
                     "source_path": source_path,
                     "ready": not rep_summary["blocked"],
@@ -2001,7 +1992,6 @@ class BridgeSession:
                 "kind": "mesh_edit",
                 "route": "edit",
                 "label": label,
-                "mode_label": "Needs Quick Fix before Export",
                 "asset_id": asset_id,
                 "source_path": source_path,
                 "ready": False,
@@ -2027,7 +2017,6 @@ class BridgeSession:
                 "kind": "animation",
                 "route": "animation",
                 "label": str(self.active_animation.get("clip_name") or "Animation"),
-                "mode_label": "Animation Clip (.paa)",
                 "asset_id": str(self.active_animation.get("asset_id") or "animation"),
                 "source_path": str(self.active_animation.get("source_path") or ""),
                 "skeleton_path": str(self.active_animation.get("skeleton_path") or ""),
@@ -2062,7 +2051,6 @@ class BridgeSession:
             "kind": "new_item",
             "route": "new_item",
             "label": str(models[0].name),
-            "mode_label": "Custom Model (Create New Item)",
             "asset_id": "model",
             "source_path": "",
             "ready": ready,
@@ -2075,7 +2063,6 @@ class BridgeSession:
             "kind": "none",
             "route": "edit",
             "label": "",
-            "mode_label": "Import or select a mesh first",
             "asset_id": "",
             "source_path": "",
             "ready": False,

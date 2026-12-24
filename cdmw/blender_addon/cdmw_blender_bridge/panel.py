@@ -96,7 +96,7 @@ class CDMWBridgePieceItem(bpy.types.PropertyGroup):
 
 class CDMWBridgePieceList(bpy.types.PropertyGroup):
     rows: CollectionProperty(type=CDMWBridgePieceItem)
-    index: IntProperty(name="Piece", description="The piece that is sent, checked and compared",
+    index: IntProperty(name=tr("Piece"), description=tr("The piece that is sent, checked and compared"),
                        update=pieces.on_index_changed)
 
 
@@ -138,8 +138,8 @@ class _PieceOperator:
 
 class CDMW_OT_piece_visibility(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_visibility"
-    bl_label = "Show or Hide"
-    bl_description = "Show or hide this piece in the viewport"
+    bl_label = tr("Show or Hide")
+    bl_description = tr("Show or hide this piece in the viewport")
 
     def execute(self, context):
         row = self.row()
@@ -157,8 +157,8 @@ class CDMW_OT_piece_visibility(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_piece_select(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_select"
-    bl_label = "Select Meshes"
-    bl_description = "Select every mesh of this piece in the viewport"
+    bl_label = tr("Select Meshes")
+    bl_description = tr("Select every mesh of this piece in the viewport")
 
     def execute(self, context):
         row = self.row()
@@ -171,8 +171,8 @@ class CDMW_OT_piece_select(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_piece_check(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_check"
-    bl_label = "Check Now"
-    bl_description = "Look for problems in this piece again"
+    bl_label = tr("Check Now")
+    bl_description = tr("Look for problems in this piece again")
     bl_options = {"REGISTER"}
 
     def execute(self, context):
@@ -192,8 +192,8 @@ class CDMW_OT_piece_check(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_piece_add_meshes(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_add_meshes"
-    bl_label = "Add Selected Meshes to This Piece"
-    bl_description = "Send the selected meshes together with this piece, as part of it"
+    bl_label = tr("Add Selected Meshes to This Piece")
+    bl_description = tr("Send the selected meshes together with this piece, as part of it")
 
     def execute(self, context):
         row = self.row()
@@ -222,7 +222,7 @@ class CDMW_OT_piece_remove(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_piece_remove"
     bl_label = tr("Remove from Scene")
     bl_translation_context = TEXT_CONTEXT
-    bl_description = "Take this game piece out of the scene. Your own meshes stay"
+    bl_description = tr("Take this game piece out of the scene. Your own meshes stay")
 
     def execute(self, context):
         row = self.row()
@@ -246,8 +246,8 @@ class CDMW_OT_piece_remove(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_compare(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_compare"
-    bl_label = "Show Original"
-    bl_description = "Draw the untouched piece in see-through blue on top of yours"
+    bl_label = tr("Show Original")
+    bl_description = tr("Draw the untouched piece in see-through blue on top of yours")
 
     def execute(self, context):
         row = self.row()
@@ -264,8 +264,8 @@ class CDMW_OT_compare(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_restore_original(_PieceOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_restore_original"
-    bl_label = "Go Back to Original"
-    bl_description = "Undo every change to the shape, weights and position of this piece. Painted textures stay"
+    bl_label = tr("Go Back to Original")
+    bl_description = tr("Undo every change to the shape, weights and position of this piece. Painted textures stay")
 
     def execute(self, context):
         row = self.row()
@@ -283,8 +283,8 @@ class CDMW_OT_restore_original(_PieceOperator, bpy.types.Operator):
 
 class CDMW_OT_clipping(bpy.types.Operator):
     bl_idname = "cdmw.bridge_clipping"
-    bl_label = "Show Where the Body Comes Through"
-    bl_description = "Mark every place where the body comes through the clothes, and keep the marks up to date"
+    bl_label = tr("Show Body Clipping")
+    bl_description = tr("Mark every place where the body comes through the clothes, and keep the marks up to date")
 
     def execute(self, context):
         if clipping.is_on():
@@ -299,8 +299,8 @@ class CDMW_OT_clipping(bpy.types.Operator):
 
 class CDMW_OT_clipping_poses(bpy.types.Operator):
     bl_idname = "cdmw.bridge_clipping_poses"
-    bl_label = "Check Every Test Pose"
-    bl_description = "Count where the body comes through in each test pose. Your own pose comes back afterwards"
+    bl_label = tr("Check Every Test Pose")
+    bl_description = tr("Count where the body comes through in each test pose. Your own pose comes back afterwards")
 
     @classmethod
     def poll(cls, context):
@@ -317,7 +317,7 @@ class CDMW_OT_clipping_poses(bpy.types.Operator):
 
 class CDMW_MT_piece(bpy.types.Menu):
     bl_idname = "CDMW_MT_piece"
-    bl_label = "Piece"
+    bl_label = tr("Piece")
 
     def draw(self, context):
         layout = self.layout
@@ -351,8 +351,8 @@ class _LinkOperator:
 
 class CDMW_OT_retry(_LinkOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_retry"
-    bl_label = "Try Again"
-    bl_description = "Ask CDMW again for what failed"
+    bl_label = tr("Try Again")
+    bl_description = tr("Ask CDMW again for what failed")
 
     def execute(self, context):
         current = self.link()
@@ -361,8 +361,8 @@ class CDMW_OT_retry(_LinkOperator, bpy.types.Operator):
 
 class CDMW_OT_copy_details(_LinkOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_copy_details"
-    bl_label = "Copy Details"
-    bl_description = "Copy the full message, to paste it into a bug report"
+    bl_label = tr("Copy Details")
+    bl_description = tr("Copy the full message, to paste it into a bug report")
 
     def execute(self, context):
         current = self.link()
@@ -375,10 +375,10 @@ class CDMW_OT_copy_details(_LinkOperator, bpy.types.Operator):
 
 class CDMW_OT_dismiss(_LinkOperator, bpy.types.Operator):
     bl_idname = "cdmw.bridge_dismiss"
-    bl_label = "Dismiss"
-    bl_description = "Hide this message"
-    what: EnumProperty(items=[("error", "Error", ""), ("notice", "Notice", ""), ("result", "Result", ""),
-                              ("export", "Export", "")])
+    bl_label = tr("Dismiss")
+    bl_description = tr("Hide this message")
+    what: EnumProperty(items=[("error", "", ""), ("notice", "", ""), ("result", "", ""),
+                              ("export", "", "")])
 
     def execute(self, context):
         current = self.link()
@@ -642,7 +642,7 @@ def _draw_send(layout, context, row, ready: bool) -> None:
 
 class CDMW_PT_bridge(_Tab, bpy.types.Panel):
     bl_idname = "CDMW_PT_bridge"
-    bl_label = "Crimson Desert (Experimental)"
+    bl_label = tr("Crimson Desert (Experimental)")
 
     def draw(self, context):
         layout = self.layout
@@ -674,7 +674,7 @@ class CDMW_PT_bridge(_Tab, bpy.types.Panel):
 
 class CDMW_MT_pose(bpy.types.Menu):
     bl_idname = "CDMW_MT_pose"
-    bl_label = "Test Pose"
+    bl_label = tr("Test Poses")
 
     def draw(self, context):
         current = ui._edit() or ui._hub()

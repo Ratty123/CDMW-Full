@@ -28,15 +28,6 @@ KEPT = frozenset(BODY_TARGETS) | frozenset(_STARTER_LABELS) | {
     "Rig: {target}", "Animations", "Animation", "Pose: {pose}", "Textures", "Hammer", "Ring",
 }
 _FIX_LABELS = ("Apply", "Remove", "Bake", "Discard", "Fix")
-_MODE_LABELS = (
-    "Animation Clip (.paa)",
-    "Custom Model (Create New Item)",
-    "Exact Edit (keeps cloth & weights)",
-    "Full Replacement (topology changed)",
-    "Import or select a mesh first",
-    "Mesh Edit / Replacement",
-    "Needs Quick Fix before Export",
-)
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 
 
@@ -62,7 +53,6 @@ def _source_strings() -> set[str]:
         | set(SLOT_LABELS.values())
         | set(_STARTER_LABELS)
         | set(_FIX_LABELS)
-        | set(_MODE_LABELS)
         | set(checks.FRIENDLY_EXPLANATIONS.values())
     )
 
@@ -96,6 +86,32 @@ def test_each_catalog_translates_every_source_string_and_keeps_its_placeholders(
         assert "�" not in text and "—" not in text, (source, text)
         if source not in KEPT:
             assert text != source, f"{name} left {source!r} in English"
+
+
+def _is_text(node) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, str) and bool(node.value.strip())
+
+
+def test_every_button_name_and_tooltip_goes_through_tr():
+    """Text written straight into a class or a property stays English in every language."""
+
+    plain = {"CDMW", "View"}  # The tab's own name and the name of Blender's View tab.
+    raw: list[str] = []
+    for path in sorted(ADDON.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            texts: list[ast.expr] = []
+            if isinstance(node, ast.ClassDef):
+                texts = [line.value for line in node.body if isinstance(line, ast.Assign)
+                         and getattr(line.targets[0], "id", "") in {"bl_label", "bl_description"}]
+            elif isinstance(node, ast.Call) and str(getattr(node.func, "id", "")).endswith("Property"):
+                texts = [word.value for word in node.keywords if word.arg in {"name", "description"}]
+                for word in node.keywords:
+                    if word.arg == "items" and isinstance(word.value, (ast.List, ast.Tuple)):
+                        texts += [part for item in word.value.elts if isinstance(item, ast.Tuple)
+                                  for part in item.elts[1:3]]
+            raw += [f"{path.name}:{text.lineno} {text.value}" for text in texts
+                    if _is_text(text) and text.value not in plain]
+    assert not raw
 
 
 def test_tr_uses_the_selected_catalog_and_falls_back_to_the_english_source(monkeypatch):

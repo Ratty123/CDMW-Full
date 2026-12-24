@@ -1144,7 +1144,6 @@ def test_adopted_asset_without_package_meta_uses_replacement_checks_and_auto_dir
         ctx = sess.detect_export_context(inspect_mesh=True)
         assert ctx["kind"] == "mesh_replacement"
         assert ctx["route"] == "replacement"
-        assert ctx["mode_label"] == "Full Replacement (topology changed)"
         assert ctx["missing_package_meta"] is True
         assert ctx["ready"] is True
 
