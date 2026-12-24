@@ -2254,7 +2254,7 @@
     {
       "id": "textures.recolor_build",
       "area": "Textures > Recolor",
-      "what": "Build Variants",
+      "what": "Build Recolored Mod",
       "class": "output",
       "tool": "textures.recolor_build"
     },

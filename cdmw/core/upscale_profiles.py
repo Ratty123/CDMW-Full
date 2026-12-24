@@ -59,6 +59,10 @@ _STEM_TEXTURE_TYPE_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("color", re.compile(r"(?:^|[_-])(diff|dif|di|diffuse|albedo|alb|base|basecolor|base_color|bc|bcol|color|colour|col|detaildiffuse|detailcolor|grimediffuse)(?:$|[_-])", re.IGNORECASE)),
 )
 
+# How the game's own material files name the textures that carry no usual suffix: a base color ends in its
+# number (sometimes with one more letter), overlay colors in _o or _old, scars in _scar and decals in _dec.
+_GAME_COLOR_STEM_PATTERN = re.compile(r"(?:\d[a-z]?|_(?:o|old|over|overlay|scar|dec))$")
+_COLOR_DDS_FORMAT_PREFIXES = ("BC1", "BC2", "BC3", "BC7", "R8G8B8A8", "B8G8R8A8")
 _COLOR_INFIX_PATTERN = re.compile(r"[_-]cd(?:$|[_-])", re.IGNORECASE)
 
 _EXACT_STEM_TEXTURE_TYPE_OVERRIDES: Dict[str, str] = {
@@ -1731,6 +1735,8 @@ def classify_texture_type(path_value: str | Path) -> str:
         return exact_override
     if re.search(r"(?:^|[_-])ct$", stem, re.IGNORECASE):
         return "color"
+    if stem.endswith("_f"):
+        return "vector"  # the game's fur and hair flow maps
     for texture_type, pattern in _PATH_TEXTURE_TYPE_PATTERNS:
         if pattern.search(lowered):
             return texture_type
@@ -2177,6 +2183,15 @@ def infer_texture_semantics(
         if family_hint is not None:
             texture_type, semantic_subtype, confidence, reason = family_hint
             evidence.append(reason)
+
+    if (
+        texture_type == "unknown"
+        and _GAME_COLOR_STEM_PATTERN.search(stem_lower)
+        and (not original_upper or original_upper.startswith(_COLOR_DDS_FORMAT_PREFIXES))
+    ):
+        texture_type, semantic_subtype = "color", "albedo"
+        confidence = max(confidence, 70)
+        evidence.append("the game names color textures this way")
 
     if texture_type == "unknown" and preview_sample is not None:
         preview_hint = _infer_preview_semantics(

@@ -509,6 +509,20 @@ class TextureJobUiMixin:
                 asset.package_target = target
             asset.package_path = Path(analysis.package_path)
         self._refresh_texture_assets()
+        self._select_recolorable_asset(Path(analysis.package_path))
+
+    def _select_recolorable_asset(self, package_path: Path) -> None:
+        """Show a texture of the mod that was just analyzed, so its recolor can be previewed at once."""
+
+        active = self.job.assets.get(self.job.active_asset_key)
+        if active is not None and active.package_path == package_path:
+            return
+        for index in range(self.asset_list.topLevelItemCount()):
+            item = self.asset_list.topLevelItem(index)
+            asset = self.job.assets.get(item.data(0, Qt.UserRole))
+            if asset is not None and asset.package_path == package_path and asset.package_target.editable:
+                self.asset_list.setCurrentItem(item)
+                return
 
     def show_texture_result_preview(self, source_image, result_image) -> None:
         if self.job.mode != "recolor":

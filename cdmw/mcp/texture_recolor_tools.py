@@ -3,7 +3,7 @@
 ``textures.recolor_state`` reads the analysed mod's targets, the template, the output
 settings and the log. ``textures.recolor`` works the page's own controls: analyse a mod,
 choose, edit, save, import or review a template, pick targets and preview one.
-``textures.recolor_build`` presses Build Variants into a folder the user allows. The
+``textures.recolor_build`` presses Build Recolored Mod into a folder the user allows. The
 page's own checks and messages apply throughout; its messages come back as ``messages``.
 """
 
@@ -135,7 +135,7 @@ def _pick_targets(tab, ids, active) -> None:
 
     analysis = tab.analysis
     if analysis is None:
-        raise ToolError(UNAVAILABLE, "Analyze a Source Mod first.")
+        raise ToolError(UNAVAILABLE, "Analyze a mod first.")
     known = {target.target_id: target for target in analysis.targets}
     for target_id in [*(ids or ()), *([active] if active else [])]:
         if target_id not in known:
@@ -243,12 +243,12 @@ def _build(call):
         tab.overwrite_checkbox.setChecked(False)
         if not tab.build_button.isEnabled():
             raise ToolError(UNAVAILABLE, tab.build_button.toolTip() or (
-                "Analyze a Source Mod first." if tab.analysis is None else "Build Variants is unavailable: "
+                "Analyze a mod first." if tab.analysis is None else "Build Recolored Mod is unavailable: "
                 + (tab.summary_label.text() or "check textures_recolor_state.")))
         with _Messages(tab) as messages:
             press(tab.build_button)
         if not _busy(tab):
-            raise ToolError(UNAVAILABLE, messages.refusal() or "Build Variants did not start.",
+            raise ToolError(UNAVAILABLE, messages.refusal() or "Build Recolored Mod did not start.",
                             {"messages": messages.seen})
         return {"started": True, "messages": messages.seen}
 
@@ -257,11 +257,11 @@ def _build(call):
     while call.context.ui_call(lambda: _busy(page(call, PAGE))):
         call.check_cancelled()
         if time.monotonic() > deadline:
-            raise ToolError(FAILED, "Build Variants did not finish in time.", outcome)
+            raise ToolError(FAILED, "Build Recolored Mod did not finish in time.", outcome)
         time.sleep(0.1)
     state = call.context.ui_call(lambda: _state(page(call, PAGE)))
     if not state["built"]:
-        raise ToolError(FAILED, "Build Variants wrote nothing; the log says why.", {"log": state["log"]})
+        raise ToolError(FAILED, "Build Recolored Mod wrote nothing; the log says why.", {"log": state["log"]})
     return {**outcome, **state, "folder": str(folder)}
 
 
@@ -284,7 +284,7 @@ def texture_recolor_tools():
               "fields": {"type": "object"},
               "targets": {"type": "array", "items": {"type": "string", "maxLength": 1024}, "maxItems": 1000},
               "active": {"type": "string", "maxLength": 1024}}, ("action",)),
-        tool("textures.recolor_build", OUTPUT, "Press Build Variants: write recoloured copies of the analysed mod "
+        tool("textures.recolor_build", OUTPUT, "Press Build Recolored Mod: write recoloured copies of the analysed mod "
              "into folder, an existing folder outside the game. The source mod is never changed, and earlier "
              "generated folders are never cleared. outputs picks the manager outputs (such as dmm).",
              "ui:RecolorVariantsTab.build_button", _build,
