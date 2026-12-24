@@ -1351,6 +1351,13 @@ playback, lower-LOD deformation, packaged behavior and game acceptance remain un
 
 ### Materials and diagnostics
 
+The **Import** tab shows **Parts**, **Material** and **Weights** as cards, and opens
+only what still needs a choice. The **Material** buttons are short names; this section
+uses the full names from their tooltips: **Original** is **Keep Original Materials**,
+**Game item** is **Existing Game Materials** and **From file** is **Imported Materials
+& Textures**. The **Choose Material** window reads the item list on a worker thread
+and filters it in memory.
+
 For a model with its own textures, choose **Imported Materials & Textures**.
 Leave **Plain PBR materials** checked and both sliders untouched to keep the
 variation in shine and metalness across the surface. This works for a single

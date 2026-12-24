@@ -39,8 +39,10 @@ fn matching_rig_keeps_its_weights_by_default() -> TestResult {
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal("The imported rig matches the original skeleton, so its weights can be kept.")?;
-    assert!(ui.label_rect(NO_CHOICE_WARNING).is_none());
+    // Nothing to decide: the card is folded and names the choice.
+    ui.reveal("Keep Imported Weights")?;
+    assert!(ui.label_rect("Transfer from Original").is_none());
+    assert!(ui.hover_text("Weights")?.contains("so its weights can be kept."));
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         Some(json!("preserve"))
@@ -62,19 +64,24 @@ fn unkeepable_rig_waits_for_a_choice_and_sends_transfer() -> TestResult {
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal(NO_CHOICE_WARNING)?;
+    ui.reveal("Not chosen")?;
+    assert!(ui.hover_text("Apply Replacement")?.contains(NO_CHOICE_WARNING));
     // Apply is disabled and Keep cannot be picked while no usable choice is made.
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         None
     );
+    assert!(ui.hover_text("Keep Imported Weights")?.contains("bone7 is off."));
+    // What works for this model comes first.
+    let usable = ui.reveal("Transfer from Original")?;
+    assert!(usable.top() < ui.reveal("Keep Imported Weights")?.top());
     ui.click("Keep Imported Weights")?;
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         None
     );
     ui.click("Transfer from Original")?;
-    assert!(ui.label_rect(NO_CHOICE_WARNING).is_none());
+    assert!(ui.label_rect("Not chosen").is_none());
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         Some(json!("transfer"))
@@ -98,14 +105,19 @@ fn bones_the_original_lacks_offer_fold_and_experimental_extend() -> TestResult {
                     {"policy": "transfer", "enabled": true, "reason": ""}]
     }));
     ui.open_tab(CdmwInspectorTab::Import);
-    ui.reveal(NO_CHOICE_WARNING)?;
+    ui.reveal("Not chosen")?;
+    assert!(ui.hover_text("Apply Replacement")?.contains(NO_CHOICE_WARNING));
     ui.click("Move to Parent Bones")?;
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         Some(json!("fold"))
     );
     ui.click("Add Bones to Model (Experimental)")?;
-    ui.reveal("A model with added bones has not been tested in game yet. Test it in game before sharing the mod; if it fails, import again with Move to Parent Bones.")?;
+    ui.reveal("Not tested in game")?;
+    assert!(
+        ui.hover_text("Not tested in game")?
+            .contains("A model with added bones has not been tested in game yet.")
+    );
     assert_eq!(
         applied_weights(&ui.actions_from_click("Apply Replacement")?),
         Some(json!("extend"))

@@ -3891,7 +3891,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3574,
+          "line": 3608,
           "sink": "rust-presentation"
         }
       ]
@@ -4021,7 +4021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3074,
+          "line": 3108,
           "sink": "rust-presentation"
         }
       ]
@@ -4031,7 +4031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3139,
+          "line": 3173,
           "sink": "rust-presentation"
         }
       ]
@@ -4041,7 +4041,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3053,
+          "line": 3087,
           "sink": "rust-presentation"
         }
       ]
@@ -4136,7 +4136,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2980,
+          "line": 3014,
           "sink": "rust-presentation"
         }
       ]
@@ -4476,7 +4476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2988,
+          "line": 3022,
           "sink": "rust-presentation"
         }
       ]
@@ -4646,7 +4646,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3231,
+          "line": 3265,
           "sink": "rust-presentation"
         }
       ]
@@ -6711,7 +6711,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2734,
+          "line": 2741,
           "sink": "rust-presentation"
         }
       ]
@@ -8153,8 +8153,13 @@
     },
     {
       "key": "Accessory",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 165,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "Acquisition index cancelled.",
@@ -8541,7 +8546,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3267,
+          "line": 3301,
           "sink": "rust-presentation"
         }
       ]
@@ -8551,7 +8556,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3301,
+          "line": 3335,
           "sink": "rust-presentation"
         }
       ]
@@ -8571,7 +8576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4897,
+          "line": 5099,
           "sink": "rust-presentation"
         }
       ]
@@ -9321,7 +9326,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2699,
+          "line": 2721,
           "sink": "rust-presentation"
         }
       ]
@@ -10866,7 +10871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4962,
+          "line": 5164,
           "sink": "rust-presentation"
         }
       ]
@@ -11111,7 +11116,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3392,
+          "line": 3426,
           "sink": "rust-presentation"
         }
       ]
@@ -11186,7 +11191,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5352,
+          "line": 5554,
           "sink": "rust-presentation"
         }
       ]
@@ -11246,7 +11251,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5378,
+          "line": 5580,
           "sink": "rust-presentation"
         }
       ]
@@ -12461,7 +12466,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3403,
+          "line": 3437,
           "sink": "rust-presentation"
         }
       ]
@@ -12471,7 +12476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3398,
+          "line": 3432,
           "sink": "rust-presentation"
         }
       ]
@@ -13211,7 +13216,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2816,
+          "line": 2850,
           "sink": "rust-presentation"
         },
         {
@@ -16181,7 +16186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4158,
+          "line": 3915,
           "sink": "rust-presentation"
         }
       ]
@@ -16441,7 +16446,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3639,
+          "line": 3673,
           "sink": "rust-presentation"
         },
         {
@@ -16506,7 +16511,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2535,
+          "line": 2559,
           "sink": "rust-presentation"
         }
       ]
@@ -16516,7 +16521,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3361,
+          "line": 3395,
           "sink": "rust-presentation"
         }
       ]
@@ -16571,7 +16576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4174,
+          "line": 3941,
           "sink": "rust-presentation"
         }
       ]
@@ -16756,7 +16761,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3648,
+          "line": 3682,
           "sink": "rust-presentation"
         }
       ]
@@ -16806,7 +16811,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3648,
+          "line": 3682,
           "sink": "rust-presentation"
         }
       ]
@@ -16816,7 +16821,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3634,
+          "line": 3668,
           "sink": "rust-presentation"
         }
       ]
@@ -16961,7 +16966,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5385,
+          "line": 5587,
           "sink": "rust-presentation"
         }
       ]
@@ -17711,7 +17716,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2747,
+          "line": 2781,
           "sink": "rust-presentation"
         }
       ]
@@ -17931,7 +17936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2769,
+          "line": 2803,
           "sink": "rust-presentation"
         }
       ]
@@ -18036,17 +18041,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4988,
+          "line": 5190,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5007,
+          "line": 5209,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5036,
+          "line": 5238,
           "sink": "rust-presentation"
         }
       ]
@@ -18106,7 +18111,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4956,
+          "line": 5158,
           "sink": "rust-presentation"
         }
       ]
@@ -18116,7 +18121,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2747,
+          "line": 2781,
           "sink": "rust-presentation"
         }
       ]
@@ -20496,7 +20501,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3242,
+          "line": 3276,
           "sink": "rust-presentation"
         }
       ]
@@ -20526,7 +20531,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3099,
+          "line": 3133,
           "sink": "rust-presentation"
         }
       ]
@@ -21566,7 +21571,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3381,
+          "line": 3415,
           "sink": "rust-presentation"
         }
       ]
@@ -21586,7 +21591,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3375,
+          "line": 3409,
           "sink": "rust-presentation"
         }
       ]
@@ -22413,8 +22418,13 @@
     },
     {
       "key": "Axe",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 180,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "Axis",
@@ -23087,6 +23097,16 @@
       ]
     },
     {
+      "key": "Bag",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 166,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Bag docking",
       "origins": [
         {
@@ -23636,7 +23656,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5034,
+          "line": 5236,
           "sink": "rust-presentation"
         }
       ]
@@ -23661,7 +23681,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5021,
+          "line": 5223,
           "sink": "rust-presentation"
         }
       ]
@@ -23676,7 +23696,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4906,
+          "line": 5108,
           "sink": "rust-presentation"
         }
       ]
@@ -24063,8 +24083,13 @@
     },
     {
       "key": "Beard",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 172,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "Before",
@@ -24233,6 +24258,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs",
           "line": 707,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Belt",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 164,
+          "sink": "tr"
         }
       ]
     },
@@ -24471,7 +24506,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3329,
+          "line": 3363,
           "sink": "rust-presentation"
         }
       ]
@@ -24491,7 +24526,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3285,
+          "line": 3319,
           "sink": "rust-presentation"
         }
       ]
@@ -24501,7 +24536,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3262,
+          "line": 3296,
           "sink": "rust-presentation"
         }
       ]
@@ -25475,6 +25510,11 @@
           "sink": "QLabel"
         },
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 175,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/new_item/installed_character_models.py",
           "line": 27,
           "sink": "tr"
@@ -25571,7 +25611,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3276,
+          "line": 3310,
           "sink": "rust-presentation"
         }
       ]
@@ -26011,7 +26051,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3202,
+          "line": 3236,
           "sink": "rust-presentation"
         }
       ]
@@ -26021,7 +26061,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3202,
+          "line": 3236,
           "sink": "rust-presentation"
         }
       ]
@@ -26041,7 +26081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3613,
+          "line": 3647,
           "sink": "rust-presentation"
         }
       ]
@@ -26380,6 +26420,11 @@
       "key": "Boots",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 160,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/new_item/installed_character_models.py",
           "line": 25,
           "sink": "tr"
@@ -26531,7 +26576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3207,
+          "line": 3241,
           "sink": "rust-presentation"
         }
       ]
@@ -26541,7 +26586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3207,
+          "line": 3241,
           "sink": "rust-presentation"
         }
       ]
@@ -26589,6 +26634,11 @@
     {
       "key": "Bow",
       "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 185,
+          "sink": "tr"
+        },
         {
           "path": "tools/placement_studio/clip_names.py",
           "line": 341,
@@ -32326,7 +32376,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4177,
+          "line": 3916,
           "sink": "rust-presentation"
         }
       ]
@@ -32426,7 +32476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4178,
+          "line": 3945,
           "sink": "rust-presentation"
         }
       ]
@@ -34176,7 +34226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2836,
+          "line": 2870,
           "sink": "rust-presentation"
         }
       ]
@@ -34186,12 +34236,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4344,
+          "line": 4546,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4497,
+          "line": 4699,
           "sink": "rust-presentation"
         }
       ]
@@ -34601,7 +34651,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3621,
+          "line": 3655,
           "sink": "rust-presentation"
         }
       ]
@@ -35787,6 +35837,16 @@
       ]
     },
     {
+      "key": "Check Roughness and Metallic",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4183,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Check Row",
       "origins": [
         {
@@ -35841,7 +35901,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3656,
+          "line": 3690,
           "sink": "rust-presentation"
         }
       ]
@@ -35986,7 +36046,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3813,
+          "line": 3847,
           "sink": "rust-presentation"
         }
       ]
@@ -37311,7 +37371,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4990,
+          "line": 5192,
           "sink": "rust-presentation"
         }
       ]
@@ -37321,7 +37381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5009,
+          "line": 5211,
           "sink": "rust-presentation"
         }
       ]
@@ -37331,7 +37391,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5038,
+          "line": 5240,
           "sink": "rust-presentation"
         }
       ]
@@ -37341,7 +37401,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4543,
+          "line": 4745,
           "sink": "rust-presentation"
         }
       ]
@@ -37503,6 +37563,16 @@
           "path": "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py",
           "line": 1335,
           "sink": "getExistingDirectory"
+        }
+      ]
+    },
+    {
+      "key": "Choose Material",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 82,
+          "sink": "tr"
         }
       ]
     },
@@ -37711,7 +37781,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3136,
+          "line": 3170,
           "sink": "rust-presentation"
         }
       ]
@@ -38407,16 +38477,6 @@
       ]
     },
     {
-      "key": "Choose a donor game material for each imported part before applying Existing Game Materials.",
-      "origins": [
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3995,
-          "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
       "key": "Choose a donor hairstyle material to start from.",
       "origins": [
         {
@@ -38588,6 +38648,26 @@
           "path": "cdmw/ui/new_item/painting_dialog.py",
           "line": 698,
           "sink": "_set_viewport_busy"
+        }
+      ]
+    },
+    {
+      "key": "Choose a game material for each imported part.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4088,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Choose a game part for each imported part.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3905,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -39461,12 +39541,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2759,
+          "line": 2793,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2862,
+          "line": 2896,
           "sink": "rust-presentation"
         }
       ]
@@ -39861,7 +39941,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4941,
+          "line": 5143,
           "sink": "rust-presentation"
         }
       ]
@@ -39931,7 +40011,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3006,
+          "line": 3040,
           "sink": "rust-presentation"
         }
       ]
@@ -39951,7 +40031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3008,
+          "line": 3042,
           "sink": "rust-presentation"
         }
       ]
@@ -40202,11 +40282,21 @@
       ]
     },
     {
+      "key": "Choose for All Parts…",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4264,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Choose garments",
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3499,
+          "line": 3533,
           "sink": "rust-presentation"
         }
       ]
@@ -40286,7 +40376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2728,
+          "line": 3909,
           "sink": "rust-presentation"
         }
       ]
@@ -40411,7 +40501,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3495,
+          "line": 3529,
           "sink": "rust-presentation"
         }
       ]
@@ -40531,7 +40621,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2834,
+          "line": 2868,
           "sink": "rust-presentation"
         }
       ]
@@ -40553,6 +40643,16 @@
           "path": "cdmw/ui/tools/mod_package_retrofit_widget.py",
           "line": 552,
           "sink": "getExistingDirectory"
+        }
+      ]
+    },
+    {
+      "key": "Choose per Part…",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4281,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -40721,7 +40821,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 92,
+          "line": 225,
           "sink": "rust-presentation"
         }
       ]
@@ -41061,7 +41161,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2844,
+          "line": 2878,
           "sink": "rust-presentation"
         }
       ]
@@ -41548,6 +41648,11 @@
           "path": "cdmw/ui/shell/problem_report_dialog.py",
           "line": 707,
           "sink": "addItem"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4307,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -42241,7 +42346,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3298,
+          "line": 3332,
           "sink": "rust-presentation"
         }
       ]
@@ -42271,7 +42376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2936,
+          "line": 2970,
           "sink": "rust-presentation"
         }
       ]
@@ -42586,12 +42691,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5336,
+          "line": 5538,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5346,
+          "line": 5548,
           "sink": "rust-presentation"
         }
       ]
@@ -42666,7 +42771,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3308,
+          "line": 3342,
           "sink": "rust-presentation"
         },
         {
@@ -42856,7 +42961,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3584,
+          "line": 3618,
           "sink": "rust-presentation"
         }
       ]
@@ -43401,7 +43506,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4427,
+          "line": 4629,
           "sink": "rust-presentation"
         }
       ]
@@ -43593,6 +43698,16 @@
           "path": "cdmw/ui/archive_browser/action_chart_editor_dialog.py",
           "line": 629,
           "sink": "addItems"
+        }
+      ]
+    },
+    {
+      "key": "Cloak",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 161,
+          "sink": "tr"
         }
       ]
     },
@@ -44191,7 +44306,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 13,
+          "line": 9,
           "sink": "rust-presentation"
         }
       ]
@@ -44366,7 +44481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3372,
+          "line": 3406,
           "sink": "rust-presentation"
         }
       ]
@@ -46086,7 +46201,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3794,
+          "line": 3828,
           "sink": "rust-presentation"
         }
       ]
@@ -47073,6 +47188,11 @@
           "path": "cdmw/ui/tools/mod_package_retrofit_widget.py",
           "line": 228,
           "sink": "setHorizontalHeaderLabels"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4092,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -47911,7 +48031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3291,
+          "line": 3325,
           "sink": "rust-presentation"
         }
       ]
@@ -48601,7 +48721,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2591,
+          "line": 2615,
           "sink": "rust-presentation"
         }
       ]
@@ -48776,7 +48896,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4983,
+          "line": 5185,
           "sink": "rust-presentation"
         }
       ]
@@ -48836,7 +48956,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5011,
+          "line": 5213,
           "sink": "rust-presentation"
         }
       ]
@@ -48901,7 +49021,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4997,
+          "line": 5199,
           "sink": "rust-presentation"
         }
       ]
@@ -49991,7 +50111,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 305,
+          "line": 337,
           "sink": "ValueError"
         }
       ]
@@ -50271,7 +50391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 117,
+          "line": 138,
           "sink": "tr"
         }
       ]
@@ -50571,7 +50691,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2272,
+          "line": 2296,
           "sink": "rust-presentation"
         }
       ]
@@ -51066,7 +51186,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2751,
+          "line": 2785,
           "sink": "rust-presentation"
         }
       ]
@@ -52566,7 +52686,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2949,
+          "line": 2983,
           "sink": "rust-presentation"
         }
       ]
@@ -52841,7 +52961,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5338,
+          "line": 5540,
           "sink": "rust-presentation"
         },
         {
@@ -53121,7 +53241,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5357,
+          "line": 5559,
           "sink": "rust-presentation"
         }
       ]
@@ -54398,8 +54518,13 @@
     },
     {
       "key": "Dagger",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 179,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "Damaged",
@@ -55391,7 +55516,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5040,
+          "line": 5242,
           "sink": "rust-presentation"
         },
         {
@@ -55746,7 +55871,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5041,
+          "line": 5243,
           "sink": "rust-presentation"
         }
       ]
@@ -56101,7 +56226,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4540,
+          "line": 4742,
           "sink": "rust-presentation"
         }
       ]
@@ -56146,7 +56271,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5348,
+          "line": 5550,
           "sink": "rust-presentation"
         }
       ]
@@ -56171,7 +56296,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5337,
+          "line": 5539,
           "sink": "rust-presentation"
         }
       ]
@@ -56876,7 +57001,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2579,
+          "line": 2603,
           "sink": "rust-presentation"
         }
       ]
@@ -58686,7 +58811,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 530,
+          "line": 562,
           "sink": "ValueError"
         }
       ]
@@ -59006,7 +59131,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5028,
+          "line": 5230,
           "sink": "rust-presentation"
         }
       ]
@@ -60766,12 +60891,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 162,
+          "line": 274,
           "sink": "tr"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3947,
+          "line": 4315,
           "sink": "rust-presentation"
         }
       ]
@@ -60820,24 +60945,14 @@
       "key": "Dyeable",
       "origins": [
         {
-          "path": "cdmw/ui/new_item/item_definition_editor.py",
-          "line": 22,
-          "sink": "tr"
-        }
-      ]
-    },
-    {
-      "key": "Dyeable (Ver2)",
-      "origins": [
-        {
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 162,
+          "line": 274,
           "sink": "tr"
         },
         {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3946,
-          "sink": "rust-presentation"
+          "path": "cdmw/ui/new_item/item_definition_editor.py",
+          "line": 22,
+          "sink": "tr"
         }
       ]
     },
@@ -61402,6 +61517,16 @@
       ]
     },
     {
+      "key": "Earring",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 167,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Ease between keys",
       "origins": [
         {
@@ -61581,7 +61706,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3782,
+          "line": 3816,
           "sink": "rust-presentation"
         },
         {
@@ -62501,7 +62626,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5390,
+          "line": 5592,
           "sink": "rust-presentation"
         }
       ]
@@ -63406,7 +63531,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3393,
+          "line": 3427,
           "sink": "rust-presentation"
         },
         {
@@ -65201,7 +65326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5017,
+          "line": 5219,
           "sink": "rust-presentation"
         }
       ]
@@ -65356,7 +65481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3716,
+          "line": 3750,
           "sink": "rust-presentation"
         }
       ]
@@ -66441,12 +66566,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2757,
+          "line": 2791,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2802,
+          "line": 2836,
           "sink": "rust-presentation"
         }
       ]
@@ -66921,7 +67046,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3880,
+          "line": 4134,
           "sink": "rust-presentation"
         }
       ]
@@ -66931,18 +67056,8 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 488,
+          "line": 520,
           "sink": "ValueError"
-        }
-      ]
-    },
-    {
-      "key": "Existing Game Materials transplant native .pac_xml shaders and game texture references from CDMW-exported/pulled parts or a chosen game item.",
-      "origins": [
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3920,
-          "sink": "rust-presentation"
         }
       ]
     },
@@ -67201,7 +67316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2246,
+          "line": 2270,
           "sink": "rust-presentation"
         }
       ]
@@ -67321,12 +67436,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3713,
+          "line": 3747,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3826,
+          "line": 3860,
           "sink": "rust-presentation"
         }
       ]
@@ -67591,12 +67706,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3752,
+          "line": 3786,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3827,
+          "line": 3861,
           "sink": "rust-presentation"
         }
       ]
@@ -68526,7 +68641,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2869,
+          "line": 2903,
           "sink": "rust-presentation"
         }
       ]
@@ -68536,7 +68651,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2859,
+          "line": 2893,
           "sink": "rust-presentation"
         }
       ]
@@ -71366,7 +71481,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5379,
+          "line": 5581,
           "sink": "rust-presentation"
         }
       ]
@@ -72536,7 +72651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 150,
+          "line": 259,
           "sink": "tr"
         }
       ]
@@ -73853,16 +73968,6 @@
           "path": "cdmw/ui/archive_browser/hkx_editor_dialog_shell_part_01.py",
           "line": 630,
           "sink": "setToolTip"
-        }
-      ]
-    },
-    {
-      "key": "Filter by item name, stem, or path (e.g. phm_00_arm_0071, Vest)...",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 62,
-          "sink": "tr"
         }
       ]
     },
@@ -75486,7 +75591,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4536,
+          "line": 4738,
           "sink": "rust-presentation"
         }
       ]
@@ -75596,7 +75701,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2752,
+          "line": 2786,
           "sink": "rust-presentation"
         }
       ]
@@ -76106,7 +76211,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3360,
+          "line": 3394,
           "sink": "rust-presentation"
         }
       ]
@@ -76116,7 +76221,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3358,
+          "line": 3392,
           "sink": "rust-presentation"
         }
       ]
@@ -76156,7 +76261,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3520,
+          "line": 3554,
           "sink": "rust-presentation"
         }
       ]
@@ -76221,7 +76326,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3369,
+          "line": 3403,
           "sink": "rust-presentation"
         }
       ]
@@ -76271,7 +76376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3342,
+          "line": 3376,
           "sink": "rust-presentation"
         }
       ]
@@ -76326,7 +76431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3766,
+          "line": 3800,
           "sink": "rust-presentation"
         }
       ]
@@ -76336,7 +76441,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3366,
+          "line": 3400,
           "sink": "rust-presentation"
         },
         {
@@ -76736,12 +76841,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3528,
+          "line": 3562,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3534,
+          "line": 3568,
           "sink": "rust-presentation"
         },
         {
@@ -77471,7 +77576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3608,
+          "line": 3642,
           "sink": "rust-presentation"
         }
       ]
@@ -77551,7 +77656,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3535,
+          "line": 3569,
           "sink": "rust-presentation"
         }
       ]
@@ -77996,7 +78101,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3748,
+          "line": 3782,
           "sink": "rust-presentation"
         }
       ]
@@ -78851,17 +78956,17 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2758,
+          "line": 2792,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2759,
+          "line": 2793,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2803,
+          "line": 2837,
           "sink": "rust-presentation"
         }
       ]
@@ -79061,7 +79166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2758,
+          "line": 2792,
           "sink": "rust-presentation"
         }
       ]
@@ -79173,6 +79278,21 @@
           "path": "cdmw/ui/new_item/effect_placement_construction.py",
           "line": 135,
           "sink": "_add_view_button"
+        }
+      ]
+    },
+    {
+      "key": "From file",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4082,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4138,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -79931,7 +80051,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 184,
+          "line": 185,
           "sink": "ValueError"
         }
       ]
@@ -80153,6 +80273,21 @@
           "path": "cdmw/ui/shell/problem_report_catalog.py",
           "line": 64,
           "sink": "python-data:REPORT_TOOLS"
+        }
+      ]
+    },
+    {
+      "key": "Game item",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4081,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4134,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -80576,7 +80711,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3210,
+          "line": 3244,
           "sink": "rust-presentation"
         }
       ]
@@ -80981,22 +81116,22 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4986,
+          "line": 5188,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5005,
+          "line": 5207,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5023,
+          "line": 5225,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5032,
+          "line": 5234,
           "sink": "rust-presentation"
         }
       ]
@@ -81006,7 +81141,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4953,
+          "line": 5155,
           "sink": "rust-presentation"
         }
       ]
@@ -81016,7 +81151,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4908,
+          "line": 5110,
           "sink": "rust-presentation"
         }
       ]
@@ -81026,7 +81161,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4890,
+          "line": 5092,
           "sink": "rust-presentation"
         }
       ]
@@ -81445,6 +81580,11 @@
       "key": "Gloves",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 157,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/new_item/installed_character_models.py",
           "line": 24,
           "sink": "tr"
@@ -81821,7 +81961,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3330,
+          "line": 3364,
           "sink": "rust-presentation"
         }
       ]
@@ -83415,6 +83555,11 @@
           "sink": "QLabel"
         },
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 171,
+          "sink": "tr"
+        },
+        {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/inspector.rs",
           "line": 38,
           "sink": "rust-presentation"
@@ -84265,6 +84410,11 @@
       "key": "Hammer",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 182,
+          "sink": "tr"
+        },
+        {
           "path": "tools/placement_studio/clip_names.py",
           "line": 340,
           "sink": "python-data:_TRIM_ABBREV"
@@ -84777,6 +84927,11 @@
         {
           "path": "cdmw/ui/mesh_editor/body_hiding_panel.py",
           "line": 120,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 173,
           "sink": "tr"
         }
       ]
@@ -85407,6 +85562,16 @@
       ]
     },
     {
+      "key": "Helmet",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 158,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Helmet visibility",
       "origins": [
         {
@@ -85636,7 +85801,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4867,
+          "line": 5069,
           "sink": "rust-presentation"
         },
         {
@@ -85651,7 +85816,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4913,
+          "line": 5115,
           "sink": "rust-presentation"
         }
       ]
@@ -85691,7 +85856,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1535,
+          "line": 1559,
           "sink": "rust-presentation"
         }
       ]
@@ -85806,7 +85971,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4925,
+          "line": 5127,
           "sink": "rust-presentation"
         }
       ]
@@ -85866,7 +86031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4769,
+          "line": 4971,
           "sink": "rust-presentation"
         }
       ]
@@ -86001,7 +86166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4917,
+          "line": 5119,
           "sink": "rust-presentation"
         }
       ]
@@ -86136,7 +86301,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5374,
+          "line": 5576,
           "sink": "rust-presentation"
         }
       ]
@@ -86156,7 +86321,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5383,
+          "line": 5585,
           "sink": "rust-presentation"
         }
       ]
@@ -87371,7 +87536,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3614,
+          "line": 3648,
           "sink": "rust-presentation"
         }
       ]
@@ -88655,6 +88820,11 @@
           "sink": "python-data:OPERATION_LABELS"
         },
         {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3888,
+          "sink": "rust-presentation"
+        },
+        {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/inspector.rs",
           "line": 39,
           "sink": "rust-presentation"
@@ -89106,7 +89276,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3680,
+          "line": 3714,
           "sink": "rust-presentation"
         }
       ]
@@ -89551,7 +89721,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3734,
+          "line": 3768,
           "sink": "rust-presentation"
         },
         {
@@ -89761,7 +89931,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3890,
+          "line": 4138,
           "sink": "rust-presentation"
         }
       ]
@@ -90051,7 +90221,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 71,
+          "line": 220,
           "sink": "rust-presentation"
         }
       ]
@@ -91346,12 +91516,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1496,
+          "line": 1520,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1657,
+          "line": 1681,
           "sink": "rust-presentation"
         }
       ]
@@ -91451,7 +91621,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4340,
+          "line": 4542,
           "sink": "rust-presentation"
         }
       ]
@@ -92781,7 +92951,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3645,
+          "line": 3679,
           "sink": "rust-presentation"
         },
         {
@@ -92906,7 +93076,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3386,
+          "line": 3420,
           "sink": "rust-presentation"
         }
       ]
@@ -92916,7 +93086,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3388,
+          "line": 3422,
           "sink": "rust-presentation"
         }
       ]
@@ -95496,7 +95666,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1708,
+          "line": 1732,
           "sink": "rust-presentation"
         },
         {
@@ -95621,7 +95791,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1522,
+          "line": 1546,
           "sink": "rust-presentation"
         }
       ]
@@ -95728,6 +95898,16 @@
           "path": "cdmw/ui/archive_browser/hkx_editor_dialog_shell_part_01.py",
           "line": 589,
           "sink": "setHeaderLabels"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 93,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 197,
+          "sink": "tr"
         },
         {
           "path": "cdmw/ui/new_item/installed_character_models.py",
@@ -96686,7 +96866,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2744,
+          "line": 2778,
           "sink": "rust-presentation"
         }
       ]
@@ -97066,7 +97246,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2744,
+          "line": 2778,
           "sink": "rust-presentation"
         }
       ]
@@ -97493,6 +97673,16 @@
           "path": "cdmw/services/mesh_morph_profiles.py",
           "line": 610,
           "sink": "ValueError"
+        }
+      ]
+    },
+    {
+      "key": "Jacket",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 162,
+          "sink": "tr"
         }
       ]
     },
@@ -97951,7 +98141,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2696,
+          "line": 2718,
           "sink": "rust-presentation"
         }
       ]
@@ -97991,7 +98181,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3877,
+          "line": 4132,
           "sink": "rust-presentation"
         }
       ]
@@ -98001,7 +98191,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4151,
+          "line": 4129,
           "sink": "rust-presentation"
         }
       ]
@@ -98051,7 +98241,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4560,
+          "line": 4762,
           "sink": "rust-presentation"
         }
       ]
@@ -98086,7 +98276,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2697,
+          "line": 2719,
           "sink": "rust-presentation"
         }
       ]
@@ -98466,7 +98656,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2699,
+          "line": 2721,
           "sink": "rust-presentation"
         }
       ]
@@ -98476,7 +98666,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2698,
+          "line": 2720,
           "sink": "rust-presentation"
         }
       ]
@@ -99971,7 +100161,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4863,
+          "line": 5065,
           "sink": "rust-presentation"
         },
         {
@@ -100091,7 +100281,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5045,
+          "line": 5247,
           "sink": "rust-presentation"
         }
       ]
@@ -100271,7 +100461,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4957,
+          "line": 5159,
           "sink": "rust-presentation"
         }
       ]
@@ -100396,7 +100586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3550,
+          "line": 3584,
           "sink": "rust-presentation"
         }
       ]
@@ -100861,7 +101051,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3512,
+          "line": 3546,
           "sink": "rust-presentation"
         }
       ]
@@ -101141,7 +101331,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5336,
+          "line": 5538,
           "sink": "rust-presentation"
         }
       ]
@@ -102031,12 +102221,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2550,
+          "line": 2574,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2558,
+          "line": 2582,
           "sink": "rust-presentation"
         }
       ]
@@ -102816,7 +103006,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2981,
+          "line": 3015,
           "sink": "rust-presentation"
         }
       ]
@@ -102966,7 +103156,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 176,
+          "line": 177,
           "sink": "ValueError"
         }
       ]
@@ -102976,7 +103166,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2989,
+          "line": 3023,
           "sink": "rust-presentation"
         }
       ]
@@ -103261,7 +103451,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2999,
+          "line": 3033,
           "sink": "rust-presentation"
         }
       ]
@@ -104373,6 +104563,11 @@
           "path": "cdmw/ui/archive_browser/remote_model.py",
           "line": 528,
           "sink": "python-return:data"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 133,
+          "sink": "tr"
         },
         {
           "path": "cdmw/ui/research/models.py",
@@ -105696,13 +105891,23 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5356,
+          "line": 5558,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5363,
+          "line": 5565,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Lower Body",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 156,
+          "sink": "tr"
         }
       ]
     },
@@ -105923,8 +106128,13 @@
     },
     {
       "key": "Mace",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 181,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "Magentas",
@@ -106306,7 +106516,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3847,
+          "line": 3967,
           "sink": "rust-presentation"
         }
       ]
@@ -106316,7 +106526,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3849,
+          "line": 3969,
           "sink": "rust-presentation"
         }
       ]
@@ -106414,6 +106624,11 @@
     {
       "key": "Mask",
       "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 170,
+          "sink": "tr"
+        },
         {
           "path": "cdmw/ui/mesh_editor/textures_panel.py",
           "line": 118,
@@ -107145,6 +107360,16 @@
           "sink": "QTreeWidgetItem"
         },
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 94,
+          "sink": "tr"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 206,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/mesh_editor/textures_panel.py",
           "line": 126,
           "sink": "python-return:texture_role_label"
@@ -107158,6 +107383,11 @@
           "path": "cdmw/ui/new_item/socket_editor.py",
           "line": 33,
           "sink": "setHorizontalHeaderLabels"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4121,
+          "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/inspector.rs",
@@ -108626,7 +108856,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5337,
+          "line": 5539,
           "sink": "rust-presentation"
         }
       ]
@@ -112721,12 +112951,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4052,
+          "line": 4201,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5367,
+          "line": 5569,
           "sink": "rust-presentation"
         }
       ]
@@ -112961,7 +113191,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3585,
+          "line": 3619,
           "sink": "rust-presentation"
         }
       ]
@@ -113841,12 +114071,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3525,
+          "line": 3559,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3606,
+          "line": 3640,
           "sink": "rust-presentation"
         },
         {
@@ -116156,7 +116386,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2634,
+          "line": 2658,
           "sink": "rust-presentation"
         }
       ]
@@ -116956,7 +117186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3545,
+          "line": 3579,
           "sink": "rust-presentation"
         }
       ]
@@ -116966,7 +117196,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5029,
+          "line": 5231,
           "sink": "rust-presentation"
         }
       ]
@@ -116976,7 +117206,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5026,
+          "line": 5228,
           "sink": "rust-presentation"
         }
       ]
@@ -117116,7 +117346,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2698,
+          "line": 2720,
           "sink": "rust-presentation"
         }
       ]
@@ -119647,6 +119877,16 @@
       ]
     },
     {
+      "key": "Necklace",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 168,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Needs Source",
       "origins": [
         {
@@ -121061,7 +121301,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2438,
+          "line": 2462,
           "sink": "rust-presentation"
         },
         {
@@ -121076,7 +121316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2423,
+          "line": 2447,
           "sink": "rust-presentation"
         },
         {
@@ -122267,16 +122507,6 @@
       ]
     },
     {
-      "key": "No donor",
-      "origins": [
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3948,
-          "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
       "key": "No draw animations could be matched to a spot",
       "origins": [
         {
@@ -122723,6 +122953,16 @@
           "path": "tools/placement_studio/window_armour.py",
           "line": 117,
           "sink": "setText"
+        }
+      ]
+    },
+    {
+      "key": "No game item matches this search.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 243,
+          "sink": "tr"
         }
       ]
     },
@@ -123353,16 +123593,6 @@
           "path": "cdmw/ui/text_search/controller.py",
           "line": 528,
           "sink": "setText"
-        }
-      ]
-    },
-    {
-      "key": "No matching .pac_xml or .pami files found.",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 135,
-          "sink": "tr"
         }
       ]
     },
@@ -124131,7 +124361,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2434,
+          "line": 2458,
           "sink": "rust-presentation"
         },
         {
@@ -124146,7 +124376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2419,
+          "line": 2443,
           "sink": "rust-presentation"
         },
         {
@@ -125676,7 +125906,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2436,
+          "line": 2460,
           "sink": "rust-presentation"
         },
         {
@@ -125691,7 +125921,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2421,
+          "line": 2445,
           "sink": "rust-presentation"
         },
         {
@@ -126466,7 +126696,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2912,
+          "line": 2946,
           "sink": "rust-presentation"
         }
       ]
@@ -126558,11 +126788,6 @@
           "path": "cdmw/ui/archive_browser/attachment_placement_diff_dialog.py",
           "line": 295,
           "sink": "QTreeWidgetItem"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3931,
-          "sink": "rust-presentation"
         }
       ]
     },
@@ -127077,6 +127302,21 @@
       ]
     },
     {
+      "key": "Not chosen",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 2730,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4089,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Not chosen yet: select an animation in Moves > Raw .paa clips, then Use the selected animation.",
       "origins": [
         {
@@ -127503,6 +127743,16 @@
           "path": "cdmw/ui/shell/problem_report_catalog.py",
           "line": 234,
           "sink": "python-return:decode_mod_setup"
+        }
+      ]
+    },
+    {
+      "key": "Not tested in game",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 2732,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -128876,12 +129126,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3526,
+          "line": 3560,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3539,
+          "line": 3573,
           "sink": "rust-presentation"
         },
         {
@@ -129232,6 +129482,16 @@
       ]
     },
     {
+      "key": "One material per game part",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4165,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "One more enhancement level, copying the last one; the least-proven part in game.",
       "origins": [
         {
@@ -129381,7 +129641,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3650,
+          "line": 3684,
           "sink": "rust-presentation"
         }
       ]
@@ -129648,6 +129908,16 @@
           "path": "cdmw/ui/archive_browser/hkx_editor_dialog_collision_part_01.py",
           "line": 417,
           "sink": "warning"
+        }
+      ]
+    },
+    {
+      "key": "Only {value_0} of {value_1} game parts selected",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3975,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -130806,7 +131076,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3143,
+          "line": 3177,
           "sink": "rust-presentation"
         },
         {
@@ -131191,7 +131461,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2774,
+          "line": 2808,
           "sink": "rust-presentation"
         }
       ]
@@ -131766,7 +132036,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 220,
+          "line": 328,
           "sink": "ValueError"
         }
       ]
@@ -132036,7 +132306,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3146,
+          "line": 3180,
           "sink": "rust-presentation"
         }
       ]
@@ -134206,7 +134476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2595,
+          "line": 2619,
           "sink": "rust-presentation"
         },
         {
@@ -134446,7 +134716,17 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3783,
+          "line": 3817,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4083,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4132,
           "sink": "rust-presentation"
         }
       ]
@@ -135296,7 +135576,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2797,
+          "line": 2831,
           "sink": "rust-presentation"
         },
         {
@@ -135321,7 +135601,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3784,
+          "line": 3818,
           "sink": "rust-presentation"
         }
       ]
@@ -136056,7 +136336,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5371,
+          "line": 5573,
           "sink": "rust-presentation"
         }
       ]
@@ -138496,12 +138776,17 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3927,
+          "line": 3984,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4212,
+          "line": 4291,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4414,
           "sink": "rust-presentation"
         },
         {
@@ -138521,12 +138806,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 11,
-          "sink": "rust-presentation"
-        },
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 81,
+          "line": 169,
           "sink": "rust-presentation"
         },
         {
@@ -138786,7 +139066,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2908,
+          "line": 2942,
           "sink": "rust-presentation"
         }
       ]
@@ -139025,6 +139305,11 @@
           "sink": "python-return:_build_archive_mesh_sections"
         },
         {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3988,
+          "sink": "rust-presentation"
+        },
+        {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/inspector.rs",
           "line": 265,
           "sink": "rust-presentation"
@@ -139191,7 +139476,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4407,
+          "line": 4609,
           "sink": "rust-presentation"
         }
       ]
@@ -139301,7 +139586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5002,
+          "line": 5204,
           "sink": "rust-presentation"
         }
       ]
@@ -139366,7 +139651,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5015,
+          "line": 5217,
           "sink": "rust-presentation"
         }
       ]
@@ -139436,7 +139721,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4976,
+          "line": 5178,
           "sink": "rust-presentation"
         }
       ]
@@ -140706,12 +140991,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4211,
+          "line": 4413,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4212,
+          "line": 4414,
           "sink": "rust-presentation"
         },
         {
@@ -141512,6 +141797,16 @@
       ]
     },
     {
+      "key": "Pike",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 184,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Pin brush",
       "origins": [
         {
@@ -141639,6 +141934,11 @@
     {
       "key": "Pistol",
       "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 186,
+          "sink": "tr"
+        },
         {
           "path": "tools/placement_studio/clip_names.py",
           "line": 341,
@@ -142431,7 +142731,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4013,
+          "line": 4198,
           "sink": "rust-presentation"
         }
       ]
@@ -142446,7 +142746,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4014,
+          "line": 4199,
           "sink": "rust-presentation"
         }
       ]
@@ -146096,7 +146396,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3540,
+          "line": 3574,
           "sink": "rust-presentation"
         }
       ]
@@ -148846,7 +149146,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3664,
+          "line": 3698,
           "sink": "rust-presentation"
         }
       ]
@@ -149513,6 +149813,16 @@
           "path": "cdmw/ui/settings_tab.py",
           "line": 731,
           "sink": "addRow"
+        }
+      ]
+    },
+    {
+      "key": "Preview textures only",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4384,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -151471,7 +151781,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2757,
+          "line": 2791,
           "sink": "rust-presentation"
         }
       ]
@@ -151581,7 +151891,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3596,
+          "line": 3630,
           "sink": "rust-presentation"
         }
       ]
@@ -151591,7 +151901,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3598,
+          "line": 3632,
           "sink": "rust-presentation"
         }
       ]
@@ -152148,8 +152458,13 @@
     },
     {
       "key": "Quiver",
-      "origins": [],
-      "manual": true
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 187,
+          "sink": "tr"
+        }
+      ]
     },
     {
       "key": "R",
@@ -152306,7 +152621,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5202,
+          "line": 5404,
           "sink": "rust-presentation"
         }
       ]
@@ -153061,7 +153376,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2761,
+          "line": 2795,
           "sink": "rust-presentation"
         }
       ]
@@ -153296,7 +153611,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2762,
+          "line": 2796,
           "sink": "rust-presentation"
         }
       ]
@@ -154786,7 +155101,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2554,
+          "line": 2578,
           "sink": "rust-presentation"
         }
       ]
@@ -154856,7 +155171,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4967,
+          "line": 5169,
           "sink": "rust-presentation"
         }
       ]
@@ -154866,7 +155181,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3246,
+          "line": 3280,
           "sink": "rust-presentation"
         }
       ]
@@ -157111,12 +157426,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2427,
+          "line": 2451,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2428,
+          "line": 2452,
           "sink": "rust-presentation"
         },
         {
@@ -157151,7 +157466,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2428,
+          "line": 2452,
           "sink": "rust-presentation"
         }
       ]
@@ -157246,7 +157561,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2697,
+          "line": 2719,
           "sink": "rust-presentation"
         }
       ]
@@ -157811,7 +158126,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3510,
+          "line": 3544,
           "sink": "rust-presentation"
         }
       ]
@@ -159896,7 +160211,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3643,
+          "line": 3677,
           "sink": "rust-presentation"
         }
       ]
@@ -160251,7 +160566,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5017,
+          "line": 5219,
           "sink": "rust-presentation"
         }
       ]
@@ -160271,7 +160586,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5018,
+          "line": 5220,
           "sink": "rust-presentation"
         }
       ]
@@ -161266,7 +161581,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2700,
+          "line": 2722,
           "sink": "rust-presentation"
         }
       ]
@@ -161446,12 +161761,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2756,
+          "line": 2790,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3832,
+          "line": 3887,
           "sink": "rust-presentation"
         }
       ]
@@ -161786,7 +162101,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3744,
+          "line": 3778,
           "sink": "rust-presentation"
         }
       ]
@@ -162066,7 +162381,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2756,
+          "line": 2790,
           "sink": "rust-presentation"
         }
       ]
@@ -162171,7 +162486,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 73,
+          "line": 252,
           "sink": "rust-presentation"
         }
       ]
@@ -162246,7 +162561,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3842,
+          "line": 3961,
           "sink": "rust-presentation"
         }
       ]
@@ -162256,7 +162571,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3844,
+          "line": 3963,
           "sink": "rust-presentation"
         }
       ]
@@ -162711,7 +163026,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3886,
+          "line": 4136,
           "sink": "rust-presentation"
         }
       ]
@@ -162971,7 +163286,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3961,
+          "line": 4300,
           "sink": "rust-presentation"
         },
         {
@@ -163171,7 +163486,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3767,
+          "line": 3801,
           "sink": "rust-presentation"
         }
       ]
@@ -163446,7 +163761,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3965,
+          "line": 4304,
           "sink": "rust-presentation"
         }
       ]
@@ -163516,7 +163831,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3271,
+          "line": 3305,
           "sink": "rust-presentation"
         }
       ]
@@ -163536,7 +163851,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2931,
+          "line": 2965,
           "sink": "rust-presentation"
         }
       ]
@@ -165716,7 +166031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3663,
+          "line": 3697,
           "sink": "rust-presentation"
         }
       ]
@@ -165791,7 +166106,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5394,
+          "line": 5596,
           "sink": "rust-presentation"
         }
       ]
@@ -165836,7 +166151,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5398,
+          "line": 5600,
           "sink": "rust-presentation"
         }
       ]
@@ -167716,7 +168031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3354,
+          "line": 3388,
           "sink": "rust-presentation"
         }
       ]
@@ -168161,7 +168476,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2637,
+          "line": 2661,
           "sink": "rust-presentation"
         }
       ]
@@ -168436,12 +168751,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3527,
+          "line": 3561,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3544,
+          "line": 3578,
           "sink": "rust-presentation"
         },
         {
@@ -168463,6 +168778,16 @@
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs",
           "line": 677,
           "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
+      "key": "Ring",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 169,
+          "sink": "tr"
         }
       ]
     },
@@ -169106,12 +169431,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4052,
+          "line": 4201,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5367,
+          "line": 5569,
           "sink": "rust-presentation"
         }
       ]
@@ -169126,7 +169451,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4039,
+          "line": 4113,
           "sink": "rust-presentation"
         }
       ]
@@ -169136,7 +169461,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4077,
+          "line": 4194,
           "sink": "rust-presentation"
         }
       ]
@@ -169176,7 +169501,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4062,
+          "line": 4186,
           "sink": "rust-presentation"
         }
       ]
@@ -170941,7 +171266,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2929,
+          "line": 2963,
           "sink": "rust-presentation"
         }
       ]
@@ -170961,7 +171286,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2927,
+          "line": 2961,
           "sink": "rust-presentation"
         }
       ]
@@ -171836,7 +172161,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2520,
+          "line": 2544,
           "sink": "rust-presentation"
         }
       ]
@@ -173687,16 +174012,6 @@
       ]
     },
     {
-      "key": "Search an item or armor in the loaded archives on the left, then choose the donor material wrapper on the right.",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 56,
-          "sink": "tr"
-        }
-      ]
-    },
-    {
       "key": "Search and edit game PALOC text with reference-language context, then export a mod.",
       "origins": [
         {
@@ -173733,6 +174048,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "Search by item name",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 87,
+          "sink": "tr"
         }
       ]
     },
@@ -174686,12 +175011,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3077,
+          "line": 3111,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3095,
+          "line": 3129,
           "sink": "rust-presentation"
         },
         {
@@ -174972,26 +175297,6 @@
       ]
     },
     {
-      "key": "Select Existing Game Material",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 51,
-          "sink": "tr"
-        }
-      ]
-    },
-    {
-      "key": "Select Existing Material...",
-      "origins": [
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3900,
-          "sink": "rust-presentation"
-        }
-      ]
-    },
-    {
       "key": "Select Export Root",
       "origins": [
         {
@@ -175128,16 +175433,6 @@
           "path": "cdmw/ui/text_search/controller.py",
           "line": 33,
           "sink": "getExistingDirectory"
-        }
-      ]
-    },
-    {
-      "key": "Select Material...",
-      "origins": [
-        {
-          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3954,
-          "sink": "rust-presentation"
         }
       ]
     },
@@ -177561,7 +177856,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 430,
+          "line": 462,
           "sink": "ValueError"
         }
       ]
@@ -178081,7 +178376,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2982,
+          "line": 3016,
           "sink": "rust-presentation"
         },
         {
@@ -178221,12 +178516,12 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3906,
+          "line": 4278,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3958,
+          "line": 4327,
           "sink": "rust-presentation"
         }
       ]
@@ -178266,7 +178561,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2990,
+          "line": 3024,
           "sink": "rust-presentation"
         },
         {
@@ -178281,7 +178576,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3244,
+          "line": 3278,
           "sink": "rust-presentation"
         }
       ]
@@ -178406,7 +178701,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4971,
+          "line": 5173,
           "sink": "rust-presentation"
         }
       ]
@@ -178431,7 +178726,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4992,
+          "line": 5194,
           "sink": "rust-presentation"
         }
       ]
@@ -178551,7 +178846,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3115,
+          "line": 3149,
           "sink": "rust-presentation"
         }
       ]
@@ -178571,7 +178866,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3278,
+          "line": 3312,
           "sink": "rust-presentation"
         }
       ]
@@ -178621,7 +178916,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4547,
+          "line": 4749,
           "sink": "rust-presentation"
         }
       ]
@@ -178646,7 +178941,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5314,
+          "line": 5516,
           "sink": "rust-presentation"
         }
       ]
@@ -178996,7 +179291,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3013,
+          "line": 3047,
           "sink": "rust-presentation"
         }
       ]
@@ -179331,12 +179626,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2552,
+          "line": 2576,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2557,
+          "line": 2581,
           "sink": "rust-presentation"
         }
       ]
@@ -179466,7 +179761,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3716,
+          "line": 3750,
           "sink": "rust-presentation"
         }
       ]
@@ -179806,7 +180101,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3404,
+          "line": 3438,
           "sink": "rust-presentation"
         }
       ]
@@ -179816,7 +180111,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3400,
+          "line": 3434,
           "sink": "rust-presentation"
         }
       ]
@@ -179906,7 +180201,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3405,
+          "line": 3439,
           "sink": "rust-presentation"
         }
       ]
@@ -179916,7 +180211,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3399,
+          "line": 3433,
           "sink": "rust-presentation"
         }
       ]
@@ -180036,7 +180331,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5320,
+          "line": 5522,
           "sink": "rust-presentation"
         }
       ]
@@ -180056,7 +180351,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 546,
+          "line": 578,
           "sink": "ValueError"
         },
         {
@@ -181561,7 +181856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4230,
+          "line": 4432,
           "sink": "rust-presentation"
         }
       ]
@@ -181816,7 +182111,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3098,
+          "line": 3132,
           "sink": "rust-presentation"
         }
       ]
@@ -181836,7 +182131,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3111,
+          "line": 3145,
           "sink": "rust-presentation"
         }
       ]
@@ -181961,7 +182256,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3103,
+          "line": 3137,
           "sink": "rust-presentation"
         }
       ]
@@ -181971,7 +182266,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3125,
+          "line": 3159,
           "sink": "rust-presentation"
         }
       ]
@@ -182066,7 +182361,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3269,
+          "line": 3303,
           "sink": "rust-presentation"
         }
       ]
@@ -183375,6 +183670,11 @@
       "key": "Shield",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 176,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/new_item/item_definition_editor.py",
           "line": 24,
           "sink": "tr"
@@ -183680,6 +183980,11 @@
       "key": "Shoulders",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 159,
+          "sink": "tr"
+        },
+        {
           "path": "cdmw/ui/new_item/installed_character_models.py",
           "line": 25,
           "sink": "tr"
@@ -183766,7 +184071,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1558,
+          "line": 1582,
           "sink": "rust-presentation"
         },
         {
@@ -184621,7 +184926,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4927,
+          "line": 5129,
           "sink": "rust-presentation"
         }
       ]
@@ -185046,7 +185351,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4324,
+          "line": 4526,
           "sink": "rust-presentation"
         }
       ]
@@ -185421,7 +185726,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3182,
+          "line": 3216,
           "sink": "rust-presentation"
         },
         {
@@ -185446,7 +185751,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4294,
+          "line": 4496,
           "sink": "rust-presentation"
         }
       ]
@@ -185456,7 +185761,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4325,
+          "line": 4527,
           "sink": "rust-presentation"
         }
       ]
@@ -185668,6 +185973,16 @@
           "path": "tools/placement_studio/window_animation_editor.py",
           "line": 2483,
           "sink": "translate_active_ui_text"
+        }
+      ]
+    },
+    {
+      "key": "Showing the first {count} items. Type more to narrow the list.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 199,
+          "sink": "tr"
         }
       ]
     },
@@ -187546,12 +187861,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3524,
+          "line": 3558,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3549,
+          "line": 3583,
           "sink": "rust-presentation"
         },
         {
@@ -190186,12 +190501,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5355,
+          "line": 5557,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5360,
+          "line": 5562,
           "sink": "rust-presentation"
         }
       ]
@@ -190559,6 +190874,11 @@
     {
       "key": "Spear",
       "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 183,
+          "sink": "tr"
+        },
         {
           "path": "tools/placement_studio/clip_names.py",
           "line": 340,
@@ -193011,7 +193331,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2492,
+          "line": 2516,
           "sink": "rust-presentation"
         }
       ]
@@ -194736,7 +195056,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 61,
+          "line": 266,
           "sink": "rust-presentation"
         }
       ]
@@ -194986,7 +195306,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2810,
+          "line": 2844,
           "sink": "rust-presentation"
         }
       ]
@@ -195034,6 +195354,11 @@
     {
       "key": "Sword",
       "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 178,
+          "sink": "tr"
+        },
         {
           "path": "tools/placement_studio/clip_names.py",
           "line": 339,
@@ -195441,7 +195766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3371,
+          "line": 3405,
           "sink": "rust-presentation"
         }
       ]
@@ -198988,6 +199313,16 @@
           "path": "cdmw/ui/archive_browser/preview_dotnet_lifecycle.py",
           "line": 294,
           "sink": "set_status_message"
+        }
+      ]
+    },
+    {
+      "key": "Textures missing from the file",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4161,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -208656,7 +208991,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5379,
+          "line": 5581,
           "sink": "rust-presentation"
         }
       ]
@@ -208982,16 +209317,6 @@
       ]
     },
     {
-      "key": "This .pac_xml contains no material wrappers.",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 175,
-          "sink": "tr"
-        }
-      ]
-    },
-    {
       "key": "This DMM configuration format is not supported.",
       "origins": [
         {
@@ -209031,7 +209356,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3382,
+          "line": 3416,
           "sink": "rust-presentation"
         }
       ]
@@ -209706,7 +210031,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3067,
+          "line": 3101,
           "sink": "rust-presentation"
         }
       ]
@@ -209716,7 +210041,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3069,
+          "line": 3103,
           "sink": "rust-presentation"
         }
       ]
@@ -209967,6 +210292,26 @@
       ]
     },
     {
+      "key": "This item has no materials to choose from.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 285,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
+      "key": "This item has {count} colour versions. CDMW uses the first one for every version of your item.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 293,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "This item is searchable by name, but no model/icon path was recovered.",
       "origins": [
         {
@@ -210206,7 +210551,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4149,
+          "line": 4127,
           "sink": "rust-presentation"
         }
       ]
@@ -210251,7 +210596,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4146,
+          "line": 4160,
           "sink": "rust-presentation"
         }
       ]
@@ -210906,7 +211251,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4525,
+          "line": 4727,
           "sink": "rust-presentation"
         },
         {
@@ -211656,7 +212001,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3573,
+          "line": 3607,
           "sink": "rust-presentation"
         }
       ]
@@ -211666,7 +212011,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3575,
+          "line": 3609,
           "sink": "rust-presentation"
         }
       ]
@@ -212746,7 +213091,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2643,
+          "line": 2667,
           "sink": "rust-presentation"
         }
       ]
@@ -213087,6 +213432,16 @@
       ]
     },
     {
+      "key": "Tower Shield",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 177,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Tower shield",
       "origins": [
         {
@@ -213356,7 +213711,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2700,
+          "line": 2722,
           "sink": "rust-presentation"
         }
       ]
@@ -213406,7 +213761,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 128,
+          "line": 275,
           "sink": "rust-presentation"
         }
       ]
@@ -213481,7 +213836,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2732,
+          "line": 2752,
           "sink": "rust-presentation"
         }
       ]
@@ -213806,7 +214161,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5300,
+          "line": 5502,
           "sink": "rust-presentation"
         },
         {
@@ -213831,7 +214186,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5312,
+          "line": 5514,
           "sink": "rust-presentation"
         }
       ]
@@ -213956,7 +214311,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5303,
+          "line": 5505,
           "sink": "rust-presentation"
         }
       ]
@@ -214411,7 +214766,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 63,
+          "line": 268,
           "sink": "rust-presentation"
         }
       ]
@@ -214501,7 +214856,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2530,
+          "line": 2554,
           "sink": "rust-presentation"
         }
       ]
@@ -214511,7 +214866,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2925,
+          "line": 2959,
           "sink": "rust-presentation"
         }
       ]
@@ -214521,7 +214876,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4522,
+          "line": 4724,
           "sink": "rust-presentation"
         },
         {
@@ -215316,7 +215671,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1711,
+          "line": 1735,
           "sink": "rust-presentation"
         }
       ]
@@ -215915,6 +216270,11 @@
       "key": "Underwear",
       "origins": [
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 174,
+          "sink": "tr"
+        },
+        {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs",
           "line": 59,
           "sink": "rust-presentation"
@@ -216031,12 +216391,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2412,
+          "line": 2436,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2413,
+          "line": 2437,
           "sink": "rust-presentation"
         },
         {
@@ -216101,7 +216461,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2413,
+          "line": 2437,
           "sink": "rust-presentation"
         }
       ]
@@ -217461,7 +217821,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_existing_materials.py",
-          "line": 471,
+          "line": 503,
           "sink": "ValueError"
         }
       ]
@@ -217926,7 +218286,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 5025,
+          "line": 5227,
           "sink": "rust-presentation"
         }
       ]
@@ -218667,6 +219027,16 @@
       ]
     },
     {
+      "key": "Upper Body",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 155,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Upper Torso",
       "origins": [
         {
@@ -219217,12 +219587,22 @@
       ]
     },
     {
-      "key": "Use Import Replacement... for an entire archive mesh or selected parts. Map every imported part, then choose Keep Original Materials, Existing Game Materials, or Imported Materials & Textures.",
+      "key": "Use Import Replacement... for an entire archive mesh or selected parts. Map every imported part under Parts, then choose Original, Game item, or From file under Material. Their full names, shown in the tooltips, are Keep Original Materials, Existing Game Materials, and Imported Materials & Textures.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "Use Material",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 114,
+          "sink": "tr"
         }
       ]
     },
@@ -219306,7 +219686,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3642,
+          "line": 3676,
           "sink": "rust-presentation"
         }
       ]
@@ -219398,16 +219778,6 @@
           "path": "cdmw/ui/research/tab_side_panel_builders.py",
           "line": 249,
           "sink": "QPushButton"
-        }
-      ]
-    },
-    {
-      "key": "Use Selected Material",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 79,
-          "sink": "tr"
         }
       ]
     },
@@ -220111,7 +220481,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3087,
+          "line": 3121,
           "sink": "rust-presentation"
         }
       ]
@@ -220431,7 +220801,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3368,
+          "line": 3402,
           "sink": "rust-presentation"
         }
       ]
@@ -220542,6 +220912,16 @@
       ]
     },
     {
+      "key": "Use the look of another game item.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4134,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Use the material exactly as the source declares it.",
       "origins": [
         {
@@ -220556,7 +220936,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2696,
+          "line": 2718,
           "sink": "rust-presentation"
         }
       ]
@@ -220662,6 +221042,16 @@
       ]
     },
     {
+      "key": "Use the textures that came with your model.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4139,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "Use the version shown in the game. Choose Unknown if you cannot check it.",
       "origins": [
         {
@@ -220688,6 +221078,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "Use this item's own look, with all its colour versions.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4133,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -221147,6 +221547,16 @@
       ]
     },
     {
+      "key": "Uses the first of {count} colour versions",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 292,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Uses the fitted weapon shapes during cloth preview. Choosing a weapon creates these shapes automatically.",
       "origins": [
         {
@@ -221171,7 +221581,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/replacement_mapping.rs",
-          "line": 131,
+          "line": 278,
           "sink": "rust-presentation"
         }
       ]
@@ -222532,6 +222942,16 @@
       ]
     },
     {
+      "key": "Vest",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 163,
+          "sink": "tr"
+        }
+      ]
+    },
+    {
       "key": "Via Blender",
       "origins": [
         {
@@ -222646,12 +223066,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1495,
+          "line": 1519,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1657,
+          "line": 1681,
           "sink": "rust-presentation"
         },
         {
@@ -222786,7 +223206,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 1663,
+          "line": 1687,
           "sink": "rust-presentation"
         },
         {
@@ -222976,7 +223396,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4867,
+          "line": 5069,
           "sink": "rust-presentation"
         },
         {
@@ -223461,7 +223881,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2450,
+          "line": 2474,
           "sink": "rust-presentation"
         },
         {
@@ -223791,12 +224211,12 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2452,
+          "line": 2476,
           "sink": "rust-presentation"
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2528,
+          "line": 2552,
           "sink": "rust-presentation"
         },
         {
@@ -223886,7 +224306,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4519,
+          "line": 4721,
           "sink": "rust-presentation"
         }
       ]
@@ -224011,7 +224431,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2539,
+          "line": 2563,
           "sink": "rust-presentation"
         }
       ]
@@ -225376,7 +225796,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2693,
+          "line": 2736,
           "sink": "rust-presentation"
         }
       ]
@@ -225386,7 +225806,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3807,
+          "line": 3841,
           "sink": "rust-presentation"
         }
       ]
@@ -227302,7 +227722,7 @@
       ]
     },
     {
-      "key": "With Existing Game Materials, CDMW transplants native .pac_xml material blocks and game texture references from another shipped item into your replacement companion file without duplicating archive DDS files. When importing a GLB exported from CDMW or Blender Bridge, CDMW reads embedded game-material provenance automatically and selects Existing Game Materials as the default for kitbashed or layered armor imports. Use Select Existing Material... (or per-part Select Material... or Reset) to choose any donor shader from loaded game archives and inspect its Ver2 dye wiring badge. Each target game part holds one shader wrapper, so if multiple imported pieces with different donor shaders map onto the same target part, split them onto separate target parts or choose one shared material. Layer appearance and in-game dye behavior depend on the target item and slot; verify exported kitbashes in game.",
+      "key": "With Existing Game Materials, CDMW transplants native .pac_xml material blocks and game texture references from another shipped item into your replacement companion file without duplicating archive DDS files. When importing a GLB exported from CDMW or Blender Bridge, CDMW reads embedded game-material provenance automatically and selects Existing Game Materials as the default for kitbashed or layered armor imports. Under Game item, use Choose for All Parts... to give every part the same material, or Choose per Part... to pick one for each. Reset undoes your own choice. Search for the game item, then pick one of its materials; the window says whether it can be dyed. If that item has several colour versions, its first one is used for every version of your item. Keep Original Materials keeps all colour versions of your item. Each target game part holds one shader wrapper, so if multiple imported pieces with different donor shaders map onto the same target part, split them onto separate target parts or choose one shared material. Layer appearance and in-game dye behavior depend on the target item and slot; verify exported kitbashes in game.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",
@@ -227356,7 +227776,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3597,
+          "line": 3631,
           "sink": "rust-presentation"
         }
       ]
@@ -230363,6 +230783,16 @@
           "path": "cdmw/ui/shell/about_documentation_en.py",
           "line": 433,
           "sink": "python-return:_build_archive_mesh_sections"
+        }
+      ]
+    },
+    {
+      "key": "You selected {value_0} of {value_1} game parts, so some imported parts have to share one. To map them one to one, choose Cancel Import, then Import Replacement… and Entire Mesh.",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3976,
+          "sink": "rust-presentation"
         }
       ]
     },
@@ -243068,6 +243498,16 @@
           "path": "schemas/archive_content_capabilities.v1.json",
           "line": 1,
           "sink": "json-presentation:evidence"
+        }
+      ]
+    },
+    {
+      "key": "main",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 275,
+          "sink": "tr"
         }
       ]
     },
@@ -257876,7 +258316,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2600,
+          "line": 2624,
           "sink": "rust-presentation"
         }
       ]
@@ -259332,16 +259772,6 @@
       ]
     },
     {
-      "key": "{value_0}  [{value_1} · {value_2} · {value_3} tex]",
-      "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 165,
-          "sink": "QListWidgetItem"
-        }
-      ]
-    },
-    {
       "key": "{value_0}  [{value_1}]",
       "origins": [
         {
@@ -259848,6 +260278,16 @@
           "path": "cdmw/ui/localization.py",
           "line": 1611,
           "sink": "python-return:translate_composed_label"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 197,
+          "sink": "setText"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 206,
+          "sink": "setText"
         },
         {
           "path": "cdmw/ui/mesh_editor/folder_model_picker.py",
@@ -260651,7 +261091,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3074,
+          "line": 3108,
           "sink": "rust-presentation"
         }
       ]
@@ -260661,7 +261101,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3140,
+          "line": 3174,
           "sink": "rust-presentation"
         }
       ]
@@ -260671,7 +261111,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3054,
+          "line": 3088,
           "sink": "rust-presentation"
         }
       ]
@@ -260818,6 +261258,11 @@
           "path": "cdmw/ui/archive_browser/material_sidecar_actions.py",
           "line": 125,
           "sink": "getItem"
+        },
+        {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 277,
+          "sink": "setToolTip"
         },
         {
           "path": "tools/placement_studio/window_animation_editor.py",
@@ -261996,7 +262441,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3352,
+          "line": 3386,
           "sink": "rust-presentation"
         }
       ]
@@ -262006,7 +262451,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3353,
+          "line": 3387,
           "sink": "rust-presentation"
         }
       ]
@@ -262416,7 +262861,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3988,
+          "line": 4075,
           "sink": "rust-presentation"
         }
       ]
@@ -262536,7 +262981,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4130,
+          "line": 4380,
           "sink": "rust-presentation"
         }
       ]
@@ -262766,7 +263211,7 @@
         },
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4108,
+          "line": 4366,
           "sink": "rust-presentation"
         }
       ]
@@ -263422,6 +263867,16 @@
       "manual": true
     },
     {
+      "key": "{value_0} left out",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 3987,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "{value_0} line(s) changed: {value_1}{value_2}",
       "origins": [
         {
@@ -263901,7 +264356,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 3061,
+          "line": 3095,
           "sink": "rust-presentation"
         }
       ]
@@ -265087,6 +265542,21 @@
       ]
     },
     {
+      "key": "{value_0} takes no textures",
+      "origins": [
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4365,
+          "sink": "rust-presentation"
+        },
+        {
+          "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
+          "line": 4379,
+          "sink": "rust-presentation"
+        }
+      ]
+    },
+    {
       "key": "{value_0} target garments",
       "origins": [
         {
@@ -265281,7 +265751,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4072,
+          "line": 4184,
           "sink": "rust-presentation"
         }
       ]
@@ -265351,7 +265821,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 2567,
+          "line": 2591,
           "sink": "rust-presentation"
         }
       ]
@@ -266300,6 +266770,11 @@
           "sink": "setHtml"
         },
         {
+          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
+          "line": 275,
+          "sink": "QListWidgetItem"
+        },
+        {
           "path": "cdmw/ui/new_item/appearance_studio.py",
           "line": 145,
           "sink": "addItem"
@@ -266569,11 +267044,6 @@
     {
       "key": "{value_0} — {value_1}",
       "origins": [
-        {
-          "path": "cdmw/ui/mesh_editor/existing_material_picker_dialog.py",
-          "line": 126,
-          "sink": "QListWidgetItem"
-        },
         {
           "path": "cdmw/ui/new_item/effect_placement_dialog_support.py",
           "line": 70,
@@ -268611,7 +269081,7 @@
       "origins": [
         {
           "path": "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs",
-          "line": 4278,
+          "line": 4480,
           "sink": "rust-presentation"
         }
       ]

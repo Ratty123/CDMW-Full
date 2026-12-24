@@ -14,6 +14,7 @@ from cdmw.core.pac_xml_material_transplant import (
     list_pac_xml_materials,
     transplant_pac_xml_materials,
 )
+from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.mesh.replacement import ExistingGameMaterialRef, ReplacementFile
 from cdmw.domain.pac_xml_editor import decode_pac_xml_payload, encode_pac_xml_text
 from cdmw.services.mesh_export_materials import _ArchiveLookup, find_model_sidecar_entry
@@ -188,14 +189,98 @@ def _open_archive_bodies(archive_source, stop_event=None):
 def _mesh_path_for_sidecar(sidecar_path: str) -> str:
     norm = _norm_path(sidecar_path)
     low = norm.lower()
-    if low.endswith(".pami"):
-        cand = str(PurePosixPath(norm).with_suffix(".pam"))
-    else:
-        cand = str(PurePosixPath(norm).with_suffix(".pac"))
+    folder, slash, name = norm.rpartition("/")
+    cand = f"{folder}{slash}{name.rsplit('.', 1)[0]}{'.pam' if low.endswith('.pami') else '.pac'}"
     if "/modelproperty/" in low:
         idx = low.index("/modelproperty/")
         cand = cand[:idx] + "/model/" + cand[idx + len("/modelproperty/"):]
     return cand
+
+
+def list_archive_material_sources(
+    archive_source,
+    *,
+    workspace: Path | None = None,
+    stop_event=None,
+) -> list[dict[str, str]]:
+    """Every `.pac_xml` / `.pami` material source of the loaded game archives.
+
+    Items with a name in the game come first. Takes seconds: run it on a worker thread.
+    """
+
+    bodies = _open_archive_bodies(archive_source, stop_event)
+    index = bodies.index()
+    entries = ()
+    matching_fn = getattr(index, "matching", None)
+    if callable(matching_fn):
+        try:
+            entries = matching_fn((".pac_xml", ".pami"))
+            entries = tuple(_until_stopped(entries or (), stop_event))
+        except TypeError:
+            entries = ()
+    if not entries and isinstance(getattr(index, "by_path", None), Mapping):
+        entries = tuple(index.by_path.values())
+    if not entries:
+        entries = tuple(getattr(index, "entries", ()) or ())
+
+    # One lookup table for the whole list: asking the resolver per file checks its
+    # cache on disk every time, which took seconds over all game items.
+    names: Mapping[str, str] = {}
+    try:
+        from cdmw.services.blender_bridge.item_names import resolver_for_workspace
+
+        resolver = resolver_for_workspace(workspace)
+        if resolver is not None:
+            names = resolver.search_maps()[0]
+    except Exception:  # noqa: BLE001
+        names = {}
+
+    named: list[dict[str, str]] = []
+    unnamed: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in _until_stopped(entries, stop_event):
+        raw_path = _norm_path(getattr(entry, "path", ""))
+        low = raw_path.lower()
+        if not low.endswith((".pac_xml", ".pami")) or low in seen:
+            continue
+        seen.add(low)
+        mesh_path = _mesh_path_for_sidecar(raw_path)
+        mesh_name = mesh_path.rsplit("/", 1)[-1]
+        stem = mesh_name.rsplit(".", 1)[0]
+        display_name = ""
+        for key in (mesh_path, mesh_name, stem):
+            display_name = names.get(key.lower(), "")
+            if display_name:
+                break
+        (named if display_name else unnamed).append(
+            {
+                "sidecar_path": raw_path,
+                "mesh_path": mesh_path,
+                "stem": stem,
+                "display_name": display_name or stem,
+            }
+        )
+    return named + unnamed
+
+
+def _until_stopped(rows, stop_event):
+    for row in rows:
+        raise_if_cancelled(stop_event)
+        yield row
+
+
+def filter_material_sources(rows, query: str = "", *, limit: int = 120) -> list[dict[str, str]]:
+    """The listed sources whose item name or path holds every word of `query`."""
+
+    tokens = str(query or "").casefold().split()
+    found: list[dict[str, str]] = []
+    for row in rows:
+        if len(found) >= max(1, int(limit)):
+            break
+        text = f"{row['sidecar_path']} {row['mesh_path']} {row['display_name']}".casefold()
+        if all(token in text for token in tokens):
+            found.append(row)
+    return found
 
 
 def search_archive_material_sources(
@@ -207,61 +292,8 @@ def search_archive_material_sources(
 ) -> list[dict[str, str]]:
     """Search `.pac_xml` / `.pami` material sources across loaded game archives."""
 
-    bodies = _open_archive_bodies(archive_source)
-    index = bodies.index()
-    entries = ()
-    matching_fn = getattr(index, "matching", None)
-    if callable(matching_fn):
-        try:
-            entries = tuple(matching_fn((".pac_xml", ".pami")) or ())
-        except TypeError:
-            entries = ()
-    if not entries and isinstance(getattr(index, "by_path", None), Mapping):
-        entries = tuple(index.by_path.values())
-    if not entries:
-        entries = tuple(getattr(index, "entries", ()) or ())
-    tokens = [tok for tok in str(query or "").casefold().split() if tok]
-
-    resolver = None
-    try:
-        from cdmw.services.blender_bridge.item_names import resolver_for_workspace
-
-        resolver = resolver_for_workspace(workspace)
-    except Exception:  # noqa: BLE001
-        resolver = None
-
-    results: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for entry in entries:
-        raw_path = _norm_path(getattr(entry, "path", ""))
-        low = raw_path.lower()
-        if not low.endswith((".pac_xml", ".pami")):
-            continue
-        if low in seen:
-            continue
-        seen.add(low)
-        mesh_path = _mesh_path_for_sidecar(raw_path)
-        stem = PurePosixPath(mesh_path).stem
-        display_name = ""
-        if resolver is not None:
-            try:
-                display_name = resolver.display_name_for(mesh_path) or resolver.display_name_for(stem) or ""
-            except Exception:  # noqa: BLE001
-                display_name = ""
-        haystack = f"{raw_path} {mesh_path} {display_name}".casefold()
-        if tokens and not all(tok in haystack for tok in tokens):
-            continue
-        results.append(
-            {
-                "sidecar_path": raw_path,
-                "mesh_path": mesh_path,
-                "stem": stem,
-                "display_name": display_name or stem,
-            }
-        )
-        if len(results) >= max(1, int(limit)):
-            break
-    return results
+    return filter_material_sources(
+        list_archive_material_sources(archive_source, workspace=workspace), query, limit=limit)
 
 
 def read_archive_sidecar_text(archive_source, sidecar_or_mesh_path: str) -> tuple[str, str, str]:
@@ -669,6 +701,8 @@ __all__ = [
     "load_archive_pac_xml_materials",
     "prepare_existing_and_mixed_materials",
     "read_archive_sidecar_text",
+    "filter_material_sources",
+    "list_archive_material_sources",
     "search_archive_material_sources",
     "target_material_slots",
 ]

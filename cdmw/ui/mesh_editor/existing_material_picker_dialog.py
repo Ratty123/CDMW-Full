@@ -8,25 +8,52 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QSplitter,
     QVBoxLayout,
+    QWidget,
 )
 
+from cdmw.blender_addon.cdmw_blender_bridge.core.names import slot_name
+from cdmw.core.material_shader_controls import material_variant_fragments
 from cdmw.core.pac_xml_material_transplant import PacXmlMaterialInfo, assess_slot_dye_compatibility, list_pac_xml_materials
 from cdmw.domain.mesh.replacement import ExistingGameMaterialRef
 from cdmw.services.mesh_existing_materials import (
+    filter_material_sources,
+    list_archive_material_sources,
     read_archive_sidecar_text,
-    search_archive_material_sources,
 )
+from cdmw.ui.mesh_editor.refit_background import RefitBackgroundRunner
+
+
+#: The list stops here; a longer search narrows it.
+_SOURCE_LIMIT = 150
+
+
+def _short_file_name(stem: str) -> str:
+    """A game file's name without the "cd_" that nearly all of them start with."""
+
+    return stem[3:] if stem[:3].casefold() == "cd_" else stem
+
+
+def _short_material_names(names: Sequence[str]) -> list[str]:
+    """The names without the words that all of them start with; the full ones are tooltips."""
+
+    words = [name.split("_") for name in names]
+    shared = 0
+    if len({name.casefold() for name in names}) > 1:
+        for column in zip(*words):
+            if len({word.casefold() for word in column}) > 1:
+                break
+            shared += 1
+    return ["_".join(row[shared:]) for row in words]
 
 
 class ExistingMaterialPickerDialog(QDialog):
-    """Browse loaded archive `.pac_xml`/`.pami` files and pick a donor material wrapper."""
+    """Pick a game item on the left and one of its materials on the right."""
 
     def __init__(
         self,
@@ -47,26 +74,34 @@ class ExistingMaterialPickerDialog(QDialog):
         self._loaded_display_name: str = ""
         self._loaded_xml_text: str = ""
         self._loaded_wrappers: tuple[PacXmlMaterialInfo, ...] = ()
+        self._loaded_versions = 1
+        self._rows: list[dict[str, str]] | None = None
+        # Listing every game item takes seconds; typing then only filters that list.
+        self._runner = RefitBackgroundRunner(lambda: None)
 
-        self.setWindowTitle(self.tr("Select Existing Game Material"))
+        self.setWindowTitle(self.tr("Choose Material"))
         self.resize(860, 520)
 
         root = QVBoxLayout(self)
-        hint = QLabel(
-            self.tr("Search an item or armor in the loaded archives on the left, then choose the donor material wrapper on the right.")
-        )
-        hint.setWordWrap(True)
-        root.addWidget(hint)
-
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText(self.tr("Filter by item name, stem, or path (e.g. phm_00_arm_0071, Vest)..."))
+        self.search_edit.setPlaceholderText(self.tr("Search by item name"))
         root.addWidget(self.search_edit)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self.source_list = QListWidget()
         self.wrapper_list = QListWidget()
-        splitter.addWidget(self.source_list)
-        splitter.addWidget(self.wrapper_list)
+        self.source_label = QLabel(self.tr("Item"))
+        self.wrapper_label = QLabel(self.tr("Material"))
+        for heading, rows in ((self.source_label, self.source_list), (self.wrapper_label, self.wrapper_list)):
+            # Long names end in dots; the full path is in the tooltip.
+            rows.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            rows.setTextElideMode(Qt.TextElideMode.ElideRight)
+            pane = QWidget()
+            column = QVBoxLayout(pane)
+            column.setContentsMargins(0, 0, 0, 0)
+            column.addWidget(heading)
+            column.addWidget(rows, 1)
+            splitter.addWidget(pane)
         splitter.setSizes([440, 420])
         root.addWidget(splitter, 1)
 
@@ -76,7 +111,7 @@ class ExistingMaterialPickerDialog(QDialog):
 
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
-        self.ok_button.setText(self.tr("Use Selected Material"))
+        self.ok_button.setText(self.tr("Use Material"))
         self.ok_button.setEnabled(False)
         root.addWidget(self.buttons)
 
@@ -95,48 +130,122 @@ class ExistingMaterialPickerDialog(QDialog):
         if initial_ref is not None and (initial_ref.source_mesh_path or initial_ref.sidecar_path):
             initial_query = (initial_ref.sidecar_path or initial_ref.source_mesh_path).rsplit("/", 1)[-1]
             self.search_edit.setText(initial_query.rsplit(".", 1)[0])
+        self._show_note(self.tr("Loading..."))
+        self._runner.start(
+            lambda _log, stop: list_archive_material_sources(archive_source, stop_event=stop),
+            self._show_rows,
+            lambda error: self._show_note(
+                self.tr("Could not read loaded game archives: {error}").format(error=error)),
+        )
+
+    def _show_rows(self, rows: list[dict[str, str]]) -> None:
+        self._rows = list(rows)
         self._populate_sources()
+
+    def done(self, result: int) -> None:
+        # A list that arrives after closing is dropped, and the work is asked to stop.
+        self._search_timer.stop()
+        self._runner.invalidate()
+        super().done(result)
+
+    def _slot_text(self, text: str) -> str:
+        """The slot words of the Blender add-on, in CDMW's own language."""
+
+        return {
+            "Upper Body": self.tr("Upper Body"),
+            "Lower Body": self.tr("Lower Body"),
+            "Gloves": self.tr("Gloves"),
+            "Helmet": self.tr("Helmet"),
+            "Shoulders": self.tr("Shoulders"),
+            "Boots": self.tr("Boots"),
+            "Cloak": self.tr("Cloak"),
+            "Jacket": self.tr("Jacket"),
+            "Vest": self.tr("Vest"),
+            "Belt": self.tr("Belt"),
+            "Accessory": self.tr("Accessory"),
+            "Bag": self.tr("Bag"),
+            "Earring": self.tr("Earring"),
+            "Necklace": self.tr("Necklace"),
+            "Ring": self.tr("Ring"),
+            "Mask": self.tr("Mask"),
+            "Hair": self.tr("Hair"),
+            "Beard": self.tr("Beard"),
+            "Head": self.tr("Head"),
+            "Underwear": self.tr("Underwear"),
+            "Body": self.tr("Body"),
+            "Shield": self.tr("Shield"),
+            "Tower Shield": self.tr("Tower Shield"),
+            "Sword": self.tr("Sword"),
+            "Dagger": self.tr("Dagger"),
+            "Axe": self.tr("Axe"),
+            "Mace": self.tr("Mace"),
+            "Hammer": self.tr("Hammer"),
+            "Spear": self.tr("Spear"),
+            "Pike": self.tr("Pike"),
+            "Bow": self.tr("Bow"),
+            "Pistol": self.tr("Pistol"),
+            "Quiver": self.tr("Quiver"),
+        }.get(text, text)
 
     def selected_result(self) -> tuple[ExistingGameMaterialRef, str] | None:
         if self._selected_ref is None:
             return None
         return self._selected_ref, self._selected_xml
 
+    def _show_counts(self, limited: bool = False) -> None:
+        items = f"{self.source_list.count()}+" if limited else str(self.source_list.count())
+        self.source_label.setText(f"{self.tr('Item')} ({items})")
+        self.source_label.setToolTip(
+            self.tr("Showing the first {count} items. Type more to narrow the list.").format(count=_SOURCE_LIMIT)
+            if limited
+            else ""
+        )
+        self._show_material_count()
+
+    def _show_material_count(self) -> None:
+        self.wrapper_label.setText(f"{self.tr('Material')} ({self.wrapper_list.count()})")
+
+    def _show_note(self, text: str, details: str = "") -> None:
+        self.compatibility_label.setText(text)
+        self.compatibility_label.setToolTip(details)
+
     def _populate_sources(self) -> None:
+        if self._rows is None:
+            return
         self.source_list.clear()
         self.wrapper_list.clear()
-        self.compatibility_label.setText("")
+        self._show_counts()
+        self._show_note("")
         self.ok_button.setEnabled(False)
-        try:
-            rows = search_archive_material_sources(
-                self.archive_source,
-                self.search_edit.text(),
-                limit=150,
-            )
-        except Exception as exc:  # noqa: BLE001
-            self.compatibility_label.setText(self.tr("Could not read loaded game archives: {error}").format(error=exc))
-            return
-
+        rows = filter_material_sources(self._rows, self.search_edit.text(), limit=_SOURCE_LIMIT)
         preselect_row = 0 if rows else -1
         wanted_sidecar = (self.initial_ref.sidecar_path if self.initial_ref is not None else "").replace("\\", "/").casefold()
         for idx, row in enumerate(rows):
             display = str(row.get("display_name") or row.get("stem") or "")
             sidecar = str(row.get("sidecar_path") or "")
-            label = f"{display} — {sidecar}" if display and display.casefold() not in sidecar.casefold() else sidecar
-            item = QListWidgetItem(label)
+            stem = str(row.get("stem") or "") or sidecar
+            text = _short_file_name(stem)
+            if display and display.casefold() != stem.casefold():
+                # Only the words for a slot; the rest of a file name is a code.
+                slots: list[str] = []
+                slot_name(stem, translate=lambda word: slots.append(self._slot_text(word)) or word)
+                text = " · ".join(filter(None, (display, " ".join(dict.fromkeys(slots)))))
+            item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, row)
             item.setToolTip(sidecar)
             self.source_list.addItem(item)
             if wanted_sidecar and sidecar.replace("\\", "/").casefold() == wanted_sidecar:
                 preselect_row = idx
+        self._show_counts(limited=len(rows) >= _SOURCE_LIMIT)
         if preselect_row >= 0:
             self.source_list.setCurrentRow(preselect_row)
         elif not rows:
-            self.compatibility_label.setText(self.tr("No matching .pac_xml or .pami files found."))
+            self.compatibility_label.setText(self.tr("No game item matches this search."))
 
     def _on_source_changed(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         self.wrapper_list.clear()
-        self.compatibility_label.setText("")
+        self._show_material_count()
+        self._show_note("")
         self.ok_button.setEnabled(False)
         if current is None:
             return
@@ -155,38 +264,37 @@ class ExistingMaterialPickerDialog(QDialog):
         self._loaded_display_name = display_name
         self._loaded_xml_text = xml_text
         self._loaded_wrappers = tuple(wrappers)
+        self._loaded_versions = len(material_variant_fragments(xml_text))
 
         preselect_wrapper = 0 if wrappers else -1
         wanted_wrapper = (self.initial_ref.wrapper_name if self.initial_ref is not None else "").casefold()
-        for idx, info in enumerate(wrappers):
-            dye_badge = self.tr("Dyeable (Ver2)") if info.has_dye_wiring else self.tr("Dye limited")
-            tex_count = len(info.texture_paths)
-            text = f"{info.wrapper_name}  [{info.shader or 'Unknown'} · {dye_badge} · {tex_count} tex]"
-            item = QListWidgetItem(text)
+        names = _short_material_names([info.wrapper_name for info in wrappers])
+        for idx, (info, name) in enumerate(zip(wrappers, names)):
+            status, details = assess_slot_dye_compatibility(self.target_mesh_path, info.shader, info.has_dye_wiring)
+            dye = self.tr("Dyeable") if status == "dyeable" else self.tr("Dye limited")
+            item = QListWidgetItem(f"{name or self.tr('main')} · {dye}")
             item.setData(Qt.ItemDataRole.UserRole, info)
-            if info.texture_paths:
-                item.setToolTip("\n".join(info.texture_paths[:12]))
+            item.setToolTip("\n".join((f"{info.wrapper_name} [{info.shader}]", details, *info.texture_paths[:12])))
             self.wrapper_list.addItem(item)
             if wanted_wrapper and info.wrapper_name.casefold() == wanted_wrapper:
                 preselect_wrapper = idx
+        self._show_material_count()
         if preselect_wrapper >= 0:
             self.wrapper_list.setCurrentRow(preselect_wrapper)
         else:
-            self.compatibility_label.setText(self.tr("This .pac_xml contains no material wrappers."))
+            self.compatibility_label.setText(self.tr("This item has no materials to choose from."))
 
     def _on_wrapper_changed(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
-        if current is None:
-            self.ok_button.setEnabled(False)
-            self.compatibility_label.setText("")
-            return
-        info: PacXmlMaterialInfo = current.data(Qt.ItemDataRole.UserRole)
-        _status, message = assess_slot_dye_compatibility(
-            self.target_mesh_path,
-            info.shader,
-            info.has_dye_wiring,
-        )
-        self.compatibility_label.setText(message)
-        self.ok_button.setEnabled(True)
+        self.ok_button.setEnabled(current is not None)
+        if current is not None and self._loaded_versions > 1:
+            # The transplant copies one block into every variant of the target.
+            self._show_note(
+                self.tr("Uses the first of {count} colour versions").format(count=self._loaded_versions),
+                self.tr("This item has {count} colour versions. CDMW uses the first one for every version of your item.")
+                .format(count=self._loaded_versions),
+            )
+        else:
+            self._show_note("")
 
     def _accept_current(self) -> None:
         current = self.wrapper_list.currentItem()

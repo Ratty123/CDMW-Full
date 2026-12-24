@@ -375,7 +375,14 @@ fn the_panels_and_menus_have_no_colour_of_their_own() -> TestResult {
     ui.application.cdmw_state["replacement"]["groups"] = json!([{"id": "a", "name": "a.pac"}]);
     ui.application.cdmw_state["replacement"]["parts"] =
         json!([{"index": 0, "asset_id": "a"}, {"index": 1, "asset_id": "a"}]);
+    ui.application.cdmw_state["replacement"]["pending"] = json!({
+        "token": "a", "source": "a.glb", "targets": [{"id": "a", "name": "A"}],
+        "sources": [{"name": "A", "target": ""}],
+        "materials": {"can_apply_existing": true, "default_mode": "existing"},
+        "weights": {"rigged": true, "default": "", "options": [{"policy": "transfer", "enabled": true}]}
+    });
     ui.application.apply_cdmw_theme_payload(&theme);
+    ui.open_tab(CdmwInspectorTab::Import);
     // The overlay colours are the user's own, and the View menu shows them.
     for overlay in [
         &mut ui.application.overlay_wire_colour,
