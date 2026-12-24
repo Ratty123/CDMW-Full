@@ -14,6 +14,7 @@ makes for the legacy `0036` export, and records them under `manifest.json`'s
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Callable, Mapping, Optional, Sequence
@@ -189,8 +190,40 @@ def _ensure_event_order(data: bytes, path: str) -> bytes:
     return bytes(buffer) if changed else data
 
 
-def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
-    """Apply the edits in order: value edits in place, event edits with their own copy-on-edit choice."""
+def _combat_group_end(edits: Sequence[Mapping[str, object]], start: int) -> int:
+    """Where the run of edits that is applied together from ``start`` ends.
+
+    Only value edits go together: a batch whole, single ones until one of them addresses an event
+    by a number that an earlier `event.begin` of the run may have changed.
+    """
+
+    first = edits[start]
+    end = start + 1
+    if first["type"] != "value":
+        return end
+    batch = first.get("batch")
+    if batch:
+        while end < len(edits) and edits[end]["type"] == "value" and edits[end].get("batch") == batch:
+            end += 1
+        return end
+    reordered_items: dict[int, set[int]] = {}
+    if str(first["field"]) == "event.begin":
+        reordered_items.setdefault(int(first["animation"]), set()).add(int(first["item"]))
+    while end < len(edits):
+        edit = edits[end]
+        if edit["type"] != "value" or edit.get("batch"):
+            break
+        animation, item, field_name = int(edit["animation"]), int(edit["item"]), str(edit["field"])
+        if animation in reordered_items and field_name.startswith("event.") and item not in reordered_items[animation]:
+            break
+        if field_name == "event.begin":
+            reordered_items.setdefault(animation, set()).add(item)
+        end += 1
+    return end
+
+
+def _apply_combat_group(data: bytes, path: str, group: Sequence[Mapping[str, object]]) -> bytes:
+    """Value edits in place, event edits with their own copy-on-edit choice."""
 
     from cdmw.core.action_chart_binary import (
         ChartValueEdit,
@@ -200,64 +233,73 @@ def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
         set_animation_resources,
     )
 
+    edit = group[0]
+    if edit["type"] == "structure":
+        return apply_structure_edit(_ensure_event_order(data, path), path, edit)
+    if edit["type"] == "resource":
+        return set_animation_resources(data, int(edit["animation"]), clip=edit.get("clip"), blend=edit.get("blend"),
+                                       virtual_path=path)
+    if edit["type"] == "value":
+        return apply_chart_value_edits(
+            data,
+            [ChartValueEdit(e["field"], e["value"], e["animation"], e["item"]) for e in group],
+            virtual_path=path,
+            keep_event_order=True,
+        )
+    return apply_event_edits(data, [EventEdit(edit["animation"], edit["event"], edit["field"], edit["value"])],
+                             only_this_animation=bool(edit.get("only_this", True)), virtual_path=path)
+
+
+def _combat_step(path: str, edits: Sequence[Mapping[str, object]]):
+    """The edits in order, as one transform of the chart's bytes."""
+
     def step(data: bytes) -> bytes:
-        idx = 0
-        while idx < len(edits):
-            edit = edits[idx]
-            if edit["type"] == "structure":
-                data = _ensure_event_order(data, path)
-                data = apply_structure_edit(data, path, edit)
-                idx += 1
-            elif edit["type"] == "resource":
-                data = set_animation_resources(
-                    data,
-                    int(edit["animation"]),
-                    clip=edit.get("clip"),
-                    blend=edit.get("blend"),
-                    virtual_path=path,
-                )
-                idx += 1
-            elif edit["type"] == "value":
-                group = [edit]
-                batch = edit.get("batch")
-                if batch:
-                    while (
-                        idx + len(group) < len(edits)
-                        and edits[idx + len(group)]["type"] == "value"
-                        and edits[idx + len(group)].get("batch") == batch
-                    ):
-                        group.append(edits[idx + len(group)])
-                else:
-                    reordered_items: dict[int, set[int]] = {}
-                    if str(edit["field"]) == "event.begin":
-                        reordered_items.setdefault(int(edit["animation"]), set()).add(int(edit["item"]))
-                    while idx + len(group) < len(edits):
-                        nxt = edits[idx + len(group)]
-                        if nxt["type"] != "value" or nxt.get("batch"):
-                            break
-                        nxt_anim = int(nxt["animation"])
-                        nxt_item = int(nxt["item"])
-                        nxt_field = str(nxt["field"])
-                        if nxt_anim in reordered_items and nxt_field.startswith("event.") and nxt_item not in reordered_items[nxt_anim]:
-                            break
-                        if nxt_field == "event.begin":
-                            reordered_items.setdefault(nxt_anim, set()).add(nxt_item)
-                        group.append(nxt)
-                data = apply_chart_value_edits(
-                    data,
-                    [ChartValueEdit(e["field"], e["value"], e["animation"], e["item"]) for e in group],
-                    virtual_path=path,
-                    keep_event_order=True,
-                )
-                idx += len(group)
-            else:
-                data = apply_event_edits(data, [EventEdit(edit["animation"], edit["event"], edit["field"],
-                                                          edit["value"])],
-                                         only_this_animation=bool(edit.get("only_this", True)), virtual_path=path)
-                idx += 1
+        at = 0
+        while at < len(edits):
+            end = _combat_group_end(edits, at)
+            data = _apply_combat_group(data, path, edits[at:end])
+            at = end
         return data
 
     return step
+
+
+class _DraftChartViews:
+    """The last chart shown with its queued edits, and the bytes it had on the way there.
+
+    Every timeline edit shows the chart again with all edits before it. A shipped chart takes a few
+    tenths of a second per step, so starting over made the tenth edit ten times as slow as the first.
+    """
+
+    KEPT_STAGES = 12
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._chart: tuple[str, bytes] = ("", b"")
+        self._edits: tuple[Mapping[str, object], ...] = ()
+        #: (edits applied, whether the last of them can take no more into its run, bytes).
+        self._stages: list[tuple[int, bool, bytes]] = []
+
+    def view(self, data: bytes, path: str, edits: tuple[Mapping[str, object], ...]) -> bytes:
+        with self._lock:
+            stages = self._stages if self._chart == (path, data) else []
+            shared = next((at for at, (old, new) in enumerate(zip(self._edits, edits)) if old != new),
+                          min(len(self._edits), len(edits)))
+            # Bytes after `count` edits still hold when the run that ended there ends there again.
+            stages = [stage for stage in stages
+                      if stage[0] <= shared and (stage[0] == len(edits) or stage[1] or stage[0] < shared)]
+            at, _closed, out = stages[-1] if stages else (0, True, data)
+            stages = stages[-self.KEPT_STAGES:]
+            while at < len(edits):
+                end = _combat_group_end(edits, at)
+                out = _apply_combat_group(out, path, edits[at:end])
+                stages.append((end, edits[at]["type"] != "value", out))
+                at = end
+            self._chart, self._edits, self._stages = (path, data), edits, stages[-self.KEPT_STAGES:]
+            return out
+
+
+_DRAFT_VIEWS = _DraftChartViews()
 
 
 def apply_structure_edit(data: bytes, path: str, edit: Mapping[str, object]) -> bytes:
@@ -415,7 +457,7 @@ def draft_chart_view(data: bytes, path: str, entry) -> bytes:
 
     if entry is None or not entry.edits:
         return bytes(data)
-    return _combat_step(_normal(path), entry.edits)(bytes(data))
+    return _DRAFT_VIEWS.view(bytes(data), _normal(path), tuple(entry.edits))
 
 
 def merge_manifest_blocks(groups: Sequence[ChartEditGroup]) -> dict[str, object]:

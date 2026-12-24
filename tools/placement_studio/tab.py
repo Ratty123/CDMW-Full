@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .background import LatestTask
+from .background import LatestTask, close_tasks
 
 
 class BaselineWorker(QObject):
@@ -651,8 +651,7 @@ class PlacementStudioTab(QWidget):
         child_types = PlacementStudioTab._loaded_mocap_child_types()
         for owner in (self, self._studio):
             if owner is not None and hasattr(owner, 'findChildren'):
-                for task in owner.findChildren(LatestTask):
-                    task.shutdown()
+                close_tasks(owner)
                 for child_type in child_types:
                     for child in owner.findChildren(child_type):
                         child.request_shutdown()

@@ -171,6 +171,8 @@ def test_v2_bridge_only_offers_session_recovery_for_catalogue_failures() -> None
     window.set_busy = lambda _busy, **_kwargs: None
     window.set_status_message = lambda _message: None
     window._record_runtime_event = lambda _event, **_fields: None
+    heartbeats: list[str] = []
+    window._write_heartbeat = heartbeats.append
     bridge = ArchiveRemoteWindowBridge(window)
     failures: list[tuple[str, str]] = []
     bridge.backendFailed.connect(lambda kind, detail: failures.append((kind, detail)))
@@ -182,6 +184,8 @@ def test_v2_bridge_only_offers_session_recovery_for_catalogue_failures() -> None
     assert str(failures[-1][1]) == "worker unavailable"
     assert len(window.cache_health) == 1
     assert window.cache_health[0][0] == "unhealthy"
+    # The start no longer waits for the archives, so a later crash is not blamed on them.
+    assert heartbeats[-1] == "running"
 
 
 def test_v2_bridge_maps_real_progress_contract_fields() -> None:

@@ -92,6 +92,33 @@ def queue_startup_archive_autoload(
     continue_after_prompt()
 
 
+#: Heartbeat phase while the archives of the start are being opened.
+ARCHIVE_LOADING_PHASE = "archive_loading"
+_EARLY_STOP_SECONDS = 60.0
+
+
+def previous_session_stopped_early(heartbeat: Optional[Mapping[str, object]]) -> bool:
+    """Whether the session that died was loading the archives, or had only just started.
+
+    Only then can loading them again repeat the crash. Windows shutting down, a forced close
+    or a crash after an hour of work says nothing against the archives, and leaving them out
+    after those showed an empty Browse Archives.
+    """
+
+    if not heartbeat:
+        return True
+    phase = str(heartbeat.get("phase") or "")
+    if phase == "closing":
+        return False
+    if phase in {"archive_autoload_queued", ARCHIVE_LOADING_PHASE}:
+        return True
+    try:
+        lived = float(heartbeat.get("last_beat_epoch") or 0.0) - float(heartbeat.get("started_at") or 0.0) / 1000.0
+    except (TypeError, ValueError):
+        return True
+    return lived < _EARLY_STOP_SECONDS
+
+
 class StartupPromptMixin:
     """Startup and missing archive path prompts for the shell window."""
 
@@ -301,16 +328,15 @@ class StartupPromptMixin:
             from cdmw.ui.shell.crash_draft_offer import schedule_crash_draft_offer
 
             schedule_crash_draft_offer(self)  # offers the drafts the session that died had saved
-            message = (
-                "Startup archive auto-load skipped because the previous session did not shut down cleanly. "
-                "Open Archive Browser manually after the window is responsive, or use Help > Export Diagnostics "
-                "to share the crash context."
-            )
-            self.append_archive_log(message)
-            self.set_status_message(message)
-            self._write_heartbeat("running")
-            self._release_startup_splash()
-            return
+            if self._startup_archive_autoload_held_back():
+                self.append_archive_log(
+                    "The game archives were not loaded: CDMW stopped unexpectedly soon after it started last time. "
+                    "Press Scan in Browse Archives to load them, or use Help > Export Diagnostics if it stops again."
+                )
+                self._write_heartbeat("running")
+                self._release_startup_splash()
+                self._offer_held_back_archive_load()
+                return
         if self.worker_thread is not None or self.archive.archive_entries:
             self._write_heartbeat("running")
             self._release_startup_splash()
@@ -347,9 +373,38 @@ class StartupPromptMixin:
         self.archive._update_archive_filter_button_state()
         self._record_runtime_event("startup_autoload_begin", package_root=str(package_root))
         force_refresh = not self._preference_bool("prefer_archive_cache_on_startup", True)
-        self._write_heartbeat("running")
+        # "running" again once the catalogue is open or has failed (`ArchiveRemoteWindowBridge`).
+        self._write_heartbeat(ARCHIVE_LOADING_PHASE)
         self._release_startup_splash()
         QTimer.singleShot(0, lambda: self.archive.scan_archives(force_refresh=force_refresh, activate_archive_tab=False))
+
+    def _startup_archive_autoload_held_back(self) -> bool:
+        """Whether loading the archives at the start could bring the last session's crash back."""
+
+        if not bool(getattr(self, "_previous_session_unclean", False)) or self._startup_benchmark_enabled():
+            return False
+        return previous_session_stopped_early(getattr(self, "_previous_heartbeat", None))
+
+    def _offer_held_back_archive_load(self) -> None:
+        """Say why Browse Archives is empty, and load the archives when asked to."""
+
+        if not self.archive.archive_package_root_edit.text().strip():
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("Game Archives Not Loaded")
+        box.setText("CDMW stopped unexpectedly soon after it started last time, so it did not load the game archives.")
+        box.setInformativeText("Load them now? You can also press Scan in Browse Archives later.")
+        load_button = box.addButton("Load Archives", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+
+        def answered(_result: int) -> None:
+            if box.clickedButton() is load_button and not getattr(self, "_shutting_down", False):
+                self.archive.scan_archives(force_refresh=False, activate_archive_tab=False)
+
+        box.finished.connect(answered)
+        box.open()
+        self._held_back_archive_load_box = box
 
     def _load_game_executable_fingerprints(self) -> Dict[str, Dict[str, object]]:
         raw_value = self.settings.value("archive/game_executable_fingerprints", "{}")
@@ -461,7 +516,7 @@ class StartupPromptMixin:
             return bool(package_root_text and Path(package_root_text).expanduser().exists())
         if self.show_first_run_guide_on_launch:
             return False
-        if getattr(self, "_previous_session_unclean", False) and not self._startup_benchmark_enabled():
+        if self._startup_archive_autoload_held_back():
             return False
         package_root_text = self.archive.archive_package_root_edit.text().strip()
         if not package_root_text:

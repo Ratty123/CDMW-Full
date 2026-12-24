@@ -470,7 +470,7 @@ class PlacementStudioWindow(
              "Where the weapon hangs, fine-tuning its attach point, dressing in gear, replacing "
              "draws, and fixing hand-off timing."),
             (self._lazy_tab("animations", self._build_animation_tab), "Moves && Animation",
-             "Browse playable movesets, all 558 charts or raw clips, edit timeline events and "
+             "Browse playable movesets, all charts or raw clips, edit timeline events and "
              "speed, and pose or create animations."),
             (self._lazy_tab("mod", self._build_mod_tab), "Your mod",
              "Every change, and saving them as a mod for DMM."),

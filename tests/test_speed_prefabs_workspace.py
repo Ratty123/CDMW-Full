@@ -683,7 +683,7 @@ def test_speed_uses_the_captured_archive_session_and_retries_a_new_generation(qt
         return object()
 
     monkeypatch.setattr(actions, "chart_archive_index", index)
-    monkeypatch.setattr(actions, "chart_scan", lambda *a, stop_event: SimpleNamespace(includes={}))
+    monkeypatch.setattr(actions, "cached_chart_scan", lambda *a, stop_event: SimpleNamespace(includes={}))
     characters = (SpeedCharacter("Kliff", (SpeedSet(PATH, "Sword"),)),)
     monkeypatch.setattr(actions, "list_characters", lambda *a, **k: characters)
     stop = threading.Event()

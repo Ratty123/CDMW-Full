@@ -133,6 +133,8 @@ class EditSession:
         self._replaced_base: Dict[str, bytes] = {}
         #: What each replacement came from, for the pending-changes list.
         self._replacement_source: Dict[str, str] = {}
+        #: `_derived_operations`: per file, the two sides last compared and what came out.
+        self._derivations: Dict[str, Tuple[Optional[bytes], bytes, Tuple[Operation, ...]]] = {}
         #: The operation currently recording, or `None` for free-form editing.
         self._active: Optional[OperationHandle] = None
         #: Metadata per committed operation. The *live* list is derived from the surviving
@@ -1151,6 +1153,18 @@ class EditSession:
                 pairs[path] = source
         return pairs
 
+    def _derived_operations(self, path: str, base: Optional[bytes], after: bytes) -> Tuple[Operation, ...]:
+        """`ops.derive_file`, kept until either side of the file changes.
+
+        Every nudge of an attach point asks for all pending files twice, and comparing one
+        retimed action chart takes a third of a second.
+        """
+
+        known = self._derivations.get(path)
+        if known is None or known[0] != base or known[1] != after:
+            known = self._derivations[path] = (base, after, tuple(ops.derive_file(path, base, after)))
+        return known[2]
+
     def to_plan(self, name: str = "edit") -> Plan:
         """Derive the Phase 0 operation list from the replayed output.
 
@@ -1162,7 +1176,7 @@ class EditSession:
         preview = self.preview()
         for path in self.modified_paths():
             base = self._replaced_base.get(path, self._base.get(path))
-            operations.extend(ops.derive_file(path, base, preview[path]))
+            operations.extend(self._derived_operations(path, base, preview[path]))
         for alias, source in self._alias_pairs().items():
             if source in self.modified_paths():
                 operations.append(
@@ -1183,7 +1197,7 @@ class EditSession:
                 # which is the only thing that tells you whether the edit is the one you meant.
                 lines.append(f"  animation replaced with {source}")
                 continue
-            for operation in ops.derive_file(path, self._base.get(path), preview[path]):
+            for operation in self._derived_operations(path, self._base.get(path), preview[path]):
                 lines.append(f"  {operation.describe()}")
         if not lines:
             lines.append("(no changes)")

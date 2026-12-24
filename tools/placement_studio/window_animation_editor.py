@@ -902,6 +902,15 @@ class AnimationEditorMixin:
     def _editor_frame(self) -> int:
         return int(round(self._playback.frame)) if self._playback.loaded else 0
 
+    def _key_frame(self) -> int:
+        """The frame an edit puts its key on. A playing animation is paused there first: the playhead
+        would run on, and each step of a drag or a number box would leave a key on another frame."""
+
+        frame = self._editor_frame()
+        if self._playback.loaded and self._playback.playing:
+            self._stop_playback()
+        return frame
+
     def _begin_clip_edit(self, base, label: str, entry=None, target: str = "", *,
                          from_game: bool = False, skeleton=None) -> None:
         from tools.paa_motion.edit import ClipEdit, body_regions
@@ -1152,7 +1161,7 @@ class AnimationEditorMixin:
         half = math.radians(degrees) * 0.5
         s = math.sin(half)
         dq = (lx * s, ly * s, lz * s, math.cos(half))
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_rot = quat_normalize(quat_multiply(cur_rot, dq))
@@ -1185,7 +1194,7 @@ class AnimationEditorMixin:
         dlx = dx * rx[0] + dy * rx[1] + dz * rx[2]
         dly = dx * ry[0] + dy * ry[1] + dz * ry[2]
         dlz = dx * rz[0] + dy * rz[1] + dz * rz[2]
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.pose_track(bone.name_hash)
         cur_rot, cur_trans = pose_offset(track, frame) if (track is not None and track.keys) else (IDENTITY_QUAT, (0.0, 0.0, 0.0))
         new_trans = (cur_trans[0] + dlx, cur_trans[1] + dly, cur_trans[2] + dlz)
@@ -1963,7 +1972,7 @@ class AnimationEditorMixin:
         roll, pitch, yaw = (spin.value() for spin in self._pose_turn)
         quat = Quat.from_euler_degrees(roll, pitch, yaw)
         key = PoseKey(
-            frame=self._editor_frame(),
+            frame=self._key_frame(),
             rotation=(quat.x, quat.y, quat.z, quat.w),
             translation=tuple(spin.value() / 100.0 for spin in self._pose_move),
         )
@@ -1978,7 +1987,7 @@ class AnimationEditorMixin:
     def _remove_pose_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_pose_key(self._selected_bone_hash(),
-                                                                 self._editor_frame()))
+                                                                 self._key_frame()))
 
     def _copy_pose_at_frame(self) -> None:
         from tools.paa_motion.edit import EditError, capture_pose_at
@@ -2002,7 +2011,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None or not self._pose_clipboard:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = paste_pose_at(edit, skeleton, frame, self._pose_clipboard)
         except EditError as exc:
@@ -2018,7 +2027,7 @@ class AnimationEditorMixin:
         edit, skeleton = self._clip_edit, self._editor_skeleton()
         if edit is None or skeleton is None:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         try:
             updated = mirror_pose_at(edit, skeleton, frame)
         except EditError as exc:
@@ -2075,7 +2084,7 @@ class AnimationEditorMixin:
         edit, end = self._clip_edit, self._selected_reach_end()
         if edit is None or not end:
             return
-        frame = self._editor_frame()
+        frame = self._key_frame()
         track = edit.reach_track(end)
         here = next((k for k in track.keys if k.frame == frame), None) if track is not None else None
         if pinned is None:
@@ -2122,7 +2131,7 @@ class AnimationEditorMixin:
     def _remove_reach_key(self) -> None:
         if self._clip_edit is not None:
             self._set_clip_edit(self._clip_edit.without_reach_key(self._selected_reach_end(),
-                                                                  self._editor_frame()))
+                                                                  self._key_frame()))
 
     def _clear_reach(self) -> None:
         from tools.paa_motion.edit import ReachTrack
@@ -2202,6 +2211,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, blend, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2415,6 +2425,7 @@ class AnimationEditorMixin:
             if error:
                 self.statusBar().showMessage(error)
             return
+        self.statusBar().clearMessage()
         entry, region, weight, clip, base = value
         if base is not self._clip_edit.base:
             return  # a new edit started while the file was read
@@ -2978,7 +2989,7 @@ class AnimationEditorMixin:
             tracks = self._combat_timeline.tracks() if "_combat_timeline" in self.__dict__ else None
             if not combat_path or tracks is None:
                 self._clip_edit_status.setText(translate_active_ui_text(
-                    "This move only needs a move open in Moves > Playable sets or All 558 charts."))
+                    "This move only needs a move open in Moves > Playable sets or All charts."))
                 return
             if pinned is not None and (combat_path, int(tracks.animation)) != pinned:
                 self._clip_edit_status.setText(translate_active_ui_text(

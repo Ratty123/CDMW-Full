@@ -10,6 +10,8 @@ from shiboken6 import isValid
 
 
 _retained = set()
+#: Dynamic property on a widget whose tasks are over: its children start no new work.
+_CLOSED_HOST = "_cdmwTasksClosed"
 _IDLE_TIMEOUT = 0.5
 
 
@@ -62,6 +64,27 @@ def schedule_release(thread, worker=None) -> None:
     if worker is not None:
         thread.finished.connect(worker.deleteLater)
     thread.finished.connect(thread.deleteLater)
+
+
+def close_tasks(host) -> None:
+    """Shut down every task under `host`, and refuse the ones its widgets would still start.
+
+    A page can create its first task while CDMW closes. Shutting down only the tasks that
+    exist by then would leave that late one running, and closing would wait for it.
+    """
+
+    if isinstance(host, QObject):
+        host.setProperty(_CLOSED_HOST, True)
+    for task in host.findChildren(LatestTask):
+        task.shutdown()
+
+
+def _host_closed(owner) -> bool:
+    while owner is not None:
+        if owner.property(_CLOSED_HOST):
+            return True
+        owner = owner.parent()
+    return False
 
 
 def others_busy(*, excluding: str = "") -> bool:
@@ -209,7 +232,7 @@ class LatestTask(QObject):
         return thread
 
     def submit(self, work):
-        if self._closed:
+        if self._closed or _host_closed(self.parent()):
             return
         self.cancel()
         self._submitted_seq += 1

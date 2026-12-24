@@ -1089,6 +1089,7 @@ class ArchiveRemoteWindowBridge(QObject):
                     f"Cache Status: Unhealthy. Standalone archive catalogue failed: {detail}",
                     package_root=self._last_open_root,
                 )
+        window.shell._write_heartbeat("running")
         window.shell.set_status_message(message)
         window.shell.append_archive_log(message)
         self._record_runtime("archive_backend_v2_failed", operation=kind, error=detail)

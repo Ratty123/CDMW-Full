@@ -500,7 +500,9 @@ class MotionCombatMixin:
         self._update_combat_overlay()
         update_header = getattr(self, "_update_active_move_header", None)
         if callable(update_header):
-            badge = f"anim {animation} · {tracks.length:.2f}s"
+            info = chart.animations[animation]
+            seconds = float(info.end_time) - float(info.start_time)
+            badge = f"anim {animation} · {seconds if seconds > 0 else tracks.length:.2f}s"
             if getattr(self, "_foreign_rig", ""):
                 badge += " · Boss/NPC rig"
             update_header(f"{self._combat_label} · {clip_name}", badge)
@@ -856,6 +858,7 @@ class MotionCombatMixin:
             return False
         self._combat_redo.pop(key, None)
         self._record_undo_context("combat")
+        self._combat_timeline.follow(edits)
         self._rebuild_combat(self._combat_current_animation())
         self._combat_say("Added to Your mod. Save it there with your other changes.")
         return True
@@ -1346,7 +1349,7 @@ class MotionCombatMixin:
         menu.exec(QCursor.pos())
 
     def show_all_charts(self, path: str = "") -> None:
-        """Moves & Animation > Moves > All 558 charts, on ``path`` once the catalogue is read."""
+        """Moves & Animation > Moves > All charts, on ``path`` once the catalogue is read."""
 
         self._ensure_tab("animations")
         page = self._tab_page("animations")

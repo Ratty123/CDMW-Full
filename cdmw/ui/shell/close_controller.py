@@ -684,6 +684,9 @@ class CloseControllerMixin:
         # either can be the source of a stalled close. Archive transactions
         # retain their own safe completion barrier through the final deadline.
         begin_application_shutdown()
+        write_heartbeat = getattr(self, "_write_heartbeat", None)
+        if callable(write_heartbeat):
+            write_heartbeat("closing")
         self._begin_deferred_close_for_workers(event, self._running_worker_thread_entries())
 
 

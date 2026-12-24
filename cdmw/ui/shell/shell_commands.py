@@ -55,9 +55,14 @@ SHELL_EFFECTS: dict[str, str] = {
     "shell.settings": "read",
 }
 
+
+def busy_reason(shell) -> str:
+    return BUSY_REASON if getattr(shell, "_shell_busy", False) else ""
+
+
 def shell_commands(shell) -> list[Command]:
     def busy() -> str:
-        return BUSY_REASON if getattr(shell, "_shell_busy", False) else ""
+        return busy_reason(shell)
 
     def window_state(index: int, reason: str):
         def check() -> str:
@@ -111,7 +116,7 @@ def tool_commands(shell) -> list[Command]:
             widget = widgets.get(key) if isinstance(widgets, dict) else None
             if widget is None or widget.isEnabled():
                 return ""
-            return str(widget.toolTip() or "").strip() or TOOL_UNAVAILABLE_REASON
+            return str(widget.toolTip() or "").strip() or busy_reason(shell) or TOOL_UNAVAILABLE_REASON
         return check
 
     def opener(key: str):

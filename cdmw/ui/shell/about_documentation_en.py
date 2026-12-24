@@ -989,7 +989,7 @@ class AboutDocumentationEnglishMixin:
                 <p>Open <b>Moves &amp; Animation &gt; Moves</b>. The <b>Now editing</b> bar above the sub-tabs always shows the loaded move, chart, animation index, length and any unsaved clip edits:</p>
                 <ul>
                   <li><b>Playable sets</b>: pick a set and click a move to load its timeline and play it in 3D right away.</li>
-                  <li><b>All 558 charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
+                  <li><b>All charts</b>: every action chart including bosses and NPCs; Kliff's and Damiane's charts keep <b>Carry &amp; Fit</b>, while foreign rigs play skeleton-only with a one-click <b>Back to character</b> button.</li>
                   <li><b>Raw .paa clips</b>: filter any animation clip in the archives by rig, kind or name and play it directly.</li>
                 </ul>
                 <p><b>Change how fast moves play</b></p>

@@ -734,6 +734,9 @@ class ShellToolTabsMixin:
 
         def prewarm_when_idle():
             container = self.mod_management_tab
+            bridge = getattr(self.archive, "archive_remote_bridge", None)
+            archives_open = (getattr(bridge, "current_session", None) is not None
+                             or bool(getattr(self.archive, "archive_entries", None)))
             if getattr(self, "_shutting_down", False) or getattr(container, "_shutdown_requested", False):
                 timer.stop()
                 return
@@ -742,7 +745,7 @@ class ShellToolTabsMixin:
                     or self.archive._archive_ui_interactive_active()
                     or bool(getattr(self.archive, "archive_remote_query_pending", False))
                     or self._any_tool_loading()
-                    or not getattr(self.archive, "archive_entries", None)):
+                    or not archives_open):
                 return
             timer.stop()
             if isinstance(container, LazyToolTab):

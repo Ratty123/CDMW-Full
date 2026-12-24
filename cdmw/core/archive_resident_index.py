@@ -1,8 +1,9 @@
 """Read-only, generation-bound view of the Full backend's published FAI3 index.
 
 Path and basename queries read the existing FAI3/ADI1 maps. Only a bounded working
-set of names and row IDs is retained in Python. Extension scans stay on workers;
-large groups use streaming cursors instead of resident row lists. The maps and
+set of names and row IDs is retained in Python, and two bytes a row that name its
+extension. Extension scans stay on workers; large groups use streaming cursors
+instead of resident row lists. The maps and
 their generation stay alive as long as any consumer retains this view.
 """
 from __future__ import annotations
@@ -156,6 +157,7 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
             self._source_paths = OrderedDict()
             self._source_packages = OrderedDict()
             self._extensions = None
+            self._extension_row_ids = None
             self._dependency_check_at = 0.
             self._ascii_case_alias = None
             self._mounts = None
@@ -564,7 +566,7 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                 if len(groups) == _EXTENSION_CACHE_SIZE or len(names[name_id]) > 4096:
                     overflow = True
                     continue
-                groups[names[name_id]] = [int(counts[name_id]), name_id]
+                groups[names[name_id]] = [int(counts[name_id]), name_id, name_id]
             # Retain the smallest groups within the shared row budget; the rest stream.
             retained, retained_rows = [], 0
             for group in sorted(groups.values(), key=lambda group: group[0]):
@@ -585,6 +587,9 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
             # extension groups for another consumer of this shared generation.
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
             self._extension_overflow = overflow
+            # Two bytes a row: a large group is listed from these in milliseconds, where
+            # reading every path again takes many seconds.
+            self._extension_row_ids = ids.astype(np.uint16) if len(names) <= 0xffff else ids
             self._extensions = groups
         finally:
             self._extension_lock.release()
@@ -597,8 +602,8 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                 return ()
             count = sum(1 for row in self._scan_rows(stop_event) if self._extension(row) == key)
             return _ExtensionRows(self, key, count, stop_event) if count else ()
-        count, rows = group
-        return rows if rows is not None else _ExtensionRows(self, key, count, stop_event)
+        count, rows, name_id = group
+        return rows if rows is not None else _ExtensionRows(self, key, count, stop_event, name_id)
 
     def _group_rows(self, kind, key):
         cache_key = (kind, key)
@@ -757,17 +762,28 @@ class _EntryGroups(Mapping[str, Sequence[ArchiveEntry]]):
 
 class _ExtensionRows(Sequence[int]):
     """A large extension group has a count and a cursor, not a retained row list."""
-    def __init__(self, index, extension, count, stop_event=None):
+    def __init__(self, index, extension, count, stop_event=None, name_id=None):
         self.index, self.extension, self.count = index, extension, count
         self.stop_event = _stop_token(stop_event)
+        self.name_id = name_id  # None for an extension past the kept groups: every path is read
 
     def __len__(self):
         return self.count
 
     def __iter__(self):
-        for row in self.index._scan_rows(self.stop_event):
-            if self.index._extension(row) == self.extension:
-                yield row
+        ids = self.index._extension_row_ids
+        if self.name_id is None or ids is None:
+            for row in self.index._scan_rows(self.stop_event):
+                if self.index._extension(row) == self.extension:
+                    yield row
+            return
+        for start in range(0, len(ids), _EXTENSION_BATCH_ROWS):
+            raise_if_cancelled(self.stop_event, "Archive catalogue loading cancelled.")
+            if start:
+                time.sleep(.001)  # Let queued Qt input run between batches.
+            for offset in (ids[start:start + _EXTENSION_BATCH_ROWS] == self.name_id).nonzero()[0].tolist():
+                yield start + offset
+        raise_if_cancelled(self.stop_event, "Archive catalogue loading cancelled.")
 
     def __getitem__(self, position):
         if isinstance(position, slice):

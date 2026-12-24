@@ -343,9 +343,9 @@ def _finder(call):
     from cdmw.services.action_chart_edit_service import (
         character_rows_from_index,
         chart_archive_index,
-        chart_scan,
     )
     from cdmw.services.archive_read_service import read_archive_entry_data
+    from cdmw.services.chart_scan_cache import cached_chart_scan
 
     args = call.arguments
     query = str(args.get("query") or "").strip().casefold()
@@ -378,7 +378,7 @@ def _finder(call):
         stop_event=call.cancel_event,
     )
     rows = character_rows_from_index(chart_index, read)
-    includes = dict(chart_scan(chart_index, read, stop_event=call.cancel_event).includes)
+    includes = dict(cached_chart_scan(chart_index, read, stop_event=call.cancel_event).includes)
     available = {path.lower() for path in chart_index.paths_by_extension.get(".paac", ())}
     out = []
     for row in rows:

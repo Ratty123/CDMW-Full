@@ -129,3 +129,49 @@ def test_key_timeline_coalesces_scrub_and_emits_scrub_state():
     app.processEvents()
     assert seeks == [10.0, 40.0]
     assert states == [True, False]
+
+
+def test_a_closed_host_refuses_the_task_a_page_starts_while_cdmw_closes():
+    from PySide6.QtWidgets import QWidget
+
+    QApplication.instance() or QApplication([])
+    host = QWidget()
+    page = QWidget(host)
+    earlier = background.LatestTask(page)
+    background.close_tasks(host)
+    late = background.LatestTask(page)
+    ran = []
+    for task in (earlier, late):
+        task.submit(lambda _cancelled, _progress: ran.append(True))
+        assert not task.busy and task._thread is None
+    assert ran == []
+
+
+def test_the_status_strip_does_not_build_a_closed_motion_page():
+    from PySide6.QtWidgets import QListWidget, QTabWidget, QWidget
+
+    from cdmw.ui.shell.compact.snapshots import _placement_snapshot
+
+    QApplication.instance() or QApplication([])
+    built = []
+
+    class Studio(QWidget):
+        def __init__(self):
+            super().__init__()
+            self._lower = QTabWidget(self)
+            self._lower.addTab(QWidget(), "Carry && Fit")
+
+        def __getattr__(self, name):
+            built.append(name)
+            raise AttributeError(name)
+
+    tab = QWidget()
+    tab._studio = Studio()
+
+    class Owner:
+        _tool_widgets_by_key = {"placement_studio": tab}
+
+    assert _placement_snapshot(Owner(), "placement_studio").facts == ("Carry & Fit",)
+    assert "_clip_list" not in built
+    tab._studio._clip_list = QListWidget()
+    assert _placement_snapshot(Owner(), "placement_studio").facts == ("Carry & Fit", "0 clips")

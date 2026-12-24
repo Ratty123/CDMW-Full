@@ -51,7 +51,7 @@ class MovesBrowserMixin:
         default_source = "playable" if has_archives else "clips"
         self._moves_source_switch = kit.Segmented((
             ("playable", "Playable sets", "Browse moves for playable characters and weapons."),
-            ("charts", "All 558 charts", "Every action chart in the game, bosses and NPCs included."),
+            ("charts", "All charts", "Every action chart in the game, bosses and NPCs included."),
             ("clips", "Raw .paa clips", "Search and play any .paa motion clip directly."),
         ), value=default_source)
         self._moves_source_switch.changed.connect(self._on_moves_source_changed)
@@ -143,8 +143,10 @@ class MovesBrowserMixin:
         if not playable:
             playable = list(catalog)
         current_model = (getattr(getattr(self, "_session", None), "model", "") or "").lower()
+        # The character's own folder first: Damiane's pistol legs play on Kliff's skeleton, so the
+        # skeleton alone put `sub_pistol_lower` at the top of Kliff's list.
         playable.sort(key=lambda entry: (
-            0 if (current_model and current_model in str(getattr(entry, "skeleton", "")).lower()) else 1,
+            0 if (current_model and f"/{current_model}/" in str(entry.path).lower()) else 1,
             0 if getattr(entry, "playable", "") else 1,
             str(getattr(entry, "playable", "") or ""),
             str(getattr(entry, "label", "")),
@@ -158,6 +160,10 @@ class MovesBrowserMixin:
             box.addItem(text, entry.path)
             box.setItemData(box.count() - 1, entry.path, Qt.ItemDataRole.ToolTipRole)
         restored = box.findData(previous) if previous else -1
+        if restored < 0:
+            # First visit: open on sword or rapier moves rather than on whatever sorts first.
+            restored = next((row for row, entry in enumerate(playable)
+                             if entry.label in ("sword_upper", "rapier_upper")), -1)
         if restored >= 0:
             box.setCurrentIndex(restored)
         box.blockSignals(False)

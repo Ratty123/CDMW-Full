@@ -112,11 +112,11 @@ def _linked(index, path, wanted):
 
 @_service_errors
 def _sets(call):
-    from cdmw.services.action_chart_edit_service import chart_scan
+    from cdmw.services.chart_scan_cache import cached_chart_scan
     from cdmw.services.animation_speed_service import list_characters
 
     index = _index(call.context)
-    includes = dict(chart_scan(index, _read).includes)
+    includes = dict(cached_chart_scan(index, _read).includes)
     wanted = str(call.arguments.get("character") or "").lower()
     rows = [{"character": character.name, "path": item.path, "label": item.label,
              "body": "lower" if item.legs else "upper"}
@@ -186,14 +186,14 @@ def _plan_data(plan) -> dict:
 def _set_paths(index, arguments):
     """The sets a many-set tool works on (paths, or every set of a character) and the include map."""
 
-    from cdmw.services.action_chart_edit_service import chart_scan
+    from cdmw.services.chart_scan_cache import cached_chart_scan
     from cdmw.services.animation_speed_service import list_characters
 
     paths = [str(path) for path in arguments.get("paths") or ()]
     character = str(arguments.get("character") or "")
     includes = None
     if character or arguments.get("included"):
-        includes = dict(chart_scan(index, _read).includes)
+        includes = dict(cached_chart_scan(index, _read).includes)
     if character:
         if paths:
             raise ToolError(INVALID_ARGUMENTS, "Give paths or character, not both.")

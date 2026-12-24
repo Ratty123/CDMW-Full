@@ -998,7 +998,7 @@ class EffectWorkspaceTests(unittest.TestCase):
                 workspace.character_fit_choice.itemText(index)
                 for index in range(workspace.character_fit_choice.count())
             ],
-            ["Auto", "Kliff", "Damian"],
+            ["Auto", "Kliff", "Damiane"],
         )
         workspace.character_fit_choice.setCurrentIndex(workspace.character_fit_choice.findData(2))
         self.assertTrue(workspace.selection_timer.isActive())

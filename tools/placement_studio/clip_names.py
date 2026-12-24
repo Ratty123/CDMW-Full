@@ -335,7 +335,7 @@ _TRIM_PAIRS = {
 
 #: The abbreviations the file names are built from. A row saying `Lswd` has translated nothing.
 _TRIM_ABBREV = {
-    "phm": "Kliff", "phw": "Damian",
+    "phm": "Kliff", "phw": "Damiane",
     "swd": "Sword", "lswd": "Longsword", "dlsd": "Dual swords",
     "swds": "Sword and shield", "spr": "Spear", "hm": "Hammer",
     "sythe": "Scythe", "bow": "Bow", "arw": "Arrow", "pst": "Pistol",
@@ -373,7 +373,7 @@ def trimmed(stem: str) -> str:
     phase = ""
     tokens = [
         token.lower() for token in stem.split("_")
-        if token.lower() not in _DROPPED and not token.isdigit()
+        if token and token.lower() not in _DROPPED and not token.isdigit()
     ]
     if any(token in _STANCES for token in tokens):
         tokens = [token for token in tokens if token != "std"]
@@ -445,7 +445,8 @@ def weapon_label(stem: str) -> str:
 
     The variant number stays. A character carries several swords that differ only by it, so
     dropping it the way the clip trim drops take numbers would collapse distinct weapons onto
-    one indistinguishable row.
+    one indistinguishable row. `cd_phm_01_sword_0001_02_r`, a version of that sword, is
+    `Sword 0001-02 — right` for the same reason.
     """
 
     tokens = [token.lower() for token in stem.split("_") if token]
@@ -454,10 +455,13 @@ def weapon_label(stem: str) -> str:
     # The model code and the two-digit category are on every row for a given character.
     tokens = [t for t in tokens if t not in _TRIM_ABBREV or t not in {"phm", "phw"}]
     sides = [_SIDE[t] for t in tokens if t in _SIDE]
-    body = [t for t in tokens if t not in _SIDE and not (len(t) == 2 and t.isdigit())]
+    body = [t for t in tokens if t not in _SIDE and t not in {"phm", "phw"}]
+    if body and len(body[0]) == 2 and body[0].isdigit():
+        body = body[1:]
     words = []
     for token in body:
-        if token in {"phm", "phw"}:
+        if token.isdigit() and words and words[-1][-1:].isdigit():
+            words[-1] += f"-{token}"
             continue
         words.append(_TRIM_ABBREV.get(token, token[:1].upper() + token[1:]))
     label = " ".join(words) if words else stem
@@ -488,12 +492,12 @@ def part_label(part: str) -> str:
     return f"{head}: {name}" if head else name
 
 
-#: What a rig folder is, where the install actually says so. Only three models carry a
-#: descriptor naming them — `phm_description_player_kliff.xml` is where Kliff comes from — so
-#: the rest are left as their codes rather than guessed at. Calling an unknown rig "a monster"
+#: What a rig folder is, where the install actually says so: a descriptor such as
+#: `phm_description_player_kliff.xml`, or Oongka's own head model under `5_pom`. The rest are
+#: left as their codes rather than guessed at. Calling an unknown rig "a monster"
 #: because its code is unfamiliar would be inventing information the files do not contain.
 RIG_NAMES = {
-    "1_phm": "Kliff", "2_phw": "Damian", "14_ptm": "PTM",
+    "1_phm": "Kliff", "2_phw": "Damiane", "5_pom": "Oongka", "14_ptm": "PTM",
 }
 
 #: The folder every rig sits under. `1_pc` is the playable cast; nothing in the install names
