@@ -109,6 +109,8 @@ class PendingMeshReplacement:
     has_foreign_provenance: bool = False
     has_baked_preview: bool = False
     default_material_mode: str = "original"
+    #: Why the import cannot be added as parts of its own, or "".
+    new_part_reason: str = ""
 
     @property
     def label(self):
@@ -331,6 +333,7 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
     cloth_targets = frozenset(part.part_id for part in state.parts
                               if part.cloth_guides is None and part.target_index in cloth_indices)
     raise_if_cancelled(stop_event, "Replacement import cancelled.")
+    from cdmw.services.mesh_new_parts import new_parts_refusal
     token = uuid4().hex
     pending = PendingMeshReplacement(snapshot, state, source, str(source_path), digest, chosen, suggested, token,
                                     tuple(captured.items()), tuple(material_files.items()), material_error,
@@ -344,7 +347,8 @@ def prepare_import(snapshot, path, *, target_part_ids=(), entry=None, dependenci
                                     has_provenance=bool(provenance_info["has_provenance"]),
                                     has_foreign_provenance=bool(provenance_info["has_foreign_provenance"]),
                                     has_baked_preview=bool(provenance_info["has_baked_preview"]),
-                                    default_material_mode=str(provenance_info["default_mode"]))
+                                    default_material_mode=str(provenance_info["default_mode"]),
+                                    new_part_reason=new_parts_refusal(snapshot, state, len(source.mesh.submeshes)))
     verify_import_sources(pending)
     return pending
 
@@ -626,8 +630,9 @@ def commit_replacement(service, snapshot, candidate, state, *, label, stop_event
     output = prepare_replacement_output(replace(snapshot, mesh=candidate, replacement_state=state,
                                                 hair_state=hair_state if hair_state is not None else snapshot.hair_state))
     raise_if_cancelled(stop_event, "Replacement cancelled.")
+    from cdmw.services.mesh_new_parts import layers_with_new_parts
     view = service.commit_prepared_working_mesh_replacement(prepared,
-        history_action="mesh_replacement", history_label=label,
+        history_action="mesh_replacement", history_label=label, **layers_with_new_parts(session, len(candidate.submeshes)),
         output_policy=REPLACEMENT_POLICY, require_reversible_history=True)
     with session.export_lock:
         if session.revision == view.revision:

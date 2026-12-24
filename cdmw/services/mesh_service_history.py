@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from cdmw.domain.mesh import MeshEditResult
 from cdmw.modding.mesh_edit_ops import refresh_mesh_totals
+from cdmw.services.mesh_new_parts import use_replacement_state
 from cdmw.services.mesh_service_kernel import _apply_native_editor_dirty_counts
 from cdmw.services.mesh_service_payloads import _coerce_metrics
 from cdmw.services.mesh_service_reports import _changed_vertex_indices_for_result, _coerce_index
@@ -1013,7 +1014,7 @@ def _restore_history_session_state(
     if snapshot.restore_archive_refit_context:
         session.archive_refit_context = snapshot.archive_refit_context
     if snapshot.restore_replacement_state:
-        session.replacement_state = snapshot.replacement_state
+        use_replacement_state(session, snapshot.replacement_state)
     if snapshot.restore_hair_state:
         session.hair_state = snapshot.hair_state
     if snapshot.restore_geometry_layer_state:

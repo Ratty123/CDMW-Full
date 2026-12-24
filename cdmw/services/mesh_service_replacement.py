@@ -18,6 +18,7 @@ from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_
 from cdmw.modding.mesh_obj_importer import with_source_lod_identity
 from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.modding.mesh_parser import ParsedMesh
+from cdmw.services.mesh_new_parts import source_for_state, use_replacement_state
 from cdmw.services.mesh_service_state import (
     MeshPreparedWorkingMeshReplacement,
     _MeshEditSession,
@@ -202,7 +203,7 @@ def _publish_prepared_replacement(
     session.edit_operations = prepared.edit_operations
     session.requires_edit_operations = prepared.requires_edit_operations
     session.archive_refit_context = prepared.archive_refit_context
-    session.replacement_state = prepared.replacement_state
+    use_replacement_state(session, prepared.replacement_state)
     session.hair_state = prepared.hair_state
     session.object_transform = MeshObjectTransformState(pivot=session.object_transform.pivot)
     session.revision += 1
@@ -219,7 +220,7 @@ def _restore_previous_replacement_state(
     session.edit_operations = prepared.previous_edit_operations
     session.requires_edit_operations = prepared.previous_requires_edit_operations
     session.archive_refit_context = prepared.previous_archive_refit_context
-    session.replacement_state = prepared.previous_replacement_state
+    use_replacement_state(session, prepared.previous_replacement_state)
     session.hair_state = prepared.previous_hair_state
     session.revision = prepared.expected_revision
 
@@ -373,8 +374,9 @@ class MeshWorkingReplacementServiceMixin:
                         part_id = getattr(prev_sub, PART_ID_ATTRIBUTE, None)
                         if part_id is not None and getattr(curr_sub, PART_ID_ATTRIBUTE, None) is None:
                             setattr(curr_sub, PART_ID_ATTRIBUTE, part_id)
-            if session.original_data:
-                setattr(working_mesh, "_cdmw_original_data", session.original_data)
+            source_data = source_for_state(session, output_state)[0]
+            if source_data:
+                setattr(working_mesh, "_cdmw_original_data", source_data)
             if not str(working_mesh.format or "").strip():
                 working_mesh.format = session.base_mesh.format
             if not str(working_mesh.path or "").strip():
@@ -398,7 +400,7 @@ class MeshWorkingReplacementServiceMixin:
             )
             if output_state is not None:
                 from cdmw.services.mesh_replacement_output import validate_replacement_geometry
-                validation_report = validate_replacement_geometry(working_mesh, output_state, session.original_data)
+                validation_report = validate_replacement_geometry(working_mesh, output_state, source_data)
             else:
                 validation_report = self._validate_replacement_export(
                     session, working_mesh, refit_context, sidecar_warnings, edit_operations,

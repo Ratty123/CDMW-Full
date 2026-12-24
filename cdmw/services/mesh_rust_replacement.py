@@ -13,6 +13,7 @@ from cdmw.services.mesh_replacement_import import (
     set_part_inclusion, reset_or_fit_import,
     mesh_with_part_ids,
 )
+from cdmw.services.mesh_new_parts import with_new_parts
 from cdmw.services.mesh_part_joining import combine_parts, join_refusal
 
 
@@ -91,6 +92,7 @@ def replacement_ui_state(authoring):
             # Hair Tools' own import and a return from Blender always replace their parts.
             "can_add": not payload["join_reason"] and not _bridge_import(authoring, pending)
                        and pending.token != authoring.pending_hair_import_token,
+            "new_part_reason": _new_part_reason(authoring, pending),
             # ``material`` lets the mapping step apply the same helper rule as Apply.
             "sources": [{"name": part.name or f"Source {index}", "material": str(part.material or part.name),
                          "target": pending.suggested_targets[index]}
@@ -99,6 +101,12 @@ def replacement_ui_state(authoring):
             "weights": pending.skin.payload() if pending.skin is not None else {"rigged": False},
         }
     return payload
+
+
+def _new_part_reason(authoring, pending):
+    if _bridge_import(authoring, pending) or pending.token == authoring.pending_hair_import_token:
+        return "This import replaces the parts it came from."
+    return pending.new_part_reason
 
 
 def rig_export_state(session):
@@ -498,7 +506,15 @@ def run_replacement_command(authoring, command, args, stop_event):
             raise ValueError("Add to this part must be enabled or disabled.")
         if add_to_part and (choice != "original" or args.get("part_materials")):
             raise ValueError("What you add to a part uses that part's material. Replace a part to choose another.")
+        new_parts = args.get("new_parts", False)
+        if type(new_parts) is not bool or (new_parts and (add_to_part or _bridge_import(authoring, pending)
+                                                          or pending.token == authoring.pending_hair_import_token)):
+            raise ValueError("New parts must be enabled or disabled, and cannot be used with Add to this part.")
         targets = tuple(args.get("targets", ()))
+        if new_parts:
+            # Everything below replaces the copies these parts start as.
+            pending, targets = with_new_parts(pending, targets)
+            snapshot = replace(snapshot, original_data=pending.snapshot.original_data)
         raw_part_materials = args.get("part_materials")
         part_choices_by_target: dict[str, str] = {}
         existing_by_target: dict[str, object] = {}
@@ -597,7 +613,8 @@ def run_replacement_command(authoring, command, args, stop_event):
         from cdmw.services.mesh_existing_materials import capture_existing_material_textures
         state = capture_existing_material_textures(mesh, state, args.get("_archive_source"), stop_event)
         stage_replacement_materials(authoring, mesh, state, stop_event)
-        hair_state, label = None, "Add to part" if add_to_part else "Import replacement"
+        hair_state = None
+        label = "Add new parts" if new_parts else "Add to part" if add_to_part else "Import replacement"
         if (authoring.pending_hair_import_token == pending.token and snapshot.hair_state is not None
                 and not snapshot.hair_state.payload.get("converted")):
             # Import custom hair mesh converts only once the mapping is applied.

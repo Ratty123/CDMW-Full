@@ -84,7 +84,7 @@ def validate_replacement_geometry(mesh, state: MeshReplacementState, original_da
                     f"{submesh.name or part.part_id} has {count:,} vertices; a PAC/PAM draw section holds at most "
                     f"{_STATIC_REPLACEMENT_VERTEX_LIMIT:,}. Decimate it, or split it into parts imported over "
                     "separate target parts."))
-        if hashlib.sha256(original_data).hexdigest() != state.target_sha256:
+        if hashlib.sha256(original_data).hexdigest() != state.base_sha256:
             raise ValueError("Replacement target bytes no longer match the captured archive asset.")
         if str(mesh.path).replace("\\", "/").casefold() != state.target_path.replace("\\", "/").casefold():
             raise ValueError("Replacement target identity changed.")
@@ -413,6 +413,12 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
     if not final_report.ok:
         raise ValueError("Rebuilt replacement is invalid: " + "; ".join(i.message for i in final_report.blockers))
     files = list(state.companion_files)
+    if state.part_extension is not None:
+        # A new part has a material wrapper of its own, also when nothing else changed the file.
+        from cdmw.services.mesh_replacement_materials import captured_sidecar
+        sidecar = captured_sidecar(state)
+        if sidecar is not None and all(file.path.casefold() != sidecar.path.casefold() for file in files):
+            files.append(sidecar)
     # Colours first: the translucency, glow and glass bakes below read the edited tints.
     if any(part.material_colours for part in state.parts):
         from cdmw.services.mesh_material_colours import build_material_colour_files
