@@ -52,6 +52,7 @@ def _state(page):
         views = stats.views
         out["step4"] = {
             "tabs": [views.tabText(i).replace("&&", "&") for i in range(views.count())], "current": views.currentIndex(),
+            "advanced_shown": views.advanced_shown(),
             "companions": json_value(tuple(recipe.id for recipe in page.controller.draft.cdpatch_companions)),
             "summary": stats.summary_card.text(),
         }
@@ -73,7 +74,9 @@ def _stage(page, a):
         raise ValueError("Open Visual Effects and pick an effect first; the Stage tab comes with the viewport.")
     inspector = getattr(page._perks_panel.effects_workspace.placement, "inspector_tabs", None)
     if inspector is not None:
-        inspector.setCurrentWidget(stage)
+        # The Stage tab is one of the pages behind Advanced; opening it shows them.
+        inspector.setCurrentWidget(next((inspector.widget(i) for i in range(inspector.count())
+                                         if inspector.widget(i).isAncestorOf(stage)), stage))
     if "backdrop" in a:
         index = stage.backdrop.findData(a["backdrop"])
         if index < 0:
@@ -225,7 +228,9 @@ def studio_tool():
                     "solo_row), the Dyes tab's viewport-only test dyes (swatches per R/G/B slot, or palette + slot + "
                     "pick from the game's dye palettes, highlight 0-4, which switches to the Layer Mask view), "
                     "an Appearance finish preset, and Step 4: choose a tab, apply a ladder curve to the selected "
-                    "stat column, or attach/remove a .cdpatch companion recipe. Stage and test dyes never change "
+                    "stat column, or attach/remove a .cdpatch companion recipe. Tabs behind Advanced (Step 4's Repairs & "
+                    "Extraction, Item Rules and Game Tables; Visual Effects' Layers, Emitters and Stage) open when "
+                    "they are used. Stage and test dyes never change "
                     "exported data.",
         input_schema=action_schema(_ACTIONS, {
             "backdrop": choice("studio", "dark_arena", "dusk", "night_torch"),

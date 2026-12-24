@@ -107,8 +107,12 @@ class ModelProjection:
                                  "resizable": bool(header and header.sectionResizeMode(col) == QHeaderView.ResizeMode.Interactive),
                                  "size_to_contents": bool(header and header.sectionResizeMode(col) == QHeaderView.ResizeMode.ResizeToContents),
                                  "stretch": bool(header and (header.sectionResizeMode(col) == QHeaderView.ResizeMode.Stretch
-                                                            or header.stretchLastSection() and col == columns - 1)),
+                                                            or header.stretchLastSection()
+                                                            and header.visualIndex(col) == columns - 1)),
                                  "hidden": header.isSectionHidden(col) if header else False})
+        if header is not None:
+            # Cells are addressed by "index"; the list itself is the order on screen.
+            columns_data.sort(key=lambda column: header.visualIndex(column["index"]))
         selected = view.selectionModel()
         budget = [PAGE_ROWS]
 

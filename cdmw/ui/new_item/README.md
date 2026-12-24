@@ -326,8 +326,9 @@ existing shared budget; larger groups still stream.
 Opening the shared catalogue does not duplicate every archive path in Python. File-type
 scans yield in small batches so input stays responsive after the archive list appears.
 Opening the tab reuses the loaded tables or the read already in
-progress, without requiring **Read the archives**. An early click or restoring this tab
-can still show loading until the data is ready. A failed preload keeps its error and
+progress, and starts the read itself otherwise. While Browse Archives is still loading
+its list, the page waits for that list instead of reading every archive beside it.
+**Read the archives** stays for a page that opened without a game folder. A failed preload keeps its error and
 **Try again** action when the tab is opened, instead of retrying repeatedly. The shared
 controller is registered with shell shutdown before either tool exists, so closing the
 app still cancels the read.
@@ -1362,8 +1363,8 @@ use the required v2 [`item.properties` capability](INDEPENDENT_ITEMS.md#tier-req
 equipment defaults retain frozen v1 compatibility. These raw values and their
 effects on gameplay remain experimental.
 
-**Stats, Perks & Prices > Item settings** (the **Crafting, Repairs & Extraction** and
-**Item Rules & Advanced** tabs) adds repair materials and costs, item rules,
+**Stats, Perks & Prices > Item settings** (the **Repairs & Extraction** and **Item
+Rules** tabs behind **Advanced**) adds repair materials and costs, item rules,
 extraction rewards, use actions, cooldowns/charges and exact 64-bit price/stat
 amounts. Load item references runs in the existing cancellable background lane;
 selected resources, rewards and use definitions are checked during planning.
@@ -1435,8 +1436,7 @@ cycle/budget/cancellation checks; opaque auxiliary payloads remain pinned source
 dependencies. These are source/owned-fixture and headless UI contracts, without
 native registration, game/save, packaging or publication proof.
 
-**Game table changes…** under the Stats table opens the **Game Tables / .cdpatch** tab
-(`game_tables_editor.py`), which changes values in existing rows of other game tables:
+**Advanced > Game Tables / .cdpatch** (`game_tables_editor.py`) changes values in existing rows of other game tables:
 bag sizes, drop set chances and quantities, NPC equipment drop chances, level experience,
 skill levels and cooldowns, bounty increases, mercenary limits and gameplay switches. The
 table loads through the `game-table:<table>` authoring index on the read snapshot, edits
@@ -1468,10 +1468,11 @@ the read-only snapshot, so a validation is set lookups, not a rebuild of the set
 ### Stats, Perks & Prices tabs
 
 Step 4, **Stats, Perks & Prices**, has five tabs beside a docked **Live item summary**
-card. The tabs are **Combat Stats & Prices**, **Perks, Sockets & Bonuses**, **Crafting,
-Repairs & Extraction**, **Item Rules & Advanced** and **Game Tables / .cdpatch**. Tab and
-group titles escape the ampersand (`&&`), because Qt otherwise reads a single `&` as a
-mnemonic and drew "Combat Stats  Prices". `panels_stats.py` owns the step; the earlier
+card. **Stats & Prices** and **Perks, Sockets & Bonuses** always show. **Advanced** at the
+end of the row adds **Repairs & Extraction**, **Item Rules** and **Game Tables /
+.cdpatch**; a draft that already uses one of them, or a caller that opens one, shows them
+too (`cdmw/ui/advanced_tabs.py`). Tab and group titles escape the ampersand (`&&`), because Qt otherwise reads a single `&` as a
+mnemonic and drew "Stats  Prices". `panels_stats.py` owns the step; the earlier
 step names (**Stats & Prices**, **Effects & Perks**) are gone, and Step 5 is
 **Visual Effects** only.
 
@@ -1482,12 +1483,12 @@ step names (**Stats & Prices**, **Effects & Perks**) are gone, and Step 5 is
   base price and the number of `.cdpatch` companion recipes. Its values are raw stored
   numbers; they say nothing about in-game balance.
 - The nine Item settings pages are regrouped, not rebuilt. One `ItemSettingsEditor`
-  moves between **Crafting, Repairs & Extraction** (Repairs, Extraction) and **Item
-  Rules & Advanced** (the other seven pages) and shows only that group's pages. Its page
+  moves between **Repairs & Extraction** (Repairs, Extraction) and **Item Rules** (the
+  other seven pages) and shows only that group's pages. Its page
   indices, `views` and `item_settings.pages` stay as callers and the MCP tools use them;
   choosing a page from the other group switches to its tab. Enhancement and crafting
-  recipes stay with Distribution, and the Crafting tab links to them.
-- **Ladder curve** on **Combat Stats & Prices** (under **Advanced and experimental
+  recipes are edited in one place, Distribution's **Recipes** tab.
+- **Ladder curve** on **Stats & Prices** (under **Advanced and experimental
   editing**) rewrites the selected stat column: **Linear**, **Smooth ease** and
   **Exponential** run from the column's first to its last value across the levels
   between them, and **× Factor** multiplies every level. Results are rounded integers
@@ -1589,7 +1590,7 @@ extended. Only plan inputs clear the plan, including an in-flight result:
 the existing-mod base and switching to or from the independent package. The output
 folder, manager and mod name are applied when writing, so changing them keeps the
 built plan and allocated identity. When a plan is cleared, the plan status says it is out of
-date and why, instead of reverting to "not built". **Utilities > Mod Management**
+date and why, instead of reverting to "not built". **My mods > Mod Management**
 contains semantic-package merging and read-only game-update comparisons for mod folders. Overlay inventory,
 Shared files and overlay recovery are unavailable. The remaining tools need no
 item draft; opening them never performs a write.
@@ -1729,8 +1730,9 @@ minute per cold build on the shipped game.
 
 ### Layers and emitters
 
-A single inspector has **Placement**, **Look**, **Layers**, **Emitters**, **Saved** and
-**Stage** tabs, with Apply and Discard pinned below their local scroll areas. Placement and
+A single inspector has **Placement**, **Look** and **Saved** tabs; **Advanced** adds
+**Layers**, **Emitters** and **Stage**. Apply and Discard are pinned below their local
+scroll areas. Placement and
 Preview options are independently collapsible and start expanded. Layers add up to 16
 effects with independent placement, visibility and appearance. Click a layer's name
 to select or rename it; its separate checkbox changes visibility. Duplicate, Remove
@@ -2546,9 +2548,9 @@ point refuses every call.
 
 ### Game update checks
 
-**Utilities > Mod Management > Check mods for game updates...** compares an exported mod
+**My mods > Mod Management > Check mods for game updates...** compares an exported mod
 folder or all installed CDMW overlays with the current game. The same action is
-available beside **Read the archives** before the item catalogue loads. Disable an
+available on the start page before the item catalogue loads. Disable an
 exported mod in its mod manager before comparing it. Installed CDMW overlays are
 excluded from the current game baseline and reviewed together using their recorded
 installation history. Comparison resolves each archive table's location once for the

@@ -676,6 +676,13 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.icon_folder_button.setToolTip("Pick the best-matching image out of a folder.")
         self.icon_folder_button.clicked.connect(self._pick_icon_folder)
         source_row.addWidget(self.icon_folder_button)
+        self.capture_inline_button = QPushButton("Capture icon…")
+        self.capture_inline_button.setToolTip(
+            "Takes the view as it is (grid and gizmo hidden), then you drag the rectangle that becomes the 512 x 512 icon."
+        )
+        self.capture_inline_button.clicked.connect(self._capture_inline)
+        self.capture_inline_button.setEnabled(False)
+        source_row.addWidget(self.capture_inline_button)
         source_row.addStretch(1)
         icon_layout.addLayout(source_row)
         icon_layout.addWidget(self.icon_thumbnail, 0, Qt.AlignmentFlag.AlignLeft)
@@ -744,12 +751,6 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.preview.captured.connect(self._inline_capture_done)
         self.preview.placement_changed.connect(self._gizmo_moved)
         preview_layout.addWidget(self.preview, 1)
-        self.capture_inline_button = QPushButton("Capture icon…")
-        self.capture_inline_button.setToolTip(
-            "Takes the view as it is (grid and gizmo hidden), then you drag the rectangle that becomes the 512 x 512 icon."
-        )
-        self.capture_inline_button.clicked.connect(self._capture_inline)
-        self.capture_inline_button.setEnabled(False)
         self.refresh_preview_button = QPushButton("Refresh preview")
         self.refresh_preview_button.setObjectName("new_item_refresh_preview")
         self.refresh_preview_button.setToolTip("Show the current components. Selecting or ticking components does not reload "
@@ -764,7 +765,6 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         preview_actions.addWidget(self.refresh_preview_button)
         preview_actions.addWidget(self.preview_stale_label)
         preview_actions.addStretch(1)
-        preview_actions.addWidget(self.capture_inline_button)
         controls_layout.addLayout(preview_actions)
         self.preview_status = QLabel("")
         self.preview_status.setObjectName("new_item_intro")

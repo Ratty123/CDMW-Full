@@ -113,7 +113,9 @@ class TemplatePanel(QGroupBox):
         for column in range(self.matches.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         header.setSectionsClickable(True)
-        header.setSortIndicatorShown(False)
+        # Until a heading is clicked the list follows the in-game name, exact matches first.
+        header.setSortIndicator(1, Qt.SortOrder.AscendingOrder)
+        header.setSortIndicatorShown(True)
         header.setSortIndicatorClearable(False)
         header.setToolTip("Click a column heading to sort; click it again to reverse the order.")
         header.sectionClicked.connect(self._sort_matches_by_column)
@@ -332,7 +334,8 @@ class TemplatePanel(QGroupBox):
         if self._syncing or not 0 <= int(column) < self.matches.columnCount():
             return
         column = int(column)
-        if column == self._sort_column:
+        if column == self._sort_column or self._sort_column < 0 and column == 1:
+            self._sort_column = column
             self._sort_order = (
                 Qt.SortOrder.DescendingOrder
                 if self._sort_order == Qt.SortOrder.AscendingOrder

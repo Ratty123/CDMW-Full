@@ -1236,6 +1236,11 @@ impl PresentationView {
                     self.input(node, "tab", json!(index));
                 }
             }
+            for trailing in node.array("trailing") {
+                if let Ok(child) = serde_json::from_value::<Node>(trailing.clone()) {
+                    self.node(ui, &child);
+                }
+            }
         });
         ui.separator();
         self.column(ui, &node.children);

@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSlider,
     QSplitter,
-    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -31,6 +30,7 @@ from cdmw.ui.new_item.effect_placement_dialog_support import (
     BACKDROP_GREY,
     remembered_backdrop,
 )
+from cdmw.ui.advanced_tabs import AdvancedTabs
 from cdmw.ui.mesh_editor.icons import mesh_editor_action_icon
 from cdmw.ui.wrapping_layout import WrappingLayout
 
@@ -198,7 +198,8 @@ class EffectPlacementGuidedMixin:
         panel_layout = QVBoxLayout(panel)
         panel_layout.setContentsMargins(0, 0, 0, 0)
         panel_layout.setSpacing(0)
-        self.inspector_tabs = QTabWidget(panel)
+        # Layers, emitters and the stage are for tuning an effect: they open on request.
+        self.inspector_tabs = AdvancedTabs(panel, tooltip="Layers, emitters and the preview stage.")
         self.inspector_tabs.setObjectName("effect_recipe_tabs")
         panel_layout.addWidget(self.inspector_tabs, 1)
         inspector = QWidget()
@@ -270,6 +271,8 @@ class EffectPlacementGuidedMixin:
         panel_layout.addWidget(action_bar)
         return panel
 
+    ADVANCED_TABS = frozenset({"Layers", "Emitters", "Stage"})
+
     def _add_inspector_tab(self, widget: QWidget, title: str, name: str = "") -> None:
         scroll = QScrollArea()
         scroll.setObjectName(name)
@@ -277,7 +280,10 @@ class EffectPlacementGuidedMixin:
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(widget)
-        self.inspector_tabs.addTab(scroll, title)
+        if title in self.ADVANCED_TABS:
+            self.inspector_tabs.add_advanced_tab(scroll, title)
+        else:
+            self.inspector_tabs.addTab(scroll, title)
 
     @staticmethod
     def _add_guided_section_heading(layout: QVBoxLayout, title: str) -> None:

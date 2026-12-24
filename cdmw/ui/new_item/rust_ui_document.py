@@ -518,8 +518,11 @@ class PresentationDocument:
             if child:
                 child["stretch"] = 1
             node["children"] = [child] if child else []
+            trailing = bool(widget.property("cdmwTrailingCorner"))
             props["corners"] = self._widgets(widget.cornerWidget(corner) for corner in
-                                             (Qt.TopLeftCorner, Qt.TopRightCorner))
+                                             (Qt.TopLeftCorner, *(() if trailing else (Qt.TopRightCorner,))))
+            if trailing:
+                props["trailing"] = self._widgets((widget.cornerWidget(Qt.TopRightCorner),))
         elif isinstance(widget, QStackedWidget):
             child = self.widget(widget.currentWidget(), force=True)
             node["children"] = [child] if child else []

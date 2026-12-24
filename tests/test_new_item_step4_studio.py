@@ -228,11 +228,17 @@ def test_five_visible_tabs_and_settings_pages_follow_their_group(tmp_path, app, 
     try:
         views = panel.views
         assert [views.tabText(i).replace("&&", "&") for i in range(views.count())] == [
-            "Combat Stats & Prices", "Perks, Sockets & Bonuses", "Crafting, Repairs & Extraction",
-            "Item Rules & Advanced", "Game Tables / .cdpatch"]
+            "Stats & Prices", "Perks, Sockets & Bonuses", "Repairs & Extraction", "Item Rules",
+            "Game Tables / .cdpatch"]
         assert not views.tabBar().isHidden()
+        assert [views.isTabVisible(i) for i in range(5)] == [True, True, False, False, False]
+        views.advanced_button.click()
+        assert all(views.isTabVisible(i) for i in range(5))
+        views.advanced_button.click()
+        assert not views.isTabVisible(4) and views.currentWidget() is panel._stats_page
         settings = panel.item_settings
         views.setCurrentWidget(settings)
+        assert views.advanced_shown(), "opening an advanced page shows the advanced tabs"
         assert views.currentWidget() is panel.rules_page and settings.parent() is panel.rules_page
         pages = settings.pages
         visible = [pages.tabText(i) for i in range(pages.count()) if pages.isTabVisible(i)]

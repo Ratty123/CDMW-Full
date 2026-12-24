@@ -58,6 +58,9 @@ from cdmw.ui.new_item.workflow_header import WorkflowHeader, WorkflowStepState
 #: the left rail: the step list and the item so far, and how many characters one of its lines holds
 RAIL_WIDTH = 300
 RAIL_CHARS = 40
+#: How often, and how many times, an opened page looks whether Browse Archives has loaded.
+_OPEN_READ_WAIT_MS = 500
+_OPEN_READ_WAITS = 120
 _GAME_COMPATIBILITY_FEATURE = "new_item_archive_snapshot"
 _PAPPT_LAYOUT_ERROR_PREFIX = "unsupported part-prefab table layout"
 
@@ -221,6 +224,8 @@ class NewItemStudioTab(QWidget):
         self._model_apply_after_part_edit: object | None = None
         self._current_step = 0
         self._syncing_step = False
+        #: the page opened while Browse Archives was still loading its list
+        self._reading_waits = False
 
         self._status = QLabel("Create New Item reads the item, string, store, group and language tables once, then plans a new item against them.")
         self._status.setTextFormat(Qt.TextFormat.PlainText)
@@ -411,6 +416,34 @@ class NewItemStudioTab(QWidget):
         except RuntimeError:
             # deleted between the check and the call; there is nothing left to show
             self._progress = None
+
+    def read_on_open(self, *, waited: int = 0) -> None:
+        """Read the archives by itself when the page opens; Try again stays for a failed read."""
+
+        if (self.controller.ready or self.controller.busy or self.controller._snapshot_error
+                or self._panels_built or self._panel_mount_steps is not None
+                or self.controller._shutdown_requested or self._reading_waits and not waited):
+            self._reading_waits = False
+            return
+        if not tuple(self._get_entries() or ()):
+            root_text = str(self._get_package_root() or "").strip()
+            if not root_text or not Path(root_text).is_dir():
+                self._reading_waits = False
+                return  # The button says what is missing once it is clicked.
+            catalogue = getattr(getattr(self._window, "archive", None), "archive_catalogue_service", None)
+            if catalogue is not None and waited < _OPEN_READ_WAITS:
+                from cdmw.core.archive_resident_index import ResidentArchiveSource
+
+                if ResidentArchiveSource.capture(catalogue, Path(root_text)) is None:
+                    # Browse Archives is still loading: use its list instead of reading
+                    # every archive a second time beside it.
+                    self._reading_waits = True
+                    self._status.setText("Waiting for Browse Archives to finish loading the game archives...")
+                    self._progress.setVisible(True)
+                    QTimer.singleShot(_OPEN_READ_WAIT_MS, self, lambda: self.read_on_open(waited=waited + 1))
+                    return
+        self._reading_waits = False
+        self.start_snapshot()
 
     def start_snapshot(self) -> None:
         if self.controller.busy or self._panel_mount_steps is not None or self.controller._shutdown_requested:
@@ -753,7 +786,6 @@ class NewItemStudioTab(QWidget):
             panel.recipes.hide()
             # Step 4 shows its five tabs; perks, sockets and bonuses mount on first view.
             panel.gameplay_requested.connect(self._mount_step4_gameplay)
-            panel.open_recipes.clicked.connect(self._show_recipes)
             panel.rebuild()
         elif index == 4:
             panel = self._perks_panel = PerksPanel(controller)

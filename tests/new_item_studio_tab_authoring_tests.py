@@ -901,10 +901,11 @@ class _TabAuthoringMixin:
             self.assertTrue(panel.model_icon_column.isAncestorOf(control))
             self.assertFalse(panel.preview_column.isAncestorOf(control))
         # View options change only the picture, so they sit under it.
-        for control in (panel.show_character, panel.view_toolbar, panel.capture_inline_button,
-                        panel.preview_status, panel.reference_group):
+        for control in (panel.show_character, panel.view_toolbar, panel.preview_status, panel.reference_group):
             self.assertTrue(panel.preview_column.isAncestorOf(control))
             self.assertFalse(panel.model_icon_column.isAncestorOf(control))
+        # Taking the icon belongs with the icon's other choices.
+        self.assertTrue(panel.icon_group.isAncestorOf(panel.capture_inline_button))
         order = panel.model_icon_content.layout()
         self.assertLess(order.indexOf(panel.model_group), order.indexOf(panel.inspector_tabs))
         self.assertLess(order.indexOf(panel.inspector_tabs), order.indexOf(panel.body_details))

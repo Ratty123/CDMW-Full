@@ -93,8 +93,8 @@ def test_step4_tabs_and_companions_project(tmp_path, app, stat_game):
         document, projected = _projected(panel)
         assert projected["unsupported"] == []
         text = str(projected["root"])
-        for title in ("Combat Stats & Prices", "Perks, Sockets & Bonuses", "Crafting, Repairs & Extraction",
-                      "Item Rules & Advanced", "Game Tables / .cdpatch", "Live item summary"):
+        for title in ("Stats & Prices", "Perks, Sockets & Bonuses", "Repairs & Extraction", "Item Rules",
+                      "Game Tables / .cdpatch", "Advanced", "Live item summary"):
             assert title in text, title
         panel.views.setCurrentWidget(panel._game_tables_page)
         _document, projected = _projected(panel)
