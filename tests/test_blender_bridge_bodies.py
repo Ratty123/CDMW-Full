@@ -15,7 +15,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from cdmw.services.blender_bridge.bodies import ArchiveBodies, CHARACTER_RIGS, DMM_PREFIX
+from cdmw.services.blender_bridge.bodies import ArchiveBodies, CHARACTER_RIGS, DMM_PREFIX, SKELETON_FOLDERS
+from cdmw.services.blender_bridge.catalog import ArchiveMeshCatalog
 
 
 def pab_bytes(bones) -> bytes:
@@ -56,6 +57,10 @@ class FakeIndex:
         self.files = dict(files)
         self.by_path = {path: [SimpleNamespace(path=path)] for path in self.files}
 
+    def add(self, path, data):
+        self.files[path] = data
+        self.by_path[path] = [SimpleNamespace(path=path)]
+
     def active_entry(self, path):
         rows = self.by_path.get(path)
         return rows[0] if rows else None
@@ -92,7 +97,8 @@ def _archive(tmp_path):
     files = {}
     for label, rig in CHARACTER_RIGS.items():
         prefix = "" if rig == "2_phw" else "cd_"  # the DLC dropped Damiane's cd_ prefix
-        files[f"character/model/1_pc/{rig}/{rig.split('_')[1]}_01.pab"] = pab_bytes(RIG)
+        if rig not in SKELETON_FOLDERS:
+            files[f"character/model/1_pc/{rig}/{rig.split('_')[1]}_01.pab"] = pab_bytes(RIG)
         files[f"character/model/1_pc/{rig}/nude/{prefix}{rig.split('_')[1]}_00_nude_00_0001.pac"] = _body_pac()
         files[f"character/model/1_pc/{rig}/nude/{prefix}{rig.split('_')[1]}_00_nude_00_0001_lod_01.pac"] = b"lod"
     files["character/motion/1_pc/1_phm/cd_phm_longsword_01_01_normal_stand_idle_000.paa"] = _clip(0xA2000001)
@@ -107,14 +113,52 @@ def test_each_character_target_resolves_its_nude_body_on_its_rig(tmp_path, label
     mesh, skeleton = bodies.resolve(label)
     rig = CHARACTER_RIGS[label]
     assert "/nude/" in mesh.path and rig in mesh.path and "_lod_" not in mesh.path
-    assert skeleton.path.startswith(f"character/model/1_pc/{rig}/") and len(skeleton.bones) == len(RIG)
+    folder = SKELETON_FOLDERS.get(rig, rig)
+    assert skeleton.path.startswith(f"character/model/1_pc/{folder}/") and len(skeleton.bones) == len(RIG)
     assert mesh.interchange_skeleton is skeleton and mesh.submeshes
+
+
+def test_oongka_is_his_own_body_on_kliffs_skeleton(tmp_path):
+    """The game gives him `5_pom/nude` on `phm_01.pab`. `14_ptm` is another people with a skeleton of its own."""
+
+    bodies, index = _archive(tmp_path)
+    index.add("character/model/1_pc/14_ptm/ptm_01.pab", pab_bytes(RIG[:1]))
+    index.add("character/model/1_pc/14_ptm/nude/cd_ptm_00_nude_00_0001.pac", _body_pac())
+    mesh, skeleton = bodies.resolve("Oongka 5_pom")
+    assert mesh.path == "character/model/1_pc/5_pom/nude/cd_pom_00_nude_00_0001.pac"
+    assert skeleton is bodies.rig_skeleton("1_phm")[0]
+    # A scene saved with add-on 3.2.0 asks for the name he had there.
+    assert bodies.resolve("Oongka 14_ptm")[0].path == mesh.path
+
+
+def test_damiane_is_her_own_body_and_not_the_one_every_woman_has(tmp_path):
+    bodies, index = _archive(tmp_path)
+    assert bodies.resolve("Damiane 2_phw")[0].path.endswith("/phw_00_nude_00_0001.pac")
+    index.add("character/model/1_pc/2_phw/nude/phw_00_nude_00_0001_damian.pac", _body_pac())
+    assert bodies.resolve("Damiane 2_phw")[0].path.endswith("/phw_00_nude_00_0001_damian.pac")
+
+
+def test_a_loose_file_can_be_on_any_player_skeleton(tmp_path):
+    bodies, index = _archive(tmp_path)
+    for name in ("14_ptm/ptm_01", "19_ppdm/ppdm_01"):
+        index.add(f"character/model/1_pc/{name}.pab", pab_bytes(RIG))
+    index.add("character/model/1_pc/19_ppdm/nude/other.pab", pab_bytes(RIG))
+    assert bodies.player_rigs() == ["1_phm", "2_phw", "14_ptm", "19_ppdm"]
+    catalog = ArchiveMeshCatalog(bodies)
+
+    def order(path):
+        return [skeleton.path.split("/")[3] for skeleton in catalog._player_rigs(path)]
+
+    assert order("C:/mods/cd_ptm_00_ub_0001.pac")[0] == "14_ptm"
+    assert order("C:/mods/cd_phw_00_ub_0001.pac")[0] == "2_phw"
+    assert order("C:/mods/cd_pom_01_hel_0010.pac")[0] == "1_phm"
+    assert len(order("C:/mods/helmet.pac")) == 4
 
 
 def test_targets_without_archives_or_with_missing_bodies_say_why():
     assert ArchiveBodies().resolve("Kliff 1_phm") == "Load the game archives in CDMW first."
     empty = ArchiveBodies(index=FakeIndex({}), read_entry=lambda entry: b"")
-    assert empty.resolve("Oongka 14_ptm") == "The game archive has no 14_ptm body."
+    assert empty.resolve("Oongka 5_pom") == "The game archive has no 5_pom body."
     assert "does not offer" in empty.resolve("../x")
 
 

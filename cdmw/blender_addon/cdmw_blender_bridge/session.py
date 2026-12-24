@@ -374,6 +374,7 @@ class BridgeSession:
         self.last_textures: list[str] = []
         #: Pieces whose geometry Blender reported changed since the last sync (cheap, may over-report).
         self.touched: set[str] = set()
+        self._part_counts: Counter[str] = Counter()
         #: Pieces changed since the panel last checked them.
         self.unchecked: set[str] = set()
         #: What that check found, by the row in the panel's list.
@@ -1125,6 +1126,7 @@ class BridgeSession:
             attach_armature = _import_armature(target_name)
         loaded = []
         all_imported = []
+        came_back: list[list] = []
         image_hashes: dict[int, str] = {}
         source_path = str(package.get("source_path", "") or "")
         asset_sources = dict(package.get("asset_sources") or {})
@@ -1171,6 +1173,8 @@ class BridgeSession:
                     image_hashes=image_hashes,
                 )
                 all_imported.extend(new_objs)
+                if not is_append and self.package:
+                    came_back.append(new_objs)  # All of it was deleted here; its rig may still be in the scene.
                 for obj in new_objs:
                     if piece_source_path:
                         obj["cdmw_source_path"] = piece_source_path
@@ -1201,6 +1205,8 @@ class BridgeSession:
         elif package.get("kind") == "pulled_mesh" and self._pull_choice("share_rig", True) and all_imported:
             self._keep_added_parts()
             shared_rig.join(all_imported, name=shared_rig.rig_name(source_path))
+        for objects in came_back:
+            shared_rig.rejoin(objects)
         if send_opts.get("material_preview"):
             blender_io.set_viewport_shading("MATERIAL")
         if int(package.get("models_in_file") or 1) > 1:
@@ -1253,6 +1259,7 @@ class BridgeSession:
             self.touched = set()
             self.unchecked.clear()
             self.sync = "in_sync"
+        self._part_counts = Counter(self._piece_of(obj) for obj in blender_io.tagged_parts(self.link_id))
         for obj in loaded:
             self.reports.pop(str(obj["cdmw_asset_id"]), None)
             self.reports.pop(str(obj.get("cdmw_piece") or ""), None)
@@ -1328,6 +1335,7 @@ class BridgeSession:
 
         if not self.baseline or not objects:
             return set()
+        self._note_deleted_parts()
         lost = set(self.baseline) - {self._piece_of(obj) for obj in objects}
         return set(self.dirty_assets(pieces=set(self.touched) | lost))
 
@@ -1484,6 +1492,15 @@ class BridgeSession:
         self.touched.add(piece)
         self.unchecked.add(piece)
 
+    def _note_deleted_parts(self) -> None:
+        """Blender does not say which piece a deleted mesh was part of, so compare what is left of each."""
+
+        left = Counter(self._piece_of(obj) for obj in blender_io.tagged_parts(self.link_id))
+        for piece, count in left.items():
+            if count < self._part_counts[piece]:
+                self.note_touched(piece)
+        self._part_counts = left
+
     def recheck_everything(self) -> None:
         """After an Undo nothing remembered about the pieces can be trusted."""
 
@@ -1519,6 +1536,7 @@ class BridgeSession:
         if now - self._last_status < STATUS_SECONDS:
             return
         self._last_status = now
+        self._note_deleted_parts()
         # The depsgraph handler marks touched pieces; no per-vertex walk runs on Blender's main
         # thread each second. Before reporting a clean-to-dirty transition, verify fingerprints
         # for the touched pieces so spurious post-import notifications do not mark an unedited scene dirty.

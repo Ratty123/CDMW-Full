@@ -42,12 +42,12 @@ SLOT_LABELS: dict[str, str] = {
     "quiver": "Quiver",
 }
 #: Body codes and the character they belong to.
-CHARACTERS: dict[str, str] = {"phm": "Kliff", "phw": "Damiane", "ptm": "Oongka"}
+CHARACTERS: dict[str, str] = {"phm": "Kliff", "phw": "Damiane", "pom": "Oongka"}
 #: What CDMW calls the bodies it offers, and the character each of them is.
 STARTER_BODIES: dict[str, str] = {
     "Kliff 1_phm": "Kliff",
     "Damiane 2_phw": "Damiane",
-    "Oongka 14_ptm": "Oongka",
+    "Oongka 5_pom": "Oongka",
 }
 _CODE = re.compile(r"[a-z]{3}|p[a-z]{3}|[a-z]\d{4}")
 _SUFFIX = re.compile(r"sub\d+")

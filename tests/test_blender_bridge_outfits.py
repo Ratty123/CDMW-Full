@@ -139,6 +139,31 @@ def test_an_outfit_brings_the_models_of_one_wearer():
     assert [path.rsplit("/", 1)[-1] for path, _item in models] == ["cd_phw_00_ub_0001.pac"]
 
 
+def test_oongka_wears_what_was_made_for_kliff_except_for_pieces_of_his_own():
+    oongka = "character/model/1_pc/5_pom/armor/"
+    names = {code: [f"cd_{code}_00_{part}_0001" for part in ("hel", "ub")] for code in ("phw", "phm")}
+    names["pom"] = ["cd_pom_00_hel_0001"]
+    folders = {"phm": KLIFF, "phw": DAMIANE, "pom": oongka}
+    files = {}
+    for code, stems in names.items():
+        for stem in stems:
+            files[f"{folders[code]}{stem}.pac"] = stem.encode()
+            files[f"character/bin__/prefab/1_pc/{code}/{stem}.prefab"] = build_prefab(f"{folders[code]}{stem}.pac")
+    rows = [
+        _row(1, "Solas_Helm", "Solas Helm", "Helm", "cd_phm_00_hel_0001.pac",
+             stems=["cd_phw_00_hel_0001", "cd_phm_00_hel_0001", "cd_pom_00_hel_0001"]),
+        _row(2, "Solas_Armor", "Solas Armor", "Upperbody", "cd_phm_00_ub_0001.pac",
+             stems=["cd_phw_00_ub_0001", "cd_phm_00_ub_0001"]),
+    ]
+    catalog = _catalog(files, rows)
+
+    def stems(path):
+        return [row[0].rsplit("/", 1)[-1] for row in catalog.models(path, body="pom")[1]]
+
+    assert stems("outfit:1+2") == ["cd_pom_00_hel_0001.pac", "cd_phm_00_ub_0001.pac"]
+    assert stems("outfit:2") == ["cd_phm_00_ub_0001.pac"]
+
+
 def test_an_outfit_that_is_gone_says_so():
     catalog = _catalog({}, _solas())
     with pytest.raises(ValueError, match="no longer"):
@@ -168,5 +193,5 @@ def test_file_names_read_as_words(path, expected):
 def test_words_are_translated_and_the_wearer_is_named():
     assert friendly_name("cd_phm_00_ub_0239.pac", {"Upper Body": "Oberkörper"}.get) == "Oberkörper 0239"
     assert slot_name("cd_phm_00_ub_0239.pac") == "Upper Body"
-    assert [character_of(f"cd_{code}_00_ub_0001.pac") for code in ("phm", "phw", "ptm", "m0001")] == [
+    assert [character_of(f"cd_{code}_00_ub_0001.pac") for code in ("phm", "phw", "pom", "m0001")] == [
         "Kliff", "Damiane", "Oongka", ""]

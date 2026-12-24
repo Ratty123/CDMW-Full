@@ -14,8 +14,14 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-#: Panel label -> player rig folder.
-CHARACTER_RIGS = {"Kliff 1_phm": "1_phm", "Damiane 2_phw": "2_phw", "Oongka 14_ptm": "14_ptm"}
+#: Panel label -> the folder of the character's body.
+CHARACTER_RIGS = {"Kliff 1_phm": "1_phm", "Damiane 2_phw": "2_phw", "Oongka 5_pom": "5_pom"}
+#: What add-on 3.2.0 called a body that has another name now, for scenes saved with it.
+OLD_LABELS = {"Oongka 14_ptm": "Oongka 5_pom"}
+#: Body folders without a skeleton of their own -> the folder whose skeleton they use.
+SKELETON_FOLDERS = {"5_pom": "1_phm"}
+#: Characters who do not wear the plain body of their folder.
+_OWN_BODIES = {"2_phw": "character/model/1_pc/2_phw/nude/phw_00_nude_00_0001_damian.pac"}
 DMM_PREFIX = "DMM: "
 _NUDE = re.compile(r"^character/model/1_pc/([^/]+)/nude/[^/]+\.pac$")
 
@@ -127,6 +133,15 @@ class ArchiveBodies:
                 self._skeleton_cache[cache_key] = skeleton
         return skeleton
 
+    def player_rigs(self) -> list[str]:
+        """The folder of every player skeleton the archives have, the playable characters' first."""
+
+        folders = {path.split("/")[3] for path in self.paths_under("character/model/1_pc/", ".pab")
+                   if path.count("/") == 4}
+        playable = [folder for folder in dict.fromkeys(SKELETON_FOLDERS.get(rig, rig) for rig in CHARACTER_RIGS.values())
+                    if folder in folders]
+        return [*playable, *sorted(folders.difference(playable))]
+
     def rig_skeleton(self, rig: str, *, override: bytes | None = None):
         from cdmw.modding.skeleton_parser import parse_pab
 
@@ -138,6 +153,7 @@ class ArchiveBodies:
             skeleton.path = path
             return skeleton, ""
 
+        rig = SKELETON_FOLDERS.get(rig, rig)
         index = self.index()
         cache_key = (id(index), f"rig:{rig}") if index is not None else None
         if cache_key is not None:
@@ -166,6 +182,9 @@ class ArchiveBodies:
 
         paths = self.paths_under(f"character/model/1_pc/{rig}/", ".pac")
         bodies = [p for p in _body_mesh_paths(paths, {}, rig_model=rig) if _NUDE.match(p)]
+        own = _OWN_BODIES.get(rig)
+        if own in paths:
+            bodies.insert(0, own)
         if not bodies:
             return f"The game archive has no {rig} body."
         skeleton, problem = self.rig_skeleton(rig)
@@ -210,6 +229,7 @@ class ArchiveBodies:
         return sorted(self.dmm_bodies())
 
     def resolve(self, target: str):
+        target = OLD_LABELS.get(target, target)
         if target in CHARACTER_RIGS:
             if self.index() is None:
                 return "Load the game archives in CDMW first."

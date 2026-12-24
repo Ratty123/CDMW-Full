@@ -659,10 +659,11 @@ class ArchiveMeshCatalog:
     def _player_rigs(self, path: str) -> list[Any]:
         """The player skeletons, the one ``path`` names (``cd_phw_...`` or ``.../2_phw/...``) first."""
 
-        from .bodies import CHARACTER_RIGS
+        from .bodies import SKELETON_FOLDERS
 
         words = set(re.split(r"[^a-z]+", str(path).lower()))
-        rigs = sorted(CHARACTER_RIGS.values(), key=lambda rig: rig.split("_", 1)[-1] not in words)
+        named = {skeleton for body, skeleton in SKELETON_FOLDERS.items() if body.split("_", 1)[-1] in words}
+        rigs = sorted(self.bodies.player_rigs(), key=lambda rig: rig not in named and rig.split("_", 1)[-1] not in words)
         found = [self.bodies.rig_skeleton(rig)[0] for rig in rigs]
         return [skeleton for skeleton in found if skeleton is not None]
 

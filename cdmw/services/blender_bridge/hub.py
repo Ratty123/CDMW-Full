@@ -18,7 +18,7 @@ from .package import write_package
 from .returns import ReturnRefused, StagedReturn, stage_return
 
 #: The rig and body presets the panel offers, plus the open Mesh Editor asset.
-BODY_TARGETS = ("Kliff 1_phm", "Damiane 2_phw", "Oongka 14_ptm")
+BODY_TARGETS = ("Kliff 1_phm", "Damiane 2_phw", "Oongka 5_pom")
 OPEN_ASSET = "open_asset"
 HUB_STEM = "CDMW"
 _KEPT_SCENE_REPORTS = 32
