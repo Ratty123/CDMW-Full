@@ -33,7 +33,7 @@ class ToolOptionStrip(QFrame):
         self._cells: dict[str, tuple[QWidget, QWidget]] = {}
         self._arranged = False
         self._layout = WrappingLayout(self)
-        self._layout.setContentsMargins(8, 4, 8, 4)
+        self._layout.setContentsMargins(0, 4, 0, 4)
         self._layout.setSpacing(12)
         self.more_button = QToolButton(self)
         self.more_button.setText("More options")

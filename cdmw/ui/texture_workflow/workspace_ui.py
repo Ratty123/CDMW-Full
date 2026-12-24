@@ -537,7 +537,7 @@ class TextureJobUiMixin:
                 item = QTreeWidgetItem([asset.label, target.replace("\\", "/").rsplit("/", 1)[-1] or "Not set"])
                 item.setData(0, Qt.UserRole, asset.key)
                 item.setCheckState(0, Qt.Checked if asset.key in self.job.selected else Qt.Unchecked)
-                item.setToolTip(0, str(asset.source_path or target))
+                item.setToolTip(0, "\n".join(dict.fromkeys(text for text in (target, str(asset.source_path or "")) if text)))
                 item.setData(1, Qt.UserRole, target)
                 item.setToolTip(1, target or "The game file this texture replaces. Choose it under Replace.")
                 self.asset_list.addTopLevelItem(item)
@@ -546,8 +546,19 @@ class TextureJobUiMixin:
         finally:
             self.asset_list.blockSignals(False)
             self._syncing_texture_assets = False
+        # A second column of the same names only cuts both; it is there when it tells more.
+        self.asset_list.setColumnHidden(1, all(self._target_is_the_texture(asset) for asset in self.job.assets.values()))
         self._show_assets_empty_state()
         self._filter_texture_assets()
+
+    @staticmethod
+    def _target_is_the_texture(asset) -> bool:
+        """True when the game file has the name the texture is listed under."""
+
+        binding = asset.source_binding
+        target = (binding.archive_relative_path or binding.relative_path).replace("\\", "/").rsplit("/", 1)[-1]
+        name = str(asset.label).replace("\\", "/").rsplit("/", 1)[-1]
+        return bool(target) and name.casefold() in (target.casefold(), target.rsplit(".", 1)[0].casefold())
 
     def _show_assets_empty_state(self) -> None:
         empty = not self.job.assets

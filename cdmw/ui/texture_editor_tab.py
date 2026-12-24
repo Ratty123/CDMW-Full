@@ -140,7 +140,7 @@ from cdmw.ui.texture_workflow.editor_view_state import (
 )
 from cdmw.ui.texture_workflow.editor_view_coordination import TextureEditorViewCoordinationMixin
 from cdmw.ui.texture_workflow.editor_widgets import CollapsibleSection, TextureEditorNavigator, TextureEditorRuler
-from cdmw.ui.wrapping_layout import WrappingLayout
+from cdmw.ui.wrapping_layout import WholeItemsLayout, WrappingLayout
 from cdmw.ui.texture_workflow.editor_workers import TextureEditorUIConstraintWorker
 from cdmw.ui.texture_workflow.editor_worker_lifecycle import TextureEditorWorkerLifecycleMixin
 from cdmw.models import (
@@ -304,6 +304,7 @@ class TextureEditorTab(
         self.channel_clipboard: Optional[Tuple[np.ndarray, str]] = None
         self.job = workspace_job if workspace_job is not None else TextureJob()
         self.workspace_embedded = workspace_job is not None
+        self.new_documents_open_fitted = self.workspace_embedded
         self._sessions = self.job.sessions
         self._active_session_index = -1
         self._switching_session = False
@@ -602,17 +603,12 @@ class TextureEditorTab(
             canvas_layout.setSpacing(4)
             toolbar_layout.setContentsMargins(0, 0, 0, 0)
         toolbar_layout.setSpacing(4)
-        zoom_row = QHBoxLayout()
-        toolbar_layout.addLayout(zoom_row)
-        grid_row = QHBoxLayout()
-        toolbar_layout.addLayout(grid_row)
-        zoom_row.setContentsMargins(0, 0, 0, 0)
-        zoom_row.setSpacing(6)
         self.live_link_pick_button = None
         self.live_link_preview_button = None
         self.zoom_out_button = QPushButton("-")
         self.zoom_fit_button = QPushButton("Fit")
-        self.zoom_100_button = QPushButton("100%")
+        self.zoom_100_button = QPushButton("1:1")
+        self.zoom_100_button.setToolTip("Actual size: one texture pixel for each pixel on the screen.")
         self.zoom_in_button = QPushButton("+")
         self.zoom_label = QLabel("Fit")
         self.zoom_label.setObjectName("HintLabel")
@@ -640,7 +636,7 @@ class TextureEditorTab(
         self.grid_size_spin.setRange(4, 1024)
         self.grid_size_spin.setSingleStep(4)
         self.grid_size_spin.setValue(64)
-        self.grid_size_spin.setPrefix("Grid size ")
+        self.grid_size_spin.setPrefix("Size ")
         self.grid_size_spin.setSuffix(" px")
         self.grid_size_spin.setToolTip("How far apart the grid lines are.")
         self.grid_size_spin.setMinimumWidth(90)
@@ -650,7 +646,7 @@ class TextureEditorTab(
         self.grid_color_button.setAutoRaise(False)
         self.grid_opacity_spin = QSpinBox()
         self.grid_opacity_spin.setRange(5, 100)
-        self.grid_opacity_spin.setPrefix("Grid opacity ")
+        self.grid_opacity_spin.setPrefix("Opacity ")
         self.grid_opacity_spin.setSuffix("%")
         self.grid_opacity_spin.setValue(42)
         self.grid_opacity_spin.setToolTip("Grid opacity")
@@ -659,42 +655,48 @@ class TextureEditorTab(
         self.zoom_fit_button.setMinimumSize(42, 28)
         self.zoom_100_button.setMinimumSize(52, 28)
         self.zoom_in_button.setMinimumSize(32, 28)
-        zoom_row.addWidget(self.zoom_out_button)
-        zoom_row.addWidget(self.zoom_fit_button)
-        zoom_row.addWidget(self.zoom_100_button)
-        zoom_row.addWidget(self.zoom_in_button)
-        zoom_row.addWidget(self.zoom_label)
-        zoom_row.addSpacing(8)
-        zoom_row.addWidget(self.view_mode_label)
-        zoom_row.addWidget(self.view_mode_combo)
-        zoom_row.addWidget(self.compare_split_slider)
-        zoom_row.addSpacing(6)
-        (zoom_row if self.workspace_embedded else grid_row).addWidget(self.grid_checkbox)
-        grid_row.addWidget(self.grid_size_spin)
-        grid_row.addWidget(self.grid_color_button)
-        grid_row.addWidget(self.grid_opacity_spin)
-        grid_row.addStretch(1)
-        zoom_row.addStretch(1)
-        if self.workspace_embedded:
+        zoom_controls = (self.zoom_out_button, self.zoom_fit_button, self.zoom_100_button, self.zoom_in_button,
+                         self.zoom_label)
+        view_controls = (self.view_mode_label, self.view_mode_combo, self.compare_split_slider)
+        grid_controls = (self.grid_checkbox, self.grid_size_spin, self.grid_color_button, self.grid_opacity_spin)
+        if not self.workspace_embedded:
+            for groups in ((zoom_controls, view_controls), (grid_controls,)):
+                row = QHBoxLayout()
+                row.setContentsMargins(0, 0, 0, 0)
+                row.setSpacing(6)
+                for controls in groups:
+                    for control in controls:
+                        row.addWidget(control)
+                    row.addSpacing(8)
+                row.addStretch(1)
+                toolbar_layout.addLayout(row)
+            canvas_layout.addWidget(self.canvas_toolbar)
+        else:
+            # One bar whose groups wrap whole, so no control is cut in a narrow view.
+            bar = WrappingLayout()
+            bar.setSpacing(8)
+            bar.addWidget(self.edit_bar)
+            for controls in (zoom_controls, view_controls, grid_controls):
+                group = QWidget()
+                group_row = QHBoxLayout(group)
+                group_row.setContentsMargins(0, 0, 0, 0)
+                group_row.setSpacing(6)
+                for control in controls:
+                    group_row.addWidget(control)
+                bar.addWidget(group)
+            toolbar_layout.addLayout(bar)
             self.grid_checkbox.toggled.connect(self._sync_grid_options)
             self._sync_grid_options()
-            top_row = WrappingLayout()
-            top_row.setSpacing(8)
-            top_row.addWidget(self.edit_bar)
-            top_row.addWidget(self.canvas_toolbar)
-            canvas_layout.addLayout(top_row)
+            canvas_layout.addWidget(self.canvas_toolbar)
             canvas_layout.addWidget(self.tool_option_strip)
             canvas_layout.addWidget(self.warning_label)
-        else:
-            canvas_layout.addWidget(self.canvas_toolbar)
         self.canvas = TextureEditorCanvas()
         self.canvas_scroll = QScrollArea()
         self.canvas_scroll.setWidgetResizable(False)
         self.canvas_scroll.setAlignment(Qt.AlignCenter)
         self.canvas_scroll.setWidget(self.canvas)
         self.canvas.attach_scroll_area(self.canvas_scroll)
-        self.ruler_corner = QFrame()
-        self.ruler_corner.setFixedSize(22, 22)
+        self.ruler_corner = QFrame()  # as wide and high as the two rulers it sits between
         self.ruler_corner.setObjectName("EditorRulerCorner")
         self.top_ruler = TextureEditorRuler(Qt.Horizontal)
         self.left_ruler = TextureEditorRuler(Qt.Vertical)
@@ -711,30 +713,30 @@ class TextureEditorTab(
         canvas_layout.addLayout(canvas_view_grid, stretch=1)
         self.canvas_status_strip = QFrame()
         self.canvas_status_strip.setObjectName("EditorActionPane")
-        canvas_status_layout = QHBoxLayout(self.canvas_status_strip)
-        canvas_status_layout.setContentsMargins(8, 4, 8, 4)
-        canvas_status_layout.setSpacing(10)
+        canvas_status_layout = WholeItemsLayout(self.canvas_status_strip)
+        edge = 0 if self.workspace_embedded else 8
+        canvas_status_layout.setContentsMargins(edge, 4, edge, 4)
         self.canvas_status_zoom_label = QLabel("100%")
         self.canvas_status_tool_label = QLabel("Paint")
         self.canvas_status_layer_label = QLabel("Layer")
         self.canvas_status_selection_label = QLabel("No selection")
         self.canvas_status_state_label = QLabel("Ready")
         self.canvas_status_document_label = QLabel("No document")
-        self.canvas_status_pixel_label = QLabel("XY -, -  RGBA -")
+        self.canvas_status_pixel_label = QLabel("")
         self.canvas_status_source_label = QLabel("")
-        self.canvas_status_source_label.setObjectName("HintLabel")
-        for label_widget in (
-            self.canvas_status_zoom_label,
-            self.canvas_status_tool_label,
-            self.canvas_status_layer_label,
-            self.canvas_status_selection_label,
-            self.canvas_status_state_label,
-            self.canvas_status_document_label,
-            self.canvas_status_pixel_label,
+        # In a narrow view the size, the pixel under the pointer and the selection stay longest.
+        for label_widget, rank in (
+            (self.canvas_status_document_label, 0),
+            (self.canvas_status_layer_label, 3),
+            (self.canvas_status_selection_label, 2),
+            (self.canvas_status_state_label, 4),
+            (self.canvas_status_tool_label, 5),
+            (self.canvas_status_zoom_label, 7),  # also beside the zoom buttons
+            (self.canvas_status_source_label, 6),
+            (self.canvas_status_pixel_label, 1),
         ):
             label_widget.setObjectName("HintLabel")
-            canvas_status_layout.addWidget(label_widget)
-        canvas_status_layout.addWidget(self.canvas_status_source_label, stretch=1)
+            canvas_status_layout.add(label_widget, rank=rank)
         canvas_layout.addWidget(self.canvas_status_strip)
         if self.workspace_embedded:
             self.status_label.setMinimumHeight(0)

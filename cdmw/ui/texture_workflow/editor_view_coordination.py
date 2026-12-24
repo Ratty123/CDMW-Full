@@ -35,6 +35,18 @@ from cdmw.ui.texture_workflow.editor_view_state import (
 
 
 class TextureEditorViewCoordinationMixin:
+    #: True on a page that shows the texture but does not paint on it (Textures > Upscale).
+    _view_only = False
+
+    def set_view_only(self, view_only: bool) -> None:
+        """Leave out what only painting needs: the rulers and the tool, layer and selection facts."""
+
+        if self._view_only == bool(view_only):
+            return
+        self._view_only = bool(view_only)
+        self._refresh_canvas_status_strip()
+        self._refresh_navigation_overlays()
+
     def _refresh_rulers_only(self) -> tuple[int, int, float, int, int]:
         navigation = texture_editor_navigation_overlay_state(
             has_document=self.document is not None,
@@ -72,7 +84,7 @@ class TextureEditorViewCoordinationMixin:
         has_doc = self.document is not None
         navigation = texture_editor_navigation_overlay_state(
             has_document=has_doc,
-            show_rulers=self._show_rulers,
+            show_rulers=self._show_rulers and not self._view_only,
             show_guides=self._show_guides,
             vertical_guides=self._vertical_guides,
             horizontal_guides=self._horizontal_guides,

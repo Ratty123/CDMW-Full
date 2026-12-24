@@ -87,14 +87,14 @@ def texture_editor_tool_status_text(tool_key: str) -> str:
 
 def texture_editor_hover_pixel_text(hover_pixel_info: Optional[object]) -> str:
     if not isinstance(hover_pixel_info, dict):
-        return "XY -, -  RGBA -"
+        return ""
     rgba = hover_pixel_info.get("rgba", ())
     if isinstance(rgba, tuple) and len(rgba) == 4:
         return (
             f"XY {int(hover_pixel_info.get('x', 0))}, {int(hover_pixel_info.get('y', 0))}  "
             f"RGBA {int(rgba[0])}, {int(rgba[1])}, {int(rgba[2])}, {int(rgba[3])}"
         )
-    return "XY -, -  RGBA -"
+    return ""
 
 
 def texture_editor_selection_status_text(document: TextureEditorDocument, *, has_floating_pixels: bool) -> str:
@@ -126,7 +126,7 @@ def texture_editor_canvas_status_state(
             selection_text="No selection",
             state_text="No state",
             document_text="No document",
-            pixel_text="XY -, -  RGBA -",
+            pixel_text="",
             source_text="",
         )
 
@@ -166,7 +166,7 @@ def texture_editor_canvas_status_state(
         layer_text=f"Layer {active_layer.name if active_layer is not None else '-'}",
         selection_text=texture_editor_selection_status_text(document, has_floating_pixels=has_floating_pixels),
         state_text=" | ".join(state_bits) if state_bits else "Ready",
-        document_text=f"{document.width}x{document.height}",
+        document_text=f"{document.width} × {document.height}",
         pixel_text=texture_editor_hover_pixel_text(hover_pixel_info),
         source_text=source_summary,
     )

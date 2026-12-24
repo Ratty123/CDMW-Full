@@ -44,6 +44,8 @@ def _button_signature(widget: QAbstractButton, text: str) -> tuple:
 
 def protect_control_text(widget: QWidget) -> None:
     """Remove pixel caps that are smaller than the current styled text hint."""
+    if isinstance(widget, QLineEdit) and isinstance(widget.parent(), (QAbstractSpinBox, QComboBox)):
+        return  # The box around it keeps the height; a taller inner field would push the text down.
     is_button = isinstance(widget, QAbstractButton)
     button_text = widget.text() if is_button else ""
     text_button = is_button and bool(button_text)

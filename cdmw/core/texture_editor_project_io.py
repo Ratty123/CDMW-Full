@@ -41,6 +41,16 @@ from cdmw.models import (
 _PROJECT_OWNED_ASSET_FOLDERS = frozenset({"layers", "masks", "floating"})
 
 
+#: What a texture that holds data instead of a picture is for, and what painting on it does.
+TECHNICAL_TEXTURE_NOTES = {
+    "normal": "Normal map: holds which way the surface points, not colors.",
+    "height": "Height map: holds how far the surface stands out, not colors.",
+    "roughness": "Roughness map: holds how matte or shiny the surface is, not colors.",
+    "mask": "Mask: marks which area each effect covers. It holds no colors.",
+    "vector": "Vector map: holds directions or positions for an effect, not colors.",
+}
+
+
 def make_texture_editor_workspace_root(base_dir: Path) -> Path:
     root = workspace_paths(base_dir)["texture_editor_workspace_root"]
     filesystem_path(root).mkdir(parents=True, exist_ok=True)
@@ -122,10 +132,7 @@ def derive_texture_editor_binding(
     source_binding.texture_type = semantic.texture_type
     source_binding.semantic_subtype = semantic.semantic_subtype
     if is_technical_texture_type(semantic.texture_type):
-        source_binding.technical_warning = (
-            f"This looks like a technical texture ({semantic.texture_type}/{semantic.semantic_subtype}). "
-            "Painting or recoloring it may break the intended data."
-        )
+        source_binding.technical_warning = TECHNICAL_TEXTURE_NOTES[semantic.texture_type]
     elif semantic.texture_type not in _VISIBLE_TEXTURE_TYPES:
         source_binding.technical_warning = (
             f"This texture is classified as {semantic.texture_type}/{semantic.semantic_subtype}. "

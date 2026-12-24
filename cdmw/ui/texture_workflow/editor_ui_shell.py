@@ -22,6 +22,7 @@ class TextureEditorUiShellMixin:
         registry = command_registry()
         if registry is not None:
             registry.refresh("texture_editor")  # its commands follow the mode, as its keys do
+        self.set_view_only(mode != "edit")
         self._refresh_canvas()
         self._apply_empty_state_layout(self.document is not None)
 
@@ -136,6 +137,9 @@ class TextureEditorUiShellMixin:
         for button in self.tool_buttons.values():
             button.setMinimumHeight(tool_button_height)
             button.setIconSize(QSize(tool_icon_size, tool_icon_size))
+        if self.workspace_embedded:
+            for color_field in (self.paint_color_edit, self.secondary_color_edit):
+                color_field.setFixedWidth(metrics.horizontalAdvance("#DDDDDD") + 28)
 
     def _refresh_tool_button_icons(self) -> None:
         palette = QApplication.palette()

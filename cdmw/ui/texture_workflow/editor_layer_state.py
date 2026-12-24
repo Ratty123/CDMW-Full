@@ -162,12 +162,12 @@ class TextureEditorLayerMoveState:
 
 
 def texture_editor_layer_list_label(layer: TextureEditorLayer) -> str:
-    prefix = "[Visible]" if layer.visible else "[Hidden]"
+    hidden_suffix = "" if layer.visible else "  Hidden"
     lock_suffix = "  Lock" if layer.locked else ""
     alpha_suffix = "  Alpha" if layer.alpha_locked else ""
     mask_suffix = "  Mask" if layer.mask_layer_id and layer.mask_enabled else ""
     offset_suffix = f"  @{layer.offset_x},{layer.offset_y}" if (layer.offset_x or layer.offset_y) else ""
-    return f"{prefix} {layer.name}  {layer.blend_mode.title()}{offset_suffix}{mask_suffix}{lock_suffix}{alpha_suffix}"
+    return f"{layer.name}  {layer.blend_mode.title()}{hidden_suffix}{offset_suffix}{mask_suffix}{lock_suffix}{alpha_suffix}"
 
 
 def texture_editor_layer_thumbnail_cache_keys(

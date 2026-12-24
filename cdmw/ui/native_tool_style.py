@@ -5,7 +5,7 @@ import zlib
 from pathlib import Path
 from typing import Dict
 
-_CHEVRON_CACHE: dict[str, str] = {}
+_CHEVRON_CACHE: dict[tuple[str, bool], str] = {}
 _SPLITTER_LINE_CACHE: dict[tuple[str, int, int, int], str] = {}
 
 
@@ -48,24 +48,42 @@ def _is_light_hex(color_hex: str) -> bool:
     return (0.2126 * r + 0.7152 * g + 0.0722 * b) >= 145.0
 
 
-def _chevron_svg_url(color_hex: str) -> str:
+def _chevron_png_url(color_hex: str, *, up: bool = False) -> str:
+    """The arrow of a drop-down or number box, as a PNG.
+
+    Not an SVG: the packaged app leaves Qt's SVG image plugin out, and every drop-down box
+    then had no arrow. Drawn at four times its size, so it stays sharp on a scaled display.
+    """
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QPen
+
     color = str(color_hex or "#9ca3af").strip()
-    cached = _CHEVRON_CACHE.get(color)
+    key = (color, bool(up))
+    cached = _CHEVRON_CACHE.get(key)
     if cached and Path(cached).exists():
         return Path(cached).as_posix()
     tag = "".join(ch for ch in color if ch.isalnum()) or "default"
     folder = Path(tempfile.gettempdir()) / "cdmw_qss_icons"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"chevron_down_{tag}.svg"
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 8">'
-        f'<path d="M2 2.2 L6 6.2 L10 2.2" fill="none" stroke="{color}" '
-        f'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
-        f"</svg>"
-    )
-    if not path.exists() or path.read_text(encoding="utf-8") != svg:
-        path.write_text(svg, encoding="utf-8")
-    _CHEVRON_CACHE[color] = str(path)
+    path = folder / f"chevron_{'up' if up else 'down'}_{tag}.png"
+    image = QImage(48, 32, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QPen(QColor(color), 6.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                            Qt.PenJoinStyle.RoundJoin))
+        outer, tip = (24.0, 8.0) if up else (8.0, 24.0)
+        painter.drawPolyline([QPointF(8, outer), QPointF(24, tip), QPointF(40, outer)])
+    finally:
+        painter.end()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        if not image.save(str(path), "PNG"):
+            return ""
+    except OSError:
+        return ""
+    _CHEVRON_CACHE[key] = str(path)
     return path.as_posix()
 
 
@@ -96,6 +114,10 @@ def _splitter_line_png_url(
         return ""
     _SPLITTER_LINE_CACHE[key] = str(path)
     return path.as_posix()
+
+
+def _image_rule(url: str) -> str:
+    return f"image: url({url});" if url else ""
 
 
 def _bg_image_rule(url: str, repeat: str) -> str:
@@ -406,14 +428,68 @@ _NATIVE_TOOL_QSS = """
         border: none;
     }}
     QComboBox::down-arrow {{
-        image: url({combo_chevron});
+        {combo_chevron}
         width: 10px;
         height: 7px;
         border: none;
         margin-right: 4px;
     }}
     QComboBox::down-arrow:disabled {{
-        image: url({combo_chevron_disabled});
+        {combo_chevron_disabled}
+    }}
+    QSpinBox,
+    QDoubleSpinBox {{
+        padding-right: 4px;
+    }}
+    QSpinBox::up-button,
+    QSpinBox::down-button,
+    QDoubleSpinBox::up-button,
+    QDoubleSpinBox::down-button {{
+        subcontrol-origin: border;
+        width: 18px;
+        border: none;
+        background: transparent;
+    }}
+    QSpinBox::up-button,
+    QDoubleSpinBox::up-button {{
+        subcontrol-position: top right;
+        margin: 2px 2px 0px 0px;
+    }}
+    QSpinBox::down-button,
+    QDoubleSpinBox::down-button {{
+        subcontrol-position: bottom right;
+        margin: 0px 2px 2px 0px;
+    }}
+    QSpinBox::up-button:hover,
+    QSpinBox::down-button:hover,
+    QDoubleSpinBox::up-button:hover,
+    QDoubleSpinBox::down-button:hover {{
+        background: {button_hover};
+        border-radius: 2px;
+    }}
+    QSpinBox::up-arrow,
+    QDoubleSpinBox::up-arrow {{
+        {spin_up}
+        width: 9px;
+        height: 6px;
+    }}
+    QSpinBox::down-arrow,
+    QDoubleSpinBox::down-arrow {{
+        {combo_chevron}
+        width: 9px;
+        height: 6px;
+    }}
+    QSpinBox::up-arrow:disabled,
+    QSpinBox::up-arrow:off,
+    QDoubleSpinBox::up-arrow:disabled,
+    QDoubleSpinBox::up-arrow:off {{
+        {spin_up_disabled}
+    }}
+    QSpinBox::down-arrow:disabled,
+    QSpinBox::down-arrow:off,
+    QDoubleSpinBox::down-arrow:disabled,
+    QDoubleSpinBox::down-arrow:off {{
+        {combo_chevron_disabled}
     }}
     QLineEdit:hover,
     QTextEdit:hover,
@@ -800,6 +876,9 @@ def native_tool_stylesheet(theme: Dict[str, str]) -> str:
         accent_hex,
         72 if high_contrast else (34 if light_theme else 44),
     )
-    params["combo_chevron"] = _chevron_svg_url(theme.get("text_muted", "#9ca3af"))
-    params["combo_chevron_disabled"] = _chevron_svg_url(theme.get("button_disabled_text", "#6b7280"))
+    ink, dimmed = theme.get("text_muted", "#9ca3af"), theme.get("button_disabled_text", "#6b7280")
+    params["combo_chevron"] = _image_rule(_chevron_png_url(ink))
+    params["combo_chevron_disabled"] = _image_rule(_chevron_png_url(dimmed))
+    params["spin_up"] = _image_rule(_chevron_png_url(ink, up=True))
+    params["spin_up_disabled"] = _image_rule(_chevron_png_url(dimmed, up=True))
     return _NATIVE_TOOL_QSS.format_map(params)

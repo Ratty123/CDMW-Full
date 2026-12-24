@@ -1,4 +1,4 @@
-"""Layouts that wrap actions or equal-width cards without squeezing their text."""
+"""Layouts that wrap, or leave out, what does not fit without squeezing its text."""
 
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtWidgets import QLayout, QWidget
@@ -95,3 +95,82 @@ class WrappingLayout(QLayout):
     def _line_height(self) -> int:
         host = self.parentWidget()
         return host.fontMetrics().height() if host is not None else 16
+
+
+class WholeItemsLayout(QLayout):
+    """One line of facts that shows whole items only: what does not fit is left out, not cut.
+
+    Items stand in the order they were added. When the line is short, the ones added with the
+    lowest ``rank`` keep their place first. The owner gives the full list in its tooltip.
+    """
+
+    def __init__(self, parent: QWidget | None = None, *, spacing: int = 14) -> None:
+        super().__init__(parent)
+        self._items: list = []
+        self._ranks: list[int] = []
+        self._next_rank = 0
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+
+    def add(self, widget: QWidget, *, rank: int) -> None:
+        self._next_rank = rank
+        self.addWidget(widget)
+
+    def addItem(self, item) -> None:  # noqa: N802 - Qt override
+        self._items.append(item)
+        self._ranks.append(self._next_rank)
+        self.invalidate()
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index):  # noqa: N802 - Qt override
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index):  # noqa: N802 - Qt override
+        if not 0 <= index < len(self._items):
+            return None
+        self._ranks.pop(index)
+        return self._items.pop(index)
+
+    def expandingDirections(self):  # noqa: N802 - Qt override
+        return Qt.Horizontal
+
+    def _wanted(self) -> list[tuple[int, int, object]]:
+        """(rank, width, item) of the items that say something or keep a place for it."""
+
+        wanted = []
+        for rank, item in zip(self._ranks, self._items):
+            text = getattr(item.widget(), "text", None)
+            empty = callable(text) and not text().strip() and not item.minimumSize().width()
+            if not item.isEmpty() and not empty:
+                wanted.append((rank, item.sizeHint().expandedTo(item.minimumSize()).width(), item))
+        return wanted
+
+    def minimumSize(self) -> QSize:  # noqa: N802 - Qt override
+        height = max((item.sizeHint().height() for item in self._items), default=0)
+        margins = self.contentsMargins()
+        return QSize(margins.left() + margins.right(), height + margins.top() + margins.bottom())
+
+    def sizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        widths = [width for _rank, width, _item in self._wanted()]
+        size = self.minimumSize()
+        return QSize(size.width() + sum(widths) + self.spacing() * max(0, len(widths) - 1), size.height())
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802 - Qt override
+        super().setGeometry(rect)
+        area = rect.marginsRemoved(self.contentsMargins())
+        wanted = self._wanted()
+        room, shown = area.width() + self.spacing(), set()
+        for _rank, width, item in sorted(wanted, key=lambda entry: entry[0]):
+            if width + self.spacing() <= room:
+                room -= width + self.spacing()
+                shown.add(id(item))
+        x = area.x()
+        widths = {id(item): width for _rank, width, item in wanted}
+        for item in self._items:
+            if id(item) not in shown:
+                item.setGeometry(QRect(area.x(), area.y(), 0, 0))
+                continue
+            item.setGeometry(QRect(x, area.y(), widths[id(item)], area.height()))
+            x += widths[id(item)] + self.spacing()
