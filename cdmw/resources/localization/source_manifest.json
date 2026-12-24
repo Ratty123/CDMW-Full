@@ -233012,7 +233012,7 @@
       ]
     },
     {
-      "key": "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Add and Combine have not been checked in game yet.",
+      "key": "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Combine worked in game with one armor. Add has not been checked in game yet.",
       "origins": [
         {
           "path": "cdmw/ui/shell/about_documentation_en.py",

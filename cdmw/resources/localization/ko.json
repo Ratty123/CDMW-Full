@@ -19982,7 +19982,7 @@
     "and confirm the final action column before running.": "실행하기 전에 최종 작업 열을 확인하세요.",
     "and lace repeat, offset and rotation.": "과 함께 레이스 반복, 오프셋, 회전을 조정하세요.",
     "and optional manager metadata when that export mode is enabled.": "해당 내보내기 모드가 활성화되면 선택적 관리자 메타데이터도 확인하세요.",
-    "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Add and Combine have not been checked in game yet.": "그런 다음 유지할 파트를 고르세요. 그 파트는 재질과 천을 유지하고 나머지는 여기로 옮겨지므로 텍스처를 공유하는 파트를 선택하세요. 나머지는 비워지고 모드에서 제외됩니다. 그중 하나를 선택하고 '교체 가져오기…'를 선택해 모델을 넣으세요. 천 물리로 움직이는 파트는 유지되는 파트여야 합니다. 추가와 결합은 아직 게임에서 확인하지 않았습니다.",
+    "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Combine worked in game with one armor. Add has not been checked in game yet.": "그런 다음 유지할 파트를 고르세요. 그 파트는 재질과 천을 유지하고 나머지는 여기로 옮겨지므로 텍스처를 공유하는 파트를 선택하세요. 나머지는 비워지고 모드에서 제외됩니다. 그중 하나를 선택하고 '교체 가져오기…'를 선택해 모델을 넣으세요. 천 물리로 움직이는 파트는 유지되는 파트여야 합니다. 결합은 게임에서 방어구 하나로 작동했습니다. 추가는 아직 게임에서 확인하지 않았습니다.",
     "and press": "을 열고 다음을 누르세요:",
     "and set each new bone's offset.": ". 그런 다음 각 새 본의 오프셋을 설정하세요.",
     "and set factors from 0.1x to 5x for a whole set, a move kind,": "전체 세트, 동작 종류에 대해 0.1x에서 5x까지 배율을 설정하세요",

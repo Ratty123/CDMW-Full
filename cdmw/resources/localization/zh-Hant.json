@@ -19982,7 +19982,7 @@
     "and confirm the final action column before running.": "並在執行前確認最終操作列。",
     "and lace repeat, offset and rotation.": "，以及蕾絲的重複、位移與旋轉。",
     "and optional manager metadata when that export mode is enabled.": "以及啟用匯出模式時可選的管理器元資料。",
-    "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Add and Combine have not been checked in game yet.": "並選擇要保留的部件。它保留自己的材質和布料，其他部件會移入其中，因此請選擇共用同一貼圖的部件。其他部件隨後變空，且不包含在模組中：選取其中一個，再選擇「匯入替換…」，即可把模型放到那裡。隨布料物理移動的部件必須是保留的那個。添加和合併尚未在遊戲中驗證。",
+    "and pick the part that stays. It keeps its material and cloth, and the others move into it, so choose parts that share a texture. The others are then empty and left out of the mod: select one and choose Import Replacement... to put your model there. A part that moves with cloth physics has to be the one that stays. Combine worked in game with one armor. Add has not been checked in game yet.": "並選擇要保留的部件。它保留自己的材質和布料，其他部件會移入其中，因此請選擇共用同一貼圖的部件。其他部件隨後變空，且不包含在模組中：選取其中一個，再選擇「匯入替換…」，即可把模型放到那裡。隨布料物理移動的部件必須是保留的那個。合併已在遊戲中以一件護甲驗證可用。添加尚未在遊戲中驗證。",
     "and press": "並按",
     "and set each new bone's offset.": "，並設定每個新骨骼的偏移量。",
     "and set factors from 0.1x to 5x for a whole set, a move kind,": "，並為整個動作組、一種招式類型",

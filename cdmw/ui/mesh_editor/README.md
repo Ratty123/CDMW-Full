@@ -1226,7 +1226,8 @@ stays keeps its cloth bindings at every LOD; what joins it follows the bones onl
 cloth has to be the one that stays, a part with new cloth guides needs its cloth
 restored first, and a part left out of the mod is refused. A joined part uses its full
 mesh at every LOD, like an imported one. **Fit to Original** skips joined parts;
-**Reset Placement** restores them. Neither has been checked in game.
+**Reset Placement** restores them. Combined parts worked in game with one armor (a cloth
+part kept, two parts freed and imported over); **Add** has not been checked in game.
 
 **Import Replacement** requires an original game PAC, PAM or PAMLOD target at LOD0.
 **Free Edit** creates a new OBJ package for geometry editing; OBJ does not retain a
