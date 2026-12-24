@@ -11,7 +11,8 @@ Stages, each bound to its owner's contract:
 
 1. **structured** -- `patch_recipe` components through `cdpatch_integration.build_components`
    (`#5`): every recipe compiled against the same tables and merged; value conflicts
-   name the components.
+   name the components, and a priority winner for the table's file settles those it takes
+   part in.
 2. **declarative** -- `ui_hud_edit` recipes (`#2`) joined into one recipe and built on
    the shipped stylesheets; `atmosphere_edit` edits (`#4`) joined and built on the
    shipped presets; `ship_recipe` recipes (`#8a`) merged by `merge_recipes` and planned
@@ -43,8 +44,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.filesystem import filesystem_path
 from cdmw.domain.cancellation import raise_if_cancelled
-from cdmw.domain.projects.project_composition import CompositionPlan, StagedOutput, compose
+from cdmw.domain.projects.project_composition import (
+    BLOCKED, CompositionPlan, PathDecision, StagedOutput, compose, file_group,
+)
 from cdmw.domain.projects.project_schema import (
     ASSETS_DIRNAME,
     COMPONENTS_DIRNAME,
@@ -379,8 +383,29 @@ class BuildPlan:
                 *self.composition.notes)
 
 
+def _recipe_conflicts(combined, by_path: Mapping[str, ProjectComponent], files: Mapping[str, tuple[str, ...]]
+                      ) -> list[PathDecision]:
+    """One blocked decision per table whose recipes disagree, so a winner can be chosen for its file."""
+
+    owners: dict[str, dict[str, str]] = {}
+    for conflict in combined.conflicts:
+        for owner in conflict.owners:
+            component = by_path[owner]
+            owners.setdefault(conflict.table, {})[component.id] = component.title
+    decisions = []
+    for table, members in sorted(owners.items()):
+        label = f"{file_group(files[table][0])[0]} (+ header)"
+        decisions.append(PathDecision(label, BLOCKED, tuple(members), detail=(
+            f"{label}: {', '.join(members.values())} change the same values differently. "
+            "Disable one component or choose a priority winner.")))
+    return decisions
+
+
 def _structured(project_dir: Path, project: CdmwProject, components: Sequence[ProjectComponent],
-                context: BuildContext, stop_event) -> tuple[list[StagedOutput], list[ComponentIssue]]:
+                context: BuildContext, stop_event, decisions: list[PathDecision]
+                ) -> tuple[list[StagedOutput], list[ComponentIssue]]:
+    """`decisions` receives the tables whose recipes still need a priority winner."""
+
     from cdmw.services.cdpatch_integration import build_components, load_component
     from cdmw.services.cdpatch_service import CdpatchServiceError, _append_targets, compose_build
     from cdmw.services.game_table_edits import composed_files
@@ -403,21 +428,23 @@ def _structured(project_dir: Path, project: CdmwProject, components: Sequence[Pr
     tables = sorted(set().union(*(item.recipe.tables() for item in loaded)))
     try:
         layers = context.table_layers(tables)
-        priority: tuple[str, ...] = ()
-        winners = set(project.priority_winners.values())
-        chosen = [path for path, component in by_path.items() if component.id in winners]
-        if chosen:
-            priority = (*(path for path in by_path if path not in chosen), *chosen)
-        combined = build_components(loaded, layers, priority=priority, stop_event=stop_event)
+        table_files = {table: tuple(game_path(path) for path in composed_files(layer))
+                       for table, copies in layers.items() for layer in copies if layer.is_base}
+        # A winner settles the table whose file it was chosen for, not every recipe conflict.
+        recipe_paths = {component.id: path for path, component in by_path.items()}
+        winners = {table: recipe_paths[project.priority_winners[path]] for table, paths in table_files.items()
+                   for path in paths if project.priority_winners.get(path) in recipe_paths}
+        combined = build_components(loaded, layers, winners=winners, stop_event=stop_event)
+        owners = tuple(by_path[item.component.path].id for item in loaded)
+        if combined.blocked:
+            decisions.extend(_recipe_conflicts(combined, by_path, table_files))
+            return [], [ComponentIssue(",".join(owners), "Table recipes", line) for line in combined.problems()]
+        files: dict[str, bytes] = {}
+        for layer in compose_build(combined.build, layers).values():
+            files.update({path: bytes(data) for path, (_entry, data) in composed_files(layer).items()})
+        operations = tuple(_append_targets([item.recipe for item in loaded]))
     except (CdpatchServiceError, OSError, ValueError) as exc:
-        return [], [ComponentIssue(components[0].id, "Table recipes", str(exc))]
-    owners = tuple(by_path[item.component.path].id for item in loaded)
-    if combined.blocked:
-        return [], [ComponentIssue(",".join(owners), "Table recipes", line) for line in combined.problems()]
-    files: dict[str, bytes] = {}
-    for layer in compose_build(combined.build, layers).values():
-        files.update({path: bytes(data) for path, (_entry, data) in composed_files(layer).items()})
-    operations = tuple(_append_targets([item.recipe for item in loaded]))
+        return [], [ComponentIssue(",".join(item.id for item in components), "Table recipes", str(exc))]
     notes = () if files or operations else ("The table recipes change no value of the current game.",)
     title = "Table recipes" if len(owners) > 1 else components[0].title
     return [StagedOutput(owners, title, STAGE_STRUCTURED, files, operations, notes)], issues
@@ -679,35 +706,43 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
             continue
         by_stage.setdefault(info.stage, []).append(component)
     outputs: list[StagedOutput] = []
+    recipe_decisions: list[PathDecision] = []
 
-    def run(stage_outputs: tuple[list[StagedOutput], list[ComponentIssue]]) -> None:
-        produced, problems = stage_outputs
+    def add_stage(title: str, members: Sequence[ProjectComponent], stage: Callable, *arguments) -> None:
+        try:
+            produced, problems = stage(*arguments)
+        except (OSError, ValueError) as exc:  # a refusal the stage did not turn into an issue itself
+            issues.append(ComponentIssue(",".join(item.id for item in members), title, str(exc)))
+            return
         outputs.extend(produced)
         issues.extend(problems)
 
     if by_stage.get(STAGE_STRUCTURED):
         log("Building the table recipes...")
-        run(_structured(root, project, by_stage[STAGE_STRUCTURED], context, stop_event))
+        recipes = by_stage[STAGE_STRUCTURED]
+        add_stage("Table recipes", recipes, _structured, root, project, recipes, context, stop_event, recipe_decisions)
     declarative = by_stage.get(STAGE_DECLARATIVE, [])
     hud = [item for item in declarative if item.kind == "ui_hud_edit"]
     atmosphere = [item for item in declarative if item.kind == "atmosphere_edit"]
     ships = [item for item in declarative if item.kind == "ship_recipe"]
     if hud:
         log("Building the UI & HUD edits...")
-        run(_hud(root, hud, context, stop_event))
+        add_stage("UI & HUD edits", hud, _hud, root, hud, context, stop_event)
     if atmosphere:
         log("Building the atmosphere edits...")
-        run(_atmosphere(atmosphere, context, stop_event))
+        add_stage("Atmosphere edits", atmosphere, _atmosphere, atmosphere, context, stop_event)
     if ships:
         log("Building the ship-part recipes...")
-        run(_ships(root, ships, context, stop_event))
+        add_stage("Ship parts recipes", ships, _ships, root, ships, context, stop_event)
     if by_stage.get(STAGE_AUDIO):
         log("Building the audio edits...")
-        run(_audio(root, by_stage[STAGE_AUDIO], context, stop_event, log))
+        audio = by_stage[STAGE_AUDIO]
+        add_stage("Audio edits", audio, _audio, root, audio, context, stop_event, log)
     sources: dict[str, _FileSource] = {}
     if by_stage.get(STAGE_FILES):
         log("Reading the mod files...")
-        run(_files(root, by_stage[STAGE_FILES], context, project, stop_event, sources))
+        mods = by_stage[STAGE_FILES]
+        add_stage("Mod files", mods, _files, root, mods, context, project, stop_event, sources)
     raise_if_cancelled(stop_event, "The project build was cancelled.")
     read = context.read_game or (lambda _path: None)
     titles = {item.id: item.title for item in project.components}
@@ -727,6 +762,8 @@ def plan_build(project_dir: Path | str, project: CdmwProject, context: BuildCont
             issues.append(ComponentIssue("", "Shop stock", str(exc)))
     composition = compose(outputs, read_vanilla=read, priority_winners=project.priority_winners, titles=titles,
                           stock_starts=stock_starts)
+    if recipe_decisions:
+        composition = replace(composition, decisions=(*recipe_decisions, *composition.decisions))
     witnesses = {}
     for path in composition.files:
         raise_if_cancelled(stop_event, "The project build was cancelled.")
@@ -864,7 +901,7 @@ def execute_build(plan: BuildPlan, *, parent: Optional[Path | str] = None, dmm_i
     files = dict(plan.composition.files)
     # DMM lists every folder in its mods folder, so a send stages beside that folder, not in it.
     staging_parent = folder.parent.parent if dmm_install else folder.parent
-    stage = staging_parent / f".cdmw-project-{uuid.uuid4().hex[:12]}"
+    stage = filesystem_path(staging_parent / f".cdmw-project-{uuid.uuid4().hex[:12]}")
     stage.mkdir()  # an ordinary folder inherits the destination's permissions
     try:
         for path, data in sorted(files.items()):

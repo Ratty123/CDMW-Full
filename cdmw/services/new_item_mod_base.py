@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, Iterable, Mapping, Optional, Sequence
 
+from cdmw.core.filesystem import filesystem_path
+
 __all__ = [
     "MOD_BASE_TABLE_PATHS",
     "ModFolderPayload",
@@ -77,7 +79,7 @@ class ModFolderPayload:
         if self.data is not None:
             return self.data
         if self.path is not None:
-            return self.path.read_bytes()
+            return filesystem_path(self.path).read_bytes()
         if self.entry is None:
             raise FileNotFoundError("Source folder does not exist.")
         from cdmw.core.archive_extraction import read_archive_entry_data
@@ -126,11 +128,14 @@ def mod_folder_payloads(
             raise ValueError('DMM field JSON cannot be read as ordinary mod files. '
                              'For a CDMW export, import cdmw-source/cdmw-semantic.cdmw instead.')
     for base in _roots(root):
-        for path in base.rglob("*"):
+        # Windows does not see a plain path of 260 characters or more, and `is_file` then
+        # answers False: without the extended path such a file would be left out silently.
+        walked = filesystem_path(base)
+        for path in walked.rglob("*"):
             raise_if_cancelled(stop_event, "New item plan cancelled.")
             if not path.is_file():
                 continue
-            relative = path.relative_to(base)
+            relative = path.relative_to(walked)
             parts = relative.parts
             if not parts or parts[0].lower() in {"files", "meta"} and base == root and parts[0].lower() == "files":
                 continue
@@ -138,7 +143,7 @@ def mod_folder_payloads(
                 continue  # manifest.json, modinfo.json, README.txt and the like
             if len(parts) == 2 and parts[0].isdigit() and parts[1].casefold() in {"0.pamt", "0.paz"}:
                 continue  # an archive group's contents are indexed below, not as loose paths
-            found.setdefault(PurePosixPath(*parts).as_posix().lower(), ModFolderPayload(path=path))
+            found.setdefault(PurePosixPath(*parts).as_posix().lower(), ModFolderPayload(path=base / relative))
 
     # DMM writes the game-relative files inside ``<group>/0.pamt`` and ``0.paz``.
     # ``discover_pamt_files`` follows meta/0.papgt, so setdefault preserves the same

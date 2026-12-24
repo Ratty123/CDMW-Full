@@ -191,16 +191,29 @@ class Combined:
     recipe_ids: Mapping[str, str]
     #: (owner, recipe id, owner whose identical copy is used)
     kept_once: tuple[tuple[str, str, str], ...] = ()
+    #: merge id -> every owner that supplies this same recipe, `owners` first
+    suppliers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def ids_of(self, owners: Sequence[str]) -> tuple[str, ...]:
         """A merge priority (lowest first) from owners, lowest first; owners not named rank
-        below every named one, in the order they were given. () when `owners` is empty."""
+        below every named one, in the order they were given. A recipe several owners supply
+        ranks with the highest of them. () when `owners` is empty."""
 
         if not owners:
             return ()
         rank = {owner: index for index, owner in enumerate(owners)}
-        given = list(self.owners)
-        return tuple(sorted(given, key=lambda merge_id: (rank.get(self.owners[merge_id], -1), given.index(merge_id))))
+        given = {merge_id: index for index, merge_id in enumerate(self.owners)}
+        return tuple(sorted(given, key=lambda merge_id: (
+            max(rank.get(owner, -1) for owner in self._suppliers(merge_id)), given[merge_id])))
+
+    def id_of(self, owner: str) -> str:
+        """The merge id of the recipe `owner` supplies; "" when it supplies none or several."""
+
+        found = [merge_id for merge_id in self.owners if owner in self._suppliers(merge_id)]
+        return found[0] if len(found) == 1 else ""
+
+    def _suppliers(self, merge_id: str) -> tuple[str, ...]:
+        return self.suppliers.get(merge_id) or (self.owners[merge_id],)
 
 
 def _slug(owner: str) -> str:
@@ -215,21 +228,22 @@ def combine(owned: Sequence[OwnedRecipe]) -> Combined:
     """One recipe set for `merge_recipes`: an identical recipe supplied twice is used once,
     and recipes that share an id but differ get `<owner>.<id>` for the merge."""
 
-    seen: dict[str, str] = {}
+    seen: dict[str, list[str]] = {}
     distinct, kept = [], []
     for item in owned:
         digest = recipe_digest(item.recipe)
         if digest in seen:
-            kept.append((item.owner, item.recipe.id, seen[digest]))
+            kept.append((item.owner, item.recipe.id, seen[digest][0]))
+            seen[digest].append(item.owner)
             continue
-        seen[digest] = item.owner
-        distinct.append(item)
+        seen[digest] = [item.owner]
+        distinct.append((item, seen[digest]))
     counts: dict[str, int] = {}
-    for item in distinct:
+    for item, _owners in distinct:
         counts[item.recipe.id] = counts.get(item.recipe.id, 0) + 1
-    recipes, owners, recipe_ids = [], {}, {}
+    recipes, owners, recipe_ids, suppliers = [], {}, {}, {}
     taken: set[str] = set()
-    for item in distinct:
+    for item, supplied_by in distinct:
         merge_id = item.recipe.id
         if counts[merge_id] > 1 or merge_id in taken:
             stem = ".".join((_slug(item.owner), item.recipe.id))[:60]
@@ -240,7 +254,8 @@ def combine(owned: Sequence[OwnedRecipe]) -> Combined:
         recipes.append(item.recipe if merge_id == item.recipe.id else replace(item.recipe, id=merge_id))
         owners[merge_id] = item.owner
         recipe_ids[merge_id] = item.recipe.id
-    return Combined(tuple(recipes), owners, recipe_ids, tuple(kept))
+        suppliers[merge_id] = tuple(supplied_by)
+    return Combined(tuple(recipes), owners, recipe_ids, tuple(kept), suppliers)
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,30 +314,35 @@ def _conflicts(build: CdpatchBuild, combined: Combined) -> tuple[Conflict, ...]:
 
 
 def build_combined(owned: Sequence[OwnedRecipe], layers_by_table: Mapping[str, Sequence[TableLayer]], *,
-                   priority_owners: Sequence[str] = (), stack_relative: bool = False,
+                   priority_owners: Sequence[str] = (), winner_owners: Optional[Mapping[str, str]] = None,
+                   stack_relative: bool = False,
                    stop_event: Optional[threading.Event] = None) -> CombinedBuild:
     """Compile and merge several owners' recipes; `priority_owners` (lowest first) settles
-    value conflicts, the last owner's value winning."""
+    value conflicts, the last owner's value winning. `winner_owners` ({table: owner}) settles
+    only that table's conflicts the owner takes part in."""
 
     if not owned:
         raise CdpatchServiceError("There are no recipes to build.")
     combined = combine(owned)
+    winners = {table: combined.id_of(owner) for table, owner in (winner_owners or {}).items()}
     build = build_cdpatch(combined.recipes, layers_by_table, stack_relative=stack_relative,
-                          priority=combined.ids_of(priority_owners), stop_event=stop_event)
+                          priority=combined.ids_of(priority_owners), winners=winners, stop_event=stop_event)
     return CombinedBuild(build, combined, _conflicts(build, combined))
 
 
 def build_components(components: Sequence[LoadedComponent], layers_by_table: Mapping[str, Sequence[TableLayer]], *,
-                     priority: Sequence[str] = (), stack_relative: bool = False,
+                     priority: Sequence[str] = (), winners: Optional[Mapping[str, str]] = None,
+                     stack_relative: bool = False,
                      stop_event: Optional[threading.Event] = None) -> CombinedBuild:
     """Stage 1 of a unified project build for its `patch_recipe` components.
 
     Disjoint values merge; values two components change differently block the build,
     each conflict naming the component paths, until `priority` (component paths, lowest
-    first) or `stack_relative` settles them."""
+    first), `winners` ({table: component path}) or `stack_relative` settles them."""
 
     return build_combined([OwnedRecipe(item.component.path, item.recipe) for item in components], layers_by_table,
-                          priority_owners=priority, stack_relative=stack_relative, stop_event=stop_event)
+                          priority_owners=priority, winner_owners=winners, stack_relative=stack_relative,
+                          stop_event=stop_event)
 
 
 # --------------------------------------------------------------------------- installed mods

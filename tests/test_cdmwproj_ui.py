@@ -326,3 +326,53 @@ def test_priority_winner_ui_chooses_and_clears_winner(app, tmp_path, monkeypatch
     finally:
         panel.request_shutdown()
         panel.deleteLater()
+
+
+def test_adding_several_rows_keeps_those_before_a_refused_one(app, tmp_path, monkeypatch):
+    from cdmw.services import cdmwproj_service as svc
+    from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
+
+    folder, project, _component = make_project(tmp_path)
+
+    def link(place, current, row):
+        if row == "broken":
+            raise svc.ProjectServiceError("that draft is damaged")
+        source = tmp_path / row
+        (source / "character").mkdir(parents=True)
+        (source / "character" / f"{row}.pac").write_bytes(b"DATA")
+        return svc.adopt_folder(place, current, "loose_files", row, source)
+
+    monkeypatch.setattr(svc, "link_saved_work", link)
+    rows = ["good", "broken", "later"]
+    panel = ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts", selected_rows=lambda: rows)
+    try:
+        panel._show_project(folder, project)
+        panel._add_rows(adopt=False)
+        assert pump(app, lambda: not panel.jobs.busy)
+        assert panel.status.text() == "that draft is damaged"
+        assert [item.title for item in panel.project.components] == ["Armour", "good"]
+        assert panel.project == svc.open_project(folder), "the panel shows what is on disk"
+    finally:
+        panel.request_shutdown()
+        panel.jobs.wait(2.0)
+        panel.deleteLater()
+
+
+def test_the_offered_export_name_is_one_windows_accepts(app, tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from cdmw.ui.saved_work import project_panel
+
+    folder, project, _component = make_project(tmp_path)
+    offered = []
+    monkeypatch.setattr(project_panel.QFileDialog, "getSaveFileName",
+                        lambda _parent, _title, name, _filter: (offered.append(name), ("", ""))[1])
+    panel = project_panel.ProjectWorkspacePanel(draft_root=lambda: tmp_path / "drafts")
+    try:
+        panel._show_project(folder, replace(project, name='Ships: "v2"'))
+        panel._export()
+        assert offered == ["Ships_ _v2_.cdmwproj.zip"]
+    finally:
+        panel.request_shutdown()
+        panel.jobs.wait(2.0)
+        panel.deleteLater()

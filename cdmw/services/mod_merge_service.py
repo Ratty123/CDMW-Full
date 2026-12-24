@@ -17,6 +17,7 @@ from typing import Callable, Iterable
 from xml.etree.ElementTree import ParseError
 
 from cdmw.core.bone_offset_table import BONE_OFFSET_PATH
+from cdmw.core.filesystem import filesystem_path
 from cdmw.core.mod_export_history import mod_metadata_path
 from cdmw.domain.archives.overlay_merge import _table, merge_overlay_files
 from cdmw.domain.cancellation import raise_if_cancelled
@@ -195,7 +196,7 @@ def prepare_mod_merge(
                 data[path] = tracker.read(payload.entry)
                 flags[path] = int(payload.entry.flags)
             else:
-                data[path] = loose(payload.path)
+                data[path] = loose(filesystem_path(payload.path))
                 flags[path] = 0
         if not data:
             conflicts.append(f"{folder.name}: no supported mod payloads were found.")

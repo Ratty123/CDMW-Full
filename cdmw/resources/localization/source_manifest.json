@@ -1241,7 +1241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 809,
+          "line": 819,
           "sink": "appendPlainText"
         }
       ]
@@ -2086,12 +2086,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 303,
+          "line": 304,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 309,
+          "line": 310,
           "sink": "ValueError"
         }
       ]
@@ -2101,7 +2101,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 193,
+          "line": 194,
           "sink": "ValueError"
         }
       ]
@@ -7496,7 +7496,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 311,
+          "line": 312,
           "sink": "ValueError"
         }
       ]
@@ -11186,12 +11186,12 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 393,
+          "line": 403,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 553,
+          "line": 566,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -11201,12 +11201,12 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 470,
+          "line": 482,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 481,
+          "line": 494,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -19361,7 +19361,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 194,
+          "line": 195,
           "sink": "ValueError"
         }
       ]
@@ -29336,7 +29336,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 696,
+          "line": 729,
           "sink": "log"
         }
       ]
@@ -29346,7 +29346,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 699,
+          "line": 732,
           "sink": "log"
         }
       ]
@@ -29366,7 +29366,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 705,
+          "line": 738,
           "sink": "log"
         }
       ]
@@ -29476,7 +29476,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 702,
+          "line": 735,
           "sink": "log"
         }
       ]
@@ -29486,7 +29486,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 689,
+          "line": 721,
           "sink": "log"
         }
       ]
@@ -29671,7 +29671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 876,
+          "line": 886,
           "sink": "tr"
         }
       ]
@@ -30231,7 +30231,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 348,
+          "line": 353,
           "sink": "ValueError"
         }
       ]
@@ -30416,7 +30416,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 740,
+          "line": 768,
           "sink": "ValueError"
         }
       ]
@@ -30856,7 +30856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 790,
+          "line": 800,
           "sink": "tr"
         }
       ]
@@ -36686,7 +36686,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 358,
+          "line": 378,
           "sink": "log"
         }
       ]
@@ -37001,7 +37001,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 363,
+          "line": 387,
           "sink": "log"
         }
       ]
@@ -39156,7 +39156,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 419,
+          "line": 420,
           "sink": "ValueError"
         }
       ]
@@ -39176,7 +39176,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 284,
+          "line": 285,
           "sink": "ValueError"
         }
       ]
@@ -39476,12 +39476,12 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 165,
+          "line": 170,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 172,
+          "line": 177,
           "sink": "ValueError"
         }
       ]
@@ -40216,7 +40216,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 417,
+          "line": 418,
           "sink": "ValueError"
         }
       ]
@@ -40226,7 +40226,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 281,
+          "line": 282,
           "sink": "ValueError"
         }
       ]
@@ -41836,7 +41836,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 764,
+          "line": 770,
           "sink": "tr"
         }
       ]
@@ -46041,37 +46041,37 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 127,
+          "line": 128,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 139,
+          "line": 140,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 151,
+          "line": 152,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 202,
+          "line": 203,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 393,
+          "line": 394,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 490,
+          "line": 491,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 496,
+          "line": 497,
           "sink": "raise_if_cancelled"
         },
         {
@@ -46111,7 +46111,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 466,
+          "line": 467,
           "sink": "ValueError"
         }
       ]
@@ -53831,7 +53831,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 256,
+          "line": 257,
           "sink": "ValueError"
         }
       ]
@@ -54566,7 +54566,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 426,
+          "line": 427,
           "sink": "ValueError"
         }
       ]
@@ -54641,7 +54641,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 126,
+          "line": 128,
           "sink": "ValueError"
         }
       ]
@@ -57796,7 +57796,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 264,
+          "line": 265,
           "sink": "ValueError"
         }
       ]
@@ -70216,7 +70216,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 788,
+          "line": 798,
           "sink": "tr"
         }
       ]
@@ -71376,7 +71376,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 851,
+          "line": 861,
           "sink": "tr"
         }
       ]
@@ -71386,7 +71386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 848,
+          "line": 858,
           "sink": "tr"
         }
       ]
@@ -91301,7 +91301,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 843,
+          "line": 853,
           "sink": "tr"
         }
       ]
@@ -91361,7 +91361,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 840,
+          "line": 850,
           "sink": "tr"
         }
       ]
@@ -92916,7 +92916,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 269,
+          "line": 274,
           "sink": "ValueError"
         }
       ]
@@ -92926,7 +92926,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 286,
+          "line": 291,
           "sink": "ValueError"
         }
       ]
@@ -92941,7 +92941,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 277,
+          "line": 282,
           "sink": "ValueError"
         }
       ]
@@ -95031,7 +95031,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 180,
+          "line": 181,
           "sink": "ValueError"
         }
       ]
@@ -95541,7 +95541,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 67,
+          "line": 68,
           "sink": "ValueError"
         }
       ]
@@ -95606,7 +95606,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 122,
+          "line": 124,
           "sink": "ValueError"
         }
       ]
@@ -95776,7 +95776,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 114,
+          "line": 115,
           "sink": "ValueError"
         }
       ]
@@ -96041,7 +96041,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 204,
+          "line": 205,
           "sink": "ValueError"
         }
       ]
@@ -96126,7 +96126,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 223,
+          "line": 224,
           "sink": "ValueError"
         }
       ]
@@ -97811,22 +97811,22 @@
       "origins": [
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 742,
+          "line": 743,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 744,
+          "line": 745,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 747,
+          "line": 748,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 749,
+          "line": 750,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -103071,7 +103071,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 78,
+          "line": 79,
           "sink": "ValueError"
         }
       ]
@@ -115576,7 +115576,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 296,
+          "line": 301,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -115586,7 +115586,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 306,
+          "line": 311,
           "sink": "on_log"
         }
       ]
@@ -115726,7 +115726,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 52,
+          "line": 53,
           "sink": "ValueError"
         }
       ]
@@ -115746,7 +115746,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 73,
+          "line": 74,
           "sink": "ValueError"
         }
       ]
@@ -115826,22 +115826,22 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 54,
+          "line": 55,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 76,
+          "line": 77,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 184,
+          "line": 185,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 228,
+          "line": 229,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -121651,12 +121651,12 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 177,
+          "line": 178,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 344,
+          "line": 349,
           "sink": "ValueError"
         }
       ]
@@ -121941,42 +121941,42 @@
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 106,
+          "line": 108,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 120,
+          "line": 122,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 130,
+          "line": 135,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 150,
+          "line": 155,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 179,
+          "line": 184,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 187,
+          "line": 192,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 321,
+          "line": 326,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 331,
+          "line": 336,
           "sink": "raise_if_cancelled"
         },
         {
@@ -134926,7 +134926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 825,
+          "line": 835,
           "sink": "tr"
         }
       ]
@@ -154886,7 +154886,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 317,
+          "line": 322,
           "sink": "on_log"
         }
       ]
@@ -155621,7 +155621,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 171,
+          "line": 172,
           "sink": "on_log"
         }
       ]
@@ -156006,7 +156006,7 @@
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 99,
+          "line": 103,
           "sink": "raise_if_cancelled"
         },
         {
@@ -156181,7 +156181,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 709,
+          "line": 743,
           "sink": "log"
         }
       ]
@@ -156991,7 +156991,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 862,
+          "line": 872,
           "sink": "tr"
         }
       ]
@@ -157226,22 +157226,22 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 839,
+          "line": 867,
           "sink": "log"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 849,
+          "line": 877,
           "sink": "log"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 859,
+          "line": 887,
           "sink": "log"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 866,
+          "line": 894,
           "sink": "log"
         }
       ]
@@ -157876,7 +157876,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdpatch_service.py",
-          "line": 469,
+          "line": 472,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -162001,7 +162001,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 734,
+          "line": 740,
           "sink": "tr"
         }
       ]
@@ -166846,7 +166846,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 412,
+          "line": 413,
           "sink": "ValueError"
         }
       ]
@@ -169211,7 +169211,7 @@
       "origins": [
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 295,
+          "line": 296,
           "sink": "on_log"
         }
       ]
@@ -173981,7 +173981,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 834,
+          "line": 844,
           "sink": "tr"
         }
       ]
@@ -180286,7 +180286,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 128,
+          "line": 129,
           "sink": "ValueError"
         }
       ]
@@ -180561,7 +180561,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 131,
+          "line": 132,
           "sink": "ValueError"
         }
       ]
@@ -182116,7 +182116,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 133,
+          "line": 134,
           "sink": "ValueError"
         }
       ]
@@ -183121,7 +183121,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 49,
+          "line": 50,
           "sink": "ValueError"
         }
       ]
@@ -183161,7 +183161,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 453,
+          "line": 454,
           "sink": "on_log"
         }
       ]
@@ -192216,7 +192216,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 56,
+          "line": 57,
           "sink": "ValueError"
         },
         {
@@ -192361,7 +192361,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 82,
+          "line": 84,
           "sink": "FileNotFoundError"
         },
         {
@@ -202316,17 +202316,17 @@
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 111,
+          "line": 120,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 357,
+          "line": 377,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 362,
+          "line": 386,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -203816,7 +203816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 859,
+          "line": 869,
           "sink": "tr"
         }
       ]
@@ -203826,7 +203826,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 189,
+          "line": 190,
           "sink": "ValueError"
         }
       ]
@@ -204481,7 +204481,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_output_revision.py",
-          "line": 16,
+          "line": 17,
           "sink": "ValueError"
         }
       ]
@@ -204491,7 +204491,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_output_revision.py",
-          "line": 29,
+          "line": 30,
           "sink": "ValueError"
         }
       ]
@@ -205471,7 +205471,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 803,
+          "line": 831,
           "sink": "ValueError"
         }
       ]
@@ -205661,7 +205661,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 288,
+          "line": 289,
           "sink": "ValueError"
         }
       ]
@@ -208076,42 +208076,32 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 604,
+          "line": 631,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 711,
+          "line": 746,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 721,
+          "line": 756,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 732,
+          "line": 769,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 815,
+          "line": 852,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 825,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/cdmwproj_build.py",
-          "line": 871,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/cdmwproj_build.py",
-          "line": 903,
+          "line": 862,
           "sink": "raise_if_cancelled"
         },
         {
@@ -208121,7 +208111,17 @@
         },
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 921,
+          "line": 940,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 945,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/cdmwproj_build.py",
+          "line": 958,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208141,7 +208141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 829,
+          "line": 839,
           "sink": "tr"
         }
       ]
@@ -208151,22 +208151,22 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 750,
+          "line": 763,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 767,
+          "line": 781,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 802,
+          "line": 816,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 840,
+          "line": 853,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208176,7 +208176,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 924,
+          "line": 955,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208186,7 +208186,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 691,
+          "line": 704,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208246,7 +208246,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 664,
+          "line": 692,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -208256,22 +208256,12 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 426,
+          "line": 454,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 764,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/patch_health_service.py",
-          "line": 778,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/patch_health_service.py",
-          "line": 784,
+          "line": 792,
           "sink": "raise_if_cancelled"
         },
         {
@@ -208281,17 +208271,27 @@
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 836,
+          "line": 812,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 846,
+          "line": 834,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 856,
+          "line": 864,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 874,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/patch_health_service.py",
+          "line": 884,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -209666,7 +209666,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 365,
+          "line": 366,
           "sink": "ValueError"
         }
       ]
@@ -211016,7 +211016,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 475,
+          "line": 476,
           "sink": "ValueError"
         }
       ]
@@ -212966,7 +212966,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 303,
+          "line": 308,
           "sink": "ValueError"
         }
       ]
@@ -213106,7 +213106,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 309,
+          "line": 314,
           "sink": "on_log"
         }
       ]
@@ -213656,7 +213656,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 113,
+          "line": 115,
           "sink": "ValueError"
         }
       ]
@@ -232326,7 +232326,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 452,
+          "line": 453,
           "sink": "on_log"
         }
       ]
@@ -232901,7 +232901,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 940,
+          "line": 977,
           "sink": "log"
         }
       ]
@@ -235136,7 +235136,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 723,
+          "line": 729,
           "sink": "_run"
         },
         {
@@ -237411,7 +237411,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 779,
+          "line": 785,
           "sink": "_run"
         }
       ]
@@ -237431,7 +237431,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 777,
+          "line": 783,
           "sink": "python-return:job"
         }
       ]
@@ -243036,7 +243036,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 802,
+          "line": 812,
           "sink": "_run"
         }
       ]
@@ -243056,7 +243056,7 @@
       "origins": [
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 800,
+          "line": 810,
           "sink": "python-return:job"
         }
       ]
@@ -253131,7 +253131,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 774,
+          "line": 780,
           "sink": "python-return:job"
         }
       ]
@@ -254711,7 +254711,7 @@
         },
         {
           "path": "cdmw/services/cdpatch_service.py",
-          "line": 319,
+          "line": 322,
           "sink": "open"
         },
         {
@@ -254756,12 +254756,12 @@
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 844,
+          "line": 845,
           "sink": "open"
         },
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 938,
+          "line": 940,
           "sink": "open"
         },
         {
@@ -254791,7 +254791,7 @@
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 149,
+          "line": 150,
           "sink": "open"
         },
         {
@@ -257071,7 +257071,7 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 721,
+          "line": 727,
           "sink": "python-return:job"
         }
       ]
@@ -259431,7 +259431,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 720,
+          "line": 755,
           "sink": "table_layers"
         }
       ]
@@ -261971,7 +261971,7 @@
         },
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 305,
+          "line": 317,
           "sink": "python-return:compare_with_baseline"
         },
         {
@@ -263191,7 +263191,7 @@
         },
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 927,
+          "line": 958,
           "sink": "open"
         },
         {
@@ -263731,12 +263731,12 @@
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 145,
+          "line": 146,
           "sink": "open"
         },
         {
           "path": "cdmw/services/mesh_build_combine_service.py",
-          "line": 149,
+          "line": 150,
           "sink": "open"
         },
         {
@@ -266296,7 +266296,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 181,
+          "line": 186,
           "sink": "ValueError"
         }
       ]
@@ -266306,7 +266306,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_mod_base.py",
-          "line": 198,
+          "line": 203,
           "sink": "ValueError"
         }
       ]
@@ -266461,7 +266461,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 743,
+          "line": 771,
           "sink": "ValueError"
         }
       ]
@@ -266971,7 +266971,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 780,
+          "line": 808,
           "sink": "ValueError"
         }
       ]
@@ -267001,7 +267001,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 437,
+          "line": 465,
           "sink": "ValueError"
         }
       ]
@@ -267271,7 +267271,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 428,
+          "line": 456,
           "sink": "ValueError"
         }
       ]
@@ -268321,7 +268321,7 @@
       "origins": [
         {
           "path": "cdmw/services/patch_health_service.py",
-          "line": 419,
+          "line": 447,
           "sink": "ValueError"
         }
       ]
@@ -268716,7 +268716,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_build.py",
-          "line": 155,
+          "line": 159,
           "sink": "FileNotFoundError"
         },
         {
@@ -270251,7 +270251,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdpatch_integration.py",
-          "line": 265,
+          "line": 280,
           "sink": "python-return:explanation"
         }
       ]
@@ -273351,7 +273351,7 @@
       "origins": [
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 189,
+          "line": 190,
           "sink": "python-return:dependency_refusal"
         }
       ]
@@ -273361,7 +273361,7 @@
       "origins": [
         {
           "path": "cdmw/services/independent_item_package.py",
-          "line": 192,
+          "line": 193,
           "sink": "python-return:dependency_refusal"
         }
       ]
@@ -273381,7 +273381,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 235,
+          "line": 236,
           "sink": "ValueError"
         }
       ]
@@ -273441,7 +273441,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdpatch_service.py",
-          "line": 435,
+          "line": 438,
           "sink": "on_log"
         }
       ]
@@ -273581,7 +273581,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 247,
+          "line": 248,
           "sink": "ValueError"
         }
       ]
@@ -273736,7 +273736,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 297,
+          "line": 298,
           "sink": "ValueError"
         }
       ]
@@ -273786,7 +273786,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 249,
+          "line": 250,
           "sink": "ValueError"
         }
       ]
@@ -273896,7 +273896,7 @@
         },
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 275,
+          "line": 276,
           "sink": "ValueError"
         },
         {
@@ -274111,12 +274111,12 @@
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 809,
+          "line": 819,
           "sink": "appendPlainText"
         },
         {
           "path": "cdmw/ui/saved_work/project_panel.py",
-          "line": 838,
+          "line": 848,
           "sink": "appendPlainText"
         },
         {
@@ -274471,7 +274471,7 @@
       "origins": [
         {
           "path": "cdmw/services/cdmwproj_service.py",
-          "line": 823,
+          "line": 836,
           "sink": "log"
         },
         {

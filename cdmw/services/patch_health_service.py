@@ -102,9 +102,18 @@ def _changed_witnesses(witnesses: Mapping[str, str], ctx: HealthContext, stop_ev
     return tuple(changed)
 
 
-def _project_component_tiers(project_dir: Path, project, ctx: HealthContext, stop_event
-                             ) -> tuple[list[str], list[str], dict]:
+def _project_component_tiers(project_dir: Path, project, ctx: HealthContext, stop_event, *,
+                             built_here: bool = False) -> tuple[list[str], list[str], dict]:
+    """Each component's tier, the reasons, and the audio documents a rebase would save.
+
+    `built_here`: the last build was made from this very game. A recipe without pinned
+    values, or one written for an older game, is rebased by every build, so there is
+    nothing left to rebase in it."""
+
     from cdmw.domain.projects.project_schema import selected_components
+
+    def settled(tier: str) -> str:
+        return health.VERIFIED_HEALTHY if built_here and tier == health.AUTO_REBASABLE else tier
 
     tiers, reasons, rebased = [], [], {}
     for component in selected_components(project):
@@ -115,15 +124,16 @@ def _project_component_tiers(project_dir: Path, project, ctx: HealthContext, sto
 
                 loaded = load_component(project_dir, component.document)
                 verdict = audit_recipe(loaded.recipe, ctx.table_layers(loaded.recipe.tables()), stop_event=stop_event)
-                tiers.append(verdict.tier)
-                if verdict.tier != health.VERIFIED_HEALTHY:
-                    reasons.append(f"{component.title}: {health.TIER_LABELS[verdict.tier]}.")
+                tier = settled(verdict.tier)
+                tiers.append(tier)
+                if tier != health.VERIFIED_HEALTHY:
+                    reasons.append(f"{component.title}: {health.TIER_LABELS[tier]}.")
             elif component.kind == "audio_edit" and ctx.read_game is not None:
                 from cdmw.services.audio_edit_service import load_component, rebase_audio_component
 
                 loaded = load_component(project_dir, component.document)
                 result = rebase_audio_component(loaded.component, ctx.read_game, project_dir)
-                tiers.append(result.tier)
+                tiers.append(settled(result.tier))
                 if result.changed:
                     rebased[component.id] = result.component.document()
                 for item in result.items:
@@ -151,7 +161,9 @@ def audit_project(project_dir: Path | str, ctx: HealthContext, *, stop_event: Op
     witness = project.witness
     has_baseline = bool(witness.files) or bool(witness.built_at)
     changed = _changed_witnesses(witness.files, ctx, stop_event)
-    tiers, reasons, _rebased = _project_component_tiers(folder, project, ctx, stop_event)
+    status = _build_status(witness.target_game, ctx) if has_baseline else "unknown"
+    built_here = status == "same" and ctx.read_game is not None and not changed
+    tiers, reasons, _rebased = _project_component_tiers(folder, project, ctx, stop_event, built_here=built_here)
     rebuildable: list[str] = []
     if ctx.build_context is not None:
         plan = plan_build(folder, project, ctx.build_context, stop_event=stop_event)
@@ -168,8 +180,8 @@ def audit_project(project_dir: Path | str, ctx: HealthContext, *, stop_event: Op
     if not has_baseline:
         reasons.append("The project has not been built yet; build it to record what it was made from.")
     evidence = health.HealthEvidence(
-        health.SUBJECT_PROJECT, True, has_baseline, _build_status(witness.target_game, ctx) if has_baseline
-        else "unknown", changed, tuple(rebuildable), (), (), (), (), tuple(tiers), tuple(reasons))
+        health.SUBJECT_PROJECT, True, has_baseline, status, changed, tuple(rebuildable), (), (), (), (),
+        tuple(tiers), tuple(reasons))
     return health.verdict(f"project:{project.id}", project.name, evidence, folder=str(folder),
                           details={"components": len(project.components), "witnesses": len(witness.files)})
 
@@ -348,6 +360,14 @@ class HealthAudit:
         return next((item for item in self.verdicts if item.key == key), None)
 
 
+def _unchecked(key: str, name: str, kind: str, folder: Path | str | None, exc: Exception) -> health.HealthVerdict:
+    """The verdict of a subject whose own check failed; the rest of the audit goes on."""
+
+    return health.verdict(key, name, health.HealthEvidence(
+        kind, kind != health.SUBJECT_THIRD_PARTY, False, component_tiers=(health.STALE_REVIEW_NEEDED,),
+        reasons=(f"It could not be checked: {exc}",)), folder=str(folder) if folder is not None else None)
+
+
 def audit_loadout(ctx: HealthContext, *, inventory=None, project_dirs: Sequence[Path | str] = (),
                   stop_event: Optional[threading.Event] = None, on_log: Optional[Callable[[str], None]] = None
                   ) -> HealthAudit:
@@ -356,12 +376,20 @@ def audit_loadout(ctx: HealthContext, *, inventory=None, project_dirs: Sequence[
     for folder in project_dirs:
         raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
         log(f"Checking project {Path(folder).name}...")
-        verdicts.append(audit_project(folder, ctx, stop_event=stop_event))
+        try:
+            verdicts.append(audit_project(folder, ctx, stop_event=stop_event))
+        except (OSError, ValueError) as exc:
+            verdicts.append(_unchecked(f"project:{Path(folder).name}", Path(folder).name, health.SUBJECT_PROJECT,
+                                       folder, exc))
     banners = list(getattr(inventory, "banners", ()) or ())
     for mod in getattr(inventory, "mods", ()) or ():
         raise_if_cancelled(stop_event, "The Patch Health audit was cancelled.")
         log(f"Checking {mod.name}...")
-        verdicts.append(audit_dmm_mod(mod, ctx, inventory=inventory, stop_event=stop_event))
+        try:
+            verdicts.append(audit_dmm_mod(mod, ctx, inventory=inventory, stop_event=stop_event))
+        except (OSError, ValueError) as exc:
+            kind = health.SUBJECT_CDMW_MOD if mod.written_by_cdmw else health.SUBJECT_THIRD_PARTY
+            verdicts.append(_unchecked(f"mod:{mod.key}", mod.name, kind, mod.folder, exc))
     if not ctx.identity.get("build") and not ctx.identity.get("executable_sha256"):
         banners.append("The game folder is not set or not readable, so nothing can be verified against it.")
     return HealthAudit(dict(ctx.identity), tuple(verdicts), tuple(banners), time.time())
