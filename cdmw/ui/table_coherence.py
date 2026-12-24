@@ -141,6 +141,8 @@ def _apply_unified_list_surface(view: QAbstractItemView) -> None:
     if isinstance(view, QTreeView):
         view.setAllColumnsShowFocus(True)
     if isinstance(view, QTableView):
+        # Over the start of the column, as in every tree. A style sheet cannot say this.
+        view.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         if not getattr(view, "_cdmw_hover_bound", False):
             view._cdmw_hover_bound = True
             view._cdmw_hover_row = -1

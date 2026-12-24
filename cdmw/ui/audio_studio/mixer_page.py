@@ -34,6 +34,7 @@ from cdmw.domain.audio.bus_mixer import (
     bus_mixer_plan,
     describe_plan,
 )
+from cdmw.ui.page_header import PANEL_GAP, new_panel
 from cdmw.ui.wrapping_layout import WrappingLayout
 
 _NEW_COLUMNS = {4: "BusVolume", 5: "Volume"}
@@ -268,7 +269,9 @@ class BusMixerPage(QWidget):
         self._children: dict[int, int] = {}
         self._base_status_text = "The volumes load when this page is first shown."
 
-        layout = QVBoxLayout(self)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        groups, layout = new_panel()
         filter_bar = WrappingLayout()
         filter_bar.setSpacing(6)
         self.filter_edit = QLineEdit()
@@ -329,13 +332,14 @@ class BusMixerPage(QWidget):
         for col, width in ((1, 96), (2, 108), (3, 104), (4, 102), (5, 92)):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             self.table.setColumnWidth(col, width)
-        splitter.addWidget(self.table)
+        layout.addWidget(self.table, 1)
+        splitter.addWidget(groups)
 
         inspector_pane = QWidget()
         inspector_pane.setMinimumWidth(350)
         inspector_layout = QVBoxLayout(inspector_pane)
         inspector_layout.setContentsMargins(0, 0, 0, 0)
-        inspector_layout.setSpacing(6)
+        inspector_layout.setSpacing(PANEL_GAP)
 
         self.inspector_group = QGroupBox("Selected group")
         self.inspector_group.setObjectName("audioStudioMixerInspector")
@@ -411,7 +415,7 @@ class BusMixerPage(QWidget):
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
         splitter.setSizes([680, 420])
-        layout.addWidget(splitter, 1)
+        page.addWidget(splitter, 1)
 
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)

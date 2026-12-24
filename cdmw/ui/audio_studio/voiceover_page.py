@@ -41,6 +41,7 @@ from cdmw.domain.audio.voiceover_matching import (
 from cdmw.domain.game_languages import game_language_name, voice_language_name
 from cdmw.ui.audio_studio.audition import AuditionPanel
 from cdmw.ui.audio_studio.cell_button import CellButtonDelegate
+from cdmw.ui.page_header import PANEL_GAP, new_panel
 
 LANE_CATALOG = "vo_catalog"
 LANE_SUBTITLES = "vo_subtitles"
@@ -69,11 +70,15 @@ class VoiceoverPage(QWidget):
         self._pending_wem = ""
         self._languages_set = False
 
-        layout = QVBoxLayout(self)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.setSpacing(PANEL_GAP)
+        lines, layout = new_panel(self)
+        page.addWidget(lines, 1)
         self.status_label = QLabel("Voice lines are listed when this page is first shown.")
         self.status_label.setObjectName("audioStudioVoiceStatus")
+        self.status_label.setProperty("hint", True)
         self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
 
         from cdmw.ui.wrapping_layout import WrappingLayout
 
@@ -139,18 +144,16 @@ class VoiceoverPage(QWidget):
         header.setSectionResizeMode(_REPLACE_COLUMN, QHeaderView.ResizeMode.Fixed)
         self.table.setMinimumHeight(140)
         layout.addWidget(self.table, 1)
+        layout.addWidget(self.status_label)
 
         self.advisory_label = QLabel("")
         self.advisory_label.setObjectName("audioStudioDmmAdvisory")
         self.advisory_label.setWordWrap(True)
         layout.addWidget(self.advisory_label)
 
-        self.subtitle_preview_card = QFrame()
+        self.subtitle_preview_card, sub_layout = new_panel(self)
         self.subtitle_preview_card.setObjectName("audioStudioSubtitleCard")
-        self.subtitle_preview_card.setProperty("surfaceCard", True)
-        sub_layout = QVBoxLayout(self.subtitle_preview_card)
-        sub_layout.setContentsMargins(8, 6, 8, 6)
-        sub_layout.setSpacing(2)
+        page.addWidget(self.subtitle_preview_card)
         self.subtitle_meta_label = QLabel("Select a voice line to read all of it here.")
         self.subtitle_meta_label.setObjectName("HintLabel")
         self.subtitle_meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -160,10 +163,7 @@ class VoiceoverPage(QWidget):
         self.subtitle_preview_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         sub_layout.addWidget(self.subtitle_meta_label)
         sub_layout.addWidget(self.subtitle_preview_label)
-        layout.addWidget(self.subtitle_preview_card)
 
-        actions = WrappingLayout()
-        actions.setSpacing(6)
         self.replace_button = QPushButton("Replace...")
         self.replace_button.setObjectName("audioStudioReplaceVoice")
         self.replace_button.setToolTip("Put the selected lines in the list below, where Match Files from Folder... "
@@ -183,11 +183,10 @@ class VoiceoverPage(QWidget):
         self.cancel_export_button = QPushButton("Cancel Saving")
         self.cancel_export_button.setObjectName("audioStudioCancelExport")
         self.cancel_export_button.hide()
-        for widget in (self.replace_button, self.edit_subtitle_button, self.export_button, self.cancel_export_button):
-            actions.addWidget(widget)
-        layout.addLayout(actions)
         self.audition = AuditionPanel(self)
-        layout.addWidget(self.audition)
+        self.audition.add_tools(self.replace_button, self.edit_subtitle_button, self.export_button,
+                                self.cancel_export_button)
+        sub_layout.addWidget(self.audition)
 
         self._filter_timer = QTimer(self)
         self._filter_timer.setSingleShot(True)

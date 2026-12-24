@@ -33,7 +33,8 @@ from cdmw.models import TextureEditorSourceBinding
 from cdmw.services.item_icon_service import ItemIconService
 from cdmw.services.workspace_layout import workspace_paths
 from cdmw.ui.item_icons.controller import ItemIconRecordListMixin
-from cdmw.ui.item_icons.panels import build_library_panel, build_preview_panel, build_roots_panel
+from cdmw.ui.item_icons.panels import build_header, build_library_panel, build_preview_panel, build_roots_panel
+from cdmw.ui.page_header import page_layout
 from cdmw.ui.item_icons.target_catalogue import ItemIconTargetCatalogue
 from cdmw.ui.item_icons.workers import ItemIconWorkerMixin
 from cdmw.ui.item_icons.state import (
@@ -112,9 +113,8 @@ class ItemIconLibraryTab(ItemIconRecordListMixin, ItemIconWorkerMixin, QWidget):
         self._selection_preview_timer.setInterval(self.SELECTION_PREVIEW_DEBOUNCE_MS)
         self._selection_preview_timer.timeout.connect(self._refresh_selected_record_previews)
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(8, 8, 8, 8)
-        root_layout.setSpacing(6)
+        root_layout = page_layout(self)
+        root_layout.addWidget(build_header(self))
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)

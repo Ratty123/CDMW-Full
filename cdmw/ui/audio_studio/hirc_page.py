@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.audio.hirc_tree import NODE_MEDIA, filter_tree
 from cdmw.ui.audio_studio.audition import AuditionPanel
+from cdmw.ui.page_header import new_panel
 
 _NODE_ROLE = Qt.ItemDataRole.UserRole + 1
 _PATH_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -46,9 +47,7 @@ class HircEventsPage(QWidget):
         self._base_header_text = ""
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left, left_layout = new_panel()
         self.bank_filter = QLineEdit()
         self.bank_filter.setObjectName("audioStudioBankFilter")
         self.bank_filter.setPlaceholderText("Search banks")
@@ -61,9 +60,7 @@ class HircEventsPage(QWidget):
         left_layout.addWidget(self.bank_list, 1)
         left_layout.addWidget(self.bank_count_label)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        right, right_layout = new_panel()
         self.header_label = QLabel("Choose a bank.")
         self.header_label.setObjectName("audioStudioBankHeader")
         self.header_label.setWordWrap(True)
@@ -104,6 +101,7 @@ class HircEventsPage(QWidget):
         splitter.setStretchFactor(1, 3)
         splitter.setSizes([280, 820])
         layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
 
         self._bank_filter_timer = QTimer(self)

@@ -44,6 +44,7 @@ from cdmw.ui.text_search.export_actions import TextSearchExportMixin
 from cdmw.ui.text_search.preview_panel import TextSearchPreviewMixin
 from cdmw.ui.text_search.remote_catalogue import TextSearchArchiveCatalogueMixin
 from cdmw.ui.text_search.workers import TextSearchExportWorker, TextSearchPreviewWorker, TextSearchWorker
+from cdmw.ui.page_header import header_bar, new_panel, page_layout
 from cdmw.ui.work_progress import WorkProgressBar
 from cdmw.ui.widgets import (
     CodePreviewEditor,
@@ -57,6 +58,11 @@ from cdmw.ui.widgets import (
     make_tree_columns_persistent,
     responsive_sidebar_bounds,
 )
+
+
+#: The results and the preview: how narrow each may get, and its share of the page.
+PANEL_MINIMUMS = [280, 320]
+PANEL_SHARES = [45, 55]
 
 
 class TextSearchTab(
@@ -136,41 +142,33 @@ class TextSearchTab(
         self._column_autofit_timer.setInterval(80)
         self._column_autofit_timer.timeout.connect(self.auto_fit_columns)
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(8, 8, 8, 8)
-        root_layout.setSpacing(6)
-
-        self.main_splitter = QSplitter(Qt.Horizontal)
-        self.main_splitter.setChildrenCollapsible(False)
-        root_layout.addWidget(self.main_splitter, stretch=1)
-
-        controls_group = QFrame()
-        controls_group.setProperty("surfaceCard", True)
-        controls_layout = QVBoxLayout(controls_group)
-        controls_layout.setContentsMargins(8, 8, 8, 8)
-        controls_layout.setSpacing(6)
+        root_layout = page_layout(self)
+        header, header_row = header_bar("TextSearchHeader")
+        root_layout.addWidget(header)
 
         self.query_edit = QLineEdit()
         self.query_edit.setPlaceholderText("Text to find, e.g. material or <Texture")
         self.query_edit.setClearButtonEnabled(True)
         self.query_edit.setMinimumWidth(0)
-        controls_layout.addWidget(self.query_edit)
+        header_row.addWidget(self.query_edit, 1)
 
-        search_row = QHBoxLayout()
-        search_row.setSpacing(6)
         self.search_button = QPushButton("Search")
         self.search_button.setProperty("primaryAction", True)
         self.stop_button = QPushButton("Stop")
         self.stop_button.setEnabled(False)
-        for button in (self.search_button, self.stop_button):
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            button.setMinimumWidth(0)
-            search_row.addWidget(button)
-        controls_layout.addLayout(search_row)
+        header_row.addWidget(self.stop_button)
+        header_row.addWidget(self.search_button)
 
+        options, options_layout = new_panel()
         self.options_section = CollapsibleSection("Options")
         self.options_section.body_layout.addLayout(self._build_options_grid(base_dir))
-        controls_layout.addWidget(self.options_section)
+        options_layout.addWidget(self.options_section)
+        options_layout.setContentsMargins(4, 4, 4, 4)
+        root_layout.addWidget(options)
+
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter.setChildrenCollapsible(False)
+        root_layout.addWidget(self.main_splitter, stretch=1)
 
         self.results_summary_label = QLabel("No text search has been run yet.")
         self.results_summary_label.setObjectName("HintLabel")
@@ -183,9 +181,6 @@ class TextSearchTab(
         self.search_progress_bar.setValue(0)
         self.search_progress_bar.setFormat("Ready")
         self.search_progress_bar.setMaximumHeight(18)
-        controls_layout.addWidget(self.results_summary_label)
-        controls_layout.addWidget(self.search_progress_label)
-        controls_layout.addWidget(self.search_progress_bar)
 
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
@@ -195,22 +190,8 @@ class TextSearchTab(
         self.log_section = CollapsibleSection("Search Log")
         self.log_section.body_layout.addWidget(self.log_view, stretch=1)
         self.log_section.body_layout.addWidget(self.clear_log_button, alignment=Qt.AlignLeft)
-        controls_layout.addWidget(self.log_section)
-        controls_layout.addStretch(1)
-        # The opened log takes the free height; closed, everything stays at the top.
-        self.log_section.toggled.connect(
-            lambda opened: (
-                controls_layout.setStretchFactor(self.log_section, 1 if opened else 0),
-                controls_layout.setStretch(controls_layout.count() - 1, 0 if opened else 1),
-            )
-        )
-        self.main_splitter.addWidget(controls_group)
 
-        results_group = QFrame()
-        results_group.setProperty("surfaceCard", True)
-        results_layout = QVBoxLayout(results_group)
-        results_layout.setContentsMargins(0, 0, 0, 0)
-        results_layout.setSpacing(0)
+        results_group, results_layout = new_panel()
         self.results_tree = QTreeWidget()
         self.results_tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.results_tree.setAlternatingRowColors(False)
@@ -245,7 +226,7 @@ class TextSearchTab(
         # Under the list they act on, and only there while it has something to export.
         self.export_bar = QWidget()
         export_layout = QHBoxLayout(self.export_bar)
-        export_layout.setContentsMargins(8, 8, 8, 8)
+        export_layout.setContentsMargins(0, 0, 0, 0)
         export_layout.setSpacing(6)
         self.export_selected_button = QPushButton("Export Selected")
         self.export_selected_button.setToolTip("Save the selected files in the folder chosen under Options.")
@@ -255,13 +236,17 @@ class TextSearchTab(
         export_layout.addWidget(self.export_all_button)
         export_layout.addStretch(1)
         results_layout.addWidget(self.export_bar)
+        # What the search found and does, under its list; the log folds out below.
+        results_layout.addWidget(self.results_summary_label)
+        progress_row = QHBoxLayout()
+        progress_row.setSpacing(6)
+        progress_row.addWidget(self.search_progress_label, 1)
+        progress_row.addWidget(self.search_progress_bar)
+        results_layout.addLayout(progress_row)
+        results_layout.addWidget(self.log_section)
         self.main_splitter.addWidget(results_group)
 
-        preview_group = QFrame()
-        preview_group.setProperty("surfaceCard", True)
-        preview_layout = QVBoxLayout(preview_group)
-        preview_layout.setContentsMargins(8, 8, 8, 8)
-        preview_layout.setSpacing(6)
+        preview_group, preview_layout = new_panel()
         self.preview_title_label = QLabel("Select a matching file")
         self.preview_title_label.setObjectName("FlatSectionTitle")
         self.preview_title_label.setWordWrap(True)
@@ -318,20 +303,12 @@ class TextSearchTab(
         preview_layout.addLayout(preview_toolbar)
         preview_layout.addWidget(self.preview_text_edit, stretch=1)
         self.main_splitter.addWidget(preview_group)
-        controls_min = 270
-        controls_max = 460
-        results_min = 240
-        preview_min = 320
-        controls_group.setMinimumWidth(controls_min)
-        controls_group.setMaximumWidth(controls_max)
-        results_group.setMinimumWidth(results_min)
-        preview_group.setMinimumWidth(preview_min)
-        self.main_splitter.setStretchFactor(0, 26)
-        self.main_splitter.setStretchFactor(1, 30)
-        self.main_splitter.setStretchFactor(2, 44)
-        self.main_splitter.setSizes(
-            build_responsive_splitter_sizes(1200, [26, 30, 44], [controls_min, results_min, preview_min])
-        )
+        for index, (group, minimum, share) in enumerate(
+            zip((results_group, preview_group), PANEL_MINIMUMS, PANEL_SHARES, strict=True)
+        ):
+            group.setMinimumWidth(minimum)
+            self.main_splitter.setStretchFactor(index, share)
+        self.main_splitter.setSizes(build_responsive_splitter_sizes(1200, PANEL_SHARES, PANEL_MINIMUMS))
         QTimer.singleShot(0, self.apply_responsive_splitter_sizes)
         self._column_autofit_timer.start()
 
@@ -474,15 +451,17 @@ class TextSearchTab(
         self._refresh_preview_selections(focus_current=False)
 
     def set_splitter_sizes(self, sizes: Sequence[int]) -> None:
+        # Settings saved when the search options were a third panel hold its width first.
+        sizes = list(sizes)[-len(PANEL_MINIMUMS):]
         if sizes:
-            minimums = [270, 240, 320]
+            minimums = PANEL_MINIMUMS
             total_width = max(self.width() - 24, sum(minimums))
             self.main_splitter.setSizes(
                 clamp_splitter_sizes(
                     total_width,
                     sizes,
                     minimums,
-                    fallback_weights=[26, 30, 44],
+                    fallback_weights=PANEL_SHARES,
                 )
             )
 
@@ -490,10 +469,10 @@ class TextSearchTab(
         return self.main_splitter.sizes()
 
     def apply_responsive_splitter_sizes(self, total_width: Optional[int] = None) -> None:
-        minimums = [270, 240, 320]
+        minimums = PANEL_MINIMUMS
         available_width = total_width or max(self.width() - 24, sum(minimums))
         self.main_splitter.setSizes(
-            build_responsive_splitter_sizes(available_width, [26, 30, 44], minimums)
+            build_responsive_splitter_sizes(available_width, PANEL_SHARES, minimums)
         )
         self._column_autofit_timer.start()
 

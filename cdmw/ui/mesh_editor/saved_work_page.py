@@ -76,6 +76,7 @@ from cdmw.services.item_package_saved_work import add_item_package_file
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.mesh_editor.saved_work_combine import SavedWorkCombineFlow, combine_reason
 from cdmw.ui.mesh_editor.saved_work_sources import normalized_archive_path
+from cdmw.ui.page_header import page_layout, use_page_tabs
 
 ALL_WORK = "\x00all"
 #: The empty list's states (P11 step 6).
@@ -241,38 +242,26 @@ class SavedWorkPage(QWidget):
         self.combine_flow.busy_changed.connect(lambda _busy: self._sync_buttons())
         self.combine_flow.finished.connect(self._combine_finished)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
-        cmd_bar = QFrame(self)
-        cmd_bar.setObjectName("SavedWorkCommandBar")
-        cmd_bar.setProperty("commandBar", True)
-        toolbar = QHBoxLayout(cmd_bar)
-        toolbar.setContentsMargins(8, 6, 8, 6)
-        toolbar.setSpacing(6)
-        self.filter_edit = QLineEdit(cmd_bar)
+        layout = page_layout(self)
+        self.filter_edit = QLineEdit(self)
         self.filter_edit.setObjectName("SavedWorkFilter")
         self.filter_edit.setPlaceholderText("Filter by name, game file or notes")
         self.filter_edit.setClearButtonEnabled(True)
         self.filter_edit.textChanged.connect(lambda _text: self._populate())
-        toolbar.addWidget(self.filter_edit, 1)
-        self.add_folder_button = QPushButton("Add Mod Folder...", cmd_bar)
+        self.add_folder_button = QPushButton("Add Mod Folder...", self)
         self.add_folder_button.setObjectName("SavedWorkAddFolder")
         self.add_folder_button.setToolTip(
             "List a mod folder built before saved drafts existed, or by someone else. "
             "Continue Editing then opens its finished mesh as a new edit pass."
         )
-        self.refresh_button = QPushButton("Refresh", cmd_bar)
+        self.refresh_button = QPushButton("Refresh", self)
         self.refresh_button.setObjectName("SavedWorkRefresh")
-        self.add_package_button = QPushButton("Add Item Package...", cmd_bar)
+        self.add_package_button = QPushButton("Add Item Package...", self)
         self.add_package_button.setObjectName("SavedWorkAddPackage")
         self.add_package_button.setToolTip(
             "List a .cdmw item package written before Drafts & Mods kept them, or by someone else. "
             "Continue Editing then rebuilds its settings from the package."
         )
-        toolbar.addWidget(self.add_folder_button)
-        toolbar.addWidget(self.add_package_button)
-        toolbar.addWidget(self.refresh_button)
 
         # The saved work, and the .cdmwproj project workspace (plan #6) that builds one mod of it.
         self.tabs = QTabWidget(self)
@@ -280,13 +269,12 @@ class SavedWorkPage(QWidget):
         layout.addWidget(self.tabs, 1)
         self.saved_page = QWidget(self.tabs)
         saved_layout = QVBoxLayout(self.saved_page)
-        saved_layout.setContentsMargins(0, 8, 0, 0)
-        saved_layout.setSpacing(6)
-        saved_layout.addWidget(cmd_bar)
+        saved_layout.setContentsMargins(0, 0, 0, 0)
         self.splitter = splitter = QSplitter(Qt.Orientation.Horizontal, self.saved_page)
         splitter.setChildrenCollapsible(False)
         saved_layout.addWidget(splitter, 1)
         self.tabs.addTab(self.saved_page, "Saved work")
+        use_page_tabs(self.tabs, (self.add_folder_button, self.add_package_button, self.refresh_button))
         from cdmw.ui.saved_work.project_panel import ProjectWorkspacePanel
 
         self.project_workspace = ProjectWorkspacePanel(
@@ -362,6 +350,7 @@ class SavedWorkPage(QWidget):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
+        layout.addWidget(self.filter_edit)
         self.table = QTableWidget(0, 7, panel)
         self.table.setObjectName("SavedWorkTable")
         self.table.setProperty("_cdmwKeepFixedColumns", True)

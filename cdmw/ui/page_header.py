@@ -45,6 +45,15 @@ def panel(widget: QWidget, *, padding: int | None = PANEL_PADDING) -> QWidget:
     return widget
 
 
+def new_panel(parent: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
+    """An empty panel and the column its rows go into."""
+
+    box = QWidget(parent)
+    column = QVBoxLayout(box)
+    column.setSpacing(GAP)
+    return panel(box), column
+
+
 def header_bar(name: str, parent: QWidget | None = None) -> tuple[QFrame, QHBoxLayout]:
     """An empty header bar and the row its controls go into."""
 
@@ -56,6 +65,14 @@ def header_bar(name: str, parent: QWidget | None = None) -> tuple[QFrame, QHBoxL
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(GAP)
     return bar, row
+
+
+def page_title(text: str, parent: QWidget | None = None) -> QLabel:
+    """The page's name, where a page with modes has its modes."""
+
+    label = QLabel(text, parent)
+    label.setObjectName("PageTitle")
+    return label
 
 
 def use_page_tabs(tabs: QTabWidget, tools: Iterable[QWidget] = ()) -> QWidget:
@@ -88,5 +105,5 @@ def header_status(label: QLabel) -> QLabel:
 
 __all__ = [
     "GAP", "PAGE_MARGIN", "PANEL_GAP", "PANEL_PADDING",
-    "header_bar", "header_status", "page_layout", "panel", "use_page_tabs",
+    "header_bar", "header_status", "new_panel", "page_layout", "page_title", "panel", "use_page_tabs",
 ]

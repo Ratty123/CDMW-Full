@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.page_header import panel
+
 
 class SoundConfigPage(QWidget):
     def __init__(self, studio) -> None:
@@ -21,6 +23,7 @@ class SoundConfigPage(QWidget):
         self.setObjectName("audioStudioConfigPage")
         self.views = ()
         layout = QVBoxLayout(self)
+        panel(self)
         hint = QLabel(
             "The game's sound config files, read only. Editing them is not offered: what they control has not "
             "been confirmed in game. Names that .pasound resolves are listed beside the text."

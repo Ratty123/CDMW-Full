@@ -21,8 +21,10 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.library.item_icons import ITEM_ICON_DEFAULT_BACKGROUND_MODE, normalize_item_icon_background_mode
+from cdmw.ui.page_header import PANEL_GAP, header_bar, new_panel, page_title
 from cdmw.ui.panel_widgets import CollapsibleSection
 from cdmw.ui.widgets import PreviewLabel, PreviewScrollArea
+from cdmw.ui.wrapping_layout import WrappingLayout
 
 
 class _PathHintLabel(QLabel):
@@ -55,14 +57,25 @@ class _PathHintLabel(QLabel):
             self.setVisible(bool(self._full_text.strip()))
 
 
+def build_header(tab: object) -> QWidget:
+    """The page's name, and the two ways to put the finished icon into a mod."""
+
+    bar, row = header_bar("ItemIconsHeader")
+    tab.add_to_loose_mod_button = QPushButton("Add to a Mod Folder...")
+    tab.add_to_loose_mod_button.setToolTip("Put the icon into a loose mod folder that you already have.")
+    tab.export_generated_button = QPushButton("Export Icon...")
+    tab.export_generated_button.setProperty("primaryAction", True)
+    tab.export_generated_button.setToolTip("Write the icon into a folder you choose, with the game's own path.")
+    row.addWidget(page_title("Item Icons"))
+    row.addStretch(1)
+    row.addWidget(tab.add_to_loose_mod_button)
+    row.addWidget(tab.export_generated_button)
+    return bar
+
+
 def build_roots_panel(tab: object) -> QWidget:
-    panel = QWidget()
-    layout = QVBoxLayout(panel)
-    layout.setContentsMargins(0, 0, 6, 0)
-    layout.setSpacing(6)
     roots_group = QGroupBox("Picture Folders")
     roots_layout = QVBoxLayout(roots_group)
-    roots_layout.setContentsMargins(6, 6, 6, 6)
     roots_layout.setSpacing(6)
     tab.roots_list = QListWidget()
     tab.roots_list.setMinimumHeight(48)
@@ -88,13 +101,12 @@ def build_roots_panel(tab: object) -> QWidget:
     tab.roots_status_label = _PathHintLabel("")
     tab.roots_status_label.setContentsMargins(0, 2, 0, 2)
     roots_layout.addWidget(tab.roots_status_label)
-    layout.addWidget(roots_group, stretch=1)
 
     tab.add_root_button.clicked.connect(tab.add_library_root)
     tab.remove_root_button.clicked.connect(tab.remove_selected_library_root)
     tab.rescan_button.clicked.connect(lambda _checked=False: tab.scan_library(show_status=True))
     tab.open_edited_folder_button.clicked.connect(tab.open_edited_folder)
-    return panel
+    return roots_group
 
 
 #: The icon sources' empty states (P11 step 6).
@@ -103,10 +115,7 @@ ICON_SOURCES_NONE_FOUND_TEXT = "No icon images were found in your folders. Add a
 
 
 def build_library_panel(tab: object) -> QWidget:
-    panel = QWidget()
-    layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 6, 0)
-    layout.setSpacing(6)
+    box, layout = new_panel()
     # P11 step 6: with no icon sources, the filter and the list give their place to an
     # empty state that adds a folder (or rescans the folders already added).
     from cdmw.ui.empty_states import ActionEmptyState, EmptyStateSwitch
@@ -147,7 +156,6 @@ def build_library_panel(tab: object) -> QWidget:
     tab.library_status_label = QLabel("No pictures yet.")
     tab.library_status_label.setObjectName("HintLabel")
     tab.library_status_label.setWordWrap(True)
-    tab.library_status_label.setContentsMargins(4, 2, 4, 2)
     layout.addWidget(tab.library_status_label)
 
     tab.filter_edit.textChanged.connect(lambda _text="": tab._schedule_records_tree_population())
@@ -155,18 +163,18 @@ def build_library_panel(tab: object) -> QWidget:
     tab.records_tree.currentItemChanged.connect(lambda current, _previous: tab._handle_record_selection(current))
     tab.records_tree.itemDoubleClicked.connect(lambda _item, _column: tab.open_selected_in_texture_editor())
     tab.records_tree.customContextMenuRequested.connect(tab._show_records_context_menu)
-    return panel
+    return box
 
 
 def build_preview_panel(tab: object) -> QWidget:
-    panel = QWidget()
-    layout = tab._item_icons_preview_layout = QVBoxLayout(panel)
-    layout.setContentsMargins(6, 0, 0, 0)
-    layout.setSpacing(6)
+    steps = QWidget()
+    layout = tab._item_icons_preview_layout = QVBoxLayout(steps)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(PANEL_GAP)
 
     source_group = tab.source_group = QGroupBox("1. Picture")
     source_layout = tab._item_icons_source_layout = QVBoxLayout(source_group)
-    source_layout.setContentsMargins(6, 6, 6, 6)
+    source_layout.setContentsMargins(8, 8, 8, 8)
     source_layout.setSpacing(6)
     tab.source_preview_label = PreviewLabel("Select a picture in the list.")
     tab.source_preview_scroll = PreviewScrollArea()
@@ -219,7 +227,7 @@ def build_preview_panel(tab: object) -> QWidget:
 
     item_group = tab.item_group = QGroupBox("2. Game Icon to Replace")
     item_layout = QVBoxLayout(item_group)
-    item_layout.setContentsMargins(6, 6, 6, 6)
+    item_layout.setContentsMargins(8, 8, 8, 8)
     item_layout.setSpacing(6)
     tab.target_filter_edit = QLineEdit()
     tab.target_filter_edit.setMinimumWidth(0)
@@ -238,19 +246,17 @@ def build_preview_panel(tab: object) -> QWidget:
     tab.open_target_archive_button = QPushButton("Show in Browse Archives")
     tab.refresh_targets_button = QPushButton("Refresh")
     tab.refresh_targets_button.setToolTip("Read the game's icon list again.")
-    item_actions = QHBoxLayout()
-    item_actions.setContentsMargins(0, 0, 0, 0)
+    item_actions = WrappingLayout()
     item_actions.setSpacing(6)
     item_actions.addWidget(tab.use_archive_selection_button)
     item_actions.addWidget(tab.open_target_archive_button)
     item_actions.addWidget(tab.refresh_targets_button)
-    item_actions.addStretch(1)
     item_layout.addLayout(item_actions)
     layout.addWidget(item_group)
 
     target_group = tab.target_group = QGroupBox("3. Result")
     target_layout = tab._item_icons_target_layout = QVBoxLayout(target_group)
-    target_layout.setContentsMargins(6, 6, 6, 6)
+    target_layout.setContentsMargins(8, 8, 8, 8)
     target_layout.setSpacing(6)
     background_row = QHBoxLayout()
     background_row.setContentsMargins(0, 0, 0, 0)
@@ -280,18 +286,6 @@ def build_preview_panel(tab: object) -> QWidget:
     target_layout.addWidget(tab.final_preview_scroll, stretch=1)
     tab.target_meta_label = _PathHintLabel("", hide_when_empty=True)
     target_layout.addWidget(tab.target_meta_label)
-    export_row = QHBoxLayout()
-    export_row.setContentsMargins(0, 0, 0, 0)
-    export_row.setSpacing(6)
-    tab.export_generated_button = QPushButton("Export Icon...")
-    tab.export_generated_button.setProperty("primaryAction", True)
-    tab.export_generated_button.setToolTip("Write the icon into a folder you choose, with the game's own path.")
-    tab.add_to_loose_mod_button = QPushButton("Add to a Mod Folder...")
-    tab.add_to_loose_mod_button.setToolTip("Put the icon into a loose mod folder that you already have.")
-    export_row.addStretch(1)
-    export_row.addWidget(tab.add_to_loose_mod_button)
-    export_row.addWidget(tab.export_generated_button)
-    target_layout.addLayout(export_row)
     layout.addWidget(target_group, stretch=1)
 
     tab.save_metadata_button.clicked.connect(tab.save_selected_metadata)
@@ -314,12 +308,13 @@ def build_preview_panel(tab: object) -> QWidget:
         preview.set_empty_minimum_size(QSize(96, 72))
         scroll.setWidgetResizable(True)
         scroll.setMinimumHeight(84)
-    return panel
+    return steps
 
 
 
 
 __all__ = [
+    "build_header",
     "build_library_panel",
     "build_preview_panel",
     "build_roots_panel",

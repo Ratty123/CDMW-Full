@@ -21,6 +21,7 @@ from cdmw.domain.audio.audio_batch_plan import bank_sound_target
 from cdmw.domain.audio.hirc_tree import versions_of
 from cdmw.ui.audio_studio.audition import AuditionPanel
 from cdmw.ui.audio_studio.cell_button import CellButtonDelegate
+from cdmw.ui.page_header import new_panel
 
 _SOUND_ROLE = Qt.ItemDataRole.UserRole + 1
 _MEDIA_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -36,9 +37,7 @@ class SoundsPage(QWidget):
         self.view = None
         self._paths: dict[tuple[str, int], str] = {}
 
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
+        left, left_layout = new_panel()
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("audioStudioSoundSearch")
         self.search_edit.setPlaceholderText("Search sounds")
@@ -61,9 +60,7 @@ class SoundsPage(QWidget):
         left_layout.addWidget(self.sounds, 1)
         left_layout.addWidget(self.count_label)
 
-        right = QWidget()
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
+        right, right_layout = new_panel()
         self.title_label = QLabel("Choose a sound.")
         self.title_label.setObjectName("audioStudioSoundTitle")
         self.title_label.setWordWrap(True)
@@ -108,6 +105,7 @@ class SoundsPage(QWidget):
         splitter.setStretchFactor(1, 2)
         splitter.setSizes([660, 440])
         layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
 
         self._search_timer = QTimer(self)

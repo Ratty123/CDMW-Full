@@ -419,6 +419,14 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         color: {theme["text"]};
         font-weight: 400;
     }}
+    QLabel#PageTitle {{
+        padding: 0px 6px 0px 2px;
+        color: {theme["text_strong"]};
+        font-weight: 600;
+    }}
+    QLabel[hint="true"] {{
+        color: {theme["text_muted"]};
+    }}
     QLabel#FlatSectionTitle {{
         padding: 0px;
         font-weight: 600;

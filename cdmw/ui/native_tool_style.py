@@ -797,10 +797,7 @@ def native_tool_stylesheet(theme: Dict[str, str]) -> str:
         border_strong_hex,
         220 if high_contrast else (180 if light_theme else 145),
     )
-    params["selection_inactive"] = _rgba_css(
-        accent_hex,
-        72 if high_contrast else (34 if light_theme else 44),
-    )
+    params["selection_inactive"] = theme["accent_soft"]  # chosen looks the same in every list
     ink, dimmed = theme.get("text_muted", "#9ca3af"), theme.get("button_disabled_text", "#6b7280")
     params["combo_chevron"] = _image_rule(_chevron_png_url(ink))
     params["primary_chevron"] = _image_rule(_chevron_png_url(theme.get("accent_text", ink)))
