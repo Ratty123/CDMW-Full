@@ -724,7 +724,6 @@ _NATIVE_TOOL_QSS = """
     QLabel#DdsFlowValue,
     QLabel#GuidanceChip,
     QLabel#GuidanceValue,
-    QLabel#SettingsPerformanceOverview,
     QLabel#ArchivePreviewHealthLabel[attention="true"] {{
         border-radius: 4px;
     }}
@@ -745,29 +744,6 @@ _NATIVE_TOOL_QSS = """
         background: {warning_bg};
         border: 1px solid {warning_border};
         border-radius: 4px;
-    }}
-    QWidget#SettingsSectionNavPanel {{
-        background: {field_alt};
-        border: none;
-        border-right: 1px solid {border};
-    }}
-    QListWidget#SettingsSectionNav {{
-        background: transparent;
-        border: none;
-        border-radius: 0px;
-        padding: 6px 6px;
-    }}
-    QListWidget#SettingsSectionNav::item {{
-        border-radius: 4px;
-        margin: 1px 0px;
-        padding: 5px 8px;
-    }}
-    QListWidget#SettingsSectionNav::item:selected,
-    QListWidget#SettingsSectionNav::item:selected:!active {{
-        background: {accent_soft};
-        border: 1px solid {accent};
-        color: {text_strong};
-        font-weight: 600;
     }}
     QFrame#MeshEditorEntryBar {{
         border-radius: 0px;

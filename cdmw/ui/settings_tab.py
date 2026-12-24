@@ -78,6 +78,7 @@ from cdmw.services.dmm_runtime_mount import SHOW_MOUNTED_MODS_SETTING
 from cdmw.services.settings_service import MESH_EXPORT_TEXTURE_LIMIT, read_mesh_export_texture_limit
 from cdmw.ui.dmm_mounted_mods_group import DmmMountedModsGroup
 from cdmw.ui.workspace_folder_group import WorkspaceFolderGroup
+from cdmw.ui.page_header import PANEL_GAP, PANEL_PADDING, page_layout as new_page_layout, panel
 from cdmw.ui.widgets import CollapsibleSection
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.domain.camera_bindings import (
@@ -107,6 +108,24 @@ def mesh_history_limits() -> tuple[int, int]:
 
     service = MeshService()
     return int(service.max_history), int(service.max_history_bytes) // (1024 * 1024)
+
+#: One label column and one field width on every Settings page.
+LABEL_WIDTH = 190
+FIELD_WIDTH = 320
+
+
+def _even_form(form: QFormLayout) -> None:
+    """Stand the fields of ``form`` in one column, as wide as their values need."""
+
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+    for row in range(form.rowCount()):
+        label = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+        if label is not None and label.widget() is not None:
+            label.widget().setMinimumWidth(LABEL_WIDTH)
+        field = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+        if field is not None and isinstance(field.widget(), QComboBox):
+            field.widget().setMinimumWidth(FIELD_WIDTH)
+
 
 class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, QWidget):
     theme_changed = Signal(str)
@@ -155,9 +174,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self._appearance_sync_timer.timeout.connect(self._sync_appearance_settings)
         self._last_applied_appearance_state: Dict[str, object] = {}
 
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+        root_layout = new_page_layout(self)
 
         self._build_settings_navigation(root_layout)
         self.workspace_folder_group = WorkspaceFolderGroup(settings, self)
@@ -195,7 +212,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.import_language_button.setToolTip(
             "Import a translated JSON language file. Custom languages are stored beside the app settings and can be selected here."
         )
-        language_controls_layout.addWidget(self.language_combo, stretch=1)
+        self.language_combo.setMinimumWidth(FIELD_WIDTH)
+        language_controls_layout.addWidget(self.language_combo)
         language_controls_layout.addWidget(self.export_language_button)
         language_controls_layout.addWidget(self.import_language_button)
         appearance_layout.addRow("Language", language_controls)
@@ -271,6 +289,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         )
         appearance_layout.addRow("Log color scheme", self.log_color_scheme_combo)
         appearance_layout.addRow("Preview/details color scheme", self.preview_color_scheme_combo)
+        _even_form(appearance_layout)
         self.appearance_page_layout.addWidget(self.appearance_group)
 
         startup_group = QGroupBox("Startup")
@@ -296,9 +315,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             group.setObjectName("SettingsPerformanceCard")
             group.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             grid = QGridLayout(group)
-            grid.setContentsMargins(6, 8, 6, 6)
-            grid.setHorizontalSpacing(0)
-            grid.setVerticalSpacing(0)
+            grid.setContentsMargins(8, 8, 8, 8)
+            grid.setVerticalSpacing(6)
             return group, grid
 
         def _add_performance_row(
@@ -312,13 +330,12 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         ) -> int:
             row_widget = QFrame()
             row_widget.setObjectName("SettingsPerformanceRow")
-            row_widget.setProperty("firstRow", row == 0)
             row_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
             row_layout = QGridLayout(row_widget)
-            row_layout.setContentsMargins(8, 8, 8, 8)
+            row_layout.setContentsMargins(0, 0, 0, 0)
             row_layout.setHorizontalSpacing(12)
-            row_layout.setVerticalSpacing(4)
-            row_layout.setColumnStretch(0, 1)
+            row_layout.setColumnMinimumWidth(0, LABEL_WIDTH)
+            row_layout.setColumnStretch(1, 1)
 
             label_widget = QLabel(label)
             label_widget.setObjectName("SettingsPerformanceField")
@@ -332,7 +349,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             if isinstance(control, QComboBox):
                 control.setMinimumContentsLength(18)
                 control.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-            row_layout.addWidget(control, 1, 0, alignment=Qt.AlignLeft | Qt.AlignTop)
+            row_layout.addWidget(control, 0, 1, alignment=Qt.AlignLeft | Qt.AlignVCenter)
             grid.addWidget(row_widget, row, 0, 1, 2)
             return row + 1
 
@@ -342,14 +359,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         performance_content_layout = QVBoxLayout(performance_content)
         performance_content_layout.setContentsMargins(0, 0, 0, 0)
-        performance_content_layout.setSpacing(6)
+        performance_content_layout.setSpacing(PANEL_GAP)
 
         performance_grid_widget = QWidget()
         performance_grid_widget.setObjectName("SettingsPerformanceGrid")
         performance_grid_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         performance_grid = WrappingLayout(performance_grid_widget, columns=2)
         performance_grid.setContentsMargins(0, 0, 0, 0)
-        performance_grid.setSpacing(12)
+        performance_grid.setSpacing(PANEL_GAP)
 
         workload_group, workload_layout = _performance_group("Overall Workload")
         self.archive_resource_profile_combo = QComboBox()
@@ -587,9 +604,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         performance_host_layout = QHBoxLayout(performance_host)
         performance_host_layout.setContentsMargins(0, 0, 0, 0)
         performance_host_layout.setSpacing(0)
-        performance_host_layout.addStretch(1)
-        performance_host_layout.addWidget(performance_content, stretch=50)
-        performance_host_layout.addStretch(1)
+        performance_host_layout.addWidget(performance_content)
         self.archive_performance_page_layout.addWidget(performance_host)
         self.viewport_defaults_group = QGroupBox("3D Viewport Defaults")
         viewport_defaults_layout = QFormLayout(self.viewport_defaults_group)
@@ -631,6 +646,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.viewport_defaults_group.setToolTip(
             "Global defaults applied when any 3D viewport opens. Changes in the Mesh Editor Viewport panel stay local to that session and do not overwrite these defaults."
         )
+        _even_form(viewport_defaults_layout)
         self.appearance_page_layout.addWidget(self.viewport_defaults_group)
 
         preview_group = QGroupBox("3D Preview / Graphics")
@@ -1153,15 +1169,15 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         settings_workspace = QWidget()
         settings_workspace_layout = QHBoxLayout(settings_workspace)
         settings_workspace_layout.setContentsMargins(0, 0, 0, 0)
-        settings_workspace_layout.setSpacing(0)
+        settings_workspace_layout.setSpacing(PANEL_GAP)
         root_layout.addWidget(settings_workspace, stretch=1)
 
         self.section_nav_panel = QWidget()
         self.section_nav_panel.setObjectName("SettingsSectionNavPanel")
         self.section_nav_panel.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
         section_nav_layout = QVBoxLayout(self.section_nav_panel)
-        section_nav_layout.setContentsMargins(0, 0, 0, 0)
         section_nav_layout.setSpacing(0)
+        panel(self.section_nav_panel)
 
         self.section_nav_list = QListWidget()
         self.section_nav_list.setObjectName("SettingsSectionNav")
@@ -1191,8 +1207,8 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             content = QWidget()
             scroll_area.setWidget(content)
             layout = QVBoxLayout(content)
-            layout.setContentsMargins(8, 8, 8, 8)
-            layout.setSpacing(6)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(PANEL_GAP)
             layout.setAlignment(Qt.AlignTop)
             page_title = QLabel(title)
             page_title.setObjectName("SectionHeader")
@@ -1200,6 +1216,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             page_title.setToolTip(summary_text)
             item.setToolTip(summary_text)
             layout.addWidget(page_title)
+            page_title.hide()  # The chosen row beside the page names it.
             self.section_stack.addWidget(scroll_area)
             self._settings_section_layouts[key] = layout
             return layout
@@ -1261,7 +1278,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         self.section_nav_list.setCurrentRow(0)
 
     def _apply_section_nav_style(self) -> None:
-        nav_font_size = self.current_data_font_size()
+        nav_font_size = self.current_ui_font_size()
         nav_font = QFont(self.section_nav_list.font())
         nav_font.setFamily(self.current_ui_font_family())
         nav_font.setPointSize(nav_font_size)
@@ -1276,14 +1293,14 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             ),
             default=0,
         )
-        nav_width = max(154, min(220, widest_label + 42))
+        nav_width = max(150, min(220, widest_label + 42))
         nav_height = (
-            18
+            2
             + (self.section_nav_list.count() * row_height)
             + (max(0, self.section_nav_list.count() - 1) * self.section_nav_list.spacing())
         )
         self.section_nav_panel.setFixedWidth(nav_width)
-        self.section_nav_list.setFixedWidth(nav_width)
+        self.section_nav_list.setFixedWidth(nav_width - 2 * PANEL_PADDING)
         self.section_nav_list.setFixedHeight(nav_height)
         for row in range(self.section_nav_list.count()):
             item = self.section_nav_list.item(row)
@@ -1294,7 +1311,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
         """Place app setup and path controls at the top of Settings without duplicating state."""
         self._show_section_as_page_content(setup_section)
         self.setup_page_layout.insertWidget(1, setup_section)
-        self.paths_page_layout.insertWidget(2, paths_section)
+        self.paths_page_layout.insertWidget(2, panel(paths_section, padding=4))
 
     def add_archive_locations_section(self, archive_locations_section: QWidget) -> None:
         """Open the Paths page on the game folder, always in view."""

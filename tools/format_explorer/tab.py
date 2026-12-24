@@ -12,17 +12,14 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QSizePolicy,
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QTextBrowser,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -30,13 +27,12 @@ from cdmw.services.active_ui_translation import (
     active_ui_localizer,
     translate_active_ui_text,
 )
+from cdmw.ui.page_header import header_bar, new_panel, page_layout, page_title, panel
 
 from .catalogue import NO_REMAINING_NOTE, FormatRow, detail_text_segments, filter_rows, groups, headline, load_rows
 from .workflows import OPERATION_LABELS
 
 _ALL = "All areas"
-_EDITABLE = QColor(63, 143, 69, 72)
-_READ_ONLY = QColor(161, 122, 44, 72)
 _TOOL_LINK_PREFIX = "cdmw-tool:"
 _SHOW_READ_ONLY_LINK = "cdmw-filter:read-only"
 _TOOL_KEYS = {
@@ -74,15 +70,13 @@ def _semantic_colors(palette: QPalette) -> dict[str, QColor]:
             "good": QColor("#4ade80"),
             "warn": QColor("#fbbf24"),
             "muted": muted,
-            "good_bg": QColor(63, 143, 69, 64),
-            "warn_bg": QColor(180, 128, 36, 56),
+            "strong": palette.color(QPalette.Text),
         }
     return {
         "good": QColor("#146c32"),
         "warn": QColor("#9a4406"),
         "muted": muted,
-        "good_bg": QColor(22, 130, 56, 32),
-        "warn_bg": QColor(180, 108, 12, 32),
+        "strong": palette.color(QPalette.Text),
     }
 
 
@@ -221,19 +215,10 @@ class FormatExplorerTab(QWidget):
     # ------------------------------------------------------------------ widgets
 
     def _build_ui(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer = page_layout(self)
 
-        toolbar_card = QFrame()
-        toolbar_card.setProperty("surfaceCard", True)
-        toolbar_layout = QVBoxLayout(toolbar_card)
-        toolbar_layout.setContentsMargins(10, 8, 10, 8)
-        toolbar_layout.setSpacing(6)
-
-        controls = QHBoxLayout()
-        controls.setSpacing(8)
-        controls.addWidget(QLabel("Find"))
+        header, controls = header_bar("FormatExplorerHeader")
+        controls.addWidget(page_title("Inspect File Formats"))
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Extension, area, tool or operation (e.g. texture, mesh, .paa)")
         self.search_box.setClearButtonEnabled(True)
@@ -244,11 +229,19 @@ class FormatExplorerTab(QWidget):
         self.group_box.setProperty("_i18n_translate_combo_items", True)
         self.group_box.currentIndexChanged.connect(self._refresh)
         controls.addWidget(self.group_box, 1)
-        self.count_label = QLabel("")
-        self.count_label.setObjectName("HintLabel")
-        controls.addWidget(self.count_label)
-        toolbar_layout.addLayout(controls)
+        outer.addWidget(header)
+        # What the list is based on: the count's tooltip; on the page only when it could not be read.
+        self.headline_label = QLabel("")
+        self.headline_label.setObjectName("HintLabel")
+        self.headline_label.setWordWrap(True)
+        self.headline_label.setVisible(False)
+        outer.addWidget(self.headline_label)
 
+        self.main_splitter = QSplitter(Qt.Horizontal)
+        self.main_splitter.setChildrenCollapsible(False)
+        outer.addWidget(self.main_splitter, 1)
+
+        table_panel, table_layout = new_panel()
         filter_row = QHBoxLayout()
         filter_row.setSpacing(12)
         self.editable_only = QCheckBox("Only what I can edit")
@@ -263,23 +256,10 @@ class FormatExplorerTab(QWidget):
         self.include_absent.toggled.connect(self._refresh)
         filter_row.addWidget(self.include_absent)
         filter_row.addStretch(1)
-        toolbar_layout.addLayout(filter_row)
-
-        self.headline_label = QLabel("")
-        self.headline_label.setObjectName("HintLabel")
-        self.headline_label.setWordWrap(True)
-        toolbar_layout.addWidget(self.headline_label)
-        outer.addWidget(toolbar_card)
-
-        self.main_splitter = QSplitter(Qt.Horizontal)
-        self.main_splitter.setChildrenCollapsible(False)
-        outer.addWidget(self.main_splitter, 1)
-
-        table_card = QFrame()
-        table_card.setProperty("surfaceCard", True)
-        table_card_layout = QVBoxLayout(table_card)
-        table_card_layout.setContentsMargins(0, 0, 0, 0)
-        table_card_layout.setSpacing(0)
+        self.count_label = QLabel("")
+        self.count_label.setObjectName("HintLabel")
+        filter_row.addWidget(self.count_label)
+        table_layout.addLayout(filter_row)
 
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
@@ -307,8 +287,8 @@ class FormatExplorerTab(QWidget):
         self.table.itemSelectionChanged.connect(self._on_selected)
         self.table.installEventFilter(self)
         self.table.viewport().installEventFilter(self)
-        table_card_layout.addWidget(self.table)
-        self.main_splitter.addWidget(table_card)
+        table_layout.addWidget(self.table, 1)
+        self.main_splitter.addWidget(table_panel)
 
         self.detail = QTextBrowser()
         self.detail.setOpenExternalLinks(False)
@@ -317,6 +297,7 @@ class FormatExplorerTab(QWidget):
             lambda url: self._follow_detail_link(url.toString())
         )
         self.detail.setMinimumWidth(250)
+        panel(self.detail, padding=None)
         self.main_splitter.addWidget(self.detail)
         self.main_splitter.setStretchFactor(0, 77)
         self.main_splitter.setStretchFactor(1, 23)
@@ -329,8 +310,10 @@ class FormatExplorerTab(QWidget):
             self._rows = load_rows()
         except Exception as error:  # noqa: BLE001 - never take the window down
             self.headline_label.setText(f"Could not read the capability manifest: {error}")
+            self.headline_label.setVisible(True)
             return
         self.headline_label.setText(headline(self._rows))
+        self.count_label.setToolTip(self.headline_label.text())
         self.group_box.blockSignals(True)
         self.group_box.clear()
         self.group_box.addItem(_ALL, None)
@@ -441,34 +424,18 @@ class FormatExplorerTab(QWidget):
 
     def _apply_semantic_colors(self) -> None:
         colors = _semantic_colors(_active_palette(self.table))
-        strong_font = QFont(self.table.font())
-        strong_font.setWeight(QFont.Weight.DemiBold)
-        normal_font = QFont(self.table.font())
         for index, row in enumerate(self._shown):
             ext_item = self.table.item(index, 0)
             if ext_item is not None:
-                if row.moddable:
-                    ext_item.setBackground(colors["good_bg"])
-                    ext_item.setForeground(colors["good"])
-                    ext_item.setFont(strong_font)
-                elif row.shipped and row.decode != "none":
-                    ext_item.setBackground(colors["warn_bg"])
-                    ext_item.setForeground(colors["warn"])
-                    ext_item.setFont(normal_font)
-                else:
-                    ext_item.setData(Qt.ItemDataRole.BackgroundRole, None)
-                    ext_item.setData(Qt.ItemDataRole.ForegroundRole, None)
-                    ext_item.setFont(normal_font)
+                ext_item.setForeground(colors["strong"] if row.moddable else colors["muted"])
             read_item = self.table.item(index, 3)
             if read_item is not None:
                 tone = _read_tone(row)
                 read_item.setForeground(colors[tone])
-                read_item.setFont(strong_font if tone != "muted" else normal_font)
             write_item = self.table.item(index, 4)
             if write_item is not None:
                 tone = _write_tone(row)
                 write_item.setForeground(colors[tone])
-                write_item.setFont(strong_font if tone != "muted" else normal_font)
 
     def _measure_column_widths(self) -> None:
         header = self.table.horizontalHeader()

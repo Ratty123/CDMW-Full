@@ -325,7 +325,6 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
 
         rows = content.findChildren(QFrame, "SettingsPerformanceRow")
         self.assertEqual(11, len(rows))
-        self.assertEqual(4, sum(bool(row.property("firstRow")) for row in rows))
         for row in rows:
             row_layout = row.layout()
             self.assertIsInstance(row_layout, QGridLayout)
@@ -527,7 +526,6 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
     def test_settings_expose_performance_page_and_new_fields(self) -> None:
         source = Path("cdmw/ui/settings_tab.py").read_text(encoding="utf-8")
         dialog_source = Path("cdmw/ui/model_preview_settings_dialog.py").read_text(encoding="utf-8")
-        theme_source = Path("cdmw/ui/themes.py").read_text(encoding="utf-8")
         self.assertIn('"Performance"', source)
         self.assertIn('workload_group, workload_layout = _performance_group("Overall Workload")', source)
         self.assertIn('archive_list_group, archive_list_layout = _performance_group("Archive List Loading")', source)
@@ -542,9 +540,6 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         self.assertIn("performance_content.setMaximumWidth(1480)", source)
         self.assertIn('performance_grid_widget.setObjectName("SettingsPerformanceGrid")', source)
         self.assertIn("performance_grid = WrappingLayout(performance_grid_widget, columns=2)", source)
-        self.assertIn("QGroupBox#SettingsPerformanceCard", theme_source)
-        self.assertIn("QFrame#SettingsPerformanceRow", theme_source)
-        self.assertIn('QFrame#SettingsPerformanceRow[firstRow="true"]', theme_source)
         self.assertIn("Recommended start: Balanced preset", source)
         self.assertIn("Balanced (recommended)", source)
         self.assertIn("Faster indexing (more CPU / possible lag)", source)

@@ -45,7 +45,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QInputDialog,
@@ -54,13 +53,16 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QTableView,
     QVBoxLayout,
     QWidget,
 )
 
 from cdmw.domain.game_languages import game_language_name
+from cdmw.ui.mesh_editor.elided_label import ElidedLabel
 from cdmw.ui.next_step import highlight_next_step
+from cdmw.ui.page_header import GAP, NoteLabel, header_bar, new_panel, page_layout, page_title
 
 from .catalogue import (
     TranslationCatalogue,
@@ -304,57 +306,45 @@ class TranslationStudioTab(QWidget):
     # ------------------------------------------------------------------ widgets
 
     def _build_ui(self) -> None:
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(10, 10, 10, 10)
-        outer.setSpacing(8)
+        outer = page_layout(self)
 
-        toolbar_card = QFrame()
-        toolbar_card.setProperty("surfaceCard", True)
-        toolbar_layout = QVBoxLayout(toolbar_card)
-        toolbar_layout.setContentsMargins(10, 8, 10, 8)
-        toolbar_layout.setSpacing(6)
-
-        source = QHBoxLayout()
-        source.setSpacing(8)
+        header, row = header_bar("TranslationHeader")
+        row.addWidget(page_title("Edit Translations"))
+        row.addWidget(QLabel("Language"))
+        self.language_box = QComboBox()
+        self.language_box.setMinimumContentsLength(10)
+        row.addWidget(self.language_box)
+        row.addWidget(QLabel("Show alongside"))
+        self.reference_box = QComboBox()
+        self.reference_box.setMinimumContentsLength(10)
+        row.addWidget(self.reference_box)
+        self.load_button = QPushButton("Load")
+        self.load_button.clicked.connect(self._on_load)
+        row.addWidget(self.load_button)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedWidth(120)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setVisible(False)
+        row.addWidget(self.progress_bar)
+        self.status_label = ElidedLabel()
+        self.status_label.setObjectName("HintLabel")
+        self.status_label.setText("Pick a language and load it.")
+        self.status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.status_label, 1)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self._populate_languages)
+        row.addWidget(self.refresh_button)
         self.open_file_button = QPushButton("Open File…")
         self.open_file_button.setToolTip("Open a language table (.paloc) from a folder on this PC.")
         self.open_file_button.clicked.connect(self._on_open_file)
-        source.addWidget(self.open_file_button)
+        row.addWidget(self.open_file_button)
+        outer.addWidget(header)
+        # Where the list of languages came from; shown while it loads and when it could not be read.
         self.archive_label = QLabel()
         self.archive_label.setObjectName("HintLabel")
         self.archive_label.setWordWrap(True)
-        source.addWidget(self.archive_label, 1)
-        self.refresh_button = QPushButton("Refresh")
-        self.refresh_button.clicked.connect(self._populate_languages)
-        source.addWidget(self.refresh_button)
-        toolbar_layout.addLayout(source)
-
-        picker = QHBoxLayout()
-        picker.setSpacing(8)
-        picker.addWidget(QLabel("Language"))
-        self.language_box = QComboBox()
-        self.language_box.setMinimumContentsLength(10)
-        picker.addWidget(self.language_box)
-        picker.addWidget(QLabel("Show alongside"))
-        self.reference_box = QComboBox()
-        self.reference_box.setMinimumContentsLength(10)
-        picker.addWidget(self.reference_box)
-        self.load_button = QPushButton("Load")
-        self.load_button.setProperty("primaryAction", True)
-        self.load_button.clicked.connect(self._on_load)
-        picker.addWidget(self.load_button)
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setFixedWidth(150)
-        self.progress_bar.setMaximumHeight(16)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setVisible(False)
-        picker.addWidget(self.progress_bar)
-        self.status_label = QLabel("Pick a language and load it.")
-        self.status_label.setObjectName("HintLabel")
-        self.status_label.setWordWrap(True)
-        picker.addWidget(self.status_label, 1)
-        toolbar_layout.addLayout(picker)
-        outer.addWidget(toolbar_card)
+        self.archive_label.setVisible(False)
+        outer.addWidget(self.archive_label)
 
         # P11 step 6: everything below works on a loaded table. Until one is loaded the
         # area gives its place to an empty state that says what to do next.
@@ -369,8 +359,10 @@ class TranslationStudioTab(QWidget):
         self.editor_switch = EmptyStateSwitch(self.editor_area, self.empty_state)
         outer.addWidget(self.editor_switch, 1)
 
+        lines, lines_layout = new_panel()
+        area.addWidget(lines, 1)
         search = QHBoxLayout()
-        search.setSpacing(8)
+        search.setSpacing(GAP)
         search.addWidget(QLabel("Find"))
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Text or key, e.g. Greymane or questdialog_main")
@@ -398,13 +390,7 @@ class TranslationStudioTab(QWidget):
         self.hits_label = QLabel("")
         self.hits_label.setObjectName("HintLabel")
         search.addWidget(self.hits_label)
-        area.addLayout(search)
-
-        table_card = QFrame()
-        table_card.setProperty("surfaceCard", True)
-        table_card_layout = QVBoxLayout(table_card)
-        table_card_layout.setContentsMargins(0, 0, 0, 0)
-        table_card_layout.setSpacing(0)
+        lines_layout.addLayout(search)
 
         self.model = TranslationTableModel()
         self.model.dataChanged.connect(self._on_table_changed)
@@ -428,11 +414,10 @@ class TranslationStudioTab(QWidget):
         # A second language only takes room once one is loaded beside the first.
         self.table.setColumnHidden(REFERENCE, True)
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
-        table_card_layout.addWidget(self.table)
-        area.addWidget(table_card, 1)
+        lines_layout.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(8)
+        actions.setSpacing(GAP)
         self.revert_button = QPushButton("Revert line")
         self.revert_button.setToolTip("Restore the selected line from the loaded table.")
         self.revert_button.clicked.connect(self._on_revert)
@@ -453,24 +438,20 @@ class TranslationStudioTab(QWidget):
         self.ai_settings_button.setToolTip("Choose a provider and paste an API key.")
         self.ai_settings_button.clicked.connect(self._on_ai_settings)
         actions.addWidget(self.ai_settings_button)
-        actions.addStretch(1)
         self.hint_label = QLabel(
             "Double-click a text to change it."
         )
+        self.hint_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.hint_label.setObjectName("HintLabel")
         self.hint_label.setWordWrap(True)
         actions.addWidget(self.hint_label, 1)
-        area.addLayout(actions)
+        lines_layout.addLayout(actions)
 
         area.addWidget(self._build_export())
         self._sync_empty_state()
 
     def _build_export(self) -> QWidget:
-        box = QFrame()
-        box.setProperty("surfaceCard", True)
-        layout = QVBoxLayout(box)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(6)
+        box, layout = new_panel()
         top_row = QHBoxLayout()
         top_row.setSpacing(8)
         title = QLabel("Export as a mod")
@@ -485,7 +466,7 @@ class TranslationStudioTab(QWidget):
         self.export_fields = QWidget()
         row = QHBoxLayout(self.export_fields)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
+        row.setSpacing(GAP)
         row.addWidget(QLabel("Mod name"))
         self.mod_name = QLineEdit("Translation tweak")
         row.addWidget(self.mod_name, 2)
@@ -493,14 +474,13 @@ class TranslationStudioTab(QWidget):
         self.mod_author = QLineEdit()
         row.addWidget(self.mod_author, 1)
         self.export_button = QPushButton("Build Mod…")
+        self.export_button.setProperty("primaryAction", True)
         self.export_button.setToolTip("Save the changed lines as a mod folder for DMM.")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(self._on_export_clicked)
         row.addWidget(self.export_button)
         layout.addWidget(self.export_fields)
-        self.export_note = QLabel("")
-        self.export_note.setObjectName("HintLabel")
-        self.export_note.setWordWrap(True)
+        self.export_note = NoteLabel()
         layout.addWidget(self.export_note)
         return box
 
@@ -548,7 +528,14 @@ class TranslationStudioTab(QWidget):
 
     def _update_archive_label(self) -> None:
         root = self._game_root()
-        self.archive_label.setText(f"Game archives: {root}" if root else "Game archives: not configured")
+        self._say_source(f"Game archives: {root}" if root else "Game archives: not configured")
+
+    def _say_source(self, text: str, *, shown: bool = False) -> None:
+        """Where the languages came from: on the page only while it matters, else beside the list as a tooltip."""
+
+        self.archive_label.setText(text)
+        self.archive_label.setVisible(shown)
+        self.language_box.setToolTip(text)
 
     def _populate_languages(self) -> None:
         """List languages on a worker; even warm cache validation performs filesystem I/O."""
@@ -570,10 +557,10 @@ class TranslationStudioTab(QWidget):
         if self._thread is None:
             self.progress_bar.setVisible(False)
         if not root:
-            self.archive_label.setText("Set the game path in Settings > Paths, or open a .paloc file.")
+            self._say_source("Set the game path in Settings > Paths, or open a .paloc file.")
             self._sync_empty_state()
             return
-        self.archive_label.setText(f"Loading archive catalogue: {root}")
+        self._say_source(f"Loading archive catalogue: {root}", shown=True)
         if self._thread is None:
             self._show_busy_progress()
         self._language_thread = QThread()
@@ -613,14 +600,14 @@ class TranslationStudioTab(QWidget):
         if self._thread is None:
             self.progress_bar.setVisible(False)
         if error or languages is None:
-            self.archive_label.setText(f"Could not list languages: {error}")
+            self._say_source(f"Could not list languages: {error}", shown=True)
             QTimer.singleShot(0, self, self._sync_empty_state)
             return
         languages = tuple(languages)
         self.language_box.clear()
         self.reference_box.clear()
         if not languages:
-            self.archive_label.setText(f"No string tables found in: {self._game_root()}")
+            self._say_source(f"No string tables found in: {self._game_root()}", shown=True)
             QTimer.singleShot(0, self, self._sync_empty_state)
             return
         for code in languages:
@@ -632,7 +619,7 @@ class TranslationStudioTab(QWidget):
         if "eng" in languages:
             self.language_box.setCurrentIndex(languages.index("eng"))
         self._update_load_controls()
-        self.archive_label.setText(f"{len(languages)} languages available in: {self._game_root()}")
+        self._say_source(f"{len(languages)} languages available in: {self._game_root()}")
         if self._pending_focus is not None:
             lang, key = self._pending_focus
             QTimer.singleShot(0, self, lambda lang=lang, key=key: self.focus_entry(lang, key))

@@ -52,38 +52,25 @@ def build_app_palette(theme_key: str) -> QPalette:
 
 def _settings_navigation_stylesheet(theme: Dict[str, str]) -> str:
     return f"""
-    QWidget#SettingsSectionNavPanel {{
-        background: {theme["field_alt"]};
-        border: none;
-        border-right: 1px solid {theme["border"]};
-    }}
     QListWidget#SettingsSectionNav {{
         background: transparent;
         border: none;
-        border-radius: 0px;
-        padding: 6px 6px;
+        padding: 0px;
         outline: 0;
     }}
     QListWidget#SettingsSectionNav::item {{
         background: transparent;
         color: {theme["text"]};
-        border: 1px solid transparent;
-        border-radius: 4px;
+        border: none;
+        border-radius: 5px;
         margin: 1px 0px;
-        padding: 5px 8px;
+        padding: 0px 8px;
     }}
     QListWidget#SettingsSectionNav::item:hover {{
         background: {theme["button_hover"]};
-        border-color: {theme["border"]};
         color: {theme["text_strong"]};
     }}
     QListWidget#SettingsSectionNav::item:selected {{
-        background: {theme["accent_soft"]};
-        border: 1px solid {theme["accent"]};
-        color: {theme["text_strong"]};
-        font-weight: 600;
-    }}
-    QListWidget#SettingsSectionNav::item:selected:!active {{
         background: {theme["accent_soft"]};
         color: {theme["text_strong"]};
     }}
@@ -605,58 +592,6 @@ def _app_controls_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> 
     """
 
 
-def _settings_performance_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
-    return f"""
-    QLabel#SettingsPerformanceOverview {{
-        color: {theme["text_strong"]};
-        background: {theme["field_alt"]};
-        border: 1px solid {theme["border_strong"]};
-        border-left: 3px solid {theme["accent"]};
-        border-radius: 6px;
-        padding: 9px 12px;
-        font-weight: 600;
-    }}
-    QGroupBox#SettingsPerformanceCard {{
-        color: {theme["text"]};
-        background: {theme["surface"]};
-        border: 1px solid {theme["border"]};
-        border-radius: 6px;
-        margin-top: 0px;
-        padding: 22px 6px 6px 6px;
-        font-weight: 400;
-    }}
-    QGroupBox#SettingsPerformanceCard::title {{
-        subcontrol-origin: padding;
-        subcontrol-position: top left;
-        left: 10px;
-        top: 5px;
-        margin: 0px;
-        padding: 0px 2px;
-        color: {theme["text_muted"]};
-        background: transparent;
-        font-weight: 600;
-    }}
-    QFrame#SettingsPerformanceRow {{
-        background: transparent;
-        border: none;
-        border-top: 1px solid {theme["border"]};
-    }}
-    QFrame#SettingsPerformanceRow[firstRow="true"] {{
-        border-top: none;
-    }}
-    QLabel#SettingsPerformanceField {{
-        color: {theme["text_strong"]};
-        background: transparent;
-        font-weight: 600;
-    }}
-    QLabel#SettingsPerformanceNote {{
-        color: {theme["text_muted"]};
-        background: transparent;
-        font-weight: 400;
-    }}
-    """
-
-
 _MARK_FOLDER = Path(tempfile.gettempdir()) / "cdmw-theme-marks"
 
 
@@ -835,7 +770,6 @@ def _app_status_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> st
         color: {theme["text_muted"]};
         background: transparent;
     }}
-    """ + _settings_performance_stylesheet(theme, metrics) + f"""
     QLabel#ArchivePreviewHealthLabel {{
         color: {theme["text_muted"]};
         background: transparent;
