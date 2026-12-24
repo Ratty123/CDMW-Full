@@ -4740,6 +4740,14 @@
       "reason": "Opens a folder in the system file browser outside CDMW; tools report the path instead."
     },
     {
+      "key": "menu:cdmw/ui/list_columns.py|<label>",
+      "tool": "app.ui_act"
+    },
+    {
+      "key": "menu:cdmw/ui/list_columns.py|<self.tr(FITTING_TEXT)>",
+      "tool": "app.ui_act"
+    },
+    {
       "key": "menu:cdmw/ui/mesh_editor/replace_from_archive_dialog.py|DMM Body Mod...",
       "tool": "mesh.refit_body_sources"
     },
