@@ -81,11 +81,11 @@ existing editor documents, never deletes sources or built packages, and does not
 each intervening document. **Open in Edit** deliberately opens one asset; returning to
 Replace preserves its edits, history, and matched original. Auto-Match remains explicit,
 and unresolved originals must be chosen before building. Choose **Game archives** or
-**Local DDS folder** beside **Auto-Match originals**. **Choose Folder...** selects a
+**Local DDS folder** beside **Originals from**. **Choose Folder...** selects a
 whole local originals folder, including subfolders;
 
-Auto-Match retries see newly added originals. The **Selected file** row's **Choose Local
-DDS...** and **Choose Archive DDS...** assign one original to one replacement. Replace
+Auto-Match retries see newly added originals. **Choose Local DDS...** and **Choose
+Archive DDS...** below the list assign one original to the selected replacement. Replace
 has its own import and matching controls, and **Export > Replacement Mod...** builds
 the package. The other modes' texture list is hidden in this mode. File-only builds read the current
 source files through the existing package builder; DDS encoding policy is unchanged.

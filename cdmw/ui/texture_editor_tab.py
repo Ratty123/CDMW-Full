@@ -54,7 +54,7 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.textures.editor_presets import texture_editor_dds_presets
 from cdmw.services.texture_editor_service import native_texture_editor_backend_status_text
-from cdmw.ui.page_header import PANEL_GAP, panel
+from cdmw.ui.page_header import PANEL_GAP, NoteLabel, panel
 from cdmw.ui.texture_workflow.editor_action_state import (
     texture_editor_guide_action_state,
     texture_editor_history_action_state,
@@ -446,9 +446,8 @@ class TextureEditorTab(
         self.warning_label.setWordWrap(True)
         self.warning_label.setVisible(False)
 
-        self.status_label = QLabel("Open a PNG, DDS, or project to start editing.")
+        self.status_label = NoteLabel()
         self.status_label.setObjectName("StatusLabel")
-        self.status_label.setWordWrap(True)
         self.status_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
         self.status_label.setMinimumHeight(36)
         self.native_dds_preset_combo = QComboBox()

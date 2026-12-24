@@ -21,12 +21,6 @@ from cdmw.constants import UI_FONT_SIZE_MAX, UI_FONT_SIZE_MIN
 
 WINDOW_SIZES = [(1280, 900), (1920, 1080)]
 TEXT_SIZES = range(UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX + 1)
-#: Known limit (REPORT-4 section 7): at 1280 px and 15 or 16 pt a few labels ("Which
-#: Textures & Mod Package", "Allow unique basename fallback") are wider than the whole
-#: stacked page, and display_scaling.protect_control_text keeps every control at its full
-#: one-line text width. Letting them elide or wrap loops that layout today. These sizes must
-#: still be stacked (the most room there is); they may scroll sideways, by no more than this.
-KNOWN_TOO_NARROW = {(1280, 15), (1280, 16)}
 
 
 @pytest.fixture
@@ -93,10 +87,6 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
         _apply_text_size(app, window, size)
         scroll = textures.upscale_controls
         viewport = scroll.viewport()
-        if (width, size) in KNOWN_TOO_NARROW:
-            if not textures.upscale_sidebar_stacked():
-                failures.append(f"{size} pt: too narrow, yet not stacked above the preview")
-            continue
         if scroll.horizontalScrollBar().maximum() != 0:
             failures.append(f"{size} pt: scrolls sideways by {scroll.horizontalScrollBar().maximum()}")
         if textures.left_panel.width() > viewport.width():
@@ -116,7 +106,7 @@ def test_upscale_controls_never_scroll_sideways_at_any_text_size(shell, window_s
             failures.append(f"{size} pt: stacked though the controls fit beside the preview")
         if not textures.upscale_sidebar_stacked() and needed > splitter.width():
             failures.append(f"{size} pt: beside the preview though the controls do not fit")
-    assert failures == []
+    assert not failures, "\n".join(failures)
     # Leaving Upscale puts the sidebar back beside the preview.
     textures.set_texture_mode("edit")
     _settle(app)
@@ -158,4 +148,4 @@ def test_replace_queue_keeps_its_selected_file_row_on_one_line_at_any_text_size(
                             f"(queue {sizes[0]}, row needs {matcher.queue_row_one_line_width()}, room {room})")
         if sum(matcher.main_splitter.sizes()) > matcher.main_splitter.width():
             failures.append(f"{size} pt: Replace's panes are wider than the page")
-    assert failures == []
+    assert not failures, "\n".join(failures)

@@ -103,6 +103,8 @@ _LAZY_BRIDGE_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "_mesh_editor_route_active_builder_action",
             "_mesh_editor_action_requested",
             "_modify_current_archive_original_mesh",
+            "_open_local_mesh_editor_file",
+            "_handle_mesh_editor_dropped_paths",
         ),
     ),
     (

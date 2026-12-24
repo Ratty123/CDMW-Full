@@ -149,7 +149,9 @@ class TextureEditorToolCoordinationMixin:
         self.canvas.set_tool(tool_key)
         self.canvas.set_clone_source_point(tool_state.clone_source_point)
         self._refresh_tool_visibility()
-        self._set_status(texture_editor_tool_status_text(tool_key), False)
+        # Without a texture no tool works, and the canvas says what to do first.
+        if self.document is not None:
+            self._set_status(texture_editor_tool_status_text(tool_key), False)
 
     def set_recolor_tool_settings(
         self,

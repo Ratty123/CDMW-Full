@@ -238,7 +238,7 @@ def test_without_scanned_archives_the_studio_says_what_to_do(app, tmp_path) -> N
     workspace = AudioStudioWorkspace(AudioStudioHost(entries_by_normalized_path=dict, cache_dir=tmp_path))
     workspace.show()
     app.processEvents()
-    assert "Scan the game's archives" in workspace.status_label.text()
+    assert "Scan the game" in workspace.status_label.text()
     workspace.shutdown()
     workspace.deleteLater()
     app.processEvents()

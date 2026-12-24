@@ -9069,7 +9069,7 @@ MESSAGE_REFERENCE = [
     "message": "A clip path must be plain ASCII text of at most {MAX_STRING_BYTES} characters.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/action_chart_link_dialog.py": 116
+      "cdmw/ui/archive_browser/action_chart_link_dialog.py": 117
     }
   },
   {
@@ -9894,7 +9894,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive catalogue changed before verification. Refresh the archives.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 261
+      "cdmw/services/archive_verification_process.py": 278
     }
   },
   {
@@ -10808,7 +10808,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive verification failed.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 239
+      "cdmw/services/archive_verification_process.py": 256
     }
   },
   {
@@ -10816,7 +10816,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive verification omitted source indexes.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 247
+      "cdmw/services/archive_verification_process.py": 264
     }
   },
   {
@@ -10824,7 +10824,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive verification produced no complete result ({code}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 236
+      "cdmw/services/archive_verification_process.py": 253
     }
   },
   {
@@ -10832,7 +10832,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive verification returned a different catalogue generation.",
     "recovery": "stale",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 241
+      "cdmw/services/archive_verification_process.py": 258
     }
   },
   {
@@ -10840,7 +10840,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive verification returned incomplete index witnesses.",
     "recovery": "format",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 245
+      "cdmw/services/archive_verification_process.py": 262
     }
   },
   {
@@ -11008,7 +11008,7 @@ MESSAGE_REFERENCE = [
     "message": "Bone {clash} already exists; choose another prefix.",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 725
+      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 726
     }
   },
   {
@@ -11169,7 +11169,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot control archive verification: {control_errors[0]}",
     "recovery": "input",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 229
+      "cdmw/services/archive_verification_process.py": 246
     }
   },
   {
@@ -11435,7 +11435,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/archive_path_export.py": 39,
-      "cdmw/ui/archive_browser/path_export_dialog.py": 109
+      "cdmw/ui/archive_browser/path_export_dialog.py": 108
     }
   },
   {
@@ -11757,8 +11757,8 @@ MESSAGE_REFERENCE = [
     "message": "Could not build preview for {label}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 328,
-      "cdmw/ui/archive_browser/source_picker_dialog.py": 301
+      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 329,
+      "cdmw/ui/archive_browser/source_picker_dialog.py": 299
     }
   },
   {
@@ -11870,7 +11870,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read loose donor folder: {message}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 1323
+      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 1324
     }
   },
   {
@@ -11974,7 +11974,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save the draft: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 823
+      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 824
     }
   },
   {
@@ -12455,7 +12455,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed, and your patches are kept: {outcome.message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 914
+      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 916
     }
   },
   {
@@ -12575,7 +12575,7 @@ MESSAGE_REFERENCE = [
     "message": "Fix the error above to see it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 579
+      "cdmw/ui/archive_browser/pab_bone_editor_dialog.py": 580
     }
   },
   {
@@ -14158,7 +14158,7 @@ MESSAGE_REFERENCE = [
     "message": "Not found: {query}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 646
+      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 648
     }
   },
   {
@@ -15387,8 +15387,8 @@ MESSAGE_REFERENCE = [
     "message": "Preview failed for {label}: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 329,
-      "cdmw/ui/archive_browser/source_picker_dialog.py": 302
+      "cdmw/ui/archive_browser/attachment_donor_picker_dialog.py": 330,
+      "cdmw/ui/archive_browser/source_picker_dialog.py": 300
     }
   },
   {
@@ -15428,7 +15428,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview reference preview rejected the canonical package.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/reference_preview.py": 326
+      "cdmw/ui/archive_browser/reference_preview.py": 327
     }
   },
   {
@@ -15925,7 +15925,7 @@ MESSAGE_REFERENCE = [
     "message": "Save failed: {outcome.message}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 890
+      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 892
     }
   },
   {
@@ -18517,7 +18517,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported archive verification request.",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/services/archive_verification_process.py": 258
+      "cdmw/services/archive_verification_process.py": 275
     }
   },
   {
@@ -21282,7 +21282,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(replacement)} byte(s) at 0x{self._selected_offset} exceeds file length.",
     "recovery": "limits",
     "sources": {
-      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 716
+      "cdmw/ui/archive_browser/hex_inspector_dialog.py": 718
     }
   },
   {
@@ -21843,7 +21843,7 @@ MESSAGE_REFERENCE = [
     "message": "- missing real metadata: {detail}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_workspace_part_01.py": 533
+      "cdmw/ui/archive_browser/hkx_editor_dialog_workspace_part_01.py": 534
     }
   },
   {
@@ -21851,7 +21851,7 @@ MESSAGE_REFERENCE = [
     "message": "- rejected structural changes: {len(_frame.rejected)}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_workspace_part_01.py": 590
+      "cdmw/ui/archive_browser/hkx_editor_dialog_workspace_part_01.py": 591
     }
   },
   {
@@ -22061,7 +22061,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not check what else uses {path}: {exc_text}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 867
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 865
     }
   },
   {
@@ -22077,7 +22077,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not display the embedded 3D preview: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 312
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 313
     }
   },
   {
@@ -22141,7 +22141,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load the embedded HKX 3D preview: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 383
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 384
     }
   },
   {
@@ -22173,7 +22173,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not parse current XML: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_01.py": 549
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_01.py": 550
     }
   },
   {
@@ -22181,7 +22181,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read the capability manifest: {error}",
     "recovery": "format",
     "sources": {
-      "tools/format_explorer/tab.py": 331
+      "tools/format_explorer/tab.py": 312
     }
   },
   {
@@ -22197,7 +22197,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not read {path}: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1422
+      "cdmw/ui/speed_prefabs/workspace.py": 1421
     }
   },
   {
@@ -22341,7 +22341,7 @@ MESSAGE_REFERENCE = [
     "message": "ERROR: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 623
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 640
     }
   },
   {
@@ -22421,7 +22421,7 @@ MESSAGE_REFERENCE = [
     "message": "Factors cannot be applied",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1811
+      "cdmw/ui/speed_prefabs/workspace.py": 1810
     }
   },
   {
@@ -22501,7 +22501,7 @@ MESSAGE_REFERENCE = [
     "message": "HKX editor could not build an editable XML document.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 595
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 612
     }
   },
   {
@@ -22581,7 +22581,7 @@ MESSAGE_REFERENCE = [
     "message": "HKX {document_label} import found no supported numeric geometry changes.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 502
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 518
     }
   },
   {
@@ -22589,7 +22589,7 @@ MESSAGE_REFERENCE = [
     "message": "HKX {document_label} import reader returned invalid data.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 552
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 569
     }
   },
   {
@@ -22813,7 +22813,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing semantics:",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_physics_part_01.py": 223
+      "cdmw/ui/archive_browser/hkx_editor_dialog_physics_part_01.py": 224
     }
   },
   {
@@ -22821,7 +22821,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing/source: {item.text(5)}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_physics_part_01.py": 226
+      "cdmw/ui/archive_browser/hkx_editor_dialog_physics_part_01.py": 227
     }
   },
   {
@@ -22925,7 +22925,7 @@ MESSAGE_REFERENCE = [
     "message": "No supported numeric HKX differences were found; loose mod export was skipped.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 445
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 461
     }
   },
   {
@@ -22949,7 +22949,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to apply: nothing was changed.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1138
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1136
     }
   },
   {
@@ -22965,7 +22965,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing written: you cancelled at the review step.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1141
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1139
     }
   },
   {
@@ -23125,7 +23125,7 @@ MESSAGE_REFERENCE = [
     "message": "Partly read. {head}{where} What is shown was read from the file; the rest uses a structure this tool cannot follow yet. You can still swap a file for another whose name is exactly the same length - that moves nothing in the file - but anything that would resize it is refused.{caveat}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 450
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 448
     }
   },
   {
@@ -23846,7 +23846,7 @@ MESSAGE_REFERENCE = [
     "message": "Refused: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1178,
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 1176,
       "cdmw/ui/archive_browser/prefab_inspector_structure.py": 130
     }
   },
@@ -24015,7 +24015,7 @@ MESSAGE_REFERENCE = [
     "message": "Selected chain: {chain_text} Could not read socket XML: {exc}",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_placement_part_01.py": 45
+      "cdmw/ui/archive_browser/hkx_editor_dialog_placement_part_01.py": 46
     }
   },
   {
@@ -24152,7 +24152,7 @@ MESSAGE_REFERENCE = [
     "message": "The action charts could not be read.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 518
+      "cdmw/ui/speed_prefabs/workspace.py": 519
     }
   },
   {
@@ -24731,7 +24731,7 @@ MESSAGE_REFERENCE = [
     "message": "These factors cannot be applied: {exc}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/speed_prefabs/workspace.py": 1809
+      "cdmw/ui/speed_prefabs/workspace.py": 1808
     }
   },
   {
@@ -24771,7 +24771,7 @@ MESSAGE_REFERENCE = [
     "message": "This file could not be read as a prefab: {self._error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 399
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 397
     }
   },
   {
@@ -25821,7 +25821,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/services/prefab_structure_service.py": 74,
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 54
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 55
     }
   },
   {
@@ -26248,7 +26248,7 @@ MESSAGE_REFERENCE = [
       "cdmw/core/archive_hkx.py": 1936,
       "cdmw/core/archive_hkx_record_layout_fields_0.py": 274,
       "cdmw/core/hkx_native.py": 171,
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 142
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 143
     }
   },
   {
@@ -26872,7 +26872,7 @@ MESSAGE_REFERENCE = [
     "message": "{companion.role} ({companion.detail}) is MISSING: nothing at {companion.path}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 747
+      "cdmw/ui/archive_browser/prefab_inspector_dialog.py": 745
     }
   },
   {
@@ -27640,7 +27640,7 @@ MESSAGE_REFERENCE = [
     "message": "{operation_label} is unavailable: {exc}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_document_actions.py": 80
+      "cdmw/ui/archive_browser/hkx_document_actions.py": 81
     }
   },
   {
@@ -27672,7 +27672,7 @@ MESSAGE_REFERENCE = [
     "message": "{prefix}, but no HKX physics overlay targets were recovered for this model. Try another related model if Show in 3D still cannot highlight rows.{bone_note}{placement_note}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 46
+      "cdmw/ui/archive_browser/hkx_editor_dialog_preview_part_02.py": 47
     }
   },
   {
@@ -30548,7 +30548,7 @@ MESSAGE_REFERENCE = [
     "message": "Another material operation is still finishing. Try again shortly.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/transparency_painter.py": 361
+      "cdmw/ui/new_item/transparency_painter.py": 377
     }
   },
   {
@@ -31343,7 +31343,7 @@ MESSAGE_REFERENCE = [
     "message": "Editable text exceeds the protocol limit.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/ui/new_item/rust_ui_document.py": 470
+      "cdmw/ui/new_item/rust_ui_document.py": 474
     }
   },
   {
@@ -32738,7 +32738,7 @@ MESSAGE_REFERENCE = [
     "message": "Mask dimensions must match the selected target.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/new_item/transparency_painter.py": 244
+      "cdmw/ui/new_item/transparency_painter.py": 260
     }
   },
   {
@@ -34994,7 +34994,7 @@ MESSAGE_REFERENCE = [
     "message": "The mod was created, but its folder could not be opened: {root}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 776
+      "cdmw/ui/new_item/panels_output.py": 778
     }
   },
   {
@@ -35107,7 +35107,7 @@ MESSAGE_REFERENCE = [
     "message": "The plan could not be built: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/new_item/panels_output.py": 698
+      "cdmw/ui/new_item/panels_output.py": 700
     }
   },
   {
@@ -35123,7 +35123,7 @@ MESSAGE_REFERENCE = [
     "message": "The presentation exceeds its control-tree limit.",
     "recovery": "limits",
     "sources": {
-      "cdmw/ui/new_item/rust_ui_document.py": 385
+      "cdmw/ui/new_item/rust_ui_document.py": 389
     }
   },
   {
@@ -35990,7 +35990,7 @@ MESSAGE_REFERENCE = [
     "message": "This page contains controls that Create New Item cannot display. Please report the affected workflow.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 99
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 103
     }
   },
   {
@@ -36583,7 +36583,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported control {unknown}: {}",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 527
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 542
     }
   },
   {
@@ -36591,7 +36591,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported control: {unknown}",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 530
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/view.rs": 545
     }
   },
   {
@@ -42941,7 +42941,7 @@ MESSAGE_REFERENCE = [
     "message": "(+{} more)",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5870
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5871
     }
   },
   {
@@ -43370,7 +43370,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo.rs": 1189,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 423
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_tattoo/panel.rs": 420
     }
   },
   {
@@ -43661,7 +43661,7 @@ MESSAGE_REFERENCE = [
     "message": "Add New Barber Hairstyle cannot use this hairstyle. Replace Existing Hairstyle can still export it.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1193
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1192
     }
   },
   {
@@ -43757,7 +43757,7 @@ MESSAGE_REFERENCE = [
     "message": "Ambiguous jiggle vertex ownership.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1769
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1765
     }
   },
   {
@@ -43853,7 +43853,7 @@ MESSAGE_REFERENCE = [
     "message": "Analysis unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 884
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 893
     }
   },
   {
@@ -43870,7 +43870,7 @@ MESSAGE_REFERENCE = [
     "message": "Animated glow cannot share a part with translucency. Unsupported source shaders are reported when applying.",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 119
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 120
     }
   },
   {
@@ -44046,7 +44046,7 @@ MESSAGE_REFERENCE = [
     "message": "Archive open failed: {message}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5427
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5428
     }
   },
   {
@@ -44262,7 +44262,7 @@ MESSAGE_REFERENCE = [
     "message": "Axis move failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7035
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7036
     }
   },
   {
@@ -44270,7 +44270,7 @@ MESSAGE_REFERENCE = [
     "message": "Axis rotate failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7075
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7076
     }
   },
   {
@@ -44278,7 +44278,7 @@ MESSAGE_REFERENCE = [
     "message": "Axis scale failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7110
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7111
     }
   },
   {
@@ -44367,7 +44367,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1422,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5263
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5352
     }
   },
   {
@@ -44384,7 +44384,7 @@ MESSAGE_REFERENCE = [
     "recovery": "input",
     "sources": {
       "cdmw/services/mesh_service.py": 1404,
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5250
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5339
     }
   },
   {
@@ -44770,7 +44770,7 @@ MESSAGE_REFERENCE = [
     "message": "Body and garment Parts must be different",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3310
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3385
     }
   },
   {
@@ -44778,7 +44778,7 @@ MESSAGE_REFERENCE = [
     "message": "Body clearance unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 909
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 918
     }
   },
   {
@@ -45260,7 +45260,7 @@ MESSAGE_REFERENCE = [
     "message": "Bones requires an exact or unambiguous proven-family PAB companion",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6219
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6220
     }
   },
   {
@@ -45372,7 +45372,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW LOD{} material {} presentation could not be installed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 2625
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 2626
     }
   },
   {
@@ -45380,7 +45380,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW audit package has no material-owned triangles",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1166
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1167
     }
   },
   {
@@ -45388,7 +45388,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW authoring document could not create LOD{source_lod_index}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3838
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3839
     }
   },
   {
@@ -45412,7 +45412,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW capture requires --capture-output <bmp>",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 207
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 208
     }
   },
   {
@@ -45508,7 +45508,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW handshake failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3800
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3801
     }
   },
   {
@@ -45548,7 +45548,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW material audit capture failed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1289
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1290
     }
   },
   {
@@ -45556,7 +45556,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW material audit wrote {} captures to {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1408
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1409
     }
   },
   {
@@ -45564,7 +45564,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW material capture failed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1009
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1010
     }
   },
   {
@@ -45572,7 +45572,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW material capture wrote {} and {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1086
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1087
     }
   },
   {
@@ -45612,7 +45612,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW mesh upload failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9529
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9530
     }
   },
   {
@@ -45620,7 +45620,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW protocol failure: {message}",
     "recovery": "configuration",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4718
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4719
     }
   },
   {
@@ -46523,7 +46523,7 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/mesh_hair_output.py": 360,
       "cdmw/services/mesh_rust_hair.py": 490,
-      "cdmw/ui/mesh_editor/hair_flow.py": 292
+      "cdmw/ui/mesh_editor/hair_flow.py": 294
     }
   },
   {
@@ -46887,7 +46887,7 @@ MESSAGE_REFERENCE = [
     "message": "Cloth paint display failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 743
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 749
     }
   },
   {
@@ -47327,7 +47327,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not calculate the authoritative resident scene frame: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/tab_state.py": 690
+      "cdmw/ui/mesh_editor/tab_state.py": 697
     }
   },
   {
@@ -47335,7 +47335,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not capture edit; rolled back: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8782
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8783
     }
   },
   {
@@ -47407,7 +47407,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not map mesh action selection: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4329
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4330
     }
   },
   {
@@ -47415,7 +47415,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not map selection: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4106
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4107
     }
   },
   {
@@ -47423,7 +47423,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not map topology selection: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4309
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4310
     }
   },
   {
@@ -47455,7 +47455,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not queue edit transaction: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4141
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4142
     }
   },
   {
@@ -47463,7 +47463,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not queue {label}: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4239
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4240
     }
   },
   {
@@ -47471,7 +47471,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not request Finish Edit Mesh: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4468
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4469
     }
   },
   {
@@ -47487,7 +47487,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save editor layout: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2296
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2377
     }
   },
   {
@@ -47535,7 +47535,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not start tool: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8401
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8402
     }
   },
   {
@@ -47823,7 +47823,7 @@ MESSAGE_REFERENCE = [
     "message": "Decoded bone motion needs a matching fixed-layout PAB skeleton.",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1668
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1664
     }
   },
   {
@@ -47975,7 +47975,7 @@ MESSAGE_REFERENCE = [
     "message": "Deleting whole parts requires Free Edit. To remove a part from the exported PAC, untick Include instead.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4769
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4858
     }
   },
   {
@@ -48023,7 +48023,7 @@ MESSAGE_REFERENCE = [
     "message": "Diagnostic selection failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6798
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6799
     }
   },
   {
@@ -48135,7 +48135,7 @@ MESSAGE_REFERENCE = [
     "message": "Duplicate jiggle part.",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1747
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1743
     }
   },
   {
@@ -48529,7 +48529,7 @@ MESSAGE_REFERENCE = [
     "message": "Every bone of the attached skeleton, with the reason a bone cannot be weighted.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1452
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1458
     }
   },
   {
@@ -48930,7 +48930,7 @@ MESSAGE_REFERENCE = [
     "message": "Export error: {err}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5223
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5205
     }
   },
   {
@@ -48938,7 +48938,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {err}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5158
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_pbr_paint.rs": 5140
     }
   },
   {
@@ -49379,7 +49379,7 @@ MESSAGE_REFERENCE = [
     "message": "Finish the current operation before previewing jiggle.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1679
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1675
     }
   },
   {
@@ -49419,7 +49419,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit blocked · preview kept",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 710
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 719
     }
   },
   {
@@ -49427,7 +49427,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit could not find a safe shape.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 697
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 706
     }
   },
   {
@@ -49435,7 +49435,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit highlight failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 615
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 624
     }
   },
   {
@@ -49491,7 +49491,7 @@ MESSAGE_REFERENCE = [
     "message": "Fit to body:",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 536
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 545
     }
   },
   {
@@ -49987,7 +49987,7 @@ MESSAGE_REFERENCE = [
     "message": "Focus loss cancelled the active gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10242
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10243
     }
   },
   {
@@ -50333,7 +50333,7 @@ MESSAGE_REFERENCE = [
     "message": "GPU update failed: {error}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 464
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 473
     }
   },
   {
@@ -50469,7 +50469,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layer visibility cannot change in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5137
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5226
     }
   },
   {
@@ -50477,7 +50477,7 @@ MESSAGE_REFERENCE = [
     "message": "Geometry layers cannot be activated in a read-only session",
     "recovery": "unsupported",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5119
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5208
     }
   },
   {
@@ -50485,7 +50485,7 @@ MESSAGE_REFERENCE = [
     "message": "Gesture cancelled",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8095
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8096
     }
   },
   {
@@ -50493,7 +50493,7 @@ MESSAGE_REFERENCE = [
     "message": "Gesture rollback failed: {error}",
     "recovery": "recovery",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8862
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8863
     }
   },
   {
@@ -51311,7 +51311,7 @@ MESSAGE_REFERENCE = [
     "message": "Hair setup cancelled. The current scene is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 146
+      "cdmw/ui/mesh_editor/hair_flow.py": 148
     }
   },
   {
@@ -51626,7 +51626,7 @@ MESSAGE_REFERENCE = [
     "message": "Influence selection failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6774
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 6775
     }
   },
   {
@@ -51875,7 +51875,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid cloth vertex byte.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1730
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1726
     }
   },
   {
@@ -52334,7 +52334,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid preview part.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1697
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1693
     }
   },
   {
@@ -53158,7 +53158,7 @@ MESSAGE_REFERENCE = [
     "message": "Jiggle vertex ownership changed.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1791
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1787
     }
   },
   {
@@ -53238,7 +53238,7 @@ MESSAGE_REFERENCE = [
     "message": "LOD preparation failed: {message}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7304
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7305
     }
   },
   {
@@ -53254,7 +53254,7 @@ MESSAGE_REFERENCE = [
     "message": "LOD switch cancelled the active gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7309
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7310
     }
   },
   {
@@ -53278,7 +53278,7 @@ MESSAGE_REFERENCE = [
     "message": "LOD {target_index} is not available for editing",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7281
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7282
     }
   },
   {
@@ -53374,7 +53374,7 @@ MESSAGE_REFERENCE = [
     "message": "Layer spacing unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 938
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 947
     }
   },
   {
@@ -54167,7 +54167,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor event loop failed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 268
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 269
     }
   },
   {
@@ -54200,7 +54200,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/ui/mesh_editor/tab_native_preview.py": 16,
-      "cdmw/ui/mesh_editor/tab_shell.py": 1026
+      "cdmw/ui/mesh_editor/tab_shell.py": 1029
     }
   },
   {
@@ -55228,7 +55228,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh load failed: {message}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5401
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5402
     }
   },
   {
@@ -56126,7 +56126,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing DDS",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1150
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1149
     }
   },
   {
@@ -56190,7 +56190,7 @@ MESSAGE_REFERENCE = [
     "message": "Missing or incomplete cloth vertex bytes.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1722
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1718
     }
   },
   {
@@ -56270,7 +56270,7 @@ MESSAGE_REFERENCE = [
     "message": "Mod folder not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 106
+      "cdmw/ui/mesh_editor/saved_work_page.py": 107
     }
   },
   {
@@ -56446,7 +56446,7 @@ MESSAGE_REFERENCE = [
     "message": "Model resolution failed: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/model_library/tab.py": 331
+      "cdmw/ui/model_library/tab.py": 329
     }
   },
   {
@@ -57078,7 +57078,7 @@ MESSAGE_REFERENCE = [
     "message": "Motion preview stopped: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1973
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1969
     }
   },
   {
@@ -57470,7 +57470,7 @@ MESSAGE_REFERENCE = [
     "message": "Neutral export failed: {message}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5457
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5458
     }
   },
   {
@@ -57663,7 +57663,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching bones",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1514
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1520
     }
   },
   {
@@ -57775,7 +57775,7 @@ MESSAGE_REFERENCE = [
     "message": "No supported weapon collision geometry.",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 1145
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_cloth.rs": 1143
     }
   },
   {
@@ -57959,7 +57959,7 @@ MESSAGE_REFERENCE = [
     "message": "Not chosen",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2730
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2807
     }
   },
   {
@@ -58371,7 +58371,7 @@ MESSAGE_REFERENCE = [
     "message": "Open a registered hairstyle before changing references.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 322
+      "cdmw/ui/mesh_editor/hair_flow.py": 324
     }
   },
   {
@@ -58379,7 +58379,7 @@ MESSAGE_REFERENCE = [
     "message": "Open a registered hairstyle before entering Hair.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 236
+      "cdmw/ui/mesh_editor/hair_flow.py": 238
     }
   },
   {
@@ -60046,7 +60046,7 @@ MESSAGE_REFERENCE = [
     "message": "Package file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 116
+      "cdmw/ui/mesh_editor/saved_work_page.py": 117
     }
   },
   {
@@ -60086,7 +60086,7 @@ MESSAGE_REFERENCE = [
     "message": "Paint the mirrored vertices with the mirrored bone too. Refused when the mirrored bone is not in this PAC's palette.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1409
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1415
     }
   },
   {
@@ -60294,7 +60294,7 @@ MESSAGE_REFERENCE = [
     "message": "Part selection failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7188
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7189
     }
   },
   {
@@ -60737,7 +60737,7 @@ MESSAGE_REFERENCE = [
     "message": "Pose preview could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 2001
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 2007
     }
   },
   {
@@ -60745,7 +60745,7 @@ MESSAGE_REFERENCE = [
     "message": "Pose preview is unavailable.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1684
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1690
     }
   },
   {
@@ -60777,7 +60777,7 @@ MESSAGE_REFERENCE = [
     "message": "Preserve each vertex's local offset from the body. This mode can bend a connected piece. Inward tightening requires Surface or Rigid component.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3574
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3653
     }
   },
   {
@@ -61481,7 +61481,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview event loop failed",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 241
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 242
     }
   },
   {
@@ -61701,7 +61701,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview requires unchanged source vertex ownership.",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1460
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1457
     }
   },
   {
@@ -62166,7 +62166,7 @@ MESSAGE_REFERENCE = [
     "message": "Reference materials failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9490
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9491
     }
   },
   {
@@ -62174,7 +62174,7 @@ MESSAGE_REFERENCE = [
     "message": "Reference selection cancelled; the current hairstyle is unchanged.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 340
+      "cdmw/ui/mesh_editor/hair_flow.py": 342
     }
   },
   {
@@ -62382,7 +62382,7 @@ MESSAGE_REFERENCE = [
     "message": "Refuse bones the body's skeleton lacks (recommended)",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs": 200
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs": 199
     }
   },
   {
@@ -62615,7 +62615,7 @@ MESSAGE_REFERENCE = [
     "message": "Replacement is unavailable",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3778
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3857
     }
   },
   {
@@ -62711,7 +62711,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires captured .pac_xml sidecar for Existing Game Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4136
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4215
     }
   },
   {
@@ -62719,7 +62719,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires declared base-color slots and all material DDS files. Unknown slots can be edited in Texture Editor.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1099
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_hair.rs": 1098
     }
   },
   {
@@ -62727,7 +62727,7 @@ MESSAGE_REFERENCE = [
     "message": "Requires the source glow map: RGB colours, alpha intensity, red reveal mask. Uses RGB strength. Reveal 0 is off; 1 shows all. Game brightness may differ.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 106
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 107
     }
   },
   {
@@ -62767,7 +62767,7 @@ MESSAGE_REFERENCE = [
     "message": "Reset topology edits before previewing jiggle.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1763
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1759
     }
   },
   {
@@ -63359,7 +63359,7 @@ MESSAGE_REFERENCE = [
     "message": "Resize cancelled the active gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10229
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10230
     }
   },
   {
@@ -63639,7 +63639,7 @@ MESSAGE_REFERENCE = [
     "message": "Rig inspection cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2661
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2738
     }
   },
   {
@@ -63655,7 +63655,7 @@ MESSAGE_REFERENCE = [
     "message": "Rigid pieces cannot move clear.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 677
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 686
     }
   },
   {
@@ -63679,7 +63679,7 @@ MESSAGE_REFERENCE = [
     "message": "Roughness and Metallic are not available for this item's material shader.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4113
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4192
     }
   },
   {
@@ -63863,7 +63863,7 @@ MESSAGE_REFERENCE = [
     "message": "Saved work could not be read: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 603
+      "cdmw/ui/mesh_editor/saved_work_page.py": 592
     }
   },
   {
@@ -63959,7 +63959,7 @@ MESSAGE_REFERENCE = [
     "message": "Select a visible part with verified jiggle data.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1753
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1749
     }
   },
   {
@@ -64257,7 +64257,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection cancelled: {error}",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8466
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8467
     }
   },
   {
@@ -64265,7 +64265,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection commit failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8768
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8769
     }
   },
   {
@@ -64273,7 +64273,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8300
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8301
     }
   },
   {
@@ -64281,7 +64281,7 @@ MESSAGE_REFERENCE = [
     "message": "Selection highlight failed: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8914
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8915
     }
   },
   {
@@ -64337,7 +64337,7 @@ MESSAGE_REFERENCE = [
     "message": "Shader preview failed: {error}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4209
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4210
     }
   },
   {
@@ -64386,7 +64386,7 @@ MESSAGE_REFERENCE = [
     "message": "Sidecar preview factors · {} · non-conflicting material ownership; emissive fields require a bound emissive texture, hair anisotropy requires both Flow and a proven hair/fur family, and the layer-mask selector affects only a bound Layer Mask diagnostic",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5706
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5707
     }
   },
   {
@@ -64426,7 +64426,7 @@ MESSAGE_REFERENCE = [
     "message": "Skeleton overlay upload failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4074
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4075
     }
   },
   {
@@ -64754,7 +64754,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because no DDS material texture could be uploaded.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3959
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3960
     }
   },
   {
@@ -64762,7 +64762,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because no DDS material texture could be uploaded: {reason}",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3964
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3965
     }
   },
   {
@@ -64770,7 +64770,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because no usable DDS material texture has been uploaded.",
     "recovery": "empty",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3081
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3082
     }
   },
   {
@@ -64778,7 +64778,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because this session has no resolved DDS material texture.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3948
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3949
     }
   },
   {
@@ -64786,7 +64786,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because uploaded textures could not bind to this mesh revision: {reason}",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3976
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3977
     }
   },
   {
@@ -64794,7 +64794,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable because uploaded textures have no unambiguous owner in this mesh revision.",
     "recovery": "stale",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3971
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3972
     }
   },
   {
@@ -64802,7 +64802,7 @@ MESSAGE_REFERENCE = [
     "message": "Solid (Textured) is unavailable: {}",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3952
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3953
     }
   },
   {
@@ -64818,7 +64818,7 @@ MESSAGE_REFERENCE = [
     "message": "Source file not found",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 104
+      "cdmw/ui/mesh_editor/saved_work_page.py": 105
     }
   },
   {
@@ -65075,7 +65075,7 @@ MESSAGE_REFERENCE = [
     "message": "Standalone rigid attachment preview requires spline mode.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1449
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_jiggle.rs": 1446
     }
   },
   {
@@ -65631,7 +65631,7 @@ MESSAGE_REFERENCE = [
     "message": "Textures missing from the file",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4161
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4240
     }
   },
   {
@@ -65647,7 +65647,7 @@ MESSAGE_REFERENCE = [
     "message": "That did not work: {error}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/saved_work_page.py": 592
+      "cdmw/ui/mesh_editor/saved_work_page.py": 581
     }
   },
   {
@@ -66755,7 +66755,7 @@ MESSAGE_REFERENCE = [
     "message": "The editor or archive changed during reference selection.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 344
+      "cdmw/ui/mesh_editor/hair_flow.py": 346
     }
   },
   {
@@ -66924,7 +66924,7 @@ MESSAGE_REFERENCE = [
     "message": "The head and body found for this change are no longer waiting; ask for them again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/mesh_editor/hair_flow.py": 330
+      "cdmw/ui/mesh_editor/hair_flow.py": 332
     }
   },
   {
@@ -66940,7 +66940,7 @@ MESSAGE_REFERENCE = [
     "message": "The host did not provide an editable skeleton hierarchy",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9788
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9789
     }
   },
   {
@@ -67780,7 +67780,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy bone counts do not match",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9816
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9817
     }
   },
   {
@@ -67788,7 +67788,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains a duplicate bone index",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9829
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9830
     }
   },
   {
@@ -67796,7 +67796,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains a parent cycle",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9878
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9879
     }
   },
   {
@@ -67804,7 +67804,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an invalid bone index",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9827
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9828
     }
   },
   {
@@ -67812,7 +67812,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an invalid parent index",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9864
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9865
     }
   },
   {
@@ -67820,7 +67820,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy contains an out-of-range bone position",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9848
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9849
     }
   },
   {
@@ -67828,7 +67828,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy has no parent-child segments to draw",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9895
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9896
     }
   },
   {
@@ -67836,7 +67836,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy is incomplete or has no root",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9871
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9872
     }
   },
   {
@@ -67844,7 +67844,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton hierarchy is truncated, so its overlay is disabled",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9791
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9792
     }
   },
   {
@@ -67852,7 +67852,7 @@ MESSAGE_REFERENCE = [
     "message": "The skeleton parser reported an incomplete hierarchy",
     "recovery": "format",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9798
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9799
     }
   },
   {
@@ -68593,7 +68593,7 @@ MESSAGE_REFERENCE = [
     "message": "This model's own materials or textures are missing, so only Keep Original Materials is available. The game's textures will be drawn on this model's UVs and will look mixed up unless its UVs match the original layout. Put the model's MTL and textures next to it, then import again.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4160
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4239
     }
   },
   {
@@ -68753,7 +68753,7 @@ MESSAGE_REFERENCE = [
     "message": "Tightness requires Surface or Rigid component mode on every selected garment.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3609
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3688
     }
   },
   {
@@ -68777,7 +68777,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool change cancelled the previous gesture",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2667
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2744
     }
   },
   {
@@ -68785,7 +68785,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool commit failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8813
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8814
     }
   },
   {
@@ -68793,7 +68793,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool failed and was rolled back: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8734
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 8735
     }
   },
   {
@@ -68961,7 +68961,7 @@ MESSAGE_REFERENCE = [
     "message": "Translucency is unavailable for this mesh.",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5541
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 5642
     }
   },
   {
@@ -70054,7 +70054,7 @@ MESSAGE_REFERENCE = [
     "message": "Use the model's own weights. Its rig must be this model's game skeleton: export it with Export Rig GLB…, weight to it in Blender and keep the bones where they are.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2718
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 2795
     }
   },
   {
@@ -70310,7 +70310,7 @@ MESSAGE_REFERENCE = [
     "message": "Viewport changed; active gesture cancelled",
     "recovery": "cancelled",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7924
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7925
     }
   },
   {
@@ -70422,7 +70422,7 @@ MESSAGE_REFERENCE = [
     "message": "Weight display failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 764
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 770
     }
   },
   {
@@ -70438,7 +70438,7 @@ MESSAGE_REFERENCE = [
     "message": "Weight editing is not available for this mesh.",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1384
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_rig.rs": 1390
     }
   },
   {
@@ -70470,7 +70470,7 @@ MESSAGE_REFERENCE = [
     "message": "When off, unused extra bones from the original outfit stay in the exported mesh instead of being blocked. Untested in game; the export log lists kept bones.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs": 202
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/morph_refit_extensions.rs": 201
     }
   },
   {
@@ -70558,7 +70558,7 @@ MESSAGE_REFERENCE = [
     "message": "ZIP model selection cancelled.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/model_library/tab.py": 353
+      "cdmw/ui/model_library/tab.py": 351
     }
   },
   {
@@ -70566,7 +70566,7 @@ MESSAGE_REFERENCE = [
     "message": "Zero speed is static. Scroll moves the glow map only; a solid map cannot show movement. Pulse floor is capped by each pixel's glow. Preview timing is approximate.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 102
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_emission.rs": 103
     }
   },
   {
@@ -70574,7 +70574,7 @@ MESSAGE_REFERENCE = [
     "message": "a CDMW capture package and exactly one of --capture-output or --capture-audit-output must be supplied together",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 429
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 430
     }
   },
   {
@@ -70838,7 +70838,7 @@ MESSAGE_REFERENCE = [
     "message": "audit capture could not create LOD{source_lod_index}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1145
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1146
     }
   },
   {
@@ -71126,7 +71126,7 @@ MESSAGE_REFERENCE = [
     "message": "cannot clear",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 694
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 703
     }
   },
   {
@@ -71134,7 +71134,7 @@ MESSAGE_REFERENCE = [
     "message": "cannot clear Part",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 689
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 698
     }
   },
   {
@@ -71342,7 +71342,7 @@ MESSAGE_REFERENCE = [
     "message": "capture camera, material, and background options require --capture-output",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 463
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 464
     }
   },
   {
@@ -71350,7 +71350,7 @@ MESSAGE_REFERENCE = [
     "message": "capture could not create LOD{source_lod_index}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 902
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 903
     }
   },
   {
@@ -71358,7 +71358,7 @@ MESSAGE_REFERENCE = [
     "message": "capture output already exists and will not be overwritten: {}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 782
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 783
     }
   },
   {
@@ -71366,7 +71366,7 @@ MESSAGE_REFERENCE = [
     "message": "capture output file name is not valid Unicode",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 798
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 799
     }
   },
   {
@@ -71374,7 +71374,7 @@ MESSAGE_REFERENCE = [
     "message": "capture output must have a file name",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 725
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 726
     }
   },
   {
@@ -71390,7 +71390,7 @@ MESSAGE_REFERENCE = [
     "message": "capture output paths cannot contain parent traversal: {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 718
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 719
     }
   },
   {
@@ -71398,7 +71398,7 @@ MESSAGE_REFERENCE = [
     "message": "capture outputs must be outside the CDMW session directory {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 752
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 753
     }
   },
   {
@@ -71406,7 +71406,7 @@ MESSAGE_REFERENCE = [
     "message": "capture outputs must name four distinct files",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 693
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 694
     }
   },
   {
@@ -71454,7 +71454,7 @@ MESSAGE_REFERENCE = [
     "message": "clearance displacement solve did not converge",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 537
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui/refit_diagnostics.rs": 546
     }
   },
   {
@@ -71534,7 +71534,7 @@ MESSAGE_REFERENCE = [
     "message": "command arguments must be an object",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4288
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4289
     }
   },
   {
@@ -71670,7 +71670,7 @@ MESSAGE_REFERENCE = [
     "message": "could not map the rig-weight selection: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4284
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4285
     }
   },
   {
@@ -72342,7 +72342,7 @@ MESSAGE_REFERENCE = [
     "message": "embedded parent window is invalid: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10107
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10108
     }
   },
   {
@@ -72578,7 +72578,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to atomically publish capture {}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 608
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 609
     }
   },
   {
@@ -72586,7 +72586,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to canonicalize CDMW session root {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 683
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 684
     }
   },
   {
@@ -72594,7 +72594,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to canonicalize capture directory {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 743
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 744
     }
   },
   {
@@ -72602,7 +72602,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to create capture directory {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 758
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 759
     }
   },
   {
@@ -72618,7 +72618,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to create the Windows event loop",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 229
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 230
     }
   },
   {
@@ -72626,7 +72626,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to hash CDMW audit manifest {}",
     "recovery": "integrity",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1322
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1323
     }
   },
   {
@@ -72634,7 +72634,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to inspect capture output {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 787
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 788
     }
   },
   {
@@ -72650,7 +72650,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to load CDMW audit package {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1136
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1137
     }
   },
   {
@@ -72658,7 +72658,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to load CDMW capture package {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 892
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 893
     }
   },
   {
@@ -72674,7 +72674,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to open CDMW session {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 261
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 262
     }
   },
   {
@@ -72682,7 +72682,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to open CDMW session {}: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3771
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3772
     }
   },
   {
@@ -72698,7 +72698,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to read material audit capture {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1701
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1702
     }
   },
   {
@@ -72730,7 +72730,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to reserve a unique capture temporary beside {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 823
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 824
     }
   },
   {
@@ -72738,7 +72738,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to reserve capture temporary file {}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 815
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 816
     }
   },
   {
@@ -72746,7 +72746,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to resolve current material audit directory",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1553
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1554
     }
   },
   {
@@ -72754,7 +72754,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to resolve the current capture directory",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 710
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 711
     }
   },
   {
@@ -72762,7 +72762,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write capture report temporary {}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1080
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1081
     }
   },
   {
@@ -72794,7 +72794,7 @@ MESSAGE_REFERENCE = [
     "message": "failed to write material audit report {}",
     "recovery": "write",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1403
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1404
     }
   },
   {
@@ -72890,7 +72890,7 @@ MESSAGE_REFERENCE = [
     "message": "frame failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9695
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9696
     }
   },
   {
@@ -74074,7 +74074,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid --capture-background colour '{raw}'",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 372
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 373
     }
   },
   {
@@ -74082,7 +74082,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid --embedded-parent-hwnd value '{value}'",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 394
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 395
     }
   },
   {
@@ -74090,7 +74090,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid CDMW LOD{active_lod_index} state",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5173
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5174
     }
   },
   {
@@ -74634,7 +74634,7 @@ MESSAGE_REFERENCE = [
     "message": "invalid {option} value '{value}'",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 522
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 523
     }
   },
   {
@@ -74938,7 +74938,7 @@ MESSAGE_REFERENCE = [
     "message": "material audit evidence must be outside the source package",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1573
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1574
     }
   },
   {
@@ -74946,7 +74946,7 @@ MESSAGE_REFERENCE = [
     "message": "material audit output already exists; refusing replacement: {}",
     "recovery": "conflict",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1558
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1559
     }
   },
   {
@@ -74954,7 +74954,7 @@ MESSAGE_REFERENCE = [
     "message": "material audit output cannot contain parent traversal: {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1545
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1546
     }
   },
   {
@@ -75725,7 +75725,7 @@ MESSAGE_REFERENCE = [
     "message": "mesh upload failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5827
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5828
     }
   },
   {
@@ -78367,7 +78367,7 @@ MESSAGE_REFERENCE = [
     "message": "only one CDMW capture package type may be supplied",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 415
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 416
     }
   },
   {
@@ -78623,7 +78623,7 @@ MESSAGE_REFERENCE = [
     "message": "pending Mesh Editor helper could not announce itself: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10170
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10171
     }
   },
   {
@@ -78631,7 +78631,7 @@ MESSAGE_REFERENCE = [
     "message": "pending Mesh Editor helper refused: {error}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3749
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 3750
     }
   },
   {
@@ -80132,7 +80132,7 @@ MESSAGE_REFERENCE = [
     "message": "runtime DDS payload offset exceeds its binary length",
     "recovery": "limits",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1478
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 1479
     }
   },
   {
@@ -80501,7 +80501,7 @@ MESSAGE_REFERENCE = [
     "message": "skeleton overlay upload failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5830
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5831
     }
   },
   {
@@ -82161,7 +82161,7 @@ MESSAGE_REFERENCE = [
     "message": "window creation failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10116
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 10117
     }
   },
   {
@@ -82619,7 +82619,7 @@ MESSAGE_REFERENCE = [
     "message": "{label} failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7453
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7454
     }
   },
   {
@@ -82715,7 +82715,7 @@ MESSAGE_REFERENCE = [
     "message": "{label} rejected: {}",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4836
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 4837
     }
   },
   {
@@ -82859,7 +82859,7 @@ MESSAGE_REFERENCE = [
     "message": "{missing} left out",
     "recovery": "missing",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 3987
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4066
     }
   },
   {
@@ -82948,7 +82948,7 @@ MESSAGE_REFERENCE = [
     "message": "{option} must be finite",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 524
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 525
     }
   },
   {
@@ -82956,7 +82956,7 @@ MESSAGE_REFERENCE = [
     "message": "{option} requires a non-negative integer",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 532
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 533
     }
   },
   {
@@ -82964,7 +82964,7 @@ MESSAGE_REFERENCE = [
     "message": "{option} requires a number",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 519
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 520
     }
   },
   {
@@ -82972,7 +82972,7 @@ MESSAGE_REFERENCE = [
     "message": "{option} requires a path",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 513
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 514
     }
   },
   {
@@ -83414,7 +83414,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} has no textures in the game's material, so it cannot take imported textures. Map {part} to another part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4380
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4459
     }
   },
   {
@@ -83422,7 +83422,7 @@ MESSAGE_REFERENCE = [
     "message": "{target} is a helper material for the inside of the model and cannot take imported textures. Map {part} to a main part, join it with one before exporting, or choose Keep Original Materials.",
     "recovery": "input",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4366
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/cdmw_ui.rs": 4445
     }
   },
   {
@@ -83622,7 +83622,7 @@ MESSAGE_REFERENCE = [
     "message": "· GPU warning: {error}{}",
     "recovery": "gpu",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5868
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 5869
     }
   },
   {
@@ -83630,7 +83630,7 @@ MESSAGE_REFERENCE = [
     "message": "· texture binding warning: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7367
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 7368
     }
   },
   {
@@ -83638,7 +83638,7 @@ MESSAGE_REFERENCE = [
     "message": "· texture warning: {warning}",
     "recovery": "internal",
     "sources": {
-      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9545
+      "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": 9546
     }
   },
   {
@@ -84663,7 +84663,7 @@ MESSAGE_REFERENCE = [
     "message": "Actual result: describe what stalled or stopped responding.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 768
+      "cdmw/ui/shell/problem_report_dialog.py": 720
     }
   },
   {
@@ -84679,7 +84679,7 @@ MESSAGE_REFERENCE = [
     "message": "Affected action: choose an operation or panel.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 752
+      "cdmw/ui/shell/problem_report_dialog.py": 704
     }
   },
   {
@@ -85653,7 +85653,7 @@ MESSAGE_REFERENCE = [
     "message": "Browser check cancelled. Your draft is kept.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 1211
+      "cdmw/ui/shell/problem_report_dialog.py": 1163
     }
   },
   {
@@ -86039,7 +86039,7 @@ MESSAGE_REFERENCE = [
     "message": "Cancelled; nothing was saved.",
     "recovery": "cancelled",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 461
+      "cdmw/ui/audio_studio/voiceover_page.py": 459
     }
   },
   {
@@ -86047,7 +86047,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot be changed here",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/mixer_page.py": 236
+      "cdmw/ui/audio_studio/mixer_page.py": 237
     }
   },
   {
@@ -86416,7 +86416,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose a picture and the game icon it replaces.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 229
+      "cdmw/ui/item_icons/tab.py": 230
     }
   },
   {
@@ -86488,7 +86488,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose an existing folder.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 202
+      "cdmw/ui/item_icons/tab.py": 203
     }
   },
   {
@@ -87888,7 +87888,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not write the list: {error}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/npc_finder/dialog.py": 770
+      "cdmw/ui/npc_finder/dialog.py": 768
     }
   },
   {
@@ -88731,7 +88731,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/replace_assistant/build.py": 211,
       "cdmw/ui/replace_assistant/queue.py": 226,
       "cdmw/ui/shell/utility_controller.py": 225,
-      "cdmw/ui/text_search/controller.py": 653,
+      "cdmw/ui/text_search/controller.py": 658,
       "cdmw/ui/text_search/export_actions.py": 141
     }
   },
@@ -88772,7 +88772,7 @@ MESSAGE_REFERENCE = [
     "message": "Edit Translations is not available here.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/voiceover_page.py": 427
+      "cdmw/ui/audio_studio/voiceover_page.py": 425
     }
   },
   {
@@ -88837,7 +88837,7 @@ MESSAGE_REFERENCE = [
     "recovery": "missing",
     "sources": {
       "cdmw/core/item_icon.py": 682,
-      "cdmw/ui/item_icons/tab.py": 348
+      "cdmw/ui/item_icons/tab.py": 349
     }
   },
   {
@@ -89142,7 +89142,7 @@ MESSAGE_REFERENCE = [
     "message": "Even with a good preset, the selected model can still shift brightness or contrast. Use Compare on a small sample before running a large batch.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/safe_upscale_wizard.py": 543
+      "cdmw/ui/safe_upscale_wizard.py": 509
     }
   },
   {
@@ -89510,7 +89510,7 @@ MESSAGE_REFERENCE = [
     "message": "Game files or mods involved: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 770
+      "cdmw/ui/shell/problem_report_dialog.py": 722
     }
   },
   {
@@ -89518,7 +89518,7 @@ MESSAGE_REFERENCE = [
     "message": "Generated Mesh Editor icon was not found: {source}",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 388
+      "cdmw/ui/item_icons/tab.py": 389
     }
   },
   {
@@ -90264,7 +90264,7 @@ MESSAGE_REFERENCE = [
     "message": "How long did you wait: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 764
+      "cdmw/ui/shell/problem_report_dialog.py": 716
     }
   },
   {
@@ -90344,7 +90344,7 @@ MESSAGE_REFERENCE = [
     "message": "Input / source: choose the format or source you used.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 758
+      "cdmw/ui/shell/problem_report_dialog.py": 710
     }
   },
   {
@@ -90360,7 +90360,7 @@ MESSAGE_REFERENCE = [
     "message": "Install method: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 778
+      "cdmw/ui/shell/problem_report_dialog.py": 730
     }
   },
   {
@@ -90368,7 +90368,7 @@ MESSAGE_REFERENCE = [
     "message": "Installed mods: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 773
+      "cdmw/ui/shell/problem_report_dialog.py": 725
     }
   },
   {
@@ -90664,7 +90664,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid input: {invalid_text}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/mixer_page.py": 241
+      "cdmw/ui/audio_studio/mixer_page.py": 242
     }
   },
   {
@@ -91154,7 +91154,7 @@ MESSAGE_REFERENCE = [
     "message": "Item icon export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/item_icons/tab.py": 239
+      "cdmw/ui/item_icons/tab.py": 240
     }
   },
   {
@@ -91210,7 +91210,7 @@ MESSAGE_REFERENCE = [
     "message": "Item or file: name the affected item, or choose that you do not know it.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 761
+      "cdmw/ui/shell/problem_report_dialog.py": 713
     }
   },
   {
@@ -91936,7 +91936,7 @@ MESSAGE_REFERENCE = [
     "message": "Manager / installation tool: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 776
+      "cdmw/ui/shell/problem_report_dialog.py": 728
     }
   },
   {
@@ -92683,7 +92683,7 @@ MESSAGE_REFERENCE = [
     "message": "Name the project with 'folder' or 'project_id'.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/project_tools.py": 91
+      "cdmw/mcp/project_tools.py": 95
     }
   },
   {
@@ -93197,7 +93197,7 @@ MESSAGE_REFERENCE = [
     "message": "No matching file was found for the current query.",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/text_search/controller.py": 566
+      "cdmw/ui/text_search/controller.py": 571
     }
   },
   {
@@ -93229,7 +93229,7 @@ MESSAGE_REFERENCE = [
     "message": "No project workspace has the id {project_id}; use mods.project_list.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/project_tools.py": 90
+      "cdmw/mcp/project_tools.py": 94
     }
   },
   {
@@ -93847,7 +93847,7 @@ MESSAGE_REFERENCE = [
     "message": "Other tool / feature: name the feature, or write Not sure.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 754
+      "cdmw/ui/shell/problem_report_dialog.py": 706
     }
   },
   {
@@ -94816,7 +94816,7 @@ MESSAGE_REFERENCE = [
     "message": "Progress / response: choose an option.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 766
+      "cdmw/ui/shell/problem_report_dialog.py": 718
     }
   },
   {
@@ -95040,7 +95040,7 @@ MESSAGE_REFERENCE = [
     "message": "Relevant mods: name the mods, or write Not sure.",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 780
+      "cdmw/ui/shell/problem_report_dialog.py": 732
     }
   },
   {
@@ -97357,7 +97357,7 @@ MESSAGE_REFERENCE = [
     "message": "The browser check expired. Send the saved draft again.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 1182
+      "cdmw/ui/shell/problem_report_dialog.py": 1134
     }
   },
   {
@@ -97717,7 +97717,7 @@ MESSAGE_REFERENCE = [
     "message": "The empty state's step failed",
     "recovery": "empty",
     "sources": {
-      "cdmw/ui/empty_states.py": 149
+      "cdmw/ui/empty_states.py": 159
     }
   },
   {
@@ -100614,7 +100614,7 @@ MESSAGE_REFERENCE = [
     "message": "Tool: choose where the problem happened.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 750
+      "cdmw/ui/shell/problem_report_dialog.py": 702
     }
   },
   {
@@ -101433,7 +101433,7 @@ MESSAGE_REFERENCE = [
     "recovery": "unsupported",
     "sources": {
       "cdmw/core/item_icon.py": 684,
-      "cdmw/ui/item_icons/tab.py": 350,
+      "cdmw/ui/item_icons/tab.py": 351,
       "cdmw/workers/item_icon_workers.py": 314
     }
   },
@@ -102659,7 +102659,7 @@ MESSAGE_REFERENCE = [
     "message": "actual",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 768
+      "cdmw/ui/shell/problem_report_dialog.py": 720
     }
   },
   {
@@ -103373,6 +103373,7 @@ MESSAGE_REFERENCE = [
     "recovery": "internal",
     "sources": {
       "cdmw/domain/conflicts/dmm_conflict_rules.py": 41,
+      "cdmw/ui/page_header.py": 103,
       "tools/patch_day_check.py": 262
     }
   },
@@ -103518,7 +103519,7 @@ MESSAGE_REFERENCE = [
     "message": "game_involved",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 770
+      "cdmw/ui/shell/problem_report_dialog.py": 722
     }
   },
   {
@@ -104446,7 +104447,7 @@ MESSAGE_REFERENCE = [
     "message": "input_item",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 761
+      "cdmw/ui/shell/problem_report_dialog.py": 713
     }
   },
   {
@@ -104454,7 +104455,7 @@ MESSAGE_REFERENCE = [
     "message": "input_source",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 758
+      "cdmw/ui/shell/problem_report_dialog.py": 710
     }
   },
   {
@@ -104470,7 +104471,7 @@ MESSAGE_REFERENCE = [
     "message": "install_method",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 778
+      "cdmw/ui/shell/problem_report_dialog.py": 730
     }
   },
   {
@@ -104807,7 +104808,7 @@ MESSAGE_REFERENCE = [
     "message": "mod_manager",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 776
+      "cdmw/ui/shell/problem_report_dialog.py": 728
     }
   },
   {
@@ -104823,7 +104824,7 @@ MESSAGE_REFERENCE = [
     "message": "mod_setup",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 780
+      "cdmw/ui/shell/problem_report_dialog.py": 732
     }
   },
   {
@@ -104831,7 +104832,7 @@ MESSAGE_REFERENCE = [
     "message": "mod_state",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 773
+      "cdmw/ui/shell/problem_report_dialog.py": 725
     }
   },
   {
@@ -104839,7 +104840,7 @@ MESSAGE_REFERENCE = [
     "message": "module {__name__} has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/about_controller.py": 45,
+      "cdmw/ui/shell/about_controller.py": 46,
       "cdmw/ui/shell/app_window.py": 718
     }
   },
@@ -105344,7 +105345,7 @@ MESSAGE_REFERENCE = [
     "message": "other_tool",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 754
+      "cdmw/ui/shell/problem_report_dialog.py": 706
     }
   },
   {
@@ -105456,7 +105457,7 @@ MESSAGE_REFERENCE = [
     "message": "progress_state",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 766
+      "cdmw/ui/shell/problem_report_dialog.py": 718
     }
   },
   {
@@ -106623,7 +106624,7 @@ MESSAGE_REFERENCE = [
     "message": "tool",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 750
+      "cdmw/ui/shell/problem_report_dialog.py": 702
     }
   },
   {
@@ -106871,7 +106872,15 @@ MESSAGE_REFERENCE = [
     "message": "waited",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 764
+      "cdmw/ui/shell/problem_report_dialog.py": 716
+    }
+  },
+  {
+    "area": "other",
+    "message": "warning_text",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/page_header.py": 103
     }
   },
   {
@@ -106887,7 +106896,7 @@ MESSAGE_REFERENCE = [
     "message": "workflow",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/problem_report_dialog.py": 752
+      "cdmw/ui/shell/problem_report_dialog.py": 704
     }
   },
   {
@@ -106976,6 +106985,14 @@ MESSAGE_REFERENCE = [
     "recovery": "recovery",
     "sources": {
       "cdmw/services/old_install_removal.py": 758
+    }
+  },
+  {
+    "area": "other",
+    "message": "{_each(_BUTTONS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {button_x}px; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"false\"] { background: {theme['button']}; color: {theme['text']}; border: 1px solid {theme['border']}; } QToolButton[autoRaise=\"false\"]:hover:enabled { background: {theme['button_hover']}; border-color: {theme['border_strong']}; } QToolButton[autoRaise=\"false\"]:pressed:enabled { background: {theme['button_pressed']}; } QToolButton[autoRaise=\"false\"]:disabled { color: {theme['button_disabled_text']}; background: {theme['button_disabled']}; } QToolButton[autoRaise=\"true\"] { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 2}px; border: 1px solid transparent; border-radius: {RADIUS}px; font-weight: 400; } QToolButton[autoRaise=\"true\"]:hover:enabled { background: {theme['button_hover']}; } QPushButton:checked, QToolButton:checked { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent']}; } QPushButton:checked:hover:enabled, QToolButton:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border-color: {theme['text_strong']}; } QToolButton#NavigationVisibilityToggle:checked { background: transparent; border-color: transparent; } QPushButton::menu-indicator, QToolButton::menu-indicator { subcontrol-origin: padding; subcontrol-position: center right; right: 6px; } QPushButton[hasMenu=\"true\"], QToolButton[hasMenu=\"true\"] { padding-right: {button_x + 14}px; } QToolButton[helpMark=\"true\"], QPushButton[helpMark=\"true\"] { min-width: 16px; max-width: 16px; min-height: 16px; max-height: 16px; padding: 0px; color: {theme['text_muted']}; background: transparent; border: 1px solid {theme['border']}; border-radius: 9px; } QToolButton[helpMark=\"true\"]:hover:enabled, QPushButton[helpMark=\"true\"]:hover:enabled { color: {theme['text_strong']}; border-color: {theme['border_strong']}; } QToolButton[iconOnly=\"true\"], QPushButton[iconOnly=\"true\"] { padding: {pad_y}px 4px; min-width: {control}px; } {_each(_FIELDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } QComboBox { padding-right: 24px; } QSpinBox, QDoubleSpinBox, QAbstractSpinBox[cleanField=\"true\"] { min-height: {control + 2}px; max-height: {control + 2}px; padding: {pad_y - 1}px 4px {pad_y - 1}px {pad_x}px; } QTextEdit, QPlainTextEdit, QTextBrowser { padding: {pad_y}px {pad_x}px; border-radius: {RADIUS}px; } {_each(_PANELS)} { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_each(_LISTS)} { padding: 4px; } {_inside(_LISTS)} { background: transparent; border: none; border-radius: 0px; padding: 0px; } QComboBox QAbstractItemView { padding: 2px; } {_each(_LISTS, ':focus')} { border: {edge}; } {_each(_LISTS, '::item')} { height: {row}px; padding: 0px {pad_x - 2}px; } QHeaderView::section { height: {row}px; padding: 0px {pad_x}px; font-weight: 400; text-align: left; } QCheckBox, QRadioButton { min-height: {control}px; spacing: 6px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator, {_each(_LISTS, '::indicator')} { width: {mark - 2}px; height: {mark - 2}px; border-radius: 3px; } QRadioButton::indicator { border-radius: {mark // 2}px; } QSlider::groove:horizontal { height: 4px; border: none; border-radius: 2px; background: {theme['button_hover']}; } QSlider::sub-page:horizontal { border-radius: 2px; background: {theme['accent']}; } QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0px; border: none; border-radius: 6px; background: {theme['text']}; } QSlider::handle:horizontal:hover { background: {theme['text_strong']}; } QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled { background: {theme['button_disabled_text']}; } QTabWidget::pane { border-radius: 0px; } QTabBar::tab { min-height: {control}px; padding: {pad_y}px {button_x}px; margin-right: 2px; border-radius: 0px; font-weight: 400; } QTabWidget[pageTabs=\"true\"]::pane { border: none; margin-top: 0px; } QTabBar[pageTabs=\"true\"]::tab, QPushButton[modeButton=\"true\"] { background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 0px 4px 0px 0px; } QTabWidget[pageTabs=\"true\"] > QTabBar::tab { margin-bottom: 6px; } QTabBar[pageTabs=\"true\"]::tab:hover:!selected, QPushButton[modeButton=\"true\"]:hover:enabled { background: {theme['button_hover']}; border: 1px solid transparent; border-radius: {RADIUS}px; } QTabBar[pageTabs=\"true\"]::tab:selected, QPushButton[modeButton=\"true\"]:checked, QPushButton[modeButton=\"true\"]:checked:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid {theme['accent_soft']}; } QToolButton#EditorToolButton[pageTab=\"true\"] { background: transparent; color: {theme['text_muted']}; border: none; border-bottom: 2px solid transparent; border-radius: 0px; padding: {pad_y}px {button_x}px; } QToolButton#EditorToolButton[pageTab=\"true\"]:hover:enabled { background: transparent; color: {theme['text_strong']}; } QToolButton#EditorToolButton[pageTab=\"true\"]:checked, QToolButton#EditorToolButton[pageTab=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_strong']}; border-bottom: 2px solid {theme['accent']}; } QToolButton#EditorToolButton[hasMenu=\"true\"] { padding-right: 22px; } QPushButton[taskRow=\"true\"] { min-height: {control + 8}px; max-height: {control + 8}px; padding: {pad_y}px 12px; text-align: left; } QFrame[rule=\"true\"] { background: {theme['border']}; border: none; } QSplitter::handle:horizontal { width: {GAP}px; } QSplitter::handle:vertical { height: {GAP}px; } QFrame#CompactNavigationColumn, QFrame#CompactBottomStatusStrip { background: transparent; border: none; } {_each(_NAV)} { min-height: {control}px; max-height: {control}px; background: transparent; color: {theme['text']}; border: 1px solid transparent; border-radius: {RADIUS}px; margin: 1px 0px; padding: 3px 8px; text-align: left; } {_each(_NAV, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } {_each(_NAV, ':pressed')} { background: {theme['button_pressed']}; } {_each(_NAV, ':focus')} { border: 1px solid {theme['accent']}; } {_each(_NAV, ':checked')}, {_each(_NAV, ':checked:hover:enabled')} { background: {theme['accent_soft']}; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_NAV, ':disabled')} { color: {theme['button_disabled_text']}; } QToolButton[compactCategoryHeader=\"true\"] { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; border-radius: {RADIUS}px; padding: 8px 8px 2px 8px; text-align: left; font-weight: 600; } QToolButton[compactCategoryHeader=\"true\"]:checked, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; } QToolButton[compactCategoryHeader=\"true\"]:hover, QToolButton[compactCategoryHeader=\"true\"]:checked:hover:enabled { color: {theme['text_strong']}; } QToolButton[compactCategoryHeader=\"true\"]:focus { border: 1px solid {theme['accent']}; } QFrame#CompactWorkspaceRail, QScrollArea#CompactToolScrollArea, QWidget#CompactToolRailContent, QWidget#CompactRailFooter { background: transparent; border: none; } QWidget#CompactRailFooter { border-top: 1px solid {theme['border']}; } QFrame[commandBar=\"true\"], QFrame#CompactArchiveCommandStrip { background: transparent; border: none; } {_each(_FOLDS)} { min-height: {control}px; max-height: {control}px; padding: {pad_y}px {pad_x - 5}px; background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; border-radius: {RADIUS}px; text-align: left; font-weight: 600; } {_each(_FOLDS, ':checked')} { background: transparent; color: {theme['text_strong']}; border: 1px solid transparent; } {_each(_FOLDS, ':hover')} { background: {theme['button_hover']}; border: 1px solid transparent; } QGroupBox { margin-top: 0px; padding: {metrics['title_room']}px 0px 0px 0px; font-weight: 400; } QGroupBox::title { subcontrol-origin: padding; subcontrol-position: top left; left: {pad_x}px; top: 5px; padding: 0px; color: {theme['text_strong']}; font-weight: 600; } QGroupBox[section=\"true\"] { background: transparent; border: none; padding: {metrics['title_room'] - 4}px 0px 0px 0px; } QGroupBox[section=\"true\"]::title { left: 0px; top: 2px; } QScrollArea > QWidget > QWidget { background: transparent; } QWidget#EmptyStatePanel { background: {theme['surface']}; border: {edge}; border-radius: {PANEL_RADIUS}px; } {_inside(('QWidget#EmptyStatePanel',))} { background: transparent; border: none; } QLabel#PreviewLabel, QFrame[previewWell=\"true\"], PreviewScrollArea { background: {theme['field']}; border: {edge}; border-radius: {RADIUS}px; color: {theme['text_muted']}; } PreviewScrollArea QLabel#PreviewLabel { background: transparent; border: none; } QLabel#EmptyStateTitle { color: {theme['text']}; font-weight: 400; } QLabel#PageTitle, QLabel#WizardTitle, QLabel[pageTitle=\"true\"] { padding: 0px 6px 0px 0px; qproperty-indent: 0; color: {theme['text_strong']}; font-weight: 600; } QLabel[hint=\"true\"] { color: {theme['text_muted']}; } QLabel[tone=\"error\"], QLabel#HintLabel[tone=\"error\"] { color: {theme['error']}; } QLabel[tone=\"warning\"], QLabel#HintLabel[tone=\"warning\"] { color: {theme['warning_text']}; } QLabel[tone=\"accent\"], QLabel#HintLabel[tone=\"accent\"] { color: {theme['accent']}; } QLabel#FlatSectionTitle { padding: 0px; font-weight: 600; }",
+    "recovery": "gpu",
+    "sources": {
+      "cdmw/ui/unified_style.py": 109
     }
   },
   {
@@ -107628,6 +107645,14 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "other",
+    "message": "{failed} failed",
+    "recovery": "internal",
+    "sources": {
+      "cdmw/ui/replace_assistant/controls.py": 67
+    }
+  },
+  {
+    "area": "other",
     "message": "{field.parameter_name} is read-only because its value format is not safely recognized.",
     "recovery": "unsupported",
     "sources": {
@@ -107825,7 +107850,7 @@ MESSAGE_REFERENCE = [
     "message": "{folder} holds no cdmwproj.json.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/project_tools.py": 84
+      "cdmw/mcp/project_tools.py": 88
     }
   },
   {
@@ -109842,7 +109867,7 @@ MESSAGE_REFERENCE = [
     "message": "{prop} of {bus.label} is not a number: {text}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/mixer_page.py": 775
+      "cdmw/ui/audio_studio/mixer_page.py": 779
     }
   },
   {
@@ -110846,7 +110871,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/shell/workbench.py": 206
+      "cdmw/ui/shell/workbench.py": 208
     }
   },
   {
@@ -112486,7 +112511,7 @@ MESSAGE_REFERENCE = [
     "message": "A sound stored inside a bank cannot be added to a project yet. Use Export Mod for it.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 592
+      "cdmw/ui/audio_studio/replacements.py": 591
     }
   },
   {
@@ -112502,7 +112527,7 @@ MESSAGE_REFERENCE = [
     "message": "Active Mesh Editor copied-original append requires native geometry execution; Python mesh mutation fallback is disabled.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 177
+      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 178
     }
   },
   {
@@ -112510,7 +112535,7 @@ MESSAGE_REFERENCE = [
     "message": "Active Mesh Editor copied-source preview requires Preview refresh; Python preview rebuild fallback is disabled.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 128
+      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 129
     }
   },
   {
@@ -112702,7 +112727,7 @@ MESSAGE_REFERENCE = [
     "message": "Animation speed and combat changes need CDMW's game archives to be saved.",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window_save.py": 368,
+      "tools/placement_studio/window_save.py": 372,
       "tools/placement_studio/window_speed.py": 348
     }
   },
@@ -112988,6 +113013,14 @@ MESSAGE_REFERENCE = [
     "sources": {
       "cdmw/services/mesh_replacement_import.py": 446,
       "cdmw/services/mesh_rust_replacement.py": 489
+    }
+  },
+  {
+    "area": "placement",
+    "message": "Choose the game folder under Settings > Paths > Game folder, then press Try again.",
+    "recovery": "configuration",
+    "sources": {
+      "tools/placement_studio/tab.py": 176
     }
   },
   {
@@ -113500,7 +113533,7 @@ MESSAGE_REFERENCE = [
     "message": "Every replacement needs a file first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 590
+      "cdmw/ui/audio_studio/replacements.py": 589
     }
   },
   {
@@ -115139,18 +115172,10 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "placement",
-    "message": "Motion & Combat could not prepare its baseline. {error} The rest of the app is unaffected.",
+    "message": "Motion & Combat could not open. {error}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/tab.py": 479
-    }
-  },
-  {
-    "area": "placement",
-    "message": "Motion & Combat could not read the game folder. Set it under Settings > Paths > Game folder, then reopen this tab. Baseline looked for at: {baseline_root()}",
-    "recovery": "configuration",
-    "sources": {
-      "tools/placement_studio/tab.py": 172
+      "tools/placement_studio/tab.py": 488
     }
   },
   {
@@ -115847,7 +115872,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing has been changed yet.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 588
+      "cdmw/ui/audio_studio/replacements.py": 587
     }
   },
   {
@@ -116152,7 +116177,7 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "tools/placement_studio/corpus.py": 456,
-      "tools/placement_studio/tab.py": 52
+      "tools/placement_studio/tab.py": 56
     }
   },
   {
@@ -116297,7 +116322,7 @@ MESSAGE_REFERENCE = [
     "message": "Preview copied-source preview commands are unavailable; preview is stale. Retry Preview to resync.",
     "recovery": "stale",
     "sources": {
-      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 125
+      "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_remaining_original_copy_payload_part_01.py": 126
     }
   },
   {
@@ -116529,7 +116554,7 @@ MESSAGE_REFERENCE = [
     "message": "Remove every change you have made here and go back to the game as it is? This cannot be undone.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_save.py": 263
+      "tools/placement_studio/window_save.py": 267
     }
   },
   {
@@ -116537,7 +116562,7 @@ MESSAGE_REFERENCE = [
     "message": "Remove or fix the refused rows first. {plan.refused[0].refusal}",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 606
+      "cdmw/ui/audio_studio/replacements.py": 605
     }
   },
   {
@@ -116545,7 +116570,7 @@ MESSAGE_REFERENCE = [
     "message": "Remove “{title}” from your changes? This cannot be undone.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_save.py": 231
+      "tools/placement_studio/window_save.py": 235
     }
   },
   {
@@ -116964,7 +116989,7 @@ MESSAGE_REFERENCE = [
     "message": "Shared by {len(shared)} slots ({names}{more}). Changing it moves all of them, so a mod cannot be saved from that change. To move just this item, use Move it, which gives it a point of its own.",
     "recovery": "input",
     "sources": {
-      "tools/placement_studio/window_tasks.py": 501
+      "tools/placement_studio/window_tasks.py": 497
     }
   },
   {
@@ -117374,7 +117399,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives hold no {INIT_BANK_PATH}; scan the game's archives first.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 617
+      "cdmw/ui/audio_studio/replacements.py": 616
     }
   },
   {
@@ -117504,7 +117529,7 @@ MESSAGE_REFERENCE = [
     "message": "The game folder does not exist: {root} Change it under Settings > Paths > Game folder, then reopen this tab.",
     "recovery": "configuration",
     "sources": {
-      "tools/placement_studio/tab.py": 178
+      "tools/placement_studio/tab.py": 180
     }
   },
   {
@@ -118932,7 +118957,7 @@ MESSAGE_REFERENCE = [
       "cdmw/ui/archive_browser/static_replacement_d3d11_cache.py": 300,
       "cdmw/ui/archive_browser/static_replacement_dialog_callbacks_d3d11_package_lifecycle_part_02.py": 350,
       "cdmw/ui/archive_browser/static_replacement_dialog_helpers.py": 119,
-      "cdmw/ui/archive_browser/static_replacement_dialog_prompt_shell.py": 40,
+      "cdmw/ui/archive_browser/static_replacement_dialog_prompt_shell.py": 37,
       "cdmw/ui/archive_browser/static_replacement_material_authority_controls.py": 254,
       "tools/paa_motion/bvh.py": 222
     }
@@ -119471,7 +119496,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 509
+      "cdmw/ui/audio_studio/replacements.py": 508
     }
   },
   {
@@ -119479,7 +119504,7 @@ MESSAGE_REFERENCE = [
     "message": "{len(result.writable)} ready, {warned} with warnings, {refused} refused. Remove or fix the refused rows to export.",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 509
+      "cdmw/ui/audio_studio/replacements.py": 508
     }
   },
   {
@@ -119511,7 +119536,7 @@ MESSAGE_REFERENCE = [
     "message": "{missing} of {count} still need a file.",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/audio_studio/replacements.py": 275
+      "cdmw/ui/audio_studio/replacements.py": 274
     }
   },
   {
@@ -119663,7 +119688,7 @@ MESSAGE_REFERENCE = [
     "message": "{outcome.destination} already exists. Replace it with this version? {kept}",
     "recovery": "conflict",
     "sources": {
-      "tools/placement_studio/window_save.py": 419
+      "tools/placement_studio/window_save.py": 423
     }
   },
   {
@@ -119959,7 +119984,7 @@ MESSAGE_REFERENCE = [
     "message": "{type(self).__name__} object has no attribute {name}",
     "recovery": "internal",
     "sources": {
-      "tools/placement_studio/window.py": 849
+      "tools/placement_studio/window.py": 854
     }
   },
   {
@@ -120724,18 +120749,18 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "settings",
-    "message": "QDialog#ErrorReportDialog { background: {theme['window']}; } QFrame#ErrorReportHeader { background: {theme['surface']}; border-bottom: 1px solid {theme['border']}; } QFrame#ErrorReportCard, QFrame#ErrorReportContextCard { background: {theme['surface']}; border: 1px solid {theme['border_strong']}; border-radius: 6px; } QFrame#ErrorReportGuidance { background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 6px; } QLabel#ErrorReportGuidanceText { color: {theme['warning_text']}; background: transparent; } QLabel#ErrorReportTitle { color: {theme['text_strong']}; font-weight: 700; } QLabel#ErrorReportFieldLabel { color: {theme['text_muted']}; font-weight: 600; } QLabel#ErrorReportFieldValue { color: {theme['text_strong']}; } QLabel#ErrorReportMessage { color: {theme['text_strong']}; } QLabel#ErrorReportMeta { color: {theme['text_muted']}; } QLabel#ErrorReportSeverityBadge { background: {theme['error']}; color: {theme['window']}; border-radius: 4px; padding: 2px 8px; font-weight: 700; } QLabel#ErrorReportSeverityBadge[severity=\"warning\"] { background: {theme['warning_bg']}; color: {theme['warning_text']}; border: 1px solid {theme['warning_border']}; } QLabel#ErrorReportSeverityBadge[severity=\"info\"] { background: {theme['accent_soft']}; color: {theme['text_strong']}; } QLabel#ErrorReportCodeBadge { background: {theme['surface_alt']}; color: {theme['text_strong']}; border: 1px solid {theme['border_strong']}; border-radius: 4px; padding: 2px 8px; font-weight: 600; } QDialog#ErrorReportDialog QPlainTextEdit { background: {theme['field']}; color: {theme['text']}; border: 1px solid {theme['border_strong']}; border-radius: 5px; padding: 8px; } QFrame#ErrorReportFooter { background: {theme['surface']}; border-top: 1px solid {theme['border']}; } QLabel#ErrorReportStatus { padding: 6px 14px; color: {theme['text_strong']}; background: {theme['accent_soft']}; border-top: 1px solid {theme['border']}; } QDialog#ErrorReportDialog QPushButton { min-height: 20px; padding: 6px 12px; border-radius: 5px; } QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton { background: {theme['accent']}; color: {theme['accent_text']}; border: 1px solid {theme['accent']}; font-weight: 600; } QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:hover:enabled { background: {theme['accent_soft']}; color: {theme['text_strong']}; } QDialog#ErrorReportDialog QPushButton#ErrorReportPrimaryButton:disabled { background: {theme['button_disabled']}; color: {theme['button_disabled_text']}; border-color: {theme['border']}; } QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; } QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton:hover { background: {theme['button_hover']}; color: {theme['text_strong']}; } QPushButton#CompactErrorsToggle { color: {theme['error']}; background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 2px 8px; font-weight: 600; } QPushButton#CompactErrorsToggle:hover { background: {theme['button_hover']}; border-color: {theme['border_strong']}; }",
+    "message": "QDialog#ErrorReportDialog { background: {theme['window']}; } QFrame#ErrorReportHeader { background: {theme['window']}; border: none; } QFrame#ErrorReportCard, QFrame#ErrorReportContextCard { background: {theme['surface']}; border: none; border-radius: 8px; } QFrame#ErrorReportGuidance { background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 8px; } QLabel#ErrorReportGuidanceText { color: {theme['warning_text']}; background: transparent; } QLabel#ErrorReportTitle { color: {theme['text_strong']}; font-weight: 600; } QLabel#ErrorReportFieldLabel { color: {theme['text_muted']}; } QLabel#ErrorReportFieldValue { color: {theme['text_strong']}; } QLabel#ErrorReportMessage { color: {theme['text_strong']}; } QLabel#ErrorReportMeta { color: {theme['text_muted']}; } QLabel#ErrorReportSeverityBadge { background: {theme['error']}; color: {theme['window']}; border-radius: 5px; padding: 2px 8px; font-weight: 600; } QLabel#ErrorReportSeverityBadge[severity=\"warning\"] { background: {theme['warning_bg']}; color: {theme['warning_text']}; border: 1px solid {theme['warning_border']}; } QLabel#ErrorReportSeverityBadge[severity=\"info\"] { background: {theme['accent_soft']}; color: {theme['text_strong']}; } QLabel#ErrorReportCodeBadge { background: {theme['surface_alt']}; color: {theme['text_strong']}; border: 1px solid {theme['border']}; border-radius: 5px; padding: 2px 8px; font-weight: 600; } QFrame#ErrorReportFooter { background: {theme['window']}; border: none; } QLabel#ErrorReportStatus { padding: 6px 12px; color: {theme['text_strong']}; background: {theme['accent_soft']}; } QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton { background: transparent; color: {theme['text_muted']}; border: 1px solid transparent; } QDialog#ErrorReportDialog QPushButton#ErrorReportQuietButton:hover { background: {theme['button_hover']}; color: {theme['text_strong']}; } QPushButton#CompactErrorsToggle { color: {theme['error']}; background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 2px 8px; font-weight: 600; } QPushButton#CompactErrorsToggle:hover { background: {theme['button_hover']}; border-color: {theme['border_strong']}; }",
     "recovery": "gpu",
     "sources": {
-      "cdmw/ui/themes.py": 1265
+      "cdmw/ui/themes.py": 1077
     }
   },
   {
     "area": "settings",
-    "message": "QLabel#ArchiveCacheStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 6px; } QPushButton#LiveLinkStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 8px; } QPushButton#LiveLinkStatusChip[healthState=\"healthy\"], QPushButton#LiveLinkStatusChip[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 600; } QPushButton#LiveLinkStatusChip[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; font-weight: 700; } QLabel#HintLabel[healthState=\"healthy\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 700; } QLabel#HintLabel[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 600; } QLabel#HintLabel[healthState=\"missing\"], QLabel#HintLabel[healthState=\"stale\"] { color: {theme['warning_text']}; border-color: {theme['warning_border']}; font-weight: 600; } QLabel#HintLabel[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; font-weight: 700; } QCheckBox, QRadioButton { spacing: 8px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator { width: 16px; height: 16px; border-radius: 4px; border: 2px solid {theme['border_strong']}; background: {theme['field']}; } QRadioButton::indicator { border-radius: 10px; } QCheckBox::indicator:checked, QGroupBox::indicator:checked, QRadioButton::indicator:checked { background: {theme['accent']}; border: 2px solid {theme['accent']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked { {_image_rule('check', theme['accent_text'])} } QRadioButton::indicator:checked { {_image_rule('dot', theme['accent_text'])} } QCheckBox::indicator:indeterminate { background: {theme['accent']}; border: 2px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QCheckBox::indicator:hover, QGroupBox::indicator:hover, QRadioButton::indicator:hover, QCheckBox::indicator:focus, QGroupBox::indicator:focus, QRadioButton::indicator:focus { border-color: {theme['text_strong']}; } QCheckBox::indicator:disabled, QGroupBox::indicator:disabled, QRadioButton::indicator:disabled { background: {theme['button_disabled']}; border-color: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled { background: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled { {_image_rule('check', theme['button_disabled'])} } QRadioButton::indicator:checked:disabled { {_image_rule('dot', theme['button_disabled'])} } QTreeWidget#ScenePanelTree::indicator { width: 12px; height: 12px; margin: 2px 4px 2px 0px; border-radius: 3px; border: 2px solid {theme['border_strong']}; background: {theme['field']}; } QTreeWidget#ScenePanelTree::indicator:checked { background: {theme['accent']}; border: 2px solid {theme['accent']}; {_image_rule('check', theme['accent_text'])} } QTreeWidget#ScenePanelTree::indicator:indeterminate { background: {theme['accent_soft']}; border: 2px solid {theme['accent']}; } QTreeWidget#ScenePanelTree::indicator:hover { border-color: {theme['text_strong']}; } QProgressBar { border: 1px solid {theme['border_strong']}; border-radius: 4px; background: {theme['field']}; font-weight: 600; text-align: center; min-height: {metrics['progress_min_h']}px; } QProgressBar::chunk { border-radius: 3px; background: {theme['accent']}; } QLabel#HintLabel { color: {theme['text_muted']}; background: transparent; } {detail} QLabel#ArchivePreviewHealthLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel[working=\"true\"] { color: {theme['text_strong']}; background: {theme['accent_soft']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#ArchivePreviewHealthLabel[attention=\"true\"] { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#WarningBadge { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#ActiveBadge { color: {theme['accent_text']}; background: {theme['accent']}; border: 1px solid {theme['accent']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#WarningText { color: {theme['warning_text']}; background: transparent; } QLabel#WarningLabel { color: {theme['warning_text']}; background: transparent; } QLabel#CompactPathValue { color: {theme['text_strong']}; background: transparent; }",
+    "message": "QLabel#ArchiveCacheStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 6px; } QPushButton#LiveLinkStatusChip { color: {theme['text']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; } QPushButton#LiveLinkStatusChip[healthState=\"healthy\"], QPushButton#LiveLinkStatusChip[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; } QPushButton#LiveLinkStatusChip[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; } QLabel#HintLabel[healthState=\"healthy\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 700; } QLabel#HintLabel[healthState=\"building\"] { color: {theme['accent']}; border-color: {theme['accent']}; font-weight: 600; } QLabel#HintLabel[healthState=\"missing\"], QLabel#HintLabel[healthState=\"stale\"] { color: {theme['warning_text']}; border-color: {theme['warning_border']}; font-weight: 600; } QLabel#HintLabel[healthState=\"unhealthy\"] { color: {theme['error']}; border-color: {theme['error']}; font-weight: 700; } QCheckBox, QRadioButton { spacing: 8px; } QCheckBox::indicator, QGroupBox::indicator, QRadioButton::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked, QRadioButton::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; } QCheckBox::indicator:checked, QGroupBox::indicator:checked { {_image_rule('check', theme['accent_text'])} } QRadioButton::indicator:checked { {_image_rule('dot', theme['accent_text'])} } QCheckBox::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QCheckBox::indicator:hover, QGroupBox::indicator:hover, QRadioButton::indicator:hover, QCheckBox::indicator:focus, QGroupBox::indicator:focus, QRadioButton::indicator:focus { border-color: {theme['text_strong']}; } QCheckBox::indicator:disabled, QGroupBox::indicator:disabled, QRadioButton::indicator:disabled { background: {theme['button_disabled']}; border-color: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled { background: {theme['button_disabled_text']}; } QCheckBox::indicator:checked:disabled, QGroupBox::indicator:checked:disabled { {_image_rule('check', theme['button_disabled'])} } QRadioButton::indicator:checked:disabled { {_image_rule('dot', theme['button_disabled'])} } QTreeView::indicator, QListView::indicator, QTableView::indicator { border: 1px solid {theme['border_strong']}; background: {theme['field']}; } QTreeView::indicator:checked, QListView::indicator:checked, QTableView::indicator:checked { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('check', theme['accent_text'])} } QTreeView::indicator:indeterminate, QListView::indicator:indeterminate, QTableView::indicator:indeterminate { background: {theme['accent']}; border: 1px solid {theme['accent']}; {_image_rule('dash', theme['accent_text'])} } QTreeView::indicator:hover, QListView::indicator:hover, QTableView::indicator:hover { border-color: {theme['text_strong']}; } QProgressBar { border: 1px solid {theme['border_strong']}; border-radius: 4px; background: {theme['field']}; font-weight: 600; text-align: center; min-height: {metrics['progress_min_h']}px; } QProgressBar::chunk { border-radius: 3px; background: {theme['accent']}; } QLabel#HintLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel { color: {theme['text_muted']}; background: transparent; } QLabel#ArchivePreviewHealthLabel[working=\"true\"] { color: {theme['text_strong']}; background: {theme['accent_soft']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#ArchivePreviewHealthLabel[attention=\"true\"] { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 2px 6px; font-weight: 600; } QLabel#WarningBadge { color: {theme['warning_text']}; background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#ActiveBadge { color: {theme['accent_text']}; background: {theme['accent']}; border: 1px solid {theme['accent']}; border-radius: 4px; padding: 4px 8px; font-weight: 600; } QLabel#WarningText { color: {theme['warning_text']}; background: transparent; } QLabel#WarningLabel { color: {theme['warning_text']}; background: transparent; } QLabel#CompactPathValue { color: {theme['text_strong']}; background: transparent; }",
     "recovery": "stale",
     "sources": {
-      "cdmw/ui/themes.py": 762
+      "cdmw/ui/themes.py": 656
     }
   },
   {
@@ -120743,7 +120768,7 @@ MESSAGE_REFERENCE = [
     "message": "QLabel#MetricChip { color: {theme['text_strong']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; border-radius: 4px; padding: 3px 8px; font-weight: 600; } QLabel#MetricChip[chipRole=\"format\"], QLabel#MetricChip[chipRole=\"info\"] { color: {theme['text_strong']}; background: {theme['accent_soft']}; border-color: {theme['accent']}; } QLabel#MetricChip[chipRole=\"ready\"] { color: {theme['accent_text']}; background: {theme['accent']}; border-color: {theme['accent']}; } QLabel#MetricChip[chipRole=\"warn\"] { color: {theme['warning_text']}; background: {theme['warning_bg']}; border-color: {theme['warning_border']}; } QLabel#MetricChip[chipRole=\"block\"] { color: {theme['error']}; background: {theme['warning_bg']}; border-color: {theme['warning_border']}; } QLabel#ItemFinderIconPreview, QLabel#DDSDetailThumbnail { color: {theme['text_muted']}; background: {theme['preview_bg']}; border: 1px solid {theme['border_strong']}; border-radius: 6px; } QPlainTextEdit#HkxLineNumbers { color: {theme['text_muted']}; background: {theme['field_alt']}; border: 1px solid {theme['border']}; } QFrame#AssignmentSummary { background: {theme['surface_alt']}; border: 1px solid {theme['border']}; border-radius: 6px; } QLabel#AssignmentTitle { color: {theme['accent']}; background: transparent; font-weight: 600; } QLabel#AssignmentWarning { color: {theme['warning_text']}; background: transparent; font-weight: 600; } QFrame#ArchiveSwapBanner { background: {theme['warning_bg']}; border: 1px solid {theme['warning_border']}; border-radius: 4px; } QLabel#ArchiveSwapBannerLabel { color: {theme['warning_text']}; background: transparent; } QLabel#StatusLabel { color: {theme['text_muted']}; background: transparent; } QLabel#StatusLabel[error=\"true\"] { color: {theme['error']}; } QLabel#PreviewLabel { border: 1px solid {theme['border_strong']}; border-radius: 5px; background: {theme['preview_bg']}; color: {theme['text_muted']}; padding: 8px; } QFrame#MeshEditorDraftChoiceCard { background: {theme['surface']}; border: 1px solid {theme['border_strong']}; border-radius: 6px; } QFrame#MeshEditorDraftChoiceCard QLabel { background: transparent; border: none; }",
     "recovery": "gpu",
     "sources": {
-      "cdmw/ui/themes.py": 944
+      "cdmw/ui/themes.py": 824
     }
   },
   {
@@ -120767,7 +120792,7 @@ MESSAGE_REFERENCE = [
     "message": "Settings could not be saved.",
     "recovery": "configuration",
     "sources": {
-      "cdmw/services/settings_service.py": 57
+      "cdmw/services/settings_service.py": 63
     }
   },
   {
@@ -120807,7 +120832,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives hold no sound names (.pasound) that decode; ids are shown instead.",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/audio_studio/workspace.py": 369
+      "cdmw/ui/audio_studio/workspace.py": 364
     }
   },
   {
@@ -120815,7 +120840,7 @@ MESSAGE_REFERENCE = [
     "message": "The archives hold no sound names (.pasound) that decode; ids are shown instead. ({error})",
     "recovery": "format",
     "sources": {
-      "cdmw/ui/audio_studio/workspace.py": 369
+      "cdmw/ui/audio_studio/workspace.py": 364
     }
   },
   {
@@ -120847,7 +120872,7 @@ MESSAGE_REFERENCE = [
     "message": "The sound names could not be read: {message}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/audio_studio/workspace.py": 410
+      "cdmw/ui/audio_studio/workspace.py": 405
     }
   },
   {
@@ -121536,7 +121561,7 @@ MESSAGE_REFERENCE = [
     "message": "Cannot verify the existing Texture Editor project: {project_path}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 409
+      "cdmw/core/texture_editor_project_io.py": 416
     }
   },
   {
@@ -121560,7 +121585,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose another project name to keep the existing file: {path}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 421
+      "cdmw/core/texture_editor_project_io.py": 428
     }
   },
   {
@@ -121568,7 +121593,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose another project name. The assets folder is already in use: {assets_dir}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 406
+      "cdmw/core/texture_editor_project_io.py": 413
     }
   },
   {
@@ -121576,7 +121601,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose another project name. The assets path is occupied: {assets_dir}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 401
+      "cdmw/core/texture_editor_project_io.py": 408
     }
   },
   {
@@ -121584,7 +121609,7 @@ MESSAGE_REFERENCE = [
     "message": "Choose another project name. The assets path is occupied: {folder}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 418
+      "cdmw/core/texture_editor_project_io.py": 425
     }
   },
   {
@@ -121704,7 +121729,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not count UV overlap: {exc}",
     "recovery": "conflict",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 457
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 483
     }
   },
   {
@@ -121760,7 +121785,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load UV mesh: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 675
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 716
     }
   },
   {
@@ -121768,7 +121793,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not load the {meta[1]} texture: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 673
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 714
     }
   },
   {
@@ -122352,7 +122377,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {exc}",
     "recovery": "write",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 677
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 718
     }
   },
   {
@@ -122392,7 +122417,7 @@ MESSAGE_REFERENCE = [
     "message": "Failed: {exc}",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 678
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 719
     }
   },
   {
@@ -122536,7 +122561,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid DDS preview dimensions",
     "recovery": "input",
     "sources": {
-      "cdmw/ui/preview/texture_view.py": 302
+      "cdmw/ui/preview/texture_view.py": 309
     }
   },
   {
@@ -122800,7 +122825,7 @@ MESSAGE_REFERENCE = [
     "message": "Mesh Editor shell bridge unavailable",
     "recovery": "missing",
     "sources": {
-      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 789
+      "cdmw/ui/texture_workflow/pbr_studio/widget.py": 830
     }
   },
   {
@@ -123024,7 +123049,7 @@ MESSAGE_REFERENCE = [
     "message": "No image preview available.",
     "recovery": "internal",
     "sources": {
-      "cdmw/ui/preview/texture_view.py": 63
+      "cdmw/ui/preview/texture_view.py": 64
     }
   },
   {
@@ -123184,7 +123209,7 @@ MESSAGE_REFERENCE = [
     "message": "Not a Texture Editor project: {resolved.name}",
     "recovery": "input",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 630
+      "cdmw/core/texture_editor_project_io.py": 637
     }
   },
   {
@@ -123985,7 +124010,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor adjustment {adjustment.name} is missing its mask layer.",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 394
+      "cdmw/core/texture_editor_project_io.py": 401
     }
   },
   {
@@ -124033,7 +124058,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor layer {layer.name} has no pixels to save.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 442
+      "cdmw/core/texture_editor_project_io.py": 449
     }
   },
   {
@@ -124041,7 +124066,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor layer {layer.name} needs a mask matching its pixels.",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 390
+      "cdmw/core/texture_editor_project_io.py": 397
     }
   },
   {
@@ -124049,7 +124074,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project has an unreadable version: {data.get('version')}",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 634
+      "cdmw/core/texture_editor_project_io.py": 641
     }
   },
   {
@@ -124057,7 +124082,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project is missing required asset files: {sample}",
     "recovery": "missing",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 692
+      "cdmw/core/texture_editor_project_io.py": 699
     }
   },
   {
@@ -124065,7 +124090,7 @@ MESSAGE_REFERENCE = [
     "message": "Texture Editor project save failed and rollback was incomplete. Recovery data was retained at: {recovery_paths or 'no recoverable backup path'}",
     "recovery": "recovery",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 554
+      "cdmw/core/texture_editor_project_io.py": 561
     }
   },
   {
@@ -125387,7 +125412,7 @@ MESSAGE_REFERENCE = [
     "message": "Unsupported texture source for Texture Editor: {resolved.suffix}",
     "recovery": "unsupported",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 88
+      "cdmw/core/texture_editor_project_io.py": 98
     }
   },
   {
@@ -126760,7 +126785,7 @@ MESSAGE_REFERENCE = [
     "message": "{resolved.name} was saved by a newer version of the Texture Editor (project version {project_version}; this build reads up to {_PROJECT_VERSION}).",
     "recovery": "internal",
     "sources": {
-      "cdmw/core/texture_editor_project_io.py": 636
+      "cdmw/core/texture_editor_project_io.py": 643
     }
   },
   {
@@ -126845,14 +126870,6 @@ MESSAGE_REFERENCE = [
   },
   {
     "area": "translations",
-    "message": "Could not list languages: {error}",
-    "recovery": "internal",
-    "sources": {
-      "tools/translation_studio/tab.py": 616
-    }
-  },
-  {
-    "area": "translations",
     "message": "Could not read archive package: {failed[0]}",
     "recovery": "format",
     "sources": {
@@ -126864,7 +126881,7 @@ MESSAGE_REFERENCE = [
     "message": "Could not save settings: {error}",
     "recovery": "configuration",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 259
+      "tools/translation_studio/ai_panel.py": 260
     }
   },
   {
@@ -126880,7 +126897,7 @@ MESSAGE_REFERENCE = [
     "message": "Export failed: {error}",
     "recovery": "write",
     "sources": {
-      "tools/translation_studio/tab.py": 1129
+      "tools/translation_studio/tab.py": 1116
     }
   },
   {
@@ -126888,7 +126905,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid game language code. Use a code such as eng, rus, or zho-cn.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 735
+      "tools/translation_studio/tab.py": 722
     }
   },
   {
@@ -126896,7 +126913,7 @@ MESSAGE_REFERENCE = [
     "message": "Invalid table path. Choose a .paloc path under gamedata/stringtable/binary__.",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/tab.py": 728
+      "tools/translation_studio/tab.py": 715
     }
   },
   {
@@ -126920,7 +126937,7 @@ MESSAGE_REFERENCE = [
     "message": "Load failed: {error}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/tab.py": 774
+      "tools/translation_studio/tab.py": 761
     }
   },
   {
@@ -126928,7 +126945,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to export: no lines have been changed.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1119
+      "tools/translation_studio/tab.py": 1106
     }
   },
   {
@@ -126936,7 +126953,7 @@ MESSAGE_REFERENCE = [
     "message": "Nothing to translate: no lines are in view.",
     "recovery": "empty",
     "sources": {
-      "tools/translation_studio/tab.py": 1082
+      "tools/translation_studio/tab.py": 1069
     }
   },
   {
@@ -126944,7 +126961,7 @@ MESSAGE_REFERENCE = [
     "message": "Request {result.number} failed: {result.error}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 538
+      "tools/translation_studio/ai_panel.py": 539
     }
   },
   {
@@ -126952,7 +126969,7 @@ MESSAGE_REFERENCE = [
     "message": "Request {result.number}: {len(result.accepted)} applied",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 545
+      "tools/translation_studio/ai_panel.py": 546
     }
   },
   {
@@ -126960,7 +126977,7 @@ MESSAGE_REFERENCE = [
     "message": "Request {result.number}: {len(result.accepted)} applied, {len(result.rejected)} left alone",
     "recovery": "input",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 545
+      "tools/translation_studio/ai_panel.py": 546
     }
   },
   {
@@ -126992,7 +127009,7 @@ MESSAGE_REFERENCE = [
     "message": "Windows account encryption was unavailable, so the API key was not written to disk. Everything else was saved, and the key still works for this session; you will need to enter it again next time.",
     "recovery": "authentication",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 262
+      "tools/translation_studio/ai_panel.py": 263
     }
   },
   {
@@ -127016,7 +127033,7 @@ MESSAGE_REFERENCE = [
     "message": "line {index}: {reason}",
     "recovery": "internal",
     "sources": {
-      "tools/translation_studio/ai_panel.py": 544
+      "tools/translation_studio/ai_panel.py": 545
     }
   },
   {
@@ -130785,7 +130802,7 @@ SOURCE_COVERAGE = {
   "cdmw/services/archive_service.py": {},
   "cdmw/services/archive_verification_process.py": {
     "finding": 1,
-    "raise": 14,
+    "raise": 15,
     "report": 1
   },
   "cdmw/services/archive_workflow_exports.py": {},
@@ -132951,6 +132968,7 @@ SOURCE_COVERAGE = {
     "display": 1,
     "report": 3
   },
+  "cdmw/ui/button_icons.py": {},
   "cdmw/ui/character_context_panel.py": {
     "display": 2
   },
@@ -133744,6 +133762,9 @@ SOURCE_COVERAGE = {
     "display": 1,
     "raise": 1
   },
+  "cdmw/ui/page_header.py": {
+    "report": 2
+  },
   "cdmw/ui/panel_widgets.py": {
     "raise": 1
   },
@@ -133819,7 +133840,8 @@ SOURCE_COVERAGE = {
     "display": 3
   },
   "cdmw/ui/replace_assistant/controls.py": {
-    "display": 2
+    "display": 2,
+    "report": 1
   },
   "cdmw/ui/replace_assistant/preview.py": {
     "diagnostic_field": 1,
@@ -134042,7 +134064,7 @@ SOURCE_COVERAGE = {
   "cdmw/ui/text_preview_widgets.py": {},
   "cdmw/ui/text_search/__init__.py": {},
   "cdmw/ui/text_search/controller.py": {
-    "display": 5
+    "display": 3
   },
   "cdmw/ui/text_search/export_actions.py": {
     "display": 2
@@ -134232,6 +134254,9 @@ SOURCE_COVERAGE = {
     "report": 1
   },
   "cdmw/ui/tools/rust_mod_management.py": {},
+  "cdmw/ui/unified_style.py": {
+    "validation": 1
+  },
   "cdmw/ui/wheel_guard.py": {},
   "cdmw/ui/widgets.py": {
     "raise": 1
@@ -134239,6 +134264,8 @@ SOURCE_COVERAGE = {
   "cdmw/ui/window_interaction.py": {
     "raise": 1
   },
+  "cdmw/ui/window_look.py": {},
+  "cdmw/ui/work_progress.py": {},
   "cdmw/ui/workspace_folder_group.py": {
     "display": 1,
     "report": 2
@@ -135706,6 +135733,7 @@ SOURCE_COVERAGE = {
     "native_message": 38
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/localization.rs": {},
+  "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/look.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/main.rs": {
     "native_handoff": 147,
     "native_message": 135
@@ -135720,7 +135748,6 @@ SOURCE_COVERAGE = {
     "native_message": 22
   },
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/mod_management.rs": {},
-  "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/mod_management_pages.rs": {},
   "tools/rust_mesh_lab/apps/cdmw_mesh_lab/src/new_item_ui/model.rs": {
     "native_handoff": 4,
     "native_message": 3
@@ -135991,7 +136018,7 @@ SOURCE_COVERAGE = {
     "raise": 2
   },
   "tools/translation_studio/tab.py": {
-    "display": 6,
+    "display": 5,
     "raise": 1,
     "validation": 2
   },

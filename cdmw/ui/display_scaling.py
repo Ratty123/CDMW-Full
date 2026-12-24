@@ -458,6 +458,8 @@ class DisplayScalingPolicy(QObject):
             for widget in controls:
                 if isValid(widget):
                     protect_control_text(widget)
+                    if isinstance(widget, QLineEdit) and not widget.hasFocus():
+                        widget.home(False)  # A text longer than its field shows its start, not its end.
         finally:
             self._busy = False
 

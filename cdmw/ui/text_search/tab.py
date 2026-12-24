@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QFrame,
     QGridLayout,
     QHeaderView,
     QHBoxLayout,
@@ -19,7 +18,6 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
-    QSizePolicy,
     QStackedWidget,
     QTreeWidget,
     QVBoxLayout,
@@ -35,7 +33,6 @@ from cdmw.services.archive_catalogue_service import ArchiveCatalogueService
 from cdmw.models import ArchiveEntry
 from cdmw.services.workspace_layout import workspace_paths
 from cdmw.ui.text_search.controller import (
-    SEARCH_BUTTON_TEXT,
     SEARCH_READY_TEXT,
     TextSearchControllerMixin,
     TextSearchSettingsMixin,
@@ -218,7 +215,7 @@ class TextSearchTab(
         from cdmw.ui.empty_states import ActionEmptyState
 
         self._searched_query = None
-        self.results_empty_state = ActionEmptyState(SEARCH_READY_TEXT, SEARCH_BUTTON_TEXT, icon="search", run=self.start_search)
+        self.results_empty_state = ActionEmptyState(SEARCH_READY_TEXT, icon="search")
         self.results_stack.addWidget(self.results_empty_state)
         self.results_stack.addWidget(self.results_tree)
         results_layout.addWidget(self.results_stack, stretch=1)

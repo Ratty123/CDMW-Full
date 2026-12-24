@@ -57,7 +57,8 @@ def test_search_file_text_says_to_scan_then_to_search_then_what_to_change(app, o
         assert opened == ["archive_browser"]
 
         tab.set_archive_entries([_entry(tmp_path)], str(tmp_path))
-        assert state.sentence_label.text() == text.SEARCH_READY_TEXT and state.button.text() == "Search"
+        assert state.sentence_label.text() == text.SEARCH_READY_TEXT
+        assert not state.button.isVisibleTo(state)  # Search itself is right above
 
         tab._searched_query = "missing words"
         tab._update_controls()

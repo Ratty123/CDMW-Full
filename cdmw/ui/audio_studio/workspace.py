@@ -185,10 +185,7 @@ class AudioStudioWorkspace(QWidget):
                 return
             # Not latched: the next time the tool is shown it tries again.
             self._loaded_once = False
-            self._status(
-                "Scan the game's archives in Browse Archives or set your game folder in Settings, then click Reload Archives.",
-                True,
-            )
+            self._status("Scan the game in Browse Archives first", True)
             return
         self._start_names_load(mapping)
 

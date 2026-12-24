@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QStackedWidget,
-    QTabWidget,
     QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,

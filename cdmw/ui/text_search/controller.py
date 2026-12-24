@@ -23,7 +23,6 @@ from cdmw.ui.text_search.workers import TextSearchWorker, shutdown_thread as _sh
 
 #: The empty results' states (P11 step 6): one sentence and the next step.
 SEARCH_READY_TEXT = "Type what to find, then search the game files."
-SEARCH_BUTTON_TEXT = "Search"
 SEARCH_NOT_SCANNED_TEXT = "Scan the game archives in Browse Archives to search their text."
 SEARCH_NOTHING_MATCHED_TEXT = "Nothing matched. Try fewer words, or turn off Case sensitive and Regex."
 SEARCH_EDIT_BUTTON_TEXT = "Change the Search"
@@ -335,7 +334,8 @@ class TextSearchControllerMixin:
         elif getattr(self, "_searched_query", None):
             wanted = (SEARCH_NOTHING_MATCHED_TEXT, SEARCH_EDIT_BUTTON_TEXT, "", self._focus_search_query)
         else:
-            wanted = (SEARCH_READY_TEXT, SEARCH_BUTTON_TEXT, "", self.start_search)
+            # The page's own Search button is right above.
+            wanted = (SEARCH_READY_TEXT, "", "", None)
         if getattr(state, "_shown_state", None) != wanted[:3]:
             state.set_state(wanted[0], wanted[1], wanted[2], run=wanted[3])
             state._shown_state = wanted[:3]

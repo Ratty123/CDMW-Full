@@ -436,3 +436,25 @@ def test_an_empty_search_box_says_what_to_do_and_starts_nothing(tmp_path: Path) 
         assert said == [("Type the text to find first.", True)] and tab.search_thread is None
     finally:
         tab.request_shutdown()
+
+
+def test_a_search_that_cannot_start_says_why_on_the_page(tmp_path: Path) -> None:
+    QApplication.instance() or QApplication([])
+    tab = _tab(tmp_path)
+    try:
+        tab.start_search()
+        assert tab.search_progress_label.text() == "Type the text to find first."
+
+        tab.query_edit.setText("sword")
+        tab.start_search()
+        assert "Scan archives first" in tab.search_progress_label.text()
+
+        tab.source_combo.setCurrentIndex(tab.source_combo.findData("loose"))
+        tab.start_search()
+        assert "Choose the folder" in tab.search_progress_label.text()
+        assert tab.options_section.toggle_button.isChecked()
+        assert tab.search_progress_label.property("tone") == "warning"
+        assert tab.search_thread is None
+    finally:
+        tab.close()
+        tab.deleteLater()
