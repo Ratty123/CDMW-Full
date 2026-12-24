@@ -121,6 +121,8 @@ class NewItemTaskControllerMixin:
                 self._template_request = None
                 self._template_parts = {}
                 self._template_shader_options = {}
+                self._template_no_glow = {}
+                self._template_no_colour = {}
                 self._template_shader_authored = {}
                 self._template_translucency = {}
                 self._template_textures = {}

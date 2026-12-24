@@ -941,7 +941,9 @@ class StatsPanel(QGroupBox):
         draft = self._controller.draft
         template = self._template_value(level, column_index)
         if not text:
+            # An emptied cell goes back to the template, so show what it now holds.
             draft.grid_values.pop((level, column_index), None)
+            self._restore_cell(self.table, level, column_index, template)
         else:
             try:
                 draft.grid_values[(level, column_index)] = int(text)
@@ -968,8 +970,12 @@ class StatsPanel(QGroupBox):
         column = grid.columns[column_index]
         template = self._template_value(level, column_index)
         item = self.table.item(level, column_index)
+        text = (item.text() if item is not None else "").strip()
+        if not text and template is None:
+            self.selection_note.set_note("The template has no value here; typing one adds it.", None)
+            return
         try:
-            value = int((item.text() if item is not None else "").strip())
+            value = int(text)
         except ValueError:
             self.selection_note.set_note("This cell is not a whole number; it went back to its last valid value.", WARN)
             return

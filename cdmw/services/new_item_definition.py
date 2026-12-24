@@ -29,6 +29,13 @@ class DefinitionIndex:
     localizations: dict
 
 
+def independent_description(item_key: int, value: dict) -> bool:
+    """Whether a decoded secondary description is the item's own text, so a copy can follow it."""
+
+    return (value['key'] >> 32 == item_key and value['text_key'] == str(value['key'])
+            and value['key'] & 0xffffffff not in (0, 0x70, 0x71))
+
+
 REFERENCE_TABLES = {'knowledgeinfo': 4, 'effectinfo': 4, 'gimmickinfo': 4, 'localstringinfo': 4,
                     'characterinfo': 4, 'tribeinfo': 4, 'patterndescriptioninfo': 4, 'crafttoolinfo': 2}
 
@@ -108,8 +115,7 @@ def load_definition_index(snapshot, *, stop_event=None):
                 map_icons.add(values['map_icon'])
             from cdmw.core.compact_static import field_payload
             description = decode_local_string(field_payload(layout,'_itemDesc2') or bytes(13))
-            if (description['key'] >> 32 == key and description['text_key'] == str(description['key'])
-                    and description['key'] & 0xffffffff not in (0, 0x70, 0x71) and description['text_key'] in english):
+            if independent_description(key, description) and description['text_key'] in english:
                 descriptions.append((key, row.string_key))
             references = [decode_local_string(field_payload(layout,field) or bytes(13)) for field in ('_itemName', '_itemDesc', '_itemDesc2')]
             references.extend(parameter for pattern in values['pattern_descriptions'] for parameter in pattern['parameters'])
@@ -267,8 +273,7 @@ def apply_definition(raw, settings, snapshot, item_key, template_key, *, stop_ev
             from cdmw.core.compact_static import field_payload,field_bytes
             source_row = snapshot.rows[source_key]
             source = decode_local_string(field_payload(read_item_layout(source_row.raw, key_layout=getattr(source_row, 'key_layout', key_layout)),'_itemDesc2') or bytes(13))
-            if (source['key'] >> 32 != source_key or source['text_key'] != str(source['key'])
-                    or source['key'] & 0xffffffff in (0, 0x70, 0x71)):
+            if not independent_description(source_key, source):
                 raise RecordError('Choose a source item with an independent numeric secondary description.')
             if set(text['texts']) - set(snapshot.languages):
                 raise RecordError('A secondary description language is unavailable in this source.')

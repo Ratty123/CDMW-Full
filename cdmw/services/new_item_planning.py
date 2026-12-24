@@ -734,19 +734,25 @@ class _Planner(EffectPlanningMixin):
         from cdmw.services.new_item_reward_acquisition import plan_reward_acquisition
         plan_reward_acquisition(self)
 
-    def _missing_text_message(self, languages, key, what: str, language: str) -> str:
-        """Say whether one language lacks the template's text, or the whole game does.
+    def _text_source(self, index, key: str, field: str, language: str) -> str:
+        """The key of the text entry a new item text copies its category from.
 
-        Some shipped equipment rows (development leftovers such as TestSword) have no
-        text in any language. Naming only the first language would read as a language
-        problem when the template itself has nothing to copy.
+        That is the template's own entry. Some shipped rows (Oongka_Rocket_Helm has no
+        description, TestSword has no name either) have none, and then any other item's
+        entry does, as long as the game files all of them the same way.
         """
 
-        if not any(key in self.snapshot.paloc_table(other).index() for other in languages if other != language):
-            return (f"The template {self.template.string_key} has no display {what} in the game's text tables "
-                    f"(entry {key} is missing in every language). The game ships it without text, so it cannot "
-                    "be used as a template; choose another one.")
-        return f"the {language} table has no entry {key} for the template's {what}"
+        if key in index:
+            return key
+        shapes: Dict[Tuple[int, int], str] = {}
+        for row in self.snapshot.rows.values():
+            other = str(getattr(row, field) or "")
+            entry = index.get(other)
+            if entry is not None:
+                shapes.setdefault((entry.category, entry.reserved), other)
+        if len(shapes) != 1:
+            raise NewItemPlanError(f"the {language} table has no entry {key} to copy for {self.template.string_key}")
+        return next(iter(shapes.values()))
 
     def plan_names(self) -> None:
         template = self.template
@@ -759,18 +765,20 @@ class _Planner(EffectPlanningMixin):
             table = self.snapshot.paloc_table(language)
             index = table.index()
             template_name = index.get(template.name_key)
-            if template_name is None:
-                raise NewItemPlanError(self._missing_text_message(languages, template.name_key, "name", language))
-            name = text_for_language(self.spec.display_names, language) or template_name.text
+            name = (text_for_language(self.spec.display_names, language)
+                    or (template_name.text if template_name is not None else self.spec.internal_name))
             texts = {str(self.spec.name_key): name}
-            template_desc = index.get(template.desc_key) if template.desc_key else None
+            new_entries = entries_like(
+                table, self._text_source(index, template.name_key, "name_key", language), dict(texts))
             if self.spec.desc_key and template.desc_key:
-                if template_desc is None:
-                    raise NewItemPlanError(self._missing_text_message(languages, template.desc_key, "description", language))
-                texts[str(self.spec.desc_key)] = text_for_language(self.spec.descriptions, language) or template_desc.text
-            new_entries = entries_like(table, template.name_key, {str(self.spec.name_key): texts[str(self.spec.name_key)]})
-            if len(texts) == 2:
-                new_entries += entries_like(table, template.desc_key, {str(self.spec.desc_key): texts[str(self.spec.desc_key)]})
+                template_desc = index.get(template.desc_key)
+                description = (text_for_language(self.spec.descriptions, language)
+                               or (template_desc.text if template_desc is not None else ""))
+                if description:
+                    desc_texts = {str(self.spec.desc_key): description}
+                    new_entries += entries_like(
+                        table, self._text_source(index, template.desc_key, "desc_key", language), desc_texts)
+                    texts.update(desc_texts)
             if self.definition_text is not None:
                 definition = self.definition_text
                 source_text = index[definition.source_key].text

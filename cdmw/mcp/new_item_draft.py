@@ -88,13 +88,15 @@ def _choices(page):
         "glow_color": {"channels": 3, "minimum": 0, "maximum": 1},
         "glow_intensity": _range(model.glow_intensity),
         "glow_parts": {"choices": [model.glow_parts.item(i).data(Qt.ItemDataRole.UserRole)
-                                   for i in range(model.glow_parts.count())]},
+                                   for i in range(model.glow_parts.count())
+                                   if model.glow_parts.item(i).flags() & Qt.ItemFlag.ItemIsEnabled]},
         "glow_animation": {name: _range(control) for name, control in model.glow_animation.spins.items()},
         "glow_rgb": {name: _range(control) for name, control in model.glow_animation.rgb_spins.items()},
         "icon_source_path": {"kind": "image file or folder"},
         "shader_controls": combo_choices(model.shader_controls_editor.part),
         "translucency": {"parts": [model.translucency_editor.parts.item(i).data(Qt.ItemDataRole.UserRole)
-                                    for i in range(model.translucency_editor.parts.count())]},
+                                    for i in range(model.translucency_editor.parts.count())
+                                    if model.translucency_editor.parts.item(i).flags() & Qt.ItemFlag.ItemIsEnabled]},
         "body_visibility": {"layers": [model.body_visibility_editor.layers.item(i).data(Qt.ItemDataRole.UserRole)
                                        for i in range(model.body_visibility_editor.layers.count())]},
         "variants": {"choices": [list(row.identity) for row in model.components.rows()]},
@@ -104,7 +106,7 @@ def _choices(page):
         "shop_placements": {"tool": "new_item_set", "actions": ["shops", "shop_route", "remove_shop_route"]},
         "export_root": {"kind": "existing folder outside the game"},
         "manager": combo_choices(page.output_panel.manager),
-        "store_name": {"choices": list(controller.store_names())},
+        "store_name": {"choices": sorted(shop.key for shop in controller.shop_choices())},
     }
     for name, kind in {
         "model_source": ModelSource, "material_route": MaterialRoute, "sheathed_model": SheathedModel,

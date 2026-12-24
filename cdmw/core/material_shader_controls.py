@@ -258,6 +258,11 @@ def equipment_shader_options(text):
     return result
 
 
+def add_texture_parameter(block, name, path):
+    """Bind a texture the material does not name yet; the shader reads it by its name."""
+    return _write_parameter(block, name, "Texture", path, _KNOWN_PARAMETER_ITEM_IDS[name], static=False)
+
+
 def _write_parameter(block, name, kind, value, item_id, *, static):
     pattern = re.compile(r'<MaterialParameter(?P<kind>\w+)\b(?=[^>]*\b(?:StringItemID|_name|Name)="' + re.escape(name)
                          + r'")[^>]*?(?:\s*/>|>.*?</MaterialParameter(?P=kind)>)', re.S)

@@ -39,7 +39,7 @@ from cdmw.services.new_item_planning import NewItemPlan, NewItemPlanError
 from cdmw.services.new_item_service import NewItemInstallRefused, NewItemService
 from cdmw.services.new_item_snapshot import NewItemSnapshot, NewItemSnapshotError
 from cdmw.ui.new_item.effect_workspace_controller import NewItemEffectWorkspaceControllerMixin
-from cdmw.ui.new_item.state import NewItemDraft, StatGrid, glow_choice, spec_from_draft, stat_grid_for, status_label, with_template
+from cdmw.ui.new_item.state import ITEM_WORK_FIELDS, NewItemDraft, StatGrid, glow_choice, spec_from_draft, stat_grid_for, status_label, with_template
 from cdmw.workers.effect_catalogue_worker import EffectCatalogueIndexLane
 from cdmw.workers.new_item_cleanup_worker import ModelSourceCleanupLane
 from cdmw.workers.new_item_workers import export_task, plan_task, snapshot_task
@@ -223,6 +223,8 @@ class NewItemModelControllerMixin:
             self._template_request = None
             self._template_parts = {}
             self._template_shader_options = {}
+            self._template_no_glow = {}
+            self._template_no_colour = {}
             self._template_shader_authored = {}
             self._template_translucency = {}
             self._template_textures = {}
@@ -238,6 +240,8 @@ class NewItemModelControllerMixin:
         self._template_request = None
         self._template_parts = facts.parts
         self._template_shader_options = facts.shader_options
+        self._template_no_glow = getattr(facts, "no_glow", {})
+        self._template_no_colour = getattr(facts, "no_colour", {})
         self._template_shader_authored = getattr(facts, "shader_authored", {})
         self._template_translucency = facts.translucency
         self._template_textures = getattr(facts, "textures", {})
@@ -297,6 +301,11 @@ class NewItemModelControllerMixin:
             # Skeleton edits are checked against one template's rigs.
             self._set_skeleton_edits(())
         self._apply_port_handoff(template_key)
+        # Names and shops typed before the template was chosen stay the user's own work.
+        kept = {name: getattr(self._work_start, name) for name in ITEM_WORK_FIELDS}
+        self._mark_work_start()
+        for name, value in kept.items():
+            setattr(self._work_start, name, value)
         self.template_changed.emit(template_key)
         if had_import:
             self.model_import_changed.emit(None)
@@ -654,7 +663,8 @@ class NewItemModelControllerMixin:
 
         snapshot, entry = self.snapshot, self.template_primary_entry()
         if snapshot is None or entry is None:
-            self.status_message.emit("Choose a template first; bones are added to its skeleton.", True)
+            self.status_message.emit("Choose a template first; bones are added to its skeleton."
+                                     if self.draft.template_key is None else "The template has no editable model.", True)
             return False
         template_key, variant = self.draft.template_key, self._active_variant
 

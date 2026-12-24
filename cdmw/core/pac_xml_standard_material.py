@@ -32,7 +32,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Mapping, Optional, Tuple
+from typing import Callable, Dict, Mapping, Optional, Tuple
 
 STANDARD_SHADER = "SkinnedMeshStandard"
 EMISSIVE_SHADER = "SkinnedMeshEmissive"
@@ -166,6 +166,23 @@ def find_material_wrappers(text: str) -> Tuple[MaterialWrapper, ...]:
             indent=material.group("indent"),
         ))
     return tuple(out)
+
+
+def rename_wrappers(text: str, rename: Callable[[MaterialWrapper], Optional[str]]) -> str:
+    """Give wrappers another part name; ``rename`` returns None for those that keep theirs."""
+
+    names = {wrapper.start: rename(wrapper) for wrapper in find_material_wrappers(text)}
+
+    def edit(match: "re.Match[str]") -> str:
+        material = _MATERIAL_RE.search(match.group("body"))
+        name = names.get(match.start("body") + material.start()) if material is not None else None
+        submesh = _SUBMESH_RE.search(match.group("attrs"))
+        if name is None or submesh is None:
+            return match.group()
+        start = match.start("attrs") - match.start()
+        return (match.group()[:start + submesh.start("name")] + name + match.group()[start + submesh.end("name"):])
+
+    return _WRAPPER_RE.sub(edit, text)
 
 
 def wrapper_key(name: object) -> str:

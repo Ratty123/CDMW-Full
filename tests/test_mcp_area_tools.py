@@ -1096,6 +1096,28 @@ def test_stage4_new_item_set_names_prices_stats_and_shop_fields(new_item_page):
     assert tab.placement_panel.insert.isChecked() and draft.placement_kind.value == "insert"
 
 
+def test_stage4_new_item_pick_keeps_the_template_until_the_choices_may_go(new_item_page):
+    from tests.test_new_item_service import DDD, OTHER, TEMPLATE
+
+    mcp, tab = new_item_page
+    _pick_real_new_item(mcp, tab)
+    controller = tab.controller
+    groups = [group.key for group in controller.snapshot.item_groups]
+    result = mcp.ok("new_item_set", {"fields": {
+        "item_groups": "explicit", "explicit_item_groups": groups[-1:],
+        "grid_values": [{"level": 0, "kind": "stat", "key": DDD, "value": 15800}],
+    }})
+    assert result["refused"] == {} and controller.draft.explicit_item_groups == tuple(groups[-1:])
+    assert mcp.ok("new_item_set", {"fields": {"explicit_item_groups": [999999]}})["refused"]
+    assert mcp.ok("new_item_search", {"text": str(OTHER)})["templates"]
+    kept = mcp.ok("new_item_pick", {"row": 0})
+    assert kept["kept_template"] == controller.draft.template_key == TEMPLATE and kept["asked"]
+    assert controller.draft.grid_values
+    mcp.ok("new_item_pick", {"row": 0, "replace_work": True})
+    mcp.wait_until(lambda: controller.draft.template_key == OTHER)
+    assert not controller.draft.grid_values and not controller.draft.explicit_item_groups
+
+
 def test_stage4_new_item_model_uses_the_socket_and_icon_controls(new_item_page, tmp_path):
     from PIL import Image
 
@@ -1138,6 +1160,21 @@ def test_stage4_new_item_model_paints_the_published_mask_by_points(new_item_page
     assert editor.part.currentData() == "Blade" and editor.restore_mask.isEnabled()
     assert editor._choices["Blade"].transparency_mask == edited
     assert QApplication.activeModalWidget() is None
+
+
+def test_stage4_new_item_refuses_looks_the_part_cannot_have(new_item_page, monkeypatch):
+    mcp, tab = new_item_page
+    _pick_real_new_item(mcp, tab)
+    controller, panel = tab.controller, tab.model_panel
+    monkeypatch.setattr(controller, "material_parts", lambda: (("Blade", "Blade"), ("Ghost", "Ghost")))
+    monkeypatch.setattr(controller, "parts_without_glow", lambda: frozenset({"ghost"}))
+    monkeypatch.setattr(controller, "parts_without_colour", lambda: frozenset({"ghost"}))
+    panel.refresh_glow_parts()
+    refused = mcp.error("new_item_effects", {"action": "glow", "enabled": True, "parts": ["Ghost"]})
+    assert "cannot glow" in str(refused)
+    refused = mcp.error("new_item_model", {"action": "transparency", "part": "Ghost", "paint_mode": "translucency"})
+    assert "no colour texture" in str(refused)
+    assert not controller.draft.glow_parts and controller.draft.translucency is None
 
 
 def test_stage4_new_item_effects_stages_layers_and_edits_perk_controls(new_item_page):
@@ -1228,7 +1265,10 @@ def test_stage4_new_item_draft_file_continues_settings_and_an_item_package(new_i
     assert mcp.ok("new_item_draft_file", {"action": "save", "path": str(draft_path)})["saved"] == str(draft_path)
     assert draft_path.is_file()
     mcp.ok("new_item_set", {"fields": {"internal_name": "Different_Sword"}})
-    assert mcp.ok("new_item_draft_file", {"action": "load", "file": str(draft_path)})["loaded"]
+    # The page asks before another item replaces the one being worked on, and keeps it on its own.
+    kept = mcp.ok("new_item_draft_file", {"action": "load", "file": str(draft_path)})
+    assert kept["asked"] and tab.controller.draft.internal_name == "Different_Sword"
+    assert mcp.ok("new_item_draft_file", {"action": "load", "file": str(draft_path), "replace_work": True})["loaded"]
     assert tab.identity_panel.internal_name.text() == tab.controller.draft.internal_name == "Mcp_Sword"
     assert tab.identity_panel.display_name.text() == tab.controller.draft.display_names["eng"] == "MCP Sword"
 
@@ -1239,7 +1279,8 @@ def test_stage4_new_item_draft_file_continues_settings_and_an_item_package(new_i
     mcp.ok("new_item_set", {"fields": {"internal_name": "Different_Sword"}})
     packages = mcp.ok("new_item_draft_file", {"action": "list"})["packages"]
     row = next(row for row in packages if Path(row["package_path"]) == package)
-    assert mcp.ok("new_item_draft_file", {"action": "continue", "row_id": row["id"]})["loaded"]
+    assert mcp.ok("new_item_draft_file", {"action": "continue", "row_id": row["id"],
+                                          "replace_work": True})["loaded"]
     assert tab.identity_panel.internal_name.text() == tab.controller.draft.internal_name == "Mcp_Sword"
     assert tab.controller.continued_package_path == package
     assert str(package) in tab.output_panel.continued_package_button.toolTip()

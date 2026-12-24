@@ -1095,7 +1095,8 @@ class NewItemStudioTab(QWidget):
             if not self.controller.ready:
                 self.start_snapshot()
             return
-        self.template_panel.prefill(int(template_key))
+        if int(template_key) == self.controller.draft.template_key or self.template_panel.confirm_new_template():
+            self.template_panel.prefill(int(template_key))
 
     def open_model_source(self, path: Path | str) -> None:
         """Open the model step and begin its normal cancellable import."""
@@ -1125,7 +1126,13 @@ class NewItemStudioTab(QWidget):
                 self.start_snapshot()
             return
         if self.controller.busy:
-            self._append_log("Create New Item is busy. Choose Continue Editing again when it finishes.")
+            self._refuse_continue("Create New Item is busy. Choose Continue Editing again when it finishes.")
+            return
+        if self.controller.has_item_work and QMessageBox.question(
+                self, self.tr("Open another item?"),
+                self.tr("Opening {value_0} replaces the item you are working on.").format(value_0=launch.title),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
             return
         self._pending_package, self._pending_package_requested = launch, True
         if launch.package_path is not None:
@@ -1156,7 +1163,13 @@ class NewItemStudioTab(QWidget):
         if launch is None or not self._pending_package_requested:
             return
         self._pending_package = None
-        self._append_log(f"{launch.title} could not be continued: {message}")
+        self._refuse_continue(f"{launch.title} could not be continued: {message}")
+
+    def _refuse_continue(self, message: str) -> None:
+        """Continue Editing was chosen on another page, so say why nothing opened there too."""
+
+        self._append_log(message)
+        self.status_message_requested.emit(message, True)
 
     def _restore_pending_package(self) -> None:
         launch = self._pending_package
@@ -1167,7 +1180,7 @@ class NewItemStudioTab(QWidget):
         try:
             self.controller.restore_continued_item(launch)
         except ValueError as exc:
-            self._append_log(f"{launch.title} could not be continued: {exc}")
+            self._refuse_continue(f"{launch.title} could not be continued: {exc}")
             return
         for panel in (self.identity_panel, self.model_panel, self.perks_panel, self.placement_panel):
             panel.show_draft()

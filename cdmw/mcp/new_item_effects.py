@@ -47,7 +47,8 @@ def _state(page):
         "glow": {"parts": list(draft.glow_parts), "color": list(draft.glow_color), "intensity": draft.glow_intensity,
                  "animation": json_value(draft.glow_animation), "rgb": json_value(draft.glow_rgb),
                  "available_parts": [model.glow_parts.item(i).data(Qt.ItemDataRole.UserRole)
-                                     for i in range(model.glow_parts.count())]},
+                                     for i in range(model.glow_parts.count())
+                                     if model.glow_parts.item(i).flags() & Qt.ItemFlag.ItemIsEnabled]},
     }
 
 
@@ -169,6 +170,9 @@ def _glow(panel, a):
              for i in range(panel.glow_parts.count())}
     if parts is not None and set(parts) - items.keys():
         raise ValueError(panel.glow_parts.toolTip())
+    fixed = [name for name in parts or () if not items[name].flags() & Qt.ItemFlag.ItemIsEnabled]
+    if fixed:
+        raise ValueError(f"{', '.join(fixed)}: {items[fixed[0]].toolTip()}")
     if "enabled" in a or parts:
         set_control(panel.glow_box, a.get("enabled", True))
     if parts is not None:

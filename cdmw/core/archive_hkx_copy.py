@@ -1,10 +1,11 @@
 """Recognize the shipped mesh-collision schemas permitted for unchanged copying.
 
 This does not deserialize/rewrite Havok objects. The caller must additionally
-prove byte identity with the shipped HKX and its PAC. The two TYPE witnesses are
-the 2024.2 convex/compound shape dictionaries observed in Canta equipment and
-Rhett's Longsword: numeric collision geometry and internal shape references,
-without resource-name or item-registration classes. Other dictionaries refuse.
+prove byte identity with the shipped HKX and its PAC. The TYPE witnesses are the
+2024.2 rigid shape dictionaries of the 13,382 files under `meshphysics/` in game
+1.0.0.4090: convex, compound, triangle, capsule and sphere shapes with numeric
+collision geometry and internal shape references, without resource-name or
+item-registration classes. Other dictionaries refuse.
 """
 import hashlib
 import struct
@@ -17,6 +18,17 @@ from cdmw.core.archive_hkx_parser import (
 _SCHEMAS = {
     '09a122f99a314f106572f6c3bfaa157f1114eac5ae3bb92560c208bfbabcb0c7': 'hknpConvexShape',
     '1246da01285c97355b4b8051e1e52a3df76c09ff346bfb241f2234a0c1862fab': 'hknpCompoundShape',
+    # Compounds that also hold triangles (helmets), capsules (pikes, axes, a bow) or spheres (a mace, an axe).
+    '6c3e87a2d053fdac3aa68e177daf12efcc7fb39adb62ec6f5b504e12fb25d430': 'hknpCompoundShape',
+    '8d1e15557e337f612dbc8222becfa8bda0dbb0bc03523728f9f90684f410ff07': 'hknpCompoundShape',
+    '53bb4651dafbdc09db355656674d7ed08c6a29ac7656d57577a2330242f7f57b': 'hknpCompoundShape',
+    '41efdab290cd1f2b14c3a74aca6233260a07afce192e8d1b679e90933ad7d99d': 'hknpCompoundShape',
+    '323d02ade025f8594761b72c2828c0a191ea9dcaa34f5532a321d42234e1407c': 'hknpCompoundShape',
+    '0c3ae6eb8a0c9bb6cd92181b6002b21d102fd73f69f31765230130a94b92c9eb': 'hknpCompoundShape',
+    'c3dc76203310d2a2f1cb35b6a799c8f3913f1e397dddcd881f34ad63e58ea932': 'hknpCompoundShape',
+    # A lone sphere (a quiver) and a lone triangle (a card deck).
+    '77685477f0d5f6a66d5300a73e888626095f1bddf2f39630b5a6cac0d7def2f1': 'hknpSphereShape',
+    'd96695f8224a9708698426a8521240f0073c2b255cbe50c3961a16f45009ab57': 'hknpTriangleShape',
 }
 _CHILDREN = {
     b'TAG0': (b'SDKV', b'DATA', b'TYPE', b'INDX'),

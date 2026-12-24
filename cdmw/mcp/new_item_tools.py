@@ -31,10 +31,10 @@ def _workflow(context):
     return tab, getattr(tab, "workflow", None)
 
 
-def _act(call, function) -> dict[str, object]:
+def _act(call, function, answers=None) -> dict[str, object]:
     from cdmw.mcp.ui_actions import run_action
 
-    outcome = run_action(call.context, function, call.arguments.get("answers"))
+    outcome = run_action(call.context, function, answers or call.arguments.get("answers"))
     result = outcome.get("result")
     rest = {key: value for key, value in outcome.items() if key != "result" and value}
     return {**(result if isinstance(result, dict) else {"done": True}), **rest}
@@ -163,11 +163,11 @@ def _pick(call) -> dict[str, object]:
             raise ToolError(UNAVAILABLE, NOT_OPEN)
         result = _automation(new_item_pick, getattr(context, "window", None),
                              {"match": a.get("match") or "", "row": a.get("row") or 0})
-        if not result.get("picked"):
+        if not result.get("picked") and "kept_template" not in result:
             raise ToolError(UNAVAILABLE, "No template in the list matches. new_item_search changes the list.")
         return result
 
-    return _act(call, pick)
+    return _act(call, pick, {"confirm": "yes"} if a.get("replace_work") else None)
 
 
 # ----- New painting -----------------------------------------------------------------------
@@ -268,8 +268,11 @@ def new_item_tools() -> list[Tool]:
              handler=_search, runs_on=ON_CALL),
         Tool(name="new_item.pick", family="new_item", title="Pick a template",
              description="Picks a template in Create New Item's list, as a click on its row does: 'match' "
-                         "(text in the row) or 'row' (its number).",
-             input_schema=object_schema({"match": text, "row": {"type": "integer", "minimum": 0}}),
+                         "(text in the row) or 'row' (its number). When that would clear choices made for "
+                         "the current template, the page asks and keeps it unless 'replace_work' is true; "
+                         "use that only when the user agrees.",
+             input_schema=object_schema({"match": text, "row": {"type": "integer", "minimum": 0},
+                                         "replace_work": {"type": "boolean"}}),
              effect=EDIT, route="ui:TemplatePanel.matches", handler=_pick, runs_on=ON_CALL),
         *draft_tools(),
         field_tool(),

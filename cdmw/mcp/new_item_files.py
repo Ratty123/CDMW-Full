@@ -101,8 +101,8 @@ def _load(call, *, package):
         page.continue_item_package(launch)
         return {}
 
-    result = act(call, restore)
-    if result:
+    result = act(call, restore, answers={"confirm": "yes"} if a.get("replace_work") else None)
+    if result and not (a.get("replace_work") and set(result) == {"asked"}):
         return result
 
     def read():
@@ -285,10 +285,13 @@ def draft_file_tool():
         name="new_item.draft_file", family="new_item", title="Save or continue New Item work",
         description="Save or load standalone draft settings, or write, list and continue item packages. "
                     "Update an existing item package with its identity, check a mod for game updates, or "
-                    "check and merge mod folders. Standalone settings omit imported model assets.",
+                    "check and merge mod folders. Standalone settings omit imported model assets. When load or "
+                    "continue would replace an item being worked on, the page asks and keeps it unless "
+                    "'replace_work' is true; use that only when the user agrees.",
         input_schema=action_schema(_ACTIONS, {
             "file": PATH, "path": PATH, "package": PATH, "row_id": TEXT, "source": PATH,
             "sources": {**array(PATH, limit=64), "minItems": 2}, "game_root": PATH, "mod_name": TEXT, "dmm_v3": BOOL,
+            "replace_work": BOOL,
         }),
         effect=OUTPUT, effect_of=_effect, output_paths=("path",),
         approval_key=_approval_key,

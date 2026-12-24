@@ -145,7 +145,7 @@ def test_a_swap_placement_is_refused_for_dmm_with_its_reason(tmp_path):
                                                          old_item_name=snapshot.rows[TEMPLATE].string_key))
     assert "placement.swap_not_for_dmm" in {issue.code for issue in validate_spec(swap)}
     plan = service.plan(swap, snapshot)  # A .cdmw package already refuses a swap.
-    with pytest.raises(DmmTableError, match="Swap placement"):
+    with pytest.raises(DmmTableError, match="replaces an existing shop entry"):
         plan_for_dmm(plan, _read(snapshot))
 
 

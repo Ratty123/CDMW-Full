@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QSpinBox, QVBoxLayout, QWidget,
 )
 from cdmw.domain.new_item.authoring import RewardAcquisition
+from cdmw.services.new_item_panel_search import item_label
 from cdmw.ui.new_item.choice_model import set_choice_rows
 from cdmw.domain.cancellation import raise_if_cancelled
 
@@ -90,14 +91,13 @@ class RewardEditor(QWidget):
         self.index = index
         snapshot = self.controller.snapshot
         def prepare(stop):
-            names = snapshot.item_names()
             rows = []
             for number, value in enumerate(index.consumers):
                 if number % 128 == 0:
                     raise_if_cancelled(stop)
                 key, position, _use, _reward = value
-                rows.append((f"{names.get(key,str(key))} · action {position + 1}", value))
-            return tuple(rows)
+                rows.append((f"{item_label(snapshot, key)} · action {position + 1}", value))
+            return tuple(sorted(rows, key=lambda row: row[0].casefold()))
         self._lookup.request((id(snapshot), id(index)), prepare)
 
     def _choices_failed(self, _key, message):
@@ -158,9 +158,10 @@ class RewardEditor(QWidget):
         if value is None or entry is None:
             return
         try:
-            weight = int(self.weight.text()) if self.weight.text().strip() else None
-            if self.minimum.value() > self.maximum.value() or (weight is not None and not 0 <= weight <= 0xffffffffffffffff):
+            typed = self.weight.text().strip()
+            if self.minimum.value() > self.maximum.value() or (typed and not (typed.isascii() and typed.isdigit() and int(typed) <= 0xffffffffffffffff)):
                 raise ValueError("Check the reward quantity range and raw weight.")
+            weight = int(typed) if typed else None
             choice = RewardAcquisition(value[0],value[1],entry,self.mode.currentData(), self.minimum.value(),self.maximum.value(),self.level.value(),weight)
             existing = tuple(self.controller.draft.reward_acquisitions or ())
             identity = (choice.consumer_item_key,choice.use_index,choice.entry_index)
@@ -184,8 +185,9 @@ class RewardEditor(QWidget):
     def refresh(self):
         self.routes.clear()
         routes = self.controller.draft.reward_acquisitions or ()
-        names = self.controller.snapshot.item_names() if routes and self.controller.snapshot else {}
+        snapshot = self.controller.snapshot
         for route in routes:
-            self.routes.addItem(f"{names.get(route.consumer_item_key,str(route.consumer_item_key))} · action {route.use_index+1} · {route.mode} · {route.minimum}–{route.maximum}")
+            name = item_label(snapshot, route.consumer_item_key) if snapshot else str(route.consumer_item_key)
+            self.routes.addItem(f"{name} · action {route.use_index+1} · {route.mode} · {route.minimum}–{route.maximum}")
         self.add.setEnabled(self.index is not None and self.entry.count() > 0)
         self.state.setText(f"{self.routes.count()} selected reward route(s)." if self.index else "Load supported existing item-producing reward sources.")

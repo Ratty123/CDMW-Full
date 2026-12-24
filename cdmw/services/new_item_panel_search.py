@@ -40,7 +40,17 @@ def perk_choices(snapshot, query, stop_event):
     return tuple(found)
 
 
-def group_choices(snapshot, query, stop_event):
+def item_label(snapshot, key) -> str:
+    """The name players know, with the table name that tells same-named items apart."""
+
+    internal = snapshot.item_names().get(key, str(key))
+    shown = str(snapshot.item_display_names().get(key, "") or "").strip()
+    return f"{shown} ({internal})" if shown and shown != internal else internal
+
+
+def group_choices(snapshot, query, stop_event, chosen=frozenset()):
+    """Up to 200 groups by name, the already chosen ones first so none of them is out of sight."""
+
     if snapshot is None:
         return ()
     needle, rows = query.strip().casefold(), []
@@ -49,7 +59,7 @@ def group_choices(snapshot, query, stop_event):
             raise_if_cancelled(stop_event)
         if not needle or needle in group.name.casefold():
             rows.append((group.key, group.name))
-    rows.sort(key=lambda row: row[1].casefold())
+    rows.sort(key=lambda row: (row[0] not in chosen, row[1].casefold()))
     return tuple(rows[:200])
 
 
@@ -77,17 +87,16 @@ def recipe_choices(snapshot, index, template_key, inherited, query, stop_event):
 
 def reward_details(snapshot, index, value, stop_event):
     key, position, use_key, reward_key = value
-    names = snapshot.item_names()
     rows = []
     for number, entry in enumerate(index.rewards[reward_key].entries):
         raise_if_cancelled(stop_event)
-        rows.append((f"{names.get(entry.item_key,str(entry.item_key))} · {entry.minimum}–{entry.maximum} · +{entry.enhancement}", number))
+        rows.append((f"{item_label(snapshot, entry.item_key)} · {entry.minimum}–{entry.maximum} · +{entry.enhancement}", number))
     consumers = []
     for number, (item, _position, _use, reward) in enumerate(index.consumers):
         if number % 128 == 0:
             raise_if_cancelled(stop_event)
         if reward == reward_key:
-            consumers.append(names.get(item, str(item)))
+            consumers.append(item_label(snapshot, item))
     records = index.uses[use_key].conditions
     details = f"Reward {reward_key} · {len(consumers)} indexed consumer(s) · {len(records)} preserved use condition(s)"
     conditions = ", ".join(record.hex(" ") for record in records) or "—"

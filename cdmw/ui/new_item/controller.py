@@ -21,7 +21,7 @@ from cdmw.services.new_item_snapshot import LocalizationEntry, LocalizationTable
 from cdmw.services.new_item_template_search import search_template_options
 from cdmw.domain.cancellation import RunCancelled, raise_if_cancelled
 from cdmw.domain.new_item.rules import ValidationIssue, has_errors
-from cdmw.domain.new_item.spec import IconSource, ModelSource, NewItemSpec
+from cdmw.domain.new_item.spec import IconSource, ItemGroupsChoice, ModelSource, NewItemSpec
 from cdmw.models import ArchiveEntry
 from cdmw.ui.new_item.blender_setting import blender_for_fbx
 from cdmw.ui.new_item.model_import import (
@@ -49,7 +49,10 @@ from cdmw.ui.new_item.controller_task_mixin import NewItemTaskControllerMixin
 from cdmw.ui.new_item.controller_variant_mixin import NewItemVariantControllerMixin
 from cdmw.ui.new_item.controller_continue_mixin import NewItemContinueControllerMixin
 from cdmw.ui.new_item.effect_workspace_controller import NewItemEffectWorkspaceControllerMixin
-from cdmw.ui.new_item.state import NewItemDraft, StatGrid, glow_choice, spec_from_draft, stat_grid_for, status_label, with_template
+from cdmw.ui.new_item.state import (
+    NewItemDraft, StatGrid, copied_draft, glow_choice, has_item_work, has_template_work, spec_from_draft, stat_grid_for,
+    status_label, with_template,
+)
 from cdmw.workers.effect_catalogue_worker import EffectCatalogueIndexLane
 from cdmw.workers.new_item_cleanup_worker import ModelSourceCleanupLane
 from cdmw.workers.new_item_template_search import TemplateSearchLane
@@ -177,6 +180,8 @@ class NewItemStudioController(
         self._template_models: Dict[tuple, object] = {}
         self._template_parts = {}
         self._template_shader_options = {}
+        self._template_no_glow = {}
+        self._template_no_colour = {}
         self._template_shader_authored = {}
         self._template_translucency = {}
         self._template_textures = {}
@@ -211,6 +216,9 @@ class NewItemStudioController(
         self._template_search_lane = TemplateSearchLane(synchronous=self._synchronous, parent=self)
         self._template_search_lane.completed.connect(self._publish_template_search)
         self._template_search_lane.failed.connect(self.log_message.emit)
+        #: The draft and model as this item was started or opened, to tell what was changed since.
+        self._work_start = NewItemDraft()
+        self._work_start_model: object | None = None
         #: Identities this studio has already handed out but the snapshot may not see: a
         #: plan built earlier, or an item written as a loose mod rather than installed.
         #: Without them a second item would take the first one's key and stem, and
@@ -242,6 +250,25 @@ class NewItemStudioController(
     @property
     def has_current_plan(self) -> bool:
         return self.plan is not None and self._plan_revision == self._draft_revision
+
+    def _mark_work_start(self) -> None:
+        self._work_start, self._work_start_model = copied_draft(self.draft), self.model_result
+
+    def _has_model_work(self) -> bool:
+        return self.model_import is not None or self.model_result is not self._work_start_model or bool(self.skeleton_edits)
+
+    @property
+    def has_template_work(self) -> bool:
+        """Whether choosing another template would clear something the user made."""
+
+        return self.draft.template_key is not None and (
+            self._has_model_work() or has_template_work(self.draft, self._work_start))
+
+    @property
+    def has_item_work(self) -> bool:
+        """Whether opening another item would lose something the user made."""
+
+        return self._has_model_work() or has_item_work(self.draft, self._work_start)
 
     def invalidate_plan(self) -> None:
         """Advance draft authority and make every older or in-flight plan unusable."""
@@ -480,7 +507,11 @@ class NewItemStudioController(
         return tuple(sorted(out, key=lambda item: (not item[3], item[0].casefold())))
 
     def shop_choices(self) -> Tuple[object, ...]:
-        """Every store as a :class:`~cdmw.ui.new_item.shop_picker.ShopChoice` for the picker."""
+        """Every store that sells something as a :class:`~cdmw.ui.new_item.shop_picker.ShopChoice`.
+
+        A new line copies one the store has and a replaced one must exist, so the 37 stores
+        with nothing to buy (contact offices, the camp's barber) cannot take an item.
+        """
 
         from cdmw.ui.new_item.shop_picker import describe_shop
 
@@ -488,6 +519,8 @@ class NewItemStudioController(
             return ()
         choices = []
         for store in self.snapshot.stores:
+            if not store.buyable_entries:
+                continue
             names = tuple(name for _key, name, _requirement in self.store_stock(str(store.name)))
             choices.append(describe_shop(str(store.name), len(store.buyable_entries), names))
         return tuple(choices)
@@ -536,6 +569,21 @@ class NewItemStudioController(
             return ()
         key = self.draft.template_key
         return tuple(g.name for g in self.snapshot.item_groups if key in g.members)
+
+    def applied_item_groups(self) -> Tuple[object, ...]:
+        """The groups the new item joins with the draft's current choice."""
+
+        if self.snapshot is None:
+            return ()
+        choice = self.draft.item_groups
+        if choice is ItemGroupsChoice.EXPLICIT:
+            wanted = set(self.draft.explicit_item_groups)
+            return tuple(group for group in self.snapshot.item_groups if group.key in wanted)
+        from cdmw.domain.new_item.groups import ordinary_group
+
+        key = self.draft.template_key
+        return tuple(group for group in self.snapshot.item_groups if key in group.members
+                     and (choice is ItemGroupsChoice.TEMPLATE or ordinary_group(group)))
 
     def languages(self) -> Tuple[str, ...]:
         return self.snapshot.languages if self.snapshot else ("eng",)

@@ -2547,26 +2547,22 @@ point refuses every call.
 ### Game update checks
 
 **Utilities > Mod Management > Check mods for game updates...** compares an exported mod
-folder or all installed CDMW overlays with the current game. The same action is
-available beside **Read the archives** before the item catalogue loads. Disable an
-exported mod in its mod manager before comparing it. Installed CDMW overlays are
-excluded from the current game baseline and reviewed together using their recorded
-installation history. Comparison resolves each archive table's location once for the
-whole lookup.
+folder with the current game. The same action is available beside **Read the archives**
+before the item catalogue loads. Disable an exported mod in its mod manager before
+comparing it. Comparison resolves each archive table's location once for the whole lookup.
 
 The progress bar shows measured percentages and completed/total work for the current
-stage, including archive indexes, file lookup, overlay history and file comparison. It
+stage, including archive indexes, file lookup and file comparison. It
 restarts for each stage; these counts are not a time estimate. Stages without a known
 work total show their activity without a percentage. The review shows the original and
 current game builds, compared files, missing originals, changed dependencies and merge
 conflicts.
 
-Supported independent table changes can be carried forward; conflicting records, reused
-IDs and overlapping opaque asset changes require review and block automatic output.
-**Write updated mod** creates a separate DMM package in a new or empty folder. Enable
-that package in place of the original. For installed overlays, review **Archive
-recovery** before replacing the installed set. Comparison and export never alter the
-source mod, installed overlays or game archives.
+The status says whether the game changed nothing the mod uses, changed other values in the
+same files, or changed values the mod changes too (conflicting records, reused IDs and
+overlapping opaque asset changes). CDMW does not write an updated package: build the mod
+again with the current game, or continue editing its item package. Comparing never alters the
+source mod or the game archives.
 
 ### Build fingerprints and portable original data
 

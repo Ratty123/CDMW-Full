@@ -5,6 +5,7 @@ import hashlib
 from pathlib import PurePosixPath
 import re
 
+from cdmw.core.material_shader_controls import add_texture_parameter
 from cdmw.core.pac_xml_standard_material import find_material_wrappers
 from cdmw.domain.cancellation import raise_if_cancelled
 from cdmw.domain.new_item.surface import validate_surface_settings
@@ -60,7 +61,8 @@ def apply_surface_settings(files, choices, *, result=None, scene=None, read_fall
                     payload = read_fallback(original)
                 else:
                     payload = None
-                if payload is None:
+                blank = payload is None and not original and role == "_materialTexture"
+                if payload is None and not blank:
                     raise NewItemPlanError(f"{wrapper.submesh_name}: surface editing needs the owned {role} texture.")
                 for choice, regions in selected:
                     raise_if_cancelled(stop_event)
@@ -72,9 +74,14 @@ def apply_surface_settings(files, choices, *, result=None, scene=None, read_fall
                         payload = _encode_surface(payload, (choice.roughness, choice.metallic),
                             part_name=wrapper.submesh_name, stop_event=stop_event, regions=regions)
                 identity = hashlib.sha256(payload).hexdigest()[:16]
-                target = str(PurePosixPath(original.replace("\\", "/")).with_suffix("")) + f"_surface_{identity}.dds"
+                named = (original or base).replace("\\", "/") or f"character/texture/{PurePosixPath(key).stem}.dds"
+                target = str(PurePosixPath(named).with_suffix("")) + f"_surface_{identity}.dds"
                 side[target] = payload
                 by_lower[target.casefold()] = target
+                if blank:
+                    # The material names no surface map, which the game reads as fully smooth and not metal.
+                    block = add_texture_parameter(block, role, target)
+                    continue
                 pattern = (r'(<MaterialParameterTexture\b[^>]*\b_name="' + re.escape(role)
                            + r'"[^>]*>(?:(?!</MaterialParameterTexture>)[\s\S])*?\b_path=")[^"]*(")')
                 block, count = re.subn(pattern, lambda match: match[1] + target + match[2], block)

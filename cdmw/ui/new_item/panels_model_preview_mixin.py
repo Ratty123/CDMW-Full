@@ -18,6 +18,7 @@ IMPORT_FILE_FILTER = (
     "Collada DAE (*.dae);;FBX, converted with Blender (*.fbx);;Zip with a model inside (*.zip);;All files (*)"
 )
 IMPORT_DIR_SETTING = "ui/new_item_import_dir"
+NO_MODEL = "This template has no model that can be changed. The new item looks like the template."
 
 
 class ModelPanelPreviewMixin:
@@ -125,6 +126,8 @@ class ModelPanelPreviewMixin:
         )
         if source is None:
             self.preview.show(None)
+            if self._controller.draft.template_key is not None and not self._has_model():
+                self.preview.placeholder.setText(NO_MODEL)
             self.capture_inline_button.setEnabled(False)
             self._preview_mesh_token = None
             return
@@ -255,8 +258,8 @@ class ModelPanelPreviewMixin:
         if self._syncing_numbers or self._controller.draft.template_key is None:
             return
         changed = self.sender()
+        placement = self._controller.model_placement
         if self.uniform_scale.isChecked() and changed in self.scale_spins:
-            placement = self._controller.model_placement
             axis = self.scale_spins.index(changed)
             previous = placement.scale
             factor = changed.value() / previous[axis]
@@ -269,13 +272,14 @@ class ModelPanelPreviewMixin:
                 placement.with_values(scale=tuple(value * factor for value in previous))
             )
             return
-        self._controller.set_model_placement(
-            ModelPlacement(
-                offset=tuple(spin.value() for spin in self.offset_spins),
-                rotation=tuple(spin.value() for spin in self.rotation_spins),
-                scale=tuple(spin.value() for spin in self.scale_spins),
-            )
-        )
+        # Only the edited number changes. The fields show rounded values, so reading the
+        # others back would move the model by the rounding.
+        for name, spins in (("offset", self.offset_spins), ("rotation", self.rotation_spins), ("scale", self.scale_spins)):
+            if changed in spins:
+                values = list(getattr(placement, name))
+                values[spins.index(changed)] = changed.value()
+                self._controller.set_model_placement(placement.with_values(**{name: tuple(values)}))
+                return
 
     def _gizmo_moved(self, placement: object, finished: bool) -> None:
         if not isinstance(placement, ModelPlacement):
@@ -305,6 +309,20 @@ class ModelPanelPreviewMixin:
             self.blender_details.toggle.setChecked(True)
         self.busy_bar.setVisible(False)
 
+    def _has_model(self) -> bool:
+        """Whether there is a mesh to place: the import's, or one the template owns."""
+
+        controller = self._controller
+        return controller.model_import is not None or controller.template_primary_entry() is not None
+
+    def _refresh_model_actions(self) -> None:
+        """Nothing can be imported over, or rigged for, a template that owns no mesh."""
+
+        owned = self._controller.draft.template_key is None or self._controller.template_primary_entry() is not None
+        self.import_button.setEnabled(owned and not self._controller.busy)
+        self.add_bones_button.setEnabled(owned)
+        self.export_rig_button.setEnabled(owned)
+
     def _apply_failed(self, message: str) -> None:
         self._apply_error = message
         self._refresh_apply_status()
@@ -324,14 +342,13 @@ class ModelPanelPreviewMixin:
             self.shader_controls_editor.paint_mask,
         ):
             widget.setEnabled(not busy)
+        self._refresh_model_actions()
         source = self._controller.model_import
         self.clear_reference_button.setEnabled(not busy and self._controller.installed_reference is not None)
         self.skinning_button.setEnabled(bool(not busy and source is not None and source.skinning_target
             and source.mesh_generation == source.skinning_generation))
         model_busy = bool(busy) and lane in {"model_import", "model_apply", "model_part_edit", "model_skinning", "model_hide", "transparency_mask"}
-        self._set_placement_visible(
-            self._controller.draft.template_key is not None or model_busy
-        )
+        self._set_placement_visible(self._has_model() or model_busy)
         self.operation_banner.setVisible(model_busy or self._preview_busy)
         self.operation_spinner.set_running(model_busy or self._preview_busy)
         self.cancel_operation_button.setVisible(model_busy)

@@ -1071,6 +1071,7 @@ def build_context(snapshot: NewItemSnapshot, template_key: int) -> NewItemContex
         model_stems=snapshot.model_stems,
         store_names=frozenset(store.name for store in snapshot.stores),
         store_stock_names=stock_names,
+        stores_without_lines=frozenset(store.name for store in snapshot.stores if not store.buyable_entries),
         localization_keys=frozenset(entry.key for entry in snapshot.english.entries),
         status_keys=frozenset(snapshot.status_names),
         item_group_keys=frozenset(group.key for group in snapshot.item_groups),
