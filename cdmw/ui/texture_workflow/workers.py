@@ -262,23 +262,40 @@ class TextureWorkflowWorkerMixin:
         if not normalized_path or not query:
             self.shell.set_status_message("The selected reference row is missing its source path or highlight query.", error=True)
             return
-        entry: Optional[ArchiveEntry] = None
-        for candidate in self.archive.archive_entries:
-            if not isinstance(candidate, ArchiveEntry):
-                continue
-            candidate_path = candidate.path.replace("\\", "/").strip("/")
-            if candidate_path.casefold() == normalized_path.casefold():
-                entry = candidate
-                break
-        if entry is None:
-            self.shell.set_status_message(
-                f"Could not find the archive text entry for {normalized_path}. Refresh archives and try again.",
-                error=True,
-            )
-            return
-        if not self.shell.text_search_tab.review_archive_entry(entry, highlight_query=query):
-            return
-        self.shell._activate_tool_widget(self.shell.text_search_tab)
+        from cdmw.domain.archives.catalogue import ArchiveLookupKind
+        from cdmw.ui.archive_browser.remote_entry_lookup import (
+            RemoteLookupOutcome,
+            compatibility_entries,
+            lookup_requests,
+            normalized_lookup_path,
+            start_live_catalogue_lookup,
+        )
+
+        def found(outcome: RemoteLookupOutcome) -> None:
+            matches = [
+                dto for dto in outcome.entries
+                if normalized_lookup_path(dto.path) == normalized_lookup_path(normalized_path)
+            ]
+            if not matches:
+                self.shell.set_status_message(
+                    f"Could not find the archive text entry for {normalized_path}. Refresh archives and try again.",
+                    error=True,
+                )
+                return
+            entry = compatibility_entries(
+                self.archive, (next((dto for dto in matches if dto.is_active_override), matches[0]),)
+            )[0]
+            if self.shell.text_search_tab.review_archive_entry(entry, highlight_query=query):
+                self.shell._activate_tool_widget(self.shell.text_search_tab)
+
+        session = getattr(getattr(self.archive, "archive_remote_bridge", None), "current_session", None)
+        start_live_catalogue_lookup(
+            self,
+            "_reference_review_lookup",
+            lookup_requests(getattr(session, "session_id", ""), ArchiveLookupKind.EXACT_PATHS, (normalized_path,)),
+            on_done=found,
+            on_error=lambda message: self.shell.set_status_message(message, error=True),
+        )
 
     def _check_unclassified_files_before_build(self, config: AppConfig) -> None:
         def task(on_log: Callable[[str], None]) -> Dict[str, object]:

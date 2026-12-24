@@ -21,6 +21,8 @@ class TextureJobInput:
     original_entry: ArchiveEntry | None = None
     package_path: Path | None = None
     package_target: object | None = None
+    #: All loaded game files, where the original is looked up by path when nothing else names it.
+    archive_source: object | None = None
 
 
 def texture_job_relative_path(value: str) -> Path:
@@ -37,19 +39,41 @@ def materialize_texture_package_asset(package_path: Path, target, destination: P
     return materialize_recolor_variant_texture(package_path, target, destination)
 
 
+def _loaded_game_texture(archive_source, relative_path: str, stop_event) -> ArchiveEntry | None:
+    """The texture the game loads at a game path, also with its package folder in front (``0009/``)."""
+
+    from cdmw.core.archive_resident_index import open_archive_files
+
+    files = open_archive_files(archive_source, stop_event=stop_event)
+    relative = texture_job_relative_path(relative_path).as_posix()
+    package, _separator, inside = relative.partition("/")
+    exact = files.active_entry(relative)
+    if exact is not None or not inside:
+        return exact
+    return next(
+        (entry for entry in files.by_path.get(inside.lower(), ())
+         if entry.pamt_path.parent.name.casefold() == package.casefold()),
+        None,
+    )
+
+
 def _texture_job_original(item: TextureJobInput, source_root: Path, stop_event) -> Path:
     original = item.original_path
     if original is not None and original.is_file():
         return original
-    if item.original_entry is not None:
+    entry = item.original_entry
+    if entry is None and item.package_path is None and item.archive_source is not None:
+        entry = _loaded_game_texture(item.archive_source, item.relative_path, stop_event)
+    if entry is not None:
         from cdmw.services.archive_extraction_service import extract_archive_entry
         original, _decompressed, _note = extract_archive_entry(
-            item.original_entry, source_root / "original.dds", stop_event=stop_event,
+            entry, source_root / "original.dds", stop_event=stop_event,
         )
         return original
     if item.package_path is not None and item.package_target is not None:
         return materialize_texture_package_asset(item.package_path, item.package_target, source_root)
-    raise FileNotFoundError(f"Original DDS is unavailable: {item.relative_path}")
+    raise FileNotFoundError(
+        f"Original DDS is unavailable: {item.relative_path}. Match it to its original in Review & Export first.")
 
 
 def write_texture_job_input(item: TextureJobInput, destination: Path, *, stop_event) -> None:

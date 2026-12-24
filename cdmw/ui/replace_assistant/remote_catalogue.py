@@ -8,6 +8,7 @@ from typing import Sequence
 
 from PySide6.QtWidgets import QDialog
 
+from cdmw.core.archive_resident_index import ResidentArchiveSource
 from cdmw.domain.archives.catalogue import (
     ArchiveEntryDto,
     ArchiveLookupKind,
@@ -90,6 +91,14 @@ class ReplaceAssistantArchiveCatalogueMixin:
 
     def _catalogue_archive_ready(self) -> bool:
         return self.archive_catalogue_service is not None and self.archive_catalogue_session is not None
+
+    def _loaded_archive_source(self) -> ResidentArchiveSource | None:
+        """All loaded game files, for a worker that has to look through the whole game."""
+        if not self._catalogue_archive_ready():
+            return None
+        return ResidentArchiveSource.capture(
+            self.archive_catalogue_service, self.archive_catalogue_session.package_root
+        )
 
     def _catalogue_request_busy(self) -> bool:
         return self.remote_match_request_id is not None or self.remote_build_request_id is not None

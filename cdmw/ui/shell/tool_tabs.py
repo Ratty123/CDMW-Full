@@ -479,6 +479,8 @@ class ShellToolTabsMixin:
         return tab
 
     def _create_texture_editor_tab(self) -> QWidget:
+        from cdmw.ui.archive_browser.remote_entry_lookup import archive_files_source
+
         texture_editor_tab_class = _load_texture_editor_tab_class()
         if texture_editor_tab_class is None:
             from cdmw.ui.texture_workflow.unavailable_editor import UnavailableTextureEditorTab
@@ -492,6 +494,7 @@ class ShellToolTabsMixin:
                 get_png_root=lambda: self.textures.png_root_edit.text(),
                 get_original_dds_root=lambda: self.textures.original_dds_edit.text(),
                 get_archive_entries=lambda: self.archive.archive_entries,
+                get_archive_source=lambda: archive_files_source(self.archive),
                 get_current_config=self.textures.collect_config,
                 # About 0.2 s of widget building, one part per event-loop turn.
                 build_in_steps=True,

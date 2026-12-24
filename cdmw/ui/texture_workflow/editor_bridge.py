@@ -171,7 +171,8 @@ class TextureWorkflowEditorBridgeMixin:
         entry: ArchiveEntry | None = None,
     ) -> None:
         self.shell._activate_tool_widget(self.shell.archive_browser_tab)
-        normalized_path = PurePosixPath(str(archive_relative_path or "").replace("\\", "/")).as_posix().strip()
+        path_text = str(archive_relative_path or "").replace("\\", "/").strip()
+        normalized_path = PurePosixPath(path_text).as_posix() if path_text else ""
         if not self.archive.archive_entries:
             # The live catalogue never fills the legacy entry list; it answers lookups.
             from cdmw.ui.archive_browser.remote_entry_lookup import (
@@ -358,19 +359,3 @@ class TextureWorkflowEditorBridgeMixin:
         if pure_path.suffix.lower() != ".dds":
             pure_path = pure_path.with_suffix(".dds")
         return pure_path.as_posix()
-
-    def _find_archive_entry_for_workflow_relative_path(self, relative_path_text: str) -> Optional[ArchiveEntry]:
-        """Resolve exact game or package-prefixed paths only when unambiguous."""
-        try:
-            target = self._normalize_texture_workflow_relative_path(relative_path_text).casefold()
-        except ValueError:
-            return None
-        matches = []
-        for entry in self.archive.archive_entries:
-            if entry.extension != ".dds":
-                continue
-            relative = entry.path.replace("\\", "/").strip("/").casefold()
-            packaged = entry.pamt_path.parent.name.casefold() + "/" + relative
-            if target in {relative, packaged}:
-                matches.append(entry)
-        return matches[0] if len(matches) == 1 else None

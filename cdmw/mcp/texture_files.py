@@ -109,18 +109,16 @@ def open_rail(call):
     if source == "archive":
         from cdmw.services.archive_preview_service import ensure_archive_preview_source
 
-        def locate():
-            entries = workspace(call.context).archive.archive_entries
-            key = wanted.replace("\\", "/").casefold()
-            matches = [entry for entry in entries if entry.path.replace("\\", "/").casefold() == key
-                       and ("package" not in args or entry.pamt_path.parent.name == args["package"])]
-            if len(matches) > 1:
-                raise ToolError(INVALID_ARGUMENTS, "More than one package contains this path. Specify package.")
-            if not matches:
-                raise ToolError(NOT_FOUND, "The loaded archive index has no such texture.")
-            return matches[0]
-
-        entry = call.context.ui_call(locate)
+        files = call.context.resident_index(call.cancel_event)
+        entry = files.active_entry(wanted)
+        if "package" in args:
+            entry = next(
+                (copy for copy in files.by_path.get(wanted.replace("\\", "/").strip("/").lower(), ())
+                 if copy.pamt_path.parent.name == args["package"]),
+                None,
+            )
+        if entry is None:
+            raise ToolError(NOT_FOUND, "The loaded archives have no such texture.")
         path, _ = ensure_archive_preview_source(entry, stop_event=call.cancel_event)
         call.check_cancelled()
         def open_archive():

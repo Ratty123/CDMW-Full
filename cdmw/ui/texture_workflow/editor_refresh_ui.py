@@ -168,7 +168,9 @@ class TextureEditorRefreshUiMixin:
         )
         if not start_state.should_start:
             return
-        worker = TextureEditorUIConstraintWorker(self.get_archive_entries(), target_path)
+        worker = TextureEditorUIConstraintWorker(
+            self.get_archive_entries(), target_path, archive_source=self.get_archive_source()
+        )
         thread = QThread(self)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)

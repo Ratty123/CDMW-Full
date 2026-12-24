@@ -130,7 +130,9 @@ class ReplaceAssistantPreviewMixin:
         self.ui_constraint_request_id += 1
         request_id = self.ui_constraint_request_id
         self._active_ui_constraint_target = target_path
-        worker = ReplaceAssistantUIConstraintWorker(request_id, self.get_archive_entries(), target_path)
+        worker = ReplaceAssistantUIConstraintWorker(
+            request_id, self.get_archive_entries(), target_path, archive_source=self._loaded_archive_source()
+        )
         thread = QThread(self)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
