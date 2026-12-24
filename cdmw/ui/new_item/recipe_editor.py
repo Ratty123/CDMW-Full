@@ -66,6 +66,7 @@ class RecipeEditor(QWidget):
         inputs = QWidget()
         input_layout = QVBoxLayout(inputs)
         self.inputs = QTableWidget(0, 5)
+        self.inputs.setProperty("fitRows", True)  # The buttons stand right under the rows.
         self.inputs.setHorizontalHeaderLabels(["Kind", "Item / group key", "Quantity", "Level", "Coupon amount"])
         self.inputs.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.inputs.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
@@ -83,6 +84,7 @@ class RecipeEditor(QWidget):
         input_layout.addLayout(row)
         tabs.addTab(inputs, "Ingredients")
         self.outputs = QTableWidget(0, 4)
+        self.outputs.setProperty("fitRows", True)
         self.outputs.setHorizontalHeaderLabels(["Produce new item", "Minimum", "Maximum", "Result level"])
         self.outputs.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.outputs.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)

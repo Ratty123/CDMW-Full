@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QRadioButton,
     QScrollArea,
     QSpinBox,
+    QSplitter,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -144,18 +145,25 @@ class PlacementPanel(QGroupBox):
         # occupies a permanent half-width panel beside the shop controls.
         for widget in (shop, self.shop_routes, groups):
             layout.removeWidget(widget)
-        columns = QHBoxLayout()
-        columns.addWidget(self.shop_routes, 2, Qt.AlignmentFlag.AlignTop)
-        columns.addWidget(shop, 3, Qt.AlignmentFlag.AlignTop)
+        # The shop to choose on the left, the shops chosen so far beside it.
         shop_page = QWidget()
         page_layout = QVBoxLayout(shop_page)
-        page_layout.addLayout(columns, 1)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.addWidget(shop, 0, Qt.AlignmentFlag.AlignTop)
+        page_layout.addStretch(1)
         shop_scroll = QScrollArea()
         shop_scroll.setWidgetResizable(True)
         shop_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        shop_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         shop_scroll.setWidget(shop_page)
+        shop_scroll.setProperty("paneWidth", 620)
+        self.shops_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.shops_splitter.setChildrenCollapsible(False)
+        self.shops_splitter.addWidget(shop_scroll)
+        self.shops_splitter.addWidget(self.shop_routes)
+        self.shops_splitter.setSizes((620, 520))
         self.routes_view = QTabWidget()
-        self.routes_view.addTab(shop_scroll, "Shops")
+        self.routes_view.addTab(self.shops_splitter, "Shops")
         from cdmw.ui.new_item.reward_editor import RewardEditor
         self.rewards = RewardEditor(controller)
         self.routes_view.addTab(self.rewards, "Loot and rewards (experimental)")

@@ -340,6 +340,9 @@ def _paint_icon(painter: QPainter, name: str, palette: QPalette, extent: int) ->
     elif key == "down":
         _line(painter, (4.5, 10.5), (9, 15), (13.5, 10.5))
         _line(painter, (9, 14.6), (9, 3))
+    elif key == "back":
+        _line(painter, (7.5, 4.5), (3, 9), (7.5, 13.5))
+        _line(painter, (3.4, 9), (15, 9))
     elif key == "link":
         # An arrow out of a frame: the thing opens in another place.
         _line(painter, (8, 3.5), (3, 3.5), (3, 15), (14.5, 15), (14.5, 10))

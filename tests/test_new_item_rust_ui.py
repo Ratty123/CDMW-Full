@@ -169,9 +169,11 @@ def test_placement_axes_and_scale_directions_reach_the_rust_controls(placement_u
                 and any(child.get("id") == scale_ids[0] for child in node["children"]))
     for column, (identifier, direction) in enumerate(zip(scale_ids, ("Width", "Height", "Depth"))):
         number = next(child for child in grid["children"] if child["id"] == identifier)
-        label = next(child for child in grid["children"] if child["props"].get("text") == direction)
-        assert label["cell"] == [number["cell"][0] - 1, column, 1, 1]
-        assert "before rotation" in number["tooltip"]
+        # One line: the name in front, then its three boxes; the tooltip says which way each goes.
+        assert number["cell"] == [number["cell"][0], column + 1, 1, 1]
+        assert number["tooltip"].startswith(f"{direction}. ") and "before rotation" in number["tooltip"]
+    name = next(child for child in grid["children"] if child["props"].get("text") == "Scale")
+    assert name["cell"][:2] == [number["cell"][0], 0]
     uniform = nodes[bridge.document.registry.identify(panel.uniform_scale)]
     assert uniform["kind"] == "check"
     assert uniform["label"] == "Uniform scale"

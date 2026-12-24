@@ -38,11 +38,10 @@ OPEN_TICKED_LABEL = "Open ticked parts in Mesh Editor"
 _PREFAB_ROLE = Qt.UserRole + 1
 #: The panel's width, remembered across previews and restarts.
 WIDTH_KEY = "scene_panel/width"
+#: As wide as the names in it, but no wider than this until the user drags it.
 DEFAULT_WIDTH = 320
 MINIMUM_WIDTH = 200
-#: Below this width the panel stands under the 3D view, which would be a narrow strip beside it.
-SIDE_BY_SIDE_WIDTH = 640
-#: The part of the height the panel then gets.
+#: Under the view it is as high as its rows, but no higher than this part of the height.
 SHARE_BELOW = 0.38
 ISOLATE_HINT = "Select a part or a file to isolate it."
 ISOLATE_TIP = "Show only the selected part or file."
@@ -76,6 +75,8 @@ class ItemSetComponentsWidget(QWidget):
     openFileRequested = Signal(str)
     #: Remove from scene on one file, by its path; taking it out of the set is the host's.
     removeFileRequested = Signal(str)
+    #: The list was filled anew.
+    partsChanged = Signal()
 
     def __init__(self, parent: QWidget | None = None, *, opens_editor: bool = True) -> None:
         super().__init__(parent)
@@ -243,6 +244,7 @@ class ItemSetComponentsWidget(QWidget):
         self.active = bool(self._parts)
         self.edit_set_button.setEnabled(bool(self._parts))
         self.setVisible(self.active)
+        self.partsChanged.emit()
 
     def _order_files_as_the_set(self, scope: tuple[str, ...]) -> None:
         """Files in the set's own order, the order the Mesh Editor's Parts list uses
@@ -512,11 +514,33 @@ ScenePanel = ItemSetComponentsWidget
 _LABEL_ROLE = Qt.UserRole + 2
 
 
-def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: object | None = None) -> None:
-    """Let ``splitter`` resize the panel and keep its width in the app's settings.
+def _list_size(panel: QWidget) -> tuple[int, int]:
+    """How wide and how high ``panel`` must be to show its whole list."""
 
-    One width for every preview's panel: dragging it in one place widens it everywhere
-    it is shown next. Where there is no room beside the view, the panel stands under it.
+    tree = panel.tree
+    margins = panel.layout().contentsMargins()
+    frame = 2 * tree.frameWidth()
+    width = (max(tree.sizeHintForColumn(0), 0) + tree.columnWidth(_STATE_COLUMN) + frame
+             + tree.verticalScrollBar().sizeHint().width() + margins.left() + margins.right())
+    rows, item = 0, tree.topLevelItem(0)
+    while item is not None:
+        rows += 1
+        item = tree.itemBelow(item)
+    height = panel.sizeHint().height() - tree.sizeHint().height()
+    return width, height + frame + max(rows, 1) * max(tree.sizeHintForRow(0), tree.fontMetrics().height())
+
+
+def list_stands_beside(room: tuple[int, int], width: int, height: int) -> bool:
+    """Whether a list of this size leaves the 3D view more room beside it than under it."""
+
+    return min(room[0] - width, room[1]) >= min(room[0], room[1] - height)
+
+
+def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: object | None = None) -> None:
+    """Fit ``panel`` to its list, let ``splitter`` resize it and keep that width in the settings.
+
+    One width for every preview's panel: dragging it in one place widens it everywhere it is
+    shown next. It stands beside the view or under it, whichever leaves the view the larger room.
     """
 
     if settings is None:
@@ -527,6 +551,9 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
     if index < 0:
         return
     splitter.setChildrenCollapsible(False)
+    # Create New Item draws the splitter by itself, by the same rule.
+    splitter.setProperty("besideView", True)
+    panel.tree.setProperty("fitRows", True)
     splitter.setStretchFactor(index, 0)
     for other in range(splitter.count()):
         if other != index:
@@ -535,24 +562,34 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
         stored = int(settings.value(WIDTH_KEY, 0) or 0)
     except (TypeError, ValueError):
         stored = 0
-    width = max(scaled_px(MINIMUM_WIDTH, panel), stored or scaled_px(DEFAULT_WIDTH, panel))
-    panel.setProperty("_scene_panel_width", width)
+    panel.setProperty("_scene_panel_width", stored)
+
+    def wanted() -> tuple[int, int]:
+        """The width beside the view and the height under it."""
+        least = scaled_px(MINIMUM_WIDTH, panel)
+        width, height = _list_size(panel)
+        chosen = int(panel.property("_scene_panel_width") or 0)
+        width = max(least, chosen or min(width, scaled_px(DEFAULT_WIDTH, panel)))
+        return width, min(height, int(splitter.height() * SHARE_BELOW))
 
     def apply() -> None:
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
             return
-        beside = splitter.width() >= scaled_px(SIDE_BY_SIDE_WIDTH, panel)
+        width, height = wanted()
+        # Create New Item measures the names itself, with its own font, unless a width was chosen.
+        panel.setProperty("paneWidth", width if panel.property("_scene_panel_width") else None)
+        beside = list_stands_beside((splitter.width(), splitter.height()), width, height)
         orientation = Qt.Orientation.Horizontal if beside else Qt.Orientation.Vertical
         if splitter.orientation() != orientation:
             splitter.setOrientation(orientation)
         sizes = splitter.sizes()
         total = sum(sizes)
-        width = int(panel.property("_scene_panel_width")) if beside else int(total * SHARE_BELOW)
-        if total <= width or index >= len(sizes):
+        length = width if beside else height
+        if total <= length or index >= len(sizes):
             return
         rest = [size for i, size in enumerate(sizes) if i != index]
-        share = (total - width) / max(1, sum(rest)) if sum(rest) else 0
-        splitter.setSizes([width if i == index else max(1, int(size * share)) for i, size in enumerate(sizes)])
+        share = (total - length) / max(1, sum(rest)) if sum(rest) else 0
+        splitter.setSizes([length if i == index else max(1, int(size * share)) for i, size in enumerate(sizes)])
 
     def moved(*_args: object) -> None:
         if not shiboken6.isValid(splitter) or not shiboken6.isValid(panel):
@@ -564,9 +601,15 @@ def remember_scene_panel_width(splitter: QSplitter, panel: QWidget, settings: ob
             panel.setProperty("_scene_panel_width", sizes[index])
             settings.setValue(WIDTH_KEY, int(sizes[index]))
 
+    def turns() -> bool:
+        """Whether the list now belongs on the other side."""
+        beside = list_stands_beside((splitter.width(), splitter.height()), *wanted())
+        return beside != (splitter.orientation() == Qt.Orientation.Horizontal)
+
     splitter.splitterMoved.connect(moved)
+    panel.partsChanged.connect(apply)
     panel.installEventFilter(_ShowFilter(panel, apply))
-    splitter.installEventFilter(_RoomFilter(splitter, panel, apply))
+    splitter.installEventFilter(_RoomFilter(splitter, panel, apply, turns))
     apply()
 
 
@@ -586,15 +629,13 @@ class _ShowFilter(QObject):
 class _RoomFilter(QObject):
     """Moves the panel beside or under the view when the room for them changes that much."""
 
-    def __init__(self, splitter: QSplitter, panel: QWidget, apply) -> None:
+    def __init__(self, splitter: QSplitter, panel: QWidget, apply, turns) -> None:
         super().__init__(splitter)
-        self._splitter, self._panel, self._apply = splitter, panel, apply
+        self._panel, self._apply, self._turns = panel, apply, turns
 
     def eventFilter(self, _watched, event) -> bool:  # noqa: N802 - Qt API
-        if event.type() == QEvent.Type.Resize and shiboken6.isValid(self._panel):
-            beside = event.size().width() >= scaled_px(SIDE_BY_SIDE_WIDTH, self._panel)
-            if beside != (self._splitter.orientation() == Qt.Orientation.Horizontal):
-                QTimer.singleShot(0, self, self._apply)
+        if event.type() == QEvent.Type.Resize and shiboken6.isValid(self._panel) and self._turns():
+            QTimer.singleShot(0, self, self._apply)
         return False
 
 

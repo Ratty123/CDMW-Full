@@ -66,6 +66,7 @@ class RewardEditor(QWidget):
         row.addStretch(1)
         layout.addLayout(row)
         self.routes = QListWidget()
+        self.routes.setProperty("fitRows", True)
         layout.addWidget(self.routes,1)
         self.state = QLabel()
         self.state.setWordWrap(True)

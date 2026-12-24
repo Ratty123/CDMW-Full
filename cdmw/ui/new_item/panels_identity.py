@@ -49,6 +49,8 @@ class IdentityPanel(QGroupBox):
         editor_scroll.setFrameShape(QScrollArea.NoFrame)
         editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         editor_scroll.setWidget(self.editor)
+        # The fields need no more than this; the 3D view gets the rest.
+        editor_scroll.setProperty("paneWidth", 560)
         self.workspace_splitter.addWidget(editor_scroll)
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
@@ -136,6 +138,9 @@ class IdentityPanel(QGroupBox):
         self.display_name.setPlaceholderText("Shown in game; English is required, other languages fall back to it")
         self.display_name.textChanged.connect(self._store_display_name)
         names_layout.addRow("Name:", self.display_name)
+        # What is wrong with the name stands under the name, not at the end of the page.
+        self.names_issues = NoteLabel("")
+        names_layout.addRow("", self.names_issues)
         self.description = QPlainTextEdit()
         self.description.setPlaceholderText("Item description; unspecified languages use English when provided")
         self.description.setMinimumHeight(72)
@@ -145,7 +150,7 @@ class IdentityPanel(QGroupBox):
         layout.addWidget(names)
         layout.addWidget(self.identifiers)
 
-        checks = QGroupBox("Checks")
+        checks = self.checks = QGroupBox("Checks")
         checks_layout = QVBoxLayout(checks)
         self.issues = NoteLabel("")
         checks_layout.addWidget(self.issues)
@@ -444,15 +449,20 @@ class IdentityPanel(QGroupBox):
         )
         blocked = [issue for issue in identity_issues if issue.is_error]
         self.issues_ok.setVisible(not blocked)
-        if not identity_issues:
-            self.issues.set_lines([])
-            return issues
-        ordered = sorted(identity_issues, key=lambda issue: 0 if issue.is_error else 1)
-        lines = [note(f"Blocked: {issue.message}", BLOCK) if issue.is_error else note(f"Note: {issue.message}", WARN) for issue in ordered[:8]]
-        if len(identity_issues) > 8:
-            lines.append(note(f"... {len(identity_issues) - 8} more", None))
-        self.issues.set_lines(lines)
+        in_names = tuple(issue for issue in identity_issues if issue.field.split(".", 1)[0] in {"display_names", "descriptions"})
+        others = tuple(issue for issue in identity_issues if issue not in in_names)
+        self.names_issues.set_lines(self._issue_lines(in_names))
+        self.issues.set_lines(self._issue_lines(others))
+        self.checks.setVisible(bool(others) or not blocked)
         return issues
+
+    @staticmethod
+    def _issue_lines(issues: tuple) -> list:
+        ordered = sorted(issues, key=lambda issue: 0 if issue.is_error else 1)
+        lines = [note(f"Blocked: {issue.message}", BLOCK) if issue.is_error else note(f"Note: {issue.message}", WARN) for issue in ordered[:8]]
+        if len(issues) > 8:
+            lines.append(note(f"... {len(issues) - 8} more", None))
+        return lines
 
     def mount_preview(self, preview: QWidget) -> None:
         """Present the already resident item preview without requesting new content."""

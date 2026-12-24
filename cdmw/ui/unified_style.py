@@ -91,6 +91,13 @@ def with_tones(theme: Dict[str, str]) -> Dict[str, str]:
     }
 
 
+def good_color(theme: Dict[str, str]) -> str:
+    """Green for "this is fine", light or dark as the theme's panels need it to be read."""
+
+    green = "#4ade80" if _luminance(theme["surface"]) < 0.4 else "#146c32"
+    return _mix(green, theme["text"], 0.2)
+
+
 def _each(selectors, suffix: str = "") -> str:
     return ",\n    ".join(selector + suffix for selector in selectors)
 
@@ -346,6 +353,17 @@ def unified_stylesheet(theme: Dict[str, str], metrics: Dict[str, int]) -> str:
         max-height: {control + 8}px;
         padding: {pad_y}px 12px;
         text-align: left;
+    }}
+    QPushButton[backRow="true"] {{
+        background: transparent;
+        color: {theme["text"]};
+        border: 1px solid transparent;
+        padding: {pad_y}px 8px;
+        text-align: left;
+    }}
+    QPushButton[backRow="true"]:hover:enabled {{
+        background: {theme["button_hover"]};
+        color: {theme["text_strong"]};
     }}
     QFrame[rule="true"] {{
         background: {theme["border"]};

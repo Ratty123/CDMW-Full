@@ -129,25 +129,25 @@ def step_style(palette) -> str:
         QWidget#effect_toolbar QDoubleSpinBox,
         QWidget#effect_toolbar QSpinBox,
         QWidget#effect_toolbar QComboBox,
-        QWidget#effect_playback_controls QPushButton,
-        QWidget#effect_playback_controls QDoubleSpinBox,
-        QWidget#effect_playback_controls QSpinBox,
-        QWidget#effect_playback_controls QComboBox,
+        QWidget#effect_playback_bar QPushButton,
+        QWidget#effect_playback_bar QDoubleSpinBox,
+        QWidget#effect_playback_bar QSpinBox,
+        QWidget#effect_playback_bar QComboBox,
         QWidget#effect_inspector QPushButton,
         QWidget#effect_inspector QDoubleSpinBox,
         QWidget#effect_inspector QSpinBox,
         QWidget#effect_inspector QComboBox,
         QWidget#effect_inspector QLineEdit {{ min-height: 22px; padding: 2px 5px; }}
         QWidget#effect_toolbar QDoubleSpinBox,
-        QWidget#effect_playback_controls QDoubleSpinBox,
+        QWidget#effect_playback_bar QDoubleSpinBox,
         QWidget#effect_inspector QDoubleSpinBox {{
             color: {text}; background: {panel}; border: 1px solid {border}; border-radius: 4px;
         }}
         QWidget#effect_toolbar QDoubleSpinBox:disabled,
-        QWidget#effect_playback_controls QDoubleSpinBox:disabled,
+        QWidget#effect_playback_bar QDoubleSpinBox:disabled,
         QWidget#effect_inspector QDoubleSpinBox:disabled {{ color: {disabled}; }}
         QWidget#effect_toolbar QComboBox,
-        QWidget#effect_playback_controls QComboBox,
+        QWidget#effect_playback_bar QComboBox,
         QWidget#effect_inspector QComboBox {{ padding-right: 22px; }}
         QTabWidget#effect_recipe_tabs::pane {{ border: none; }}
         QTabWidget#effect_recipe_tabs QTabBar::tab {{ min-height: 24px; padding: 0 10px; }}

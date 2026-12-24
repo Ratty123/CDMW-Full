@@ -55,6 +55,8 @@ class TemplatePanel(QGroupBox):
         self.workspace_splitter.setChildrenCollapsible(False)
         self.workspace_layout.addWidget(self.workspace_splitter)
         self.selection_column = QWidget(self)
+        # The list needs no more than this for its columns; the 3D view gets the rest.
+        self.selection_column.setProperty("paneWidth", 780)
         selection_layout = QVBoxLayout(self.selection_column)
         selection_layout.setContentsMargins(0, 0, 6, 0)
         selection_layout.setSpacing(6)
@@ -98,7 +100,7 @@ class TemplatePanel(QGroupBox):
         self.wearers = WearerEditor(controller, self)
         self.matches = QTreeWidget()
         self.matches.setColumnCount(5)
-        self.matches.setHeaderLabels(["Internal name:", "Item Name", "Key", "Type", "Authoring"])
+        self.matches.setHeaderLabels(["Internal Name", "Item Name", "Key", "Type", "Authoring"])
         self.matches.setRootIsDecorated(False)
         self.matches.setUniformRowHeights(True)
         self.matches.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

@@ -7,7 +7,6 @@ from typing import Callable
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QSplitter
 
-from cdmw.ui.layout_utils import build_responsive_splitter_sizes
 from cdmw.ui.page_header import page_layout
 
 
@@ -29,32 +28,17 @@ class ArchiveWorkspaceLayoutMixin:
         self._build_archive_preview_panel()
 
         self.archive_splitter.setStretchFactor(0, 0)
-        self.archive_splitter.setStretchFactor(1, 3)
-        self.archive_splitter.setStretchFactor(2, 2)
+        self.archive_splitter.setStretchFactor(1, 0)
+        self.archive_splitter.setStretchFactor(2, 1)
         from cdmw.ui.archive_browser.command_strip import build_archive_command_strip
         build_archive_command_strip(self, self)
-        controls_scroll = getattr(self, "archive_controls_scroll", None)
-        files_min = int(getattr(self, "archive_files_min_width", 0) or 0)
-        preview_min = int(getattr(self, "archive_preview_min_width", 0) or 0)
-        if controls_scroll is not None and controls_scroll.isHidden():
-            files_w, preview_w = build_responsive_splitter_sizes(
-                1240,
-                [60, 40],
-                [files_min, preview_min],
-            )
-            self.archive_splitter.setSizes([0, files_w, preview_w])
-        else:
-            self.archive_splitter.setSizes(
-                build_responsive_splitter_sizes(
-                    1760,
-                    [18, 31, 51],
-                    [
-                        int(getattr(self, "archive_controls_min_width", 0) or 0),
-                        files_min,
-                        preview_min,
-                    ],
-                )
-            )
+        from cdmw.ui.archive_browser.list_sizing import ArchiveListSizer
+
+        self.archive_list_sizer = ArchiveListSizer(
+            self, self.archive_splitter, self.archive_tree,
+            measure=self.shell._measure_archive_tree_content_widths,
+        )
+        self.archive_list_sizer.fit_pane()
         # Its action buttons are registry commands as well (P12).
         from cdmw.ui.archive_browser.browse_commands import install_browse_commands
 

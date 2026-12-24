@@ -380,9 +380,11 @@ class PerksPanel(QGroupBox):
         authoring_autoloader(self._controller).bind_retry_button("bonuses", self.bonus_editor.load)
         experimental = QSplitter(Qt.Orientation.Horizontal)
         experimental.setChildrenCollapsible(False)
+        perks.setProperty("paneWidth", 440)
         experimental.addWidget(perks)
         settings = QSplitter(Qt.Orientation.Vertical)
         settings.setChildrenCollapsible(False)
+        settings.setProperty("besideWidth", 1000)
         for title, editor in (("Available sockets", self.socket_editor),
                               ("Inherent bonuses", self.bonus_editor)):
             group = QGroupBox(title)
@@ -390,6 +392,7 @@ class PerksPanel(QGroupBox):
             group_layout.setContentsMargins(6, 6, 6, 6)
             group_layout.addWidget(editor, 1)
             settings.addWidget(group)
+        settings.widget(0).setProperty("paneWidth", 620)
         settings.setSizes([320, 360])
         experimental.addWidget(settings)
         experimental.setSizes([650, 650])

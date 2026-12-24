@@ -46,6 +46,7 @@ class BonusEditor(QWidget):
         row.addWidget(self.use_preset)
         layout.addLayout(row)
         self.values = QTableWidget(0, 2)
+        self.values.setProperty("fitRows", True)  # What adds a bonus stands right under them.
         self.values.setHorizontalHeaderLabels(["Inherent bonus", "Parameter level"])
         self.values.verticalHeader().hide()
         self.values.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)

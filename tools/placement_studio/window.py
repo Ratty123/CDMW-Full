@@ -437,7 +437,7 @@ class PlacementStudioWindow(
         self._sequencer_dock.setMinimumHeight(110)
         self._sequencer_dock.setVisible(False)
 
-        from .task_start import StudioTabs, TaskStartPage
+        from .task_start import StudioTabs, TaskPages, TaskStartPage
 
         self._lower = StudioTabs()
         self._lower.setObjectName("MotionCombatInspectorTabs")
@@ -487,16 +487,10 @@ class PlacementStudioWindow(
         help_button.setToolTip("Open the manual at Motion & Combat.")
         help_button.clicked.connect(self._open_manual)
         self._help_button = help_button
-        tasks_button = QToolButton()
-        tasks_button.setObjectName("EditorToolButton")
-        tasks_button.setText("Tasks")
-        tasks_button.setToolTip("Back to the list of what you can do here.")
-        tasks_button.clicked.connect(self.show_tasks)
-        self._tasks_button = tasks_button
         # Beside Undo: the side panel's own row has room for its tabs only.
-        self._header_guide_layout.addWidget(tasks_button)
         self._header_guide_layout.addWidget(help_button)
-        self._task_start = TaskStartPage("What do you want to do?", (
+        question = "What do you want to do?"
+        self._task_start = TaskStartPage(question, (
             ("carry", "Carry a weapon differently",
              "Choose where a weapon hangs, try it with armour, and match its draws and timing.",
              "sword", self.show_carry_page),
@@ -517,10 +511,12 @@ class PlacementStudioWindow(
         self._side_stack = QStackedWidget()
         self._side_stack.setObjectName("motionCombatSide")
         self._side_stack.addWidget(self._task_start)
-        self._side_stack.addWidget(self._lower)
+        self._task_pages = TaskPages(question, self._lower)
+        self._task_pages.back_button.clicked.connect(lambda _checked=False: self.show_tasks())
+        self._side_stack.addWidget(self._task_pages)
         panel(self._side_stack, padding=None)
         self._side_stack.setContentsMargins(4, 6, 4, 0)
-        self._lower.page_opened.connect(lambda: self._side_stack.setCurrentWidget(self._lower))
+        self._lower.page_opened.connect(lambda: self._side_stack.setCurrentWidget(self._task_pages))
 
         # Both rig panels need a four-second archive walk, so they load when first opened
         # rather than at startup, and re-target whenever the character changes. Their pages

@@ -291,9 +291,48 @@ def test_the_panel_stands_under_the_view_where_there_is_no_room_beside_it(tmp_pa
     splitter.moveSplitter(300, 1)
     settle()
     assert int(settings.value(WIDTH_KEY)) == 300  # A height is not kept as the panel's width.
-    splitter.resize(760, 700)
+    splitter.resize(1100, 700)
     settle()
     assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == 300
+    splitter.deleteLater()
+
+
+def test_the_panel_is_as_wide_and_as_high_as_its_list_needs(tmp_path) -> None:
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QFrame, QSplitter
+
+    from cdmw.ui.archive_browser.item_set_components import DEFAULT_WIDTH, remember_scene_panel_width
+
+    settings = QSettings(str(tmp_path / "s.ini"), QSettings.Format.IniFormat)
+    splitter = QSplitter(Qt.Horizontal)
+    splitter.addWidget(QFrame())
+    panel = ScenePanel()
+    splitter.addWidget(panel)
+    panel.show()
+    splitter.resize(1400, 700)
+    remember_scene_panel_width(splitter, panel, settings)
+    splitter.show()
+
+    def settle() -> None:
+        for _ in range(5):
+            _APP.processEvents()
+
+    def parts(count: int, name: str) -> list[dict]:
+        return [{"editor_identity": {"source_model_path": "a/b.pac", "source_submesh_index": i,
+                                     "source_local_submesh_index": i, "part_name": f"{name}_{i}"}}
+                for i in range(count)]
+
+    panel.set_parts(parts(3, "cd_phm_00_ub_00_0001_a_long_name_that_ends_past_the_widest_the_list_gets"))
+    settle()
+    assert splitter.orientation() == Qt.Horizontal and splitter.sizes()[1] == DEFAULT_WIDTH
+    splitter.resize(600, 700)
+    settle()
+    assert splitter.orientation() == Qt.Vertical
+    few = splitter.sizes()[1]
+    panel.set_parts(parts(40, "blade"))
+    settle()
+    many = splitter.sizes()[1]
+    assert few < many <= int(700 * 0.38) + 1  # Three rows need less than forty; forty scroll.
     splitter.deleteLater()
 
 

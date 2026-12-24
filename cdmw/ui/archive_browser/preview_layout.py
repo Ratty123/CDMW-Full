@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from cdmw.ui.archive_browser.item_set_components import ItemSetComponentsWidget
 from cdmw.ui.archive_browser.preview_state import archive_model_preview_refresh_tooltip
 from cdmw.ui.mesh_editor.elided_label import ElidedLabel
-from cdmw.ui.page_header import NoteLabel
+from cdmw.ui.facts_label import FactsLabel
 from cdmw.ui.preview import DotNetPreviewProfile, RustPreviewHostFrame
 from cdmw.ui.widgets import (
     ArchiveDetailsEditor,
@@ -80,7 +80,7 @@ class ArchivePreviewLayoutMixin:
         self.archive_preview_title_label.setText("Select an archive file")
         self.archive_preview_title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.archive_preview_role_badge = QLabel("")
-        self.archive_preview_role_badge.setObjectName("WarningBadge")
+        self.archive_preview_role_badge.setObjectName("ActiveBadge")
         self.archive_preview_role_badge.setToolTip("Recovered archive role for the selected file.")
         self.archive_preview_role_badge.setVisible(False)
         self.archive_preview_warning_badge = QLabel("")
@@ -425,12 +425,12 @@ class ArchivePreviewLayoutMixin:
         archive_preview_header.addWidget(archive_preview_toolbar)
         archive_preview_main_layout.addLayout(archive_preview_header)
 
-        self.archive_preview_meta_label = NoteLabel()
+        self.archive_preview_meta_label = FactsLabel()
+        self.archive_preview_meta_label.setObjectName("HintLabel")
         archive_preview_main_layout.addWidget(self.archive_preview_meta_label)
-        self.archive_preview_health_label = QLabel("")
+        self.archive_preview_health_label = FactsLabel()
         self.archive_preview_health_label.setObjectName("ArchivePreviewHealthLabel")
         self.archive_preview_health_label.setProperty("attention", False)
-        self.archive_preview_health_label.setWordWrap(True)
         self.archive_preview_health_label.setVisible(False)
         self.archive_preview_cancel_button = QPushButton("Cancel")
         self.archive_preview_cancel_button.setObjectName("ArchivePreviewCancelButton")

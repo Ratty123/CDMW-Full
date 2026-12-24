@@ -23,6 +23,10 @@ pub(crate) struct Colours {
     pub accent: Color32,
     pub accent_text: Color32,
     pub panel: Color32,
+    /// Behind a section's title and a table's column names.
+    pub band: Color32,
+    /// Behind every other row of a table.
+    pub stripe: Color32,
 }
 
 fn colours_id() -> egui::Id {
@@ -39,7 +43,21 @@ pub(crate) fn colours(ui: &Ui) -> Colours {
             accent: ui.visuals().hyperlink_color,
             accent_text: ui.visuals().strong_text_color(),
             panel: ui.visuals().window_fill,
+            band: ui.visuals().faint_bg_color,
+            stripe: ui.visuals().faint_bg_color,
         })
+}
+
+/// `part` of the way from one colour to another.
+pub(crate) fn blend(from: Color32, to: Color32, part: f32) -> Color32 {
+    let mix = |from: u8, to: u8| {
+        (f32::from(from) + (f32::from(to) - f32::from(from)) * part).round() as u8
+    };
+    Color32::from_rgb(
+        mix(from.r(), to.r()),
+        mix(from.g(), to.g()),
+        mix(from.b(), to.b()),
+    )
 }
 
 fn luminance(colour: Color32) -> f32 {
@@ -141,6 +159,35 @@ pub(crate) fn title(ui: &Ui, text: impl Into<String>) -> RichText {
     } else {
         text
     }
+}
+
+/// A section's heading: a band across the whole section with the accent at its start, so that
+/// one section ends and the next begins at a glance.
+pub(crate) fn heading(
+    ui: &mut Ui,
+    add: impl FnOnce(&mut Ui) -> egui::Response,
+) -> egui::Response {
+    let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let colours = colours(ui);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(RADIUS), colours.band);
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(
+            rect.min + vec2(3.0, 5.0),
+            vec2(3.0, (rect.height() - 10.0).max(4.0)),
+        ),
+        1.5,
+        colours.accent,
+    );
+    let words = egui::Rect::from_min_max(rect.min + vec2(12.0, 0.0), rect.max - vec2(6.0, 0.0));
+    let mut inside = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("heading")
+            .max_rect(words)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    add(&mut inside)
 }
 
 /// One of a page's modes. The chosen one has the soft accent; the others have no frame.

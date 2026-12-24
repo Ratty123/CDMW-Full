@@ -7,8 +7,12 @@ from typing import Iterator, List
 
 from PySide6.QtWidgets import QMenu
 
+from cdmw.ui.archive_browser.list_sizing import FIRST_COLUMNS
 
-ARCHIVE_TREE_COLUMNS_CUSTOMIZED_KEY = "ui/archive_tree_v5_columns_customized"
+ARCHIVE_TREE_USER_SIZED_KEY = "ui/archive_tree_v5_user_sized_columns"
+ARCHIVE_TREE_HIDDEN_KEY = "ui/archive_tree_v5_hidden_columns"
+# Set once the short column list has been given to settings saved while every column was shown.
+ARCHIVE_TREE_SHORT_LIST_KEY = "ui/archive_tree_v5_short_list_given"
 
 
 class ArchiveBrowserHeaderMixin:
@@ -30,21 +34,22 @@ class ArchiveBrowserHeaderMixin:
     def _archive_tree_header_change_is_programmatic(self) -> bool:
         return int(getattr(self, "_archive_tree_header_programmatic_depth", 0)) > 0
 
-    def _archive_tree_columns_user_customized(self) -> bool:
-        raw_value = self.shell.settings.value(ARCHIVE_TREE_COLUMNS_CUSTOMIZED_KEY, False)
-        if isinstance(raw_value, str):
-            return raw_value.strip().lower() in {"1", "true", "yes"}
-        return bool(raw_value)
+    def _archive_tree_user_sized_columns(self) -> set[int]:
+        """The columns whose width the user dragged; the others follow the window."""
 
-    def _mark_archive_tree_columns_customized(self, customized: bool = True) -> None:
-        self.shell.settings.setValue(ARCHIVE_TREE_COLUMNS_CUSTOMIZED_KEY, bool(customized))
+        return set(self._parse_archive_tree_column_ints(ARCHIVE_TREE_USER_SIZED_KEY))
 
-    def _handle_archive_tree_section_geometry_changed(self, *_args: object) -> None:
+    def _handle_archive_tree_section_resized(self, column: int, _old_size: int, _new_size: int) -> None:
         if self._archive_tree_header_change_is_programmatic():
-            # Restoring or autofitting the header must not overwrite the saved layout.
+            # Restoring or fitting the header must not read as a width the user chose.
             return
-        self._mark_archive_tree_columns_customized()
+        sized = self._archive_tree_user_sized_columns() | {int(column)}
+        self.shell.settings.setValue(ARCHIVE_TREE_USER_SIZED_KEY, ",".join(str(value) for value in sorted(sized)))
         self.shell.schedule_settings_save()
+
+    def _handle_archive_tree_section_moved(self, *_args: object) -> None:
+        if not self._archive_tree_header_change_is_programmatic():
+            self.shell.schedule_settings_save()
 
     def _archive_tree_column_labels(self) -> List[str]:
         header_item = self.archive_tree.headerItem()
@@ -88,20 +93,18 @@ class ArchiveBrowserHeaderMixin:
             return
         header.setProperty("cdmwColumnSettingsKey", "ui/archive_tree_v5")
         with self._archive_tree_header_programmatic():
-            if self._archive_tree_columns_user_customized():
-                widths = self._parse_archive_tree_column_ints(
-                    "ui/archive_tree_v5_column_widths", clamp_to_columns=False
-                )
-                for column, width in enumerate(widths[: self.archive_tree.columnCount()]):
-                    if width > 0:
-                        header.resizeSection(column, max(48, width))
+            self._give_archive_tree_short_list_once()
+            widths = self._parse_archive_tree_column_ints("ui/archive_tree_v5_column_widths", clamp_to_columns=False)
+            for column in self._archive_tree_user_sized_columns():
+                if column < len(widths) and widths[column] > 0:
+                    header.resizeSection(column, max(48, widths[column]))
             order = self._parse_archive_tree_column_ints("ui/archive_tree_v5_column_order")
             if len(order) == self.archive_tree.columnCount() and len(set(order)) == self.archive_tree.columnCount():
                 for target_visual, logical_index in enumerate(order):
                     current_visual = header.visualIndex(logical_index)
                     if current_visual >= 0 and current_visual != target_visual:
                         header.moveSection(current_visual, target_visual)
-            hidden_columns = set(self._parse_archive_tree_column_ints("ui/archive_tree_v5_hidden_columns"))
+            hidden_columns = set(self._parse_archive_tree_column_ints(ARCHIVE_TREE_HIDDEN_KEY))
             if len(hidden_columns) >= self.archive_tree.columnCount():
                 hidden_columns = set()
             for column in range(self.archive_tree.columnCount()):
@@ -109,6 +112,29 @@ class ArchiveBrowserHeaderMixin:
             self.archive_tree.compact_hidden_columns()
         self._update_archive_tree_sort_indicator()
         self.shell._schedule_archive_files_pane_fit_to_columns()
+
+    def _archive_tree_columns_hidden_at_first(self) -> List[int]:
+        return [column for column in range(self.archive_tree.columnCount()) if column not in FIRST_COLUMNS]
+
+    def _give_archive_tree_short_list_once(self) -> None:
+        """Every column was shown before; a list where the user hid none starts with the short set.
+
+        The widths and the pane that held eight columns go with it. Columns the user hid
+        themselves, and everything chosen after this, stay as they are.
+        """
+
+        settings = self.shell.settings
+        if settings.value(ARCHIVE_TREE_SHORT_LIST_KEY) not in (None, ""):
+            return
+        settings.setValue(ARCHIVE_TREE_SHORT_LIST_KEY, "1")
+        if self._parse_archive_tree_column_ints(ARCHIVE_TREE_HIDDEN_KEY):
+            return
+        hidden = self._archive_tree_columns_hidden_at_first()
+        settings.setValue(ARCHIVE_TREE_HIDDEN_KEY, ",".join(str(column) for column in hidden))
+        settings.remove(ARCHIVE_TREE_USER_SIZED_KEY)
+        from cdmw.ui.layout_persistence import forget_splitter_layout
+
+        forget_splitter_layout(self.archive_splitter)
 
     def _save_archive_tree_header_settings(self) -> None:
         if not hasattr(self, "archive_tree"):
@@ -131,7 +157,7 @@ class ArchiveBrowserHeaderMixin:
         ]
         self.shell.settings.setValue("ui/archive_tree_v5_column_order", ",".join(order))
         self.shell.settings.setValue("ui/archive_tree_v5_column_widths", ",".join(widths))
-        self.shell.settings.setValue("ui/archive_tree_v5_hidden_columns", ",".join(hidden))
+        self.shell.settings.setValue(ARCHIVE_TREE_HIDDEN_KEY, ",".join(hidden))
 
     def _set_archive_tree_column_visible(self, column: int, visible: bool) -> None:
         if not (0 <= column < self.archive_tree.columnCount()):
@@ -143,31 +169,29 @@ class ArchiveBrowserHeaderMixin:
             self.archive_tree.setColumnHidden(column, not visible)
             self.archive_tree.compact_hidden_columns()
         self.shell.schedule_settings_save()
-        self.shell._schedule_archive_files_pane_fit_to_columns()
+        self.shell._schedule_column_autofit()
 
     def _reset_archive_tree_columns(self) -> None:
         header = self.archive_tree.header()
         if header is None:
             return
+        hidden = self._archive_tree_columns_hidden_at_first()
         with self._archive_tree_header_programmatic():
             for column in range(self.archive_tree.columnCount()):
-                self.archive_tree.setColumnHidden(column, False)
+                self.archive_tree.setColumnHidden(column, column in hidden)
             for logical_index in range(self.archive_tree.columnCount()):
                 current_visual = header.visualIndex(logical_index)
                 if current_visual >= 0 and current_visual != logical_index:
                     header.moveSection(current_visual, logical_index)
-            default_widths = [360, 220, 110, 145, 84, 130, 122, 360]
-            for column, width in enumerate(default_widths[: self.archive_tree.columnCount()]):
-                header.resizeSection(column, width)
-        self._mark_archive_tree_columns_customized(False)
-        self._archive_tree_content_autofit_done = False
+        self.shell.settings.remove(ARCHIVE_TREE_USER_SIZED_KEY)
+        self.archive_list_sizer.forget_pane_width()
         self.shell.schedule_settings_save()
         self.shell._schedule_column_autofit()
 
-    def _show_archive_tree_header_context_menu(self, position) -> None:
-        if not hasattr(self, "archive_tree"):
-            return
-        menu = QMenu(self)
+    def _fill_archive_tree_columns_menu(self, menu: QMenu) -> None:
+        """Every column with a tick, for the header's right-click menu and Actions > Columns."""
+
+        menu.clear()
         for column, label in enumerate(self._archive_tree_column_labels()):
             action = menu.addAction(label)
             action.setCheckable(True)
@@ -184,6 +208,12 @@ class ArchiveBrowserHeaderMixin:
         show_all_action.triggered.connect(lambda _checked=False: self._set_all_archive_tree_columns_visible())
         reset_action = menu.addAction("Reset Columns")
         reset_action.triggered.connect(lambda _checked=False: self._reset_archive_tree_columns())
+
+    def _show_archive_tree_header_context_menu(self, position) -> None:
+        if not hasattr(self, "archive_tree"):
+            return
+        menu = QMenu(self)
+        self._fill_archive_tree_columns_menu(menu)
         menu.exec(self.archive_tree.header().mapToGlobal(position))
 
     def _set_all_archive_tree_columns_visible(self) -> None:
@@ -192,6 +222,7 @@ class ArchiveBrowserHeaderMixin:
                 self.archive_tree.setColumnHidden(column, False)
             self.archive_tree.compact_hidden_columns()
         self.shell.schedule_settings_save()
+        self.shell._schedule_column_autofit()
 
 
-__all__ = ["ARCHIVE_TREE_COLUMNS_CUSTOMIZED_KEY", "ArchiveBrowserHeaderMixin"]
+__all__ = ["ARCHIVE_TREE_USER_SIZED_KEY", "ArchiveBrowserHeaderMixin"]

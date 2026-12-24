@@ -79,6 +79,41 @@ def saved_splitter_sizes(splitter: QSplitter, orientation=None) -> list[int]:
     return policy.splitter_sizes(splitter, orientation)
 
 
+def forget_splitter_layout(splitter: QSplitter) -> None:
+    """Drop the sizes the user gave these panes, so they follow the defaults again."""
+
+    policy = layout_policy()
+    if policy is not None:
+        policy.forget_splitter(splitter)
+
+
+def pane_sizes_for_room(splitter: QSplitter, sizes: list[int]) -> list[int]:
+    """Saved ``sizes`` for the room there is now: a pane that does not stretch keeps its width.
+
+    Sizes saved in a small window would otherwise grow with it, so a list beside a view
+    would take half of a large screen.
+    """
+
+    along = splitter.orientation() == Qt.Horizontal
+    shown = [i for i in range(splitter.count()) if not splitter.widget(i).isHidden() and i < len(sizes)]
+
+    def stretch(i: int) -> int:
+        policy = splitter.widget(i).sizePolicy()
+        return policy.horizontalStretch() if along else policy.verticalStretch()
+
+    stretching = [i for i in shown if stretch(i) > 0]
+    kept = [i for i in shown if i not in stretching]
+    room = (splitter.width() if along else splitter.height()) - splitter.handleWidth() * max(0, len(shown) - 1)
+    taken = sum(sizes[i] for i in kept)
+    given = sum(sizes[i] for i in stretching)
+    if not kept or not stretching or room <= taken or given <= 0:
+        return sizes
+    fitted = list(sizes)
+    for i in stretching:
+        fitted[i] = max(1, round((room - taken) * sizes[i] / given))
+    return fitted
+
+
 def restore_splitter_layout(splitter: QSplitter) -> bool:
     policy = layout_policy()
     return policy.restore_splitter(splitter) if policy is not None else False
@@ -90,10 +125,17 @@ def ensure_header_layout(header: QHeaderView) -> None:
         policy.watch_header(header)
 
 
-def remember_header_resize(header: QHeaderView) -> None:
+def remember_header_resize(header: QHeaderView, column: int | None = None) -> None:
+    """Save the user's column widths: all of them, or only ``column``'s."""
     policy = layout_policy()
     if policy is not None:
-        policy.save_header(header)
+        policy.save_header(header, column)
+
+
+def saved_header_columns(header: QHeaderView) -> frozenset[int]:
+    """The columns the user gave a width of their own."""
+    policy = layout_policy()
+    return policy.saved_header_columns(header) if policy is not None else frozenset()
 
 
 def restore_header_layout(header: QHeaderView) -> bool:
@@ -244,13 +286,22 @@ class UiLayoutPersistence(QObject):
             mark_user_sized_columns(header, restored)
         return bool(widths)
 
-    def save_header(self, header: QHeaderView) -> None:
+    def saved_header_columns(self, header: QHeaderView) -> frozenset[int]:
+        entry = self._headers.get(header)
+        if entry is None:
+            return frozenset()
+        widths = _sizes(self.settings.value(entry[0]), header.count())
+        return frozenset(column for column, width in enumerate(widths) if width > 0)
+
+    def save_header(self, header: QHeaderView, column: int | None = None) -> None:
         if self._restoring:
             return
         self.watch_header(header)
         if header not in self._headers:
             return
-        widths = [header.sectionSize(i) if header.sectionResizeMode(i) == QHeaderView.Interactive else 0
+        columns = range(header.count()) if column is None else {column, *self.saved_header_columns(header)}
+        widths = [header.sectionSize(i)
+                  if i in columns and header.sectionResizeMode(i) == QHeaderView.Interactive else 0
                   for i in range(header.count())]
         if any(widths):
             self.settings.setValue(self._headers[header][0], json.dumps(widths))
@@ -290,6 +341,13 @@ class UiLayoutPersistence(QObject):
                     sizes[i] = current[i] or 100
         return sizes
 
+    def forget_splitter(self, splitter: QSplitter) -> None:
+        self._splitter_save_pending.discard(splitter)
+        key = self._splitter_key(splitter)
+        self.settings.remove(key)
+        self.settings.remove(f"{key}/hidden")
+        request_settings_sync(self.settings)
+
     def restore_splitter(self, splitter: QSplitter) -> bool:
         self._splitter_key(splitter)
         identity, _orientation = self._splitters[splitter]
@@ -300,7 +358,7 @@ class UiLayoutPersistence(QObject):
         previous = self._restoring
         self._restoring = True
         try:
-            splitter.setSizes(sizes)
+            splitter.setSizes(pane_sizes_for_room(splitter, sizes))
         finally:
             self._restoring = previous
         return True

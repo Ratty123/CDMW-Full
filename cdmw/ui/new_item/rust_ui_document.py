@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QFrame, QGridLayout, QGroupBox,
     QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QProgressBar, QRadioButton,
     QScrollArea, QSlider, QSpinBox, QSplitter, QStackedWidget, QTabWidget,
-    QTextEdit, QToolButton, QWidget,
+    QTextEdit, QToolButton, QTreeView, QWidget,
 )
 
 from cdmw.services.new_item_rust_protocol import MAX_DEPTH, MAX_NODES, MAX_TEXT_CHARS, MAX_EDITABLE_TEXT_CHARS, PresentationProtocolError
@@ -93,6 +93,9 @@ def theme_snapshot(widget):
         for key in ("surface", "surface_alt", "accent_soft", "text_strong", "border_strong", "warning_text",
                     "error", "button_hover", "button_pressed", "button_border"):
             result[key] = theme[key]
+        # A style sheet replaces the palette's placeholder colour with the text's own, and then
+        # names, values and column headings all have one colour on the page.
+        result["muted"] = theme["text_muted"]
     result["disabled"] = palette.color(QPalette.Disabled, QPalette.WindowText).name()
     font = widget.font()
     result["font_family"] = font.family()
@@ -122,6 +125,18 @@ PICTURE_MAX_BYTES = 1_000_000
 PICTURE_MAX_ZOOM = 4.0
 #: Encoded images kept between snapshots, least recently used first out.
 IMAGE_CACHE_ENTRIES = 512
+
+#: A pane of a splitter with this property keeps that width (at 9 pt text) in a wider window; the
+#: panes without it share the rest. For lists and forms beside a 3D view.
+PANE_WIDTH = "paneWidth"
+#: The panes of a splitter with this property stand beside each other from that width on and below
+#: each other in less, whatever the direction of the splitter itself.
+BESIDE_WIDTH = "besideWidth"
+#: A splitter with this property holds a 3D view and its list; the list stands beside the view or
+#: under it, whichever leaves the view the larger room.
+BESIDE_VIEW = "besideView"
+#: A table with this property is drawn no taller than its rows.
+FIT_ROWS = "fitRows"
 
 #: An icon in a button, as the page draws it.
 BUTTON_ICON_SIZE = QSize(16, 16)
@@ -155,6 +170,18 @@ def _shows_only_text(widget):
             continue
         return False
     return True
+
+
+def _shown_rows(tree, most=200):
+    """How many rows of ``tree`` are open, counted up to ``most``."""
+    model, rows, parents = tree.model(), 0, [tree.rootIndex()]
+    while model is not None and parents and rows < most:
+        parent = parents.pop()
+        count = model.rowCount(parent)
+        rows += count
+        parents.extend(index for index in (model.index(row, 0, parent) for row in range(min(count, most)))
+                       if tree.isExpanded(index))
+    return min(rows, most)
 
 
 def _icon_cell(icon, size, ratio):
@@ -487,6 +514,9 @@ class PresentationDocument:
             node["kind"] = "table"
             props.update(self.models.view(widget, identifier, self.widget, self.icon))
             props['empty_text'] = widget.accessibleDescription()
+            props["fit_rows"] = bool(widget.property(FIT_ROWS))
+            if props["fit_rows"] and isinstance(widget, QTreeView):
+                props["shown_rows"] = _shown_rows(widget)
         elif isinstance(widget, QLabel):
             node["kind"] = "label"
             text, links = self._format_text(widget.text(), plain_text) if widget.textFormat() != Qt.PlainText else (widget.text(), [])
@@ -528,6 +558,7 @@ class PresentationDocument:
             node["children"] = [child] if child else []
         elif isinstance(widget, QScrollArea):
             node["kind"] = "scroll"
+            props["fit_rows"] = bool(widget.property(FIT_ROWS))
             child = self.widget(widget.widget())
             node["children"] = [child] if child else []
         elif isinstance(widget, QSplitter):
@@ -540,13 +571,23 @@ class PresentationDocument:
             if saved:
                 props.update(sizes=saved, user_sized=True)
             props["indices"] = []
+            keep = []
             for index in range(widget.count()):
                 child = self.widget(widget.widget(index))
                 if child is not None:
+                    width = widget.widget(index).property(PANE_WIDTH)
+                    if width:
+                        keep.append([index, int(width)])
                     if child["kind"] == "table":
                         child["stretch"] = 1  # A list that is a pane by itself fills it.
                     node["children"].append(child)
                     props["indices"].append(index)
+            if keep:
+                props["keep"] = keep
+            if widget.property(BESIDE_WIDTH):
+                props["beside"] = int(widget.property(BESIDE_WIDTH))
+            if widget.property(BESIDE_VIEW):
+                props["beside_view"] = True
         elif isinstance(widget, QMenu):
             node["kind"] = "menu"
             node["children"] = [self.action(action) for action in widget.actions() if action.isVisible()]
@@ -576,6 +617,9 @@ class PresentationDocument:
                 node["label"] = qt_caption(widget.title())
                 props.update(checkable=widget.isCheckable(), checked=widget.isChecked(),
                              plain=bool(widget.property("guidedPage") or widget.property("titlelessSection")))
+            elif widget.property("surfaceCard") and callable(getattr(widget, "title", None)):
+                node["kind"] = "group"
+                node["label"] = widget.title()
             elif isinstance(widget, QDialog) and widget.isWindow():
                 from cdmw.ui.layout_persistence import native_dialog_layout
 

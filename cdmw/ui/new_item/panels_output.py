@@ -270,6 +270,8 @@ class OutputPanel(QGroupBox):
         self.sidebar_scroll.setFrameShape(QScrollArea.NoFrame)
         self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sidebar_scroll.setWidget(write)
+        # Build plan stands right under the options, not at the far end of a high window.
+        self.sidebar_scroll.setProperty("fitRows", True)
         write.installEventFilter(self)
         sidebar_layout.addWidget(self.sidebar_scroll, 1)
         sidebar_layout.addWidget(self.plan_state)
@@ -297,6 +299,9 @@ class OutputPanel(QGroupBox):
         self.workflow_scroll.setWidget(review)
         layout.addWidget(self.workflow_scroll, 1)
 
+        # The review gets the width; the log and the destination need no more than this.
+        self.activity.setProperty("paneWidth", 420)
+        self.sidebar.setProperty("paneWidth", 400)
         self.workspace_splitter.addWidget(self.activity)
         self.workspace_splitter.addWidget(self.sidebar)
         self.workspace_splitter.setStretchFactor(0, 1)

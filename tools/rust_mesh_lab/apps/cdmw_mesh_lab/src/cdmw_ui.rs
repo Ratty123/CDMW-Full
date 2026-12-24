@@ -2134,6 +2134,8 @@ pub(crate) fn apply_host_theme_to_context(egui_context: &egui::Context, theme: &
                 accent_text
             },
             panel: surface,
+            band: crate::look::blend(surface, text_strong, 0.08),
+            stripe: crate::look::blend(surface, text_strong, 0.03),
         },
     );
     style.visuals = visuals;

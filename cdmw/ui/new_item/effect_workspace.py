@@ -152,6 +152,7 @@ class GuidedEffectsWorkspace(EffectWorkspaceAuthoringMixin, QWidget):
         self.library_panel = library
         library.setObjectName("effect_library_panel")
         library.setMinimumWidth(300)
+        library.setProperty("paneWidth", 400)
         self.library_toggle.toggled.connect(library.setVisible)
         library_layout = QVBoxLayout(library)
         library_layout.setContentsMargins(8, 4, 8, 4)

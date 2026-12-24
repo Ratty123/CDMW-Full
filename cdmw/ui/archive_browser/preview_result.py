@@ -11,6 +11,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QTreeWidgetItem
 
 from cdmw.domain.archives.constants import ARCHIVE_MESH_EXTENSIONS
+from cdmw.ui.archive_browser.file_facts import file_facts
 from cdmw.ui.archive_browser.preview_state import (
     archive_model_initial_view_state,
     archive_model_manifest_source_path,
@@ -99,7 +100,12 @@ class ArchivePreviewResultMixin:
             preferred_view = result.preferred_view
 
         self.archive_preview_title_label.setText(title)
-        self.archive_preview_meta_label.setText(metadata_summary)
+        facts = file_facts(metadata_summary)
+        if facts:
+            self.archive_preview_meta_label.set_facts(facts)
+        else:
+            self.archive_preview_meta_label.set_message(metadata_summary)
+        self.archive_preview_meta_label.setToolTip(metadata_summary)
         role_label = self._archive_entry_role_label(selected_entry)
         self.archive_preview_role_badge.setText(role_label)
         self.archive_preview_role_badge.setVisible(bool(selected_entry))

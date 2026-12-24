@@ -1,16 +1,14 @@
 """Save multiple reviewed shop routes from the existing shop controls."""
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout
 from cdmw.domain.new_item.spec import PlacementKind
 
 
-class ShopRoutesEditor(QWidget):
+class ShopRoutesEditor(QGroupBox):
     def __init__(self, controller, parent=None):
-        super().__init__(parent)
+        super().__init__("Shop routes", parent)
         self.controller = controller
         layout = QVBoxLayout(self)
         self.routes = QListWidget()
-        self.routes.setMaximumHeight(95)
-        layout.addWidget(self.routes)
         row = QHBoxLayout()
         self.add = QPushButton("Add route")
         self.add.setToolTip("Save the current shop controls as another acquisition route.")
@@ -27,6 +25,9 @@ class ShopRoutesEditor(QWidget):
         self.state = QLabel()
         self.state.setWordWrap(True)
         layout.addWidget(self.state)
+        self.routes.setMinimumHeight(95)
+        layout.addWidget(self.routes, 1)
+        layout.addStretch(0)
         self.refresh()
 
     def refresh(self):

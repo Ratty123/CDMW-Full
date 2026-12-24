@@ -30,6 +30,7 @@ class SocketEditor(QWidget):
         row.addWidget(self.experimental)
         layout.addLayout(row)
         self.costs = QTableWidget(0, 4)
+        self.costs.setProperty("fitRows", True)
         self.costs.setHorizontalHeaderLabels(["Slot", "Unlock material / currency key", "Amount", "Material"])
         self._choices = None
         self._lookup = controller.create_lookup_lane() if hasattr(controller, "create_lookup_lane") else None

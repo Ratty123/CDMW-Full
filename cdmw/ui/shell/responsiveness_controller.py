@@ -264,95 +264,17 @@ class ResponsivenessControllerMixin:
         if settings_tab is not None:
             settings_tab.sync_appearance_controls(self.current_theme_key)
 
-    def _normalize_archive_splitter_sizes(self, sizes: Sequence[int], total_width: int) -> List[int]:
-        files_min, _files_pref, _files_max = responsive_sidebar_bounds(self, role="narrow")
-        preview_min, _preview_pref, _preview_max = responsive_sidebar_bounds(self, role="wide")
-        if self._archive_controls_pane_hidden():
-            two_pane: Sequence[int] = ()
-            if len(sizes) >= 3:
-                try:
-                    c0, c1, c2 = int(sizes[0]), int(sizes[1]), int(sizes[2])
-                except (TypeError, ValueError):
-                    c0, c1, c2 = 1, 0, 0
-                degenerate = c0 > 0 or (int(total_width) >= 700 and c1 < max(files_min, 240))
-                if not degenerate and c1 > 0 and c2 > 0:
-                    two_pane = (c1, c2)
-            elif len(sizes) == 2:
-                try:
-                    c1, c2 = int(sizes[0]), int(sizes[1])
-                except (TypeError, ValueError):
-                    c1, c2 = 0, 0
-                if c1 > 0 and c2 > 0 and not (int(total_width) >= 700 and c1 < max(files_min, 240)):
-                    two_pane = (c1, c2)
-            normalized_pair = clamp_splitter_sizes(
-                total_width,
-                two_pane,
-                [files_min, preview_min],
-                fallback_weights=[60, 40],
-            )
-            return [0, normalized_pair[0], normalized_pair[1]]
-        controls_min, _controls_pref, controls_max = self._archive_controls_sidebar_bounds()
-        normalized = clamp_splitter_sizes(
-            total_width,
-            sizes,
-            [controls_min, files_min, preview_min],
-            fallback_weights=[18, 31, 51],
-        )
-        if len(normalized) < 3:
-            return normalized
-        if normalized[0] > controls_max:
-            overflow = normalized[0] - controls_max
-            normalized[0] = controls_max
-            normalized[2] += overflow
-        normalized[2] = max(preview_min, int(total_width) - normalized[0] - normalized[1])
-        return normalized
-
-    def _archive_files_preferred_width(self) -> int:
-        minimum_width = 320
-        if not hasattr(self.archive, "archive_tree"):
-            return 540
-        header = self.archive.archive_tree.header()
-        if header is None:
-            return 540
-        column_width = 0
-        for column in range(self.archive.archive_tree.columnCount()):
-            if self.archive.archive_tree.isColumnHidden(column):
-                continue
-            column_width += max(0, header.sectionSize(column))
-        margins_width = 0
-        if hasattr(self.archive, "archive_files_group"):
-            margins = self.archive.archive_files_group.body_layout.contentsMargins()
-            margins_width = margins.left() + margins.right()
-        scrollbar_width = self.archive.archive_tree.verticalScrollBar().sizeHint().width()
-        frame_width = self.archive.archive_tree.frameWidth() * 2
-        return max(minimum_width, column_width + margins_width + scrollbar_width + frame_width + 18)
-
     def _fit_archive_files_pane_to_columns(self) -> None:
-        if not hasattr(self.archive, "archive_splitter"):
-            return
-        if hasattr(self.archive, "archive_tree") and self.archive.archive_tree.topLevelItemCount() <= 0:
-            return
-        from cdmw.ui.layout_persistence import restore_splitter_layout
+        """The list takes what its columns need, the preview the rest (archive_browser.list_sizing)."""
 
-        if restore_splitter_layout(self.archive.archive_splitter):
-            return
-        sizes = self.archive.archive_splitter.sizes()
-        if len(sizes) < 3:
-            return
-        preferred_width = self._archive_files_preferred_width()
-        if sizes[1] <= preferred_width:
-            return
-        reclaimed_width = sizes[1] - preferred_width
-        sizes[1] = preferred_width
-        sizes[2] += reclaimed_width
-        self.archive.archive_splitter.setSizes(sizes)
+        sizer = getattr(self.archive, "archive_list_sizer", None)
+        if sizer is not None:
+            sizer.fit_pane()
+            sizer.fit_columns()
 
     def _schedule_archive_files_pane_fit_to_columns(self) -> None:
-        if not hasattr(self.archive, "archive_tree"):
-            return
-        if self.archive._archive_tree_visible_column_count() >= self.archive.archive_tree.columnCount():
-            return
-        QTimer.singleShot(0, self._fit_archive_files_pane_to_columns)
+        if hasattr(self.archive, "archive_tree"):
+            QTimer.singleShot(0, self, self._fit_archive_files_pane_to_columns)
 
     def _apply_archive_preview_content_responsive_sizes(self) -> None:
         if not hasattr(self.archive, "archive_preview_content_splitter"):
@@ -380,30 +302,7 @@ class ResponsivenessControllerMixin:
         workflow_nav_min, _workflow_nav_pref, _workflow_nav_max = responsive_sidebar_bounds(self, role="workflow")
         workflow_content_min, _workflow_content_pref, _workflow_content_max = responsive_sidebar_bounds(self, role="wide")
         self.textures.job_splitter.setSizes([300, max(520, total_width - 300)])
-        if self._archive_controls_pane_hidden():
-            two_pane = build_responsive_splitter_sizes(
-                total_width,
-                [60, 40],
-                [
-                    responsive_sidebar_bounds(self, role="narrow")[0],
-                    responsive_sidebar_bounds(self, role="wide")[0],
-                ],
-            )
-            archive_default_sizes = [0, two_pane[0], two_pane[1]]
-        else:
-            archive_default_sizes = self._normalize_archive_splitter_sizes(
-                build_responsive_splitter_sizes(
-                    total_width,
-                    [18, 31, 51],
-                    [
-                        self._archive_controls_sidebar_bounds()[0],
-                        responsive_sidebar_bounds(self, role="narrow")[0],
-                        responsive_sidebar_bounds(self, role="wide")[0],
-                    ],
-                ),
-                total_width,
-            )
-        self.archive.archive_splitter.setSizes(archive_default_sizes)
+        self._fit_archive_files_pane_to_columns()
         for tab in (
             created_tool_widget(getattr(self, "replace_assistant_tab", None)),
             created_tool_widget(getattr(self, "research_tab", None)),
@@ -418,16 +317,9 @@ class ResponsivenessControllerMixin:
         if not self._preference_bool("remember_splitter_sizes", True):
             return
 
-        for splitter, setting_key in (
-            (self.textures.job_splitter, "ui/workflow_splitter_sizes"),
-            (self.archive.archive_splitter, "ui/archive_splitter_sizes"),
-        ):
-            allow_zero = splitter is self.archive.archive_splitter and self._archive_controls_pane_hidden()
-            sizes = self._load_saved_splitter_sizes(setting_key, allow_leading_zero=allow_zero)
-            if sizes:
-                if splitter is self.archive.archive_splitter:
-                    sizes = self._normalize_archive_splitter_sizes(sizes, total_width)
-                splitter.setSizes(sizes)
+        workflow_sizes = self._load_saved_splitter_sizes("ui/workflow_splitter_sizes")
+        if workflow_sizes:
+            self.textures.job_splitter.setSizes(workflow_sizes)
         self._schedule_archive_files_pane_fit_to_columns()
 
         text_search_sizes = self._load_saved_splitter_sizes("ui/text_search_splitter_sizes")
@@ -582,8 +474,6 @@ class ResponsivenessControllerMixin:
             return
         if getattr(self.archive, "_archive_tree_content_autofit_done", False):
             return
-        if self.archive._archive_tree_columns_user_customized():
-            return
         if self.archive.archive_tree.topLevelItemCount() <= 0:
             return
         self.archive._archive_tree_content_autofit_done = True
@@ -664,47 +554,9 @@ class ResponsivenessControllerMixin:
         return widths
 
     def _autofit_archive_tree_columns(self) -> None:
-        header = self.archive.archive_tree.header()
-        if header is None:
-            return
-        if self.archive._archive_tree_columns_user_customized():
-            return
-        content_widths = self._measure_archive_tree_content_widths()
-        font_metrics = header.fontMetrics()
-        min_widths = {
-            0: max(180, font_metrics.horizontalAdvance("Name") + 48),
-            1: max(180, font_metrics.horizontalAdvance("Item Name") + 28),
-            2: max(110, font_metrics.horizontalAdvance("Role / Type") + 28),
-            3: max(112, font_metrics.horizontalAdvance("9999.9 KB") + 28),
-            4: max(84, font_metrics.horizontalAdvance("Partial") + 28),
-            5: max(132, font_metrics.horizontalAdvance("0009/20.pamt") + 28),
-            6: max(122, font_metrics.horizontalAdvance("Shadowed original") + 28),
-            7: max(220, font_metrics.horizontalAdvance("Path") + 48),
-        }
-        max_widths = {
-            0: 520,
-            1: 320,
-            2: 150,
-            3: 160,
-            4: 120,
-            5: 180,
-            6: 180,
-        }
-        self.archive.archive_tree.setUpdatesEnabled(False)
-        try:
-            with self.archive._archive_tree_header_programmatic():
-                for column in range(self.archive.archive_tree.columnCount()):
-                    if self.archive.archive_tree.isColumnHidden(column):
-                        continue
-                    measured_width = content_widths.get(column, 0)
-                    content_width = measured_width + 28 if measured_width > 0 else 0
-                    width = max(min_widths.get(column, 72), content_width)
-                    max_width = max_widths.get(column)
-                    if max_width is not None and column != 7:
-                        width = min(width, max_width)
-                    header.resizeSection(column, width)
-        finally:
-            self.archive.archive_tree.setUpdatesEnabled(True)
+        sizer = getattr(self.archive, "archive_list_sizer", None)
+        if sizer is not None:
+            sizer.remeasure()
 
     def _apply_column_autofit(self) -> None:
         self._autofit_archive_tree_columns()

@@ -70,13 +70,13 @@ def test_first_page_asks_what_to_do_and_each_task_opens_its_page(unified_studio)
     assert set(start.buttons) == {"carry", "speed", "animate", "events", "advanced"}
 
     start.buttons["carry"].click()
-    assert window._side_stack.currentWidget() is window._lower
+    assert window._side_stack.currentWidget() is window._task_pages
     assert window._lower.currentWidget() is window._carry_tab_page
     for task, page in (("speed", "speed"), ("animate", "animate"), ("events", "moves")):
-        window._tasks_button.click()
+        window._task_pages.back_button.click()
         assert window._side_stack.currentWidget() is start
         start.buttons[task].click()
-        assert window._side_stack.currentWidget() is window._lower
+        assert window._side_stack.currentWidget() is window._task_pages
         assert window._lower.currentWidget() is window._tab_page("animations")
         assert window._animation_switch.value() == page
     window.show_tasks()
@@ -275,7 +275,7 @@ def test_full_height_inspector_compact_buttons_and_collapsible_timeline(unified_
     # Right inspector spans full height beside viewport + sequencer dock.
     assert window._body_splitter.widget(0) is window._main_splitter
     assert window._body_splitter.widget(1) is window._side_stack
-    assert window._side_stack.currentWidget() is window._lower
+    assert window._side_stack.currentWidget() is window._task_pages
     assert window._lower.height() > window._main_splitter.widget(0).height()
 
     # Primary buttons stay compact rather than stretching across the full inspector width.

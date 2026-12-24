@@ -335,12 +335,7 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.workspace_splitter.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.workspace_splitter.setChildrenCollapsible(False)
         self.workspace_splitter.installEventFilter(self)
-        # Components sit in their own column left of the viewport/inspector pair, which
-        # alone turns vertical on a narrow window.
-        self.model_outer_splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.model_outer_splitter.setObjectName("new_item_model_outer_splitter")
-        self.model_outer_splitter.setChildrenCollapsible(False)
-        outer.addWidget(self.model_outer_splitter, 1)
+        outer.addWidget(self.workspace_splitter, 1)
 
         self.model_icon_column = QWidget(self.workspace_splitter)
         self.model_icon_column.setObjectName("new_item_model_icon_column")
@@ -451,19 +446,12 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         # or cloth preparation), where it sits and how it looks, then what stays
         # visible underneath a worn item. Apply placement stays pinned below.
         from cdmw.ui.new_item.component_list import ComponentList
-        # Components get their own column left of the viewport, so the inspector holds
-        # only the selected component's settings.
-        self.components_column = QWidget(self.model_outer_splitter)
-        self.components_column.setObjectName("new_item_components_column")
-        self.components_column.setMinimumWidth(190)
-        self.components_column.setMaximumWidth(320)
-        components_layout = QVBoxLayout(self.components_column)
-        components_layout.setContentsMargins(0, 0, 0, 0)
+        # The components stand over the settings of the one that is selected, as tall as their
+        # rows. A column of their own beside the viewport was empty below two or three rows.
         self.components = ComponentList(controller, self)
         self.components.compact()
-        components_layout.addWidget(self.components)
-        components_layout.addStretch(1)
         self.components.preview_out_of_date.connect(self.mark_preview_stale)
+        model_icon_content_layout.addWidget(self.components)
         model_icon_content_layout.addWidget(self.model_group)
         model_icon_content_layout.addWidget(self.edit_group)
         from cdmw.ui.new_item.dye_editor import DyeEditor
@@ -510,15 +498,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         for index, factor in enumerate((1, 0)):
             self.workspace_splitter.setStretchFactor(index, factor)
         self.workspace_splitter.setSizes((720, 470))
-        self.model_outer_splitter.addWidget(self.components_column)
-        self.model_outer_splitter.addWidget(self.workspace_splitter)
-        self.model_outer_splitter.setStretchFactor(0, 0)
-        self.model_outer_splitter.setStretchFactor(1, 1)
-        self.model_outer_splitter.setSizes((220, 1200))
         yield
         # The component list is the binding selector; it lives with the model, not the preview.
         self.variants = self.components
-        self.preview_controls.layout().insertWidget(0, self.show_character)
 
         controller.model_changed.connect(self._show_model)
         controller.model_changed.connect(lambda _result: self.refresh_preview())
@@ -700,7 +682,9 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         preview_layout.setContentsMargins(0, 0, 0, 0)
         preview_layout.setSpacing(0)
         self.preview_layout = preview_layout
-        self.preview_controls = QGroupBox("Preview")
+        self.preview_controls = QGroupBox()
+        self.preview_controls.setProperty("titlelessSection", True)
+        self.preview_controls.setAccessibleName("Preview")
         controls_layout = QVBoxLayout(self.preview_controls)
         controls_layout.setContentsMargins(8, 6, 8, 6)
         controls_layout.setSpacing(4)
@@ -714,6 +698,12 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         )
         self.show_character.setEnabled(controller.draft.template_key is not None)
         self.show_character.toggled.connect(self._character_preview_changed)
+        # One line under the view, so that the view gets the height.
+        view_row = self.view_row
+        view_row.addWidget(self.show_character)
+        view_row.addWidget(self.view_label)
+        for control in (self.view_mode, self.grid_visible, self.dark_preview):
+            view_row.addWidget(control)
         controls_layout.addWidget(self.view_toolbar)
         self.operation_banner = QFrame(self.model_icon_column)
         self.operation_banner.setObjectName("new_item_loading_card")
@@ -760,12 +750,8 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.preview_stale_label.setObjectName("new_item_preview_stale")
         self.preview_stale_label.setToolTip("Refresh preview before placing the model or capturing the icon.")
         self.preview_stale_label.setVisible(False)
-        preview_actions = QHBoxLayout()
-        preview_actions.setSpacing(6)
-        preview_actions.addWidget(self.refresh_preview_button)
-        preview_actions.addWidget(self.preview_stale_label)
-        preview_actions.addStretch(1)
-        controls_layout.addLayout(preview_actions)
+        view_row.addWidget(self.refresh_preview_button)
+        view_row.addWidget(self.preview_stale_label)
         self.preview_status = QLabel("")
         self.preview_status.setObjectName("new_item_intro")
         self.preview_status.setWordWrap(True)
@@ -813,11 +799,12 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             "The model starts fitted to the template. Move it with the gizmo or numbers, then apply the placement."
         )
         self.view_toolbar = QWidget()
-        toolbar_layout = QVBoxLayout(self.view_toolbar)
-        toolbar_layout.setContentsMargins(0, 0, 0, 0)
-        toolbar_layout.setSpacing(4)
-        view_row = QHBoxLayout()
-        view_row.addWidget(QLabel("View:"))
+        view_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        view_policy.setHeightForWidth(True)
+        self.view_toolbar.setSizePolicy(view_policy)
+        self.view_row = WrappingLayout(self.view_toolbar)
+        self.view_row.setSpacing(6)
+        self.view_label = QLabel("View:")
         self.view_mode = QComboBox()
         self.view_mode.addItem("Overlay with template (not exported)", "overlay")
         self.view_mode.addItem("Side by side with template (not exported)", "side_by_side")
@@ -830,19 +817,15 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
         self.view_mode.currentIndexChanged.connect(
             lambda _i: self.preview.set_view_mode(str(self.view_mode.currentData() or "overlay"))
         )
-        view_row.addWidget(self.view_mode, 1)
         self.grid_visible = QCheckBox("Grid")
         self.grid_visible.setChecked(True)
         self.grid_visible.toggled.connect(self.preview.set_grid_visible)
-        view_row.addWidget(self.grid_visible)
         self.dark_preview = QCheckBox("Dark mode")
         self.dark_preview.setToolTip("Dim the preview lighting and background to see emissive glow and its bloom. This changes only the viewport.")
         self.dark_preview.toggled.connect(self._preview_lighting_changed)
-        view_row.addWidget(self.dark_preview)
         self.frame_view_button = QPushButton("Frame")
         self.frame_view_button.setToolTip("Bring the camera back onto the model where it sits now.")
         self.frame_view_button.clicked.connect(self.preview.fit_view)
-        toolbar_layout.addLayout(view_row)
         self.gizmo_toolbar = QWidget(self.preview)
         gizmo_policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         gizmo_policy.setHeightForWidth(True)
@@ -888,30 +871,28 @@ class ModelPanel(ModelPanelPreviewMixin, QGroupBox):
             ("Rotation (°)", self.rotation_spins),
             ("Scale", self.scale_spins),
         )
-        row = 0
-        for title, spins in groups:
-            numbers.addWidget(QLabel(title), row, 0, 1, 3)
-            row += 1
-            if spins is self.scale_spins:
-                for axis, direction in enumerate(("Width", "Height", "Depth")):
-                    numbers.addWidget(QLabel(direction), row, axis)
-                row += 1
+        directions = ("Width.", "Height.", "Depth.")
+        for row, (title, spins) in enumerate(groups):
+            # The name in front of its three boxes: one line for each of the three.
+            caption = QLabel(title)
+            caption.setObjectName("HintLabel")
+            numbers.addWidget(caption, row, 0)
             for axis, (spin, prefix) in enumerate(zip(spins, ("X: ", "Y: ", "Z: "))):
                 spin.setPrefix(prefix)
                 spin.setAccessibleName(f"{title} {'XYZ'[axis]}")
                 if spins is self.scale_spins:
-                    spin.setToolTip(
+                    spin.setToolTip(directions[axis] + " " +
                         "Scale along this model axis before rotation. 1.0 is the fitted size; 2.0 doubles it."
                     )
                 spin.valueChanged.connect(self._numbers_changed)
-                numbers.addWidget(spin, row, axis)
-                numbers.setColumnStretch(axis, 1)
-            row += 1
+                numbers.addWidget(spin, row, axis + 1)
+                numbers.setColumnStretch(axis + 1, 1)
+        row = len(groups)
         self.uniform_scale = QCheckBox("Uniform scale")
         self.uniform_scale.setToolTip(
             "Keep the current proportions when editing a scale value. Doubling X also doubles Y and Z."
         )
-        numbers.addWidget(self.uniform_scale, row, 0, 1, 3)
+        numbers.addWidget(self.uniform_scale, row, 1, 1, 3)
         placement_layout.addLayout(numbers)
         quick_turn_content = QWidget()
         quick_turns = QGridLayout(quick_turn_content)

@@ -794,7 +794,7 @@ class TabTests(_TabAuthoringMixin, _TabOutputMixin, _TabLifecycleMixin, _TabShop
         self.assertEqual(panel.matches.columnCount(), 5)
         self.assertEqual(
             [panel.matches.headerItem().text(column) for column in range(panel.matches.columnCount())],
-            ["Internal name:", "Item Name", "Key", "Type", "Authoring"],
+            ["Internal Name", "Item Name", "Key", "Type", "Authoring"],
         )
         for column in range(panel.matches.columnCount()):
             self.assertEqual(panel.matches.header().sectionResizeMode(column), QHeaderView.ResizeMode.Interactive)

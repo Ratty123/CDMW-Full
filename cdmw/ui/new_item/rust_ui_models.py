@@ -96,14 +96,17 @@ class ModelProjection:
         is_tree = isinstance(view, QTreeView)
         header = view.horizontalHeader() if is_table else view.header() if is_tree else None
         if header is not None:
-            from cdmw.ui.layout_persistence import ensure_header_layout
+            from cdmw.ui.layout_persistence import ensure_header_layout, saved_header_columns
 
             ensure_header_layout(header)
+            user_sized = saved_header_columns(header)
         columns_data = []
         for col in range(columns):
             columns_data.append({"index": col,
                                  "text": str(model.headerData(col, Qt.Horizontal) or ""),
                                  "width": header.sectionSize(col) if header else 160,
+                                 # Without the user's own widths the page fits a column to its contents.
+                                 "user_sized": bool(header) and col in user_sized,
                                  "resizable": bool(header and header.sectionResizeMode(col) == QHeaderView.ResizeMode.Interactive),
                                  "size_to_contents": bool(header and header.sectionResizeMode(col) == QHeaderView.ResizeMode.ResizeToContents),
                                  "stretch": bool(header and (header.sectionResizeMode(col) == QHeaderView.ResizeMode.Stretch

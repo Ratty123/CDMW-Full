@@ -195,23 +195,22 @@ impl PresentationView {
                                 .sum::<f32>()
                                 + 16.0
                         };
-                        egui::ScrollArea::vertical()
+                        let height = (if dialog.flexible() {
+                            bounded_height(ui)
+                        } else {
+                            max_height
+                        } - footer)
+                            .max(0.0);
+                        let area = egui::ScrollArea::vertical()
                             .id_salt((&dialog.id, "body"))
                             .min_scrolled_height(0.0)
-                            .max_height(
-                                (if dialog.flexible() {
-                                    bounded_height(ui)
-                                } else {
-                                    max_height
-                                } - footer)
-                                    .max(0.0),
-                            )
-                            .auto_shrink([false, !dialog.flexible()])
-                            .show(ui, |ui| {
-                                if let Some(body) = &body {
-                                    self.column(ui, &body.children);
-                                }
-                            });
+                            .max_height(height)
+                            .auto_shrink([false, !dialog.flexible()]);
+                        steady_scroll(ui, (&dialog.id, "bar"), area, |ui| {
+                            if let Some(body) = &body {
+                                self.column(ui, &body.children);
+                            }
+                        });
                         if !actions.is_empty() {
                             ui.separator();
                         }
@@ -365,16 +364,25 @@ impl PresentationView {
             }
             "scroll" => {
                 let height = bounded_height(ui);
-                egui::ScrollArea::vertical()
+                let area = egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .id_salt("scroll")
-                    .max_height(height)
-                    .show(ui, |ui| {
-                        ui.set_max_height(height);
-                        self.compact_depth += 1;
-                        self.column(ui, &node.children);
-                        self.compact_depth -= 1;
-                    });
+                    .max_height(height);
+                let content = steady_scroll(ui, "scroll-bar", area, |ui| {
+                    ui.set_max_height(height);
+                    self.compact_depth += 1;
+                    self.column(ui, &node.children);
+                    self.compact_depth -= 1;
+                    ui.min_rect().height()
+                });
+                if node.flag("fit_rows") {
+                    let id = scroll_content_id(node);
+                    let before = ui.data(|data| data.get_temp::<f32>(id));
+                    if before.is_none_or(|before| (before - content).abs() > 0.5) {
+                        ui.data_mut(|data| data.insert_temp(id, content));
+                        ui.ctx().request_repaint();
+                    }
+                }
                 None
             }
             "group" => {
@@ -607,15 +615,21 @@ impl PresentationView {
             body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
             // The outer scroll is a safety net for short windows and enlarged
             // fonts. The page's own tables/inspectors retain their own scrolling.
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .id_salt("page-overflow")
                 .auto_shrink([false, false])
-                .max_height(body_rect.height())
-                .show(&mut body_ui, |ui| {
-                    ui.set_max_height(body_rect.height());
-                    let bare = !holds_panels(body);
-                    self.on_panel(ui, bare, |view, ui| view.node(ui, body));
+                .max_height(body_rect.height());
+            steady_scroll(&mut body_ui, "page-bar", area, |ui| {
+                ui.set_max_height(body_rect.height());
+                let bare = !holds_panels(body);
+                self.on_panel(ui, bare, |view, ui| {
+                    // The page's one panel reaches down to the foot of the window.
+                    if bare {
+                        ui.set_min_height(bounded_height(ui));
+                    }
+                    view.node(ui, body);
                 });
+            });
         }
         let next_left = controls.right() - next_width;
         let back_left = if beside {
@@ -733,7 +747,7 @@ impl PresentationView {
         };
         if !children.iter().any(|child| flexible(child)) {
             for (index, node) in children.iter().enumerate() {
-                ui.push_id(places[index], |ui| self.node(ui, node));
+                ui.push_id(places[index], |ui| self.part(ui, node));
             }
             return;
         }
@@ -748,7 +762,6 @@ impl PresentationView {
         let mut estimated_px = vec![0u32; children.len()];
         let mut reserved = vec![0.0f32; children.len()];
         let mut cache_ids = Vec::with_capacity(children.len());
-        let mut remaining_weight = 0.0f32;
         let weights: Vec<f32> = children
             .iter()
             .enumerate()
@@ -756,9 +769,7 @@ impl PresentationView {
                 let id = ui.id().with((index, &node.id, &node.name));
                 cache_ids.push(id);
                 if is_flexible[index] {
-                    let weight = node.stretch.max(1) as f32;
-                    remaining_weight += weight;
-                    weight
+                    node.stretch.max(1) as f32
                 } else {
                     let estimated = estimate_height(ui, node, available_width);
                     let est_px = (estimated * 10.0).round().max(0.0) as u32;
@@ -777,6 +788,15 @@ impl PresentationView {
         if self.fixed_child_heights.len() > 512 {
             self.fixed_child_heights.clear();
         }
+        let most: Vec<Option<f32>> = children
+            .iter()
+            .enumerate()
+            .map(|(index, node)| {
+                is_flexible[index]
+                    .then(|| most_height(ui, node, available_width))
+                    .flatten()
+            })
+            .collect();
         let mut saw_flexible = false;
         for (index, node) in children.iter().enumerate() {
             if is_flexible[index] {
@@ -791,19 +811,18 @@ impl PresentationView {
                 let remaining_gaps = spacing * remaining_visible as f32;
                 let available_for_flex =
                     (bounded_height(ui) - remaining_fixed - remaining_gaps).max(0.0);
-                let height = available_for_flex * weights[index] / remaining_weight.max(1.0);
-                remaining_weight -= weights[index];
+                let height = shares(available_for_flex, &weights[index..], &most[index..])[0];
                 ui.push_id(places[index], |ui| {
                     ui.allocate_ui_with_layout(
                         Vec2::new(ui.available_width(), height),
                         egui::Layout::top_down(egui::Align::Min),
-                        |ui| self.node(ui, node),
+                        |ui| self.part(ui, node),
                     );
                 });
             } else {
                 let before_bottom = ui.min_rect().bottom();
                 let start_y = ui.cursor().top();
-                ui.push_id(places[index], |ui| self.node(ui, node));
+                ui.push_id(places[index], |ui| self.part(ui, node));
                 let after_bottom = ui.min_rect().bottom();
                 let actual = if after_bottom > before_bottom {
                     (after_bottom - start_y).max(0.0)
@@ -818,6 +837,46 @@ impl PresentationView {
                     ui.ctx().request_repaint();
                 }
             }
+        }
+    }
+
+    /// One part of a column. A section's title goes over the whole width of its section.
+    fn part(&mut self, ui: &mut Ui, node: &Node) {
+        if node.kind == "label" && node.name == "SectionTitle" && !node.text("text").is_empty() {
+            let title = look::title(ui, node.text("text"));
+            let response =
+                look::heading(ui, |ui| ui.add(egui::Label::new(title).truncate()));
+            self.record(ui, node, &response);
+        } else if node.name.ends_with("_card_toggle") && is_fold(&node.label) {
+            self.fold(ui, node);
+        } else {
+            self.node(ui, node);
+        }
+    }
+
+    /// The title of a section that opens and closes: the whole band is the button.
+    fn fold(&mut self, ui: &mut Ui, node: &Node) {
+        let words = node.label.trim_start_matches(['▸', '▾', '▶', '▼']).trim_start();
+        let open = node.label.starts_with(['▾', '▼']);
+        let top = ui.cursor().min;
+        let title = look::title(ui, words);
+        look::heading(ui, |ui| {
+            look::fold_arrow(ui, open, 14.0);
+            ui.add(egui::Label::new(title).selectable(false).truncate())
+        });
+        let band = egui::Rect::from_min_size(top, Vec2::new(ui.available_width(), control_height(ui)));
+        let response = ui.interact(band, ui.id().with("fold"), egui::Sense::click());
+        if response.hovered() {
+            ui.painter().rect_stroke(
+                band,
+                f32::from(look::RADIUS),
+                ui.visuals().widgets.hovered.bg_stroke,
+                egui::StrokeKind::Inside,
+            );
+        }
+        self.record(ui, node, &response);
+        if response.clicked() {
+            self.input(node, "activate", Value::Null);
         }
     }
 
@@ -867,22 +926,25 @@ impl PresentationView {
         if widened {
             extra -= missing;
         }
-        let grow = children
+        // A field stops where its words do not need more; the next part gets what is left.
+        let growth: Vec<f32> = children
             .iter()
-            .filter(|child| row_child_grows(child))
-            .count()
-            .max(1) as f32;
+            .map(|child| f32::from(u8::from(row_child_grows(child))))
+            .collect();
+        let most: Vec<Option<f32>> = children
+            .iter()
+            .map(|child| {
+                field_width(ui, child).map(|most| (most - minimum_width(ui, child)).max(0.0))
+            })
+            .collect();
+        let grown = shares(extra, &growth, &most);
         let height = control_height(ui);
         let beside_panels = children.iter().any(holds_panels);
         ui.horizontal_top(|ui| {
             for (index, child) in children.iter().enumerate() {
                 let width = minimum_width(ui, child)
                     + if widened { unbroken[index] } else { 0.0 }
-                    + if row_child_grows(child) {
-                        extra / grow
-                    } else {
-                        0.0
-                    };
+                    + grown[index];
                 ui.push_id(index, |ui| {
                     ui.allocate_ui_with_layout(
                         Vec2::new(
@@ -1056,34 +1118,53 @@ impl PresentationView {
 
     fn split(&mut self, ui: &mut Ui, node: &Node) {
         let model_workspace = node.name == MODEL_WORKSPACE;
-        let horizontal = panes_beside(node);
+        // Some splits choose the direction by the room they have, whatever Qt's says.
+        let beside = node.number("beside", 0.0) as f32;
+        let beside_view = node.flag("beside_view") && node.children.len() == 2;
+        let own_direction = beside > 0.0 || beside_view;
+        let horizontal = if beside_view {
+            let room = Vec2::new(ui.available_width(), bounded_height(ui).max(240.0));
+            let (width, height) = list_beside_view(ui, node, room);
+            (room.x - width).min(room.y) >= room.x.min(room.y - height)
+        } else if beside > 0.0 {
+            ui.available_width() >= beside
+        } else {
+            panes_beside(node)
+        };
         if node.children.len() < 2 {
             self.column(ui, &node.children);
             return;
         }
         // Beside each other the panes need more room the larger the text is.
         let text_scale = (TextStyle::Body.resolve(ui.style()).size / 14.0).clamp(1.0, 1.5);
-        if horizontal && ui.available_width() < 760.0 * text_scale {
+        // A view needs less room beside a panel that keeps its width than two panes that share it.
+        let kept_width: f32 = kept_panes(node).iter().map(|(_, width)| width).sum();
+        let least = if kept_width > 0.0 {
+            (kept_width + 320.0).min(760.0)
+        } else {
+            760.0
+        };
+        if !own_direction && horizontal && ui.available_width() < least * text_scale {
             let height = bounded_height(ui).max(240.0);
-            egui::ScrollArea::vertical()
+            let area = egui::ScrollArea::vertical()
                 .id_salt("stacked-panes")
                 .auto_shrink([false, false])
-                .max_height(height)
-                .show(ui, |ui| {
-                    // A narrow package list gives its place to the details that were asked for.
-                    let covered = usize::from(node.name == "retrofit_content_splitter");
-                    for (index, child) in node.children.iter().enumerate().skip(covered) {
-                        let pane_height = estimate_height(ui, child, ui.available_width())
-                            .clamp(260.0, height.max(360.0));
-                        ui.push_id(index, |ui| {
-                            ui.allocate_ui_with_layout(
-                                Vec2::new(ui.available_width(), pane_height),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| self.node(ui, child),
-                            );
-                        });
-                    }
-                });
+                .max_height(height);
+            steady_scroll(ui, "stacked-bar", area, |ui| {
+                // A narrow package list gives its place to the details that were asked for.
+                let covered = usize::from(node.name == "retrofit_content_splitter");
+                for (index, child) in node.children.iter().enumerate().skip(covered) {
+                    let pane_height = estimate_height(ui, child, ui.available_width())
+                        .clamp(260.0, height.max(360.0));
+                    ui.push_id(index, |ui| {
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(ui.available_width(), pane_height),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| self.node(ui, child),
+                        );
+                    });
+                }
+            });
             return;
         }
         let rect = egui::Rect::from_min_size(
@@ -1161,11 +1242,51 @@ impl PresentationView {
                 widen_panes(&mut sizes, &indices, &minimums, available);
             }
         }
-        let total = indices
-            .iter()
-            .map(|index| sizes[*index])
-            .sum::<f32>()
-            .max(1.0);
+        let mut kept = kept_panes(node);
+        if beside_view && kept.is_empty() {
+            kept.push((indices[1], list_beside_view(ui, node, rect.size()).0 / text_scale));
+        }
+        if horizontal && !kept.is_empty() {
+            let chosen = node.flag("user_sized") || self.dragged_splits.contains(&node.id);
+            keep_panes(&mut sizes, &indices, &kept, chosen, text_scale, available);
+            self.split_sizes
+                .insert(node.id.clone(), (node.revision, sizes.clone()));
+        }
+        let dragged = self.dragged_splits.contains(&node.id);
+        // The height that no part under another needs.
+        let mut unused = 0.0;
+        if beside_view && !horizontal && !dragged && indices == [0, 1] {
+            let (_, height) = list_beside_view(ui, node, rect.size());
+            sizes = vec![available - height, height];
+        } else if !horizontal && !node.flag("user_sized") && !dragged {
+            // A short list under a view leaves the view the height it does not need.
+            let weights: Vec<f32> = indices.iter().map(|index| sizes[*index]).collect();
+            let most: Vec<Option<f32>> = node
+                .children
+                .iter()
+                .map(|child| {
+                    let margins = if self.panel_depth > 0 || holds_split(child) {
+                        0.0
+                    } else {
+                        2.0 * look::GAP
+                    };
+                    most_height(ui, child, rect.width()).map(|most| most + margins)
+                })
+                .collect();
+            let mut lengths = shares(available, &weights, &most);
+            let free = (available - lengths.iter().sum::<f32>()).max(0.0);
+            if self.panel_depth == 0
+                && let Some(last) = lengths.last_mut()
+            {
+                *last += free; // The panels reach the foot of the page.
+            } else {
+                unused = free;
+            }
+            for (index, length) in indices.iter().zip(lengths) {
+                sizes[*index] = length;
+            }
+        }
+        let total = (indices.iter().map(|index| sizes[*index]).sum::<f32>() + unused).max(1.0);
         let mut cursor = if horizontal { rect.left() } else { rect.top() };
         for (index, child) in node.children.iter().enumerate() {
             let length = available * sizes[indices[index]] / total;
@@ -1262,8 +1383,8 @@ impl PresentationView {
         if !node.flag("checkable") && node.children.iter().all(is_blank) {
             return;
         }
-        // A group is a panel: its title in bold over what is in it. One inside another
-        // panel keeps its title and gives up the tone and the margin.
+        // A group is a panel: its heading over what is in it. One inside another panel keeps
+        // its heading and gives up the tone and the margin.
         let frame = if self.panel_depth == 0 {
             look::panel(ui)
         } else {
@@ -1274,15 +1395,19 @@ impl PresentationView {
             self.panel_depth += 1;
             if node.flag("checkable") {
                 let mut checked = node.flag("checked");
-                let title = look::title(ui, &node.label);
-                let response = look::checkbox(ui, &mut checked, title);
+                let response = look::heading(ui, |ui| {
+                    let title = look::title(ui, &node.label);
+                    look::checkbox(ui, &mut checked, title)
+                });
                 self.record(ui, node, &response);
                 if response.changed() {
                     self.input(node, "toggle", json!(checked));
                 }
             } else if !node.label.is_empty() {
-                let title = look::title(ui, &node.label);
-                let response = ui.label(title);
+                let response = look::heading(ui, |ui| {
+                    let title = look::title(ui, &node.label);
+                    ui.add(egui::Label::new(title).truncate())
+                });
                 self.record(ui, node, &response);
             }
             self.column(ui, &node.children);
@@ -1367,7 +1492,19 @@ impl PresentationView {
                     }
                 }
             });
-            view.column(ui, &node.children);
+            // A page of one group is one panel down to the foot of the window.
+            let alone = view.panel_depth == 0
+                && view.compact_depth == 0
+                && node.children.len() == 1
+                && node.children[0].kind == "group"
+                && !node.children[0].flag("plain")
+                && !holds_split(&node.children[0]);
+            view.on_panel(ui, alone, |view, ui| {
+                if alone {
+                    ui.set_min_height(bounded_height(ui));
+                }
+                view.column(ui, &node.children);
+            });
         });
     }
 
@@ -1542,7 +1679,10 @@ impl PresentationView {
             } else {
                 control_height(ui)
             };
-            ui.add_sized(Vec2::new(ui.available_width(), height), edit)
+            let width = ui
+                .available_width()
+                .min(field_width(ui, node).unwrap_or(f32::INFINITY));
+            ui.add_sized(Vec2::new(width, height), edit)
         };
         if response.changed() && !readonly {
             if node.flag("digits_only") {
@@ -1599,7 +1739,9 @@ impl PresentationView {
 
     fn choice(&mut self, ui: &mut Ui, node: &Node) {
         if node.flag("editable") {
-            let width = ui.available_width();
+            let width = ui
+                .available_width()
+                .min(field_width(ui, node).unwrap_or(f32::INFINITY));
             ui.horizontal(|ui| {
                 let arrow_width = control_height(ui);
                 let field = ui.allocate_ui_with_layout(
@@ -1632,7 +1774,10 @@ impl PresentationView {
             return;
         }
         ui.set_min_width(minimum_width(ui, node).min(ui.ctx().content_rect().width() - 32.0));
-        let field = ui.available_width().max(80.0);
+        let field = ui
+            .available_width()
+            .min(field_width(ui, node).unwrap_or(f32::INFINITY))
+            .max(80.0);
         let response = ui
             .scope(|ui| {
                 look::as_field(ui);
@@ -1898,6 +2043,10 @@ impl PresentationView {
         }
         let text = if node.text("management_role") == "notice" {
             RichText::new(node.text("text")).color(ui.visuals().warn_fg_color)
+        } else if let Some(job) = named_lines(ui, node) {
+            return ui.add(egui::Label::new(job).wrap());
+        } else if is_caption(node) {
+            RichText::new(node.text("text")).color(ui.visuals().weak_text_color())
         } else if node.flag("bold") {
             look::title(ui, node.text("text"))
         } else {
@@ -2099,29 +2248,17 @@ impl PresentationView {
                     .copied()
             })
             .collect();
-        // What a column needs to show its texts whole.
-        let wanted: Vec<f32> = columns
+        let texts: Vec<f32> = columns
             .iter()
-            .enumerate()
-            .map(|(index, column)| {
-                let cell = column["index"].as_u64().unwrap_or(0) as usize;
-                node.array("rows")
-                    .iter()
-                    .map(|row| {
-                        ui.painter()
-                            .layout_no_wrap(
-                                row["cells"][cell]["text"].as_str().unwrap_or("").to_owned(),
-                                TextStyle::Body.resolve(ui.style()),
-                                ui.visuals().text_color(),
-                            )
-                            .size()
-                            .x
-                            + 2.0 * (ui.spacing().button_padding.x + ui.spacing().item_spacing.x)
-                            + if cell == 0 { tree_step(node, 0) } else { 0.0 }
-                    })
-                    .fold(minimums[index], f32::max)
-                    .min(320.0)
-                    .max(minimums[index])
+            .map(|column| widest_cell(ui, node, column["index"].as_u64().unwrap_or(0) as usize))
+            .collect();
+        // What a column needs to show its texts whole.
+        let wanted: Vec<f32> = texts
+            .iter()
+            .zip(&minimums)
+            .map(|(text, least)| {
+                let around = 2.0 * (ui.spacing().button_padding.x + ui.spacing().item_spacing.x);
+                (text + around).min(320.0).max(*least)
             })
             .collect();
         let mut widths: Vec<_> = columns
@@ -2133,26 +2270,77 @@ impl PresentationView {
                         wanted[index]
                     } else if column["size_to_contents"] == true {
                         wanted[index].min(220.0_f32.max(minimums[index]))
-                    } else {
+                    } else if column["user_sized"] == true {
                         (column["width"].as_f64().unwrap_or(160.0) as f32).max(minimums[index])
+                    } else {
+                        wanted[index]
                     }
                 })
             })
             .collect();
         let used = widths.iter().sum::<f32>();
         if used > budget {
-            // Empty space goes first, then the texts are shortened.
-            for least in [&wanted, &minimums] {
-                let excess = widths.iter().sum::<f32>() - budget;
-                let spare = |index: usize, width: f32| match manual[index] {
-                    None => (width - least[index]).max(0.0),
+            // Empty space goes first.
+            let spare: Vec<f32> = (0..widths.len())
+                .map(|index| match manual[index] {
+                    None => (widths[index] - wanted[index]).max(0.0),
                     Some(_) => 0.0,
+                })
+                .collect();
+            let part = ((used - budget) / spare.iter().sum::<f32>().max(1.0)).min(1.0);
+            for (width, spare) in widths.iter_mut().zip(&spare) {
+                *width -= spare * part;
+            }
+            // Then the longest texts are shortened, so that a short word next to a long name
+            // is not cut with it.
+            if widths.iter().sum::<f32>() > budget {
+                let cut = |index: usize, width: f32, longest: f32| match manual[index] {
+                    None => width.min(longest.max(minimums[index])),
+                    Some(_) => width,
                 };
-                let shrinkable: f32 = widths.iter().enumerate().map(|(i, w)| spare(i, *w)).sum();
-                let factor = (excess.max(0.0) / shrinkable.max(1.0)).min(1.0);
-                for (index, width) in widths.iter_mut().enumerate() {
-                    *width -= spare(index, *width) * factor;
+                let (mut low, mut high) = (0.0, widths.iter().copied().fold(0.0, f32::max));
+                for _ in 0..16 {
+                    let middle = (low + high) / 2.0;
+                    let sum: f32 = widths
+                        .iter()
+                        .enumerate()
+                        .map(|(index, width)| cut(index, *width, middle))
+                        .sum();
+                    if sum > budget {
+                        high = middle;
+                    } else {
+                        low = middle;
+                    }
                 }
+                for (index, width) in widths.iter_mut().enumerate() {
+                    *width = cut(index, *width, low);
+                }
+            }
+        } else if stretch_column.is_none() {
+            // Room is for what is in the columns. The rest of a wide page stays free at the
+            // end, so that a row's last value never stands a screen away from its name.
+            let most: Vec<f32> = columns
+                .iter()
+                .enumerate()
+                .map(|(index, column)| {
+                    if manual[index].is_some() {
+                        return widths[index];
+                    }
+                    let cell = column["index"].as_u64().unwrap_or(0) as usize;
+                    let fields = node.array("rows").iter().any(|row| {
+                        let cell = &row["cells"][cell];
+                        cell["editable"] == true || cell["control"].is_object()
+                    });
+                    // In steps, so that columns do not twitch while a list is filtered.
+                    let least = if fields { NUMBER_WIDTH } else { 0.0 };
+                    let wanted = ((texts[index] + 40.0) / 24.0).ceil() * 24.0;
+                    wanted.max(least).max(widths[index])
+                })
+                .collect();
+            let missing: f32 = most.iter().zip(&widths).map(|(most, width)| most - width).sum();
+            let part = ((budget - used) / missing.max(1.0)).min(1.0);
+            for (width, most) in widths.iter_mut().zip(&most) {
+                *width += (most - *width) * part;
             }
         } else {
             let has_stretch = stretch_column.is_some()
@@ -2178,6 +2366,14 @@ impl PresentationView {
                 widths[index] += extra;
             }
         }
+        if node.flag("fit_rows") {
+            let id = wide_table_id(node);
+            let wide = widths.iter().sum::<f32>() + row_header_width + gaps > ui.available_width();
+            if ui.data(|data| data.get_temp(id)).unwrap_or(false) != wide {
+                ui.data_mut(|data| data.insert_temp(id, wide));
+                ui.ctx().request_repaint();
+            }
+        }
         let total = node.number("total", 0.0) as u64;
         let offset = node.number("offset", 0.0) as u64;
         let end = node.props["end"]
@@ -2188,7 +2384,12 @@ impl PresentationView {
         } else {
             0.0
         };
-        let height = (bounded_height(ui) - paging_height).max(100.0);
+        let least = if node.flag("fit_rows") {
+            most_height(ui, node, budget).unwrap_or(100.0).min(100.0)
+        } else {
+            100.0
+        };
+        let height = (bounded_height(ui) - paging_height).max(least);
         let fill_height = if self.compact_depth > 0 {
             has_stretched_editor(node)
         } else {
@@ -2215,7 +2416,11 @@ impl PresentationView {
                 ui.set_min_width(widths.iter().sum::<f32>() + row_header_width + gaps);
                 let cell_gap = ui.spacing().item_spacing.x;
                 ui.spacing_mut().item_spacing.y = HEADER_GAP;
-                if node.flag("headers") { let header = ui.horizontal(|ui| {
+                let across = ui.available_width().max(widths.iter().sum::<f32>() + row_header_width + gaps);
+                if node.flag("headers") {
+                    let band = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(across, header_height));
+                    ui.painter().rect_filled(band, f32::from(look::RADIUS), look::colours(ui).band);
+                    ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = cell_gap;
                     if row_header_width > 0.0 { ui.allocate_space(Vec2::new(row_header_width,header_height)); }
                     for (column,width) in columns.iter().zip(&widths) {
@@ -2277,8 +2482,7 @@ impl PresentationView {
                             }
                         }
                     }
-                }).response.rect;
-                    ui.painter().hline(header.x_range(), header.bottom(), ui.visuals().widgets.noninteractive.bg_stroke);
+                });
                 }
                 let rows = egui::ScrollArea::vertical().id_salt(("rows",offset)).auto_shrink([false,!fill_height])
                     .min_scrolled_height(0.0)
@@ -2333,7 +2537,9 @@ impl PresentationView {
         depth: usize,
     ) {
         if let Some(rows) = props["rows"].as_array() {
-            for row in rows {
+            let first = props["offset"].as_u64().unwrap_or(0) as usize;
+            let striped = tree_step(node, 0) <= 0.0 && depth == 0;
+            for (place, row) in rows.iter().enumerate() {
                 let height =
                     row_height(ui, node).max(wrapped_row_height(ui, node, row, columns, widths));
                 let tall = height > control_height(ui);
@@ -2343,14 +2549,32 @@ impl PresentationView {
                         cells[column["index"].as_u64().unwrap_or(0) as usize]["selected"] == true
                     })
                 });
+                // A colour that all cells of a row share is the colour of the row.
+                let shade = row["cells"]
+                    .as_array()
+                    .and_then(|cells| {
+                        let first = cells.first()?["background"].as_str()?;
+                        cells
+                            .iter()
+                            .all(|cell| cell["background"] == first && cell["editable"] != true)
+                            .then(|| Color32::from_hex(first).ok())
+                    })
+                    .flatten();
                 ui.push_id(row["path"].to_string(), |ui| {
                     let row_width = widths.iter().sum::<f32>()
                         + row_header_width
                         + ui.spacing().item_spacing.x
                             * (widths.len() + usize::from(row_header_width > 0.0)).saturating_sub(1) as f32;
-                    let row_rect = egui::Rect::from_min_size(ui.cursor().min, Vec2::new(row_width, height));
+                    let row_rect = egui::Rect::from_min_size(
+                        ui.cursor().min,
+                        Vec2::new(row_width.max(ui.available_width()), height),
+                    );
                     if whole {
                         ui.painter().rect_filled(row_rect, f32::from(look::RADIUS), ui.visuals().selection.bg_fill);
+                    } else if let Some(shade) = shade {
+                        ui.painter().rect_filled(row_rect, f32::from(look::RADIUS), shade);
+                    } else if striped && (first + place) % 2 == 1 {
+                        ui.painter().rect_filled(row_rect, f32::from(look::RADIUS), look::colours(ui).stripe);
                     }
                     ui.horizontal(|ui| {
                         if node.flag("row_headers") {
@@ -2401,6 +2625,11 @@ impl PresentationView {
                                                 .unwrap_or(if cell["selected"] == true { ui.visuals().selection.bg_fill } else { ui.visuals().extreme_bg_color });
                                             let response = ui.add_enabled_ui(cell["enabled"] != false, |ui| ui.add_sized(Vec2::new(text_width, control_height(ui)),
                                                 egui::TextEdit::singleline(&mut text).desired_width(0.0).margin(FIELD_MARGIN)
+                                                    .text_color_opt(if cell["selected"] == true {
+                                                        None
+                                                    } else {
+                                                        Color32::from_hex(cell["foreground"].as_str().unwrap_or("")).ok()
+                                                    })
                                                     .vertical_align(egui::Align::Center).background_color(background))).inner;
                                             if response.clicked() {
                                                 self.input(node, "select", json!({"path":row["path"],"column":col,"mode":"click"}));
@@ -2427,7 +2656,7 @@ impl PresentationView {
                                             } else {
                                                 egui::Button::selectable(cell["selected"] == true && !whole, "").left_text(text).truncate()
                                             };
-                                            if cell["selected"] != true
+                                            if cell["selected"] != true && shade.is_none()
                                                 // A selectable cell draws no frame, so a row colour needs one to show.
                                                 && let Ok(color) = Color32::from_hex(cell["background"].as_str().unwrap_or("")) {
                                                 button = button.fill(color).frame(true).frame_when_inactive(true).stroke(egui::Stroke::NONE);
@@ -2465,6 +2694,19 @@ impl PresentationView {
 const TREE_STEP: f32 = 18.0;
 
 /// How far a row's name stands from the left edge of a tree's first column.
+/// Every row of a table on this page, the open rows of a tree with how deep they stand.
+fn each_row(props: &Value, depth: usize, visit: &mut impl FnMut(&Value, usize)) {
+    for row in props["rows"].as_array().into_iter().flatten() {
+        visit(row, depth);
+        if row["nested"].is_object() {
+            each_row(&row["nested"], depth + 1, visit);
+        }
+    }
+}
+
+/// The room of a cell's check box and the gap after it.
+const CHECK_WIDTH: f32 = 26.0;
+
 fn tree_step(node: &Node, depth: usize) -> f32 {
     let opens = node.array("rows").iter().any(|row| row["children"] == true);
     if node.flag("tree") && opens {
@@ -2509,6 +2751,29 @@ const MODEL_WORKSPACE: &str = "new_item_model_workspace_splitter";
 /// A form narrower than this stands each field under its caption instead of beside it.
 const FORM_WIDTH: f32 = 220.0;
 
+/// Several lines that each say "name: value", with the names quieter than the values.
+fn named_lines(ui: &Ui, node: &Node) -> Option<egui::text::LayoutJob> {
+    let text = node.text("text");
+    if node.flag("bold") || !node.array("links").is_empty() || text.lines().count() < 2 {
+        return None;
+    }
+    let mut job = egui::text::LayoutJob::default();
+    let font = TextStyle::Body.resolve(ui.style());
+    for (index, line) in text.lines().enumerate() {
+        let (name, value) = line.split_once(": ").filter(|(name, _)| name.len() <= 40)?;
+        let format = |colour| egui::TextFormat::simple(font.clone(), colour);
+        let start = if index > 0 { "\n" } else { "" };
+        job.append(&format!("{start}{name}: "), 0.0, format(ui.visuals().weak_text_color()));
+        job.append(value, 0.0, format(ui.visuals().text_color()));
+    }
+    Some(job)
+}
+
+/// A name in front of its field or value is quieter than what it names.
+fn is_caption(node: &Node) -> bool {
+    !node.flag("bold") && node.text("text").trim_end().ends_with(':')
+}
+
 /// A button that opens and closes a section says so with an arrow before its words.
 fn is_fold(label: &str) -> bool {
     label.starts_with(['▸', '▾', '▶', '▼'])
@@ -2549,6 +2814,72 @@ fn pane_minimum(ui: &Ui, node: &Node) -> f32 {
         "table" => 220.0,
         "label" => minimum_width(ui, node).min(160.0),
         _ => minimum_width(ui, node),
+    }
+}
+
+/// The panes that keep their width when the window gets wider: a list or a form gains nothing
+/// from more room, the 3D view beside it does. Each with its place in the split and its width.
+fn kept_panes(node: &Node) -> Vec<(usize, f32)> {
+    node.array("keep")
+        .iter()
+        .filter_map(|pair| {
+            Some((
+                pair.get(0)?.as_u64()? as usize,
+                pair.get(1)?.as_f64()? as f32,
+            ))
+        })
+        .collect()
+}
+
+/// Gives the kept panes their width (`chosen`: the width the user dragged them to) and shares
+/// the rest between the others.
+fn keep_panes(
+    sizes: &mut [f32],
+    indices: &[usize],
+    kept: &[(usize, f32)],
+    chosen: bool,
+    text_scale: f32,
+    available: f32,
+) {
+    let kept: Vec<(usize, f32)> = kept
+        .iter()
+        .copied()
+        .filter(|(index, _)| indices.contains(index))
+        .collect();
+    let others: Vec<usize> = indices
+        .iter()
+        .copied()
+        .filter(|index| kept.iter().all(|(pane, _)| pane != index))
+        .collect();
+    if kept.is_empty() || others.is_empty() {
+        return;
+    }
+    // Together they never take more than a little over half of the page.
+    let most = available * 0.55;
+    let wanted: Vec<f32> = kept
+        .iter()
+        .map(|(index, width)| {
+            if chosen && sizes[*index] > 0.0 {
+                sizes[*index].max(120.0)
+            } else {
+                width * text_scale
+            }
+        })
+        .collect();
+    let limit = if chosen { available * 0.85 } else { most };
+    let shrink = (limit / wanted.iter().sum::<f32>().max(1.0)).min(1.0);
+    let mut left = available;
+    for ((index, _), width) in kept.iter().zip(&wanted) {
+        sizes[*index] = width * shrink;
+        left -= sizes[*index];
+    }
+    let shares: f32 = others.iter().map(|index| sizes[*index]).sum();
+    for index in &others {
+        sizes[*index] = if shares > 0.0 {
+            left * sizes[*index] / shares
+        } else {
+            left / others.len() as f32
+        };
     }
 }
 
@@ -2618,9 +2949,80 @@ fn panes_beside(node: &Node) -> bool {
     node.name == MODEL_WORKSPACE || node.flag("horizontal")
 }
 
+/// The most of a view's height that the list under it takes.
+const LIST_BELOW: f32 = 0.38;
+
+/// How wide the list of a view (its second pane) is beside the view, and how high under it.
+fn list_beside_view(ui: &Ui, node: &Node, room: Vec2) -> (f32, f32) {
+    let scale = (TextStyle::Body.resolve(ui.style()).size / 14.0).clamp(1.0, 1.5);
+    // The user's own width, or what the names in the list need.
+    let width = match kept_panes(node).first() {
+        Some((_, width)) => *width * scale,
+        None => list_width(ui, &node.children[1]).clamp(200.0 * scale, 380.0 * scale),
+    };
+    let most = room.y * LIST_BELOW;
+    let height = most_height(ui, &node.children[1], room.x - 2.0 * look::GAP)
+        .map_or(most, |height| (height + 2.0 * look::GAP).min(most));
+    (width, height)
+}
+
+/// The width that shows every open row of the list in `node` whole.
+fn list_width(ui: &Ui, node: &Node) -> f32 {
+    if node.kind != "table" {
+        return node
+            .children
+            .iter()
+            .map(|child| list_width(ui, child))
+            .fold(0.0, f32::max);
+    }
+    let around = 2.0 * (ui.spacing().button_padding.x + ui.spacing().item_spacing.x);
+    let columns = node.array("columns");
+    let texts: f32 = columns
+        .iter()
+        .filter(|column| column["hidden"] != true)
+        .map(|column| {
+            let index = column["index"].as_u64().unwrap_or(0) as usize;
+            (widest_cell(ui, node, index) + around).max(48.0)
+        })
+        .sum();
+    texts + ui.spacing().scroll.allocated_width() + 2.0 * look::GAP
+}
+
+/// How wide the widest cell of a column is, with what stands in front of its text: the open
+/// rows of a tree count too, each with its steps.
+fn widest_cell(ui: &Ui, node: &Node, cell: usize) -> f32 {
+    let mut widest = 0.0_f32;
+    each_row(&node.props, 0, &mut |row, depth| {
+        let data = &row["cells"][cell];
+        let words = data["text"].as_str().unwrap_or("");
+        let mut width = if cell == 0 { tree_step(node, depth) } else { 0.0 };
+        if !words.is_empty() {
+            width += ui
+                .painter()
+                .layout_no_wrap(
+                    words.to_owned(),
+                    TextStyle::Body.resolve(ui.style()),
+                    ui.visuals().text_color(),
+                )
+                .size()
+                .x;
+        }
+        if data["check"].is_u64() {
+            width += CHECK_WIDTH;
+        }
+        if data["image"].is_string() {
+            width += node.icon_size().map_or(0.0, |size| size.x + 4.0);
+        }
+        widest = widest.max(width);
+    });
+    widest
+}
+
 /// Whether panes beside each other fill this part, so that they are the panels.
 fn holds_split(node: &Node) -> bool {
-    (node.kind == "split" && panes_beside(node) && node.children.len() > 1)
+    (node.kind == "split"
+        && (panes_beside(node) || node.number("beside", 0.0) > 0.0 || node.flag("beside_view"))
+        && node.children.len() > 1)
         || node.children.iter().any(holds_split)
 }
 
@@ -2684,6 +3086,69 @@ fn default_button(node: &Node) -> Option<&Node> {
     } else {
         node.children.iter().find_map(default_button)
     }
+}
+
+/// Whether a scroll area showed its bar, how often it changed its mind, and for what size.
+#[derive(Clone, Copy, Default)]
+struct BarState {
+    shown: bool,
+    turns: u8,
+    view: Vec2,
+    /// How tall the contents were without the bar and with it.
+    content: [Option<f32>; 2],
+}
+
+/// Contents that are less than this much too tall are the rounding of their rows to whole
+/// screen pixels, not something to scroll to.
+const ROUNDING_SLACK: f32 = 2.0;
+
+/// A scroll area whose bar does not come and go by itself.
+///
+/// The bar takes room from the contents. Contents that fill the area to the pixel then become
+/// a little taller or shorter with it, the bar follows, and the whole page shakes, which is
+/// what the shop list did at 150 % display scaling. So rounding never brings the bar, and a
+/// bar that has changed its mind twice for the same contents stays.
+fn steady_scroll<R>(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let id = ui.id().with(("steady-scroll", salt));
+    let mut state: BarState = ui.data(|data| data.get_temp(id)).unwrap_or_default();
+    let output = area
+        .scroll_bar_visibility(if state.shown {
+            egui::scroll_area::ScrollBarVisibility::AlwaysVisible
+        } else {
+            egui::scroll_area::ScrollBarVisibility::AlwaysHidden
+        })
+        .show(ui, add);
+    let (view, content) = (output.inner_rect.size(), output.content_size.y);
+    let before = state.content[usize::from(state.shown)].replace(content);
+    if (view.y - state.view.y).abs() > 0.5
+        || before.is_some_and(|before| (content - before).abs() > 24.0)
+    {
+        state.turns = 0;
+    }
+    let needed = content > view.y + ROUNDING_SLACK;
+    if needed != state.shown && state.turns < 3 {
+        state.shown = needed;
+        state.turns += 1;
+        ui.ctx().request_repaint();
+    }
+    state.view = view;
+    ui.data_mut(|data| data.insert_temp(id, state));
+    output.inner
+}
+
+/// Where a table keeps whether it scrolls sideways: the bar needs room under the last row.
+fn wide_table_id(node: &Node) -> egui::Id {
+    egui::Id::new(("wide-table", &node.id))
+}
+
+/// Where the height of a scroll area's contents is kept for the next frame.
+fn scroll_content_id(node: &Node) -> egui::Id {
+    egui::Id::new(("scroll-content", &node.id))
 }
 
 fn bounded_height(ui: &Ui) -> f32 {
@@ -2787,6 +3252,90 @@ fn layout_flexible(node: &Node) -> bool {
     }
 }
 
+/// How `room` is shared between parts by weight (a part of a fixed height has none). What a part
+/// cannot use goes to the others.
+fn shares(room: f32, weights: &[f32], most: &[Option<f32>]) -> Vec<f32> {
+    let mut room = room;
+    let mut given = vec![0.0; weights.len()];
+    let mut sharing: Vec<usize> = (0..weights.len())
+        .filter(|&index| weights[index] > 0.0)
+        .collect();
+    loop {
+        let total: f32 = sharing.iter().map(|&index| weights[index]).sum();
+        for &index in &sharing {
+            given[index] = room * weights[index] / total.max(f32::EPSILON);
+        }
+        let Some(full) = sharing
+            .iter()
+            .copied()
+            .find(|&index| most[index].is_some_and(|most| most < given[index]))
+        else {
+            return given;
+        };
+        given[full] = most[full].unwrap_or(0.0);
+        room = (room - given[full]).max(0.0);
+        sharing.retain(|&other| other != full);
+    }
+}
+
+/// The most room a part can use, when what is in it says so: a list that asks to be no taller
+/// than its rows, alone or among parts of a fixed height.
+fn most_height(ui: &Ui, node: &Node, width: f32) -> Option<f32> {
+    match node.kind.as_str() {
+        "table" if node.flag("fit_rows") => {
+            // The rows of an open tree are more than its first level.
+            let rows = node
+                .number("shown_rows", node.number("total", 0.0))
+                .max(1.0) as f32;
+            Some(
+                rows * (row_height(ui, node) + row_gap(node))
+                    + if node.flag("headers") {
+                        control_height(ui) + HEADER_GAP
+                    } else {
+                        0.0
+                    }
+                    + if ui.data(|data| data.get_temp(wide_table_id(node))).unwrap_or(false) {
+                        ui.spacing().scroll.allocated_width()
+                    } else {
+                        0.0
+                    }
+                    + ROUNDING_SLACK,
+            )
+        }
+        // What follows a form stands right under it: the form is as high as it was drawn.
+        "scroll" if node.flag("fit_rows") => {
+            let content = ui.data(|data| data.get_temp::<f32>(scroll_content_id(node)));
+            Some(
+                content.unwrap_or_else(|| {
+                    node.children
+                        .iter()
+                        .map(|child| estimate_height(ui, child, width))
+                        .sum()
+                }) + ROUNDING_SLACK,
+            )
+        }
+        "column" | "group" | "tabs" => {
+            // A row above the parts: the heading of a group, the names of the pages.
+            let titled = node.kind == "tabs"
+                || node.kind == "group" && !node.flag("plain") && !node.label.is_empty();
+            let spacing = ui.spacing().item_spacing.y;
+            let mut height = if titled { control_height(ui) } else { 0.0 };
+            for (index, child) in node.children.iter().filter(|child| !is_blank(child)).enumerate() {
+                if index > 0 || titled {
+                    height += spacing;
+                }
+                height += if layout_flexible(child) {
+                    most_height(ui, child, width)?
+                } else {
+                    estimate_height(ui, child, width)
+                };
+            }
+            Some(height + ROUNDING_SLACK)
+        }
+        _ => None,
+    }
+}
+
 fn has_stretched_editor(node: &Node) -> bool {
     // An explicitly expanding editor can fill an inspector without stretching
     // every short list that happens to share the scroll area.
@@ -2836,6 +3385,17 @@ fn label_width(ui: &Ui, node: &Node) -> f32 {
         .x
         + label_margins(node).sum().x
         + 4.0
+}
+
+/// The widest a field gets, however wide the page is: a drop-down or a line of text across a
+/// whole screen is harder to read, not easier.
+fn field_width(ui: &Ui, node: &Node) -> Option<f32> {
+    let scale = (TextStyle::Body.resolve(ui.style()).size / 12.0).max(1.0);
+    match node.kind.as_str() {
+        "choice" => Some(480.0 * scale),
+        "text" if !node.flag("multiline") => Some(640.0 * scale),
+        _ => None,
+    }
 }
 
 fn minimum_width(ui: &Ui, node: &Node) -> f32 {
@@ -3128,21 +3688,7 @@ fn estimate_height(ui: &Ui, node: &Node, width: f32) -> f32 {
                 + node.children.len().saturating_sub(1) as f32 * ui.spacing().item_spacing.y;
             let titled = node.flag("checkable") || !node.label.is_empty();
             if titled {
-                let header_content = if node.flag("checkable") {
-                    control_height(ui)
-                } else {
-                    ui.painter()
-                        .layout(
-                            node.label.clone(),
-                            TextStyle::Body.resolve(ui.style()),
-                            ui.visuals().text_color(),
-                            (width - 16.0).max(1.0),
-                        )
-                        .size()
-                        .y
-                        .max(ui.text_style_height(&TextStyle::Body))
-                };
-                content + header_content + 10.0 + ui.spacing().item_spacing.y + 12.0
+                content + control_height(ui) + 10.0 + ui.spacing().item_spacing.y + 12.0
             } else {
                 content + 12.0
             }
@@ -3225,6 +3771,8 @@ pub fn apply_theme(context: &egui::Context, theme: &Value) {
             accent,
             accent_text,
             panel,
+            band: look::blend(panel, foreground, if dark { 0.085 } else { 0.07 }),
+            stripe: look::blend(panel, foreground, if dark { 0.03 } else { 0.025 }),
         },
     );
     style.visuals.hyperlink_color = color("link", style.visuals.hyperlink_color);

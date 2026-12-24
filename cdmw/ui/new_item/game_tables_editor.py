@@ -26,6 +26,7 @@ from cdmw.domain.game_tables.value_codec import (
     interpret_raw,
 )
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.new_item.ui_kit import EDIT, tone_color
 from cdmw.ui.table_coherence import fit_resizable_columns
 
 ROW_LIMIT = 500
@@ -193,7 +194,7 @@ class GameTablesEditor(QWidget):
     experimental_changed = Signal(bool)
 
     def __init__(self, parent=None, *, include_speed: bool = False, side_by_side: bool = False,
-                 full_editor: bool = False):
+                 full_editor: bool = False, table_choice_with_rows: bool = False):
         super().__init__(parent)
         self._include_speed = include_speed
         self._full_editor = full_editor
@@ -327,6 +328,7 @@ class GameTablesEditor(QWidget):
         pending_title = QLabel("Changes in this mod:")
         self.pending = QTableWidget(0, 4)
         self.pending.setHorizontalHeaderLabels(["Table", "Row", "Value", "New value"])
+        self.pending.setAccessibleDescription("Nothing is changed yet.")
         self._configure(self.pending)
         buttons = QHBoxLayout()
         self.remove = QPushButton("Remove selected change")
@@ -347,10 +349,13 @@ class GameTablesEditor(QWidget):
             splitter = QSplitter(Qt.Orientation.Horizontal)
             splitter.setChildrenCollapsible(False)
             box_margins = (8, 8, 8, 8)
-            rows_box = _CardFrame()
+            rows_box = _CardFrame("Rows")
             rows_layout = QVBoxLayout(rows_box)
             rows_layout.setContentsMargins(*box_margins)
             rows_layout.setSpacing(6)
+            if table_choice_with_rows:
+                layout.removeWidget(self.top_bar)
+                rows_layout.addWidget(self.top_bar)
             top.removeWidget(self.search)
             rows_layout.addWidget(self.search)
             rows_layout.addWidget(self.rows, 1)
@@ -368,7 +373,7 @@ class GameTablesEditor(QWidget):
             splitter.addWidget(rows_box)
             right_splitter = QSplitter(Qt.Orientation.Vertical)
             right_splitter.setChildrenCollapsible(False)
-            values_box = _CardFrame()
+            values_box = _CardFrame("Values")
             values_layout = QVBoxLayout(values_box)
             values_layout.setContentsMargins(*box_margins)
             values_layout.setSpacing(6)
@@ -401,6 +406,10 @@ class GameTablesEditor(QWidget):
             splitter.addWidget(right_splitter)
             splitter.setStretchFactor(0, 2)
             splitter.setStretchFactor(1, 3)
+            rows_box.setProperty("paneWidth", 560)
+            # What is done with a value stands right under the values, and the changes under that.
+            self.values.setProperty("fitRows", True)
+            self.pending.setProperty("fitRows", True)
             layout.addWidget(splitter, 1)
         else:
             # Stacked, each with its own stretch: Create New Item's Rust view gives a table room
@@ -757,6 +766,7 @@ class GameTablesEditor(QWidget):
                     readonly_rows.append(ro)
 
             self.values.setRowCount(len(editable_rows) + len(readonly_rows))
+            muted = QBrush(self.palette().color(self.palette().ColorRole.PlaceholderText))
             selected_line = None
             for line, (position, value, label) in enumerate(editable_rows):
                 name = QTableWidgetItem(label)
@@ -776,12 +786,16 @@ class GameTablesEditor(QWidget):
                     pending_text = format_raw_value(int(pending.value), value.rule.width, mode=raw_mode)
                 else:
                     pending_text = str(pending.value)
-                self.values.setItem(line, 2, QTableWidgetItem(pending_text))
+                changed = QTableWidgetItem(pending_text)
+                if pending is not None:
+                    # The new value has the accent, the one it replaces steps back.
+                    changed.setForeground(QBrush(QColor(tone_color(EDIT))))
+                    self.values.item(line, 1).setForeground(muted)
+                self.values.setItem(line, 2, changed)
                 self.values.setItem(line, 3, QTableWidgetItem(value.rule.note))
                 if kept is not None and position == kept:
                     selected_line = line
 
-            muted = QBrush(self.palette().color(self.palette().ColorRole.PlaceholderText))
             base_line = len(editable_rows)
             for offset, ro in enumerate(readonly_rows):
                 line = base_line + offset
@@ -966,7 +980,9 @@ class GameTablesEditor(QWidget):
                 self.pending.setItem(position, 0, table)
                 self.pending.setItem(position, 1, QTableWidgetItem(self._labels.get(key, str(edit.key))))
                 self.pending.setItem(position, 2, QTableWidgetItem(value_label(edit.target, self._owner(edit))))
-                self.pending.setItem(position, 3, QTableWidgetItem(str(edit.value)))
+                new_value = QTableWidgetItem(str(edit.value))
+                new_value.setForeground(QBrush(QColor(tone_color(EDIT))))
+                self.pending.setItem(position, 3, new_value)
             fit_resizable_columns(self.pending)
         finally:
             self.pending.blockSignals(False)
