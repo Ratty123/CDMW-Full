@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from cdmw.ui.list_columns import ListBesideView, list_pane_width
 from cdmw.ui.page_header import panel
 
 
@@ -46,6 +47,8 @@ class SoundConfigPage(QWidget):
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 1)
         splitter.setSizes([660, 330])
+        self._names_width = 0
+        self.names_pane = ListBesideView(splitter, 1, lambda: self._names_width, view=0, share=0.4)
         layout.addWidget(splitter, 1)
         self.status_label = QLabel("The config files load when this page is first shown.")
         self.status_label.setObjectName("HintLabel")
@@ -79,6 +82,8 @@ class SoundConfigPage(QWidget):
         self.text.setPlainText(view.text)
         for word, described in view.named:
             self.names.addItem(f"{word}: {described}" if described != word else word)
+        self._names_width = list_pane_width(self.names, self.names)
+        self.names_pane.schedule()
 
 
 __all__ = ["SoundConfigPage"]

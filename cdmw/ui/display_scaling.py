@@ -12,7 +12,7 @@ import weakref
 from time import monotonic
 
 from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QRegion, QWindow
+from PySide6.QtGui import QFontMetrics, QRegion, QWindow
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractSpinBox, QApplication, QComboBox, QDialog, QDockWidget, QFrame,
     QLabel, QLayout, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSizePolicy,
@@ -276,6 +276,20 @@ def fit_window_to_screen(window: QWidget, available: QRect | None = None) -> Non
             window.move(x, y)
 
 
+#: The empty space between a drop-down's text and its arrow that a slightly longer text may use.
+COMBO_ARROW_SPARE = 5
+
+
+def _combo_text_in(metrics: QFontMetrics, text: str, room: int) -> str:
+    """The text a drop-down shows. A box at its natural width can be a few pixels short of its text,
+    more so at 125 or 150 %: the text takes them from the space before the arrow, and stays whole."""
+
+    if metrics.horizontalAdvance(text) <= room + COMBO_ARROW_SPARE:
+        return text
+    is_path = "/" in text and " " not in text  # The file name at its end says more than the middle of its folder.
+    return metrics.elidedText(text, Qt.ElideMiddle if is_path else Qt.ElideRight, room + COMBO_ARROW_SPARE)
+
+
 def _paint_shortened_combo(combo: QComboBox) -> bool:
     """Draw a choice that is longer than its box with an ellipsis. Qt cuts it in the middle of a letter."""
 
@@ -291,10 +305,10 @@ def _paint_shortened_combo(combo: QComboBox) -> bool:
     metrics = combo.fontMetrics()
     if metrics.horizontalAdvance(text) <= room:
         return False
-    is_path = "/" in text and " " not in text  # The file name at its end says more than the middle of its folder.
-    option.currentText = metrics.elidedText(text, Qt.ElideMiddle if is_path else Qt.ElideRight, room)
+    option.currentText = _combo_text_in(metrics, text, room)
     painter = QStylePainter(combo)
     painter.drawComplexControl(QStyle.CC_ComboBox, option)
+    option.rect = option.rect.adjusted(0, 0, COMBO_ARROW_SPARE, 0)
     painter.drawControl(QStyle.CE_ComboBoxLabel, option)
     painter.end()
     return True

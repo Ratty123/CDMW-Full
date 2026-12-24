@@ -1,19 +1,51 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, QTimer, Qt
+from PySide6.QtCore import QEvent, QSize, QTimer, Qt
 from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
 from cdmw.ui.texture_workflow.editor_tool_icons import texture_tool_icon, texture_tool_icon_size
+from cdmw.ui.texture_workflow.editor_widgets import CollapsibleSection
 from cdmw.ui.layout_utils import build_responsive_splitter_sizes, clamp_splitter_sizes, responsive_sidebar_bounds
+
+
+#: The picture's least width beside the inspector on the Textures page.
+CANVAS_LEAST = 400
 
 
 class TextureEditorUiShellMixin:
     """Owns Texture Editor tab UI shell sizing, font sync, and signal wiring."""
 
+    def eventFilter(self, watched, event):  # noqa: N802 - Qt API
+        if event.type() == QEvent.Type.LayoutRequest and watched is getattr(self, "right_panel", None):
+            self._fit_inspector()
+        return super().eventFilter(watched, event)
+
+    def _inspector_width_bounds(self) -> tuple[int, int]:
+        """The inspector's least and largest width: no control of an unfolded section is cut."""
+        least, _preferred, most = responsive_sidebar_bounds(self, role="narrow")
+        if not self.workspace_embedded:
+            return least, most
+        scroll = self.right_scroll
+        # A folded section counts too, so unfolding one does not move the picture.
+        sections = self.right_panel.findChildren(CollapsibleSection, options=Qt.FindDirectChildrenOnly)
+        margins = self.right_panel.layout().contentsMargins()
+        needed = max([self.right_panel.minimumSizeHint().width()]
+                     + [section.least_width() + margins.left() + margins.right() for section in sections])
+        needed += scroll.verticalScrollBar().sizeHint().width() + 2 * scroll.frameWidth()
+        return max(least, needed), max(most, needed)
+
+    def _fit_inspector(self) -> None:
+        if not self.workspace_embedded or self.right_scroll.maximumWidth() == 0:
+            return  # Not on the page: it has no picture to stand beside.
+        least, most = self._inspector_width_bounds()
+        if (self.right_scroll.minimumWidth(), self.right_scroll.maximumWidth()) != (least, most):
+            self.right_scroll.setMinimumWidth(least)
+            self.right_scroll.setMaximumWidth(most)
+
     def set_workspace_mode(self, mode: str) -> None:
         self.workspace_preview = None
-        self.canvas_panel.setMinimumWidth(240 if mode == "upscale" else 480)
+        self.canvas_panel.setMinimumWidth(240 if mode == "upscale" else CANVAS_LEAST)
         self.canvas.set_editable(mode == "edit")
         for shortcut in self._shortcut_objects:
             shortcut.setEnabled(mode == "edit")
@@ -184,7 +216,7 @@ class TextureEditorUiShellMixin:
         self.right_panel.setVisible(show_inspector)
         self.right_scroll.setVisible(show_inspector)
         if show_inspector:
-            editor_inspector_min, _editor_inspector_pref, editor_inspector_max = responsive_sidebar_bounds(self, role="narrow")
+            editor_inspector_min, editor_inspector_max = self._inspector_width_bounds()
             self.right_scroll.setMinimumWidth(editor_inspector_min)
             self.right_scroll.setMaximumWidth(editor_inspector_max)
             right_handle.setVisible(True)

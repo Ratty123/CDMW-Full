@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import replace
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -227,3 +228,54 @@ def test_remove_from_scene_is_offered_on_a_file_of_a_set_and_names_it() -> None:
     assert REMOVE_FROM_SCENE_LABEL not in [label for label, *_ in panel.context_actions(panel._groups[SWORD])]
     panel.reset()
     assert panel._removable == frozenset()
+
+
+def test_the_part_list_stays_with_a_file_that_is_opened_again_from_a_finder(monkeypatch) -> None:
+    """No new preview arrives for the file already shown, so its parts must not be cleared."""
+    window, bridge, _requests, queries = _bridge(monkeypatch)
+    panel = window.archive_item_set_components
+    parts = [{"index": 0, "material_name": "Steel", "editor_identity": {
+        "source_submesh_index": 0, "source_local_submesh_index": 0, "source_model_path": SWORD}}]
+    panel.set_parts(parts)
+    window._archive_item_set_visibility_active = True
+    assert bridge.apply_entry_id_scope((5,), label="Finder results")
+    assert queries and panel.active and panel.tree.topLevelItemCount() == 1
+    assert window._archive_item_set_visibility_active
+    # A set takes its own list with it.
+    sword, chest = _remote(5, SWORD), replace(_remote(7, CHEST), original_size=900)
+    bridge._shown_dto = sword
+    assert bridge.add_to_scene(chest)
+    _resolve(window, (sword, chest))
+    panel.set_parts(parts)
+    bridge._clear_item_set_scope()
+    assert not panel.active and not window._archive_item_set_visibility_active
+
+
+def test_the_scene_panel_stands_beside_a_model_only() -> None:
+    from PySide6.QtWidgets import QStackedWidget, QWidget
+    from cdmw.ui.archive_browser.preview_d3d11_parts import ArchivePreviewD3D11PartsMixin
+
+    class Preview(QWidget, ArchivePreviewD3D11PartsMixin):
+        pass
+
+    _app()
+    preview = Preview()
+    preview.archive_item_set_components = panel = ItemSetComponentsWidget(preview)
+    preview.archive_preview_stack = stack = QStackedWidget(preview)
+    preview.archive_d3d11_preview_host = QWidget()
+    picture = QWidget()
+    stack.addWidget(preview.archive_d3d11_preview_host)
+    stack.addWidget(picture)
+    stack.currentChanged.connect(lambda _index: preview._show_archive_scene_panel_with_its_view())
+    panel.set_parts([{"index": 0, "material_name": "Steel", "editor_identity": {
+        "source_submesh_index": 0, "source_local_submesh_index": 0, "source_model_path": SWORD}}])
+    stack.setCurrentWidget(picture)
+    assert panel.isHidden() and panel.active
+    stack.setCurrentWidget(preview.archive_d3d11_preview_host)
+    assert not panel.isHidden()
+    # An edit in Browse's own view folds the panel away.
+    preview._edit_in_place_layout = SimpleNamespace(active=True, browsing=False)
+    panel.hide()
+    preview._show_archive_scene_panel_with_its_view()
+    assert panel.isHidden()
+    preview.close()

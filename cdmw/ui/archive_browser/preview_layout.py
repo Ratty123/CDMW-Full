@@ -557,6 +557,7 @@ class ArchivePreviewLayoutMixin:
         # The tab row is as high as the tools in it and the gap under them.
         self.archive_preview_tabs.setProperty("cornerTools", True)
         self.archive_preview_stack.currentChanged.connect(self._update_archive_preview_text_tools_visibility)
+        self.archive_preview_stack.currentChanged.connect(lambda _index: self._show_archive_scene_panel_with_its_view())
         self._update_archive_preview_text_tools_visibility()
         archive_preview_main_layout.addWidget(self.archive_preview_tabs, stretch=1)
         self.archive_character_context_panel = QFrame(self.archive_preview_group)

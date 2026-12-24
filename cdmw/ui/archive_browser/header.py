@@ -8,6 +8,7 @@ from typing import Iterator, List
 from PySide6.QtWidgets import QMenu
 
 from cdmw.ui.archive_browser.list_sizing import FIRST_COLUMNS
+from cdmw.ui.list_columns import FITTING_TEXT
 
 ARCHIVE_TREE_USER_SIZED_KEY = "ui/archive_tree_v5_user_sized_columns"
 ARCHIVE_TREE_HIDDEN_KEY = "ui/archive_tree_v5_hidden_columns"
@@ -197,6 +198,9 @@ class ArchiveBrowserHeaderMixin:
         """Every column with a tick, for the header's right-click menu and Actions > Columns."""
 
         menu.clear()
+        fitting_action = menu.addAction(FITTING_TEXT)
+        fitting_action.triggered.connect(lambda _checked=False: self._reset_archive_tree_columns())
+        menu.addSeparator()
         for column, label in enumerate(self._archive_tree_column_labels()):
             action = menu.addAction(label)
             action.setCheckable(True)
@@ -211,8 +215,6 @@ class ArchiveBrowserHeaderMixin:
         menu.addSeparator()
         show_all_action = menu.addAction("Show All Columns")
         show_all_action.triggered.connect(lambda _checked=False: self._set_all_archive_tree_columns_visible())
-        reset_action = menu.addAction("Reset Columns")
-        reset_action.triggered.connect(lambda _checked=False: self._reset_archive_tree_columns())
 
     def _show_archive_tree_header_context_menu(self, position) -> None:
         if not hasattr(self, "archive_tree"):

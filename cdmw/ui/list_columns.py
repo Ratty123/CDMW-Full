@@ -11,11 +11,12 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import contextmanager
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QMenu, QSplitter, QTableView
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QListView, QMenu, QSplitter, QTableView
 from shiboken6 import isValid
 
 FITTING_TEXT = "Columns That Fit"
 SETTINGS_PREFIX = "ui/list_columns/v1"
+_NARROWEST = 48
 
 
 def columns_that_fit(needed: Sequence[int], importance: Sequence[int], room: int, *,
@@ -195,6 +196,8 @@ class ListColumns(QObject):
                   else self._needed[column] for column in order}
         widths = widths_in_room(needed, room, least=least,
                                 fixed=set(sized) | self._always, spare=self._spare)
+        if self.picked() is None:
+            self._never_sideways(widths, room, set(sized) | self._always)
         with self._programmatic(header):
             for column in self._fixed:
                 header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
@@ -204,6 +207,18 @@ class ListColumns(QObject):
             for column, width in widths.items():
                 if header.sectionSize(column) != width:
                     header.resizeSection(column, width)
+
+    def _never_sideways(self, widths: dict[int, int], room: int, fixed: Collection[int]) -> None:
+        """In a very narrow list the most important column gives way too, so no part of it is off the view."""
+
+        over = sum(widths.values()) - room
+        for column in self._importance:
+            if over <= 0:
+                return
+            if column in widths and column not in fixed:
+                part = min(over, max(0, widths[column] - _NARROWEST))
+                widths[column] -= part
+                over -= part
 
     @contextmanager
     def _programmatic(self, header: QHeaderView):
@@ -306,11 +321,15 @@ def list_pane_width(view: QAbstractItemView, pane) -> int:
     """How wide ``pane`` must be for the list in it to show its columns uncut."""
 
     columns = getattr(view, "_cdmw_list_columns", None)
-    if columns is None:
+    if columns is not None:
+        wanted = columns.wanted_width()
+    elif isinstance(view, QListView):
+        wanted = view.sizeHintForColumn(0)
+    else:
         return 0
     margins = pane.layout().contentsMargins() if pane.layout() is not None else None
     around = margins.left() + margins.right() if margins is not None else 0
-    return columns.wanted_width() + around + view.verticalScrollBar().sizeHint().width() + 2 * view.frameWidth() + 2
+    return wanted + around + view.verticalScrollBar().sizeHint().width() + 2 * view.frameWidth() + 2
 
 
 __all__ = ["ListBesideView", "ListColumns", "columns_that_fit", "list_pane_width", "widths_in_room"]

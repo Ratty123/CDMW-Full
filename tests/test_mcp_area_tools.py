@@ -1531,7 +1531,7 @@ def test_texture_selection_fill_generate_and_derive_undo(texture_pair):
     for args in ({"action": "pack", "channel": "green"}, {"action": "unpack", "channel": "alpha"},
                  {"action": "resize", "width": 20, "height": 17}, {"action": "canvas_size", "width": 17, "height": 20}):
         _undoable_texture_call(mcp, rail, "textures_derive", args)
-    for action, value, control in (("mips", "single", rail.native_dds_mip_combo),
+    for action, value, control in (("mips", "full", rail.native_dds_mip_combo),
                                    ("format", rail.native_dds_format_combo.itemData(0), rail.native_dds_format_combo)):
         result = mcp.ok("textures_derive", {"editor": "tool", "action": action, "value": value})
         assert result["history_before"] == result["history_after"] and control.currentData() == value

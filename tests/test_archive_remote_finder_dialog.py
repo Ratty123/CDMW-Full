@@ -517,7 +517,9 @@ def test_category_list_is_on_the_left_and_filters_categories_or_groups() -> None
     assert browse_panel.objectName() == "ItemFinderBrowsePanel" and browse_panel.isAncestorOf(dialog._item_grid)
     assert detail_panel.objectName() == "ItemFinderDetailPanel"
     assert panel.width() >= 230 and panel.x() < browse_panel.x() < detail_panel.x()
-    assert tree.textElideMode() == Qt.ElideNone
+    # Names wrap, the numbers beside them are whole, and nothing is off the list's side.
+    assert tree.header().length() <= tree.viewport().width()
+    assert tree.columnWidth(1) >= tree.fontMetrics().horizontalAdvance("89") + 8
     assert tree.topLevelItem(0).text(1) == "89"
     weapon = tree.topLevelItem(1)
     assert weapon.text(0) == "Weapon" and weapon.text(1) == "85" and not weapon.isExpanded()

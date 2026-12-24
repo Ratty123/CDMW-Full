@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QRect, QSize, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication, QDialog, QDockWidget, QLabel, QMainWindow, QMenu, QPushButton, QVBoxLayout, QWidget
 
 from cdmw.ui.display_scaling import (
@@ -598,3 +598,15 @@ def test_overflow_scroll_wrapper_remains_visible_on_already_shown_window(app):
     finally:
         window.close()
         window.deleteLater()
+
+
+def test_a_drop_down_at_its_natural_width_keeps_its_whole_text() -> None:
+    """Its text may be a few pixels longer than the field; those come from the space before the arrow."""
+    from cdmw.ui.display_scaling import COMBO_ARROW_SPARE, _combo_text_in
+
+    app = QApplication.instance() or QApplication([])
+    metrics = QFontMetrics(app.font())
+    text = "Base game and DMM"
+    width = metrics.horizontalAdvance(text)
+    assert _combo_text_in(metrics, text, width - COMBO_ARROW_SPARE) == text
+    assert _combo_text_in(metrics, text, width // 2) != text

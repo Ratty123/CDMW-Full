@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 
 from cdmw.domain.audio.hirc_tree import NODE_MEDIA, filter_tree
 from cdmw.ui.audio_studio.audition import AuditionPanel
-from cdmw.ui.list_columns import ListColumns
+from cdmw.ui.list_columns import ListBesideView, ListColumns, list_pane_width
+from cdmw.ui.table_coherence import fit_resizable_columns
 from cdmw.ui.page_header import new_panel
 
 _NODE_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -44,6 +45,7 @@ class HircEventsPage(QWidget):
         self._pending_path = ""
         self._auto_expanding = False
         self._base_header_text = ""
+        self._bank_pane_width = 0
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         left, left_layout = new_panel()
@@ -97,6 +99,7 @@ class HircEventsPage(QWidget):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 3)
         splitter.setSizes([280, 820])
+        self.bank_pane = ListBesideView(splitter, 0, lambda: self._bank_pane_width, share=0.35)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
@@ -131,6 +134,8 @@ class HircEventsPage(QWidget):
                             + (" (per language)" if choice.bank.localized else ""))
             self.bank_list.addItem(item)
         self.bank_list.blockSignals(False)
+        self._bank_pane_width = list_pane_width(self.bank_list, self.bank_list.parentWidget())
+        self.bank_pane.schedule()
         self.bank_count_label.setText(f"{len(self.choices):,} named banks.")
         self._apply_bank_filter()
         if self._pending_path:
@@ -335,12 +340,7 @@ class HircEventsPage(QWidget):
             self._auto_expanding = False
 
     def _fit_tree_columns(self) -> None:
-        self.tree.resizeColumnToContents(0)
-        self.tree.resizeColumnToContents(1)
-        col0 = max(260, min(560, self.tree.columnWidth(0) + 16))
-        col1 = max(130, min(240, self.tree.columnWidth(1) + 16))
-        self.tree.setColumnWidth(0, col0)
-        self.tree.setColumnWidth(1, col1)
+        fit_resizable_columns(self.tree)
 
     def expand_all(self) -> None:
         self._auto_expanding = True

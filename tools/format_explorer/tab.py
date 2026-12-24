@@ -27,6 +27,7 @@ from cdmw.services.active_ui_translation import (
     active_ui_localizer,
     translate_active_ui_text,
 )
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import header_bar, new_panel, page_layout, page_title, panel
 
 from .catalogue import NO_REMAINING_NOTE, FormatRow, detail_text_segments, filter_rows, groups, headline, load_rows
@@ -165,7 +166,6 @@ class FormatExplorerTab(QWidget):
         self._rows: tuple[FormatRow, ...] = ()
         self._shown: tuple[FormatRow, ...] = ()
         self._natural_column_widths: tuple[int, ...] = ()
-        self._applying_column_widths = False
         self._column_resize_timer = QTimer(self)
         self._column_resize_timer.setSingleShot(True)
         self._column_resize_timer.timeout.connect(self._apply_column_widths)
@@ -272,11 +272,9 @@ class FormatExplorerTab(QWidget):
         self.table.setWordWrap(False)
         self.table.setShowGrid(False)
         self.table.setAlternatingRowColors(False)
-        self.table.setTextElideMode(Qt.ElideRight)
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.table.setProperty("_cdmwKeepFixedColumns", True)
-        self.table.setProperty("_cdmwKeepElide", True)
         # Interactive with one sizing pass after each fill, not ResizeToContents:
         # auto mode re-measured every column on each of the ~500 setItem calls a
         # refresh makes, which is what the filter checkboxes' lag was.
@@ -284,6 +282,7 @@ class FormatExplorerTab(QWidget):
         header.setStretchLastSection(False)
         for column in range(self.table.columnCount()):
             header.setSectionResizeMode(column, QHeaderView.Interactive)
+        self.columns = ListColumns(self.table, "file_formats", (0, 5, 2, 3, 4, 1), least={2: 18, 5: 46}, spare=(2, 5))
         self.table.itemSelectionChanged.connect(self._on_selected)
         self.table.installEventFilter(self)
         self.table.viewport().installEventFilter(self)
@@ -444,7 +443,7 @@ class FormatExplorerTab(QWidget):
         bold_font = QFont(self.table.font())
         bold_font.setWeight(QFont.Weight.DemiBold)
         b_metrics = QFontMetrics(bold_font)
-        caps = (120, 86, 210, 116, 120, 320)
+        caps = (120, 86, 280, 116, 120, 320)
         measured: list[int] = []
         for column in range(self.table.columnCount()):
             header_text = self.table.horizontalHeaderItem(column).text() if self.table.horizontalHeaderItem(column) else ""
@@ -466,34 +465,8 @@ class FormatExplorerTab(QWidget):
         self._apply_column_widths()
 
     def _apply_column_widths(self) -> None:
-        if self._applying_column_widths or len(self._natural_column_widths) != self.table.columnCount():
-            return
-        widths = list(self._natural_column_widths)
-        header = self.table.horizontalHeader()
-        h_metrics = header.fontMetrics()
-        where_header = self.table.horizontalHeaderItem(5).text() if self.table.horizontalHeaderItem(5) else "Where to use it"
-        min_where = max(h_metrics.horizontalAdvance(where_header) + 24, 210)
-        widths[5] = max(widths[5], min_where)
-        available = max(0, self.table.viewport().width())
-        slack = available - sum(widths)
-        if slack > 0:
-            what_extra = round(slack * 0.25)
-            widths[2] += what_extra
-            widths[5] += slack - what_extra
-        elif available > 0 and slack < 0:
-            deficit = -slack
-            shrink_what = min(deficit, max(0, widths[2] - 140))
-            widths[2] -= shrink_what
-            deficit -= shrink_what
-            if deficit > 0:
-                shrink_where = min(deficit, max(0, widths[5] - min_where))
-                widths[5] -= shrink_where
-        self._applying_column_widths = True
-        try:
-            for column, width in enumerate(widths):
-                header.resizeSection(column, width)
-        finally:
-            self._applying_column_widths = False
+        if len(self._natural_column_widths) == self.table.columnCount():
+            self.columns.set_needed(self._natural_column_widths)
 
     def _follow_tool_link(self, row_index: int, target: str) -> None:
         if not target.startswith(_TOOL_LINK_PREFIX):

@@ -52,6 +52,10 @@ class CollapsibleSection(QWidget):
         self._content_widget.setVisible(expanded)
         self.toggled.emit(expanded)
 
+    def least_width(self) -> int:
+        """The width that cuts none of its controls, also while it is folded."""
+        return max(self.minimumSizeHint().width(), self._content_widget.minimumSizeHint().width())
+
 
 class TextureEditorNavigator(QWidget):
     center_requested = Signal(float, float)

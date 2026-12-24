@@ -18,7 +18,6 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -30,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.services.active_ui_translation import translate_active_ui_text
+from cdmw.ui.list_columns import ListColumns
 
 from . import carry_timing
 
@@ -189,9 +189,7 @@ class TimingPanelMixin:
         self._timing_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._timing_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._timing_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        header = self._timing_table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
+        ListColumns(self._timing_table, "carry_timing", (0, 3, 1, 2), least={0: 24, 3: 16}, spare=0)
         self._timing_table.itemSelectionChanged.connect(self._on_timing_selection)
         self._timing_filter = kit.Segmented((
             ("todo", translate_active_ui_text("Needs a move"),

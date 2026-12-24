@@ -395,15 +395,19 @@ class ArchiveRemoteWindowBridge(QObject):
                 selections.pop(key, None)
             else:
                 selections[key] = self._item_set_previous_components
+        # A single file's part list belongs to the file shown: opening the same file again
+        # brings no new preview, and nothing would list its parts again.
+        was_set = bool(self.item_set_members)
         self._item_set_previous_components = None
         self._pending_item_set_query = None
         self._pending_scene = None
         self.item_set_members = ()
         self.item_set_active = False
         self.item_set_preview_requested = False
-        self._window.archive._archive_item_set_visibility_active = False
-        if panel is not None:
-            panel.reset()
+        if was_set:
+            self._window.archive._archive_item_set_visibility_active = False
+            if panel is not None:
+                panel.reset()
 
     def _item_set_scope_ready(self, session_id: str, entries: object, prefab_models: object = ()) -> None:
         query, self._pending_item_set_query = self._pending_item_set_query, None

@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from cdmw.domain.part_names import same_part_name
-from cdmw.ui.list_columns import ListBesideView
+from cdmw.ui.list_columns import ListBesideView, ListColumns
 from cdmw.ui.page_header import PAGE_MARGIN, PANEL_GAP, cell_tint, panel
 
 from .corpus import Baseline
@@ -396,7 +396,7 @@ class PlacementStudioWindow(
 
         self._tree = QTreeWidget()
         self._tree.setHeaderLabels(["Attach point / Slot", "Detail"])
-        self._tree.setColumnWidth(0, 300)
+        ListColumns(self._tree, "attach_points", (0, 1), least={0: 20, 1: 16}, spare=1)
         self._tree.currentItemChanged.connect(self._on_tree_selection)
 
         self._viewport = SkeletonViewport()

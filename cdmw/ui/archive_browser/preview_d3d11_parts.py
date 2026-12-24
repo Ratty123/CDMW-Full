@@ -80,6 +80,15 @@ class ArchivePreviewD3D11PartsMixin:
         if panel is not None:
             panel.hide()
 
+    def _show_archive_scene_panel_with_its_view(self) -> None:
+        """The parts of a model are listed beside that model, not beside a picture or a text."""
+
+        panel = getattr(self, "archive_item_set_components", None)
+        layout = getattr(self, "_edit_in_place_layout", None)
+        folded = bool(getattr(layout, "active", False)) and not getattr(layout, "browsing", False)
+        if panel is not None and not folded:
+            panel.setVisible(panel.active and self.archive_preview_stack.currentWidget() is self.archive_d3d11_preview_host)
+
     def _apply_archive_hidden_parts(self) -> None:
         """Send the Scene panel's unticked parts (and Character Context's) to the preview."""
 

@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -20,6 +19,7 @@ from cdmw.domain.audio.audio_batch_plan import bank_sound_target
 from cdmw.domain.audio.hirc_tree import versions_of
 from cdmw.ui.audio_studio.audition import AuditionPanel
 from cdmw.ui.audio_studio.cell_button import CellButtonDelegate
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.page_header import new_panel
 
 _SOUND_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -47,12 +47,7 @@ class SoundsPage(QWidget):
         self.sounds.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.sounds.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.sounds.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.sounds.setProperty("_cdmwKeepFixedColumns", True)
-        header = self.sounds.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 80), (2, 190)):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-            self.sounds.setColumnWidth(column, width)
+        self.sound_columns = ListColumns(self.sounds, "audio_sounds", (0, 1, 2), least={0: 30, 2: 18}, spare=0)
         self.count_label = QLabel("")
         self.count_label.setObjectName("HintLabel")
         left_layout.addWidget(self.search_edit)
@@ -70,15 +65,11 @@ class SoundsPage(QWidget):
         self.versions.verticalHeader().setVisible(False)
         self.versions.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.versions.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.versions.setProperty("_cdmwKeepFixedColumns", True)
         self.replace_buttons = CellButtonDelegate("Replace...", self.versions)
         self.versions.setItemDelegateForColumn(2, self.replace_buttons)
-        header = self.versions.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
-        self.versions.setColumnWidth(0, 90)
-        self.versions.setColumnWidth(2, self.replace_buttons.width_hint(self.versions.fontMetrics()))
+        self.version_columns = ListColumns(
+            self.versions, "audio_sound_versions", (0, 1), least={1: 14}, spare=1,
+            fixed={2: self.replace_buttons.width_hint(self.versions.fontMetrics())})
         actions = QHBoxLayout()
         self.replace_all_button = QPushButton("Replace All Versions...")
         self.replace_all_button.setObjectName("audioStudioReplaceAllVersions")

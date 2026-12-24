@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFrame,
-    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -47,6 +46,7 @@ from cdmw.domain.archives.item_catalogue import (
 )
 from cdmw.workers.archive_item_finder_workers import ArchiveItemThumbnailWorker
 from cdmw.ui.archive_browser.failure_report import ArchiveFailurePanel
+from cdmw.ui.list_columns import ListColumns
 from cdmw.ui.wrapping_layout import WrappingLayout
 from cdmw.ui.layout_metrics import icon_letter_pixels, title_font_points
 
@@ -495,10 +495,7 @@ class RemoteArchiveFinderDialog(QDialog):
         self._category_tree.setUniformRowHeights(False)
         self._category_tree.setWordWrap(True)
         self._category_tree.setItemDelegate(_ItemFinderCategoryDelegate(self._category_tree))
-        self._category_tree.setTextElideMode(Qt.ElideNone)
-        self._category_tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        self._category_tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self._category_tree.header().setStretchLastSection(False)
+        ListColumns(self._category_tree, "item_finder_categories", (0, 1), least={0: 10}, spare=0)
         self._category_tree.header().sectionResized.connect(
             lambda _section, _old_size, _new_size: self._category_tree.doItemsLayout()
         )

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QTableView,
+    QToolTip,
     QTreeView,
     QTreeWidget,
     QWidget,
@@ -75,6 +76,13 @@ class _FullRowHoverDelegate(QStyledItemDelegate):
                 painter.fillRect(option.rect, tint)
                 painter.restore()
         super().paint(painter, option, index)
+
+
+def _is_list_of_names(view: QListView) -> bool:
+    """One name below the other, not a grid of pictures or a list that wraps its texts."""
+
+    return (view.viewMode() == QListView.ViewMode.ListMode and view.flow() == QListView.Flow.TopToBottom
+            and not view.isWrapping() and not view.wordWrap())
 
 
 def _repaint_table_rows(view: QTableView, rows: set[int]) -> None:
@@ -362,9 +370,11 @@ def fit_resizable_columns(view: object, *, force: bool = False) -> None:
         return
 
     if isinstance(view, QListView):
-        if view.objectName() != "SettingsSectionNav":
-            view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-            view.setTextElideMode(Qt.TextElideMode.ElideNone)
+        if view.objectName() != "SettingsSectionNav" and _is_list_of_names(view):
+            # A name that is too long loses its middle, never its end off the view.
+            view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            if view.textElideMode() in (Qt.TextElideMode.ElideNone, Qt.TextElideMode.ElideRight):
+                view.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         return
 
     header = _header_for(view)
@@ -557,6 +567,20 @@ class _TableHoverFilter(QObject):
         return False
 
 
+def _show_cut_text(view: QAbstractItemView, event) -> bool:
+    """The whole text of a shortened cell, for a cell without a tooltip of its own."""
+
+    index = view.indexAt(event.pos())
+    if not index.isValid() or index.data(Qt.ItemDataRole.ToolTipRole) or view.indexWidget(index) is not None:
+        return False
+    text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+    room = min(view.visualRect(index).width(), view.viewport().width())
+    if not text or view.sizeHintForIndex(index).width() <= room:
+        return False
+    QToolTip.showText(event.globalPos(), text, view.viewport())
+    return True
+
+
 class _ViewportResizeFilter(QObject):
     """Per-viewport Resize filter so column expansion never taps QApplication."""
 
@@ -565,9 +589,11 @@ class _ViewportResizeFilter(QObject):
         self._view = view
 
     def eventFilter(self, watched: object, event: QEvent) -> bool:  # noqa: N802 - Qt override
+        owner = self._view
+        if event.type() == QEvent.Type.ToolTip and shiboken6.isValid(owner):
+            return _show_cut_text(owner, event)
         if event.type() != QEvent.Type.Resize:
             return False
-        owner = self._view
         if (
             shiboken6.isValid(owner)
             and not is_archive_browser_list(owner)
