@@ -26,7 +26,6 @@ from cdmw.ui.shell.lazy_tool_tab import created_tool_widget
 from cdmw.ui.layout_utils import (
     available_layout_size_for,
     build_responsive_splitter_sizes,
-    clamp_splitter_sizes,
     responsive_sidebar_bounds,
 )
 

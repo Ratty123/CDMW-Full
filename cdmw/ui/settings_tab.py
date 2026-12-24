@@ -112,6 +112,10 @@ def mesh_history_limits() -> tuple[int, int]:
 #: One label column and one field width on every Settings page.
 LABEL_WIDTH = 190
 FIELD_WIDTH = 320
+#: A wider page only moves a field away from its button.
+PAGE_MAX_WIDTH = 1180
+#: Its cards stand in two columns.
+PERFORMANCE_MAX_WIDTH = 1480
 
 
 def _even_form(form: QFormLayout) -> None:
@@ -355,7 +359,6 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
 
         performance_content = QWidget()
         performance_content.setObjectName("SettingsPerformanceContent")
-        performance_content.setMaximumWidth(1480)
         performance_content.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         performance_content_layout = QVBoxLayout(performance_content)
         performance_content_layout.setContentsMargins(0, 0, 0, 0)
@@ -1205,6 +1208,7 @@ class SettingsTab(CompactWorkspaceSettingsMixin, SettingsHelperDiscoveryMixin, Q
             scroll_area.setWidgetResizable(True)
             scroll_area.setFrameShape(QFrame.NoFrame)
             content = QWidget()
+            content.setMaximumWidth(PAGE_MAX_WIDTH if key != "performance" else PERFORMANCE_MAX_WIDTH)
             scroll_area.setWidget(content)
             layout = QVBoxLayout(content)
             layout.setContentsMargins(0, 0, 0, 0)

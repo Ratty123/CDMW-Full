@@ -301,8 +301,8 @@ class ArchivePerformanceSettingsTabTests(unittest.TestCase):
         assert host is not None
         assert content is not None
         assert grid_widget is not None
-        self.assertEqual(1480, content.maximumWidth())
         self.assertGreater(content.width(), 1200)
+        self.assertLessEqual(content.width(), 1480)
         self.assertLessEqual(content.width(), host.width())
 
         grid = grid_widget.layout()
@@ -537,7 +537,7 @@ class ArchiveBrowserVirtualModelSourceGuards(unittest.TestCase):
         self.assertIn('row_widget.setObjectName("SettingsPerformanceRow")', source)
         self.assertIn('performance_host.setObjectName("SettingsPerformanceHost")', source)
         self.assertIn('performance_content.setObjectName("SettingsPerformanceContent")', source)
-        self.assertIn("performance_content.setMaximumWidth(1480)", source)
+        self.assertIn("PERFORMANCE_MAX_WIDTH = 1480", source)
         self.assertIn('performance_grid_widget.setObjectName("SettingsPerformanceGrid")', source)
         self.assertIn("performance_grid = WrappingLayout(performance_grid_widget, columns=2)", source)
         self.assertIn("Recommended start: Balanced preset", source)

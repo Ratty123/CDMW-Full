@@ -43,9 +43,11 @@ class ArchiveBrowserHeaderMixin:
         if self._archive_tree_header_change_is_programmatic():
             # Restoring or fitting the header must not read as a width the user chose.
             return
-        sized = self._archive_tree_user_sized_columns() | {int(column)}
-        self.shell.settings.setValue(ARCHIVE_TREE_USER_SIZED_KEY, ",".join(str(value) for value in sorted(sized)))
+        self._set_archive_tree_user_sized_columns(self._archive_tree_user_sized_columns() | {int(column)})
         self.shell.schedule_settings_save()
+
+    def _set_archive_tree_user_sized_columns(self, columns: set[int]) -> None:
+        self.shell.settings.setValue(ARCHIVE_TREE_USER_SIZED_KEY, ",".join(str(value) for value in sorted(columns)))
 
     def _handle_archive_tree_section_moved(self, *_args: object) -> None:
         if not self._archive_tree_header_change_is_programmatic():
@@ -96,7 +98,7 @@ class ArchiveBrowserHeaderMixin:
             self._give_archive_tree_short_list_once()
             widths = self._parse_archive_tree_column_ints("ui/archive_tree_v5_column_widths", clamp_to_columns=False)
             for column in self._archive_tree_user_sized_columns():
-                if column < len(widths) and widths[column] > 0:
+                if column < len(widths) and widths[column] > 1:  # 1 is what a hidden column was saved as
                     header.resizeSection(column, max(48, widths[column]))
             order = self._parse_archive_tree_column_ints("ui/archive_tree_v5_column_order")
             if len(order) == self.archive_tree.columnCount() and len(set(order)) == self.archive_tree.columnCount():
@@ -168,6 +170,9 @@ class ArchiveBrowserHeaderMixin:
                 return
             self.archive_tree.setColumnHidden(column, not visible)
             self.archive_tree.compact_hidden_columns()
+        if not visible:
+            # Shown again it starts at the width its text needs, not at none.
+            self._set_archive_tree_user_sized_columns(self._archive_tree_user_sized_columns() - {column})
         self.shell.schedule_settings_save()
         self.shell._schedule_column_autofit()
 

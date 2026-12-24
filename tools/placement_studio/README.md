@@ -42,7 +42,7 @@ covers what the combat work (2026-11) added and where everything is owned.
 
 ## Tabs
 
-The right side first shows the task list (`task_start.py`): **Carry a weapon differently**, **Change how fast moves are**, **Edit or record an animation**, **Edit a move's events**, and **Advanced: rig and charts**. Each opens its page in the tabs below; opening a page from anywhere else leaves the list too, and **Tasks** brings it back.
+The right side first shows the task list (`task_start.py`): **Carry a weapon differently**, **Change how fast moves are**, **Edit or record an animation**, **Edit a move's events**, and **Advanced: rig and charts**. Each opens its page in the tabs below; opening a page from anywhere else leaves the list too, and the **What do you want to do?** row above the tabs brings it back.
 
 The tab bar on the right spans the **full height** of the window and holds **4 top-level tabs**, while the resizable **Sequencer** dock (`_sequencer_dock`, shown while **Moves & Animation** is open, with a **Hide / Show** collapse toggle) sits beneath the 3D view:
 

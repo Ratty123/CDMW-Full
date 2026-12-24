@@ -446,7 +446,7 @@ class AboutDocumentationEnglishMixin:
                 <p>If a scan fails, the error window shows the failing archive path when the worker provides it. For a recognised mod or backup folder, Exclude folder and refresh saves that folder in Ignored folders and starts a new scan. This does not delete files. Original game archives and unknown folders do not receive this shortcut; review Details and verify the installation when appropriate.</p>
                 <table>
                   <tr><th>Area</th><th>What it is for</th><th>Typical actions</th></tr>
-                  <tr><td>Archive Files</td><td>Browsable index of package entries.</td><td>Filter, sort columns, resize columns, switch Flat/Folders/Categories, select files or folders, and read the <b>State</b> column for active mod/original/shadowed duplicate status.</td></tr>
+                  <tr><td>Archive Files</td><td>Browsable index of package entries.</td><td>Filter, sort columns, resize columns, switch Flat/Folders/Categories, and select files or folders. The list starts with Name, Item Name, Type and Size; right-click the headings, or open <b>Actions &gt; Columns</b>, to show Compression, Package, State and Path.</td></tr>
                   <tr><td>Preview</td><td>Fast look at the selected asset.</td><td>View images, color-coded text/XML/HKX summaries, binary summaries, audio/video, 3D models, and sidecar-derived material context.</td></tr>
                   <tr><td>Asset Family</td><td>On-demand connection map for the selected asset.</td><td>Click <b>Asset Family</b> to load or hide its relationship list of textures, material sidecars, skeletons, animations, metadata, packages, resolution status, and usage counts without reducing the initial preview width.</td></tr>
                   <tr><td>Details</td><td>Structured metadata and diagnostics.</td><td>Check sizes, compression, package labels, strings, import summaries, preview diagnostics, and warnings.</td></tr>
@@ -457,7 +457,7 @@ class AboutDocumentationEnglishMixin:
                 <ul>
                   <li>Scan package roots and cache the discovered archive index locally.</li>
                   <li>Filter by path, package, folder, likely role, size, and previewability, then switch between flat and tree browsing as needed.</li>
-                  <li>Use the <b>State</b> column to understand duplicates from mod managers such as DMM: active mod rows override originals, shadowed rows are present but not the active payload, and mod-added rows have no original counterpart.</li>
+                  <li>Show the <b>State</b> column (right-click the headings) to understand duplicates from mod managers such as DMM: active mod rows override originals, shadowed rows are present but not the active payload, and mod-added rows have no original counterpart.</li>
                   <li>Preview supported DDS/images, text-like files, structured assets such as <code>.app_xml</code>, <code>.prefabdata_xml</code>, <code>.prefab</code>, <code>.levelinfo</code>, <code>.palevel</code>, <code>.roadsector</code>, <code>.road</code>, <code>.nav</code>, <code>.pabc</code>, <code>.pabv</code>, <code>.pabgb</code>, <code>.pabgh</code>, HKX/Havok summaries, audio/video, and model assets such as <code>.pam</code>, <code>.pamlod</code>, and <code>.pac</code>.</li>
                   <li>Extract selected or filtered content to loose folders.</li>
                   <li>Use <b>Item Finder</b> when a name/category/icon is a better starting point than a raw path; armor and horse gear categories are inferred from item names, IDs, and game metadata where possible.</li>
@@ -619,7 +619,7 @@ class AboutDocumentationEnglishMixin:
                 <table>
                   <tr><th>Goal</th><th>Use</th><th>Notes</th></tr>
                   <tr><td>Find a character or item model</td><td>Search by file stem, folder, or in-game name; use the <b>Item Name</b> column when available.</td><td>The tooltip identifies direct names and inferred navigation evidence without spending a second table column on confidence.</td></tr>
-                  <tr><td>Tell which duplicate is active</td><td>Read the <b>State</b> column.</td><td><b>Active mod</b> is the replacement payload currently winning over an original; <b>Shadowed original</b> or <b>Shadowed mod</b> means another row with the same virtual path has priority.</td></tr>
+                  <tr><td>Tell which duplicate is active</td><td>Right-click the headings and show the <b>State</b> column.</td><td><b>Active mod</b> is the replacement payload currently winning over an original; <b>Shadowed original</b> or <b>Shadowed mod</b> means another row with the same virtual path has priority.</td></tr>
                   <tr><td>Find textures used by a model</td><td>Select the model and click <b>Asset Family</b>.</td><td>Resolved means the app found an archive entry; partial means metadata exists but some texture decoding or archive data is incomplete.</td></tr>
                   <tr><td>Review equipment placement</td><td>Open <b>Motion &amp; Combat</b>.</td><td>Prepare the target and replacement, compare their placement and animation, then review the exact files before export.</td></tr>
                   <tr><td>Find material values</td><td>Look for <code>.pac_xml</code>, <code>.pam_xml</code>, <code>.pamlod_xml</code>, or <code>.pami</code> sidecars.</td><td>Inspect the sidecar and its Asset Family as read-only context. Mesh Editor offers experimental Glow, Translucency, and Shader experiments for supported parts with captured material dependencies.</td></tr>
@@ -1431,7 +1431,7 @@ class AboutDocumentationEnglishMixin:
                 "title": 'Window & Layout',
                 "summary": 'Compact Workspace navigation around the tools.',
                 "keywords": "window layout detach attach tab geometry splitter restore detached tool",
-                "html": '<p>CDMW uses Compact Workspace. Classic Workspace is retired; a saved Classic choice opens Compact Workspace.</p><p>In Compact, choose Discord above Help in the sidebar to open the community invite in your default browser.</p>',
+                "html": '<p>CDMW uses Compact Workspace. Classic Workspace is retired; a saved Classic choice opens Compact Workspace.</p><p>In Compact, choose Discord above Help in the sidebar to open the community invite in your default browser.</p><p>A list shows the columns that fit the window, the most useful ones first. Right-click its headings to choose the columns, or <b>Columns That Fit</b> to go back. The view beside a list gets the room that is left; drag the line between them to change that, and the width stays.</p>',
             },
             {
                 "id": "safety",

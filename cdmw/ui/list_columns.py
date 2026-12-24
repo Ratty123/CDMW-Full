@@ -190,7 +190,10 @@ class ListColumns(QObject):
         shown = shown | self._always
         sized = getattr(header, "_cdmw_user_resized", None) or set()
         order = sorted(shown, key=header.visualIndex)
-        widths = widths_in_room({column: self._needed[column] for column in order}, room, least=least,
+        # A dragged column is as wide as it was dragged, which may be after the texts were measured.
+        needed = {column: header.sectionSize(column) if column in sized and header.sectionSize(column) > 0
+                  else self._needed[column] for column in order}
+        widths = widths_in_room(needed, room, least=least,
                                 fixed=set(sized) | self._always, spare=self._spare)
         with self._programmatic(header):
             for column in self._fixed:

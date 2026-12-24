@@ -10,7 +10,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame,
-    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStackedWidget, QStyle,
+    QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSplitter, QStackedWidget, QStyle,
     QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -26,6 +26,9 @@ from cdmw.ui.texture_workflow.job import (
 #: Qt's QWIDGETSIZE_MAX: no maximum (PySide6 does not export the name).
 QWIDGETSIZE_MAX = 16777215
 #: The room of the Recolor and Upscale controls beside the preview.
+ASSETS_WIDTH = 256
+#: Whole texture names are worth this much of a wide window; the picture gets the rest.
+ASSETS_SHARE = 0.2
 CONTROLS_MIN_WIDTH = 250
 CONTROLS_WIDTH = 340
 CONTROLS_MAX_WIDTH = 460
@@ -200,14 +203,11 @@ class TextureJobUiMixin:
         self.asset_list.setRootIsDecorated(False)
         self.asset_list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.asset_list.setMinimumHeight(110)
-        # The name gets the room; the target keeps its file name when it is cut.
-        self.asset_list.setProperty("_cdmwKeepFixedColumns", True)
+        from cdmw.ui.list_columns import ListBesideView, ListColumns, list_pane_width
+
+        # The name gets the room; both ends of a name tell textures apart when it is cut.
+        self.asset_columns = ListColumns(self.asset_list, "textures_job", (0, 1), least={0: 18, 1: 11}, spare=0)
         self.asset_list.setTextElideMode(Qt.ElideMiddle)
-        header = self.asset_list.header()
-        header.setStretchLastSection(False)
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.Interactive)
-        header.resizeSection(1, 90)
         self.asset_list.currentItemChanged.connect(self._select_texture_asset)
         self.asset_list.itemChanged.connect(self._change_texture_selection)
         assets_layout.addWidget(self.asset_list, stretch=1)
@@ -255,7 +255,13 @@ class TextureJobUiMixin:
         self.textures_splitter.addWidget(self.texture_pages)
         self.textures_splitter.setStretchFactor(0, 0)
         self.textures_splitter.setStretchFactor(1, 1)
-        self.textures_splitter.setSizes([256, 1164])
+        self.textures_splitter.setSizes([ASSETS_WIDTH, 1164])
+        self._assets_beside_work = ListBesideView(
+            self.textures_splitter, 0,
+            lambda: max(ASSETS_WIDTH, min(list_pane_width(self.asset_list, self.assets_panel),
+                                          int(self.textures_splitter.width() * ASSETS_SHARE))),
+        )
+        self.asset_columns.when_needed_changes(self._assets_beside_work.schedule)
         layout.addWidget(self.textures_splitter, stretch=1)
         editor.when_created(self._install_texture_editor)
         recolor.when_created(self._install_recolor_controls)
@@ -567,7 +573,8 @@ class TextureJobUiMixin:
             self.asset_list.blockSignals(False)
             self._syncing_texture_assets = False
         # A second column of the same names only cuts both; it is there when it tells more.
-        self.asset_list.setColumnHidden(1, all(self._target_is_the_texture(asset) for asset in self.job.assets.values()))
+        same = all(self._target_is_the_texture(asset) for asset in self.job.assets.values())
+        self.asset_columns.leave_out({1} if same else ())
         self._show_assets_empty_state()
         self._filter_texture_assets()
 

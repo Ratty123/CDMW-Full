@@ -59,6 +59,9 @@ def _sizes(value: object, count: int) -> list[int]:
     return sizes
 
 
+_FORGET_PROPERTY = "cdmwForgetSavedLayout"
+
+
 def layout_policy() -> UiLayoutPersistence | None:
     app = QApplication.instance()
     policy = getattr(app, "_cdmw_layout_persistence", None)
@@ -85,6 +88,8 @@ def forget_splitter_layout(splitter: QSplitter) -> None:
     policy = layout_policy()
     if policy is not None:
         policy.forget_splitter(splitter)
+    else:  # the window is still being built: the policy drops them before it reads them
+        splitter.setProperty(_FORGET_PROPERTY, True)
 
 
 def pane_sizes_for_room(splitter: QSplitter, sizes: list[int]) -> list[int]:
@@ -324,6 +329,9 @@ class UiLayoutPersistence(QObject):
             request_settings_sync(self.settings)
 
     def splitter_sizes(self, splitter: QSplitter, orientation=None) -> list[int]:
+        if splitter.property(_FORGET_PROPERTY):
+            splitter.setProperty(_FORGET_PROPERTY, None)
+            self.forget_splitter(splitter)
         key = self._splitter_key(splitter, orientation)
         sizes = _sizes(self.settings.value(key), splitter.count())
         if not sizes:
