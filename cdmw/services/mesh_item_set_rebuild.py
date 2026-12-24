@@ -115,14 +115,19 @@ def build_with_rebuilt_parts(snapshot, build_exact):
 
 def validate_component(service, snapshot):
     """Validate one item set PAC the way :func:`build_with_rebuilt_parts` will write it."""
+    return validate_with_rebuilt_parts(snapshot, service.validate_export_snapshot)
+
+
+def validate_with_rebuilt_parts(snapshot, validate):
+    """``validate(snapshot)`` for the parts the exact writer takes, and geometry checks for the rest."""
     from cdmw.domain.mesh.export_validation import MeshExportValidationIssue, validate_mesh_export
 
     refused = parts_the_exact_writer_refuses(snapshot)
-    report = service.validate_export_snapshot(without_parts(snapshot, refused) if refused else snapshot)
+    report = validate(without_parts(snapshot, refused) if refused else snapshot)
     if not report.ok:
         changed = _topology_changed_parts(snapshot)
         if set(changed) - set(refused):
-            retry = service.validate_export_snapshot(without_parts(snapshot, changed))
+            retry = validate(without_parts(snapshot, changed))
             if retry.ok:
                 refused, report = changed, retry
     if not refused:

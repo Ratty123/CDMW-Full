@@ -6383,7 +6383,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
                 },
             )
 
-            with self.assertRaisesRegex(
+            with patch("cdmw.services.mesh_rust_authoring.session_rebuilds_parts", return_value=False), self.assertRaisesRegex(
                 RustMeshValidationError,
                 "Mirror has no exact writeback route",
             ):
@@ -6467,7 +6467,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
                     },
                 )
 
-                with self.assertRaisesRegex(
+                with patch("cdmw.services.mesh_rust_authoring.session_rebuilds_parts", return_value=False), self.assertRaisesRegex(
                     RustMeshValidationError,
                     "Extrude has no exact writeback route",
                 ):
@@ -6684,9 +6684,11 @@ class RustMeshAuthoringTests(unittest.TestCase):
                     "params": {},
                 },
             )
-            # Flip reverses winding, which Exact output refuses at Finish, so
-            # the host refuses it up front.
-            with self.assertRaisesRegex(RustMeshValidationError, "Flip Normals"):
+            # Flip reverses winding. Where a part cannot be rebuilt, Exact output
+            # refuses that at Finish, so the host refuses it up front.
+            with patch("cdmw.services.mesh_rust_authoring.session_rebuilds_parts", return_value=False), self.assertRaisesRegex(
+                RustMeshValidationError, "Flip Normals"
+            ):
                 session.run_command(flip)
             sharpen = _request(session, "command_request", 1)
             sharpen.update(

@@ -129,6 +129,7 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
+from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
 
 _CANDIDATE_FILE_RE = re.compile(r"candidate-[0-9]+-[A-Za-z0-9_-]+\.json\Z")
 _STATE_FILE_RE = re.compile(r"state-[0-9]+-[0-9a-f]{10}\.(?:json|bin)\Z")
@@ -8867,17 +8868,16 @@ class RustMeshAuthoringSession:
             and _command_truthy(params.get("auto_uv", False))
             else action
         )
-        if (is_item_set(self.shadow_service._session(self.shadow_session_id).archive_refit_context)
-                and capability_key in ITEM_SET_REBUILD_ACTIONS):
+        shadow_session = self.shadow_service._session(self.shadow_session_id)
+        whole_parts = action == "delete" and _command_truthy(params.get("delete_parts", False))
+        if capability_key in ITEM_SET_REBUILD_ACTIONS and (
+                is_item_set(shadow_session.archive_refit_context)
+                or session_rebuilds_parts(shadow_session) and not whole_parts):
             # The service keeps the edit inside one source file, and the writer
             # rebuilds a part whose lineage the exact route cannot prove.
             return
         view = self.shadow_service.session_view(self.shadow_session_id)
-        if (
-            action == "delete"
-            and _command_truthy(params.get("delete_parts", False))
-            and view.output_policy != MeshOutputPolicy.FREE_EDIT.value
-        ):
+        if whole_parts and view.output_policy != MeshOutputPolicy.FREE_EDIT.value:
             # The same refusal the editor's Parts list gives. Exact output keeps
             # the source Part table, so Finish would fail on the changed count.
             raise RustMeshValidationError(
@@ -8927,9 +8927,7 @@ class RustMeshAuthoringSession:
         )
         self._require_mesh_action_policy(action, params)
         if action == "copy_normals":
-            session = self.shadow_service._session(self.shadow_session_id)
-            with session.export_lock:
-                params["source_mesh"] = copy.deepcopy(session.base_mesh)
+            params["source_mesh"] = self.shadow_service.original_normals_source(self.shadow_session_id, selection)
         label_value = args.get("label", "")
         if label_value is not None and not isinstance(label_value, str):
             raise RustMeshProtocolError("Mesh authoring action label must be text")
@@ -11701,6 +11699,7 @@ class RustMeshAuthoringSession:
             hair_state=shadow_session.hair_state,
             replace_hair_state=True,
             replace_output_state=True,
+            editor_candidate=session_rebuilds_parts(shadow_session),
         )
         if prepared.expected_revision != self.base_revision:
             raise RustMeshValidationError(

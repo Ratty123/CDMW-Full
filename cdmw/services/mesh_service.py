@@ -2734,8 +2734,20 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 diagnostics=(f"Mesh edit action requires {required_mode} mode: {action}.",),
             )
         if action == "copy_normals" and "source_mesh" not in edit_command.params:
-            edit_command = replace(edit_command, params={**dict(edit_command.params or {}), "source_mesh": session.base_mesh})
+            source = self.original_normals_source(session.session_id, selection)
+            edit_command = replace(edit_command, params={**dict(edit_command.params or {}), "source_mesh": source})
         return self._apply_geometry_command(session, edit_command, action, selection, require_native, command_mode)
+
+    def original_normals_source(self, session_id: str, selection: MeshEditSelection) -> ParsedMesh:
+        """The mesh Copy Source Normals reads: the opened normals, one row for every current vertex."""
+        from cdmw.services.mesh_source_normals import source_normals_mesh
+
+        session = self._session(session_id)
+        with session.export_lock:
+            mesh = self._working_mesh_locked(session, clone=False)
+            targets = [index for index in sorted(_native_editor_selection_target_indices(selection))
+                       if 0 <= index < len(mesh.submeshes)]
+            return source_normals_mesh(session.base_mesh, mesh, targets)
 
     def _apply_selection_command(
         self,
