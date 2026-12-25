@@ -75,6 +75,11 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
+- **Combine into one mod** in **Drafts & Mods** accepts two new items made in one sitting, and a new item together with a mesh or texture mod. A mod that does not fit is named with the file and what to do.
+- **Drafts & Mods** says when a mod brings a model of its own, and why a mod without a model cannot be continued.
+- **Blender Bridge** leaves out the cube of an empty Blender scene when it reads your own pieces.
+- **Create New Item** shows the whole model again after you import one that is longer than the one before it.
+- **Recolor** lists only the textures of the mod that is open.
 - **Edit Game Table Values** opens large tables such as Items faster.
 - **Create New Item** shows the right step number in the status bar.
 - The part list in **Browse Archives** no longer disappears when you come back from another tab, such as **Create New Item**.

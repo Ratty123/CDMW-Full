@@ -2161,7 +2161,7 @@
         },
         {
           "path": "cdmw/ui/shell/log_controller.py",
-          "line": 276,
+          "line": 273,
           "sink": "setFormat"
         },
         {
@@ -9841,7 +9841,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 273,
+          "line": 275,
           "sink": "QPushButton"
         }
       ]
@@ -9901,7 +9901,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 265,
+          "line": 267,
           "sink": "QPushButton"
         },
         {
@@ -10061,7 +10061,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 509,
+          "line": 522,
           "sink": "getOpenFileNames"
         }
       ]
@@ -10096,7 +10096,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1152,
+          "line": 1155,
           "sink": "getExistingDirectory"
         }
       ]
@@ -10286,7 +10286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1185,
+          "line": 1188,
           "sink": "getOpenFileName"
         }
       ]
@@ -12756,7 +12756,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 267,
+          "line": 271,
           "sink": "addItem"
         },
         {
@@ -13051,7 +13051,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 238,
+          "line": 242,
           "sink": "addItem"
         }
       ]
@@ -13196,7 +13196,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 263,
+          "line": 247,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -13216,12 +13216,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 830,
+          "line": 836,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 850,
+          "line": 856,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -13541,7 +13541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 758,
+          "line": 761,
           "sink": "QListWidgetItem"
         }
       ]
@@ -14681,7 +14681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1690,
+          "line": 1691,
           "sink": "tr"
         }
       ]
@@ -15996,7 +15996,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 487,
+          "line": 491,
           "sink": "tr"
         }
       ]
@@ -17606,7 +17606,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2026,
+          "line": 2027,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -23481,7 +23481,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 586,
+          "line": 603,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -23491,7 +23491,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 566,
+          "line": 583,
           "sink": "ValueError"
         }
       ]
@@ -23501,12 +23501,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 531,
+          "line": 548,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 545,
+          "line": 562,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -27866,7 +27866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 198,
+          "line": 200,
           "sink": "set_status_message"
         }
       ]
@@ -27896,7 +27896,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 296,
+          "line": 298,
           "sink": "set_status_message"
         }
       ]
@@ -29041,7 +29041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 782,
+          "line": 803,
           "sink": "QPushButton"
         }
       ]
@@ -33381,12 +33381,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2977,
+          "line": 2978,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2997,
+          "line": 2998,
           "sink": "_set_rust_status"
         }
       ]
@@ -33396,7 +33396,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2020,
+          "line": 2021,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -33596,7 +33596,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 485,
+          "line": 491,
           "sink": "ValueError"
         }
       ]
@@ -33756,12 +33756,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 741,
+          "line": 758,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 780,
+          "line": 797,
           "sink": "ValueError"
         }
       ]
@@ -35146,7 +35146,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 486,
+          "line": 490,
           "sink": "tr"
         }
       ]
@@ -37321,7 +37321,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 357,
+          "line": 363,
           "sink": "report"
         }
       ]
@@ -39811,7 +39811,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 420,
+          "line": 423,
           "sink": "ValueError"
         }
       ]
@@ -40906,7 +40906,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 418,
+          "line": 421,
           "sink": "ValueError"
         }
       ]
@@ -46721,7 +46721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 476,
+          "line": 478,
           "sink": "QPushButton"
         }
       ]
@@ -46751,7 +46751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 304,
+          "line": 306,
           "sink": "addTab"
         }
       ]
@@ -47931,7 +47931,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 451,
+          "line": 457,
           "sink": "report"
         }
       ]
@@ -49106,7 +49106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 424,
+          "line": 426,
           "sink": "QPushButton"
         }
       ]
@@ -49121,7 +49121,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 312,
+          "line": 314,
           "sink": "set_status_message"
         }
       ]
@@ -49131,7 +49131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 330,
+          "line": 332,
           "sink": "set_status_message"
         }
       ]
@@ -49171,7 +49171,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 204,
+          "line": 206,
           "sink": "apply_entry_id_scope"
         }
       ]
@@ -49981,7 +49981,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 540,
+          "line": 544,
           "sink": "addAction"
         }
       ]
@@ -50521,7 +50521,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 471,
+          "line": 473,
           "sink": "setToolTip"
         }
       ]
@@ -51351,7 +51351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 227,
+          "line": 211,
           "sink": "set_status_message"
         }
       ]
@@ -54616,7 +54616,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 257,
+          "line": 260,
           "sink": "ValueError"
         }
       ]
@@ -55341,7 +55341,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 427,
+          "line": 430,
           "sink": "ValueError"
         }
       ]
@@ -56651,7 +56651,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 345,
+          "line": 347,
           "sink": "QPushButton"
         },
         {
@@ -56736,7 +56736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1140,
+          "line": 1143,
           "sink": "question"
         }
       ]
@@ -56746,7 +56746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 815,
+          "line": 818,
           "sink": "question"
         }
       ]
@@ -57246,7 +57246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1140,
+          "line": 1143,
           "sink": "question"
         }
       ]
@@ -57256,7 +57256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 815,
+          "line": 818,
           "sink": "question"
         }
       ]
@@ -57286,7 +57286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 998,
+          "line": 1001,
           "sink": "setToolTip"
         }
       ]
@@ -57296,7 +57296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 347,
+          "line": 349,
           "sink": "setToolTip"
         }
       ]
@@ -57366,12 +57366,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 478,
+          "line": 480,
           "sink": "QPushButton"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 997,
+          "line": 1000,
           "sink": "setText"
         }
       ]
@@ -58611,7 +58611,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 265,
+          "line": 268,
           "sink": "ValueError"
         }
       ]
@@ -59206,7 +59206,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2815,
+          "line": 2816,
           "sink": "addButton"
         },
         {
@@ -60686,12 +60686,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 461,
+          "line": 463,
           "sink": "addRow"
         }
       ]
@@ -60721,7 +60721,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 622,
+          "line": 624,
           "sink": "warning"
         },
         {
@@ -61831,7 +61831,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1069,
+          "line": 1072,
           "sink": "getText"
         }
       ]
@@ -62021,7 +62021,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 469,
+          "line": 471,
           "sink": "QPushButton"
         }
       ]
@@ -64146,12 +64146,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 462,
+          "line": 464,
           "sink": "addRow"
         }
       ]
@@ -64961,12 +64961,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -68396,12 +68396,12 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/filter_controls.py",
-          "line": 280,
+          "line": 283,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/archive_browser/filter_controls.py",
-          "line": 298,
+          "line": 301,
           "sink": "setText"
         },
         {
@@ -68506,7 +68506,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 255,
+          "line": 259,
           "sink": "setToolTip"
         }
       ]
@@ -68846,7 +68846,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/image_files.py",
-          "line": 96,
+          "line": 100,
           "sink": "ValueError"
         }
       ]
@@ -70616,12 +70616,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -70651,7 +70651,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 866,
+          "line": 872,
           "sink": "getExistingDirectory"
         }
       ]
@@ -70926,7 +70926,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 766,
+          "line": 787,
           "sink": "setWindowTitle"
         }
       ]
@@ -72706,7 +72706,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 885,
+          "line": 891,
           "sink": "_submit_io"
         }
       ]
@@ -74261,7 +74261,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 547,
+          "line": 564,
           "sink": "RuntimeError"
         }
       ]
@@ -74271,7 +74271,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/image_files.py",
-          "line": 80,
+          "line": 84,
           "sink": "ValueError"
         }
       ]
@@ -74966,7 +74966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -75646,7 +75646,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 262,
+          "line": 264,
           "sink": "setPlaceholderText"
         }
       ]
@@ -77241,7 +77241,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2814,
+          "line": 2815,
           "sink": "addButton"
         },
         {
@@ -79031,12 +79031,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 438,
+          "line": 440,
           "sink": "addRow"
         },
         {
@@ -79156,12 +79156,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 788,
+          "line": 791,
           "sink": "getText"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 803,
+          "line": 806,
           "sink": "getText"
         }
       ]
@@ -79296,7 +79296,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1099,
+          "line": 1102,
           "sink": "getItem"
         }
       ]
@@ -81816,7 +81816,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 320,
+          "line": 322,
           "sink": "question"
         }
       ]
@@ -82026,7 +82026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 237,
+          "line": 241,
           "sink": "addItem"
         }
       ]
@@ -82056,12 +82056,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 459,
+          "line": 461,
           "sink": "addRow"
         },
         {
@@ -89946,12 +89946,12 @@
         },
         {
           "path": "cdmw/ui/shell/log_controller.py",
-          "line": 266,
+          "line": 263,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/shell/log_controller.py",
-          "line": 270,
+          "line": 267,
           "sink": "setText"
         },
         {
@@ -93436,12 +93436,12 @@
         },
         {
           "path": "cdmw/ui/archive_browser/filter_controls.py",
-          "line": 268,
+          "line": 271,
           "sink": "setPlaceholderText"
         },
         {
           "path": "cdmw/ui/archive_browser/filter_controls.py",
-          "line": 296,
+          "line": 299,
           "sink": "setPlaceholderText"
         },
         {
@@ -95936,7 +95936,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 743,
+          "line": 760,
           "sink": "ValueError"
         }
       ]
@@ -95946,7 +95946,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 751,
+          "line": 768,
           "sink": "ValueError"
         }
       ]
@@ -95956,7 +95956,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_pbr_paint_output.py",
-          "line": 754,
+          "line": 771,
           "sink": "ValueError"
         }
       ]
@@ -98666,7 +98666,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1185,
+          "line": 1188,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -98681,7 +98681,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1185,
+          "line": 1188,
           "sink": "getOpenFileName"
         }
       ]
@@ -104131,17 +104131,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 275,
+          "line": 277,
           "sink": "setToolTip"
         }
       ]
     },
     {
-      "key": "List a mod folder built before saved drafts existed, or by someone else. Continue Editing then opens its finished mesh as a new edit pass.",
+      "key": "List a mod folder with a changed model, built before saved drafts existed or by someone else. Continue Editing then opens its finished mesh as a new edit pass.",
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 267,
+          "line": 269,
           "sink": "setToolTip"
         }
       ]
@@ -104736,7 +104736,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 850,
+          "line": 856,
           "sink": "getOpenFileName"
         }
       ]
@@ -106106,7 +106106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 859,
+          "line": 865,
           "sink": "_submit_io"
         }
       ]
@@ -106601,7 +106601,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 819,
+          "line": 825,
           "sink": "_submit_io"
         }
       ]
@@ -106611,7 +106611,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 843,
+          "line": 849,
           "sink": "_submit_io"
         }
       ]
@@ -107031,7 +107031,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 464,
+          "line": 466,
           "sink": "addRow"
         },
         {
@@ -107861,12 +107861,12 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 762,
+          "line": 768,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 764,
+          "line": 770,
           "sink": "ValueError"
         }
       ]
@@ -111931,12 +111931,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2977,
+          "line": 2978,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2997,
+          "line": 2998,
           "sink": "_set_rust_status"
         }
       ]
@@ -111946,7 +111946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2163,
+          "line": 2164,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -112006,7 +112006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2809,
+          "line": 2810,
           "sink": "setWindowTitle"
         }
       ]
@@ -112336,7 +112336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1603,
+          "line": 1604,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -112346,7 +112346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2072,
+          "line": 2073,
           "sink": "_publish_rust_protocol_status"
         },
         {
@@ -112461,7 +112461,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2636,
+          "line": 2637,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -112471,7 +112471,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2642,
+          "line": 2643,
           "sink": "show_error"
         }
       ]
@@ -112481,7 +112481,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2616,
+          "line": 2617,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -112491,7 +112491,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2119,
+          "line": 2120,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -112581,7 +112581,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2751,
+          "line": 2752,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -112601,12 +112601,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2516,
+          "line": 2517,
           "sink": "_leave_bound_viewport"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2519,
+          "line": 2520,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -112616,7 +112616,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2493,
+          "line": 2494,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -112696,17 +112696,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2396,
+          "line": 2397,
           "sink": "_publish_rust_protocol_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2528,
+          "line": 2529,
           "sink": "_stop_rust_editor_process"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2610,
+          "line": 2611,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -112921,7 +112921,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1669,
+          "line": 1670,
           "sink": "_set_rust_status"
         }
       ]
@@ -112931,7 +112931,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1657,
+          "line": 1658,
           "sink": "_set_rust_status"
         }
       ]
@@ -112941,7 +112941,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1663,
+          "line": 1664,
           "sink": "_set_rust_status"
         }
       ]
@@ -113191,7 +113191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2547,
+          "line": 2548,
           "sink": "_fail_rust_editor"
         }
       ]
@@ -113241,7 +113241,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2173,
+          "line": 2174,
           "sink": "_publish_rust_protocol_status"
         }
       ]
@@ -113391,7 +113391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 900,
+          "line": 906,
           "sink": "_refresh_status"
         }
       ]
@@ -113636,7 +113636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1648,
+          "line": 1649,
           "sink": "_set_rust_status"
         }
       ]
@@ -115121,7 +115121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 850,
+          "line": 856,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -119756,7 +119756,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1099,
+          "line": 1102,
           "sink": "getItem"
         }
       ]
@@ -119766,7 +119766,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 472,
+          "line": 474,
           "sink": "QPushButton"
         }
       ]
@@ -121091,7 +121091,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 437,
+          "line": 439,
           "sink": "addRow"
         }
       ]
@@ -121111,7 +121111,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1069,
+          "line": 1072,
           "sink": "getText"
         }
       ]
@@ -122586,7 +122586,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 788,
+          "line": 791,
           "sink": "getText"
         }
       ]
@@ -122601,7 +122601,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 340,
+          "line": 342,
           "sink": "QPushButton"
         }
       ]
@@ -122866,17 +122866,12 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 525,
+          "line": 531,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 645,
-          "sink": "raise_if_cancelled"
-        },
-        {
-          "path": "cdmw/services/new_item_service.py",
-          "line": 792,
+          "line": 651,
           "sink": "raise_if_cancelled"
         },
         {
@@ -122886,27 +122881,32 @@
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 800,
+          "line": 804,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 809,
+          "line": 806,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 816,
+          "line": 815,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 823,
+          "line": 822,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 906,
+          "line": 829,
+          "sink": "raise_if_cancelled"
+        },
+        {
+          "path": "cdmw/services/new_item_service.py",
+          "line": 912,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -122976,12 +122976,12 @@
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 356,
+          "line": 362,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 403,
+          "line": 409,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -123001,7 +123001,7 @@
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 182,
+          "line": 185,
           "sink": "raise_if_cancelled"
         },
         {
@@ -125421,12 +125421,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 769,
+          "line": 772,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1099,
+          "line": 1102,
           "sink": "getItem"
         }
       ]
@@ -125436,7 +125436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 759,
+          "line": 762,
           "sink": "QListWidgetItem"
         }
       ]
@@ -126026,7 +126026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 342,
+          "line": 346,
           "sink": "setToolTip"
         }
       ]
@@ -130146,7 +130146,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 564,
+          "line": 577,
           "sink": "QTreeWidgetItem"
         }
       ]
@@ -130426,7 +130426,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 436,
+          "line": 438,
           "sink": "setPlaceholderText"
         }
       ]
@@ -130616,17 +130616,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 400,
+          "line": 402,
           "sink": "ActionEmptyState"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 898,
+          "line": 901,
           "sink": "set_state"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1035,
+          "line": 1038,
           "sink": "information"
         }
       ]
@@ -130691,7 +130691,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 896,
+          "line": 899,
           "sink": "set_state"
         }
       ]
@@ -132706,7 +132706,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 187,
+          "line": 190,
           "sink": "QPushButton"
         },
         {
@@ -132851,7 +132851,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 830,
+          "line": 836,
           "sink": "getOpenFileName"
         }
       ]
@@ -133156,7 +133156,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 467,
+          "line": 469,
           "sink": "QPushButton"
         },
         {
@@ -133346,7 +133346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 830,
+          "line": 836,
           "sink": "getOpenFileName"
         }
       ]
@@ -133476,7 +133476,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 830,
+          "line": 836,
           "sink": "getOpenFileName"
         }
       ]
@@ -133716,7 +133716,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 793,
+          "line": 814,
           "sink": "QLabel"
         }
       ]
@@ -134746,7 +134746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 263,
+          "line": 247,
           "sink": "getOpenFileName"
         }
       ]
@@ -135496,7 +135496,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 427,
+          "line": 429,
           "sink": "setToolTip"
         }
       ]
@@ -136156,7 +136156,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 910,
+          "line": 916,
           "sink": "_refresh_status"
         }
       ]
@@ -136526,12 +136526,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2912,
+          "line": 2913,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2916,
+          "line": 2917,
           "sink": "_set_rust_status"
         }
       ]
@@ -136781,7 +136781,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 1986,
+          "line": 1987,
           "sink": "_set_rust_status"
         },
         {
@@ -139706,7 +139706,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 872,
+          "line": 878,
           "sink": "question"
         },
         {
@@ -148881,7 +148881,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 449,
+          "line": 455,
           "sink": "report"
         }
       ]
@@ -149016,7 +149016,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 305,
+          "line": 307,
           "sink": "_run_utility_task_when_idle"
         }
       ]
@@ -149026,7 +149026,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 208,
+          "line": 210,
           "sink": "set_status_message"
         }
       ]
@@ -153131,7 +153131,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 374,
+          "line": 378,
           "sink": "python-return:_capability_label"
         }
       ]
@@ -154671,7 +154671,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 474,
+          "line": 476,
           "sink": "setToolTip"
         }
       ]
@@ -156771,7 +156771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 609,
+          "line": 611,
           "sink": "setText"
         }
       ]
@@ -157806,7 +157806,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 292,
+          "line": 276,
           "sink": "setFormat"
         },
         {
@@ -157966,7 +157966,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2091,
+          "line": 2092,
           "sink": "setText"
         }
       ]
@@ -159106,12 +159106,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -159541,7 +159541,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2018,
+          "line": 2019,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -161001,7 +161001,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 271,
+          "line": 273,
           "sink": "QPushButton"
         },
         {
@@ -161856,7 +161856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 298,
+          "line": 282,
           "sink": "ValueError"
         }
       ]
@@ -161866,7 +161866,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 300,
+          "line": 284,
           "sink": "ValueError"
         }
       ]
@@ -161876,7 +161876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 303,
+          "line": 287,
           "sink": "ValueError"
         }
       ]
@@ -162116,7 +162116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/model.py",
-          "line": 599,
+          "line": 604,
           "sink": "TypeError"
         }
       ]
@@ -162531,17 +162531,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1113,
+          "line": 1116,
           "sink": "question"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1126,
+          "line": 1129,
           "sink": "question"
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 191,
+          "line": 194,
           "sink": "QPushButton"
         },
         {
@@ -162556,12 +162556,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 991,
+          "line": 994,
           "sink": "setText"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 994,
+          "line": 997,
           "sink": "setText"
         }
       ]
@@ -162856,7 +162856,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 992,
+          "line": 995,
           "sink": "setToolTip"
         }
       ]
@@ -162876,7 +162876,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 995,
+          "line": 998,
           "sink": "setToolTip"
         }
       ]
@@ -162936,7 +162936,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1113,
+          "line": 1116,
           "sink": "question"
         }
       ]
@@ -162946,7 +162946,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1126,
+          "line": 1129,
           "sink": "question"
         }
       ]
@@ -163176,7 +163176,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 342,
+          "line": 344,
           "sink": "QPushButton"
         },
         {
@@ -163191,7 +163191,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 803,
+          "line": 806,
           "sink": "getText"
         }
       ]
@@ -163211,7 +163211,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 344,
+          "line": 346,
           "sink": "setToolTip"
         }
       ]
@@ -164006,7 +164006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 783,
+          "line": 804,
           "sink": "setToolTip"
         }
       ]
@@ -164936,12 +164936,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -167806,7 +167806,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 413,
+          "line": 416,
           "sink": "ValueError"
         }
       ]
@@ -168206,7 +168206,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 249,
+          "line": 251,
           "sink": "set_status_message"
         },
         {
@@ -170136,7 +170136,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 184,
+          "line": 187,
           "sink": "on_log"
         },
         {
@@ -173346,7 +173346,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 441,
+          "line": 443,
           "sink": "QPushButton"
         }
       ]
@@ -173551,12 +173551,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -174246,7 +174246,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 443,
+          "line": 445,
           "sink": "setToolTip"
         }
       ]
@@ -174576,7 +174576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         }
       ]
@@ -174796,7 +174796,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 290,
+          "line": 292,
           "sink": "addTab"
         }
       ]
@@ -174806,7 +174806,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 633,
+          "line": 636,
           "sink": "setText"
         }
       ]
@@ -174841,17 +174841,17 @@
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1335,
+          "line": 1350,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1371,
+          "line": 1386,
           "sink": "raise_if_cancelled"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1437,
+          "line": 1452,
           "sink": "raise_if_cancelled"
         }
       ]
@@ -176311,7 +176311,7 @@
       "origins": [
         {
           "path": "cdmw/ui/archive_browser/filter_controls.py",
-          "line": 254,
+          "line": 257,
           "sink": "setText"
         },
         {
@@ -179911,7 +179911,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 255,
+          "line": 239,
           "sink": "set_status_message"
         }
       ]
@@ -180591,7 +180591,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 248,
+          "line": 232,
           "sink": "set_status_message"
         }
       ]
@@ -182436,7 +182436,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 205,
+          "line": 207,
           "sink": "set_status_message"
         }
       ]
@@ -184066,7 +184066,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 454,
+          "line": 457,
           "sink": "on_log"
         }
       ]
@@ -187041,7 +187041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 896,
+          "line": 899,
           "sink": "set_state"
         }
       ]
@@ -187971,7 +187971,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 545,
+          "line": 549,
           "sink": "addAction"
         },
         {
@@ -196171,7 +196171,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 374,
+          "line": 378,
           "sink": "python-return:_capability_label"
         }
       ]
@@ -196221,7 +196221,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 348,
+          "line": 352,
           "sink": "setToolTip"
         }
       ]
@@ -196346,12 +196346,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 373,
+          "line": 375,
           "sink": "setHorizontalHeaderLabels"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 463,
+          "line": 465,
           "sink": "addRow"
         },
         {
@@ -198011,7 +198011,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 263,
+          "line": 247,
           "sink": "getOpenFileName:filter-label"
         },
         {
@@ -198546,7 +198546,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 905,
+          "line": 911,
           "sink": "_refresh_status"
         }
       ]
@@ -201916,12 +201916,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 830,
+          "line": 836,
           "sink": "getOpenFileName:filter-label"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 509,
+          "line": 522,
           "sink": "getOpenFileNames:filter-label"
         },
         {
@@ -201961,7 +201961,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 509,
+          "line": 522,
           "sink": "getOpenFileNames"
         }
       ]
@@ -202061,7 +202061,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 277,
+          "line": 261,
           "sink": "setText"
         }
       ]
@@ -202486,7 +202486,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 622,
+          "line": 624,
           "sink": "warning"
         }
       ]
@@ -202636,7 +202636,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2810,
+          "line": 2811,
           "sink": "setText"
         }
       ]
@@ -202646,22 +202646,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2704,
+          "line": 2705,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2705,
+          "line": 2706,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2712,
+          "line": 2713,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2713,
+          "line": 2714,
           "sink": "_set_rust_status"
         }
       ]
@@ -202671,22 +202671,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2704,
+          "line": 2705,
           "sink": "show_error"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2705,
+          "line": 2706,
           "sink": "_set_rust_status"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2712,
+          "line": 2713,
           "sink": "show_loading"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2713,
+          "line": 2714,
           "sink": "_set_rust_status"
         }
       ]
@@ -202696,7 +202696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2810,
+          "line": 2811,
           "sink": "setText"
         }
       ]
@@ -203401,7 +203401,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 776,
+          "line": 782,
           "sink": "ValueError"
         }
       ]
@@ -205451,7 +205451,7 @@
         },
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 782,
+          "line": 788,
           "sink": "ValueError"
         }
       ]
@@ -206576,7 +206576,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 569,
+          "line": 582,
           "sink": "setToolTip"
         }
       ]
@@ -206601,7 +206601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
-          "line": 320,
+          "line": 322,
           "sink": "question"
         }
       ]
@@ -206786,7 +206786,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 289,
+          "line": 292,
           "sink": "ValueError"
         }
       ]
@@ -208061,12 +208061,12 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1312,
+          "line": 1327,
           "sink": "ValueError"
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1527,
+          "line": 1542,
           "sink": "ValueError"
         }
       ]
@@ -208076,7 +208076,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1360,
+          "line": 1375,
           "sink": "ValueError"
         }
       ]
@@ -208086,7 +208086,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1440,
+          "line": 1455,
           "sink": "ValueError"
         }
       ]
@@ -210956,7 +210956,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 366,
+          "line": 369,
           "sink": "ValueError"
         }
       ]
@@ -213416,7 +213416,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2602,
+          "line": 2603,
           "sink": "_set_rust_status"
         }
       ]
@@ -213451,7 +213451,7 @@
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1545,
+          "line": 1560,
           "sink": "ValueError"
         }
       ]
@@ -213501,7 +213501,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1001,
+          "line": 1004,
           "sink": "setToolTip"
         }
       ]
@@ -213511,7 +213511,7 @@
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1556,
+          "line": 1571,
           "sink": "ValueError"
         }
       ]
@@ -213743,16 +213743,6 @@
           "path": "cdmw/ui/archive_browser/mod_ready_export.py",
           "line": 260,
           "sink": "question"
-        }
-      ]
-    },
-    {
-      "key": "This folder contains no mesh files.",
-      "origins": [
-        {
-          "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1236,
-          "sink": "ValueError"
         }
       ]
     },
@@ -214247,11 +214237,21 @@
       ]
     },
     {
+      "key": "This mod changes no model, so there is nothing to continue here. Drafts & Mods lists mods with a changed model; My mods > Mod Management lists every mod.",
+      "origins": [
+        {
+          "path": "cdmw/services/mesh_saved_work_service.py",
+          "line": 1236,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "This mod folder is already in the list.",
       "origins": [
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1267,
+          "line": 1268,
           "sink": "ValueError"
         }
       ]
@@ -220736,7 +220736,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 965,
+          "line": 968,
           "sink": "setText"
         },
         {
@@ -220926,7 +220926,7 @@
       "origins": [
         {
           "path": "cdmw/services/new_item_service.py",
-          "line": 496,
+          "line": 502,
           "sink": "ValueError"
         }
       ]
@@ -221391,7 +221391,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 373,
+          "line": 377,
           "sink": "python-return:_capability_label"
         }
       ]
@@ -221871,7 +221871,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/image_files.py",
-          "line": 81,
+          "line": 85,
           "sink": "ValueError"
         }
       ]
@@ -223176,12 +223176,12 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 788,
+          "line": 809,
           "sink": "QPushButton"
         }
       ]
@@ -223336,7 +223336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 240,
+          "line": 244,
           "sink": "addItem"
         }
       ]
@@ -225771,7 +225771,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2016,
+          "line": 2017,
           "sink": "python-return:_rust_busy_message"
         }
       ]
@@ -228351,7 +228351,7 @@
       "origins": [
         {
           "path": "cdmw/ui/shell/log_controller.py",
-          "line": 267,
+          "line": 264,
           "sink": "setText"
         },
         {
@@ -232436,12 +232436,12 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 281,
+          "line": 265,
           "sink": "setFormat"
         },
         {
           "path": "cdmw/ui/texture_workflow/editor_bridge.py",
-          "line": 286,
+          "line": 270,
           "sink": "setFormat"
         },
         {
@@ -233336,7 +233336,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 984,
+          "line": 987,
           "sink": "setToolTip"
         }
       ]
@@ -235116,7 +235116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2812,
+          "line": 2813,
           "sink": "setInformativeText"
         }
       ]
@@ -235146,12 +235146,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2393,
+          "line": 2394,
           "sink": "show_result"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2607,
+          "line": 2608,
           "sink": "show_result"
         }
       ]
@@ -235276,7 +235276,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 439,
+          "line": 441,
           "sink": "addRow"
         }
       ]
@@ -243671,7 +243671,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         },
         {
@@ -256931,7 +256931,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         }
       ]
@@ -257586,7 +257586,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         }
       ]
@@ -259921,12 +259921,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 400,
+          "line": 402,
           "sink": "ActionEmptyState"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 898,
+          "line": 901,
           "sink": "set_state"
         },
         {
@@ -263856,7 +263856,7 @@
         },
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 772,
+          "line": 793,
           "sink": "addItem"
         }
       ]
@@ -266386,7 +266386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/workspace_ui.py",
-          "line": 659,
+          "line": 672,
           "sink": "setText"
         }
       ]
@@ -267061,7 +267061,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 761,
+          "line": 764,
           "sink": "QListWidgetItem"
         },
         {
@@ -267111,7 +267111,7 @@
         },
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 270,
+          "line": 274,
           "sink": "addItem"
         },
         {
@@ -267401,7 +267401,7 @@
         },
         {
           "path": "cdmw/services/mesh_saved_work_service.py",
-          "line": 1269,
+          "line": 1270,
           "sink": "python-return:add_built_mod_folder"
         },
         {
@@ -269006,7 +269006,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 1069,
+          "line": 1072,
           "sink": "getText"
         }
       ]
@@ -269193,6 +269193,16 @@
           "path": "cdmw/ui/texture_workflow/asset_authoring_panel.py",
           "line": 211,
           "sink": "set_status_message"
+        }
+      ]
+    },
+    {
+      "key": "{value_0} does not say which version of {value_1} it was made from. Export it again with this CDMW.",
+      "origins": [
+        {
+          "path": "cdmw/services/mod_merge_service.py",
+          "line": 250,
+          "sink": "ValueError"
         }
       ]
     },
@@ -270097,6 +270107,16 @@
       ]
     },
     {
+      "key": "{value_0} is a new model that only this mod has. Change it in Create New Item, where the item was made.",
+      "origins": [
+        {
+          "path": "cdmw/ui/mesh_editor/saved_work_bridge.py",
+          "line": 189,
+          "sink": "set_status_message"
+        }
+      ]
+    },
+    {
       "key": "{value_0} is already defined in this file",
       "origins": [
         {
@@ -270726,7 +270746,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 249,
+          "line": 253,
           "sink": "setText"
         }
       ]
@@ -271241,7 +271261,7 @@
       "origins": [
         {
           "path": "cdmw/ui/texture_workflow/pbr_studio/widget.py",
-          "line": 872,
+          "line": 878,
           "sink": "question"
         }
       ]
@@ -272982,6 +273002,16 @@
       ]
     },
     {
+      "key": "{value_0} was made from another version of {value_1} than the game has now. Build it again for this game version, or select the mod it was added to as well.",
+      "origins": [
+        {
+          "path": "cdmw/services/mod_merge_service.py",
+          "line": 252,
+          "sink": "ValueError"
+        }
+      ]
+    },
+    {
       "key": "{value_0} was made on a game with DLC content this game does not have ({value_1}). Install that DLC to use this item.",
       "origins": [
         {
@@ -273666,7 +273696,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 254,
+          "line": 258,
           "sink": "setText"
         }
       ]
@@ -275432,16 +275462,6 @@
       ]
     },
     {
-      "key": "{value_0}: no recorded baseline for {value_1}. Re-export this item with CDMW.",
-      "origins": [
-        {
-          "path": "cdmw/services/mod_merge_service.py",
-          "line": 248,
-          "sink": "ValueError"
-        }
-      ]
-    },
-    {
       "key": "{value_0}: no renderable geometry recovered.",
       "origins": [
         {
@@ -275601,7 +275621,7 @@
       "origins": [
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 298,
+          "line": 301,
           "sink": "ValueError"
         }
       ]
@@ -275653,16 +275673,6 @@
           "path": "cdmw/ui/new_item/panels_model.py",
           "line": 2171,
           "sink": "note"
-        }
-      ]
-    },
-    {
-      "key": "{value_0}: the recorded baseline for {value_1} is unavailable. Use the matching game version and include any required base mod.",
-      "origins": [
-        {
-          "path": "cdmw/services/mod_merge_service.py",
-          "line": 250,
-          "sink": "ValueError"
         }
       ]
     },
@@ -275841,7 +275851,7 @@
         },
         {
           "path": "cdmw/services/mod_merge_service.py",
-          "line": 276,
+          "line": 279,
           "sink": "ValueError"
         },
         {
@@ -275976,17 +275986,17 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 596,
+          "line": 598,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/saved_work_page.py",
-          "line": 596,
+          "line": 598,
           "sink": "emit"
         },
         {
           "path": "cdmw/ui/mesh_editor/tab_rust_process.py",
-          "line": 2734,
+          "line": 2735,
           "sink": "emit"
         },
         {
@@ -276276,7 +276286,7 @@
       "origins": [
         {
           "path": "cdmw/ui/new_item/panels_template.py",
-          "line": 255,
+          "line": 259,
           "sink": "setToolTip"
         }
       ]
