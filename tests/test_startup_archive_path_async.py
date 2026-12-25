@@ -13,6 +13,7 @@ from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
+from cdmw.ui.shell.close_controller import iter_transient_shutdown_workers, request_transient_shutdowns
 from cdmw.ui.shell.startup_controller import StartupPromptMixin
 from cdmw.ui.shell.startup_dialogs import (
     StartupArchivePathDialog,
@@ -169,6 +170,55 @@ def test_first_run_prompt_is_modeless_and_main_window_stays_clickable(
     assert settings.value("ui/startup_setup_shown", False, type=bool) is True
     assert settings.value("archive/package_root", "") == str(package_root)
     assert "startup_path_prompt_accepted" in window.runtime_events
+    window.close()
+
+
+def test_closing_cdmw_stops_the_search_for_the_game_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _app()
+    monkeypatch.delenv("CDMW_GUI_STARTUP_SMOKE", raising=False)
+    monkeypatch.setattr(StartupArchivePathDialog, "_run_initial_autodetect", lambda _self: None)
+    window = _StartupPromptHarness(QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat))
+    assert window._show_startup_archive_path_prompt_if_needed(None)
+    dialog = window._startup_archive_path_dialog
+    dialog._queue_path_task("autodetect", lambda _log, stop_event: stop_event.wait(20))
+    _drain_until(lambda: dialog._path_task_thread is not None and dialog._path_task_thread.isRunning())
+
+    # Qt ends the program with a crash code when the window goes away with this thread running.
+    assert [name for name, thread, _worker in iter_transient_shutdown_workers(window) if thread is not None] == [
+        "transient.startup archive path"
+    ]
+    started = time.monotonic()
+    request_transient_shutdowns(window)
+    _drain_until(lambda: dialog._path_task_thread is None)
+    assert time.monotonic() - started < 3.0
+
+    # The first search starts from a timer, which can still fire after CDMW began to close.
+    dialog._queue_path_task("autodetect", lambda _log, stop_event: stop_event.wait(20))
+    assert dialog._path_task_thread is None
+    dialog.reject()
+    window.close()
+
+
+def test_a_slow_start_shows_no_message_box_in_front_of_the_folder_window(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _app()
+    monkeypatch.delenv("CDMW_GUI_STARTUP_SMOKE", raising=False)
+    window = _StartupPromptHarness(QSettings(str(tmp_path / "settings.ini"), QSettings.IniFormat))
+    asked: list[str] = []
+    guides: list[str] = []
+    window._prompt_for_archive_package_root_if_missing = lambda **_options: asked.append("box") or False
+    window.show_documentation_dialog = lambda topic_id: guides.append(topic_id)
+
+    window._show_first_run_guide_if_needed()
+
+    assert asked == []
+    assert guides == []
+    assert window.show_first_run_guide_on_launch is True
     window.close()
 
 

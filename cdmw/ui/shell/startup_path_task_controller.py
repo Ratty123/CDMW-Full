@@ -47,6 +47,7 @@ class StartupPathTaskControllerMixin:
         self._validated_path_ok = False
         self._validated_resolved_path = ""
         self._path_task_request_id = 0
+        self._path_tasks_closed = False
         self._path_task_thread: Optional[QThread] = None
         self._path_task_worker: Optional[UtilityWorker] = None
         self._pending_path_task: Optional[
@@ -62,6 +63,8 @@ class StartupPathTaskControllerMixin:
         kind: str,
         task: Callable[[Callable[[str], None], threading.Event], object],
     ) -> int:
+        if self._path_tasks_closed:
+            return self._path_task_request_id
         request_id = self._path_task_request_id + 1
         self._path_task_request_id = request_id
         pending = (request_id, str(kind), task)
@@ -220,6 +223,8 @@ class StartupPathTaskControllerMixin:
         self._set_status(f"{detail} Use Browse to select the folder manually.", error=True)
 
     def request_shutdown(self) -> None:
+        # The first search for the game starts from a timer, which can still fire after this.
+        self._path_tasks_closed = True
         self._path_task_request_id += 1
         self._pending_path_task = None
         self._path_validation_timer.stop()

@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from cdmw.core.archive_format import parse_archive_pamt
-from cdmw.core.archive_resident_index import ResidentArchiveIndex, ResidentArchiveSource, _ExtensionRows
+from cdmw.core.archive_resident_index import ResidentArchiveIndex, ResidentArchiveSource
 from cdmw.core.item_sources import ItemDataSources
 from cdmw.domain.archives.catalogue import ArchiveSessionHandle
 from cdmw.models import RunCancelled
@@ -127,14 +127,8 @@ def test_batched_extension_scan_matches_the_row_decoder_for_awkward_names(catalo
         expected.setdefault(index._extension(row), []).append(row)
     index._prepare_extensions()
     assert list(index._extensions) == list(expected)
-    assert {key: (count, list(rows)) for key, (count, rows, _id) in index._extensions.items()} == {
+    assert {key: (count, list(rows)) for key, (count, rows) in index._extensions.items()} == {
         key: (len(rows), rows) for key, rows in expected.items()}
-    # A group too large to keep is listed from the kept extension ids, with the same rows.
-    for key, (count, _rows, name_id) in index._extensions.items():
-        assert list(_ExtensionRows(index, key, count, name_id=name_id)) == expected[key]
-    monkeypatch.setattr(index, '_extension', lambda _row: pytest.fail('the paths were read again'))
-    for key, (count, _rows, name_id) in index._extensions.items():
-        assert len(list(_ExtensionRows(index, key, count, name_id=name_id))) == count
 
 
 @pytest.mark.parametrize('derived_state', ['missing', 'truncated', 'stale'])
@@ -164,6 +158,17 @@ def test_basename_queries_stream_without_valid_derived_data_then_adopt_publicati
     with patch.object(index, '_scan_rows', side_effect=AssertionError('did not adopt derived index')):
         assert list(index.by_basename[another.basename.lower()]) == [another]
     assert index._dependency_mapping is not None
+
+
+def test_names_of_one_file_type_come_without_a_scan_of_the_whole_catalogue(catalogue):
+    _root, entries, source = catalogue
+    index = source.open()
+    expected = list(dict.fromkeys(entry.path.lower() for entry in entries if entry.path.lower().endswith(".pac")))
+    with patch.object(index, "_scan_rows", side_effect=AssertionError("scanned the whole catalogue")):
+        assert list(index.by_path.candidate_keys(suffix=".pac")) == expected
+        assert list(index.by_path.candidate_keys(contains="fixture", suffix=".pac")) == [
+            path for path in expected if "fixture" in path
+        ]
 
 
 def test_basename_hash_collisions_do_not_return_unrelated_records(catalogue, monkeypatch):

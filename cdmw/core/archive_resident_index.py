@@ -1,9 +1,8 @@
 """Read-only, generation-bound view of the Full backend's published FAI3 index.
 
 Path and basename queries read the existing FAI3/ADI1 maps. Only a bounded working
-set of names and row IDs is retained in Python, and two bytes a row that name its
-extension. Extension scans stay on workers; large groups use streaming cursors
-instead of resident row lists. The maps and
+set of names and row IDs is retained in Python. Extension scans stay on workers;
+large groups use streaming cursors instead of resident row lists. The maps and
 their generation stay alive as long as any consumer retains this view.
 """
 from __future__ import annotations
@@ -95,6 +94,74 @@ class ResidentArchiveSource:
             _CACHE_LOCK.release()
 
 
+def open_archive_files(
+    source: ResidentArchiveSource | None, entries: Sequence[ArchiveEntry] = (), *, stop_event=None
+) -> Sequence[ArchiveEntry]:
+    """Every loaded game file, for a worker thread.
+
+    Archive Browser no longer keeps the file list in memory, so a feature that has to look
+    through the whole game opens the mapped catalogue here. ``entries`` is used only when
+    there is no live catalogue.
+    """
+
+    return source.open(stop_event) if source is not None else tuple(entries or ())
+
+
+def archive_files_with_extensions(
+    files: Sequence[ArchiveEntry], extensions, *, contains: str = "", stop_event=None
+) -> tuple[ArchiveEntry, ...]:
+    """The files of ``open_archive_files`` with one of ``extensions``, as the game loads them."""
+
+    wanted = tuple(dict.fromkeys(str(extension).lower() for extension in extensions))
+    contains = str(contains or "").lower()
+    if isinstance(files, ResidentArchiveIndex):
+        return tuple(files.matching(wanted, contains=contains, stop_event=stop_event))
+    matched = []
+    for position, entry in enumerate(files):
+        if position % 50_000 == 0:
+            raise_if_cancelled(_stop_token(stop_event), "Archive catalogue loading cancelled.")
+        if str(entry.extension or "").lower() in wanted and contains in str(entry.path).replace("\\", "/").lower():
+            matched.append(entry)
+    return tuple(matched)
+
+
+def archive_paths_with_extensions(files: Sequence[ArchiveEntry], extensions, *, stop_event=None) -> tuple[str, ...]:
+    """The paths of ``archive_files_with_extensions``; much quicker for kinds with many files."""
+
+    if isinstance(files, ResidentArchiveIndex):
+        wanted = tuple(dict.fromkeys(str(extension).lower() for extension in extensions))
+        return tuple(files.matching_paths(wanted, stop_event=stop_event))
+    return tuple(
+        str(entry.path) for entry in archive_files_with_extensions(files, extensions, stop_event=stop_event)
+    )
+
+
+def archive_table_files(files: Sequence[ArchiveEntry], *, stop_event=None) -> Sequence[ArchiveEntry]:
+    """The game's data tables and text files among the files of ``open_archive_files``.
+
+    Listing these few thousand files in the mapped catalogue takes a moment; going through
+    all two million files to find them takes most of a minute.
+    """
+
+    if isinstance(files, ResidentArchiveIndex):
+        return tuple(files.item_metadata(stop_event=stop_event))
+    return files
+
+
+def archive_file_indexes(files: Sequence[ArchiveEntry]):
+    """Path and basename lookups over the files of ``open_archive_files``."""
+
+    if isinstance(files, ResidentArchiveIndex):
+        return files.by_path, files.by_basename
+    by_path: dict[str, list[ArchiveEntry]] = {}
+    by_basename: dict[str, list[ArchiveEntry]] = {}
+    for entry in files:
+        key = _normalize_path(entry.path)
+        by_path.setdefault(key, []).append(entry)
+        by_basename.setdefault(key.rsplit("/", 1)[-1], []).append(entry)
+    return by_path, by_basename
+
+
 def _normalize_path(value):
     return str(value).replace("\\", "/").strip("/").lower()
 
@@ -157,7 +224,7 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
             self._source_paths = OrderedDict()
             self._source_packages = OrderedDict()
             self._extensions = None
-            self._extension_row_ids = None
+            self._extension_row_ids, self._extension_name_ids = None, {}
             self._dependency_check_at = 0.
             self._ascii_case_alias = None
             self._mounts = None
@@ -566,7 +633,7 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                 if len(groups) == _EXTENSION_CACHE_SIZE or len(names[name_id]) > 4096:
                     overflow = True
                     continue
-                groups[names[name_id]] = [int(counts[name_id]), name_id, name_id]
+                groups[names[name_id]] = [int(counts[name_id]), name_id]
             # Retain the smallest groups within the shared row budget; the rest stream.
             retained, retained_rows = [], 0
             for group in sorted(groups.values(), key=lambda group: group[0]):
@@ -581,15 +648,16 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                 rows.frombytes(selected[position:position + group[0]].astype(np.uint64).tobytes())
                 rows_by_id[group[1]] = rows
                 position += group[0]
+            name_ids = {name: group[1] for name, group in groups.items()}
             for group in groups.values():
                 group[1] = rows_by_id.get(group[1])
             # Publish only a complete scan; a cancelled worker leaves no partial
             # extension groups for another consumer of this shared generation.
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
             self._extension_overflow = overflow
-            # Two bytes a row: a large group is listed from these in milliseconds, where
-            # reading every path again takes many seconds.
-            self._extension_row_ids = ids.astype(np.uint16) if len(names) <= 0xffff else ids
+            # A group too large to retain is found again from one or two bytes per row.
+            self._extension_name_ids = name_ids
+            self._extension_row_ids = ids.astype(np.min_scalar_type(max(len(names) - 1, 0)))
             self._extensions = groups
         finally:
             self._extension_lock.release()
@@ -602,8 +670,9 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                 return ()
             count = sum(1 for row in self._scan_rows(stop_event) if self._extension(row) == key)
             return _ExtensionRows(self, key, count, stop_event) if count else ()
-        count, rows, name_id = group
-        return rows if rows is not None else _ExtensionRows(self, key, count, stop_event, name_id)
+        count, rows = group
+        return rows if rows is not None else _ExtensionRows(
+            self, key, count, stop_event, name_id=self._extension_name_ids[key])
 
     def _group_rows(self, kind, key):
         cache_key = (kind, key)
@@ -661,6 +730,43 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
 
     def matching(self, extensions, *, active_only=True, contains="", stop_event=None) -> Iterator[ArchiveEntry]:
         """Worker-side filtered enumeration, retaining the backend's mount winner."""
+        for row in self._matching_rows(extensions, active_only, contains, stop_event):
+            yield self[row]
+
+    def matching_paths(self, extensions, *, contains="", stop_event=None) -> Iterator[str]:
+        """The paths of ``matching``, without building an entry for each file."""
+        for row in self._matching_rows(extensions, True, contains, stop_event):
+            yield self._path_bytes(row).decode("utf-8")
+
+    def starting_with(self, prefix, *, limit=0, stop_event=None) -> Iterator[ArchiveEntry]:
+        """The files the game loads whose path starts with ``prefix`` (a folder, or a file name's start)."""
+        stop_event = _stop_token(stop_event)
+        target = str(prefix).replace("\\", "/").lstrip("/").lower().encode("utf-8")
+        low, high = 0, self._count
+        while low < high:
+            middle = (low + high) // 2
+            if self._path_bytes(middle).lower() < target:
+                low = middle + 1
+            else:
+                high = middle
+        found, previous, rows = 0, None, []
+        for row in range(low, self._count):
+            raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
+            key = self._path_bytes(row).lower()
+            if key != previous and rows:
+                for item in self._active_rows(rows):
+                    yield self[item]
+                    found += 1
+                    if limit and found >= limit:
+                        return
+                rows = []
+            if not key.startswith(target):
+                break
+            previous = key
+            rows.append(row)
+        yield from (self[item] for item in self._active_rows(rows))
+
+    def _matching_rows(self, extensions, active_only, contains, stop_event):
         stop_event = _stop_token(stop_event)
         for extension in extensions:
             previous, rows = None, []
@@ -675,11 +781,11 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
                     # FAI3's ASCII-folded order. Select their global mount winner.
                     continue
                 if key != previous and rows:
-                    yield from (self[item] for item in (self._active_rows(rows) if active_only else rows))
+                    yield from self._active_rows(rows) if active_only else rows
                     rows = []
                 previous = key
                 rows.append(row)
-            yield from (self[item] for item in (self._active_rows(rows) if active_only else rows))
+            yield from self._active_rows(rows) if active_only else rows
 
     def _keys(self, kind, *, contains="", suffix=""):
         if kind == "extension":
@@ -695,7 +801,9 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
         seen = set()
         needle = contains.encode("utf-8") if contains.isascii() else None
         ending = suffix.encode("utf-8") if suffix.isascii() else None
-        for row in self._scan_rows():
+        # A wanted file type leaves only that type's rows to read, in the same order.
+        named = kind != "extension" and suffix.startswith(".") and "/" not in suffix
+        for row in self._extension_rows("." + suffix.lower().rsplit(".", 1)[-1]) if named else self._scan_rows():
             raw = (self._extension(row).encode("utf-8") if kind == "extension"
                    else self._path_bytes(row).lower())
             if kind == "basename":
@@ -762,28 +870,26 @@ class _EntryGroups(Mapping[str, Sequence[ArchiveEntry]]):
 
 class _ExtensionRows(Sequence[int]):
     """A large extension group has a count and a cursor, not a retained row list."""
-    def __init__(self, index, extension, count, stop_event=None, name_id=None):
-        self.index, self.extension, self.count = index, extension, count
+    def __init__(self, index, extension, count, stop_event=None, *, name_id=None):
+        self.index, self.extension, self.count, self.name_id = index, extension, count, name_id
         self.stop_event = _stop_token(stop_event)
-        self.name_id = name_id  # None for an extension past the kept groups: every path is read
 
     def __len__(self):
         return self.count
 
     def __iter__(self):
-        ids = self.index._extension_row_ids
-        if self.name_id is None or ids is None:
-            for row in self.index._scan_rows(self.stop_event):
-                if self.index._extension(row) == self.extension:
-                    yield row
+        if self.name_id is not None:
+            ids = self.index._extension_row_ids
+            for start in range(0, len(ids), _EXTENSION_BATCH_ROWS):
+                raise_if_cancelled(self.stop_event, "Archive catalogue loading cancelled.")
+                if start:
+                    time.sleep(.001)  # Let queued Qt input run between batches.
+                found = (ids[start:start + _EXTENSION_BATCH_ROWS] == self.name_id).nonzero()[0]
+                yield from (found + start).tolist()
             return
-        for start in range(0, len(ids), _EXTENSION_BATCH_ROWS):
-            raise_if_cancelled(self.stop_event, "Archive catalogue loading cancelled.")
-            if start:
-                time.sleep(.001)  # Let queued Qt input run between batches.
-            for offset in (ids[start:start + _EXTENSION_BATCH_ROWS] == self.name_id).nonzero()[0].tolist():
-                yield start + offset
-        raise_if_cancelled(self.stop_event, "Archive catalogue loading cancelled.")
+        for row in self.index._scan_rows(self.stop_event):
+            if self.index._extension(row) == self.extension:
+                yield row
 
     def __getitem__(self, position):
         if isinstance(position, slice):
