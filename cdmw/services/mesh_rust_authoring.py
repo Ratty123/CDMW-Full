@@ -130,7 +130,12 @@ from cdmw.services.mesh_service_history import (
 from cdmw.services.mesh_service_kernel import _invalidate_tangents_after_edit
 from cdmw.services.mesh_service_morph import mesh_morph_profile_lock
 from cdmw.services.mesh_service_selection import _prune_selection_to_mesh
-from cdmw.services.mesh_single_file_rebuild import selects_file_parts, session_rebuilds_parts
+from cdmw.services.mesh_replacement_added_parts import COPYING_ACTIONS, SEPARATE_REFUSAL, copy_inside_parts
+from cdmw.services.mesh_single_file_rebuild import (
+    replacement_rebuilds_parts,
+    selects_file_parts,
+    session_rebuilds_parts,
+)
 
 _CANDIDATE_FILE_RE = re.compile(r"candidate-[0-9]+-[A-Za-z0-9_-]+\.json\Z")
 _STATE_FILE_RE = re.compile(r"state-[0-9]+-[0-9a-f]{10}\.(?:json|bin)\Z")
@@ -8615,6 +8620,8 @@ class RustMeshAuthoringSession:
                 self.shadow_session_id, Path(project_path), source_hash,
                 base_generation=str(getattr(authoritative_session, "mesh_layer_loaded_generation", "") or ""),
                 draft=draft,
+                source_mesh=(authoritative_session.base_mesh
+                             if getattr(authoritative_session, "base_mesh_is_original_parse", False) else None),
             )
             shadow = self.shadow_service._session(self.shadow_session_id)
             self.recovery_problem = str(getattr(shadow, "history_recovery_problem", "") or "")
@@ -8882,6 +8889,11 @@ class RustMeshAuthoringSession:
             # rebuilds a part whose lineage the exact route cannot prove. A part
             # made while editing is not in the file, so it can be deleted whole.
             return
+        if (capability_key in ITEM_SET_REBUILD_ACTIONS and not whole_parts
+                and replacement_rebuilds_parts(shadow_session)):
+            if capability_key == "separate":
+                raise RustMeshValidationError(SEPARATE_REFUSAL)
+            return
         view = self.shadow_service.session_view(self.shadow_session_id)
         if whole_parts and view.output_policy != MeshOutputPolicy.FREE_EDIT.value:
             # The same refusal the editor's Parts list gives. Exact output keeps
@@ -8902,6 +8914,12 @@ class RustMeshAuthoringSession:
         raise RustMeshValidationError(
             capability.message or f"This output cannot save the command {action}."
         )
+
+    def _apply_geometry_command(self, command: MeshEditCommand):
+        if command.action in COPYING_ACTIONS and replacement_rebuilds_parts(
+                self.shadow_service._session(self.shadow_session_id)):
+            return copy_inside_parts(self.shadow_service, self.shadow_session_id, command)
+        return self.shadow_service.apply_command(self.shadow_session_id, command)
 
     def _mesh_action_command(self, args: Mapping[str, object]) -> MeshEditCommand:
         _require_argument_keys(args, _RUST_MESH_ACTION_ARGUMENTS, "mesh_action")
@@ -9930,8 +9948,10 @@ class RustMeshAuthoringSession:
         from cdmw.services.mesh_rust_hair import hair_ui_state
         state["hair"] = hair_ui_state(self)
         # How many parts the file has, where commands that add or remove geometry save in it.
+        state["file_parts_only"] = replacement_rebuilds_parts(shadow_session)
         state["rebuilt_file_parts"] = (
-            len(shadow_session.base_mesh.submeshes) if session_rebuilds_parts(shadow_session) else None)
+            len(shadow_session.base_mesh.submeshes)
+            if state["file_parts_only"] or session_rebuilds_parts(shadow_session) else None)
         if self.replacement_comparison != "edit":
             state["authoring_enabled"] = False
         if include_document:
@@ -10490,10 +10510,7 @@ class RustMeshAuthoringSession:
             admitted_document_bytes = self._preflight_topology_command(
                 topology_command
             )
-            result = self.shadow_service.apply_command(
-                self.shadow_session_id,
-                topology_command,
-            )
+            result = self._apply_geometry_command(topology_command)
             self.max_state_document_bytes = max(
                 self.max_state_document_bytes,
                 admitted_document_bytes,
@@ -10511,10 +10528,7 @@ class RustMeshAuthoringSession:
                     current_mesh,
                     expansion_factor=_mesh_action_capacity_factor(mesh_command),
                 )
-            result = self.shadow_service.apply_command(
-                self.shadow_session_id,
-                mesh_command,
-            )
+            result = self._apply_geometry_command(mesh_command)
             self.max_state_document_bytes = max(
                 self.max_state_document_bytes,
                 admitted_document_bytes,

@@ -295,6 +295,7 @@ from cdmw.services.mesh_service_native_clone import (
     _clone_mesh_for_service_python_fallback,
     _clone_mesh_pair_for_service_python_fallback,
     _clone_mesh_pair_for_session_open,
+    _copy_draft_validation_metadata,
     _copy_mesh_validation_metadata,
     _service_session_native_clone_supported,
 )
@@ -1099,6 +1100,7 @@ class _MeshServiceSessionLayerCore(
         else:
             working_mesh, base_mesh = _clone_mesh_pair_for_session_open(mesh)
         loaded_layer_project: Mapping[str, object] | None = None
+        base_is_restored_draft = False
         base_mesh_is_original_parse = _native_source_parse_eligible(mesh, original_data)
         if has_layer_project:
             loaded_layer_project = load_mesh_layer_project(
@@ -1115,15 +1117,22 @@ class _MeshServiceSessionLayerCore(
                 if not base_mesh_is_original_parse and not draft_retains_original_channel_base(
                     loaded_layer_project, base_mesh, working_mesh,
                 ):
+                    base_is_restored_draft = True
                     base_mesh = _clone_mesh_for_service_native_snapshot(
                         working_mesh,
                         "session.layer_project_base_clone",
                         "Python layer-project base clone fallback blocked while native mesh core is available",
                     )
         if working_mesh is not mesh:
-            _copy_mesh_validation_metadata(mesh, working_mesh)
+            if loaded_layer_project is None:
+                _copy_mesh_validation_metadata(mesh, working_mesh)
+            else:
+                _copy_draft_validation_metadata(mesh, working_mesh)
         if base_mesh is not mesh and base_mesh is not shared_base_mesh:
-            _copy_mesh_validation_metadata(mesh, base_mesh)
+            if base_is_restored_draft:
+                _copy_draft_validation_metadata(mesh, base_mesh)
+            else:
+                _copy_mesh_validation_metadata(mesh, base_mesh)
         if getattr(mesh, "_cdmw_no_op_roundtrip_deferred", False) and getattr(
             mesh, "_cdmw_no_op_roundtrip_report", None
         ) is None:
@@ -1791,6 +1800,7 @@ class _MeshServiceSessionLayerCore(
                 viewport_hidden_parts=session.viewport_hidden_parts,
                 prune_superseded=False,
                 publish=False,
+                source_mesh=session.base_mesh if session.base_mesh_is_original_parse else None,
             )
         finally:
             close_native_mesh_editor_session(native_id, timeout_seconds=2.0)
@@ -1831,6 +1841,7 @@ class _MeshServiceSessionLayerCore(
             morph_payload=morph_payload,
             viewport_hidden_parts=session.viewport_hidden_parts,
             prune_superseded=False,
+            source_mesh=session.base_mesh if session.base_mesh_is_original_parse else None,
         )
 
     def _save_editor_recovery_locked(
@@ -1896,6 +1907,7 @@ class _MeshServiceSessionLayerCore(
                 viewport_hidden_parts=session.viewport_hidden_parts,
                 prune_superseded=False,
                 publish=False,
+                source_mesh=session.history_recovery_source_mesh,
             )
             journal.write_editor_recovery(
                 project_root, str(descriptor["current_generation"]), base_generation=base_generation,
@@ -1911,6 +1923,7 @@ class _MeshServiceSessionLayerCore(
         *,
         base_generation: str,
         draft: tuple[object, bytes] | None = None,
+        source_mesh: ParsedMesh | None = None,
     ) -> float:
         """Let a Mesh Editor shadow keep its unfinished state beside the draft (P14).
 
@@ -1929,6 +1942,7 @@ class _MeshServiceSessionLayerCore(
                 return 0.0
             session.history_recovery_target = (Path(project_path), source_hash, str(base_generation or ""))
             session.history_recovery_draft = draft
+            session.history_recovery_source_mesh = source_mesh
             project_root = Path(project_path).parent
             recovery = journal.read_editor_recovery(project_root)
             session.history_recovery_problem = ""
@@ -3594,6 +3608,7 @@ def _restore_native_editor_history(
     if dirty_counts:
         session.native_editor_mesh_dirty = True
         session.native_editor_mesh_dirty_counts = dirty_counts
+        session.native_editor_reported_revision = _coerce_index(report.get("edit_revision"))
         _apply_native_editor_dirty_counts(session)
         applied = (
             _native_editor_report_affected_indices(report, len(dirty_counts)),

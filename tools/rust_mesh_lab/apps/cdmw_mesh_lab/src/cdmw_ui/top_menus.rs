@@ -153,6 +153,9 @@ pub(crate) fn close_cdmw_top_menu(context: &egui::Context) {
 pub(super) const CDMW_ONE_SET_FILE: &str =
     "Select parts from one .pac file. In a set, these commands change one file at a time.";
 
+/// The output of an import names every part of the file once, so there is no room for another.
+pub(super) const CDMW_FILE_PARTS_ONLY: &str = "Create Part is not possible here. After an import, or after you leave out or set up a part, every part has to stay one of the game file's own. Use Split to detach the faces inside their part.";
+
 /// What the Mesh menu's commands act on, read once each time the menu is drawn.
 #[derive(Clone, Copy)]
 struct CdmwMeshTargets {
@@ -591,9 +594,9 @@ impl LabApplication {
         } else {
             &["Selection", "From the selection"]
         };
-        let output_refusal = self.cdmw_topology_output_refusal(
-            "Create Part requires selected faces and Free Edit output",
-        );
+        let output_refusal = self
+            .cdmw_topology_output_refusal("Create Part requires selected faces and Free Edit output")
+            .or(self.cdmw_file_parts_only().then_some(CDMW_FILE_PARTS_ONLY));
         CdmwMenuColumns::new(ui, CdmwTopMenu::Select, titles.len(), available).show(
             ui,
             titles,
@@ -729,7 +732,9 @@ impl LabApplication {
                 Some(reason) => (CdmwIcon::Warning, reason),
                 None => (
                     CdmwIcon::Info,
-                    if self.cdmw_static_model() {
+                    if self.cdmw_file_parts_only() {
+                        "Changes are saved in the mod. A part with added geometry uses the edited mesh at every distance."
+                    } else if self.cdmw_static_model() {
                         "Changes are saved in the opened file. The simpler models shown at a distance stay as they are."
                     } else {
                         "Changes are saved in the part's own .pac file. A part with added geometry uses the edited mesh at every distance."
@@ -801,7 +806,9 @@ impl LabApplication {
         // Exact PAC output can store a deletion.
         let output_refusal = targets
             .output_refusal
-            .filter(|_| action != "delete" || self.cdmw_has_item_set());
+            .filter(|_| action != "delete" || self.cdmw_has_item_set())
+            .or((action == "separate" && self.cdmw_file_parts_only())
+                .then_some(CDMW_FILE_PARTS_ONLY));
         let enabled =
             refusal.is_none() && ready && !static_exact_delete && output_refusal.is_none();
         let row = if action == "delete" {

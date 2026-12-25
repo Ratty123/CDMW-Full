@@ -53,7 +53,7 @@ def test_imported_free_edit_can_open_choose_destination_edit_and_finish(tmp_path
         assert initial["output_destination"] == ""
         assert not initial["output_destination_ready"]
         assert not initial["authoring_enabled"]
-        assert "output folder" in initial["output_policy_reason"]
+        assert "Choose a folder for Free Edit" in initial["output_policy_reason"]
         manifest = json.loads(host.manifest_path.read_text(encoding="utf-8"))
         document = read_owned_payload_reference(host.root, manifest["document"])
         assert document["format"] == "preview"
@@ -62,9 +62,9 @@ def test_imported_free_edit_can_open_choose_destination_edit_and_finish(tmp_path
         for request_id, action in enumerate(("topology", "export_free_edit"), start=1):
             request = _request(host, "command_request", request_id)
             request.update(command=action, arguments={"action": "extrude"} if action == "topology" else {})
-            with pytest.raises(RustMeshValidationError, match="output folder"):
+            with pytest.raises(RustMeshValidationError, match="Choose a folder for Free Edit"):
                 host.run_command(request)
-        with pytest.raises(RustMeshValidationError, match="output folder"):
+        with pytest.raises(RustMeshValidationError, match="Choose a folder for Free Edit"):
             host.finish(_request(host, "finish_request", 3))
         assert not destination.exists()
 

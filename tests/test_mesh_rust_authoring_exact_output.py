@@ -543,7 +543,7 @@ def test_exact_writer_rejection_keeps_authoritative_mesh_and_source_unchanged(
         ) as prepare,
         pytest.raises(
             RustMeshValidationError,
-            match="Exact game-asset writer rejected.*synthetic exact writer rejection",
+            match="could not be written: synthetic exact writer rejection",
         ),
     ):
         session.finish(_request(session, "finish_request", 2))

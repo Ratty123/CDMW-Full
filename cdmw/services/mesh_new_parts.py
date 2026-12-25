@@ -109,19 +109,6 @@ def use_replacement_state(session, state) -> None:
     session.original_data, session.base_mesh, session.source_coordinate_base_mesh = source
 
 
-def layers_with_new_parts(session, count) -> dict[str, object]:
-    """The commit options that put parts behind the session's own in its Base mesh layer."""
-    known = {index for layer in session.geometry_layers for index in layer.submesh_indices}
-    added = tuple(index for index in range(count) if index not in known)
-    if not added or not known:
-        return {}
-    return {"geometry_layers": tuple(
-                replace(layer, submesh_indices=(*layer.submesh_indices, *added)) if layer.base else layer
-                for layer in session.geometry_layers),
-            "active_geometry_layer_id": session.active_geometry_layer_id,
-            "geometry_layer_copy_counter": session.geometry_layer_copy_counter}
-
-
 def _part_name(part, taken):
     """The imported part's name as the game's files write one, unique in the model."""
     stem = re.sub(r"[^A-Za-z0-9_]+", "_", str(part.name or part.material or "")).strip("_")[:120]
@@ -241,4 +228,4 @@ def _aimed_at(pending, snapshot, state, new_ids, templates):
         cloth_target_ids=pending.cloth_target_ids | moving), new_ids
 
 
-__all__ = ["archive_source", "layers_with_new_parts", "new_parts_refusal", "source_for_state", "use_replacement_state", "with_new_parts"]
+__all__ = ["archive_source", "new_parts_refusal", "source_for_state", "use_replacement_state", "with_new_parts"]

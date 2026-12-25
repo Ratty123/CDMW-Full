@@ -30,7 +30,7 @@ HOST_NAMES = (
     "archive_material_context_verified_for_rust", "archive_physics_profile_context",
     "archive_session_dependencies", "archive_session_open_pending", "archive_session_retry_request", "close_standalone_session", "current_archive_selection",
     "dropped_paths_requested", "edit_item_set", "font", "hair_entry_status", "item_set_contexts",
-    "mesh_editor_backend_reason_label", "mesh_editor_draft_manifest_path", "open_archive_session", "open_mesh_file_session_async",
+    "mesh_editor_backend_reason_label", "mesh_editor_draft_manifest_path", "mesh_editor_draft_root", "open_archive_session", "open_mesh_file_session_async",
     "open_selected_mesh_button", "settings", "show_empty_state", "standalone_archive_material_preview_model",
     "standalone_cancel_operation_button", "standalone_retry_operation_button",
     "standalone_controller", "standalone_file_retry_request", "standalone_native_host_frame",

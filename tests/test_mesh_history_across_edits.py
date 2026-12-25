@@ -142,3 +142,12 @@ def test_a_command_that_found_nothing_to_do_leaves_no_undo_step(edits, action):
               selection={"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": [0]})
     assert edits.state() == before
     assert len(edits.session.shadow_service._session(edits.session.shadow_session_id).undo_stack) == steps
+
+
+def test_finish_reads_the_model_after_a_command_that_found_nothing_to_do(edits):
+    """The core counts its edits from the last time it opened the mesh, not from the first edit."""
+    edits.make("w", 0)
+    edits.run("mesh_action", action="compact_orphans", params={},
+              selection={"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": [0]})
+    snapshot = edits.session.shadow_service.capture_export_snapshot(edits.session.shadow_session_id)
+    assert snapshot.mesh.submeshes[0].vertices == edits.mesh.submeshes[0].vertices

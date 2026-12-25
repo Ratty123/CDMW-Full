@@ -3006,6 +3006,12 @@ impl LabApplication {
             .map(|parts| parts as usize)
     }
 
+    /// After an import, or once a part is left out or set up, the output names every part
+    /// of the file once, so a command cannot make another one.
+    pub(super) fn cdmw_file_parts_only(&self) -> bool {
+        state_bool(&self.cdmw_state, "file_parts_only")
+    }
+
     /// A static model (PAM or PAMLOD). These files store no normals or tangents.
     pub(super) fn cdmw_static_model(&self) -> bool {
         matches!(
@@ -4798,11 +4804,17 @@ impl LabApplication {
                             && let Some(binding) = replacement.get("parts").and_then(Value::as_array)
                                 .and_then(|rows| rows.iter().find(|row| row["index"].as_u64() == Some(u64::from(*index)))) {
                             let mut included = binding["included"].as_bool().unwrap_or(true);
+                            let made_here = self.cdmw_rebuilt_file_parts().is_some_and(|parts| *index as usize >= parts);
                             let enabled = (replacement["available"].as_bool().unwrap_or(false) || replacement["item_set"] == true)
+                                && !made_here
                                 && replacement["comparison"].as_str().unwrap_or("edit") == "edit";
                             ui.with_layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
                                 if ui.add_enabled(enabled, crate::look::tick_only(&mut included)).labelled_by(headers[1])
-                                    .on_disabled_hover_text(crate::localization::tr(replacement["reason"].as_str().unwrap_or_default()))
+                                    .on_disabled_hover_text(crate::localization::tr(if made_here {
+                                        "This part is saved inside the part it was made from."
+                                    } else {
+                                        replacement["reason"].as_str().unwrap_or_default()
+                                    }))
                                     .on_hover_text(crate::localization::tr("Include in mod · independent of viewport visibility")).changed() {
                                     actions.push(UiAction::CdmwCommand {
                                         command: "replacement_include",
@@ -5417,8 +5429,11 @@ impl LabApplication {
         let active_base = active.is_some_and(|layer| state_bool(layer, "base"));
         let layer_geometry = authoring && !archive_refit && paste_available;
         // Why Copy, Paste and Delete are unavailable when the host has no writer.
+        let file_parts_only = self.cdmw_file_parts_only();
         let no_writer = |exact: &'static str| {
-            if free_edit {
+            if file_parts_only {
+                "Pasting is not possible after an import, or after you leave out or set up a part. Use Duplicate Selection in the Mesh menu instead."
+            } else if free_edit {
                 "Choose an output folder under Output before adding or removing geometry."
             } else {
                 exact

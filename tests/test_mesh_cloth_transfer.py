@@ -223,3 +223,30 @@ def test_transfer_refuses_active_fifth_bone_or_missing_guide_even_on_lower_lods(
     struct.pack_into("<2e", data, offset + 12, 9.0, 0.0)
     with pytest.raises(ValueError, match="missing cloth guide"):
         transfer_pac_cloth_bindings(bytes(data), source, {0: (POINTS, FACES, 0)})
+
+
+def test_a_lower_lod_too_far_from_its_full_model_follows_the_full_model(monkeypatch):
+    """Half of the game's cloth models have a last LOD this far from their own LOD0."""
+    from cdmw.modding import pac_cloth_transfer
+
+    source = _source()
+    monkeypatch.setattr(
+        pac_cloth_transfer, "spatial_transfer_distance_limit",
+        lambda vertices, _limit=pac_cloth_transfer.spatial_transfer_distance_limit: next(limits) * _limit(vertices))
+    targets = [tuple(value + 0.01 for value in point) for point in POINTS]
+    limits = iter((1.0, 0.0, 0.0, 0.0))
+    data = transfer_pac_cloth_bindings(source, source, {0: (targets, FACES, 0)})
+    levels = pac_cloth_lods(data)
+    rows = [[pac_cloth_binding(data, offset) for offset in level.submeshes[0].source_vertex_offsets]
+            for level in levels if len(level.submeshes[0].vertices) == len(POINTS)]
+    assert len(rows) > 1 and all(row == rows[0] for row in rows)
+
+
+def test_layers_that_touch_and_follow_different_guides_do_not_refuse_the_model():
+    from cdmw.modding.pac_cloth_transfer import _project
+
+    part = SimpleNamespace(vertices=[(0.0, 0.0, 0.0), (0.0, 0.0, 0.0)], faces=[])
+    bindings = [(0, (1, 0, 0, 0), (255, 0, 0, 0)), (0, (2, 0, 0, 0), (255, 0, 0, 0))]
+    assert _project(part, bindings, part.vertices, "Cape") == bindings
+    third = _project(part, bindings, [*part.vertices, (0.0, 0.0, 0.0)], "Cape")[2]
+    assert third[0] == 0 and set(third[1][:2]) == {1, 2} and sorted(third[2]) == [0, 0, 127, 128]

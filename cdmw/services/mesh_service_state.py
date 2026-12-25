@@ -339,6 +339,8 @@ class _MeshEditSession:
     # edits: (project path, source SHA-256, the draft generation it started from).
     history_recovery_target: tuple[Path, str, str] | None = None
     history_recovery_draft: tuple[object, bytes] | None = field(default=None, repr=False)
+    # The game's file as it was read; the shadow's own base is the state it opened at.
+    history_recovery_source_mesh: ParsedMesh | None = field(default=None, repr=False)
     history_journal_cache: tuple[object, object] | None = field(default=None, repr=False)
     skeleton: object | None = None
     skeleton_source: str = ""
@@ -376,6 +378,8 @@ class _MeshEditSession:
     native_editor_mesh_signature: tuple[object, ...] = ()
     native_editor_mesh_dirty: bool = False
     native_editor_mesh_dirty_counts: tuple[tuple[int, int], ...] = ()
+    #: The core's own edit count in its last report; it starts at 0 whenever the core opens the mesh.
+    native_editor_reported_revision: int | None = None
     # Why the last native geometry apply gave up. Six branches used to return a
     # bare None that the caller reported as one sentence, so a session where
     # every stroke was refused could not say which of the six it hit.

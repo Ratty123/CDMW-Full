@@ -65,6 +65,21 @@ def session_rebuilds_parts(session, output_policy: str | None = None) -> bool:
         part.source_vertex_stride == PAC_REBUILD_STRIDE for part in session.base_mesh.submeshes)
 
 
+def replacement_rebuilds_parts(session) -> bool:
+    """True once a part was imported, left out or given its own settings.
+
+    That output writes a changed part from the edited mesh, so a part may gain or lose
+    vertices and faces, while every part has to stay one of the file's own.
+    """
+    return (
+        session.output_policy == MeshOutputPolicy.REPLACEMENT_GAME_ASSET.value
+        and session.replacement_state is not None
+        and session.archive_refit_context is None
+        and session.hair_state is None
+        and bool(session.original_data)
+    )
+
+
 def selects_file_parts(session, selection) -> bool:
     """Whether ``selection`` names a part of the file, not only parts made while editing."""
     return any(int(index) < len(session.base_mesh.submeshes) for index in selection.source_indices)
@@ -171,6 +186,11 @@ def part_owner(base_mesh, part) -> int:
 
 def guard_single_file_topology(session, mesh, action, selection) -> None:
     """Refuse a command whose result the file could not hold, before the command runs."""
+    if replacement_rebuilds_parts(session):
+        chosen = {*selection.source_indices, *selection.vertex_map(), *selection.edge_map(), *selection.face_map()}
+        refuse_oversized_parts(mesh, action, sorted(index for index in chosen if 0 <= index < len(mesh.submeshes)),
+                               selection, lambda index: index)
+        return
     if not session_rebuilds_parts(session):
         return
     base = session.base_mesh
@@ -242,12 +262,13 @@ def _joined_parts(base, mesh, operations):
     return joined, rows
 
 
-def _joined_part(original, part, others):
+def joined_rows(part, others):
+    """``part`` with the vertices and faces of ``others`` after its own, and nothing about their origin."""
     fragments = [row for row in (part, *others) if row.vertices and row.faces]
     total = sum(len(row.vertices) for row in fragments)
     if total > TOPOLOGY_MAX_PAC_VERTEX_COUNT:
         raise PastedPartFoldBlocked(
-            f"'{original.name}' would hold {total:,} vertices with the parts made from it; a game part "
+            f"'{part.name}' would hold {total:,} vertices with the parts made from it; a game part "
             f"holds at most {TOPOLOGY_MAX_PAC_VERTEX_COUNT:,}."
         )
     result = copy.deepcopy(part)
@@ -257,20 +278,24 @@ def _joined_part(original, part, others):
         setattr(result, channel, [value for values in rows for value in values]
                 if all(len(values) == len(row.vertices) for values, row in zip(rows, fragments)) else [])
     result.tangents, result.tangent_signs, result.shader_masks = [], [], []
-    result.faces, origins, start = [], [], 0
+    result.faces, start = [], 0
     for row in fragments:
         result.faces.extend(tuple(int(corner) + start for corner in face) for face in row.faces)
-        origins.extend(_origins(original, row))
         start += len(row.vertices)
     result.topology_provenance = None
+    result.source_vertex_map, result.source_vertex_map_authority, result.source_vertex_offsets = [], "", []
+    result.vertex_count, result.face_count = len(result.vertices), len(result.faces)
+    return result, fragments
+
+
+def _joined_part(original, part, others):
+    result, fragments = joined_rows(part, others)
+    origins = [origin for row in fragments for origin in _origins(original, row)]
     result.source_vertex_map = [origin.direct_parent if origin is not None else -1 for origin in origins]
-    result.source_vertex_map_authority = ""
-    result.source_vertex_offsets = []
     if not topology_changed(original, result):
         # A whole part split off and joined again: the file's own records, in their order.
         result.source_vertex_map_authority = original.source_vertex_map_authority
         result.source_vertex_offsets = list(original.source_vertex_offsets)
-    result.vertex_count, result.face_count = len(result.vertices), len(result.faces)
     setattr(result, RECORD_ORIGINS_ATTRIBUTE, tuple(origins))
     return result
 

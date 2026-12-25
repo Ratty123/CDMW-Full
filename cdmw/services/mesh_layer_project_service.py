@@ -83,6 +83,35 @@ _BINARY_OUTPUT_KEYS = (
     ("source_vertex_offsets_output_path", "source-vertex-offsets"),
 )
 
+_LINEAGE_OUTPUT_KEYS = (
+    ("vertex_origin_offsets_output_path", "vertex-origin-offsets"),
+    ("vertex_origin_parents_output_path", "vertex-origin-parents"),
+    ("vertex_origin_weights_output_path", "vertex-origin-weights"),
+)
+
+
+def _lineage_part_indices(mesh: ParsedMesh, source_mesh: ParsedMesh | None) -> frozenset[int]:
+    """The parts whose vertices the mesh core can trace back to the game's file.
+
+    A continued draft needs that to be written the way it was before it closed.
+    The core starts counting at the part it was given, so for a split, joined or
+    imported part it names vertices of that part, not of the file.
+    """
+
+    known = set()
+    for index, (part, original) in enumerate(zip(mesh.submeshes, () if source_mesh is None else source_mesh.submeshes)):
+        if part.source_descriptor_offset != original.source_descriptor_offset:
+            continue
+        provenance = getattr(part, "topology_provenance", None)
+        if provenance is None:
+            if (len(part.vertices) == len(original.vertices) and part.faces == original.faces
+                    and list(part.source_vertex_offsets) == list(original.source_vertex_offsets)):
+                known.add(index)
+        elif (provenance.original_vertex_count == len(original.vertices)
+                and provenance.original_face_count == len(original.faces)):
+            known.add(index)
+    return frozenset(known)
+
 
 def discover_mesh_layer_project_context(mesh: ParsedMesh) -> dict[str, object]:
     """Read compatible Modify Original v1 metadata beside an imported clone."""
@@ -138,6 +167,7 @@ def save_mesh_layer_project(
     viewport_hidden_parts: Sequence[int] = (),
     prune_superseded: bool = True,
     publish: bool = True,
+    source_mesh: ParsedMesh | None = None,
 ) -> dict[str, object]:
     """Write one complete generation, then atomically point the project at it.
 
@@ -145,7 +175,8 @@ def save_mesh_layer_project(
     journal (P14), which prunes them itself. With ``publish`` False the
     generation is written but the project keeps pointing where it did (a Mesh
     Editor state that was not finished yet); the returned descriptor then names
-    it as ``current_generation`` without having been written.
+    it as ``current_generation`` without having been written. ``source_mesh`` is
+    the game's file as it was read, when the session has it.
     """
 
     stop = stop_event or threading.Event()
@@ -171,6 +202,9 @@ def save_mesh_layer_project(
     raw_summary_items = summary.get("submeshes") if isinstance(summary, Mapping) else None
     if not isinstance(raw_summary_items, list):
         raise RuntimeError("Native Mesh Editor did not return a snapshot summary")
+    # Replacement and hair output find their vertices by the donor record instead.
+    lineage = (_lineage_part_indices(mesh, source_mesh)
+               if replacement_state is None and hair_state is None else frozenset())
     summary_by_index: dict[int, Mapping[str, object]] = {}
     requests: list[dict[str, object]] = []
     for raw_item in raw_summary_items:
@@ -181,7 +215,7 @@ def save_mesh_layer_project(
             raise RuntimeError("Native Mesh Editor snapshot omitted a submesh index")
         summary_by_index[index] = raw_item
         request: dict[str, object] = {"index": index}
-        for key, suffix in _BINARY_OUTPUT_KEYS:
+        for key, suffix in _BINARY_OUTPUT_KEYS + (_LINEAGE_OUTPUT_KEYS if index in lineage else ()):
             request[key] = str(generation_dir / f"submesh-{index:05d}-{suffix}.bin")
         requests.append(request)
     raise_if_cancelled(stop, "Mesh layer autosave cancelled.")

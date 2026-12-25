@@ -36,7 +36,64 @@ def _native_clone_failure_detail(mesh: ParsedMesh, stage: str) -> str:
     return f"{stage}: {detail or 'native snapshot payload was unavailable or invalid'}"
 
 
+# What a draft saved about its own parts. The game's file does not know the vertices
+# a draft added or removed, the colours of an imported part or the bones it uses.
+_DRAFT_OWNED_PART_ATTRIBUTES = (
+    "uv_sets", "vertex_colors", "morph_targets", "morph_normals", "morph_tangents", "morph_weights",
+    "interchange_material", "interchange_skin", "interchange_transform", "interchange_node_index",
+    "interchange_vertex_ids", "source_bone_palette", "source_skin_weight_layout",
+)
+
+
 def _copy_mesh_validation_metadata(source: ParsedMesh, target: ParsedMesh) -> None:
+    _copy_mesh_level_validation_metadata(source, target)
+    for source_submesh, target_submesh in zip(tuple(source.submeshes or ()), tuple(target.submeshes or ())):
+        copy_extra_submesh_attrs(source_submesh, target_submesh)
+
+
+def _copy_draft_validation_metadata(source: ParsedMesh, target: ParsedMesh) -> None:
+    """Give a restored draft the opened file's metadata and leave what the draft says about its parts."""
+
+    _copy_mesh_level_validation_metadata(source, target)
+    for source_submesh, target_submesh in _draft_part_pairs(source, target):
+        kept = {
+            name: value for name in _DRAFT_OWNED_PART_ATTRIBUTES
+            if (value := getattr(target_submesh, name, None))
+        }
+        provenance = getattr(target_submesh, "topology_provenance", None)
+        if provenance is not None:
+            kept["topology_provenance"] = provenance
+            kept["source_vertex_map"] = target_submesh.source_vertex_map
+            kept["source_vertex_map_authority"] = target_submesh.source_vertex_map_authority
+        copy_extra_submesh_attrs(source_submesh, target_submesh)
+        for name, value in kept.items():
+            setattr(target_submesh, name, value)
+
+
+def _draft_part_pairs(source: ParsedMesh, target: ParsedMesh) -> list[tuple[object, object]]:
+    """Which part of the opened file each restored part came from.
+
+    A part that was deleted moves the later ones up, so the file's record of the
+    part decides where both have one, and the position only where they do not.
+    """
+
+    parts = tuple(source.submeshes or ())
+    restored = tuple(target.submeshes or ())
+    records = [int(getattr(part, "source_descriptor_offset", -1)) for part in parts]
+    if min(records, default=-1) < 0 or len(set(records)) != len(records):
+        return list(zip(parts, restored))
+    by_record = dict(zip(records, parts))
+    pairs = []
+    for index, part in enumerate(restored):
+        original = by_record.get(int(getattr(part, "source_descriptor_offset", -1)))
+        if original is None and len(restored) == len(parts):
+            original = parts[index]
+        if original is not None:
+            pairs.append((original, part))
+    return pairs
+
+
+def _copy_mesh_level_validation_metadata(source: ParsedMesh, target: ParsedMesh) -> None:
     for name in (
         "_cdmw_original_data",
         "_cdmw_mesh_asset_parse_confidence",
@@ -62,8 +119,6 @@ def _copy_mesh_validation_metadata(source: ParsedMesh, target: ParsedMesh) -> No
             setattr(target, name, value)
             continue
         setattr(target, name, copy.deepcopy(value))
-    for source_submesh, target_submesh in zip(tuple(source.submeshes or ()), tuple(target.submeshes or ())):
-        copy_extra_submesh_attrs(source_submesh, target_submesh)
 
 
 def _displayed_level_view(mesh: ParsedMesh) -> ParsedMesh:

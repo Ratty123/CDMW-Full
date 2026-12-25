@@ -12,6 +12,10 @@ from .pac_cloth import pac_cloth_binding, pac_cloth_lods
 from .pac_cloth_guides import decode_pac_cloth_guides
 
 
+class _TooFarFromSurface(ValueError):
+    """A vertex has no surface close enough to take a cloth binding from."""
+
+
 def _interpolate(bindings, corners, factors):
     """Interpolate guide influence separately from the normalized guide mix."""
     if max(factors) >= 1.0 - 1e-8:
@@ -52,21 +56,21 @@ def _interpolate(bindings, corners, factors):
 def _project(part, bindings, targets, label):
     """Sample only this part's own LOD. Exact vertices avoid a surface search."""
     known = {}
-    ambiguous = set()
-    for position, binding in zip(part.vertices, bindings, strict=True):
-        key = tuple(position)
-        if key in known and known[key] != binding:
-            ambiguous.add(key)
-        known[key] = binding
+    for row, position in enumerate(part.vertices):
+        known.setdefault(tuple(position), []).append(row)
     projected = []
     missing = []
     for index, position in enumerate(targets):
-        key = tuple(position)
-        if key in ambiguous:
-            raise ValueError(f"{label} has conflicting cloth bindings at coincident vertices.")
-        if key not in known:
+        rows = known.get(tuple(position))
+        if rows is None:
             missing.append(index)
-        projected.append(known.get(key))
+            projected.append(None)
+        elif index in rows:
+            projected.append(bindings[index])
+        else:
+            # Layers that touch here can follow different guides: use the mix of them.
+            choices = [row for n, row in enumerate(rows) if bindings[row] not in [bindings[r] for r in rows[:n]]]
+            projected.append(_interpolate(bindings, choices, [1.0 / len(choices)] * len(choices)))
     if not missing:
         return projected
     faces = [face for face in part.faces if len({tuple(part.vertices[i]) for i in face}) == 3]
@@ -82,10 +86,8 @@ def _project(part, bindings, targets, label):
     reach = spatial_transfer_distance_limit(part.vertices)
     for index, sample in zip(missing, samples, strict=True):
         if sample.source_face is None or sample.distance > reach:
-            raise ValueError(f"{label} vertex {index} is too far from the original surface to transfer cloth "
-                             f"({sample.distance:.5g}, limit {reach:.5g}). Align the mesh or create new guides.")
-        if any(tuple(part.vertices[i]) in ambiguous for i in sample.bone_indices):
-            raise ValueError(f"{label} has conflicting cloth bindings at coincident vertices.")
+            raise _TooFarFromSurface(f"{label} vertex {index} is too far from the original surface to transfer cloth "
+                                     f"({sample.distance:.5g}, limit {reach:.5g}). Align the mesh or create new guides.")
         projected[index] = _interpolate(bindings, sample.bone_indices, sample.bone_weights)
     return projected
 
@@ -122,7 +124,9 @@ def transfer_pac_cloth_bindings(
     Use the immutable import frame for projection. Sculpting or moving the mesh
     later must not cause vertices to slide between guides. The replacement writer
     packs the full LOD0 topology in every rebuilt level. Check that the packed
-    vertex order agrees before using that frame.
+    vertex order agrees before using that frame. A simplified surface can be too far
+    away from its own full model. Every level follows the same guides, so such a level
+    takes the bindings found on LOD0.
 
     Each frame is ``(positions, faces, kept)``. With ``kept``, that many leading vertices
     are the part's own: every rebuilt level holds the full LOD0 mesh, so they keep their
@@ -143,7 +147,7 @@ def transfer_pac_cloth_bindings(
                                           for i in frames):
         raise ValueError("Cloth transfer cannot match the original PAC part and LOD layout.")
     result = bytearray(rebuilt)
-    transferred, first = set(), {}
+    transferred, full = set(), {}
     for lod, (source, target) in enumerate(zip(sources, targets, strict=True)):
         if len(source.submeshes) != len(target.submeshes):
             raise ValueError("Cloth transfer cannot match the replacement to its original parts.")
@@ -159,13 +163,19 @@ def transfer_pac_cloth_bindings(
             if any(bindings):
                 positions, faces, kept = frames[index]
                 if len(positions) == len(imported.vertices) and list(faces) == imported.faces:
-                    if kept and index in first:
-                        projected = first[index]
-                    elif kept:
-                        projected = _project(donor, bindings, positions[:kept], label)
-                        first[index] = projected = projected + [None] * (len(positions) - kept)
+                    if kept and index in full:
+                        projected = full[index]
                     else:
-                        projected = _project(donor, bindings, positions, label)
+                        try:
+                            projected = _project(donor, bindings, positions[:kept or None], label)
+                        except _TooFarFromSurface:
+                            if index not in full:
+                                raise
+                            projected = full[index]
+                        else:
+                            projected += [None] * (len(positions) - len(projected))
+                    if kept or not lod:
+                        full[index] = projected
                 elif lod and imported.faces == donor.faces and imported.vertices == source.submeshes[index].vertices:
                     # The writer retained a distinct, unchanged lower LOD.
                     projected = bindings

@@ -128,7 +128,8 @@ def validate_with_rebuilt_parts(snapshot, validate):
 
     refused = parts_the_exact_writer_refuses(snapshot)
     report = validate(without_parts(snapshot, refused) if refused else snapshot)
-    if not report.ok:
+    # Weights that changed without a weight edit are a fault, not something to rebuild.
+    if not report.ok and all(issue.code != "skinning_data_changed" for issue in report.blockers):
         changed = _topology_changed_parts(snapshot)
         if set(changed) - set(refused):
             retry = validate(without_parts(snapshot, changed))

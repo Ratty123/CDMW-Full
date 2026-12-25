@@ -481,37 +481,6 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         self.status_message_requested.emit(text, True)
         if getattr(self.standalone_rebuild_report_worker, "pac_only", False):
             _tab.QMessageBox.warning(self, "Export PAC As…", text)
-    def _standalone_rebuilt_asset_handoff_payload(self, *, action: str) -> tuple[_tab.ArchiveEntry, Path] | None:
-        if not self._standalone_rebuild_report_current():
-            self.status_message_requested.emit(f"Rebuild a patched asset before {action} it.", True)
-            return None
-        target = self._current_target_entry()
-        if not isinstance(target, _tab.ArchiveEntry):
-            self.status_message_requested.emit(
-                f"Open Mesh Editor from an archive target before {action} a rebuilt asset.",
-                True,
-            )
-            return None
-        output_path = self.standalone_last_rebuilt_asset_path
-        if output_path is None:
-            raw_output = str(getattr(self.standalone_last_rebuild_report, "output_path", "") or "").strip()
-            output_path = Path(raw_output) if raw_output else None
-        if output_path is None or not output_path.is_file():
-            self.status_message_requested.emit(f"Rebuild a patched asset before {action} it.", True)
-            return None
-        return target, output_path
-    def _preview_standalone_rebuilt_asset_requested(self) -> None:
-        payload = self._standalone_rebuilt_asset_handoff_payload(action="previewing")
-        if payload is None:
-            return
-        target, output_path = payload
-        self.preview_rebuilt_asset_requested.emit(target, output_path)
-    def _package_standalone_rebuilt_asset_requested(self) -> None:
-        payload = self._standalone_rebuilt_asset_handoff_payload(action="packaging")
-        if payload is None:
-            return
-        target, output_path = payload
-        self.package_rebuilt_asset_requested.emit(target, output_path)
     def _cleanup_standalone_rebuild_report_worker(
         self,
         thread: QThread,
@@ -576,10 +545,6 @@ class MeshEditorReportsMixin(MeshEditorDirectOutputMixin):
         return bool(state and (state.companion_files or any(part.physics_profiles for part in state.parts) or (
             state.target_path.lower().endswith(".pam") and any(file.path.lower().endswith(".pamlod") for file in state.dependencies)
         )))
-    def _set_preview_rebuilt_asset_button_enabled(self, enabled: bool) -> None:
-        button = getattr(self.standalone_workspace, "build_mod_button", None)
-        if button is not None:
-            button.setEnabled(bool(enabled))
     def _standalone_export_validation_ok(self) -> bool:
         refresh_ui_state = getattr(self, "_refresh_mesh_editor_ui_state", None)
         if callable(refresh_ui_state):
