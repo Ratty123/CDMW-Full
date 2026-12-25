@@ -9,8 +9,10 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Iterable
 
+from cdmw.domain.cancellation import without_pause
 from cdmw.models import ArchiveEntry, clamp_model_preview_render_settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,6 +32,13 @@ class NewItemPreviewWarmup:
 
     def is_set(self) -> bool:
         return self.stop_event.is_set() or bool(getattr(self.parent_stop, "is_set", lambda: False)())
+
+    def without_pause(self) -> SimpleNamespace:
+        """The same cancellation once the job holds the preview helper that other previews wait for."""
+
+        parent = without_pause(self.parent_stop)
+        return SimpleNamespace(is_set=lambda: self.stop_event.is_set() or bool(
+            getattr(parent, "is_set", lambda: False)()))
 
     def offer(self, entries: Iterable[ArchiveEntry]) -> None:
         if self.cache_root is None or self.thread is not None or self.is_set():
@@ -70,7 +79,7 @@ class NewItemPreviewWarmup:
             attempt = run_native_preview_core_preview_job(
                 entry, cache_root=self.cache_root, render_settings=self.render_settings,
                 package_root=Path(entry.pamt_path).parent.parent, output_root=output,
-                timeout_seconds=8.0, stop_event=self,
+                timeout_seconds=8.0, stop_event=self.without_pause(),
                 inactivity_timeout_seconds=15.0, max_total_timeout_seconds=60.0,
             )
             status = attempt.status

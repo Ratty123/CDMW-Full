@@ -75,6 +75,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 
 ### Fixed
 
+- **Edit in Blender** and other tools that look through the game files no longer hang when you use them right after CDMW starts. They could wait for good on data that **Create New Item** reads in the background.
 - **Combine into one mod** in **Drafts & Mods** accepts two new items made in one sitting, and a new item together with a mesh or texture mod. A mod that does not fit is named with the file and what to do.
 - **Drafts & Mods** says when a mod brings a model of its own, and why a mod without a model cannot be continued.
 - **Blender Bridge** leaves out the cube of an empty Blender scene when it reads your own pieces.

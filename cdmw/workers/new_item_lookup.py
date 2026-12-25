@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import threading
 import time
+from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QThread, Qt, QTimer, Signal
 
@@ -52,6 +53,14 @@ class NewItemPreloadGate:
         while self._paused.is_set() and not self._foreground.is_set():
             if stop.wait(0.025):
                 return True
+        return self._cancelled_after_yield()
+
+    def without_pause(self):
+        """The same cancellation for work under a lock, which a pause must not keep closed."""
+        return SimpleNamespace(is_set=self._cancelled_after_yield)
+
+    def _cancelled_after_yield(self):
+        stop = self._stop
         # A QThread still shares Python's interpreter lock with Qt callbacks.
         # Bound each CPU burst even when the application is idle.
         now = time.perf_counter()

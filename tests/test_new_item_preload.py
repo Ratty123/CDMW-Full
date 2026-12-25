@@ -205,3 +205,104 @@ def test_snapshot_preload_pauses_between_rows_of_a_table(tmp_path, monkeypatch, 
         gate.resume()
         thread.join(10)
         assert not thread.is_alive()
+
+
+def _opened_while_the_preload_is_paused(source, hold, foreground):
+    """Pause the preload where ``hold`` says it holds a lock; ``foreground`` needs that lock next."""
+
+    gate, stop = NewItemPreloadGate(), threading.Event()
+    paused, failures, results = threading.Event(), [], []
+
+    def run(work, *arguments):
+        try:
+            results.append(work(*arguments))
+        except Exception as exc:  # noqa: BLE001 - shown by the assertion below
+            failures.append(exc)
+
+    preload = threading.Thread(target=run, args=(hold, gate, stop, paused), daemon=True)
+    preload.start()
+    try:
+        assert paused.wait(5)
+        needed = threading.Thread(target=run, args=(foreground,), daemon=True)
+        needed.start()
+        needed.join(5)
+        assert not needed.is_alive(), "the foreground work waits for a lock that the paused preload keeps"
+        assert not failures and results
+    finally:
+        stop.set()
+        gate.resume()
+        preload.join(5)
+    assert not preload.is_alive()
+
+
+def test_a_paused_preload_does_not_keep_the_catalogue_from_other_features(tmp_path, monkeypatch):
+    from cdmw.core import archive_resident_index as resident
+    from tests.archive_resident_index_fixtures import write_resident_index
+
+    entries = parse_archive_pamt(build_package(tmp_path, {f"texture/item_{index}.dds": b"x" for index in range(40)}))
+    source = write_resident_index(tmp_path, entries, tmp_path / "paused")
+    validate = resident.ResidentArchiveIndex.validate_sources
+
+    def hold(gate, stop, paused):
+        def pause_first(self, stop_event=None):
+            # The Mesh Editor starts an export just after the preload took the lock.
+            if threading.current_thread() is worker:
+                gate.pause()
+                paused.set()
+            return validate(self, stop_event)
+
+        worker = threading.current_thread()
+        monkeypatch.setattr(resident.ResidentArchiveIndex, "validate_sources", pause_first)
+        return source.open(gate.bind(stop))
+
+    monkeypatch.setattr(resident, "_CACHE", type(resident._CACHE)())
+    _opened_while_the_preload_is_paused(source, hold, lambda: len(source.open()))
+
+
+def test_a_paused_preload_does_not_keep_the_file_kinds_from_other_features(tmp_path, monkeypatch):
+    from cdmw.core import archive_resident_index as resident
+    from tests.archive_resident_index_fixtures import write_resident_index
+
+    entries = parse_archive_pamt(build_package(tmp_path, {f"texture/item_{index}.dds": b"x" for index in range(40)}))
+    source = write_resident_index(tmp_path, entries, tmp_path / "kinds")
+    monkeypatch.setattr(resident, "_CACHE", type(resident._CACHE)())
+    catalogue = source.open()
+    extension_ids = resident.ResidentArchiveIndex._extension_ids
+
+    def hold(gate, stop, paused):
+        def pause_first(self, stop_event=None):
+            if threading.current_thread() is worker:
+                gate.pause()
+                paused.set()
+            return extension_ids(self, stop_event)
+
+        worker = threading.current_thread()
+        monkeypatch.setattr(resident.ResidentArchiveIndex, "_extension_ids", pause_first)
+        return len(catalogue._extension_rows(".dds", gate.bind(stop)))
+
+    _opened_while_the_preload_is_paused(source, hold, lambda: len(list(catalogue.matching((".dds",)))))
+
+
+def test_a_paused_preload_finishes_the_preview_job_that_other_previews_wait_for(tmp_path, monkeypatch):
+    from cdmw.services import preview_rendering_service
+    from cdmw.workers.new_item_preview_warmup import NewItemPreviewWarmup
+
+    entry = parse_archive_pamt(build_package(tmp_path, {"character/model/1_pc/a.pac": b"x"}))[0]
+    entry.comp_size = 40_000
+    gate = NewItemPreloadGate().bind(threading.Event())
+    checked = threading.Event()
+
+    def job(_entry, *, stop_event, **_options):
+        gate.pause()  # the job runs and holds the helper; the Mesh Editor pauses the preload
+        assert not stop_event.is_set()
+        checked.set()
+        return SimpleNamespace(status="ready")
+
+    monkeypatch.setattr(preview_rendering_service, "run_native_preview_core_preview_job", job)
+    warmup = NewItemPreviewWarmup(tmp_path, None, gate)
+    warmup.offer((entry,))
+    try:
+        assert checked.wait(5)
+    finally:
+        gate.resume()
+        warmup.finish()

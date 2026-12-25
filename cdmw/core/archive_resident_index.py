@@ -22,7 +22,7 @@ import time
 from types import SimpleNamespace
 
 from cdmw.domain.archives.discovery import BUILTIN_IGNORED_ARCHIVE_FOLDERS, normalize_ignored_archive_folders
-from cdmw.domain.cancellation import raise_if_cancelled
+from cdmw.domain.cancellation import raise_if_cancelled, without_pause
 from cdmw.models import ArchiveEntry
 
 _HEADER = struct.Struct("<8sIIQQQQ")
@@ -75,8 +75,10 @@ class ResidentArchiveSource:
         if callable(stop_event):
             stop_event = SimpleNamespace(is_set=stop_event)
         key = (self.index_path, self.fingerprint, self.ignored_folders, self.use_default_ignored_folders)
+        raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
         while not _CACHE_LOCK.acquire(timeout=.05):
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
+        stop_event = without_pause(stop_event)
         try:
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
             index = _CACHE.get(key)
@@ -617,8 +619,10 @@ class ResidentArchiveIndex(Sequence[ArchiveEntry]):
 
     def _prepare_extensions(self, stop_event=None):
         stop_event = _stop_token(stop_event)
+        raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
         while not self._extension_lock.acquire(timeout=.05):
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
+        stop_event = without_pause(stop_event)
         try:
             raise_if_cancelled(stop_event, "Archive catalogue loading cancelled.")
             if self._extensions is not None:
