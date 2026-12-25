@@ -452,6 +452,11 @@ def run_replacement_command(authoring, command, args, stop_event):
         _set_material_picks(authoring, pending, selected, pending.selected_existing_xml)
         return {"status": "cleared_existing_material"}
     snapshot = service.capture_export_snapshot(session_id, stop_event=stop_event)
+    if snapshot.replacement_state is None:
+        from cdmw.services.mesh_replacement_added_parts import join_added_parts
+        chosen = args.get("part_ids") if isinstance(args.get("part_ids"), (list, tuple)) else ()
+        snapshot = join_added_parts(snapshot, service._session(session_id).base_mesh, [
+            part["index"] for part in replacement_ui_state(authoring)["parts"] if part["id"] in chosen])
     entry = args.get("_archive_entry")
     dependencies = ()
     if snapshot.replacement_state is None and command in {"replacement_choose", "replacement_include", "replacement_islands", "replacement_cloth", "replacement_guides", "replacement_weapon_collisions", "replacement_collision_volumes", "replacement_jiggle", "replacement_physics_profile", "replacement_translucency", "replacement_emission", "replacement_shader_controls", "replacement_material_colours"}:

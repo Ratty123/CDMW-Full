@@ -325,11 +325,15 @@ MeshSessionSubmesh mesh_session_submesh_from_item(const JsonValue& item) {
         stored_submesh.source_face_indices = identity_indices(stored_submesh.faces.size());
     }
     // A raw-compaction map (the store dropped malformed caller rows, so
-    // compact offset i came from raw row input_face_offsets[i]) is strictly
-    // increasing. Ancestor bookkeeping from an earlier Subdivide repeats a
-    // parent per child and never qualifies, so it cannot become a
-    // face-selection translation space here.
-    if (valid_source_faces && !source_face_indices_are_identity(stored_submesh.source_face_indices)) {
+    // compact offset i came from raw row input_face_offsets[i]) is a
+    // face-selection translation space, and only the caller knows it is one.
+    // The lineage of a part with deleted faces is strictly increasing as well;
+    // reading that as a selection space moved every later selection onto other
+    // faces once the part was stored again.
+    const bool faces_are_input_rows = item.get("faces") != nullptr
+        || bool_or(item.get("source_faces_are_input_rows"), false);
+    if (faces_are_input_rows && valid_source_faces
+        && !source_face_indices_are_identity(stored_submesh.source_face_indices)) {
         bool strictly_increasing = true;
         for (std::size_t offset = 1; offset < stored_submesh.source_face_indices.size(); ++offset) {
             if (stored_submesh.source_face_indices[offset] <= stored_submesh.source_face_indices[offset - 1]) {

@@ -1817,6 +1817,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
             # New rows live only in the resident session until it is read back;
             # a Fit that moved no vertex must still be read back before export.
             session.native_editor_mesh_dirty = True
+            session.native_editor_reported_revision = None
             if not session.native_editor_mesh_dirty_counts:
                 session.native_editor_mesh_dirty_counts = tuple(
                     (len(part.vertices), len(part.faces)) for part in session.working_mesh.submeshes)
@@ -2311,6 +2312,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
                 raise RuntimeError("Resident C++ morph report omitted submesh counts.")
             session.native_editor_mesh_dirty = True
             session.native_editor_mesh_dirty_counts = counts
+            session.native_editor_reported_revision = None
             _apply_native_editor_dirty_counts(session)
             # A native fit/morph admits position and regenerated-normal edits,
             # just like a viewport transaction. Keep this ledger complete when

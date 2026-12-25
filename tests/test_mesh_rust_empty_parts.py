@@ -136,7 +136,7 @@ def test_exact_finish_keeps_an_earlier_other_part_edit_and_refuses_unsafe_draws(
         session.run_command(request)
         finish = fixtures._request(session, "finish_request", 3)
         if unsupported_bounds:
-            with pytest.raises(RustMeshValidationError, match="Exact game-asset writer rejected"):
+            with pytest.raises(RustMeshValidationError, match="no geometry left"):
                 session.finish(finish)
             assert not session.closed
             assert service.session_view(view.session_id).revision == 0

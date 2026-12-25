@@ -193,6 +193,7 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             state = replace(state, parts=tuple(
                 replace(part, included=False) if part.part_id in fully_excluded else part
                 for part in state.parts))
+    displayed = snapshot.mesh
     snapshot = replace(snapshot, mesh=replacement_source_mesh(snapshot.mesh, state, original))
     mappings = [StaticSubmeshMapping(
         part.target_index, original.submeshes[part.target_index].name,
@@ -351,10 +352,14 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
             if edited_skin_targets:
                 data = _patch_exact_pac_skin_weights(written, weighted, data, data,
                                                     frozenset(edited_skin_targets))
-    transfers = {
-        part.target_index: (part.import_positions, snapshot.mesh.submeshes[indices[part.part_id]].faces)
-        for part in state.parts if part.included and part.transfer_cloth
-    }
+    transfers = {}
+    for part in state.parts:
+        if part.included and part.transfer_cloth:
+            shown = displayed.submeshes[indices[part.part_id]]
+            # The import's own positions, unless an edit since then added or removed vertices.
+            positions = (part.import_positions if len(part.import_positions) == len(shown.vertices)
+                         else shown.vertices)
+            transfers[part.target_index] = positions, shown.faces
     if transfers:
         from cdmw.modding.pac_cloth_transfer import transfer_pac_cloth_bindings
         data = transfer_pac_cloth_bindings(snapshot.original_data, data, transfers,

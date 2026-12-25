@@ -3854,6 +3854,44 @@ fn integrated_a_single_game_file_takes_every_mesh_command_without_free_edit() ->
 }
 
 #[test]
+fn integrated_an_import_keeps_the_mesh_commands_but_makes_no_new_part() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 980.0),
+    );
+    ui.application.cdmw_state["output_policy"] = json!("replacement_game_asset");
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(1);
+    ui.application.cdmw_state["file_parts_only"] = json!(true);
+    ui.application.selection_domain = SelectionDomain::Face;
+    ui.application
+        .handle_actions(vec![UiAction::SelectAllFaces]);
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the mod. A part with added geometry uses the edited mesh at every distance.",
+    )?;
+    assert!(ui.label_rect("Switch to Free Edit").is_none());
+    for (label, action, taken) in [
+        ("Duplicate Selection", "duplicate", true),
+        ("Subdivide", "subdivide", true),
+        ("Split", "split", true),
+        ("Separate", "separate", false),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert_eq!(
+            has_topology_action(&ui.actions_from_click(label)?, action),
+            taken,
+            "{label}"
+        );
+    }
+    ui.open_menu(CdmwTopMenu::Select);
+    assert!(!has_topology_action(
+        &ui.actions_from_click("Create Part")?,
+        "separate"
+    ));
+    Ok(())
+}
+
+#[test]
 fn integrated_exact_layers_paste_into_game_parts_when_the_host_has_a_writer() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,

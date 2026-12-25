@@ -494,7 +494,7 @@ def test_capture_export_snapshot_rejects_stale_service_or_native_revision(tmp_pa
 
     session.native_editor_mesh_dirty = True
     session.native_editor_session_ready = True
-    session.revision = 4
+    session.native_editor_reported_revision = 4
     with patch(
         "cdmw.services.mesh_service.export_native_mesh_editor_session_snapshot",
         return_value={"edit_revision": 3},

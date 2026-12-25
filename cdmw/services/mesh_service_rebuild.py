@@ -383,9 +383,10 @@ class MeshRebuildServiceMixin:
                 if not isinstance(summary_before, Mapping):
                     raise RuntimeError("native mesh editor export snapshot failed")
                 native_revision = int(summary_before.get("edit_revision", -1) or 0)
-                if native_revision != captured_revision:
+                reported_revision = session.native_editor_reported_revision
+                if reported_revision is not None and native_revision != reported_revision:
                     raise RuntimeError(
-                        f"native mesh export revision mismatch: service={captured_revision}, native={native_revision}"
+                        f"native mesh export revision mismatch: service={reported_revision}, native={native_revision}"
                     )
                 mesh = _service_call(
                     "_clone_mesh_for_service_native_snapshot",
