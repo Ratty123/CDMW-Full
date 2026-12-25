@@ -454,3 +454,33 @@ def test_carry_retime_and_combat_structural_edit_compose_on_same_chart(tmp_path)
     assert outcome.saved, outcome.problems
     redecoded = decode_action_chart((outcome.results[0].root / CHART).read_bytes(), virtual_path=CHART)
     assert len(redecoded.animations[0].events) == 4
+
+
+def test_the_shown_chart_is_the_same_however_the_edits_came_in(monkeypatch):
+    """`_DraftChartViews` keeps the bytes between edits; adding, undoing and changing one must not show."""
+
+    from cdmw.services import motion_mod_compose as compose
+
+    data = SHIPPED[PATH]
+    edits = [
+        {"type": "value", "field": "event.end", "value": 0.7, "animation": 0, "item": 1},
+        {"type": "value", "field": "event.begin", "value": 0.2, "animation": 0, "item": 1},
+        {"type": "value", "field": "event.begin", "value": 0.4, "animation": 0, "item": 0},
+        {"type": "resource", "animation": 0, "clip": "character/anim/other.paa"},
+        {"type": "value", "field": "event.end", "value": 0.9, "animation": 0, "item": 0},
+    ]
+
+    def fresh(chosen):
+        return compose._combat_step(PATH, chosen)(data)
+
+    views = compose._DraftChartViews()
+    changed = [*edits[:2], dict(edits[2], value=0.5), *edits[3:]]
+    for chosen in ([], edits[:1], edits[:2], edits[:3], edits[:4], edits, edits[:4], edits[:2], changed, edits[1:], edits):
+        assert views.view(data, PATH, tuple(chosen)) == fresh(chosen), len(chosen)
+
+    applied = []
+    apply_group = compose._apply_combat_group
+    monkeypatch.setattr(compose, "_apply_combat_group",
+                        lambda *args: applied.append(len(args[2])) or apply_group(*args))
+    views.view(data, PATH, (*edits, {"type": "resource", "animation": 1, "clip": "character/anim/other.paa"}))
+    assert len(applied) == 2  # the last run, which could have grown, and the new edit; not all before them

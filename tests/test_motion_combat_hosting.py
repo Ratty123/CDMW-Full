@@ -53,7 +53,7 @@ def test_the_prefab_search_reads_only_the_file_index(qt_app, monkeypatch, tmp_pa
 
     read = []
     empty = chart_archive_index(tmp_path, scan=lambda _root: [])
-    monkeypatch.setattr(actions, "chart_archive_index", lambda root: read.append(root) or empty)
+    monkeypatch.setattr(actions, "chart_archive_index", lambda root, **_options: read.append(root) or empty)
     monkeypatch.setattr(actions, "prepare_speed_tuning", lambda *a, **k: pytest.fail("the sets must not be read"))
     browser = _browser()
     workspace = browser.create_speed_workspace()

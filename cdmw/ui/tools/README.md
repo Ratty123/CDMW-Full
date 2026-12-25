@@ -149,7 +149,7 @@ changing the ticks voids the preview. **Update Mods** publishes each step atomic
 refuses when the game changed since the preview. A loose CDMW mod is rebuilt in place; a
 packed one is rebuilt into `<name> - rebased` beside it and the original stays. UI & HUD
 Studio, Atmosphere & Weather and `.cdpatch` mods are rebuilt through their own exporters.
-**Open the Project** opens Drafts & Mods but does not select the project.
+**Open the Project** opens Drafts & Mods with the project selected.
 **Export Report...** saves the sanitized Patch Health Report. Buttons on both pages appear when
 they have something to work on, and one button at a time is highlighted as the next step
 (`cdmw/ui/next_step.py`).

@@ -719,11 +719,9 @@ class StartupPromptMixin:
         if bool(getattr(self, "_startup_archive_path_prompt_handled", False)):
             return
         if not self.archive.archive_package_root_edit.text().strip():
-            if not self._prompt_for_archive_package_root_if_missing(
-                reason="startup",
-                after_autodetect=self._show_first_run_guide_if_needed,
-            ):
-                return
+            # A slow start gets here from the splash screen. The folder window is still to come,
+            # and a message box in front of it would hold the start until somebody answers.
+            return
         self.show_first_run_guide_on_launch = False
         self.settings.setValue("ui/startup_setup_shown", True)
         self.settings.sync()
@@ -804,6 +802,7 @@ class StartupPromptMixin:
             return False
         self._startup_archive_path_prompt_handled = True
         self._update_startup_splash("Choose Crimson Desert path...")
+        from cdmw.ui.shell.close_controller import register_transient_worker_controller
         from cdmw.ui.shell.startup_dialogs import StartupArchivePathDialog
 
         dialog = StartupArchivePathDialog(
@@ -821,6 +820,8 @@ class StartupPromptMixin:
         dialog.setModal(False)
         self._startup_archive_path_dialog = dialog
         self._startup_archive_path_prompt_open = True
+        # The window has no parent, so closing CDMW finds its search for the game only through this.
+        register_transient_worker_controller(self, dialog)
         dialog.finished.connect(
             lambda result, target=dialog, callback=on_finished: self._complete_startup_archive_path_prompt(
                 target,

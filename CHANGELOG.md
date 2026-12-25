@@ -101,6 +101,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Mounted in DMM** checks its files when the archives finish loading, and says why a check failed.
 - Previews, searches and exports open the archives again after CDMW had to restart its archive reader. They failed until you scanned the archives yourself.
 - CDMW leaves the archives unloaded after a crash only when the crash happened while it started. Before, Browse Archives also came up empty after Windows had shut down or CDMW had been closed by force. It now also says so and offers to load them.
+- Closing CDMW right after a first start no longer ends in a crash while it still searches the PC for the game folder. On a slow PC, the first start also no longer waits behind the splash screen for an answer to a message box.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
 - **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again.

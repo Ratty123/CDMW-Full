@@ -1682,7 +1682,7 @@ class AnimationEditorMixin:
         if not path:
             return
         try:
-            write_glb(path, skeleton, clip, name=name)
+            write_glb(path, skeleton, clip, name=name, armature=True)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Export for Blender", str(exc))
             return

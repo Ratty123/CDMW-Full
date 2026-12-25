@@ -449,12 +449,15 @@ class ShellStartupControllerTests(unittest.TestCase):
             window = _RemoteStartupDispatchWindow(Path(temp_dir))
             asked: list[str] = []
             window._preference_bool = lambda key, default: asked.append(key) or key != "load_archives_at_start"
+            shown: list[str] = []
+            window.set_status_message = shown.append
             self.assertFalse(window._startup_archive_autoload_expected())
             with patch("cdmw.ui.shell.startup_controller.QTimer.singleShot") as single_shot:
                 window._maybe_autoload_archive_on_startup()
             single_shot.assert_not_called()
             self.assertEqual(["running"], window.heartbeats)
             self.assertEqual(1, window.releases)
+            self.assertIn("Auto-load turned off", shown[0])
             # The key every earlier version saved as off, and never read, does not decide this.
             self.assertNotIn("auto_load_archive_on_startup", asked)
 
