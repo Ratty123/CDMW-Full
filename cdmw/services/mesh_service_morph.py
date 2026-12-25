@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+import re
 import sys
 import threading
 import time
@@ -38,6 +39,7 @@ from cdmw.modding.mesh_native_core import (
     create_native_mesh_editor_morph_runtime_snapshot,
     dispose_native_mesh_editor_morph_runtime_snapshot,
     last_native_mesh_core_job_error,
+    last_native_mesh_core_job_rejection,
     native_mesh_core_available,
     native_mesh_editor_session_command,
     native_mesh_editor_session_preview_triangle_groups,
@@ -1996,7 +1998,7 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         self._require_no_pending_morph_authoring(session, include_baseline=True)
         data = self._morph_sessions.get(session.session_id)
         if isinstance(data, _MeshMorphSessionData) and data.state is not None and data.state.unbaked:
-            raise RuntimeError("Bake or Reset active Morph & Refit values before editing profile definitions.")
+            raise RuntimeError("Bake or reset the sliders in Morph & Refit before you change a profile.")
 
     def _required_morph_data(self, session: _MeshEditSession) -> _MeshMorphSessionData:
         data = self._morph_sessions.get(session.session_id)
@@ -2196,11 +2198,14 @@ class MeshMorphServiceMixin(MeshMorphLayerMixin, MeshMorphAuthoringMixin, MeshMo
         request["include_edit_report"] = True
         started = time.perf_counter()
         # Layered outfits can take longer than 30 seconds to fit. Slider and
-        # preset changes also recompose the fit, so share one bounded budget.
-        report = native_mesh_editor_session_command(command, session.session_id, request, timeout_seconds=90.0)
+        # preset changes also recompose the fit, so share one bounded budget. The
+        # helper gives up a long fit itself after 75 seconds and keeps its state;
+        # being stopped from here would lose every Morph & Refit setting.
+        report = native_mesh_editor_session_command(command, session.session_id, request, timeout_seconds=120.0)
         if not isinstance(report, Mapping) or str(report.get("status") or "").lower() != "ok":
-            reason = last_native_mesh_core_job_error() if report is None else ""
-            raise RuntimeError(_report_error(report, reason or f"Resident C++ {command} failed."))
+            reason = (last_native_mesh_core_job_rejection() or last_native_mesh_core_job_error()) if report is None else ""
+            raise RuntimeError(_fit_refusal_text(
+                _report_error(report, reason or f"Resident C++ {command} failed."), session.working_mesh))
         # From this point the resident runtime may already have changed. Move
         # the scalar CAS token before every fallible bookkeeping operation.
         session.morph_session_revision += 1
@@ -2619,6 +2624,22 @@ def _morph_query_failure(command: str, job_error: str, timeout_seconds: float) -
     if reason:
         return f"Resident C++ {command} failed: {reason}"
     return f"Resident C++ {command} failed."
+
+
+def _fit_refusal_text(message: str, mesh: ParsedMesh) -> str:
+    """Name the parts of a refused fit. The helper only knows their numbers."""
+
+    if not message.startswith("Fit to body"):
+        return message
+    known = [str(part.name or "").strip() for part in mesh.submeshes]
+
+    def named(match: re.Match[str]) -> str:
+        return ", ".join(
+            known[int(number)] if int(number) < len(known) and known[int(number)] and known.count(known[int(number)]) == 1
+            else f"Part {number}" for number in match.group(1).split(", "))
+
+    text = re.sub(r"\bParts? (\d+(?:, \d+)*)", named, message.replace("; previous preview retained", ""))
+    return f"{text.rstrip('.')}. The fitting stays as it was."
 
 
 def _report_error(report: object, fallback: str) -> str:

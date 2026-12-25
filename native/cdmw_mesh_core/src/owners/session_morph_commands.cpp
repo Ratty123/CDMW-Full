@@ -248,7 +248,7 @@ std::string mesh_editor_morph_upload_session_report(
         return mesh_editor_morph_upload_preserving_session_report(root, session_id, session, started);
     }
     if (session.morph && session.morph->unbaked) {
-        throw std::runtime_error("Bake or Reset active procedural sliders before switching profiles");
+        throw std::runtime_error("Bake or reset the sliders in Morph & Refit before you switch profiles.");
     }
     auto next = mesh_editor_clone_morph_runtime(session);
     next->profile = mesh_editor_morph_profile_from_json(root.get("profile"), mesh_editor_submeshes(session));

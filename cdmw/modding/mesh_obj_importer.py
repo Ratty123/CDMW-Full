@@ -296,6 +296,8 @@ def _attach_obj_sidecar_unknown_fields(submesh: SubMesh, sidecar_submesh_entry: 
     raw_fields = sidecar_submesh_entry.get("unknown_fields")
     if isinstance(raw_fields, dict):
         setattr(submesh, "unknown_fields", dict(raw_fields))
+    if sidecar_submesh_entry.get("edited_topology") is True:
+        submesh._cdmw_exported_edited_topology = True
     presence = sidecar_submesh_entry.get("channel_presence", {})
     if presence.get("uv0") is False:
         submesh.uvs = []

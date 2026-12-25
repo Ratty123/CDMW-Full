@@ -98,12 +98,11 @@ def replacement_ui_state(authoring):
 def rig_export_state(session):
     """Whether Export Rig GLB can write this model's skeleton, and if not, why."""
     if str(session.mesh_format or "").lower() != "pac" or not session.original_data:
-        return {"available": False, "reason": "Export Rig GLB needs an original skinned PAC from Archive Browser."}
+        return {"available": False, "reason": "Export Rig GLB needs a .pac model with a skeleton, opened from Browse Archives."}
     if not tuple(getattr(session.skeleton, "bones", ()) or ()):
         reason = str(getattr(session, "skeleton_resolution_reason", "") or "").strip()
         return {"available": False, "reason": reason or (
-            "No matching PAB skeleton was attached automatically. Open this PAC from Archive Browser "
-            "with its skeleton dependencies available.")}
+            "No skeleton was found for this model. Open it from Browse Archives so CDMW can find its .pab file.")}
     return {"available": True, "reason": ""}
 
 

@@ -3113,6 +3113,9 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 # reader gets one sentence for six causes, and a session where
                 # every stroke, Clear Selection and Finish Edit Mesh failed
                 # cannot be told apart from a missing native module.
+                rejection = str(getattr(execution.session, "native_editor_last_rejection", "") or "")
+                if rejection:
+                    raise RuntimeError(f"{rejection[:1].upper()}{rejection[1:]}")
                 refusal = str(getattr(execution.session, "native_editor_last_refusal", "") or "unrecorded")
                 # The sentence itself is a translated key, so it stays exactly as
                 # it shipped; the branch name is appended outside it rather than

@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from cdmw.domain.mesh import MeshEditCommand, MeshEditSelection, mesh_topology_fingerprint
+from cdmw.modding.mesh_parser import ParsedMesh, SubMesh
 from cdmw.services import mesh_service_morph
 from cdmw.services.mesh_service import MeshService
 from tests.test_native_mesh_editor_morph_refit import _driver_garment_mesh
@@ -340,7 +341,7 @@ def test_refit_and_following_slider_share_a_bounded_budget_and_reject_failed_out
         mutation_calls = [call for call in native_command.call_args_list
                           if call.args[0] in {"morph_configure_refit", "morph_change"}]
         assert {call.args[0] for call in mutation_calls} == {"morph_configure_refit", "morph_change"}
-        assert all(call.kwargs["timeout_seconds"] == 90.0 for call in mutation_calls)
+        assert all(call.kwargs["timeout_seconds"] == 120.0 for call in mutation_calls)
 
         before_mesh = service.working_mesh(session_id, clone=True)
         before_view = service.session_view(session_id)
@@ -607,3 +608,14 @@ def test_preset_and_active_profile_delete_are_reversible_history_transactions(tm
         assert tuple(service.working_mesh(session_id, clone=True).submeshes[0].vertices) == baseline
     finally:
         service.close_edit_session(session_id)
+
+
+def test_a_refused_fit_names_the_parts_and_says_what_stays() -> None:
+    from cdmw.services.mesh_service_morph import _fit_refusal_text
+
+    mesh = ParsedMesh(submeshes=[SubMesh(name="body"), SubMesh(name="vest"), SubMesh(name="body")])
+    assert _fit_refusal_text("Fit to body: Part 1 cannot clear the body; previous preview retained", mesh) == (
+        "Fit to body: vest cannot clear the body. The fitting stays as it was.")
+    assert _fit_refusal_text("Fit to body: Parts 1, 2 cross.", mesh) == (
+        "Fit to body: vest, Part 2 cross. The fitting stays as it was.")
+    assert _fit_refusal_text("Another refusal", mesh) == "Another refusal"

@@ -16,6 +16,7 @@ from cdmw.modding.mesh_parser import ParsedMesh, SubMesh, parse_pac
 from cdmw.modding.skeleton_variation_parser import _deform_positions, _deform_normals
 from cdmw.models import ArchiveEntry
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
+from cdmw.services.mesh_rust_document import decode_mesh_document
 from cdmw.workers.mesh_editor_aux_workers import MeshArchiveSessionLoadWorker
 from tests.test_mesh_pac_topology_serializer import _pac_fixture
 from tests.test_mesh_rust_authoring import _with_resolvable_bone_palette
@@ -78,11 +79,11 @@ def test_neutral_transform_matches_archive_preview_and_inverts_mixed_skinning():
 def test_neutral_finish_without_edits_is_byte_identical(tmp_path):
     original, authoritative, session = _open_exact_session(tmp_path / "edit", neutral_appearance=_appearance())
     source_positions = authoritative.working_mesh(session.authoritative_session_id).submeshes[0].vertices
-    document = json.loads((session.root / "document.json").read_text())
+    document = decode_mesh_document((session.root / "document.bin").read_bytes())
     assert json.loads(session.manifest_path.read_text())["state"]["loaded_mesh"].endswith("(neutral appearance)")
     assert session.shadow_service.working_mesh(session.shadow_session_id).submeshes[0].vertices != source_positions
-    assert document["lods"][0]["submeshes"][0]["positions"] == [
-        list(row) for row in session.shadow_service.working_mesh(session.shadow_session_id).submeshes[0].vertices
+    assert [tuple(row) for row in document["lods"][0]["submeshes"][0]["positions"]] == [
+        pytest.approx(row) for row in session.shadow_service.working_mesh(session.shadow_session_id).submeshes[0].vertices
     ]
     outcome = session.finish(_request(session, "finish_request", 1))
     assert outcome["exact_output_validation"]["byte_identical"] is True
@@ -299,3 +300,33 @@ def test_archive_worker_resolves_exact_head_variation_and_keeps_authority_raw(tm
             session.cancel()
     finally:
         service.close_edit_session(loaded.view.session_id, force_without_saving=True)
+
+
+def test_a_displayed_face_with_added_vertices_can_be_opened_again_and_finished(tmp_path):
+    appearance = _appearance()
+    _source, authoritative, session = _open_exact_session(
+        tmp_path / "first", resolved_rig=True, neutral_appearance=appearance)
+
+    def command(target, number, name, **arguments):
+        request = _request(target, "command_request", number)
+        request.update(command=name, arguments=arguments)
+        target.run_command(request)
+
+    empty = {"vertices_by_submesh": {}, "edges_by_submesh": {}, "faces_by_submesh": {}, "source_indices": []}
+    command(session, 1, "topology", action="subdivide", params={}, selection={**empty, "faces_by_submesh": {"0": [0]}})
+    session.finish(_request(session, "finish_request", 2))
+    again = RustMeshAuthoringSession.create(
+        SimpleNamespace(mesh_service=authoritative, active_session_id=session.authoritative_session_id),
+        tmp_path / "second", process_generation=8)
+    shown = again.shadow_service.working_mesh(again.shadow_session_id).submeshes[0]
+    added = len(shown.vertices) - 1
+    command(again, 1, "rig_select_bone", bone_index=5)
+    command(again, 2, "rig_set_weight", weight=0.4, selection={**empty, "vertices_by_submesh": {"0": [added]}})
+    again.finish(_request(again, "finish_request", 3))
+    key = session.authoritative_session_id
+    data = authoritative.rebuild_result_from_snapshot(authoritative.capture_export_snapshot(key))[0].data
+    written = parse_pac(data, "face.pac").submeshes[0]
+    assert dict(zip(written.bone_indices[added], written.bone_weights[added]))[5] == pytest.approx(0.4, abs=0.02)
+    placed = appearance.to_neutral(authoritative.working_mesh(key)).submeshes[0].vertices
+    for before, after in zip(shown.vertices, placed):
+        assert after == pytest.approx(before, abs=1e-6)

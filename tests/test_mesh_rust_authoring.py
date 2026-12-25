@@ -6931,7 +6931,7 @@ class RustMeshAuthoringTests(unittest.TestCase):
                 },
             )
 
-            with self.assertRaisesRegex(RustMeshValidationError, "Free Edit OBJ"):
+            with self.assertRaisesRegex(RustMeshValidationError, "Weights cannot be changed in Free Edit"):
                 session.run_command(adjust)
 
             self.assertFalse(

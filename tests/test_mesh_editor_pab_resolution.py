@@ -272,7 +272,7 @@ def loaded_mesh(request: pytest.FixtureRequest, tmp_path: Path):
     [
         ("resolved", ""),
         ("missing", "No PAB skeleton candidate could be resolved"),
-        ("ambiguous", "Ambiguous skeleton candidates"),
+        ("ambiguous", "Several skeletons fit this model equally well"),
         ("invalid", "Not a valid PAB file"),
         ("empty", "PAB contains no parsed bones"),
         ("no_index", "No archive dependency index was available"),

@@ -119,7 +119,7 @@ def test_one_attachment_bone_does_not_bind_a_player_model_to_another_groups_rig(
         archive_entries_by_basename={Path(entry.path).name: (entry,) for entry in entries},
         pac_data=_helmet((WEAPON,)), read_entry_data=lambda _entry: b"")
     assert selected is None
-    assert report.blocking_errors == ("No candidate skeleton resolves the PAC bone palette.",)
+    assert report.blocking_errors == ("None of the skeletons found has the bones this model uses.",)
 
 
 @pytest.mark.parametrize("rig, found", [
@@ -141,4 +141,4 @@ def test_outside_the_player_folder_a_short_palette_counts_only_for_a_rig_above_t
 def test_a_palette_no_rig_holds_is_still_refused(monkeypatch):
     selected, report = _resolve(monkeypatch, _helmet((HEAD, 0x11223344)), descriptor=True)
     assert selected is None
-    assert report.blocking_errors == ("No candidate skeleton resolves the PAC bone palette.",)
+    assert report.blocking_errors == ("None of the skeletons found has the bones this model uses.",)

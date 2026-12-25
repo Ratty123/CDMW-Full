@@ -79,7 +79,7 @@ def test_a_tie_without_one_family_answer_stays_refused(tied_rigs, descriptors):
     selected, report, _reads = _resolve(GOBLIN_HEAD, descriptors)
 
     assert selected is None and report.confidence == "ambiguous_palette"
-    assert report.blocking_errors == ("Multiple skeleton candidates scored equally; select a skeleton explicitly.",)
+    assert report.blocking_errors == ("Several skeletons fit this model equally well.",)
 
 
 def test_creature_families_keep_their_tie_for_refit_to_settle(tied_rigs):
@@ -263,7 +263,7 @@ def test_a_rig_that_was_not_found_is_not_called_missing(monkeypatch):
     monkeypatch.setattr("cdmw.core.archive_extraction.read_archive_entry_data", lambda *_a, **_k: (b"", False, ""))
     _selected, detail, _attempted, _report = archive_mesh_export._find_matching_skeleton_entry(_entry(NPC_HUMAN_TOP))
 
-    assert detail.startswith("No candidate skeleton resolves the PAC bone palette.")
+    assert detail.startswith("None of the skeletons found has the bones this model uses.")
     assert "no rig" not in detail
     assert "identityskeleton.pab (lacks 64 of the model's 66 bones)" in detail
 
@@ -279,18 +279,22 @@ def test_a_lookup_that_found_no_rig_file_says_what_it_looked_for():
 @pytest.mark.parametrize("prefabs, expected", [
     ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab")}, PHM),
     ({}, None),
-    # Another character of the family is no answer for this one.
-    ({CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab")}, None),
+    # A character without a nude prefab takes the rig the rest of its family is built on, as Morph & Refit does.
+    ({CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab")}, PHM),
+    # Its own prefab outweighs the family's.
+    ({CREATURE_NUDE: _nude("1_pc/2_phw/phw_01.pab"),
+      CREATURE_NUDE.replace("knight", "imp"): _nude("1_pc/1_phm/phm_01.pab"),
+      CREATURE_NUDE.replace("knight", "ogre"): _nude("1_pc/1_phm/phm_01.pab")}, PHW),
     # Two prefabs of the character that name different rigs leave the tie open.
     ({CREATURE_NUDE: _nude("1_pc/1_phm/phm_01.pab"),
       CREATURE_NUDE.replace("0001.", "0002."): _nude("1_pc/2_phw/phw_01.pab")}, None),
 ])
 def test_an_opened_mesh_takes_the_rig_its_own_character_is_built_on(tied_rigs, prefabs, expected):
-    from cdmw.services.mesh_refit_reference_lookup import character_skeleton_entry
+    from cdmw.services.mesh_refit_reference_lookup import authored_skeleton_entry
 
     selected, report, _reads = _resolve(CREATURE_HEAD, prefabs)
     assert selected is None
     entries = {path: (_entry(path),) for path in (CREATURE_HEAD, PHM, PHW, *prefabs)}
-    found = character_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
+    found = authored_skeleton_entry(_entry(CREATURE_HEAD), report, entries, lambda entry: prefabs[entry.path])
 
     assert (found and found.path) == expected

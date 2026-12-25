@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from collections.abc import Sequence
 from pathlib import Path
 
+from cdmw.services.mesh_package_return import returned_onto_edited_mesh
 from cdmw.services.mesh_morph_file_data import ProfileFileData
 
 from cdmw.domain.mesh import MeshObjectTransformState
@@ -331,6 +332,14 @@ class MeshWorkingReplacementServiceMixin:
                 _service_call("validate_obj_sidecar_source_identity", mesh, session.original_data)
                 mesh = with_source_lod_identity(mesh, session.base_mesh)
             refit_context = archive_refit_context or session.archive_refit_context
+            kept_edit = None
+            if refit_context is None:
+                levels, level = getattr(session.base_mesh, "lod_levels", None) or (), int(session.lod_index or 0)
+                kept_edit = returned_onto_edited_mesh(
+                    levels[level] if 0 < level < len(levels) else session.base_mesh.submeshes,
+                    previous_working_mesh, mesh, session.edit_operations)
+                if kept_edit is not None:
+                    mesh, editor_candidate = kept_edit, True
             output_state = replacement_state if replacement_state is not None or replace_output_state else session.replacement_state
             if output_state is not None and refit_context is not None:
                 raise ValueError("Replacement cannot be combined with active Morph & Refit bindings.")
@@ -348,6 +357,7 @@ class MeshWorkingReplacementServiceMixin:
             base_levels = getattr(session.base_mesh, "lod_levels", None) or ()
             if (
                 refit_context is None
+                and kept_edit is None
                 and not keep_bound_mesh
                 and (not base_levels or not session.lod_index or 0 < session.lod_index < len(base_levels))
             ):
@@ -371,7 +381,8 @@ class MeshWorkingReplacementServiceMixin:
                     rebuild_base, mesh = carried
             # Finish hands over the whole edited mesh. Copying its channels onto the opened
             # parts would undo a command whose new geometry the part rebuild writes.
-            keep_edited_mesh = editor_candidate and refit_context is None and parts_differ(session.base_mesh, mesh)
+            keep_edited_mesh = kept_edit is not None or (
+                editor_candidate and refit_context is None and parts_differ(session.base_mesh, mesh))
             working_mesh = _service_call(
                 "apply_operation_channels_to_original",
                 rebuild_base,

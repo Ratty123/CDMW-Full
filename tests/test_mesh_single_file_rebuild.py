@@ -7,7 +7,9 @@ from types import SimpleNamespace
 import pytest
 
 from cdmw.modding.mesh_native_core import native_mesh_core_available
+from cdmw.modding.mesh_pac_skin_contract import PAC_SKIN_GATE_OFFSET
 from cdmw.modding.mesh_parser import parse_mesh
+from cdmw.modding.skeleton_parser import Bone, Skeleton
 from cdmw.services.mesh_item_set_rebuild import PART_REBUILD_SERIALIZER_ID
 from cdmw.services.mesh_rust_authoring import RustMeshAuthoringSession, RustMeshValidationError
 from cdmw.services.mesh_service import MeshService
@@ -15,7 +17,7 @@ from cdmw.services.mesh_single_file_rebuild import session_rebuilds_parts
 from cdmw.services.mesh_static_part_rebuild import STATIC_REBUILD_SERIALIZER_ID, static_file_rebuilds
 from tests.static_mesh_fixtures import shipped_pamlod, two_part_pam
 from tests.test_mesh_pac_topology_serializer import _pac_fixture
-from tests.test_mesh_rust_authoring_exact_output import _request
+from tests.test_mesh_rust_authoring_exact_output import _request, _with_resolvable_bone_palette
 
 pytestmark = pytest.mark.skipif(not native_mesh_core_available(), reason="needs the native mesh core")
 
@@ -29,13 +31,15 @@ FILES = {
 class _Editor:
     """The Rust editor's host session over one file, and the CDMW session it hands back to."""
 
-    def __init__(self, name, root, source=None):
+    def __init__(self, name, root, source=None, skeleton=None):
         self.name, self.source, self.root = name, source or FILES[name](), root
         self.service = MeshService()
         mesh = self.service.load_mesh_bytes(self.source, f"object/{name}", run_roundtrip=True)
         mesh._cdmw_mesh_asset_inferred_bone_count = 8
         self.key = self.service.open_edit_session(
             mesh, session_id="single", mode="edit", load_layer_project=False).session_id
+        if skeleton is not None:
+            self.service.attach_skeleton(self.key, skeleton, source_path=skeleton.path)
         self.session = RustMeshAuthoringSession.create(
             SimpleNamespace(mesh_service=self.service, active_session_id=self.key), root, process_generation=7)
         self.requests = 0
@@ -226,3 +230,75 @@ def test_a_written_file_opens_and_takes_the_next_edit(editor, tmp_path):
         assert _counts(parse_mesh(second, editor.name)) == counts
     finally:
         again.close()
+
+
+def _rigged(root, change=lambda source: source):
+    bones = [Bone(index=index, name=f"Bone {index}", name_hash=0xA2000000 + index) for index in range(8)]
+    source = _with_resolvable_bone_palette(change(FILES["stone.pac"]()), tuple(bone.name_hash for bone in bones))
+    return _Editor("stone.pac", root, source, Skeleton(path="character/stone.pab", bones=bones, bone_count=8))
+
+
+def _vertices(part, vertices):
+    return {"vertices_by_submesh": {str(part): vertices}, "edges_by_submesh": {}, "faces_by_submesh": {},
+            "source_indices": []}
+
+
+def _weights(part):
+    return [{bone: round(weight, 2) for bone, weight in zip(*row) if weight > 0.004}
+            for row in zip(part.bone_indices, part.bone_weights)]
+
+
+def test_weights_can_be_changed_after_vertices_were_added(tmp_path):
+    editor = _rigged(tmp_path / "session")
+    try:
+        editor.topology("subdivide", faces={0: [0]})
+        added = len(editor.mesh.submeshes[0].vertices) - 1
+        editor.run("rig_select_bone", bone_index=5)
+        editor.run("rig_set_weight", selection=_vertices(0, [0, added]), weight=0.4)
+        painted = _weights(editor.mesh.submeshes[0])
+        assert painted[0][5] == painted[added][5] == 0.4
+        for command in ("undo", "undo", "redo", "redo"):
+            editor.run(command)
+        assert _weights(editor.mesh.submeshes[0]) == painted
+        data, _report = editor.finish()
+        written = _weights(parse_mesh(data, editor.name).submeshes[0])
+        assert len(written) == len(painted)
+        for before, after in zip(painted, written):
+            assert before.keys() == after.keys() and all(abs(before[bone] - after[bone]) < 0.02 for bone in before)
+    finally:
+        editor.close()
+
+
+def test_a_part_made_while_editing_takes_weights_and_gives_them_back(tmp_path):
+    editor = _rigged(tmp_path / "session")
+    try:
+        editor.topology("duplicate", parts=[0])
+        opened = _weights(editor.mesh.submeshes[1])
+        editor.run("rig_select_bone", bone_index=5)
+        editor.run("rig_set_weight", selection=_vertices(1, [2]), weight=0.4)
+        painted = _weights(editor.mesh.submeshes[1])
+        assert painted[2][5] == 0.4 and _weights(editor.mesh.submeshes[0]) == opened
+        editor.run("rig_transfer_weights", selection=_vertices(1, [2]))
+        assert _weights(editor.mesh.submeshes[1]) == opened
+        editor.run("undo")
+        data, _report = editor.finish()
+        written = _weights(parse_mesh(data, editor.name).submeshes[0])
+        assert len(written) == 2 * len(opened) and abs(written[len(opened) + 2][5] - 0.4) < 0.02
+    finally:
+        editor.close()
+
+
+def test_a_cloth_part_with_added_vertices_keeps_its_weights(tmp_path):
+    def with_cloth(source):
+        offset = parse_mesh(source, "stone.pac").submeshes[0].source_vertex_offsets[0] + PAC_SKIN_GATE_OFFSET
+        return source[:offset] + bytes([source[offset] & 0xC0]) + source[offset + 1:]
+
+    editor = _rigged(tmp_path / "session", with_cloth)
+    try:
+        editor.run("rig_select_bone", bone_index=3)
+        editor.run("rig_set_weight", selection=_vertices(0, [0]), weight=0.4)
+        editor.topology("subdivide", faces={0: [0]})
+        with pytest.raises(RustMeshValidationError, match="vertices of a cloth part were added or removed"):
+            editor.run("rig_set_weight", selection=_vertices(0, [0]), weight=0.5)
+    finally:
+        editor.close()

@@ -90,6 +90,41 @@ def test_authored_slider_capture_sculpt_undo_values_save_and_reopen(resident, tm
         assert after[2] == pytest.approx(before[2] + 0.15, abs=1e-6)
 
 
+def test_a_sculpted_slider_can_be_saved_while_a_garment_follows_the_body(resident):
+    service, open_session = resident
+    session_id = open_session()
+    assert service.apply_command(session_id, _author_command()).ok
+    assert service.set_refit_driver(session_id, (0, 1))[0].ok
+    assert service.bind_refit(session_id, (2,))[0].ok
+    assert service.set_morph_value(session_id, "volume", 50.0)[0].ok
+    with pytest.raises(RuntimeError, match="Set every slider to 0 before you start to sculpt a new one."):
+        service.capture_morph_baseline(session_id, (0,))
+    assert service.reset_morph(session_id)[0].ok
+    garment = _positions(service, session_id, 2)
+
+    assert service.capture_morph_baseline(session_id, (0,))[0].ok
+    assert _sculpt(service, session_id, {0: (0, 1, 2)}, (0.0, 0.0, 0.3)).ok
+    # The garment has followed the sculpted body by now, so the fitting is not at rest.
+    assert _positions(service, session_id, 2) != garment
+    saved, state = service.capture_authored_morph_definition(session_id, definition_id="shape", label="Shape")
+    assert saved.ok and dict(state.values)["shape"] == 100.0
+    assert service.reset_morph(session_id)[0].ok
+    _assert_positions_equal(_positions(service, session_id, 2), garment)
+
+
+def test_geometry_cannot_change_under_a_set_slider_and_the_reason_is_plain(resident):
+    service, open_session = resident
+    session_id = open_session()
+    assert service.apply_command(session_id, _author_command()).ok
+    assert service.set_morph_value(session_id, "volume", 50.0)[0].ok
+    before = service.cached_morph_state(session_id)
+    with pytest.raises(RuntimeError) as refused:
+        service.apply_command(session_id, MeshEditCommand(
+            "subdivide", selection=MeshEditSelection.from_maps(faces_by_submesh={0: (0,)}), mode="edit"))
+    assert str(refused.value) == "Bake or reset the sliders in Morph & Refit before you add or remove geometry."
+    assert service.cached_morph_state(session_id).values == before.values
+
+
 def test_correction_capture_sculpt_save_zero_half_and_reopen(resident):
     service, open_session = resident
     session_id = open_session()

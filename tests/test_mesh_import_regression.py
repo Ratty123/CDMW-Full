@@ -1057,7 +1057,7 @@ class MeshImportRegressionTests(unittest.TestCase):
 
             self.assertFalse(hasattr(mesh, "_cdmw_edit_operations"))
             self.assertIn("missing_edit_operations", {issue.code for issue in report.blockers})
-            with self.assertRaisesRegex(ValueError, "requires explicit Mesh Editor v2 edit operations"):
+            with self.assertRaisesRegex(ValueError, "does not say what was changed in it"):
                 build_mesh(mesh, b"original pac bytes")
 
     def test_multi_submesh_obj_rebuild_requires_sidecar(self) -> None:

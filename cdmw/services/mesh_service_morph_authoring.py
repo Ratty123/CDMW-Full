@@ -468,8 +468,9 @@ class MeshMorphAuthoringMixin:
         with session.export_lock:
             self._require_no_pending_morph_authoring(session)
             state = self._refresh_cached_morph_metadata_locked(session)
-            if state.unbaked or any(value != 0.0 for _key, value in state.values):
-                raise RuntimeError("Reset active slider values before capturing an authored baseline.")
+            # Fitted garments can also be unbaked. Only a slider moves the body itself.
+            if any(value != 0.0 for _key, value in state.values):
+                raise RuntimeError("Set every slider to 0 before you start to sculpt a new one.")
             mesh = self._working_mesh_locked(session, clone=True)
             indices = _strict_indices(
                 submesh_indices or tuple(_selected_vertices(mesh, selection if selection is not None else session.selection)),
@@ -512,8 +513,9 @@ class MeshMorphAuthoringMixin:
             if baseline is None:
                 raise RuntimeError("Capture the neutral body baseline before sculpting or importing a target.")
             state = self._refresh_cached_morph_metadata_locked(session)
-            if state.unbaked or any(value != 0.0 for _key, value in state.values):
-                raise RuntimeError("Authored target capture requires zero slider values.")
+            # Bound garments already follow the sculpted body, so they are never at rest here.
+            if any(value != 0.0 for _key, value in state.values):
+                raise RuntimeError("Set every slider to 0 before you save the sculpted slider.")
             if not float(min_percent) <= 0.0 <= 100.0 <= float(max_percent):
                 raise ValueError("An authored slider range must include both zero and 100 percent.")
             target = target_mesh if target_mesh is not None else self._working_mesh_locked(session, clone=True)
