@@ -127,7 +127,10 @@ def test_textures_choose_archive_review_items_and_independent_package(monkeypatc
     from cdmw.core.replace_assistant import ReplaceAssistantItem, ReplaceAssistantReviewItem
 
     dds = _entry("texture/char_a_d.dds")
-    index = SimpleNamespace(entries=(dds,), by_path={dds.path: (dds,)}, by_basename={dds.basename: (dds,)})
+    index = SimpleNamespace(
+        entries=(dds,), by_path={dds.path: (dds,)}, by_basename={dds.basename: (dds,)},
+        active_entry={dds.path: dds}.get,
+    )
     src_dds = tmp_path / "edit.dds"
     src_dds.write_bytes(b"DDS ")
 

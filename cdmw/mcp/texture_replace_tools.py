@@ -114,17 +114,11 @@ def _change(call):
             raise ToolError(INVALID_ARGUMENTS, f"There is no file {original}.")
         answers = {"file": str(original)}
     elif action == "choose_archive":
-        archive_path = str(required(args, "archive_path")).strip().replace("\\", "/").lstrip("/").casefold()
+        archive_path = str(required(args, "archive_path"))
         required(args, "row")
-        try:
-            resident = call.context.resident_index(call.cancel_event)
-        except Exception:
-            resident = None
-        if resident is not None:
-            rows = tuple(resident.by_path.get(archive_path, ()) or ())
-            if not rows:
-                raise ToolError(NOT_FOUND, f"No archive DDS matched {args['archive_path']!r}.")
-            archive_entry = rows[0]
+        archive_entry = call.context.resident_index(call.cancel_event).active_entry(archive_path)
+        if archive_entry is None:
+            raise ToolError(NOT_FOUND, f"No archive DDS matched {archive_path!r}.")
 
     def change():
         from cdmw.core.replace_assistant import match_replace_assistant_item_to_archive_entry
@@ -152,24 +146,11 @@ def _change(call):
             items = _items(tab)
             if not 0 <= row_idx < len(items):
                 raise ToolError(NOT_FOUND, f"There is no queue row {row_idx}.")
-            entry = archive_entry
-            if entry is None:
-                wanted = str(args["archive_path"]).strip().replace("\\", "/").lstrip("/").casefold()
-                pool = getattr(tab, "archive_entries", None) or tab.get_archive_entries()
-                entry = next(
-                    (
-                        cand for cand in pool
-                        if str(getattr(cand, "path", "") or "").strip().replace("\\", "/").lstrip("/").casefold() == wanted
-                    ),
-                    None,
-                )
-            if entry is None:
-                raise ToolError(NOT_FOUND, f"No archive DDS matched {args['archive_path']!r}.")
             choose(tab.match_source_combo, "archive")
             suspended = tab.preview_refresh_suspended
             try:
                 _select(tab, [row_idx])
-                match_replace_assistant_item_to_archive_entry(items[row_idx], entry, match_reason="manual archive original")
+                match_replace_assistant_item_to_archive_entry(items[row_idx], archive_entry, match_reason="manual archive original")
                 if getattr(tab, "workspace", None) is not None:
                     tab.workspace.synchronize_replacement_matches(tab)
                 tab._refresh_queue_tree()
