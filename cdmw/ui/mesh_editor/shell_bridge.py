@@ -819,13 +819,15 @@ class MeshEditorShellBridgeMixin:
             return False
         wait["worker"] = worker
         wait["connections"] = tuple(connections)
-        remaining_ms = max(1, int((float(wait.get("deadline", 0.0)) - time.monotonic()) * 1000.0))
+        # The signals open the editor at once in most cases. A worker that has sent its last
+        # signal is still Browse's worker for a moment, and one connected then never calls
+        # back: right after a start the first model opened only when the minute was over.
+        # So look at Browse's state now and then too; that also ends the wait in time.
         parent = self if isinstance(self, QObject) else None
         timer = QTimer(parent)
-        timer.setSingleShot(True)
         timer.timeout.connect(self._check_full_archive_preview_wait)
         self._mesh_editor_full_preview_deadline_timer = timer
-        timer.start(remaining_ms)
+        timer.start(_FULL_PREVIEW_POLL_MS)
         return True
 
     def _handle_full_archive_preview_signal(self, wait_token: int, *, terminal: bool = False) -> None:
@@ -886,7 +888,7 @@ class MeshEditorShellBridgeMixin:
             if isinstance(wait, dict) and wait.get("connections") and (
                 connected_worker is None or connected_worker is active_worker
             ):
-                return  # signal-driven: still attached to the running preview worker
+                return  # its signals or the timer call back
             self._disconnect_full_archive_preview_wait()
             if isinstance(wait, dict) and self._connect_full_archive_preview_signals(wait):
                 return

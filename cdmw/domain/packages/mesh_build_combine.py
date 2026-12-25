@@ -101,8 +101,8 @@ class MeshBuildConflict:
             return (f"{names} all change {self.path}. Combine builds that change different game files, "
                     "or edit both changes in one Mesh Editor session.")
         if self.kind == CONFLICT_GAME_TABLES:
-            return (f"{names} change the same game tables, as every new item does. To have several new items in one mod, "
-                    "turn on Add to existing mod on the last step of Create New Item.")
+            return (f"{names} change the same game tables, as every new item does. The Combine into one mod tab in "
+                    "Drafts & Mods merges them.")
         if self.kind == CONFLICT_DIFFERENT_COMPANION:
             return f"{names} write different versions of {self.path}. Rebuild one of them so the file names differ."
         return f"{names} were built against different game versions. Rebuild them against the same game version."

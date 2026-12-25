@@ -174,7 +174,7 @@ def test_two_new_items_are_told_once_how_to_share_one_mod():
 
     plan = plan_mesh_build_combine((item("Sword"), item("Shield")))
     assert [conflict.kind for conflict in plan.conflicts] == [CONFLICT_GAME_TABLES]
-    assert '"Sword" and "Shield"' in plan.refusal and "Add to existing mod" in plan.refusal
+    assert '"Sword" and "Shield"' in plan.refusal and "Combine into one mod tab" in plan.refusal
 
 
 @pytest.mark.parametrize(("other", "compatible"), [

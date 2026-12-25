@@ -85,6 +85,7 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - **Recolor** lists only the textures of the mod that is open. A texture of another mod with changes that are not saved stays in the list.
 - **Textures** lists a game texture once when you open it again from **Browse Archives**.
 - **Browse Archives** no longer keeps the yellow outline of a part on the next model you select.
+- **Mesh Editor** opens the first model after a start without a wait of up to a minute, also when you open it before **Browse Archives** has finished its preview.
 - **Edit Game Table Values** opens large tables such as Items faster.
 - **Create New Item** shows the right step number in the status bar.
 - The part list in **Browse Archives** no longer disappears when you come back from another tab, such as **Create New Item**.

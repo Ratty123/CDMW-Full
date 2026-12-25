@@ -65121,7 +65121,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1661,
+          "line": 1663,
           "sink": "set_status_message"
         }
       ]
@@ -77751,7 +77751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1300,
+          "line": 1302,
           "sink": "set_status_message"
         }
       ]
@@ -102096,12 +102096,12 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1249,
+          "line": 1251,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1256,
+          "line": 1258,
           "sink": "set_status_message"
         }
       ]
@@ -112141,7 +112141,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1861,
+          "line": 1863,
           "sink": "set_status_message"
         }
       ]
@@ -112201,7 +112201,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1859,
+          "line": 1861,
           "sink": "set_status_message"
         }
       ]
@@ -112256,7 +112256,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1310,
+          "line": 1312,
           "sink": "question"
         }
       ]
@@ -112386,7 +112386,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1398,
+          "line": 1400,
           "sink": "set_status_message"
         },
         {
@@ -112781,22 +112781,22 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1781,
+          "line": 1783,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1801,
+          "line": 1803,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1808,
+          "line": 1810,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1820,
+          "line": 1822,
           "sink": "set_status_message"
         }
       ]
@@ -112816,17 +112816,17 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1288,
+          "line": 1290,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1308,
+          "line": 1310,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1358,
+          "line": 1360,
           "sink": "set_status_message"
         }
       ]
@@ -113531,7 +113531,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1863,
+          "line": 1865,
           "sink": "set_status_message"
         }
       ]
@@ -136106,7 +136106,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1767,
+          "line": 1769,
           "sink": "set_status_message"
         }
       ]
@@ -136371,7 +136371,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1495,
+          "line": 1497,
           "sink": "set_status_message"
         }
       ]
@@ -136601,7 +136601,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1664,
+          "line": 1666,
           "sink": "set_status_message"
         }
       ]
@@ -149026,7 +149026,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1517,
+          "line": 1519,
           "sink": "set_status_message"
         }
       ]
@@ -153041,7 +153041,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1326,
+          "line": 1328,
           "sink": "show_empty_state"
         }
       ]
@@ -163751,7 +163751,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1310,
+          "line": 1312,
           "sink": "question"
         }
       ]
@@ -180036,12 +180036,12 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1414,
+          "line": 1416,
           "sink": "set_status_message"
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1775,
+          "line": 1777,
           "sink": "set_status_message"
         }
       ]
@@ -180116,7 +180116,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1868,
+          "line": 1870,
           "sink": "set_status_message"
         }
       ]
@@ -201501,7 +201501,7 @@
         },
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 1172,
+          "line": 1174,
           "sink": "set_status_message"
         }
       ]
@@ -228406,7 +228406,7 @@
       "origins": [
         {
           "path": "cdmw/ui/mesh_editor/shell_bridge.py",
-          "line": 856,
+          "line": 858,
           "sink": "set_status_message"
         }
       ]
