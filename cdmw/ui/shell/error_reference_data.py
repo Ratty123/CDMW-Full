@@ -84322,7 +84322,7 @@ MESSAGE_REFERENCE = [
     "message": "A requested row is absent from the current results.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 80
+      "cdmw/mcp/rail_actions.py": 83
     }
   },
   {
@@ -85911,7 +85911,7 @@ MESSAGE_REFERENCE = [
     "message": "CDMW is busy with another task, such as loading a page or an export. Try again when app_state says busy is false; its status names the task.",
     "recovery": "locked",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 52
+      "cdmw/mcp/rail_actions.py": 55
     }
   },
   {
@@ -86019,7 +86019,7 @@ MESSAGE_REFERENCE = [
     "recovery": "cancelled",
     "sources": {
       "cdmw/mcp/jobs.py": 112,
-      "cdmw/mcp/read_tools.py": 525,
+      "cdmw/mcp/read_tools.py": 531,
       "cdmw/mcp/server.py": 94,
       "cdmw/ui/ai_connections/catalogue_calls.py": 101,
       "cdmw/ui/ai_connections/context.py": 156,
@@ -89668,7 +89668,7 @@ MESSAGE_REFERENCE = [
     "message": "Give either edits (single values) or scale (a factor on every matching row), not both.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 454
+      "cdmw/mcp/speed_tools.py": 468
     }
   },
   {
@@ -89716,7 +89716,7 @@ MESSAGE_REFERENCE = [
     "message": "Give key, keys or search",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/read_tools.py": 533
+      "cdmw/mcp/read_tools.py": 522
     }
   },
   {
@@ -89724,7 +89724,7 @@ MESSAGE_REFERENCE = [
     "message": "Give mod_folder: the folder of a speed mod CDMW wrote.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 558
+      "cdmw/mcp/speed_tools.py": 572
     }
   },
   {
@@ -89764,7 +89764,7 @@ MESSAGE_REFERENCE = [
     "message": "Give prefab_factor.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 541
+      "cdmw/mcp/speed_tools.py": 555
     }
   },
   {
@@ -92631,7 +92631,7 @@ MESSAGE_REFERENCE = [
     "recovery": "write",
     "sources": {
       "cdmw/services/game_table_edits.py": 494,
-      "cdmw/services/game_table_speed.py": 102
+      "cdmw/services/game_table_speed.py": 144
     }
   },
   {
@@ -92952,7 +92952,7 @@ MESSAGE_REFERENCE = [
     "message": "No control choice matches {value}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 71
+      "cdmw/mcp/rail_actions.py": 74
     }
   },
   {
@@ -93281,7 +93281,7 @@ MESSAGE_REFERENCE = [
     "message": "No set is open in the tab; give set (speed_sets lists them).",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 571
+      "cdmw/mcp/speed_tools.py": 585
     }
   },
   {
@@ -93313,7 +93313,7 @@ MESSAGE_REFERENCE = [
     "message": "No speed mod is open in the tab.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 553
+      "cdmw/mcp/speed_tools.py": 567
     }
   },
   {
@@ -97776,7 +97776,7 @@ MESSAGE_REFERENCE = [
     "message": "The factor must be between {BULK_MIN_FACTOR} and {BULK_MAX_FACTOR}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_speed.py": 183
+      "cdmw/services/game_table_speed.py": 225
     }
   },
   {
@@ -98702,7 +98702,7 @@ MESSAGE_REFERENCE = [
     "message": "The output folder does not exist: {target}",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 102
+      "cdmw/mcp/rail_actions.py": 105
     }
   },
   {
@@ -98798,7 +98798,7 @@ MESSAGE_REFERENCE = [
     "message": "The prefab open in the tab has unsaved changes. Save them there, or give discard_changes to drop them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 503
+      "cdmw/mcp/speed_tools.py": 517
     }
   },
   {
@@ -98806,7 +98806,7 @@ MESSAGE_REFERENCE = [
     "message": "The prefab search cannot start now.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 547
+      "cdmw/mcp/speed_tools.py": 561
     }
   },
   {
@@ -99470,7 +99470,7 @@ MESSAGE_REFERENCE = [
     "message": "The tab lists no set {arguments['set']}; speed_sets lists them.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 569
+      "cdmw/mcp/speed_tools.py": 583
     }
   },
   {
@@ -99639,7 +99639,7 @@ MESSAGE_REFERENCE = [
     "message": "The whole-set factor works on one set at a time; leave set at 1 for all listed sets.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 588
+      "cdmw/mcp/speed_tools.py": 602
     }
   },
   {
@@ -99727,7 +99727,7 @@ MESSAGE_REFERENCE = [
     "message": "The {key} page is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 54
+      "cdmw/mcp/rail_actions.py": 57
     }
   },
   {
@@ -99808,7 +99808,7 @@ MESSAGE_REFERENCE = [
     "message": "There are no speed edits to write.",
     "recovery": "write",
     "sources": {
-      "cdmw/services/game_table_speed.py": 96
+      "cdmw/services/game_table_speed.py": 138
     }
   },
   {
@@ -100000,7 +100000,7 @@ MESSAGE_REFERENCE = [
     "message": "These factors change no value: {detail}",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 470
+      "cdmw/mcp/speed_tools.py": 484
     }
   },
   {
@@ -100432,7 +100432,7 @@ MESSAGE_REFERENCE = [
     "message": "This set has no move {detail}; speed_set lists its clips.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 593
+      "cdmw/mcp/speed_tools.py": 607
     }
   },
   {
@@ -100520,7 +100520,7 @@ MESSAGE_REFERENCE = [
     "message": "This tab cannot apply factors to all listed sets.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 573
+      "cdmw/mcp/speed_tools.py": 587
     }
   },
   {
@@ -100528,7 +100528,7 @@ MESSAGE_REFERENCE = [
     "message": "This tab cannot open a mod.",
     "recovery": "input",
     "sources": {
-      "cdmw/mcp/speed_tools.py": 564
+      "cdmw/mcp/speed_tools.py": 578
     }
   },
   {
@@ -101113,7 +101113,7 @@ MESSAGE_REFERENCE = [
     "message": "Unknown speed value {choice}; use one of {', '.join(SPEED_CHOICES)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_speed.py": 155
+      "cdmw/services/game_table_speed.py": 197
     }
   },
   {
@@ -106961,7 +106961,7 @@ MESSAGE_REFERENCE = [
     "message": "{SPEED_CHOICE_LABELS[choice]} is a value of the {table_label(table)} table, not of {table_label(index.table)}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/services/game_table_speed.py": 158
+      "cdmw/services/game_table_speed.py": 200
     }
   },
   {
@@ -107321,7 +107321,7 @@ MESSAGE_REFERENCE = [
     "message": "{control.text()} is unavailable.",
     "recovery": "missing",
     "sources": {
-      "cdmw/mcp/rail_actions.py": 62
+      "cdmw/mcp/rail_actions.py": 65
     }
   },
   {
@@ -107497,7 +107497,7 @@ MESSAGE_REFERENCE = [
     "message": "{error}. The archives have: {languages}.",
     "recovery": "internal",
     "sources": {
-      "cdmw/mcp/read_tools.py": 527
+      "cdmw/mcp/read_tools.py": 533
     }
   },
   {
@@ -107915,7 +107915,7 @@ MESSAGE_REFERENCE = [
     "message": "{item.table} {field} is not a game table speed field.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_speed.py": 100
+      "cdmw/services/game_table_speed.py": 142
     }
   },
   {
@@ -108124,7 +108124,7 @@ MESSAGE_REFERENCE = [
     "message": "{kind} is not a speed table; use {', '.join(SPEED_TABLES)}.",
     "recovery": "input",
     "sources": {
-      "cdmw/services/game_table_speed.py": 67
+      "cdmw/services/game_table_speed.py": 108
     }
   },
   {

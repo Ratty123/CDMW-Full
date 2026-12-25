@@ -514,6 +514,12 @@ def _strings_get(call) -> dict[str, object]:
     from tools.translation_studio.catalogue import available_languages
 
     a = call.arguments
+    keys = set(_strings(a.get("keys")))
+    if a.get("key"):
+        keys.add(str(a["key"]).strip())
+    search = str(a.get("search") or "").strip()
+    if not keys and not search:
+        raise ToolError(INVALID_ARGUMENTS, "Give key, keys or search")
     root = _game_root(call)
     language = str(a.get("language") or "eng").strip()
     try:
@@ -525,12 +531,6 @@ def _strings_get(call) -> dict[str, object]:
             raise ToolError(CANCELLED, "Cancelled.") from None
         languages = ", ".join(available_languages(root)) or "none"
         raise ToolError(NOT_FOUND, f"{error}. The archives have: {languages}.") from None
-    keys = set(_strings(a.get("keys")))
-    if a.get("key"):
-        keys.add(str(a["key"]).strip())
-    search = str(a.get("search") or "").strip()
-    if not keys and not search:
-        raise ToolError(INVALID_ARGUMENTS, "Give key, keys or search")
     rows = []
     if keys:
         for index, entry in enumerate(catalogue.table.entries):

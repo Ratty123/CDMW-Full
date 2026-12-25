@@ -54,7 +54,8 @@ experimental-feature notes do not establish equivalent in-game behavior.
 - Closing CDMW right after a first start no longer ends in a crash while it still searches the PC for the game folder. On a slow PC, the first start also no longer waits behind the splash screen for an answer to a message box.
 - CDMW closes without a long wait when Motion & Combat is still reading files.
 - The **Window** menu and **Report a Problem** list every tool.
-- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again.
+- A profile, problem report or diagnostic bundle saved under a name with a dot in it, such as "My PC 1.0", gets its file ending.
+- **AI connections** (experimental) say what went wrong when a call fails in **Drafts & Mods** or while CDMW is busy, describe the edits that Motion & Combat accepts, and no longer offer actions that CDMW does not have. **Find Action Chart by Character** uses the loaded archives instead of reading the game folder again. They reach **Replace** and **Recolor** in Textures again, and read the game's speed tables once instead of for about 40 seconds on every call.
 
 ## [0.12.0-alpha.16] - 2026-12-22
 

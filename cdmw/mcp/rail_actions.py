@@ -47,6 +47,9 @@ def page(call, key):
     if widget is None:
         # A tool that kept its key when its tab was dissolved (speed_prefabs).
         widget = hidden_tool_widget(shell, key)
+    if widget is None and key in ("replace_assistant", "recolor_variants"):
+        # Pages of the Textures tool, which alone has a key now.
+        widget = getattr(shell, f"{key}_tab", None)
     if widget is None or not widget.isEnabled():
         if widget is not None and getattr(shell, "_shell_busy", False):
             raise ToolError(UNAVAILABLE, "CDMW is busy with another task, such as loading a page or an export. "
