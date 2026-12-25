@@ -230,7 +230,8 @@ std::string mesh_editor_morph_snapshot_restore_session_report(
         mesh_editor_snapshot_string(document, "topology_digest")
     );
     const std::string actual_topology = mesh_editor_morph_topology_digest(session);
-    if (expected_topology != actual_topology) {
+    if (expected_topology != actual_topology
+        && expected_topology != mesh_editor_morph_topology_digest(session, false)) {
         throw std::runtime_error("morph runtime snapshot topology does not match the target session");
     }
     std::shared_ptr<MeshMorphRuntime> restored = mesh_editor_morph_runtime_from_snapshot(

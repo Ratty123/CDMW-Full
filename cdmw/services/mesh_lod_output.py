@@ -101,6 +101,59 @@ def with_repaired_pac_lods(original_data, result, report):
     return replace(result, data=data, report=report), report
 
 
+def deletes_pac_faces(session) -> bool:
+    """Whether the edit deleted faces that a simpler model of the opened PAC may still show."""
+    from cdmw.modding.pac_lod_face_removal import parts_with_deleted_faces
+
+    base = getattr(session, "base_mesh", None)
+    mesh = getattr(session, "working_mesh", None) or getattr(session, "mesh", None)
+    if (getattr(base, "format", "").lower() != "pac" or mesh is None
+            or getattr(session, "replacement_state", None) is not None):
+        return False
+    return any(base.submeshes[index].source_lod_count > 1 for index in parts_with_deleted_faces(base, mesh))
+
+
+def with_trimmed_pac_lods(snapshot, result, report, *, stop_event=None):
+    """Take the deleted faces out of the LODs the output took over from the opened file as well."""
+    from cdmw.modding.mesh_importer import _diff_byte_ranges
+    from cdmw.modding.pac_lod_face_removal import remove_deleted_faces_from_lods
+
+    if not deletes_pac_faces(snapshot) or (result.data or b"")[:4] != b"PAR ":
+        return result, report
+    try:
+        data, removed = remove_deleted_faces_from_lods(
+            snapshot.original_data, result.data, snapshot.base_mesh, snapshot.mesh, stop_event=stop_event)
+    except ValueError as exc:
+        # The edit itself is sound: keep it, and say where the faces are still there.
+        report = replace(report, export_snapshot={**report.export_snapshot, "pac_lod_trim_refused": str(exc)})
+        return replace(result, report=report), report
+    if not removed:
+        return result, report
+    report = replace(
+        report, rebuilt_asset_hash=hashlib.sha256(data).hexdigest(), rebuilt_size=len(data),
+        changed_byte_ranges=_diff_byte_ranges(snapshot.original_data, data),
+        edited_lods=tuple(sorted(set(report.edited_lods).union(*removed.values()))),
+        topology_rebuild={**report.topology_rebuild, "lower_lods_preserved": False} if report.topology_rebuild else
+        report.topology_rebuild,
+        export_snapshot={**report.export_snapshot,
+                         "pac_trimmed_lods": {str(part): {str(lod): count for lod, count in lods.items()}
+                                              for part, lods in removed.items()}},
+    )
+    return replace(result, data=data, report=report), report
+
+
+def lod_trim_note(reports) -> str:
+    """What the build did about deleted faces in the simpler models, for the user; empty when there were none."""
+    snapshots = [getattr(report, "export_snapshot", None) or {} for report in reports]
+    refused = next((row["pac_lod_trim_refused"] for row in snapshots if row.get("pac_lod_trim_refused")), "")
+    if refused:
+        return f"The deleted faces are still in the simpler models the game shows from far away: {refused}"
+    count = sum(sum(lods.values()) for row in snapshots for lods in (row.get("pac_trimmed_lods") or {}).values())
+    if not count:
+        return ""
+    return f"Also removed {count:,} triangle(s) from the simpler models the game shows from far away."
+
+
 def lod_repair_note(reports) -> str:
     """What the build did about broken LODs, for the user; empty when there were none."""
     snapshots = [getattr(report, "export_snapshot", None) or {} for report in reports]

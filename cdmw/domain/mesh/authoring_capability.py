@@ -67,6 +67,11 @@ class AuthoringCapability:
     def authorable(self) -> bool:
         return self.support in AUTHORABLE_SUPPORT
 
+    @property
+    def message(self) -> str:
+        """Reason and detail as sentences, or "" without either."""
+        return ". ".join(part for part in (self.reason.strip(), self.detail.strip()) if part)
+
     def as_payload(self) -> dict[str, object]:
         return {
             "support": self.support.value,
@@ -94,11 +99,7 @@ class MeshOutputPolicyState:
 
     @property
     def reason(self) -> str:
-        return " ".join(
-            part
-            for part in (self.output_capability.reason, self.output_capability.detail)
-            if str(part).strip()
-        )
+        return self.output_capability.message
 
     def as_payload(self) -> dict[str, object]:
         return {
@@ -128,34 +129,40 @@ def normalize_mesh_format(value: object) -> str:
     return text
 
 
+#: The second half of every refusal of a command that adds, removes or reorders geometry.
+NO_EXACT_ROUTE_DETAIL = (
+    "It adds, removes or reorders vertices or faces, and this output keeps them as they are. "
+    "Free Edit, under Output, saves such changes in a new OBJ package."
+)
+
 _UNSUPPORTED_FORMAT = AuthoringCapability(
     AuthoringSupport.BLOCKED,
     "Unsupported mesh format",
-    "This build authors pac, pam, and pamlod geometry.",
+    "CDMW edits .pac, .pam and .pamlod models.",
 )
 
 _READ_ONLY_FORMAT = AuthoringCapability(
     AuthoringSupport.READ_ONLY,
     "This format is read-only",
-    "The .meshinfo tables are not proven writable, so the editor opens them without an authoring path.",
+    "CDMW can show .meshinfo files, but not write them.",
 )
 
 _UNPROVEN_LOD = AuthoringCapability(
     AuthoringSupport.UNPROVEN,
-    "LOD1 and above are not proven for authoring",
-    "The exact topology path is proven on LOD0. Lower LODs are copied through unchanged.",
+    "Only the full-detail model can be edited",
+    "The simpler models shown at a distance (LOD1 and above) are copied unchanged.",
 )
 
 _FREE_EDIT_DESTINATION_REQUIRED = AuthoringCapability(
     AuthoringSupport.BLOCKED,
-    "Choose a Free Edit output folder before authoring",
-    "Free Edit publishes a new non-exact OBJ package and never overwrites the source asset.",
+    "Choose a folder for Free Edit first",
+    "Free Edit saves a new OBJ package there and never changes the opened file.",
 )
 
 _FREE_EDIT_REBUILD = AuthoringCapability(
     AuthoringSupport.REBUILD,
     "",
-    "Output is a new non-exact OBJ package, not a byte-preserving PAC/PAM/PAMLOD round trip.",
+    "The edit is saved as a new OBJ package, not as a game file.",
 )
 
 #: Topology operations, and what the exact PAC LOD0 writer can do with each.
@@ -171,15 +178,13 @@ _TOPOLOGY_CAPABILITY: dict[str, AuthoringCapability] = {
     TOPOLOGY_OPERATION_REMOVE_DOUBLES: AuthoringCapability(AuthoringSupport.EXACT),
     TOPOLOGY_OPERATION_LOOP_CUT: AuthoringCapability(
         AuthoringSupport.UNPROVEN,
-        "Loop Cut derives vertices whose protected bytes cannot be derived",
-        "A derived vertex is admitted only where every parent agrees on every protected byte, "
-        "which holds for 0.0072% of measured LOD0 edges.",
+        "Loop Cut cannot be saved in this file",
+        NO_EXACT_ROUTE_DETAIL,
     ),
     TOPOLOGY_OPERATION_SUBDIVIDE_MIDPOINT: AuthoringCapability(
         AuthoringSupport.UNPROVEN,
-        "Midpoint Subdivide derives vertices whose protected bytes cannot be derived",
-        "A derived vertex is admitted only where every parent agrees on every protected byte, "
-        "which holds for 0.0072% of measured LOD0 edges.",
+        "Subdivide cannot be saved in this file",
+        NO_EXACT_ROUTE_DETAIL,
     ),
 }
 
@@ -188,27 +193,27 @@ _TOPOLOGY_CAPABILITY: dict[str, AuthoringCapability] = {
 #: remain visible for imported working meshes and must be disabled with their
 #: reason when an exact output is active.
 _BLOCKED_EXACT_AUTHORING_ACTIONS: dict[str, str] = {
-    "dissolve": "Dissolve has no exact writeback route",
-    "split": "Split has no exact writeback route",
-    "mirror": "Mirror has no exact writeback route",
-    "delete_loose_vertices": "Delete Loose has no exact writeback route",
-    "compact_orphans": "Compact Orphans has no exact writeback route",
-    "fix_winding": "Fix Winding has no exact writeback route",
-    "fill_holes": "Fill Holes has no exact writeback route",
-    "uv_auto_unwrap": "Auto UV can split vertices and has no exact writeback route",
-    "edge_split": "Edge Split has no exact writeback route",
-    "bridge": "Bridge has no exact writeback route",
-    "extrude": "Extrude has no exact writeback route",
-    "inset": "Inset has no exact writeback route",
-    "merge": "Merge has no exact writeback route",
-    "weld": "Weld has no exact writeback route",
-    "fill": "Fill has no exact writeback route",
-    "copy": "Copy has no exact writeback route",
-    "paste": "Paste has no exact writeback route",
-    "layer_delete": "Layer Delete has no exact writeback route",
-    "duplicate": "Duplicate has no exact writeback route",
-    "separate": "Create Part has no exact writeback route",
-    "refine_smooth": "Refine Smooth has no exact writeback route",
+    "dissolve": "Dissolve cannot be saved in this file",
+    "split": "Split cannot be saved in this file",
+    "mirror": "Mirror cannot be saved in this file",
+    "delete_loose_vertices": "Delete Loose Vertices cannot be saved in this file",
+    "compact_orphans": "Compact Orphans cannot be saved in this file",
+    "fix_winding": "Repair Winding cannot be saved in this file",
+    "fill_holes": "Fill Holes cannot be saved in this file",
+    "uv_auto_unwrap": "Auto Unwrap can split vertices, so it cannot be saved in this file",
+    "edge_split": "Edge Split cannot be saved in this file",
+    "bridge": "Bridge cannot be saved in this file",
+    "extrude": "Extrude cannot be saved in this file",
+    "inset": "Inset cannot be saved in this file",
+    "merge": "Merge cannot be saved in this file",
+    "weld": "Weld cannot be saved in this file",
+    "fill": "Fill cannot be saved in this file",
+    "copy": "Copy cannot be saved in this file",
+    "paste": "Paste cannot be saved in this file",
+    "layer_delete": "Layer Delete cannot be saved in this file",
+    "duplicate": "Duplicate cannot be saved in this file",
+    "separate": "Create Part cannot be saved in this file",
+    "refine_smooth": "Refine Smooth cannot be saved in this file",
 }
 
 #: These actions have executable native/service/history coverage and can be
@@ -296,24 +301,18 @@ ITEM_SET_REBUILD_ACTIONS = frozenset(
     }
 )
 
-_NO_EXACT_ROUTE_DETAIL = (
-    "The operation changes topology in ways the exact PAC LOD0 serializer cannot express, "
-    "and the generic rebuild would lose protected bytes."
-)
-
-#: PAM and PAMLOD export refuses any topology change ("PAM export cannot use
-#: this topology change safely yet"), so exact Face Delete is PAC only.
+#: Where CDMW does not rebuild a PAM or PAMLOD (``mesh_single_file_rebuild``), their exact
+#: writers keep the source face list, so Face Delete is PAC only there.
 _STATIC_TOPOLOGY_BLOCKED = AuthoringCapability(
     AuthoringSupport.BLOCKED,
-    "Delete Selection has no exact writeback route on PAM and PAMLOD",
-    "The static model writers keep the source face list, so removed faces would block Finish. "
-    "Choose Free Edit to delete faces on this model.",
+    "Deleted faces cannot be saved in this file",
+    NO_EXACT_ROUTE_DETAIL,
 )
 
 _FLIP_NORMALS_BLOCKED = AuthoringCapability(
     AuthoringSupport.BLOCKED,
-    "Flip Normals reverses face winding, which has no exact writeback route",
-    "The exact writer keeps the source face order. Choose Free Edit to flip faces.",
+    "Flip Normals cannot be saved in this file",
+    NO_EXACT_ROUTE_DETAIL,
 )
 
 #: Actions refused only under Exact output: key -> (formats or None for all, capability).
@@ -386,15 +385,15 @@ def topology_authoring_capability(
     name = str(topology_operation or "").strip()
     if name == TOPOLOGY_OPERATION_REMOVE_DOUBLES and normalize_mesh_format(mesh_format) != "pac":
         return AuthoringCapability(
-            AuthoringSupport.BLOCKED, "Remove Doubles has no exact writeback route", _NO_EXACT_ROUTE_DETAIL,
+            AuthoringSupport.BLOCKED, "Remove Doubles cannot be saved in this file", NO_EXACT_ROUTE_DETAIL,
         )
     capability = _TOPOLOGY_CAPABILITY.get(name)
     if capability is not None:
         return capability
     return AuthoringCapability(
         AuthoringSupport.BLOCKED,
-        f"{name or 'This operation'} has no exact writeback route",
-        _NO_EXACT_ROUTE_DETAIL,
+        f"{name or 'This command'} cannot be saved in this file",
+        NO_EXACT_ROUTE_DETAIL,
     )
 
 
@@ -463,7 +462,7 @@ def action_authoring_capability(
     if not geometry.authorable:
         return geometry
     if reason is not None:
-        return AuthoringCapability(AuthoringSupport.BLOCKED, reason, _NO_EXACT_ROUTE_DETAIL)
+        return AuthoringCapability(AuthoringSupport.BLOCKED, reason, NO_EXACT_ROUTE_DETAIL)
     return topology_authoring_capability(mesh_format, lod_index=lod_index, topology_operation=operation)
 
 
@@ -555,8 +554,8 @@ EXACT_LAYER_FOLD_ACTIONS = frozenset({"copy", "paste", "layer_delete"})
 
 _LAYER_FOLD_PAC_ONLY = AuthoringCapability(
     AuthoringSupport.BLOCKED,
-    "Pasted layers can be written into PAC game files only",
-    "Exact output folds each pasted copy into its game Part with the PAC LOD0 topology writer.",
+    "Pasted layers cannot be saved in this file",
+    NO_EXACT_ROUTE_DETAIL,
 )
 
 
@@ -567,8 +566,12 @@ def geometry_layer_authoring_capability(
     lod_index: int = PROVEN_AUTHORING_LOD,
     output_policy: MeshOutputPolicy | str = MeshOutputPolicy.EXACT_GAME_ASSET,
     free_edit_destination_ready: bool = False,
+    rebuilds_parts: bool = False,
 ) -> AuthoringCapability | None:
-    """Like :func:`action_authoring_capability`, with Exact layer folding."""
+    """Like :func:`action_authoring_capability`, with Exact layer folding.
+
+    ``rebuilds_parts`` says that the session writes a changed part of its file again.
+    """
 
     key = str(action_key or "").strip().lower()
     try:
@@ -579,7 +582,7 @@ def geometry_layer_authoring_capability(
         geometry = geometry_authoring_capability(mesh_format, lod_index=lod_index)
         if not geometry.authorable:
             return geometry
-        if normalize_mesh_format(mesh_format) != "pac":
+        if normalize_mesh_format(mesh_format) != "pac" and not rebuilds_parts:
             return _LAYER_FOLD_PAC_ONLY
         return AuthoringCapability(AuthoringSupport.EXACT)
     return action_authoring_capability(

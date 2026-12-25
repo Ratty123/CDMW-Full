@@ -30,6 +30,10 @@ from cdmw.modding.mesh_parser import (
     PAC_SKIN_SLOT_GROUPS,
     PAC_SKIN_WEIGHT_OFFSET,
     ParsedMesh,
+    SubMesh,
+    _find_pac_descriptors,
+    _parse_pac_geometry_section,
+    _parse_par_sections,
     parse_pac,
 )
 
@@ -192,9 +196,16 @@ def _subdivided_quad(original: ParsedMesh) -> ParsedMesh:
     return edited
 
 
-def _lower_lod_payloads(data: bytes) -> list[bytes]:
-    from cdmw.modding.mesh_parser import _parse_par_sections
+def _lower_lod_parts(data: bytes) -> list[SubMesh]:
+    sections = {section["index"]: section for section in _parse_par_sections(data)}
+    descriptors = _find_pac_descriptors(data, sections[0]["offset"], sections[0]["size"], N_LODS)
+    return [
+        _parse_pac_geometry_section(data, "target.pac", descriptors, sections[N_LODS - lod], lod).submeshes[0]
+        for lod in range(1, N_LODS)
+    ]
 
+
+def _lower_lod_payloads(data: bytes) -> list[bytes]:
     return [
         bytes(data[section["offset"] : section["offset"] + section["size"]])
         for section in _parse_par_sections(data)
@@ -245,11 +256,33 @@ def test_an_empty_output_with_stale_provenance_is_blocked() -> None:
     assert TOPOLOGY_CONTRACT_UNSUPPORTED in topology_rebuild_blockers(original, edited, data)
 
 
-def test_a_position_outside_the_original_bounds_is_blocked() -> None:
+@pytest.mark.parametrize("lower_matches_lod0", (False, True))
+def test_a_position_outside_the_original_bounds_widens_them_at_every_lod(lower_matches_lod0: bool) -> None:
+    data = _pac_fixture(lower_matches_lod0=lower_matches_lod0)
+    original = parse_pac(data, "target.pac")
+    edited = _deleted_quad(original)
+    edited.submeshes[0].vertices[0] = (5.0, -2.0, 0.0)
+
+    assert topology_rebuild_blockers(original, edited, data) == ()
+    rebuilt = build_pac_topology_rebuild(original, edited, data)
+
+    part = parse_pac(rebuilt, "target.pac").submeshes[0]
+    for actual, wanted in zip(part.vertices, edited.submeshes[0].vertices, strict=True):
+        assert actual == pytest.approx(wanted, abs=2e-4)
+    for before, after in zip(_lower_lod_parts(data), _lower_lod_parts(rebuilt), strict=True):
+        assert after.faces == before.faces
+        for actual, wanted in zip(after.vertices, before.vertices, strict=True):
+            assert actual == pytest.approx(wanted, abs=2e-4)
+    # Everything but the position lanes of a lower LOD stays as the source has it.
+    for before, after in zip(_lower_lod_payloads(data), _lower_lod_payloads(rebuilt), strict=True):
+        assert before[6:40] == after[6:40]
+
+
+def test_a_position_that_is_not_a_number_is_blocked() -> None:
     data = _pac_fixture()
     original = parse_pac(data, "target.pac")
     edited = _deleted_quad(original)
-    edited.submeshes[0].vertices[0] = (5.0, 0.0, 0.0)
+    edited.submeshes[0].vertices[0] = (float("nan"), 0.0, 0.0)
 
     assert TOPOLOGY_BOUNDS_EXCEED_SOURCE in topology_rebuild_blockers(original, edited, data)
 
@@ -403,14 +436,17 @@ def test_the_serializer_never_reaches_for_a_donor_or_a_fallback() -> None:
     assert "_build_pac_full_rebuild" not in text
 
 
-def test_a_lod0_that_would_stop_outranking_a_lower_lod_is_blocked() -> None:
-    # parse_pac chooses the geometry section with the most faces, so a LOD0 that
-    # shrinks past a stored lower LOD would be read as the wrong section.
+def test_a_lod0_with_fewer_faces_than_a_lower_lod_is_still_the_model() -> None:
     data = _pac_fixture(lower_matches_lod0=True)
     original = parse_pac(data, "target.pac")
     edited = _deleted_quad(original)
 
-    assert TOPOLOGY_CONTRACT_UNSUPPORTED in topology_rebuild_blockers(original, edited, data)
+    assert topology_rebuild_blockers(original, edited, data) == ()
+    rebuilt = build_pac_topology_rebuild(original, edited, data)
+
+    assert parse_pac(rebuilt, "target.pac").submeshes[0].faces == [(0, 1, 2)]
+    # Nothing recorded this deletion, so the lower LODs are not guessed at.
+    assert _lower_lod_payloads(rebuilt) == _lower_lod_payloads(data)
 
 
 def test_growing_lod0_over_an_equal_lower_lod_is_still_admitted() -> None:

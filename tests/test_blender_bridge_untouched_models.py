@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from cdmw.blender_addon.cdmw_blender_bridge.core import checks, glb_verify
+from cdmw.modding import mesh_pac_topology_builder
 from cdmw.modding.mesh_glb_interchange import export_glb, import_glb_with_sidecar
 from cdmw.modding.mesh_interchange_identity import recover_returned_vertex_splits, restore_repeated_faces
 from cdmw.modding.mesh_parser import parse_pac
@@ -117,16 +118,24 @@ def test_direct_export_writes_deleted_faces(tmp_path):
     assert [part.bone_indices[index] for index in part.faces[0]] == [source.bone_indices[index] for index in kept[0]]
 
 
-def test_a_deletion_the_exact_writer_refuses_keeps_every_count(tmp_path):
-    # Its simpler model has two triangles as well, so a close-up model with one would read as the wrong one.
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_deletion_leaves_the_close_up_model(tmp_path, monkeypatch, refused):
+    # Its simpler model has two triangles as well, so the close-up model ends up with fewer than it.
     data = _pac_fixture(skinned=True, lower_matches_lod0=True)
+    if refused:
+        def refuse(*_args, **_kwargs):
+            raise mesh_pac_topology_builder.PacTopologyRebuildBlocked(("TOPOLOGY_CONTRACT_UNSUPPORTED",), "refused")
+        monkeypatch.setattr(mesh_pac_topology_builder, "build_pac_topology_rebuild", refuse)
     original = parse_pac(data, "target.pac")
     path = Path(export_glb(original, tmp_path, "model")[0])
     path.write_bytes(_with_indices(path.read_bytes(), 0, [int(index) for index in original.submeshes[0].faces[1]]))
     rebuilt, _route, warnings = _direct(path, data)
     part, source = parse_pac(rebuilt, "target.pac").submeshes[0], original.submeshes[0]
-    assert len(rebuilt) == len(data) and part.vertices == source.vertices
-    assert [tuple(face) for face in part.faces] == [tuple(source.faces[1])] * 2, "the removed triangle hides on the other"
+    if refused:
+        assert len(rebuilt) == len(data) and part.vertices == source.vertices
+        assert [tuple(face) for face in part.faces] == [tuple(source.faces[1])] * 2, "the removed triangle hides on the other"
+    else:
+        assert part.faces == [source.faces[1]] and part.vertices == source.vertices
     assert warnings and "1 removed triangle(s)" in warnings[0]
 
 

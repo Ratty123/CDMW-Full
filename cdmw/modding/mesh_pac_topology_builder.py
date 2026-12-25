@@ -8,10 +8,13 @@ game's own mesh has exact provenance, so every output vertex either *is* an
 original record or is derived from named original parents.
 
 What this writer will not do, ever: choose a nearest donor, transfer skin weights
-by proximity, drop a bone influence to fit six slots, guess a byte it has not
-proven, or move the descriptor bounds. Lower LODs stay byte-identical except
-for an explicitly deleted whole part or verified byte-identical copies of LOD0
-that must follow a provenance-backed Remove Doubles operation.
+by proximity, drop a bone influence to fit six slots, or guess a byte it has not
+proven. Lower LODs stay byte-identical except for an explicitly deleted whole
+part, verified byte-identical copies of LOD0 that must follow provenance-backed
+Remove Doubles and face deletion, and the positions of a part whose
+edit left its bounds: those bounds are shared by every LOD, so they are widened
+first and each stored position is written again in the wider range, the way the
+same-count writer does it.
 Explicit skin edits may replace a direct survivor's proven skin lanes only
 when its recorded authored row and original donor identity still validate.
 """
@@ -25,6 +28,7 @@ from typing import Mapping, Sequence
 
 from cdmw.domain.mesh.operations import mesh_edit_operations_from_dicts
 from cdmw.domain.mesh.export_validation import validate_mesh_export
+from cdmw.domain.mesh.skin_weight_edits import DIRECT_RECORD_CLEANUP_OPERATIONS
 from cdmw.domain.mesh.topology import (
     SubmeshTopologyProvenance,
     TOPOLOGY_BOUNDS_EXCEED_SOURCE,
@@ -36,7 +40,6 @@ from cdmw.domain.mesh.topology import (
     TOPOLOGY_PROTECTED_BYTES_DIVERGE,
     TOPOLOGY_PROVENANCE_REQUIRED,
     TOPOLOGY_PROVENANCE_VERSION,
-    TOPOLOGY_OPERATION_REMOVE_DOUBLES,
     TOPOLOGY_REBUILDABLE_OPERATIONS,
     TOPOLOGY_SKIN_INFLUENCE_CAPACITY_EXCEEDED,
     validate_topology_operation_history,
@@ -61,7 +64,7 @@ from .mesh_parser import (
     _validated_pac_descriptor_prefix,
     parse_pac,
 )
-from .mesh_pac_builder import _pack_pac_normal, _quantize_pac_u16
+from .mesh_pac_builder import _pack_pac_normal, _quantize_pac_u16, widen_pac_part_bounds
 from .mesh_skinning import pack_pac_skin_weights
 
 logger = get_logger("core.mesh_importer")
@@ -189,11 +192,8 @@ def _submesh_is_skinned(submesh: SubMesh) -> bool:
     return any(bool(row) for row in tuple(getattr(submesh, "bone_indices", ()) or ()))
 
 
-def _bounds_blockers(
-    original: SubMesh,
-    edited: SubMesh,
-) -> tuple[str, ...]:
-    """Authored positions must stay inside the original descriptor bounds.
+def _part_leaves_bounds(original: SubMesh, edited: SubMesh) -> bool:
+    """True when an authored position needs more room than the original descriptor bounds.
 
     One source quantization unit of slack per axis, because a position that
     round-trips through the original u16 frame can land a unit outside the raw
@@ -202,16 +202,49 @@ def _bounds_blockers(
     bbox_min = tuple(float(value) for value in tuple(getattr(original, "source_bbox_min", ()) or ()))
     extent = tuple(float(value) for value in tuple(getattr(original, "source_bbox_extent", ()) or ()))
     if len(bbox_min) != 3 or len(extent) != 3:
-        return (TOPOLOGY_CONTRACT_UNSUPPORTED,)
+        raise PacTopologyRebuildBlocked((TOPOLOGY_CONTRACT_UNSUPPORTED,), "The PAC part stores no usable bounds.")
+    outside = False
     for axis in range(3):
         unit = abs(extent[axis]) / 32767.0 if abs(extent[axis]) > 1e-10 else 0.0
         low = bbox_min[axis] - unit
         high = bbox_min[axis] + extent[axis] + unit
         for position in tuple(getattr(edited, "vertices", ()) or ()):
             value = float(position[axis])
-            if not math.isfinite(value) or value < low or value > high:
-                return (TOPOLOGY_BOUNDS_EXCEED_SOURCE,)
-    return ()
+            if not math.isfinite(value):
+                raise PacTopologyRebuildBlocked(
+                    (TOPOLOGY_BOUNDS_EXCEED_SOURCE,), "An edited position is not a finite number.")
+            outside = outside or value < low or value > high
+    return outside
+
+
+def _source_with_room(
+    original_mesh: ParsedMesh,
+    edited_mesh: ParsedMesh,
+    original_data: bytes,
+) -> tuple[ParsedMesh, bytes, tuple[int, ...]]:
+    """The source to build from, with wider bounds for the parts whose edit left them.
+
+    Returns the source itself when every edited position fits. Raises
+    :class:`PacTopologyRebuildBlocked` where the wider range cannot hold a stored
+    LOD, for example a vertex record that two parts share.
+    """
+    outside = tuple(
+        index for index, (original, edited) in enumerate(zip(original_mesh.submeshes, edited_mesh.submeshes))
+        if getattr(edited, "topology_provenance", None) is not None and _part_leaves_bounds(original, edited)
+    )
+    if not outside:
+        return original_mesh, original_data, ()
+    try:
+        widened = widen_pac_part_bounds(original_mesh, edited_mesh, original_data, outside)
+        source = parse_pac(widened, str(getattr(original_mesh, "path", "") or ""))
+    except (ValueError, IndexError, struct.error) as exc:
+        raise PacTopologyRebuildBlocked((TOPOLOGY_BOUNDS_EXCEED_SOURCE,), str(exc)) from exc
+    if [(len(part.vertices), list(part.faces), list(part.source_vertex_offsets)) for part in source.submeshes] != [
+        (len(part.vertices), list(part.faces), list(part.source_vertex_offsets)) for part in original_mesh.submeshes
+    ]:
+        raise PacTopologyRebuildBlocked(
+            (TOPOLOGY_BOUNDS_EXCEED_SOURCE,), "The PAC reads back differently with wider part bounds.")
+    return source, widened, outside
 
 
 def topology_rebuild_blockers(
@@ -276,11 +309,15 @@ def topology_rebuild_blockers(
         if not _submesh_is_proven_layout(original, skinned_required=skinned):
             blockers.append(TOPOLOGY_CONTRACT_UNSUPPORTED)
             continue
-        blockers.extend(_bounds_blockers(original, edited))
         blockers.extend(_derivation_blockers(original, provenance, original_data, skinned=skinned))
 
     if changed <= 0:
         blockers.append(TOPOLOGY_PROVENANCE_REQUIRED)
+    if not blockers:
+        try:
+            _source_with_room(original_mesh, edited_mesh, original_data)
+        except PacTopologyRebuildBlocked as blocked:
+            blockers.extend(blocked.blockers)
     deleted = _deleted_part_indices(edited_mesh)
     if deleted and not blockers:
         try:
@@ -341,12 +378,12 @@ def _matching_cleanup_lods(original_mesh, edited_mesh, original_data, payloads, 
 
     Matching counts or positions do not prove correspondence. Require identical
     complete geometry payloads, descriptor counts and vertex/index splits, plus
-    valid direct-record cleanup lineage. Distinct lower LODs keep the rank guard.
+    valid direct-record cleanup lineage. Distinct lower LODs stay as they are.
     """
     operations = mesh_edit_operations_from_dicts(getattr(edited_mesh, "_cdmw_edit_operations", ()) or ())
     names = {operation.operation for operation in operations
              if operation.operation in TOPOLOGY_REBUILDABLE_OPERATIONS}
-    if names != {TOPOLOGY_OPERATION_REMOVE_DOUBLES} or validate_topology_operation_history(operations):
+    if not names or not names <= DIRECT_RECORD_CLEANUP_OPERATIONS or validate_topology_operation_history(operations):
         return ()
     if _deleted_part_indices(edited_mesh):
         return ()
@@ -392,18 +429,14 @@ def _layout_blockers(
 ) -> tuple[str, ...]:
     """Refuse layouts this writer would silently reshape.
 
-    Three real hazards, all of which produce a file that parses but is not the
+    Two real hazards, both of which produce a file that parses but is not the
     asset any more:
 
     * a shared LOD0 vertex buffer, where two descriptors read the same records
       and re-emitting each submesh separately would duplicate them;
     * a descriptor whose stored LOD0 counts disagree with what the parser
       recovered, which means copying the parsed geometry would drop records the
-      file still counts;
-    * a rebuilt LOD0 that no longer outranks a stored lower LOD, because
-      ``parse_pac`` picks the geometry section with the most faces, then the
-      most vertices, then the most non-empty submeshes, and would otherwise
-      start reading a lower LOD as LOD0.
+      file still counts.
     """
     try:
         payloads, sections, lod_count, _section_0_data, section_0 = _section_payloads(original_data)
@@ -422,24 +455,16 @@ def _layout_blockers(
     deleted_indices = frozenset(_deleted_part_indices(edited_mesh))
     if len(descriptors) < len(original_submeshes):
         return (TOPOLOGY_CONTRACT_UNSUPPORTED,)
-    matching_cleanup_lods = _matching_cleanup_lods(
-        original_mesh, edited_mesh, original_data, payloads, descriptors, lod_count, section_0)
 
     blockers: list[str] = []
     seen_offsets: set[int] = set()
-    output_face_total = 0
-    output_vertex_total = 0
-    output_non_empty = 0
-    for submesh_index, (original, descriptor) in enumerate(zip(original_submeshes, descriptors)):
+    for original, descriptor in zip(original_submeshes, descriptors):
         vertices = tuple(getattr(original, "vertices", ()) or ())
         faces = tuple(getattr(original, "faces", ()) or ())
         offsets = tuple(int(value) for value in tuple(getattr(original, "source_vertex_offsets", ()) or ()))
         stored_vertices = int(descriptor.vertex_counts[0]) if descriptor.vertex_counts else 0
         stored_indices = int(descriptor.index_counts[0]) if descriptor.index_counts else 0
-        if len(vertices) != stored_vertices or len(faces) * 3 != stored_indices:
-            blockers.append(TOPOLOGY_CONTRACT_UNSUPPORTED)
-            continue
-        if len(offsets) != len(vertices):
+        if len(vertices) != stored_vertices or len(faces) * 3 != stored_indices or len(offsets) != len(vertices):
             blockers.append(TOPOLOGY_CONTRACT_UNSUPPORTED)
             continue
         if any(right - left != PROVEN_PAC_STRIDE for left, right in zip(offsets, offsets[1:])):
@@ -449,43 +474,6 @@ def _layout_blockers(
             blockers.append(TOPOLOGY_CONTRACT_UNSUPPORTED)
             continue
         seen_offsets.update(offsets)
-        edited = edited_submeshes[submesh_index] if submesh_index < len(edited_submeshes) else None
-        rebuilt = edited if edited is not None and getattr(edited, "topology_provenance", None) is not None else original
-        deleted = not rebuilt.vertices and not rebuilt.faces
-        rebuilt_faces = 1 if deleted else len(rebuilt.faces)
-        rebuilt_vertices = len(original.vertices) if deleted else len(rebuilt.vertices)
-        output_face_total += rebuilt_faces
-        output_vertex_total += rebuilt_vertices
-        if rebuilt_faces and rebuilt_vertices:
-            output_non_empty += 1
-
-    output_rank = (output_face_total, output_vertex_total, output_non_empty)
-    for lod_index in range(1, lod_count):
-        if lod_index in matching_cleanup_lods:
-            # This stored copy will receive the same validated records/indices,
-            # so its rank remains exactly tied to LOD0 after serialization.
-            continue
-        lower_faces = 0
-        lower_vertices = 0
-        lower_non_empty = 0
-        for submesh_index, descriptor in enumerate(descriptors[: len(original_submeshes)]):
-            faces_at_lod = (
-                int(descriptor.index_counts[lod_index]) // 3 if lod_index < len(descriptor.index_counts) else 0
-            )
-            vertices_at_lod = (
-                int(descriptor.vertex_counts[lod_index]) if lod_index < len(descriptor.vertex_counts) else 0
-            )
-            if faces_at_lod and submesh_index in deleted_indices:
-                faces_at_lod = 1
-            lower_faces += faces_at_lod
-            lower_vertices += vertices_at_lod
-            if faces_at_lod and vertices_at_lod:
-                lower_non_empty += 1
-        # A full tie is safe: the parser breaks it on section index, and LOD0
-        # always holds the highest one.
-        if output_rank < (lower_faces, lower_vertices, lower_non_empty):
-            blockers.append(TOPOLOGY_CONTRACT_UNSUPPORTED)
-            break
     return tuple(dict.fromkeys(blockers))
 
 
@@ -722,7 +710,7 @@ def build_pac_topology_rebuild(
     blockers = topology_rebuild_blockers(original_mesh, edited_mesh, original_data)
     if blockers:
         raise PacTopologyRebuildBlocked(
-            blockers, "Exact PAC LOD0 topology rebuild is blocked: " + ", ".join(blockers)
+            blockers, "The changed vertices or faces cannot be written into this PAC: " + ", ".join(blockers)
         )
 
     operations = mesh_edit_operations_from_dicts(getattr(edited_mesh, "_cdmw_edit_operations", ()) or ())
@@ -777,6 +765,7 @@ def build_pac_topology_rebuild(
                 "Exact PAC skin/cleanup validation failed: " + validation.blockers[0].message,
             )
 
+    original_mesh, original_data, widened_submeshes = _source_with_room(original_mesh, edited_mesh, original_data)
     payloads, sections, lod_count, section_0_data, section_0 = _section_payloads(original_data)
     descriptors = _validated_pac_descriptor_prefix(
         _find_pac_descriptors(original_data, section_0["offset"], section_0["size"], lod_count),
@@ -836,8 +825,8 @@ def build_pac_topology_rebuild(
             raise PacTopologyRebuildBlocked(
                 (TOPOLOGY_CONTRACT_UNSUPPORTED,), f"PAC descriptor {submesh_index} points outside section 0."
             )
-        # Only proven targets change; descriptor bounds and distinct lower LOD
-        # counts remain exactly as the source wrote them.
+        # Only proven targets change; distinct lower LOD counts remain exactly
+        # as the source wrote them.
         vertex_count_offset = relative_descriptor + 40
         index_count_offset = vertex_count_offset + descriptor.stored_lod_count * 2
         for lod_index in rebuilt_lods:
@@ -946,8 +935,10 @@ def build_pac_topology_rebuild(
                 ),
                 "l1_quantization_error": float(metrics.get("l1_quantization_error", 0.0) or 0.0),
                 "protected_bytes_preserved": not bool(deleted_submeshes),
-                "original_bounds_preserved": True,
-                "lower_lods_preserved": not matching_cleanup_lods and (not bool(deleted_submeshes) or lod_count == 1),
+                "original_bounds_preserved": not widened_submeshes,
+                "widened_submesh_indices": widened_submeshes,
+                "lower_lods_preserved": lod_count == 1 or not (
+                    matching_cleanup_lods or deleted_submeshes or widened_submeshes),
                 "synchronized_cleanup_lod_indices": matching_cleanup_lods,
                 "unknown_sections_preserved": True,
                 "deleted_submesh_indices": deleted_submeshes,

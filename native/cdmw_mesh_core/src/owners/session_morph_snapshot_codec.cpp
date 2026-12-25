@@ -1,8 +1,11 @@
-std::string mesh_editor_morph_topology_digest(const MeshEditorSession& session) {
+// Sessions opened before empty parts were kept left them out of the digest;
+// `include_empty = false` gives the digest a snapshot saved then holds.
+std::string mesh_editor_morph_topology_digest(const MeshEditorSession& session, bool include_empty = true) {
     std::ostringstream out;
     out << '[';
     bool wrote_submesh = false;
     for (const auto& item : mesh_editor_submeshes(session)) {
+        if (!include_empty && item.second.vertices.empty() && item.second.faces.empty()) continue;
         if (wrote_submesh) out << ',';
         wrote_submesh = true;
         out << "{\"faces\":[";

@@ -130,6 +130,9 @@ def _validate_metadata(metadata: object, data_length: int, expected_count: int |
             empty_authoring_part = document["parser"] == RUST_MESH_AUTHORING_PACKAGE and all(
                 part[name]["count"] == 0 for name, *_ in _CHANNELS
             )
+            if positions and not indices:
+                raise BinaryMeshDocumentError(
+                    "This would leave a part with vertices but no faces. Use Delete to remove its faces instead.")
             if not empty_authoring_part and not 1 <= positions <= _MAX_VERTICES:
                 raise BinaryMeshDocumentError("Binary mesh vertex count is outside the native limit")
             if not empty_authoring_part and (not 3 <= indices <= _MAX_INDICES or indices % 3):

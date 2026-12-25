@@ -9,8 +9,8 @@ authored. Lower LODs stay unchanged, as for every exact topology edit.
 
 Anything that is not such a copy is refused with a reason rather than guessed:
 vertices from two Parts, a vertex without an original record, a face no original
-face explains, edited weights, another material, or a copy outside the Part's
-stored bounds.
+face explains, edited weights, or another material. A copy outside the Part's
+stored bounds is fine: the topology writer widens them.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ from cdmw.domain.mesh.topology import (
     topology_operation_metadata,
 )
 
-from .mesh_pac_topology_builder import _bounds_blockers
 from .mesh_parser import ParsedMesh, SubMesh
 
 PASTE_FOLD_OPERATION_SOURCE = "cdmw_geometry_layer_fold"
@@ -228,11 +227,6 @@ def _require_exact_copy(pasted: SubMesh, parents: Sequence[int], original: SubMe
                 f"Weights on '{pasted.name}' differ from the game vertices it was copied from. Exact "
                 "output keeps those vertices' weights; undo the weight edit or choose Free Edit."
             )
-    if _bounds_blockers(original, pasted):
-        raise PastedPartFoldBlocked(
-            f"'{pasted.name}' extends outside the bounds of '{original.name}'. Exact output cannot "
-            "enlarge a game Part's bounds; move the copy back inside it or choose Free Edit."
-        )
 
 
 def _merged_part(

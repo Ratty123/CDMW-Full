@@ -185,6 +185,15 @@ def validate_mesh_edit_operations(
             # A later topology edit may remove or add vertices. Earlier
             # same-count edits describe its input, not today's compacted mesh.
             historical_vertex_counts[operation_index] = next_topology_inputs[target]
+    received_counts: dict[tuple[int, int], int] = {}
+    for operation_index, operation in enumerate(normalized):
+        target = (operation.lod_index, operation.submesh_index)
+        if _operation_name(operation.operation) in TOPOLOGY_MESH_EDIT_OPERATIONS:
+            received_counts[target] = operation.vertex_count
+        elif operation_index in historical_vertex_counts and target in received_counts:
+            # Between two topology edits the first one's output counts. Drafts up to
+            # 0.12.0-alpha.16 name the opened mesh's count as every later edit's input.
+            historical_vertex_counts[operation_index] = received_counts[target]
     for operation_index, operation in enumerate(normalized):
         name = _operation_name(operation.operation)
         if not name:

@@ -960,7 +960,7 @@ class MeshServiceEditingTests(unittest.TestCase):
         view = service.open_edit_session(mesh, session_id="rebuild-report-blocked", mode="edit")
 
         with patch("cdmw.services.mesh_service.rebuild_mesh_with_report") as rebuilt:
-            with self.assertRaisesRegex(RuntimeError, "mesh rebuild blocked"):
+            with self.assertRaisesRegex(RuntimeError, "The game file cannot be built"):
                 service.rebuild_report(view.session_id, available_textures=("a.dds",))
 
         rebuilt.assert_not_called()
@@ -1030,7 +1030,7 @@ class MeshServiceEditingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             target = Path(temp_dir) / "rebuilt.pac"
             with patch("cdmw.services.mesh_service.rebuild_mesh_with_report") as rebuilt:
-                with self.assertRaisesRegex(RuntimeError, "mesh rebuild blocked"):
+                with self.assertRaisesRegex(RuntimeError, "The game file cannot be built"):
                     service.rebuild_asset(
                         view.session_id,
                         target,

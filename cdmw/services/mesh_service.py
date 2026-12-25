@@ -139,7 +139,7 @@ from cdmw.services.mesh_service_rigging import (
     _coerce_time_seconds,
     _coerce_weight_delta,
     _effective_pose_rotations,
-    _ensure_skinning_rows,
+    _own_skinning_rows,
     _normalize_weight_row,
     _nudge_bone_weight,
     _pack_weight_pairs,
@@ -155,6 +155,7 @@ from cdmw.services.mesh_service_rigging import (
 from cdmw.services.mesh_service_rebuild import MeshRebuildServiceMixin, _native_source_parse_eligible
 from cdmw.services.mesh_service_replacement import MeshWorkingReplacementServiceMixin
 from cdmw.services.mesh_service_materials import MeshResidentMaterialServiceMixin
+from cdmw.services.mesh_single_file_rebuild import GROWING_ACTIONS, guard_single_file_topology
 from cdmw.services.mesh_service_selection import (
     _apply_selection_operation_to_mesh,
     _command_selection,
@@ -2735,8 +2736,20 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 diagnostics=(f"Mesh edit action requires {required_mode} mode: {action}.",),
             )
         if action == "copy_normals" and "source_mesh" not in edit_command.params:
-            edit_command = replace(edit_command, params={**dict(edit_command.params or {}), "source_mesh": session.base_mesh})
+            source = self.original_normals_source(session.session_id, selection)
+            edit_command = replace(edit_command, params={**dict(edit_command.params or {}), "source_mesh": source})
         return self._apply_geometry_command(session, edit_command, action, selection, require_native, command_mode)
+
+    def original_normals_source(self, session_id: str, selection: MeshEditSelection) -> ParsedMesh:
+        """The mesh Copy Source Normals reads: the opened normals, one row for every current vertex."""
+        from cdmw.services.mesh_source_normals import source_normals_mesh
+
+        session = self._session(session_id)
+        with session.export_lock:
+            mesh = self._working_mesh_locked(session, clone=False)
+            targets = [index for index in sorted(_native_editor_selection_target_indices(selection))
+                       if 0 <= index < len(mesh.submeshes)]
+            return source_normals_mesh(session.base_mesh, mesh, targets)
 
     def _apply_selection_command(
         self,
@@ -2903,6 +2916,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 replace(row, metadata={**row.metadata, "asset_part_id": getattr(mesh_before.submeshes[row.submesh_index], PART_ATTRIBUTE)})
                 if "asset_part_id" not in row.metadata and 0 <= row.submesh_index < len(mesh_before.submeshes)
                 else row for row in mesh_edit_operations_from_dicts(session.edit_operations))
+        elif action in GROWING_ACTIONS:
+            guard_single_file_topology(session, self.working_mesh(session.session_id, clone=False), action, selection)
         geometry_layers_before = session.geometry_layers
         active_geometry_layer_before = session.active_geometry_layer_id
         geometry_layer_copy_counter_before = session.geometry_layer_copy_counter
@@ -2957,7 +2972,7 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         self._dispatch_geometry_command(execution, command_for_apply, require_native)
         result = self._finish_geometry_command(execution)
         if result.ok and result.topology_changed:
-            self._record_topology_edit_operations(session, action, command, result)
+            self._record_topology_edit_operations(session, action, command, result, topology_before or ())
             if is_item_set(session.archive_refit_context):
                 from cdmw.services.mesh_asset_context import PART_ATTRIBUTE, item_set_bindings
                 mesh = self.working_mesh(session.session_id)
@@ -3004,13 +3019,15 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
         action: str,
         command: MeshEditCommand,
         result: MeshEditResult,
+        counts_before: Sequence[tuple[int, int]],
     ) -> None:
         """Record one stable operation per submesh that came back rebuildable.
 
         Recorded from the contract the native session actually produced, not from
         the action name: an admitted action whose submesh came back
         non-rebuildable records nothing, so the operation list never claims a
-        lineage the geometry does not carry.
+        lineage the geometry does not carry. ``counts_before`` are the vertex and
+        face counts of each submesh as this edit received them.
         """
         operation_name = topology_operation_for_native_action(action)
         if not operation_name:
@@ -3028,6 +3045,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                 continue
             previous = session.topology_operation_revision
             session.topology_operation_revision = previous + 1
+            received = counts_before[submesh_index] if submesh_index < len(counts_before) else (
+                summary.get("original_vertex_count", 0), summary.get("original_face_count", 0))
             recorded.append(
                 MeshEditOperation(
                     operation=operation_name,
@@ -3036,8 +3055,8 @@ class MeshService(MeshUvServiceMixin, _MeshServiceSessionLayerCore):
                     vertex_count=int(summary.get("vertex_count", 0)),
                     source="resident_native",
                     metadata=topology_operation_metadata(
-                        input_vertex_count=int(summary.get("original_vertex_count", 0)),
-                        input_face_count=int(summary.get("original_face_count", 0)),
+                        input_vertex_count=int(received[0]),
+                        input_face_count=int(received[1]),
                         output_vertex_count=int(summary.get("vertex_count", 0)),
                         output_face_count=int(summary.get("face_count", 0)),
                         source_revision=previous,

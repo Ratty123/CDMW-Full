@@ -16,9 +16,10 @@ from cdmw.domain.mesh.authoring_capability import MeshOutputPolicy, output_polic
 from cdmw.domain.mesh.replacement import MeshReplacementState, PART_ID_ATTRIBUTE
 from cdmw.modding.mesh_interchange_identity import is_companion_return, recover_returned_vertex_splits
 from cdmw.modding.mesh_obj_importer import with_source_lod_identity
-from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.modding.mesh_parser import ParsedMesh
 from cdmw.services.mesh_new_parts import source_for_state, use_replacement_state
+from cdmw.services.mesh_single_file_rebuild import parts_differ, session_rebuilds_parts, validate_output
+from cdmw.services.mesh_service_history import _active_native_history_indices
 from cdmw.services.mesh_service_state import (
     MeshPreparedWorkingMeshReplacement,
     _MeshEditSession,
@@ -260,6 +261,19 @@ class _ReplacementCheckpoint:
     old_morph_session_revision: int
 
 
+def _restorable_history(stack, step):
+    """``stack`` without the resident steps that are lost when the core opens the mesh again.
+
+    ``step`` is the snapshot of this replacement: the steps the core saved with it stay.
+    """
+    state = step.morph_session_state if step is not None else None
+    native = state.native_snapshot if state is not None else None
+    if native is not None and native.get("history_captured") is True:
+        return list(stack)
+    lost = set(_active_native_history_indices(stack))
+    return [snapshot for index, snapshot in enumerate(stack) if index not in lost]
+
+
 class MeshWorkingReplacementServiceMixin:
     def replace_working_mesh(self, session_id: str, mesh: ParsedMesh):
         prepared = self.prepare_working_mesh_replacement(session_id, mesh)
@@ -278,6 +292,7 @@ class MeshWorkingReplacementServiceMixin:
         hair_state: object | None = None,
         replace_hair_state: bool = False,
         replace_output_state: bool = False,
+        editor_candidate: bool = False,
     ) -> MeshPreparedWorkingMeshReplacement:
         """Build and validate an immutable candidate without publishing live state."""
 
@@ -355,12 +370,15 @@ class MeshWorkingReplacementServiceMixin:
                 )
                 if carried is not None:
                     rebuild_base, mesh = carried
+            # Finish hands over the whole edited mesh. Copying its channels onto the opened
+            # parts would undo a command whose new geometry the part rebuild writes.
+            keep_edited_mesh = editor_candidate and refit_context is None and parts_differ(session.base_mesh, mesh)
             working_mesh = _service_call(
                 "apply_operation_channels_to_original",
                 rebuild_base,
                 mesh,
                 active_lod_index=session.lod_index,
-            ) if refit_context is None and not keep_bound_mesh else _service_call(
+            ) if refit_context is None and not keep_bound_mesh and not keep_edited_mesh else _service_call(
                 "_clone_mesh_for_service_native_snapshot", mesh,
                 "session.archive_refit_replacement", "Archive Refit snapshot failed",
             )
@@ -405,7 +423,7 @@ class MeshWorkingReplacementServiceMixin:
                 validation_report = self._validate_replacement_export(
                     session, working_mesh, refit_context, sidecar_warnings, edit_operations,
                     requires_edit_operations, validation_output_policy,
-                    validation_output_destination, validation_output_destination_ready,
+                    validation_output_destination, validation_output_destination_ready, editor_candidate,
                 )
             return MeshPreparedWorkingMeshReplacement(
                 session_id=session.session_id,
@@ -433,7 +451,7 @@ class MeshWorkingReplacementServiceMixin:
     def _validate_replacement_export(
         self, session, working_mesh, refit_context, sidecar_warnings, edit_operations,
         requires_edit_operations, validation_output_policy,
-        validation_output_destination, validation_output_destination_ready,
+        validation_output_destination, validation_output_destination_ready, editor_candidate,
     ):
         requested_output_policy = (
             session.output_policy
@@ -469,36 +487,41 @@ class MeshWorkingReplacementServiceMixin:
             else None
         )
         if refit_context is None:
-            refusal = ""
-            if validation_policy.policy is not MeshOutputPolicy.FREE_EDIT:
-                working_mesh, edit_operations, refusal = exact_output_with_folded_copies(
-                    session.base_mesh, working_mesh, edit_operations,
+            free_edit = validation_policy.policy is MeshOutputPolicy.FREE_EDIT
+
+            def validate(mesh, operations):
+                return _service_call(
+                    "validate_mesh_export",
+                    mesh,
+                    original_mesh=session.base_mesh,
+                    original_data=session.original_data,
+                    skeleton_bone_count=_service_call(
+                        "_session_validation_skeleton_bone_count", session
+                    ),
+                    parse_confidence=session.mesh_asset_parse_confidence,
+                    source_asset_hash=session.mesh_asset_source_hash,
+                    no_op_roundtrip_status=_service_call("_session_roundtrip_status", session),
+                    no_op_byte_identical=_service_call("_session_roundtrip_byte_identical", session),
+                    no_op_unexpected_differences=_service_call(
+                        "_session_roundtrip_unexpected_differences", session
+                    ),
+                    sidecar_warnings=sidecar_warnings,
+                    edit_operations=operations,
+                    # Asked of the whole list: folding takes a made part's rows with it.
+                    requires_edit_operations=requires_edit_operations and not edit_operations,
+                    allowed_operation_lod_indices=allowed_operation_lods,
+                    require_operation_source_mapping=not free_edit,
+                    exact_output=not free_edit,
                 )
-            validation_report = _service_call(
-                "validate_mesh_export",
-                working_mesh,
-                original_mesh=session.base_mesh,
-                original_data=session.original_data,
-                skeleton_bone_count=_service_call(
-                    "_session_validation_skeleton_bone_count", session
-                ),
-                parse_confidence=session.mesh_asset_parse_confidence,
-                source_asset_hash=session.mesh_asset_source_hash,
-                no_op_roundtrip_status=_service_call("_session_roundtrip_status", session),
-                no_op_byte_identical=_service_call("_session_roundtrip_byte_identical", session),
-                no_op_unexpected_differences=_service_call(
-                    "_session_roundtrip_unexpected_differences", session
-                ),
-                sidecar_warnings=sidecar_warnings,
-                edit_operations=edit_operations,
-                requires_edit_operations=requires_edit_operations,
-                allowed_operation_lod_indices=allowed_operation_lods,
-                require_operation_source_mapping=(
-                    validation_policy.policy is not MeshOutputPolicy.FREE_EDIT
-                ),
-                exact_output=(validation_policy.policy is not MeshOutputPolicy.FREE_EDIT),
-            )
-            validation_report = with_paste_fold_refusal(validation_report, refusal)
+
+            if free_edit:
+                validation_report = validate(working_mesh, edit_operations)
+            else:
+                validation_report = validate_output(
+                    session, working_mesh, edit_operations, session.base_mesh, validate,
+                    # Only what the editor itself made is rebuilt; a returned file has to match.
+                    rebuild=editor_candidate and session_rebuilds_parts(session, validation_policy.policy.value),
+                )
         else:
             from cdmw.services.mesh_archive_refit import (
                 archive_refit_candidate_snapshot, validate_archive_refit,
@@ -557,17 +580,13 @@ class MeshWorkingReplacementServiceMixin:
                 session.output_policy = checkpoint.old_output_policy
                 session.output_destination = checkpoint.old_output_destination
                 session.output_destination_ready = checkpoint.old_output_destination_ready
-                # The resident history was destroyed at the replacement
-                # boundary. Keep only history entries that remain valid.
-                session.undo_stack[:] = [
-                    snapshot for snapshot in checkpoint.old_undo if not snapshot.native_editor_history
-                ]
-                session.redo_stack[:] = [
-                    snapshot for snapshot in checkpoint.old_redo if not snapshot.native_editor_history
-                ]
+                session.undo_stack[:] = checkpoint.old_undo
+                session.redo_stack[:] = checkpoint.old_redo
             except Exception as exc:
                 rollback_errors.append(exc)
             morph_restore_error = None
+            restorable = {id(snapshot) for stack in (checkpoint.old_undo, checkpoint.old_redo)
+                          for snapshot in _restorable_history(stack, history_snapshot)}
             if history_snapshot.morph_session_state is not None:
                 try:
                     self._install_morph_session_state_locked(
@@ -578,6 +597,12 @@ class MeshWorkingReplacementServiceMixin:
                     )
                 except Exception as exc:  # pragma: no cover - catastrophic native rollback
                     morph_restore_error = exc
+                    restorable = {id(snapshot) for stack in (checkpoint.old_undo, checkpoint.old_redo)
+                                  for snapshot in _restorable_history(stack, None)}
+            # The resident history was destroyed at the replacement boundary.
+            # Keep only the steps that were saved and installed again.
+            for stack in (session.undo_stack, session.redo_stack):
+                stack[:] = [snapshot for snapshot in stack if id(snapshot) in restorable]
             try:
                 _service_call("_dispose_history_snapshot", history_snapshot)
             except Exception as exc:
@@ -585,7 +610,7 @@ class MeshWorkingReplacementServiceMixin:
             for invalid_marker in (
                 snapshot
                 for snapshot in (*checkpoint.old_undo, *checkpoint.old_redo)
-                if snapshot.native_editor_history
+                if id(snapshot) not in restorable
             ):
                 try:
                     _service_call("_dispose_history_snapshot", invalid_marker)
@@ -661,8 +686,10 @@ class MeshWorkingReplacementServiceMixin:
                 history_snapshot.output_destination_ready = session.output_destination_ready
             if options.morph_session_state is not None:
                 history_snapshot.morph_session_state = (
-                    self._capture_morph_session_state_locked(session)
+                    self._capture_morph_session_state_locked(session, preserve_history=True)
                 )
+            else:
+                history_snapshot.morph_session_state = self._native_history_state_locked(session, history_snapshot)
             if options.morph_profile_root is not None:
                 if (
                     options.morph_profile_root_existed is None
@@ -891,12 +918,9 @@ class MeshWorkingReplacementServiceMixin:
             old_morph_session_revision = session.morph_session_revision
             removed_after_commit: list[_MeshHistorySnapshot] = []
             try:
-                next_undo: list[_MeshHistorySnapshot] = []
-                for snapshot in old_undo:
-                    if snapshot.native_editor_history:
-                        removed_after_commit.append(snapshot)
-                    else:
-                        next_undo.append(snapshot)
+                next_undo = _restorable_history(old_undo, history_snapshot)
+                kept = {id(snapshot) for snapshot in next_undo}
+                removed_after_commit.extend(snapshot for snapshot in old_undo if id(snapshot) not in kept)
                 removed_after_commit.extend(old_redo)
                 next_undo.append(history_snapshot)
                 next_redo: list[_MeshHistorySnapshot] = []

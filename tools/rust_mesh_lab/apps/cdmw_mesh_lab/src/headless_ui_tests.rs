@@ -3834,6 +3834,60 @@ fn integrated_exact_cleanup_and_layer_locks_show_actionable_reasons_then_enable_
 }
 
 #[test]
+fn integrated_a_single_game_file_takes_every_mesh_command_without_free_edit() -> TestResult {
+    let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
+        triangle_application()?,
+        egui::vec2(1_440.0, 980.0),
+    );
+    // The file has one Part; the host rebuilds it, so nothing here needs Free Edit.
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(1);
+    ui.application
+        .handle_actions(vec![UiAction::SetPartSelection(vec![0])]);
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the part's own .pac file. A part with added geometry uses the edited mesh at every distance.",
+    )?;
+    assert!(ui.label_rect("Switch to Free Edit").is_none());
+    for (label, action) in [
+        ("Fill Holes", "fill_holes"),
+        ("Repair Winding", "fix_winding"),
+        ("Flip Normals", "flip_normals"),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert!(
+            has_mesh_action(&ui.actions_from_click(label)?, action),
+            "{label}"
+        );
+    }
+    // A static model stores its faces, but no normals.
+    ui.application.cdmw_state["mesh_format"] = json!("pam");
+    ui.open_menu(CdmwTopMenu::Mesh);
+    ui.reveal(
+        "Changes are saved in the opened file. The simpler models shown at a distance stay as they are.",
+    )?;
+    for (label, action, taken) in [
+        ("Flip Normals", "flip_normals", true),
+        ("Soften Normals", "soften_normals", false),
+    ] {
+        ui.open_menu(CdmwTopMenu::Mesh);
+        assert_eq!(
+            has_mesh_action(&ui.actions_from_click(label)?, action),
+            taken,
+            "{label}"
+        );
+    }
+    assert_eq!(ui.application.cdmw_part_action_reason("duplicate"), None);
+    // The file keeps its own Parts; one made while editing can go again.
+    assert!(ui.application.cdmw_part_action_reason("delete").is_some());
+    ui.application.cdmw_state["rebuilt_file_parts"] = json!(0);
+    assert_eq!(
+        ui.application.cdmw_part_action_reason("delete"),
+        Some("Keep at least one part when deleting")
+    );
+    Ok(())
+}
+
+#[test]
 fn integrated_exact_layers_paste_into_game_parts_when_the_host_has_a_writer() -> TestResult {
     let mut ui = HeadlessUi::new_integrated_cdmw_for_controls(
         triangle_application()?,

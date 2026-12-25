@@ -21,6 +21,12 @@ from cdmw.modding.mesh_importer import MeshRebuildReport
 from cdmw.modding.mesh_pac_paste_fold import exact_output_with_folded_copies, with_paste_fold_refusal
 from cdmw.models import RunCancelled
 from cdmw.services.mesh_displayed_space import displayed_appearance
+from cdmw.services.mesh_single_file_rebuild import (
+    can_rebuild,
+    folded_snapshot,
+    session_rebuilds_parts,
+    validate_output,
+)
 from cdmw.services.mesh_service_state import (
     MeshExportSnapshot,
     MeshExportTextureSnapshot,
@@ -469,6 +475,7 @@ class MeshRebuildServiceMixin:
                 archive_refit_context=session.archive_refit_context,
                 replacement_state=session.replacement_state,
                 hair_state=session.hair_state,
+                rebuild_refused_parts=session_rebuilds_parts(session),
                 displayed_appearance=displayed_appearance(session),
             )
 
@@ -593,24 +600,26 @@ class MeshRebuildServiceMixin:
         if skeleton_bone_count is None:
             skeleton_bone_count = _service_call("_session_validation_skeleton_bone_count", session)
         original_mesh = original_mesh if original_mesh is not None else session.base_mesh
-        mesh, edit_operations, refusal = exact_output_with_folded_copies(
-            original_mesh, session.working_mesh, session.edit_operations,
-        )
-        return with_paste_fold_refusal(_service_call("validate_mesh_export",
-            mesh,
-            original_mesh=original_mesh,
-            original_data=session.original_data,
-            available_textures=available_textures,
-            skeleton_bone_count=skeleton_bone_count,
-            parse_confidence=session.mesh_asset_parse_confidence,
-            source_asset_hash=session.mesh_asset_source_hash,
-            no_op_roundtrip_status=_service_call("_session_roundtrip_status", session),
-            no_op_byte_identical=_service_call("_session_roundtrip_byte_identical", session),
-            no_op_unexpected_differences=_service_call("_session_roundtrip_unexpected_differences", session),
-            sidecar_warnings=session.sidecar_warnings,
-            edit_operations=edit_operations,
-            requires_edit_operations=session.requires_edit_operations,
-        ), refusal)
+        def validate(mesh, edit_operations):
+            return _service_call("validate_mesh_export",
+                mesh,
+                original_mesh=original_mesh,
+                original_data=session.original_data,
+                available_textures=available_textures,
+                skeleton_bone_count=skeleton_bone_count,
+                parse_confidence=session.mesh_asset_parse_confidence,
+                source_asset_hash=session.mesh_asset_source_hash,
+                no_op_roundtrip_status=_service_call("_session_roundtrip_status", session),
+                no_op_byte_identical=_service_call("_session_roundtrip_byte_identical", session),
+                no_op_unexpected_differences=_service_call("_session_roundtrip_unexpected_differences", session),
+                sidecar_warnings=session.sidecar_warnings,
+                edit_operations=edit_operations,
+                # Asked of the session's own list: folding takes a made part's rows with it.
+                requires_edit_operations=session.requires_edit_operations and not session.edit_operations,
+            )
+
+        return validate_output(session, session.working_mesh, session.edit_operations, original_mesh, validate,
+                               rebuild=session_rebuilds_parts(session))
 
     def validate_export_snapshot(
         self,
@@ -786,10 +795,14 @@ class MeshRebuildServiceMixin:
         developer_override_reason: str = "",
         transfer_pac_shape: bool = False,
         repair_lods: bool = True,
+        trim_lods: bool = True,
         stop_event=None,
     ):
-        """``repair_lods`` rebuilds the lower LODs that a CDMW version before 0.12.0-alpha.6 broke."""
-        from cdmw.services.mesh_lod_output import with_repaired_pac_lods
+        """``repair_lods`` rebuilds the lower LODs that a CDMW version before 0.12.0-alpha.6 broke.
+
+        ``trim_lods`` takes the faces deleted from the full model out of the lower LODs as well.
+        """
+        from cdmw.services.mesh_lod_output import with_repaired_pac_lods, with_trimmed_pac_lods
 
         if transfer_pac_shape:
             from cdmw.services.mesh_lod_output import with_pac_lod_shape
@@ -805,11 +818,10 @@ class MeshRebuildServiceMixin:
             raise RuntimeError("Use Build Mod to save all body and armor archive assets together")
         if not snapshot.original_data:
             raise RuntimeError("mesh rebuild report requires original source bytes")
-        folded_mesh, folded_operations, _refusal = exact_output_with_folded_copies(
-            snapshot.base_mesh, snapshot.mesh, snapshot.edit_operations,
-        )
-        if folded_mesh is not snapshot.mesh:
-            snapshot = replace(snapshot, mesh=folded_mesh, edit_operations=folded_operations)
+        requires_edit_operations = snapshot.requires_edit_operations and not snapshot.edit_operations
+        snapshot, _refusal = folded_snapshot(snapshot)
+        # Folding, and leaving out a rebuilt part, takes that part's rows with it.
+        snapshot = replace(snapshot, requires_edit_operations=requires_edit_operations)
         validation = None
         overridden_blockers: tuple[str, ...] = ()
 
@@ -828,8 +840,9 @@ class MeshRebuildServiceMixin:
                     output_path=output_path,
                 )
                 if not overridden_blockers:
-                    codes = ", ".join(issue.code for issue in validation.blockers[:6]) or "validation blocked rebuild"
-                    raise RuntimeError(f"mesh rebuild blocked: {codes}")
+                    reasons = " ".join(dict.fromkeys(issue.message for issue in validation.blockers[:6]))
+                    codes = ", ".join(dict.fromkeys(issue.code for issue in validation.blockers[:6]))
+                    raise RuntimeError(f"The game file cannot be built. {reasons} ({codes})")
             if current.edit_operations:
                 setattr(current.mesh, "_cdmw_edit_operations", tuple(current.edit_operations))
             return _service_call("rebuild_mesh_with_report",
@@ -840,7 +853,7 @@ class MeshRebuildServiceMixin:
                 original_mesh=current.base_mesh,
             )
 
-        if snapshot.rebuild_refused_parts:
+        if can_rebuild(snapshot):
             from cdmw.services.mesh_item_set_rebuild import build_with_rebuilt_parts
             result = build_with_rebuilt_parts(snapshot, build_exact)
         else:
@@ -869,6 +882,8 @@ class MeshRebuildServiceMixin:
             result, report = with_pac_lod_shape(snapshot, result, report, stop_event=stop_event)
         if repair_lods:
             result, report = with_repaired_pac_lods(snapshot.original_data, result, report)
+        if trim_lods:
+            result, report = with_trimmed_pac_lods(snapshot, result, report, stop_event=stop_event)
         return result, report
 
     def _rebuild_result(self, session_id: str, **kwargs: object):

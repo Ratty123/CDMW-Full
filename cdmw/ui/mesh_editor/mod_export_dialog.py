@@ -39,6 +39,7 @@ class MeshModExportDialog(QDialog):
         manager_profile: str,
         body_files: tuple[str, ...] = (),
         offer_pac_shape_transfer: bool = False,
+        offer_lod_trim: bool = False,
         broken_lod_parts: tuple[str, ...] = (),
         texture_plan: tuple[str, ...] = (),
         texture_plan_with_body: tuple[str, ...] | None = None,
@@ -195,6 +196,15 @@ class MeshModExportDialog(QDialog):
             "meshes and keeps their skin weights and physics. Check seams and shading in game."))
         self.transfer_pac_shape.setVisible(offer_pac_shape_transfer and not self._hair_mode)
         layout.addWidget(self.transfer_pac_shape)
+        # On by default: faces that return a few steps away are not deleted.
+        self.trim_lods = QCheckBox(self.tr("Delete the same faces from all LODs (experimental)"), self)
+        self.trim_lods.setObjectName("mesh_mod_trim_lods")
+        self.trim_lods.setChecked(True)
+        self.trim_lods.setToolTip(self.tr(
+            "The game shows simpler models as the camera moves away. CDMW also removes their triangles that lie "
+            "on the faces you deleted. Without this, the deleted faces come back at a distance."))
+        self.trim_lods.setVisible(offer_lod_trim and not self._hair_mode)
+        layout.addWidget(self.trim_lods)
         # On by default: nobody wants to ship loose triangles, and an intact file never shows this.
         self.repair_lods = QCheckBox(self.tr("Rebuild broken LODs from the full model"), self)
         self.repair_lods.setObjectName("mesh_mod_repair_lods")

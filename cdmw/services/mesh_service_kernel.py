@@ -169,6 +169,24 @@ def _mode(value: object) -> str:
     return mode
 
 
+class _HeldChannel:
+    """A mesh channel compared by identity, kept alive while it is remembered.
+
+    A bare ``id()`` says nothing once its list is gone: CPython hands the address of a
+    freed list to the next one, so a replaced channel could look unchanged.
+    """
+
+    __slots__ = ("values",)
+
+    def __init__(self, values: object) -> None:
+        self.values = values
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _HeldChannel) and other.values is self.values
+
+    __hash__ = None  # type: ignore[assignment]
+
+
 def _native_editor_mesh_storage_signature(mesh: ParsedMesh) -> tuple[object, ...]:
     signature: list[object] = [len(mesh.submeshes or ())]
     for submesh in mesh.submeshes or ():
@@ -184,7 +202,7 @@ def _native_editor_mesh_storage_signature(mesh: ParsedMesh) -> tuple[object, ...
             "source_vertex_offsets",
         ):
             values = getattr(submesh, attr_name, ()) or ()
-            signature.extend((len(values), id(values)))
+            signature.extend((len(values), _HeldChannel(values)))
         signature.extend(
             (
                 str(getattr(submesh, "name", "") or ""),

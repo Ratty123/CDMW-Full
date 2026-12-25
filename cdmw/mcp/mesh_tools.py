@@ -924,6 +924,15 @@ def _build_mod(call) -> dict[str, object]:
                 offers_repair = not self.repair_lods.isHidden()
                 if offers_repair:
                     self.repair_lods.setChecked(bool(a.get("repair_lods", True)))
+                offers_trim = not self.trim_lods.isHidden()
+                if offers_trim:
+                    self.trim_lods.setChecked(bool(a.get("trim_lods", True)))
+                offers_shape = not self.transfer_pac_shape.isHidden()
+                if a.get("shape_lods") and not offers_shape:
+                    shown["refused"] = ("'shape_lods' needs a PAC with more than one LOD whose vertices moved and "
+                                        "whose triangles are unchanged.")
+                    return int(self.DialogCode.Rejected)
+                self.transfer_pac_shape.setChecked(bool(offers_shape and a.get("shape_lods")))
                 hair = bool(getattr(self, "_hair_mode", False))
                 if not hair:
                     for name in ("hair_stem", "custom_icon_path", "send_to_dmm"):
@@ -983,6 +992,8 @@ def _build_mod(call) -> dict[str, object]:
                              manager=str(self.manager.currentData()[0]), kept_layers=list(self.kept_layers()),
                              include_body=bool(offers_body and self.include_body.isChecked()),
                              rebuilds_broken_lods=bool(offers_repair and self.repair_lods.isChecked()),
+                             deletes_faces_from_lods=bool(offers_trim and self.trim_lods.isChecked()),
+                             shapes_lods=bool(offers_shape and self.transfer_pac_shape.isChecked()),
                              destination=str(self.output_path()))
                 if hair:
                     shown.update(hair_stem=self.target_stem(), send_to_dmm=bool(self.send_to_dmm_enabled()),
@@ -1539,6 +1550,14 @@ def mesh_tools() -> list[Tool]:
                                                          "description": "Experimental: rebuild lower LODs that an "
                                                                         "older CDMW version broke (mesh_lods lists "
                                                                         "them) from the full model."},
+                                         "trim_lods": {"type": "boolean", "default": True,
+                                                       "description": "Experimental: delete the same faces from "
+                                                                      "all LODs, so faces deleted in Mesh Editor "
+                                                                      "do not come back at a distance."},
+                                         "shape_lods": {"type": "boolean", "default": False,
+                                                        "description": "Experimental: apply shape edits to all "
+                                                                       "LODs. Only for a mesh whose vertices "
+                                                                       "moved and whose triangles are unchanged."},
                                          "hair_stem": {"type": "string", "maxLength": 64,
                                                        "description": "Hairstyle only: the new hairstyle's ID "
                                                                       "(Hairstyle ID), for hair_add and "

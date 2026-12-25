@@ -650,6 +650,34 @@ def _preserve_pac_lower_lod_positions(original_data, mesh, bounds, vertex_update
             vertex_updates[offset] = payload
 
 
+def widen_pac_part_bounds(original_mesh: ParsedMesh, edited_mesh: ParsedMesh, original_data: bytes,
+                          submesh_indices: Sequence[int]) -> bytes:
+    """The same file with room in the named parts' bounds for the edited positions.
+
+    Every stored vertex keeps its place at every LOD, to half a step of the wider
+    range, which is what a same-count edit outside the bounds does as well.
+    """
+    result = bytearray(original_data)
+    updates: dict[int, bytes] = {}
+    changed_bounds = {}
+    for index in submesh_indices:
+        original = original_mesh.submeshes[index]
+        bmin, extent = _pac_in_place_bounds(original, edited_mesh.submeshes[index])
+        _patch_pac_descriptor_bounds(result, original.source_descriptor_offset, bmin, extent)
+        if original.source_lod_count > 1:
+            changed_bounds[original.source_descriptor_offset] = (bmin, extent)
+        for vertex, offset in zip(original.vertices, original.source_vertex_offsets, strict=True):
+            record = bytearray(original_data[offset:offset + original.source_vertex_stride])
+            struct.pack_into("<3H", record, 0, *(
+                _quantize_pac_u16(vertex[axis], bmin[axis], extent[axis]) for axis in range(3)))
+            if updates.setdefault(offset, bytes(record)) != record:
+                raise ValueError("PAC bounds expansion changes a shared vertex record inconsistently.")
+    _preserve_pac_lower_lod_positions(original_data, original_mesh, changed_bounds, updates)
+    for offset, record in updates.items():
+        result[offset:offset + len(record)] = record
+    return bytes(result)
+
+
 def _pac_stored_face_slots(orig_sm: SubMesh, sm_idx: int) -> list[int]:
     """Return the stored triple number of each parsed face of ``orig_sm``.
 

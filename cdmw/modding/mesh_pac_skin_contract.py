@@ -1,8 +1,9 @@
 """What the exact PAC skin writer can store in place, without Qt or a session.
 
-The writer patches only the LOD 0 skin lanes of unchanged 40-byte
-``pac_slot_u10x6`` records. A Part qualifies when its topology, source vertex
-map, offsets and palette are those of the original parse, and every row uses
+The writer patches only the LOD 0 skin lanes of 40-byte ``pac_slot_u10x6``
+records. A Part qualifies when each of its vertices is one original record (the
+unchanged Part, or what Face Delete and Remove Doubles left of it), its palette
+is that of the original parse, and every row uses
 one to its record's capacity of unique in-palette slots with finite,
 non-negative weights summing to one. A record holds six skeletal influences, or
 four when its cloth gate marks it as simulated.
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import math
 
+from cdmw.domain.mesh.topology import validate_topology_provenance
 from cdmw.modding.mesh_parser import (
     PAC_SKIN_GATE_DISABLED,
     PAC_SKIN_GATE_MASK,
@@ -27,18 +29,35 @@ def pac_skin_row_capacity(original_data: bytes, offset: int) -> int:
     return PAC_SKIN_PALETTE_SLOTS if gate == PAC_SKIN_GATE_DISABLED else 4
 
 
-def pac_skin_part_layout_matches(original: object, current: object, original_data: bytes) -> bool:
-    """``current`` keeps ``original``'s topology, identity source map, palette and 40-byte records."""
-    original_vertices = tuple(getattr(original, "vertices", ()) or ())
+def _record_rows(original: object, current: object) -> tuple[int, ...] | None:
+    """The original vertex each current one still is, or None where that is not proven."""
+    count = len(tuple(getattr(original, "vertices", ()) or ()))
     vertices = tuple(getattr(current, "vertices", ()) or ())
-    if not vertices or len(vertices) != len(original_vertices):
+    faces = tuple(getattr(current, "faces", ()) or ())
+    provenance = getattr(current, "topology_provenance", None)
+    if provenance is None:
+        unchanged = len(vertices) == count and faces == tuple(getattr(original, "faces", ()) or ())
+        return tuple(range(count)) if unchanged else None
+    if (
+        validate_topology_provenance(provenance, output_vertex_count=len(vertices), output_face_count=len(faces))
+        or provenance.original_vertex_count != count
+        or provenance.original_face_count != len(tuple(getattr(original, "faces", ()) or ()))
+        or provenance.derived_vertex_count
+    ):
+        return None
+    rows = tuple(origin.direct_parent for origin in provenance.vertex_origins)
+    return rows if len(set(rows)) == len(rows) else None
+
+
+def pac_skin_part_layout_matches(original: object, current: object, original_data: bytes) -> bool:
+    """``current`` holds only ``original``'s own 40-byte records, with its source map and palette."""
+    rows = _record_rows(original, current)
+    if not rows:
         return False
-    if tuple(getattr(current, "faces", ()) or ()) != tuple(getattr(original, "faces", ()) or ()):
+    original_count = len(tuple(getattr(original, "vertices", ()) or ()))
+    if tuple(getattr(original, "source_vertex_map", ()) or ()) != tuple(range(original_count)):
         return False
-    identity = tuple(range(len(vertices)))
-    if tuple(getattr(original, "source_vertex_map", ()) or ()) != identity:
-        return False
-    if tuple(getattr(current, "source_vertex_map", ()) or ()) != identity:
+    if tuple(getattr(current, "source_vertex_map", ()) or ()) != rows:
         return False
     if tuple(getattr(current, "source_bone_palette", ()) or ()) != tuple(
         getattr(original, "source_bone_palette", ()) or ()
@@ -50,8 +69,9 @@ def pac_skin_part_layout_matches(original: object, current: object, original_dat
         if int(getattr(part, "source_vertex_stride", 0) or 0) != 40:
             return False
     original_offsets = tuple(getattr(original, "source_vertex_offsets", ()) or ())
-    current_offsets = tuple(getattr(current, "source_vertex_offsets", ()) or ())
-    if current_offsets != original_offsets or len(original_offsets) != len(vertices):
+    if len(original_offsets) != original_count:
+        return False
+    if tuple(getattr(current, "source_vertex_offsets", ()) or ()) != tuple(original_offsets[row] for row in rows):
         return False
     try:
         return not any(int(offset) < 0 or int(offset) + 40 > len(original_data) for offset in original_offsets)
