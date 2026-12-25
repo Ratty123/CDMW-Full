@@ -38,16 +38,16 @@ def build_emission_files(state, original, companion_files, *, stop_event=None):
     if not settings:
         return tuple(companion_files)
     if original.format.casefold() != "pac":
-        raise ValueError("Glow editing requires a PAC and its material sidecar.")
+        raise ValueError("Glow needs a .pac model with its material file.")
     path = state.target_path.replace("\\", "/").casefold().replace("/model/", "/modelproperty/", 1) + "_xml"
     files = {file.path.replace("\\", "/").casefold(): file for file in companion_files}
     sources = {file.path.replace("\\", "/").casefold(): file for file in state.dependencies}
     if len(files) != len(companion_files) or len(sources) != len(state.dependencies):
-        raise ValueError("Glow material sources are ambiguous.")
+        raise ValueError("Several material files match this model, so CDMW cannot tell which one the game uses.")
     sources = material_source_files(state)
     source = files.get(path, sources.get(path))
     if source is None:
-        raise ValueError("The matching PAC XML is missing. Open this item from the archive to edit glow.")
+        raise ValueError("This model's material file (.pac_xml) was not found. Open the item from Browse Archives to edit glow.")
     from types import SimpleNamespace
     from cdmw.services.new_item_template_materials import bake_template_skin_glow
 
@@ -101,7 +101,7 @@ def emission_ui_state(authoring, replacement):
     # A set refuses Import Replacement, not Glow: its pieces keep their own files.
     reason = "" if item_set else replacement["reason"]
     if session.mesh_format != "pac":
-        reason = "Glow editing requires a PAC and its material sidecar."
+        reason = "Glow needs a .pac model with its material file."
     elif session.hair_state is not None:
         reason = "Finish the hair workflow before changing the material shader."
     if item_set:

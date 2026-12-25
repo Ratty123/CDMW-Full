@@ -4537,7 +4537,7 @@ fn integrated_jiggle_controls_limit_height_disable_and_restore_without_cloth() -
         egui::vec2(1440.0, 1100.0),
     );
     ui.application.cdmw_state["cloth"] = json!({"available": false,
-        "reason": "This PAC has no existing cloth bindings.", "parts": []});
+        "reason": "This model has no cloth to change.", "parts": []});
     ui.application.cdmw_state["jiggle"] = json!({
         "available": true, "reason": "", "lod_count": 4,
         "parts": [{"index": 0, "id": "body:0", "included": true, "relative_available": true,
@@ -4549,7 +4549,7 @@ fn integrated_jiggle_controls_limit_height_disable_and_restore_without_cloth() -
     ui.settle_layout();
     assert_eq!(ui.application.cdmw_rail_page, Some(CdmwRailPage::Jiggle));
     assert!(
-        ui.label_rect("This PAC has no existing cloth bindings.")
+        ui.label_rect("This model has no cloth to change.")
             .is_none()
     );
     ui.reveal("Select an included part with editable jiggle data.")?;
@@ -4591,10 +4591,10 @@ fn integrated_jiggle_unavailable_has_no_mutation_buttons() -> TestResult {
         egui::vec2(1440.0, 980.0),
     );
     ui.application.cdmw_state["jiggle"] = json!({"available": false,
-        "reason": "Jiggle editing requires an original PAC mesh.", "parts": []});
+        "reason": "Jiggle works on .pac models opened from the game.", "parts": []});
     ui.click_tool_button("Jiggle")?;
     ui.settle_layout();
-    ui.reveal("Jiggle editing requires an original PAC mesh.")?;
+    ui.reveal("Jiggle works on .pac models opened from the game.")?;
     assert!(ui.label_rect("Disable jiggle").is_none());
     assert!(ui.label_rect("Restore original jiggle").is_none());
     Ok(())
@@ -5459,10 +5459,10 @@ fn integrated_cloth_unavailable_shows_reason_and_no_mutation_buttons() -> TestRe
         egui::vec2(1440.0, 980.0),
     );
     ui.application.cdmw_state["cloth"] = json!({"available": false,
-        "reason": "This PAC has no existing cloth bindings.", "parts": []});
+        "reason": "This model has no cloth to change.", "parts": []});
     ui.click_tool_button("Cloth")?;
     ui.settle_layout();
-    ui.reveal("This PAC has no existing cloth bindings.")?;
+    ui.reveal("This model has no cloth to change.")?;
     assert!(ui.label_rect("Apply cloth settings").is_none());
     Ok(())
 }

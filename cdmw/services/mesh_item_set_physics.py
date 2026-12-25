@@ -186,7 +186,7 @@ def set_item_set_physics(authoring, command, args):
             or len(set(keys)) != len(keys)):
         raise ValueError("Choose at least one cloth part." if cloth else "Choose unique jiggle parts.")
     if not set(keys) <= {part["id"] for part in ui["parts"] if part["included"]}:
-        raise ValueError("Choose included parts with existing cloth bindings." if cloth
+        raise ValueError("Choose parts that move as cloth and are included in the mod." if cloth
                          else "Choose included parts with editable jiggle data.")
     if args.get("bone_slots") is not None:
         raise ValueError(replacement["reason"])

@@ -42,10 +42,10 @@ def initial_replacement_state(snapshot, entry=None, dependencies=()):
     if snapshot.archive_refit_context is not None:
         raise ValueError("Finish Morph & Refit, then choose Start next edit pass before changing part inclusion or importing replacements.")
     if not snapshot.original_data or snapshot.mesh.format.lower() not in {"pac", "pam", "pamlod"}:
-        raise ValueError("Replacement requires an eligible original PAC, PAM or PAMLOD archive mesh.")
+        raise ValueError("Import Replacement works on .pac, .pam and .pamlod models opened from the game.")
     original = parse_mesh(snapshot.original_data, snapshot.mesh.path)
     if len(original.submeshes) != len(snapshot.mesh.submeshes):
-        raise ValueError("Replacement requires the original target part layout. Undo added or deleted parts first.")
+        raise ValueError("Parts were added or removed. Undo that first, because Import Replacement needs the game file's own parts.")
     digest = hashlib.sha256(snapshot.original_data).hexdigest()
     parts = tuple(ReplacementPart(f"{digest[:16]}:{index}", index) for index in range(len(original.submeshes)))
     return MeshReplacementState(
@@ -506,7 +506,7 @@ def compose_import(pending, source_targets, *, material_choice="original", compa
         imported = preview.submeshes[index]
         part_choice = per_target_choices.get(binding.part_id, material_choice)
         if part_choice == "imported" and len(source_indices) != 1:
-            raise ValueError("Imported materials require one source material part per target part. Split the mapping before applying.")
+            raise ValueError("With Imported Materials, each game part takes one imported part. Choose another target for the others, or use Original Materials.")
         # Keep target ownership and original preview metadata. Imported material
         # presentation comes from the prepared sidecar/DDS bundle, not source paths.
         imported.name, imported.material, imported.texture = donor.name, donor.material, donor.texture
@@ -595,7 +595,7 @@ def commit_replacement(service, snapshot, candidate, state, *, label, stop_event
     session = service._session(snapshot.session_id)
     with session.export_lock:
         if session.revision != snapshot.mesh_revision or session.closed:
-            raise ValueError("Replacement is stale because the mesh changed. Import again.")
+            raise ValueError("The mesh changed since this import. Import again.")
     prepared = service.prepare_working_mesh_replacement(snapshot.session_id, candidate,
         replacement_state=state, validation_output_policy=REPLACEMENT_POLICY,
         hair_state=hair_state, replace_hair_state=hair_state is not None)
@@ -604,7 +604,7 @@ def commit_replacement(service, snapshot, candidate, state, *, label, stop_event
     if selection is not None:
         prepared = replace(prepared, selection=selection)
     if prepared.expected_revision != snapshot.mesh_revision:
-        raise ValueError("Replacement is stale because the mesh changed. Import again.")
+        raise ValueError("The mesh changed since this import. Import again.")
     # Prove the final writer before touching live geometry, materials or history.
     output = prepare_replacement_output(replace(snapshot, mesh=candidate, replacement_state=state,
                                                 hair_state=hair_state if hair_state is not None else snapshot.hair_state))
@@ -657,12 +657,12 @@ def reset_or_fit_import(service, snapshot, *, fit=False, stop_event=None):
                   if length > 1e-12 and high[axis] - low[axis] > 1e-12]
         scale = min(ratios) if ratios else 0.0
         if scale <= 0:
-            raise ValueError("The original mesh bounds cannot provide a usable uniform fit.")
+            raise ValueError("Fit to Original cannot tell the size of the original here. Move and scale the import by hand.")
         offset = tuple((low[axis] + high[axis] - scale * (source_min[axis] + source_max[axis])) / 2 for axis in range(3))
     for binding in affected:
         part = candidate.submeshes[indices[binding.part_id]]
         if len(part.vertices) != len(binding.import_positions):
-            raise ValueError("Import topology changed; undo topology edits before resetting placement.")
+            raise ValueError("Vertices were added or removed after the import. Undo that before you reset the placement.")
         if binding.import_normals is None:
             raise ValueError("This older replacement draft has no saved import normals. Import the model again before using Reset Placement or Fit to Original.")
         if len(binding.import_normals) not in {0, len(binding.import_positions)}:

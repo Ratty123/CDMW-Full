@@ -395,7 +395,7 @@ def prepare_replacement_output(snapshot) -> MeshReplacementOutput:
                          if part.included and part.excluded_island_faces}
     if island_exclusions:
         if original.format.lower() != "pac":
-            raise ValueError("Reversible island exclusion requires an original PAC mesh.")
+            raise ValueError("Islands can only be left out of .pac models opened from the game, at LOD0.")
         from cdmw.modding.mesh_islands import apply_pac_island_exclusions
         data = apply_pac_island_exclusions(data, snapshot.original_data, island_exclusions)
     model_volumes = next((edit for edit in state.collision_edits if edit.source == "model"), None)
