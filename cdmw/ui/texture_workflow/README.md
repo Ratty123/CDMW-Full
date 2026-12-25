@@ -145,6 +145,27 @@ dots and manager suffixes so each manager output keeps its own ZIP.
 Sources may be loose DDS files, mod folders/ZIPs, or exact archive matches. Extraction
 and image processing run off the UI thread and never mutate PAMT/PAZ archives.
 
+## Upscale jobs
+
+A run uses the ticked assets only. Each starts from its own DDS, its edited document, or a
+PNG of the texture's own size in the PNG folder, never from a picture an earlier run
+enlarged. The policy preview stages the same files as the run. The starter rule for
+`*.dds` does not upscale technical textures. A mod package receives the textures this run
+changed (`_changed_texture_outputs`); files of earlier runs in that package stay.
+
+## PBR Studio
+
+`state.py` owns the page's document and actions, `render.py` the drawing, `history.py` the
+undo steps (last in, first out), `image_files.py` reading and the companion maps, and
+`export.py` writing. The game names the maps beside a base color `_n` (normal), `_sp`
+(roughness in green, metalness in blue), `_emi` and `_disp`. A map opened from a DDS is
+written under its own name, format and size, and copied when no layer changed it.
+
+## Unsaved work
+
+`close_prompt.py` collects texture work that no save or export has written: editor
+documents and PBR Studio layers. Closing CDMW and removing an asset ask first.
+
 ## Navigation compatibility and owners
 
 `textures` is the canonical navigation key. `texture_editor`, `recolor_variants`,

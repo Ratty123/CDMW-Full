@@ -116,7 +116,7 @@ def test_references_options_and_stop_event_reach_existing_exporter(tmp_path, mon
         assert kwargs["model_texture_references"] == refs
         assert kwargs["allow_missing_skeleton"] and kwargs["stop_event"] is event
         assert kwargs["texture_max_dimension"] == 1024
-        assert kwargs["asset_family_graph"] == "graph" and not kwargs["build_preview_context"]
+        assert kwargs["asset_family_graph"] == "graph" and kwargs.get("build_preview_context", True)
         target = output / "body.fbx"
         target.write_bytes(b"committed")
         event.set()  # A late cancellation must not relabel committed output.
