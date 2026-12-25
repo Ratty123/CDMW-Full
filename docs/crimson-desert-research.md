@@ -1595,6 +1595,15 @@ named outfit component (`ub` against `nude`); Fit to body reads the nude prefab 
 to settle a palette tie. Which skeleton the game uses when a different character
 wears such an outfit is not verified.
 
+Reviewed 2026-12-25 (archive inspection, game 1.0.0.4090): horse armour, helmets,
+horseshoes and stirrups under `4_riding/cd_r0002_00_fourfeet/cd_r0002_00_horse/armor/`
+have no prefab descriptor of their own that names a skeleton. The horse body prefabs
+name `r0002_00_horse.pab`, whose folder lacks the `cd_` prefix. The armour's palettes of
+1 to 52 bones also resolve in the golem horse, and the shorter ones in the pig, llama and
+other mounts, so neither the palette nor another mount's descriptor identifies the rig.
+CDMW takes the rig that the model's own folder is named after when it holds the palette.
+The same rule applies to the war robot's fists and tools. Not checked in game.
+
 Sources: [PAB reader][skeleton-parser], [variation reader][skeleton-variations],
 [appearance assembly][appearance], [bind-transform findings][modding-notes].
 
