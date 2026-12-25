@@ -116,7 +116,7 @@ REPORT_TOOLS = (
         "Name the texture, mode and setting. For upscale, include the backend/model; for Replace, include the original and replacement.",
         aliases=("Texture Workflow", "Texture Editor", "Recolor", "Upscale"), mod_output=True),
     ReportTool("mod_management", "Mod Management",
-        ("Item Packages / Send to DMM", "Mounted in DMM", "Conflict Inspector", "Patch Health"),
+        ("Item Packages / Send to DMM", "Mounted in DMM", "Conflicts", "After a game update"),
         ("CDMW item package", "Mod folder / ZIP", "Mod mounted in DMM", OTHER_ACTION),
         "Mod / item package", "Mod or package name and version",
         "1. Open the page.\n2. Select the mod or package.\n3. Choose the action that failed.",

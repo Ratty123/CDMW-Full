@@ -99,7 +99,7 @@ def open_archive_files(
 ) -> Sequence[ArchiveEntry]:
     """Every loaded game file, for a worker thread.
 
-    Archive Browser no longer keeps the file list in memory, so a feature that has to look
+    Browse Archives no longer keeps the file list in memory, so a feature that has to look
     through the whole game opens the mapped catalogue here. ``entries`` is used only when
     there is no live catalogue.
     """

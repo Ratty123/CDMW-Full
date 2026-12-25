@@ -1413,7 +1413,7 @@ class AboutDocumentationEnglishMixin:
                 "summary": "What app profiles, settings pages, diagnostics, and language files include.",
                 "keywords": "profile settings export import diagnostics language appearance startup performance preview texture editor replacer",
                 "html": """
-                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Browse Archives controls, appearance, language, startup restore, performance, preview cache preferences, 3D preview graphics controls, Textures &gt; Replace options, Texture Editor brush/tool preferences, safety prompts, and saved window geometry.</p>
+                <p><b>Settings / General &gt; Export Profile...</b> writes both the workflow configuration and a full settings snapshot. Current profiles include paths, workflow rules/profiles, mod-package metadata, current Browse Archives controls, appearance, language, startup restore, performance, preview cache preferences, 3D preview graphics controls, Textures &gt; Replace options, Textures &gt; Edit brush and tool preferences, safety prompts, and saved window geometry.</p>
                 <ul>
                   <li>An app profile is one app-wide snapshot, not a separate profile per tab. It includes per-tool preferences and detached window layout inside that one profile file.</li>
                   <li><b>Import Profile</b> restores the workflow config first, then reloads the saved app settings into the live Settings and Textures controls.</li>
