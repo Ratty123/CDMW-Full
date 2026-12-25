@@ -36,6 +36,9 @@ class TemplatePanel(QGroupBox):
     """A search box over equipment items; picking one fixes the class the clone inherits."""
 
     open_archive_entry_requested = Signal(str)
+    #: A Recent items entry (``RecentItem``) to open, or its id to take off the list.
+    recent_open_requested = Signal(object)
+    recent_remove_requested = Signal(str)
 
     def __init__(self, controller: NewItemStudioController, parent=None) -> None:
         super().__init__("1. Template", parent)
@@ -59,6 +62,7 @@ class TemplatePanel(QGroupBox):
         selection_layout = QVBoxLayout(self.selection_column)
         selection_layout.setContentsMargins(0, 0, 6, 0)
         selection_layout.setSpacing(6)
+        self._build_recent_row(selection_layout)
         row = QHBoxLayout()
         row.addWidget(QLabel("Find:"))
         self.filter_edit = QLineEdit()
@@ -162,6 +166,42 @@ class TemplatePanel(QGroupBox):
         controller.template_changed.connect(self._show_template)
         controller.snapshot_ready.connect(self._refresh_categories)
         self._refresh_categories()
+
+    def _build_recent_row(self, layout) -> None:
+        """The items worked on last; hidden until there is one."""
+
+        self.recent_row = QWidget(self.selection_column)
+        row = QHBoxLayout(self.recent_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(QLabel("Recent items:"))
+        self.recent = QComboBox()
+        self.recent.setObjectName("new_item_recent")
+        self.recent.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.recent.setMinimumContentsLength(24)
+        self.recent.setToolTip("CDMW keeps the settings of the last 20 items you worked on, finished or not.")
+        row.addWidget(self.recent, 1)
+        self.recent_open = QPushButton("Open")
+        self.recent_open.setObjectName("new_item_recent_open")
+        self.recent_open.clicked.connect(lambda: self.recent_open_requested.emit(self.recent.currentData()))
+        row.addWidget(self.recent_open)
+        self.recent_remove = QPushButton("Remove from List")
+        self.recent_remove.setObjectName("new_item_recent_remove")
+        self.recent_remove.clicked.connect(
+            lambda: self.recent_remove_requested.emit(self.recent.currentData().item_id))
+        row.addWidget(self.recent_remove)
+        self.recent_row.hide()
+        layout.addWidget(self.recent_row)
+
+    def show_recent(self, items) -> None:
+        from cdmw.services.new_item_recent import saved_text
+
+        chosen = getattr(self.recent.currentData(), "item_id", "")
+        self.recent.clear()
+        for item in items:
+            self.recent.addItem(" · ".join(dict.fromkeys((item.title, item.template_name, saved_text(item.saved_at)))), item)
+            if item.item_id == chosen:
+                self.recent.setCurrentIndex(self.recent.count() - 1)
+        self.recent_row.setVisible(bool(items))
 
     def _open_painting_dialog(self) -> None:
         from cdmw.ui.new_item.painting_dialog import PaintingDialog

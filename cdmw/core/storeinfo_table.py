@@ -506,8 +506,11 @@ def remove_stock_entry(row: StoreRow, item_key: int) -> StoreRow:
 
 def parse_store_table(
     payload: bytes, header: bytes, *, layout: str = "legacy", stop_event: object | None = None,
+    known: Mapping[int, StoreRow] | None = None,
 ) -> Tuple[StoreRow, ...]:
     """Every row of `storeinfo.pabgb`, in payload order.
+
+    A row in `known` (row key -> row read before) is used as it is when its bytes are the same.
 
     `stop_event` is asked before each row is parsed and checked: a paused
     background read waits there instead of after the whole table (seconds).
@@ -519,11 +522,16 @@ def parse_store_table(
     rows = []
     for row, start, end in table.row_spans(len(payload)):
         raise_if_cancelled(stop_event)
-        rows.append(parse_store_row(payload[start:end], key=row.row_id, layout=layout,
+        raw, prior = payload[start:end], (known or {}).get(row.row_id)
+        if prior is not None and (prior.raw, prior.layout, prior.key_layout, prior.name) == (
+                raw, layout, table.key_layout, row.string_key):
+            rows.append(prior)
+            continue
+        rows.append(parse_store_row(raw, key=row.row_id, layout=layout,
                                     name=row.string_key, key_layout=table.key_layout))
     for row in rows:
         raise_if_cancelled(stop_event)
-        if encode_store_row(row) != row.raw:
+        if row is not (known or {}).get(row.key) and encode_store_row(row) != row.raw:
             raise StoreInfoError("StoreInfo does not round-trip in the selected layout")
     return tuple(rows)
 

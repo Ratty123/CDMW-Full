@@ -163,6 +163,7 @@ class NewItemService:
         entries_by_basename: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
         entries_by_extension: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
         resident_catalogue=None,
+        known: Optional[NewItemSnapshot] = None,
     ) -> NewItemSnapshot:
         # Parsed rows belong to a catalogue generation, not a wizard draft.
         # Keep one generation per service and give each request fresh mutable
@@ -200,6 +201,7 @@ class NewItemService:
             entries_by_basename=entries_by_basename,
             entries_by_extension=entries_by_extension,
             resident_catalogue=resident_catalogue,
+            known=known,
         )
         if cache_key is not None:
             cached_provenance = (

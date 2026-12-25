@@ -745,6 +745,10 @@ def glow_preview_mesh(mesh: object, glow: object = None) -> object:
     return result
 
 
+NO_COLOUR_TEXTURE = ("The imported model has no colour texture. Import it with one, or turn off Plain PBR materials "
+                     "on step 3 to use the template's materials.")
+
+
 def _finish_plain_pbr_route(
     *,
     files: ModelFiles,
@@ -758,7 +762,7 @@ def _finish_plain_pbr_route(
     encoded: list[str],
 ) -> PlainPbrRoute:
     if not replacements:
-        raise NewItemPlanError("the import owns no material wrapper with a base colour texture; nothing to route")
+        raise NewItemPlanError(NO_COLOUR_TEXTURE)
     try:
         result = rewrite_materials(text, replacements)
     except PacXmlMaterialError as exc:
@@ -1114,7 +1118,7 @@ def route_plain_pbr(
 
     text, _variant_rewrites = edit_material_variants(text, route_variant)
     if not all_rewritten:
-        raise NewItemPlanError("the import owns no material wrapper with a base colour texture; nothing to route")
+        raise NewItemPlanError(NO_COLOUR_TEXTURE)
     if translucency is not None:
         missing = {name.casefold() for name in translucency.parts} - translucent_matches
         if missing:

@@ -70,7 +70,14 @@ def _load(call, *, package):
     from cdmw.ui.new_item.continue_launch import ItemPackageLaunch, item_package_launch, prepare_item_package_launch
 
     a, context = call.arguments, call.context
-    if package and "row_id" in a:
+    if package and "recent_id" in a:
+        from cdmw.services.new_item_recent import recent_items
+
+        item = next((item for item in recent_items(_saved_root(context)) if item.item_id == a["recent_id"]), None)
+        if item is None:
+            raise ToolError(INVALID_ARGUMENTS, "There is no recent item with this id. List them first.")
+        launch = context.ui_call(lambda: workflow(context).recent_items.launch(item))
+    elif package and "row_id" in a:
         launch = prepare_item_package_launch(_saved_root(context), a["row_id"])
     else:
         required(a, "file")
@@ -247,8 +254,13 @@ def _files(call):
             return _load(call, package=action == "continue")
         if action == "list":
             from cdmw.services.item_package_saved_work import read_item_package_index
+            from cdmw.services.new_item_recent import recent_items, saved_text
 
-            return {"packages": read_item_package_index(_saved_root(context))}
+            root = _saved_root(context)
+            return {"packages": read_item_package_index(root), "recent_items": [
+                {"recent_id": item.item_id, "title": item.title, "template_key": item.template_key,
+                 "template": item.template_name, "saved": saved_text(item.saved_at),
+                 "models": [model["path"] for model in item.models]} for item in recent_items(root)]}
         if action in ("save_package", "update_package"):
             return _write_package(call, update=action == "update_package")
         if action in ("merge", "update"):
@@ -285,11 +297,13 @@ def draft_file_tool():
         name="new_item.draft_file", family="new_item", title="Save or continue New Item work",
         description="Save or load standalone draft settings, or write, list and continue item packages. "
                     "Update an existing item package with its identity, check a mod for game updates, or "
-                    "check and merge mod folders. Standalone settings omit imported model assets. When load or "
+                    "check and merge mod folders. Standalone settings omit imported model assets. 'list' also gives the "
+                    "recent items CDMW kept by itself; 'continue' with 'recent_id' opens one and imports its model "
+                    "files again. When load or "
                     "continue would replace an item being worked on, the page asks and keeps it unless "
                     "'replace_work' is true; use that only when the user agrees.",
         input_schema=action_schema(_ACTIONS, {
-            "file": PATH, "path": PATH, "package": PATH, "row_id": TEXT, "source": PATH,
+            "file": PATH, "path": PATH, "package": PATH, "row_id": TEXT, "recent_id": TEXT, "source": PATH,
             "sources": {**array(PATH, limit=64), "minItems": 2}, "game_root": PATH, "mod_name": TEXT, "dmm_v3": BOOL,
             "replace_work": BOOL,
         }),

@@ -186,6 +186,10 @@ class DyeEditor(QGroupBox):
         self.contents.setVisible(enabled)
         if context != self._context:
             self.mask.clear()
+            chosen = None
+        else:
+            # Setting or removing one mapping leaves the part being worked on selected.
+            chosen = (self.source.currentData(), self.target.currentText(), tuple(box.value() for box in self.slots))
         if context != self._context or not enabled:
             self.preview.blockSignals(True)
             self.preview.setChecked(False)
@@ -217,7 +221,14 @@ class DyeEditor(QGroupBox):
             for name in sorted(names):
                 if self.target.findText(name)<0:
                     self.target.addItem(name)
-        self._preset()
+        if chosen is not None and (at := self.source.findData(chosen[0])) >= 0:
+            self.source.setCurrentIndex(at)
+            self._preset()
+            self.target.setCurrentText(chosen[1])
+            for box, value in zip(self.slots, chosen[2]):
+                box.setValue(value)
+        else:
+            self._preset()
         self.mappings.clear()
         for value in values or ():
             self.mappings.addItem(f"{value.target_submesh} ← {value.source_submesh} · RGB {value.slots}")

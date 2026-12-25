@@ -591,6 +591,14 @@ def _localized_item_names(rows, paloc_entries, english, read, stop_event, dlc_pa
 
     return item_display_names, item_localized_names
 
+def _known_item(rows, entry, raw, key_layout):
+    """The row read before from the same bytes, or None. The older layouts read a row by all item keys."""
+    prior = rows.get(entry.row_id) if key_layout == "indexed" else None
+    if prior is not None and prior.key_layout == key_layout and prior.string_key == entry.string_key and prior.raw == raw:
+        return prior
+    return None
+
+
 def build_snapshot(
     entries: Iterable[ArchiveEntry],
     *,
@@ -601,9 +609,17 @@ def build_snapshot(
     entries_by_basename: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
     entries_by_extension: Optional[Mapping[str, Sequence[ArchiveEntry]]] = None,
     resident_catalogue: ResidentArchiveIndex | None = None,
+    known: NewItemSnapshot | None = None,
 ) -> NewItemSnapshot:
-    """Read and parse every table a new item touches. Seconds of work; run it off the UI thread."""
+    """Read and parse every table a new item touches. Seconds of work; run it off the UI thread.
 
+    `known` is a snapshot of nearly the same tables: a mod base repeats the game's rows except
+    its own few, so rows with the same bytes are taken from it instead of being decoded again.
+    """
+
+    known_items = known.rows if known is not None else {}
+    known_stores = {row.key: row for row in known.stores} if known is not None else {}
+    known_changes = known.multichange_rows if known is not None else {}
     use_disk_cache = resident_catalogue is not None and (read_entry is None or read_entry is _default_reader)
     provenance = SourceTracker(read_entry or _default_reader)
     read = provenance.read
@@ -674,6 +690,9 @@ def build_snapshot(
         # Per row: a paused preload (a Browse load, a click) parks here, not
         # after the table, which is seconds of Python.
         raise_if_cancelled(stop_event, "New item snapshot cancelled.")
+        if (prior := _known_item(known_items, row, iteminfo.payload[start:end], table.key_layout)) is not None:
+            rows[row.row_id] = prior
+            continue
         try:
             parsed = parse_iteminfo_row(
                 iteminfo.payload[start:end],
@@ -740,7 +759,8 @@ def build_snapshot(
     storeinfo = _table_pair(by_path, read, "storeinfo", sources=sources)
     try:
         stores = parse_store_table(storeinfo.payload, storeinfo.header,
-                                   layout="current" if sources.static_layout else "legacy", stop_event=stop_event)
+                                   layout="current" if sources.static_layout else "legacy", stop_event=stop_event,
+                                   known=known_stores)
     except StoreInfoError as exc:
         raise NewItemSnapshotError(f"StoreInfo did not decode: {exc}") from exc
     itemgroupinfo = _table_pair(by_path, read, "itemgroupinfo", sources=sources)
@@ -757,7 +777,7 @@ def build_snapshot(
     if "multichangeinfo" in sources.tables:
         multichange = _table_pair(by_path, read, "multichangeinfo", sources=sources)
         multichange_rows = {row.key: row for row in parse_multichange_table(
-            multichange.payload, multichange.header, stop_event=stop_event)}
+            multichange.payload, multichange.header, stop_event=stop_event, known=known_changes)}
 
     metadata_pairs, row_sources = {}, {}
     primary = {'iteminfo':iteminfo,'stringinfo':stringinfo,'storeinfo':storeinfo,'itemgroupinfo':itemgroupinfo,
@@ -791,6 +811,10 @@ def build_snapshot(
             if name == 'iteminfo':
                 for entry,start,end in directory.row_spans(len(pair.payload)):
                     raise_if_cancelled(stop_event)
+                    prior = _known_item(known_items, entry, pair.payload[start:end], directory.key_layout)
+                    if prior is not None:
+                        rows[entry.row_id] = prior
+                        continue
                     try:
                         parsed = parse_iteminfo_row(
                             pair.payload[start:end],
@@ -812,7 +836,7 @@ def build_snapshot(
             elif name == 'storeinfo':
                 merged = {row.key:row for row in stores}
                 merged.update({row.key:row for row in parse_store_table(
-                    pair.payload,pair.header,layout='current' if sources.static_layout else 'legacy',stop_event=stop_event)})
+                    pair.payload,pair.header,layout='current' if sources.static_layout else 'legacy',stop_event=stop_event,known=known_stores)})
                 stores = tuple(merged.values())
             elif name == 'itemgroupinfo':
                 merged = {row.key:row for row in item_groups}
@@ -824,7 +848,7 @@ def build_snapshot(
                 equip_type_names = {**equip_type_names, **_parse_names_by_key(pair)}
             elif name == 'multichangeinfo':
                 multichange_rows.update({row.key:row for row in parse_multichange_table(
-                    pair.payload,pair.header,stop_event=stop_event)})
+                    pair.payload,pair.header,stop_event=stop_event,known=known_changes)})
         row_sources[name] = origins
     keys_by_name = {row.string_key:key for key,row in rows.items()}
 

@@ -84,6 +84,14 @@ def encode_item_use_reward(row):
 
 def item_use_references(row, known_keys):
     """Return the bounded, nonempty ItemInfo use-list or reject its shape."""
+    offset, keys = item_use_list(row)
+    if any(key not in known_keys for key in keys):
+        raise RecordError("ItemInfo use-list references are not proven")
+    return offset, keys
+
+
+def item_use_list(row):
+    """The nonempty use list one ItemInfo row holds, before its keys are checked against the use table."""
     from cdmw.core.item_layout import read_item_layout, counted_integers
     try:
         layout = read_item_layout(row.raw, key_layout=getattr(row, 'key_layout', None))
@@ -91,7 +99,7 @@ def item_use_references(row, known_keys):
         layout = None
     if layout is not None:
         keys = counted_integers(layout, '_itemUseInfoList')
-        if not keys or any(key not in known_keys for key in keys):
+        if not keys:
             raise RecordError('ItemInfo has no verified nonempty use list.')
         return layout.fields['_itemUseInfoList'].start, keys
     offset = row.prefix_end + 12
@@ -101,10 +109,7 @@ def item_use_references(row, known_keys):
     count = struct.unpack_from("<I", row.raw, offset)[0]
     if not 1 <= count <= 128 or offset + 4 + count * 4 > stop:
         raise RecordError("ItemInfo has no supported nonempty use list")
-    keys = struct.unpack_from(f"<{count}I", row.raw, offset + 4)
-    if any(key not in known_keys for key in keys):
-        raise RecordError("ItemInfo use-list references are not proven")
-    return offset, keys
+    return offset, struct.unpack_from(f"<{count}I", row.raw, offset + 4)
 
 
 def replace_item_use_reference(row, known_keys, index, old_key, new_key):
